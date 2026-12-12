@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { launchBrowser, mockDefaultBranding, selectDropdown } from './e2e-support.mjs';
+import { launchBrowser, mockSignedInCommercialUi, selectDropdown } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
 const browser = await launchBrowser();
@@ -23,7 +23,7 @@ async function overflow(page) {
 }
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-  await mockDefaultBranding(context);
+  await mockSignedInCommercialUi(context);
   await context.addInitScript(() => {
     localStorage.setItem('platform.locale', 'en');
     localStorage.setItem('platform.theme', 'light');
@@ -34,7 +34,7 @@ try {
     function records(target, type, options) {
       if (
         ![window, document].includes(target) ||
-        !['keydown', 'pointerdown', 'resize', 'scroll'].includes(type)
+        !['keydown', 'pointerdown', 'pointermove', 'resize', 'scroll'].includes(type)
       )
         return null;
       const key = `${type}:${typeof options === 'boolean' ? options : !!options?.capture}`;
@@ -191,8 +191,19 @@ try {
         : tooltipBox.y + tooltipBox.height <= buttonBox.y,
       'Tooltip did not flip away from the edge',
     );
-    await tooltip.hover();
-    await page.keyboard.press('Escape');
+    check(
+      await tooltip.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return getComputedStyle(element).pointerEvents === 'none' && !!hit && !element.contains(hit);
+      }),
+      'The tooltip allows pointer events underneath',
+    );
+    await page.mouse.move(
+      tooltipBox.x + tooltipBox.width / 2,
+      tooltipBox.y + tooltipBox.height / 2,
+      { steps: 8 },
+    );
     await tooltip.waitFor({ state: 'detached' });
   }
   await iconButton.evaluate((button, style) => {

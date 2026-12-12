@@ -1,4 +1,4 @@
-import type { AssessmentQuestion } from '@/modules/education/activityTypes';
+import type { AssessmentQuestion } from '@/modules/activity/assessmentTypes';
 
 export function assessmentMedia(value: unknown): AssessmentQuestion['media'] {
   if (typeof value !== 'object' || value === null || !('kind' in value) || !('url' in value))

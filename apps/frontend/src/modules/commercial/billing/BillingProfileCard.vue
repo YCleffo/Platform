@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import type { Ref } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
+import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
 
-defineProps<{
+const props = defineProps<{
   canManage: boolean;
   actionBusy: boolean;
   profileError: string | null;
@@ -23,111 +26,77 @@ const taxIdentifier = defineModel<string>('taxIdentifier', { required: true });
 const city = defineModel<string>('city', { required: true });
 const line1 = defineModel<string>('line1', { required: true });
 const postalCode = defineModel<string>('postalCode', { required: true });
+
+const fields: {
+  id: string;
+  label: string;
+  model: Ref<string>;
+  type?: string;
+  maxlength?: number;
+}[] = [
+  { id: 'billing-legal-name', label: 'billing.legalName', model: legalName },
+  { id: 'billing-country', label: 'billing.country', model: countryCode, maxlength: 2 },
+  { id: 'billing-contact-name', label: 'billing.contactName', model: contactName },
+  {
+    id: 'billing-contact-email',
+    label: 'billing.contactEmail',
+    model: contactEmail,
+    type: 'email',
+  },
+  { id: 'billing-tax-id', label: 'billing.taxId', model: taxIdentifier },
+  { id: 'billing-city', label: 'billing.city', model: city },
+  { id: 'billing-line1', label: 'billing.address', model: line1 },
+  { id: 'billing-postal', label: 'billing.postalCode', model: postalCode },
+];
+
+function save(): void {
+  if (props.canManage && !props.actionBusy) emit('save');
+}
 </script>
 
 <template>
-  <AppPageSection :title="$t('billing.profileTitle')">
-    <div class="billing__form-grid">
-      <AppInput
-        id="billing-legal-name"
-        v-model="legalName"
-        :label="$t('billing.legalName')"
-        :disabled="!canManage || actionBusy"
-      />
-      <AppInput
-        id="billing-country"
-        v-model="countryCode"
-        :label="$t('billing.country')"
-        maxlength="2"
-        :disabled="!canManage || actionBusy"
-      />
-      <AppInput
-        id="billing-contact-name"
-        v-model="contactName"
-        :label="$t('billing.contactName')"
-        :disabled="!canManage || actionBusy"
-      />
-      <AppInput
-        id="billing-contact-email"
-        v-model="contactEmail"
-        :label="$t('billing.contactEmail')"
-        type="email"
-        :disabled="!canManage || actionBusy"
-      />
-      <AppInput
-        id="billing-tax-id"
-        v-model="taxIdentifier"
-        :label="$t('billing.taxId')"
-        :disabled="!canManage || actionBusy"
-      />
-      <AppInput
-        id="billing-city"
-        v-model="city"
-        :label="$t('billing.city')"
-        :disabled="!canManage || actionBusy"
-      />
-      <AppInput
-        id="billing-line1"
-        v-model="line1"
-        :label="$t('billing.address')"
-        :disabled="!canManage || actionBusy"
-      />
-      <AppInput
-        id="billing-postal"
-        v-model="postalCode"
-        :label="$t('billing.postalCode')"
-        :disabled="!canManage || actionBusy"
-      />
-    </div>
-    <p
-      v-if="profileError"
-      class="billing__error"
-      role="alert"
-    >
-      {{ profileError }}
-    </p>
-    <div class="billing__actions">
-      <AppButton
-        :disabled="!canManage || actionBusy"
-        :loading="actionBusy"
-        @click="emit('save')"
+  <AppFormPage
+    width="full"
+    :native-validation="false"
+    :submitting="actionBusy"
+    :submit-disabled="!canManage"
+    :show-actions="false"
+    :action-error="profileError"
+    @submit="save"
+  >
+    <AppSettingsSection :title="$t('billing.profileTitle')">
+      <AppSettingsRow
+        v-for="field in fields"
+        :key="field.id"
+        :label="$t(field.label)"
+        :label-for="field.id"
+        control-width="full"
       >
-        {{ $t('billing.saveProfile') }}
-      </AppButton>
-      <AppButton
-        v-if="showCatalogReview"
-        variant="secondary"
-        :loading="actionBusy"
-        @click="emit('review-catalog')"
-      >
-        {{ $t('billing.confirmCatalog') }}
-      </AppButton>
-    </div>
-  </AppPageSection>
+        <AppInput
+          :id="field.id"
+          v-model="field.model.value"
+          :type="field.type"
+          :maxlength="field.maxlength"
+          :disabled="!canManage || actionBusy"
+        />
+      </AppSettingsRow>
+      <template #footer>
+        <AppButton
+          type="submit"
+          :disabled="!canManage"
+          :loading="actionBusy"
+        >
+          {{ $t('billing.saveProfile') }}
+        </AppButton>
+        <AppButton
+          v-if="showCatalogReview"
+          variant="secondary"
+          :loading="actionBusy"
+          @click="emit('review-catalog')"
+        >
+          {{ $t('billing.confirmCatalog') }}
+        </AppButton>
+      </template>
+    </AppSettingsSection>
+  </AppFormPage>
 </template>
-
-<style scoped>
-.billing__form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: var(--space-12);
-}
-
-.billing__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
-.billing__error {
-  padding: var(--space-12);
-  border: 1px solid var(--danger);
-  border-radius: var(--radius-control-m);
-  background: var(--danger-soft);
-  color: var(--danger-text);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-}
-</style>

@@ -114,12 +114,15 @@ try {
     return { action: 'Chromium CDP touch drag', history: true, reload: true, active: 'catalog' };
   });
 
-  await scenario({ id: 'context-menu-settings', source: 'src/app/layouts/SiteContextMenu.vue:302', scenario: 'Page context menu routes to Settings', start: '/plans', destination: '/settings', width: 1440 }, async (page) => {
+  await scenario({ id: 'context-menu-catalog', source: 'src/app/layouts/SiteContextMenu.vue:171', scenario: 'Page context menu routes to Catalog', start: '/plans', destination: '/', width: 1440 }, async (page) => {
     await title(page).click({ button: 'right' });
-    await page.locator('[data-menu-id="settings"]').click();
-    await expectPath(page, '/settings');
-    await verifyHistory(page, '/plans', '/settings', navActive(page, '.app-layout__nav', '/settings'));
-    return { action: 'Right click and menu selection', history: true, reload: true, active: 'settings' };
+    const catalogAction = page.getByRole('menuitem', { name: 'Plans', exact: true });
+    await catalogAction.waitFor();
+    assert.equal(await page.locator('[data-menu-id="settings"]').count(), 0);
+    await catalogAction.click();
+    await expectPath(page, '/');
+    await verifyHistory(page, '/plans', '/', navActive(page, '.app-layout__nav', '/'));
+    return { action: 'Right click and Catalog selection', history: true, reload: true, active: 'catalog' };
   });
 
   for (const width of [320, 700]) {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
@@ -28,6 +29,7 @@ watch(data, (value) => {
 const mutation = useEducationMutation();
 const { busy, error: actionError, uncertain } = mutation;
 async function save(): Promise<void> {
+  if (!canEdit.value) return;
   await mutation.run(
     () => educationApi.assignTeachers(workspace.organizationId, props.groupId, selected.value),
     () => refresh(),
@@ -49,10 +51,13 @@ function setTeacher(accountId: string, checked: boolean): void {
       :error="error"
       @retry="refresh"
     />
-    <form
+    <AppFormPage
       v-if="teachers.length"
-      class="edu-form"
-      @submit.prevent="save"
+      width="full"
+      :show-actions="canEdit"
+      :submitting="busy"
+      :submit-disabled="!canEdit || uncertain"
+      @submit="save"
     >
       <fieldset class="edu-teacher-options">
         <legend class="visually-hidden">{{ t('education.teacherAssignments') }}</legend>
@@ -72,21 +77,22 @@ function setTeacher(accountId: string, checked: boolean): void {
         :uncertain="uncertain"
         @retry="refresh"
       />
-      <AppButton
-        leading-icon="check"
-        v-if="canEdit"
-        type="submit"
-        :disabled="busy || uncertain"
-        variant="soft"
-        size="s"
-        touch-target="compact"
-      >
-        {{ t('education.save') }}
-      </AppButton>
-    </form>
+      <template #actions>
+        <AppButton
+          leading-icon="check"
+          type="submit"
+          :disabled="busy || uncertain"
+          variant="soft"
+          size="s"
+          touch-target="compact"
+        >
+          {{ t('education.save') }}
+        </AppButton>
+      </template>
+    </AppFormPage>
     <p
       v-else-if="data"
-      class="edu-subtle"
+      class="app-secondary-text"
     >
       {{ t('education.noGroupTeachers') }}
     </p>

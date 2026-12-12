@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { useEducationI18n } from '@/modules/education/i18n';
+import { actT } from '@/modules/activity/activityI18n';
 import type { QuestionEditorProps } from './assessmentEditorTypes';
 
 defineProps<QuestionEditorProps>();
-
-const { t } = useEducationI18n();
 </script>
 
 <template>
   <div class="edu-q-hint">
-    {{ t('education.longTextManualHint') }}
+    {{ actT('longTextManualHint') }}
   </div>
 </template>
 

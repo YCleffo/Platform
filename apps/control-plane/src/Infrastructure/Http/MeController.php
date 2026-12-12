@@ -19,7 +19,7 @@ final class MeController extends AbstractController
     #[Route('/api/control/me', name: 'control_me', methods: ['GET'])]
     public function me(): JsonResponse
     {
-        return new JsonResponse($this->currentUser->profile($this->user()->id()));
+        return new JsonResponse($this->currentUser->profile($this->user()->id()), headers: ['Cache-Control' => 'no-store']);
     }
 
     private function user(): ControlUserPrincipal

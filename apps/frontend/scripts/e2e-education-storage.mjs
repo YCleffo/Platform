@@ -111,7 +111,7 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
   await page.locator('input[type="file"]').waitFor();
   const versions = async (name) => (await api(`/files/versions?path=${encodeURIComponent(name)}`, { resource })).items;
   const files = async () => (await api('/files?offset=0', { resource })).items;
-  const row = (name, view = page) => view.locator('.edu-list__item').filter({ hasText: name });
+  const row = (name, view = page) => view.locator('.app-item-list__row').filter({ hasText: name });
   const retry = (name) => page.getByRole('button', { name: `Повторить загрузку ${name}`, exact: true });
   const chooseFile = async (name, buffer, view = page) => {
     await view.locator('input[type="file"]').setInputFiles({ name, buffer, mimeType: 'application/octet-stream' });
@@ -185,7 +185,7 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
   try {
     await publish(name, () => chooseFile(name, original));
   } catch (error) {
-    const message = await page.locator('main .edu-error[role="alert"]').first().textContent({ timeout: 1500 }).catch(() => '');
+    const message = await page.locator('main .app-feedback-error[role="alert"]').first().textContent({ timeout: 1500 }).catch(() => '');
     throw new Error(`Initial signed upload did not publish${message ? ` (${message})` : ''}.`, { cause: error });
   }
   const first = (await versions(name))[0];
@@ -220,10 +220,15 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
   let prematureDownload = false;
   const recordDownload = () => { prematureDownload = true; };
   page.on('download', recordDownload);
+  const progress = page
+    .getByRole('progressbar', { name: 'Скачивание', exact: true })
+    .and(page.locator('#document-download-progress'));
   try {
     await downloadButton(name).click();
     await heldDownload.wait();
-    await page.locator('#document-download-progress').waitFor();
+    await progress.waitFor();
+    assert.equal(await progress.getAttribute('aria-valuenow'), '0');
+    assert.equal(await progress.getAttribute('aria-valuemax'), String(original.length));
     await page.getByRole('button', { name: 'Отменить передачу', exact: true }).click();
     await page.locator('#document-download-progress').waitFor({ state: 'hidden' });
   } finally {
@@ -256,7 +261,7 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
   }, verifyWritable);
   await download(name, original);
   await publish(outageName, () => retry(outageName).click()).catch(async (error) => {
-    const message = await page.locator('main .edu-error[role="alert"]').first()
+    const message = await page.locator('main .app-feedback-error[role="alert"]').first()
       .textContent({ timeout: 1500 }).catch(() => '');
     throw new Error(`Upload did not recover after the S3 restart${message ? ` (${message})` : ''}.`, { cause: error });
   });

@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue';
-import { useI18n } from 'vue-i18n';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppErrorState, {
-  isTerminalPageError,
-  type AppErrorKind,
-} from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { isTerminalPageError, type AppErrorKind } from '@/shared/ui/feedback/AppErrorState.vue';
 
 export type AppPageWidth = 'standard' | 'wide' | 'narrow' | 'full';
 
@@ -17,6 +12,8 @@ interface Props {
   compactStates?: boolean;
   /** For title-only headers when persistent navigation already names the page. */
   headerVisuallyHidden?: boolean;
+  /** Give a collection body the remaining shell height without scrolling its toolbar. */
+  containedBody?: boolean;
   loading?: boolean;
   loadingVariant?: 'text' | 'card' | 'list' | 'table';
   loadingLines?: number;
@@ -26,6 +23,7 @@ interface Props {
   errorKind?: AppErrorKind;
   errorTitle?: string;
   empty?: string | null;
+  searchEmpty?: string | null;
   emptyDescription?: string;
   emptyIcon?: Component;
 }
@@ -35,6 +33,7 @@ const props = withDefaults(defineProps<Props>(), {
   as: 'section',
   compact: false,
   headerVisuallyHidden: false,
+  containedBody: false,
   loading: false,
   loadingVariant: 'card',
   loadingLines: 3,
@@ -48,8 +47,7 @@ const props = withDefaults(defineProps<Props>(), {
   emptyIcon: undefined,
 });
 
-const emit = defineEmits<{ retry: [] }>();
-const { t } = useI18n();
+const emit = defineEmits<{ retry: []; 'clear-search': [] }>();
 const blocked = computed(() => isTerminalPageError(props.errorKind));
 </script>
 
@@ -57,7 +55,11 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
   <component
     :is="props.as"
     class="app-page"
-    :class="[`app-page--${props.width}`, { 'app-page--compact': props.compact }]"
+    :data-app-contained-body="props.containedBody ? '' : undefined"
+    :class="[
+      `app-page--${props.width}`,
+      { 'app-page--compact': props.compact, 'app-page--contained': props.containedBody },
+    ]"
   >
     <div
       v-if="$slots.header"
@@ -79,49 +81,57 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
     >
       <slot name="toolbar" />
     </div>
-    <div
-      v-if="props.loading && !blocked"
-      class="app-page__state"
-      role="status"
-      :aria-label="t('common.loading')"
-    >
-      <slot name="loading">
-        <AppSkeleton
-          :variant="props.loadingVariant"
-          :lines="props.loadingLines"
-          :rows="props.loadingRows"
-          :columns="props.loadingColumns"
-        />
-      </slot>
-    </div>
-    <AppErrorState
-      v-else-if="props.error || props.errorKind"
-      :kind="props.errorKind"
-      :title="props.errorTitle"
-      :message="props.error ?? undefined"
+    <AppContentState
+      :loading="props.loading"
+      :loading-variant="props.loadingVariant"
+      :loading-lines="props.loadingLines"
+      :loading-rows="props.loadingRows"
+      :loading-columns="props.loadingColumns"
+      spaced-loading
+      :error="props.error"
+      :error-kind="props.errorKind"
+      :error-title="props.errorTitle"
+      :empty="props.empty"
+      :search-empty="props.searchEmpty"
+      :empty-description="props.emptyDescription"
+      :empty-icon="props.emptyIcon"
       :compact="props.compactStates"
       retry
       @retry="emit('retry')"
+      @clear-search="emit('clear-search')"
     >
-      <slot
-        v-if="props.errorKind !== 'access-denied'"
-        name="error"
-      />
-    </AppErrorState>
-    <slot
-      v-else-if="$slots.empty && props.empty"
-      name="empty"
-    />
-    <AppEmptyState
-      v-else-if="props.empty"
-      :title="props.empty"
-      :description="props.emptyDescription"
-      :icon="props.emptyIcon"
-      :compact="props.compactStates"
-    >
-      <slot name="empty-action" />
-    </AppEmptyState>
-    <slot v-else />
+      <template
+        v-if="$slots.loading"
+        #loading
+      >
+        <slot name="loading" />
+      </template>
+      <template
+        v-if="$slots.error"
+        #error
+      >
+        <slot name="error" />
+      </template>
+      <template
+        v-if="$slots.empty"
+        #empty
+      >
+        <slot name="empty" />
+      </template>
+      <template
+        v-if="$slots['empty-action']"
+        #empty-action
+      >
+        <slot name="empty-action" />
+      </template>
+      <div
+        v-if="props.containedBody"
+        class="app-page__contained-body"
+      >
+        <slot />
+      </div>
+      <slot v-else />
+    </AppContentState>
     <slot
       v-if="!blocked"
       name="overlays"
@@ -168,13 +178,23 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
 
 .app-page__header,
 .app-page__toolbar,
-.app-page__state,
 .app-page__footer {
   min-width: 0;
 }
 
-.app-page__state {
-  margin-block: var(--space-8);
+.app-page--contained {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  block-size: max(0px, var(--app-layout-content-block-size, 100dvh));
+}
+
+.app-page__contained-body {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
 }
 
 .app-page__footer:empty {

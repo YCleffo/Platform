@@ -1,16 +1,25 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
+import { isTerminalPageError } from '@/shared/ui/feedback/AppErrorState.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { computed, ref, watch } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { useToast } from '@/shared/composables/useToast';
 import DeviceDetailDialog from './DeviceDetailDialog.vue';
 import DeviceHistoryDialog from './DeviceHistoryDialog.vue';
-import DeviceFiltersBar from './DeviceFiltersBar.vue';
 import DeviceEditorDialog from './DeviceEditorDialog.vue';
 import DeviceAssignDialog from './DeviceAssignDialog.vue';
 import ClassroomManagerDialog from './ClassroomManagerDialog.vue';
-import { canDevice, deviceApi, type Device, type DeviceClassroom, type DeviceStatus } from './api';
+import {
+  canDevice,
+  deviceApi,
+  deviceStates,
+  type Device,
+  type DeviceClassroom,
+  type DeviceStatus,
+} from './api';
 import { useEducationWorkspace } from '../workspace';
 import { educationPageErrorKind, useEducationError } from '../resources';
 import type { EducationBadgeVariant } from '../status';
@@ -58,9 +67,8 @@ const {
   selectedClassroomId,
   selectedStatus,
   searchQuery,
+  submitSearch,
   resetFilters,
-  previousPage,
-  nextPage,
 } = useDeviceList();
 
 const classrooms = useClassrooms({ selectedClassroomId, refreshDevices: refresh });
@@ -88,8 +96,6 @@ const {
   createClassroom,
   renameClassroom,
   restoreClassroom,
-  previousPage: previousClassroomPage,
-  nextPage: nextClassroomPage,
 } = classrooms;
 
 const { detail, detailId, detailLoading, detailError, loadDetail, openDetail, setDetailOpen } =
@@ -251,10 +257,15 @@ watch(
 );
 
 const pageError = computed(() => error.value || allClassroomsError.value);
+const pageErrorKind = computed(() => educationPageErrorKind(pageError.value));
 const pageLoading = computed(() => loading.value || allClassroomsLoading.value);
-const noDevices = computed(() => Boolean(deviceData.value) && !deviceItems.value.length);
 const columns = computed<AppDataTableColumn<Device>[]>(() => [
-  { key: 'name', label: t('education.deviceName'), mobile: 'primary' },
+  {
+    key: 'name',
+    label: t('education.deviceName'),
+    mobile: 'primary',
+    value: (row) => row.name || t('education.computerNumber', { number: row.number }),
+  },
   { key: 'status', label: t('education.deviceStatus') },
   {
     key: 'classroomName',
@@ -283,6 +294,14 @@ async function refreshPage(): Promise<void> {
 const deviceRowAttrs = () => ({ 'data-testid': 'device-row' });
 const deviceItems = computed(() => deviceData.value?.items ?? []);
 const classroomOptions = computed(() => allClassroomsData.value?.items ?? []);
+const classroomFilters = computed(() => [
+  { value: '', label: t('education.allClassrooms') },
+  ...classroomOptions.value.map(({ id, name }) => ({ value: id, label: name })),
+]);
+const statusFilters = computed(() => [
+  { value: '', label: t('education.allStatuses') },
+  ...deviceStates.map((value) => ({ value, label: t(`education.device_${value.toLowerCase()}`) })),
+]);
 const hasFilters = computed(
   () => !!selectedClassroomId.value || !!selectedStatus.value || !!searchQuery.value.trim(),
 );
@@ -305,60 +324,105 @@ useDeviceRealtime({
     :title="t('education.computers')"
     title-visually-hidden
     width="wide"
-    :loading="pageLoading && !deviceData"
-    :error="pageError ? issue(pageError) : null"
-    :error-kind="educationPageErrorKind(pageError)"
-    :empty="noDevices ? t('education.noDevices') : null"
-    :search-active="noDevices && hasFilters"
-    :search-empty="t('education.noSearchResults')"
-    :offset="offset"
-    :limit="50"
-    :has-more="deviceData?.nextOffset != null"
-    :pagination-loading="loading"
+    :error="isTerminalPageError(pageErrorKind) ? issue(pageError) : null"
+    :error-kind="pageErrorKind"
     @retry="refreshPage"
-    @clear-search="resetFilters"
-    @prev="previousPage"
-    @next="nextPage"
-    @update:offset="offset = $event"
+    :show-pagination="false"
   >
-    <template #header-actions>
-      <AppButton
-        variant="secondary"
-        @click="showClassroomModal = true"
-      >
-        {{ t('education.manageClassrooms') }}
-      </AppButton>
-      <AppButton
-        leading-icon="plus"
-        @click="showCreate = true"
-      >
-        {{ t('education.addDevice') }}
-      </AppButton>
-    </template>
-
-    <template #toolbar>
-      <DeviceFiltersBar
-        v-if="allClassroomsData"
-        v-model:selected-classroom-id="selectedClassroomId"
-        v-model:selected-status="selectedStatus"
-        v-model:search-query="searchQuery"
-        :classrooms="classroomOptions"
-        :count="deviceItems.length"
-        @reset="resetFilters"
-        @refresh="refreshPage"
-      />
-    </template>
-
     <AppDataTable
       :columns="columns"
+      :loading="pageLoading"
+      :error="pageError ? issue(pageError) : null"
+      :empty="t('education.noDevices')"
+      :search-active="hasFilters"
+      :search-empty="t('education.noSearchResults')"
+      :pagination="
+        deviceData
+          ? {
+              offset: deviceData.offset,
+              limit: deviceData.limit,
+              total: null,
+              nextOffset: deviceData.nextOffset,
+              loading,
+            }
+          : undefined
+      "
+      @retry="refreshPage"
+      @clear-search="resetFilters"
+      @update:offset="offset = $event"
       :rows="deviceItems"
       :row-attrs="deviceRowAttrs"
       row-key="id"
       :label="t('education.computers')"
-      mobile-layout="list"
-      compact
-      framed
+      mobile-layout="accordion"
     >
+      <template #search>
+        <AppSearchField
+          id="search-filter"
+          v-model="searchQuery"
+          :label="t('education.searchComputers')"
+          header-search="local"
+          maxlength="80"
+          @submit="submitSearch"
+          @clear="submitSearch"
+        />
+      </template>
+      <template #filters>
+        <AppDropdown
+          id="classroom-filter"
+          v-model="selectedClassroomId"
+          :label="t('education.classroom')"
+          :disabled="!allClassroomsData"
+          :options="classroomFilters"
+          show-label
+        />
+        <AppDropdown
+          id="status-filter"
+          v-model="selectedStatus"
+          :label="t('education.deviceStatus')"
+          :options="statusFilters"
+          show-label
+        />
+        <AppButton
+          v-if="hasFilters"
+          type="button"
+          variant="ghost"
+          icon="close"
+          :label="t('education.resetFilters')"
+          @click="resetFilters"
+        />
+        <span
+          role="status"
+          class="visually-hidden"
+        >
+          {{ t('education.resultsCount', { count: deviceItems.length }) }}
+        </span>
+      </template>
+      <template #toolbar-actions="{ compact }">
+        <AppButton
+          :label="t('education.refresh')"
+          :icon="compact ? undefined : 'restart'"
+          :leading-icon="compact ? 'restart' : undefined"
+          :loading="pageLoading"
+          variant="secondary"
+          @click="refreshPage"
+        >
+          <template v-if="compact">{{ t('education.refresh') }}</template>
+        </AppButton>
+        <AppButton
+          variant="secondary"
+          @click="showClassroomModal = true"
+        >
+          {{ t('education.manageClassrooms') }}
+        </AppButton>
+        <AppButton
+          leading-icon="plus"
+          variant="primary"
+          @click="showCreate = true"
+        >
+          {{ t('education.addDevice') }}
+        </AppButton>
+      </template>
       <template #cell-name="{ row }">
         <strong class="device-list__name">
           {{ row.name || t('education.computerNumber', { number: row.number }) }}
@@ -465,6 +529,7 @@ useDeviceRealtime({
         :error="classroomError"
         :busy="classroomBusy"
         :offset="classroomOffset"
+        :limit="classroomPage?.limit"
         :next-offset="classroomPage?.nextOffset ?? null"
         :editing-id="editingClassroomId"
         @close="setClassroomOpen(false)"
@@ -475,8 +540,7 @@ useDeviceRealtime({
         @restore="restoreClassroom"
         @archive="requestArchive"
         @retry="refreshClassroomList"
-        @prev="previousClassroomPage"
-        @next="nextClassroomPage"
+        @update:offset="classroomOffset = $event"
       />
 
       <DeviceHistoryDialog

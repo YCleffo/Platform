@@ -1,47 +1,54 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, defineAsyncComponent, h, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import { useTheme, type Theme } from '@/app/theme';
-import { useAppearance, type Density } from '@/app/appearance';
 import { useToast } from '@/shared/composables/useToast';
+import { downloadBlob } from '@/shared/browser/download';
+import { writeClipboardText } from '@/shared/browser/clipboard';
 import { browserShortcutLabel } from '@/shared/navigation/shortcuts';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
-import type { MenuItem } from '@/shared/ui/menus/types';
+import {
+  SEARCH_CONTEXT_TARGET,
+  type ContextMenuItem,
+  type MenuItem,
+} from '@/shared/ui/menus/types';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import QrCode from '@/shared/ui/media/QrCode.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import {
   ChevronLeft,
   ChevronRight,
   Copy,
   LayoutGrid,
   Link,
-  Moon,
   Paste,
   RotateCw,
   Scissors,
-  Settings,
   Share,
-  Sun,
 } from '@/shared/ui/icons';
 
 const { t } = useI18n();
 const router = useRouter();
 const toast = useToast();
-const { theme, setTheme } = useTheme();
-const { appearance, updateAppearance } = useAppearance();
-
-const themes: Theme[] = ['light', 'dark', 'system'];
-const densities: Density[] = ['compact', 'comfortable', 'spacious'];
+const QrCode = defineAsyncComponent({
+  loader: () => import('@/shared/ui/media/QrCode.vue'),
+  loadingComponent: () => h(AppContentState, { loading: true, compact: true }),
+  errorComponent: () => h(AppContentState, { error: t('errors.network'), compact: true }),
+});
+const shareQrCode = ref<InstanceType<typeof QrCode> | null>(null);
 
 const selectedText = ref('');
 const targetResourceUrl = ref('');
 const targetResourceTitle = ref('');
-const hasClipboard = ref(false);
 const clipboardText = ref('');
-const canCut = ref(false);
 let contextVersion = 0;
+interface SearchSelection {
+  field: HTMLInputElement;
+  from: number;
+  to: number;
+  value: string;
+}
+const searchSelection = shallowRef<SearchSelection>();
 
 const shareDialogOpen = ref(false);
 const shareUrl = ref('');
@@ -50,11 +57,25 @@ const qrContainerRef = ref<HTMLElement | null>(null);
 
 function prepareItems({ target }: { target: HTMLElement }): void {
   const version = ++contextVersion;
-  if (typeof window !== 'undefined' && window.getSelection) {
-    selectedText.value = window.getSelection()?.toString().trim() ?? '';
-  } else {
-    selectedText.value = '';
+  searchSelection.value = undefined;
+  clipboardText.value = '';
+  if (target instanceof HTMLInputElement && target.matches(SEARCH_CONTEXT_TARGET)) {
+    const { value, selectionStart, selectionEnd } = target;
+    const from = selectionStart ?? value.length;
+    const to = selectionEnd ?? from;
+    searchSelection.value = { field: target, from, to, value };
+    selectedText.value = value.slice(from, to);
+    if (!target.readOnly && !target.disabled) {
+      void navigator.clipboard
+        ?.readText?.()
+        .then((text) => {
+          if (version === contextVersion && target.isConnected) clipboardText.value = text;
+        })
+        .catch(() => undefined);
+    }
+    return;
   }
+  selectedText.value = window.getSelection()?.toString().trim() ?? '';
 
   const anchorEl = target.closest<HTMLAnchorElement>('a[href]');
   const imgEl = target.closest<HTMLImageElement>('img[src]');
@@ -73,83 +94,83 @@ function prepareItems({ target }: { target: HTMLElement }): void {
     targetResourceUrl.value = typeof window !== 'undefined' ? window.location.href : '';
     targetResourceTitle.value = typeof document !== 'undefined' ? document.title : '';
   }
-
-  hasClipboard.value = false;
-  clipboardText.value = '';
-  const isEditable = target.isContentEditable;
-  canCut.value = isEditable && selectedText.value.length > 0;
-  if (
-    typeof navigator !== 'undefined' &&
-    navigator.clipboard &&
-    typeof navigator.clipboard.readText === 'function'
-  ) {
-    void navigator.clipboard
-      .readText()
-      .then((text) => {
-        if (version !== contextVersion || !target.isConnected || !text) return;
-        hasClipboard.value = true;
-        clipboardText.value = text;
-      })
-      .catch(() => undefined);
-  }
 }
 
-const navigationActions = computed<MenuItem[]>(() => [
-  {
-    id: 'nav-back',
-    label: t('menus.back'),
-    icon: ChevronLeft,
-    shortcut: browserShortcutLabel('back'),
-  },
-  {
-    id: 'nav-forward',
-    label: t('menus.forward'),
-    icon: ChevronRight,
-    shortcut: browserShortcutLabel('forward'),
-  },
-  {
-    id: 'reload',
-    label: t('menus.reload'),
-    icon: RotateCw,
-    shortcut: browserShortcutLabel('reload'),
-  },
-]);
+const navigationActions = computed<ContextMenuItem[]>(() =>
+  searchSelection.value
+    ? []
+    : [
+        {
+          id: 'nav-back',
+          label: t('menus.back'),
+          icon: ChevronLeft,
+          shortcut: browserShortcutLabel('back'),
+        },
+        {
+          id: 'nav-forward',
+          label: t('menus.forward'),
+          icon: ChevronRight,
+          shortcut: browserShortcutLabel('forward'),
+        },
+        {
+          id: 'reload',
+          label: t('menus.reload'),
+          icon: RotateCw,
+          shortcut: browserShortcutLabel('reload'),
+        },
+      ],
+);
 
-const items = computed<MenuItem[]>(() => {
+const items = computed<ContextMenuItem[]>(() => {
   const hasSelection = selectedText.value.length > 0;
+  const writable = canEditSearch(searchSelection.value);
   const isTargetUrl = Boolean(
+    !searchSelection.value &&
     targetResourceUrl.value &&
     typeof window !== 'undefined' &&
     targetResourceUrl.value !== window.location.href,
   );
+  const copyLinkAction: ContextMenuItem = {
+    id: 'copy-link',
+    label: isTargetUrl ? t('menus.copyLink') : t('menus.copyPageLink'),
+    icon: Link,
+  };
+  const copyResourceFirst = isTargetUrl && !hasSelection;
 
-  return [
-    {
-      id: 'copy',
-      label: hasSelection ? t('menus.copy') : isTargetUrl ? t('menus.copyLink') : t('menus.copy'),
-      icon: Copy,
-      shortcut: browserShortcutLabel('copy'),
-      disabled: !hasSelection && !isTargetUrl,
-    },
+  const edit: ContextMenuItem[] = [
+    copyResourceFirst
+      ? copyLinkAction
+      : {
+          id: 'copy',
+          label: t('menus.copy'),
+          icon: Copy,
+          shortcut: browserShortcutLabel('copy'),
+          disabled: !hasSelection,
+        },
     {
       id: 'cut',
       label: t('menus.cut'),
       icon: Scissors,
       shortcut: browserShortcutLabel('cut'),
-      disabled: !canCut.value,
+      disabled: !writable || !hasSelection,
     },
     {
       id: 'paste',
       label: t('menus.paste'),
       icon: Paste,
       shortcut: browserShortcutLabel('paste'),
-      disabled: !hasClipboard.value,
+      disabled: !writable || !clipboardText.value,
     },
     {
       id: 'select-all',
       label: t('menus.selectAll'),
+      icon: 'text-selection',
       shortcut: browserShortcutLabel('selectAll'),
     },
+  ];
+  if (searchSelection.value) return edit;
+  return [
+    ...edit,
     { id: 'sep-edit', kind: 'separator', label: '' },
     {
       id: 'share',
@@ -157,75 +178,73 @@ const items = computed<MenuItem[]>(() => {
       icon: Share,
       description: isTargetUrl ? t('menus.shareResource') : t('menus.sharePage'),
     },
-    {
-      id: 'copy-link',
-      label: isTargetUrl ? t('menus.copyLink') : t('menus.copyPageLink'),
-      icon: Link,
-    },
+    ...(copyResourceFirst ? [] : [copyLinkAction]),
     { id: 'sep-share', kind: 'separator', label: '' },
-    { id: 'settings', label: t('nav.settings'), icon: Settings },
     { id: 'catalog', label: t('nav.catalog'), icon: LayoutGrid },
-    { id: 'sep-site', kind: 'separator', label: '' },
-    {
-      id: 'theme',
-      label: t('appearance.theme'),
-      icon: theme.value === 'dark' ? Moon : Sun,
-      children: themes.map((value) => ({
-        id: `theme:${value}`,
-        label: t(`appearance.theme_${value}`),
-        checked: theme.value === value,
-        checkType: 'radio',
-      })),
-    },
-    {
-      id: 'density',
-      label: t('appearance.density'),
-      children: densities.map((value) => ({
-        id: `density:${value}`,
-        label: t(`appearance.density_${value}`),
-        checked: appearance.density === value,
-        checkType: 'radio',
-      })),
-    },
   ];
 });
 
+function canEditSearch(selection: SearchSelection | undefined): selection is SearchSelection {
+  return Boolean(
+    selection &&
+    selection.field.isConnected &&
+    !selection.field.disabled &&
+    !selection.field.readOnly &&
+    selection.field.value === selection.value,
+  );
+}
+
+function replaceSearchSelection(selection: SearchSelection, text: string): boolean {
+  const { field, from, to, value } = selection;
+  if (!canEditSearch(selection)) return false;
+  const available =
+    field.maxLength < 0 ? text.length : Math.max(0, field.maxLength - value.length + to - from);
+  field.focus({ preventScroll: true });
+  field.setRangeText(text.slice(0, available), from, to, 'end');
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+
+async function writeClipboard(value: string): Promise<boolean> {
+  const copied = await writeClipboardText(value);
+  if (!copied) toast.show(t('menus.clipboardUnavailable'), 'error');
+  return copied;
+}
+
+async function copyLink(url: string): Promise<void> {
+  if (url && (await writeClipboard(url))) toast.show(t('menus.copiedLink'), 'success');
+}
+
 async function select(item: MenuItem): Promise<void> {
+  const fieldSelection = searchSelection.value;
+  const version = contextVersion;
   if (item.id === 'copy') {
-    if (selectedText.value) {
-      if (typeof navigator !== 'undefined' && navigator.clipboard) {
-        await navigator.clipboard.writeText(selectedText.value);
-        toast.show(t('menus.copiedText'), 'success');
-      }
-    } else if (targetResourceUrl.value) {
-      if (typeof navigator !== 'undefined' && navigator.clipboard) {
-        await navigator.clipboard.writeText(targetResourceUrl.value);
-        toast.show(t('menus.copiedLink'), 'success');
-      }
+    if (selectedText.value && (await writeClipboard(selectedText.value))) {
+      toast.show(t('menus.copiedText'), 'success');
     }
   } else if (item.id === 'cut') {
-    if (selectedText.value) {
-      if (typeof navigator !== 'undefined' && navigator.clipboard) {
-        await navigator.clipboard.writeText(selectedText.value);
-      }
-      document.execCommand('delete');
+    if (
+      canEditSearch(fieldSelection) &&
+      selectedText.value &&
+      (await writeClipboard(selectedText.value)) &&
+      version === contextVersion &&
+      replaceSearchSelection(fieldSelection, '')
+    ) {
       toast.show(t('menus.cutDone'), 'success');
     }
   } else if (item.id === 'paste') {
-    if (clipboardText.value) {
-      if (document.activeElement && 'value' in document.activeElement) {
-        const input = document.activeElement as HTMLInputElement;
-        const start = input.selectionStart ?? input.value.length;
-        const end = input.selectionEnd ?? input.value.length;
-        input.setRangeText(clipboardText.value, start, end, 'end');
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-      } else {
-        document.execCommand('insertText', false, clipboardText.value);
-      }
+    if (
+      fieldSelection &&
+      clipboardText.value &&
+      replaceSearchSelection(fieldSelection, clipboardText.value)
+    ) {
       toast.show(t('menus.pasted'), 'success');
     }
   } else if (item.id === 'select-all') {
-    document.execCommand('selectAll');
+    if (fieldSelection?.field.isConnected) {
+      fieldSelection.field.focus({ preventScroll: true });
+      fieldSelection.field.select();
+    } else if (!fieldSelection) document.execCommand('selectAll');
   } else if (item.id === 'share') {
     shareUrl.value =
       targetResourceUrl.value || (typeof window !== 'undefined' ? window.location.href : '');
@@ -233,23 +252,14 @@ async function select(item: MenuItem): Promise<void> {
       targetResourceTitle.value || (typeof document !== 'undefined' ? document.title : '');
     shareDialogOpen.value = true;
   } else if (item.id === 'copy-link') {
-    const url =
-      targetResourceUrl.value || (typeof window !== 'undefined' ? window.location.href : '');
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      await navigator.clipboard.writeText(url);
-      toast.show(t('menus.copiedLink'), 'success');
-    }
+    await copyLink(targetResourceUrl.value || window.location.href);
   } else if (item.id === 'nav-back') {
     if (typeof window !== 'undefined') window.history.back();
   } else if (item.id === 'nav-forward') {
     if (typeof window !== 'undefined') window.history.forward();
   } else if (item.id === 'reload') {
     if (typeof window !== 'undefined') window.location.reload();
-  } else if (item.id.startsWith('theme:')) {
-    setTheme(item.id.slice(6) as Theme);
-  } else if (item.id.startsWith('density:')) {
-    updateAppearance({ density: item.id.slice(8) as Density });
-  } else if (item.id === 'settings' || item.id === 'catalog') {
+  } else if (item.id === 'catalog') {
     void router.push({ name: item.id });
   }
 }
@@ -258,29 +268,17 @@ const canWebShare = computed(
   () => typeof navigator !== 'undefined' && typeof navigator.share === 'function',
 );
 
-async function copyShareUrl(): Promise<void> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard) {
-    await navigator.clipboard.writeText(shareUrl.value);
-    toast.show(t('menus.copiedLink'), 'success');
-  }
-}
-
 function downloadQr(): void {
   const svgEl = qrContainerRef.value?.querySelector('svg');
   if (!svgEl) return;
   const serializer = new XMLSerializer();
   const source = serializer.serializeToString(svgEl);
   const blob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
   const safeName = (shareTitle.value || 'resource')
     .toLowerCase()
     .replace(/[^a-z0-9а-яё]+/gi, '-')
     .slice(0, 30);
-  a.download = `qr-${safeName || 'code'}.svg`;
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, `qr-${safeName || 'code'}.svg`);
   toast.show(t('menus.qrDownloaded'), 'success');
 }
 
@@ -322,6 +320,7 @@ async function shareViaNavigator(): Promise<void> {
         class="share-dialog__qr-container"
       >
         <QrCode
+          ref="shareQrCode"
           :value="shareUrl"
           :size="200"
           :margin="2"
@@ -342,12 +341,13 @@ async function shareViaNavigator(): Promise<void> {
           :label="$t('menus.copyUrl')"
           variant="secondary"
           size="s"
-          @click="copyShareUrl"
+          @click="copyLink(shareUrl)"
         />
 
         <AppButton
           icon="download"
           :label="$t('menus.downloadQr')"
+          :disabled="!shareQrCode"
           variant="secondary"
           size="s"
           @click="downloadQr"

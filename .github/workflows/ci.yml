@@ -133,9 +133,11 @@ jobs:
           python-version: '3.12'
       - uses: microsoft/setup-msbuild@v3
       - name: Build Credential Provider DLL
-        run: msbuild apps/agent/Platform.CredentialProvider/Platform.CredentialProvider.vcxproj /p:Configuration=Release /p:Platform=x64
-      - name: Build all agent components
+        run: msbuild apps/agent/Service/Native/CredentialProvider/Platform.CredentialProvider.vcxproj /p:Configuration=Release /p:Platform=x64
+      - name: Build Service and Agent
         run: dotnet build apps/agent/Platform.Agent.sln --configuration Release
+      - name: Build verification configuration
+        run: dotnet build apps/agent/Service --configuration Verification
       - name: Validate agent deployment scripts
         shell: pwsh
         run: |
@@ -146,13 +148,13 @@ jobs:
             if ($errors.Count -gt 0) { throw "$($_.FullName): $($errors[0].Message)" }
           }
       - name: Run agent protocol and recovery tests
-        run: dotnet run --project apps/agent/Platform.Agent.Tests --configuration Release --no-build
+        run: dotnet run --project apps/agent/Service --configuration Verification --no-build -- protocol
       - name: Run agent regression and safe IPC tests
-        run: dotnet run --project apps/agent/Platform.Agent.RegressionTests --configuration Release --no-build
+        run: dotnet run --project apps/agent/Service --configuration Verification --no-build -- recovery
       - name: Run agent S3 transfer and storage resilience tests
-        run: dotnet run --project apps/agent/Platform.Agent.StorageTests --configuration Release --no-build
+        run: dotnet run --project apps/agent/Service --configuration Verification --no-build -- storage
       - name: Exercise actual service IPC
-        run: python apps/agent/tests/ipc_smoke.py
+        run: python apps/agent/Service/Tests/ipc_smoke.py
 
   backend-fast:
     name: Core В· fast feedback
@@ -575,6 +577,9 @@ jobs:
 
       - name: Verify Commercial runtime role least privilege
         run: bash ./scripts/ci/db-role-gate.sh commercial
+
+      - name: Verify Commercial owner grants
+        run: bash ./scripts/ci/commercial-owner-test.sh
 
       - name: Verify Commercial backup manifest and restore drill
         run: bash scripts/ci/database-restore-drill.sh control

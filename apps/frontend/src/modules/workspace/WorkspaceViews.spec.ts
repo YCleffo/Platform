@@ -1,18 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
-import { createMemoryHistory } from 'vue-router';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createAppRouter } from '@/app/router';
+import { commercialAccount } from '@/core/api';
 import { ApiError } from '@/shared/api/errors';
 import { i18n } from '@/shared/i18n';
 import { workspaceApi } from '@/shared/api/workspaceApi';
-import { notificationsApi } from '@/shared/api/notificationsApi';
+import { notificationsApi, type NotificationDeliverySettings } from '@/shared/api/notificationsApi';
 import { clearToasts } from '@/shared/composables/useToast';
 import AppToast from '@/shared/ui/feedback/AppToast.vue';
+import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import TrashView from './TrashView.vue';
 import GlobalSearchView from './GlobalSearchView.vue';
 import UndoToastHost from './UndoToastHost.vue';
 import CommandPalette from './CommandPalette.vue';
+import WorkspaceDashboardView from './WorkspaceDashboardView.vue';
+import { workspaceDestinations } from './workspaceNavigation';
 import NotificationsCenterView from '@/modules/notifications/NotificationsCenterView.vue';
 import { useOperationsCenter } from './useOperationsCenter';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -48,6 +53,8 @@ vi.mock('@/shared/api/notificationsApi', () => ({
     bulkArchive: vi.fn(),
     getPreferences: vi.fn(),
     updatePreference: vi.fn(),
+    deliverySettings: vi.fn(),
+    saveDeliverySettings: vi.fn(),
     registerPushSubscription: vi.fn(),
   },
 }));
@@ -75,6 +82,17 @@ function startWorkspaceSession(): void {
   });
 }
 
+function createWorkspaceRouter() {
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: workspaceDestinations.map(({ routeName }, index) => ({
+      name: routeName,
+      path: index === 0 ? '/' : `/${routeName}`,
+      component: {},
+    })),
+  });
+}
+
 describe('Workspace views and components', () => {
   let pinia = createPinia();
 
@@ -82,10 +100,18 @@ describe('Workspace views and components', () => {
     pinia = createPinia();
     setActivePinia(pinia);
     vi.clearAllMocks();
+    vi.spyOn(commercialAccount, 'me').mockRejectedValue(
+      new ApiError(
+        401,
+        'authentication_required',
+        'No Commercial session in the workspace fixture',
+      ),
+    );
   });
 
   afterEach(() => {
     if (coreAdminSession.accessToken()) coreAdminSession.clear();
+    vi.mocked(commercialAccount.me).mockRestore();
   });
 
   it('TrashView handles 409 restore_conflict and retries with renameOnConflict', async () => {
@@ -151,13 +177,112 @@ describe('Workspace views and components', () => {
     wrapper.unmount();
   });
 
-  it('GlobalSearchView searches and renders highlighted snippets', async () => {
+  it('keeps the new organization’s trash when an earlier empty operation completes', async () => {
+    startWorkspaceSession();
+    vi.mocked(workspaceApi.getContext).mockResolvedValue({
+      organizations: [
+        { id: 'org-1', name: 'First organization' },
+        { id: 'org-2', name: 'Second organization' },
+      ],
+      availableModules: [],
+    });
+    vi.mocked(workspaceApi.listOperations).mockResolvedValue({
+      items: [],
+      activeCount: 0,
+      total: 0,
+    });
+    vi.mocked(workspaceApi.listTrash).mockImplementation(async ({ organizationId } = {}) => ({
+      total: 1,
+      items: [
+        {
+          id: `trash-${organizationId}`,
+          entityType: 'file',
+          entityId: `file-${organizationId}`,
+          category: 'files',
+          title: organizationId === 'org-2' ? 'Second folder' : 'First folder',
+          deletedAt: '2026-11-25T10:00:00Z',
+        },
+      ],
+    }));
+    let finish!: (result: { purgedCount: number }) => void;
+    vi.mocked(workspaceApi.emptyTrash).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const router = createWorkspaceRouter();
+    const wrapper = mount(TrashView, { global: { plugins: [pinia, i18n, router] } });
+    try {
+      await flushPromises();
+      expect(wrapper.text()).toContain('First folder');
+      await wrapper.get('[data-testid="trash-empty-btn"]').trigger('click');
+      const confirm = document.body.querySelector<HTMLButtonElement>(
+        '.app-dialog:not([inert]) .confirm__actions > button:last-child',
+      );
+      expect(confirm).not.toBeNull();
+      confirm?.click();
+      confirm?.click();
+      expect(workspaceApi.emptyTrash).toHaveBeenCalledOnce();
+      expect(workspaceApi.emptyTrash).toHaveBeenCalledWith('org-1');
+
+      useOperationsCenter().setOrganizationId('org-2');
+      await flushPromises();
+      expect(wrapper.text()).toContain('Second folder');
+      finish({ purgedCount: 1 });
+      await flushPromises();
+      expect(wrapper.text()).toContain('Second folder');
+      expect(wrapper.findAll('[data-testid="trash-item"]')).toHaveLength(1);
+      expect(wrapper.get('[data-testid="trash-empty-btn"]').attributes('disabled')).toBeUndefined();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('uses the shared table to page Trash and honors the server cursor for filtered rows', async () => {
+    startWorkspaceSession();
+    vi.mocked(workspaceApi.listTrash).mockImplementation(async ({ category, offset } = {}) => ({
+      total: 75,
+      offset: offset ?? 0,
+      hasMore: category === 'all' && offset === 0,
+      items: [{
+        id: 'trash-test', entityType: 'storage.file', entityId: 'file-1', category: 'files',
+        title: `File at offset ${offset}`,
+        deletedAt: '2026-11-25T10:00:00Z',
+      }],
+    }));
+    const router = createWorkspaceRouter();
+    const wrapper = mount(TrashView, { global: { plugins: [pinia, i18n, router] } });
+
+    try {
+      await flushPromises();
+      const table = wrapper.getComponent(AppDataTable);
+      expect(table.text()).toContain('File at offset 0');
+      table.vm.$emit('update:offset', 25);
+      await flushPromises();
+      expect(table.text()).toContain('File at offset 25');
+
+      const filter = table.findAllComponents(AppDropdown).find((field) =>
+        (field.props() as { label?: string }).label === i18n.global.t('workspace.trashCategory'),
+      );
+      expect(filter).toBeDefined();
+      filter?.vm.$emit('update:modelValue', 'files');
+      await flushPromises();
+      expect(workspaceApi.listTrash).toHaveBeenLastCalledWith({
+        category: 'files', limit: 25, offset: 0, organizationId: 'org-1',
+      }, expect.any(AbortSignal));
+      expect(table.props()).toMatchObject({ pagination: { offset: 0, total: null, hasMore: false } });
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('GlobalSearchView highlights and navigates available results in grouped display order', async () => {
     startWorkspaceSession();
     vi.mocked(workspaceApi.search).mockResolvedValueOnce({
       query: 'algebra',
       category: 'all',
-      total: 1,
-      facets: { lessons: 1 },
+      total: 4,
+      facets: { lessons: 3, groups: 1 },
       items: [
         {
           id: 'sr-1',
@@ -167,6 +292,30 @@ describe('Workspace views and components', () => {
           title: 'Algebra Basics',
           snippet: 'Linear algebra introduction',
           route: '/lessons/les-1',
+        },
+        {
+          id: 'sr-2',
+          entityType: 'group',
+          entityId: 'g-1',
+          category: 'groups',
+          title: 'Algebra Group',
+          route: '/groups/g-1',
+        },
+        {
+          id: 'sr-unavailable',
+          entityType: 'lesson',
+          entityId: 'les-unavailable',
+          category: 'lessons',
+          title: 'Algebra (unavailable)',
+          route: '',
+        },
+        {
+          id: 'sr-3',
+          entityType: 'lesson',
+          entityId: 'les-2',
+          category: 'lessons',
+          title: 'Algebra Practice',
+          route: '/lessons/les-2',
         },
       ],
     });
@@ -189,8 +338,36 @@ describe('Workspace views and components', () => {
     });
     await flushPromises();
 
-    expect(wrapper.findAll('[data-testid="search-result-item"]')).toHaveLength(1);
+    const results = wrapper.findAll('[data-testid="search-result-item"]');
+    expect(results.map((result) => result.attributes('href'))).toEqual([
+      '/lessons/les-1',
+      undefined,
+      '/lessons/les-2',
+      '/groups/g-1',
+    ]);
     expect(wrapper.find('mark').text().toLowerCase()).toBe('algebra');
+    const input = wrapper.get<HTMLInputElement>('[data-testid="global-search-input"]');
+    await input.setValue('  algebra ');
+    expect(wrapper.findAll('[data-testid="search-result-item"]')).toHaveLength(4);
+    expect(workspaceApi.search).toHaveBeenCalledTimes(1);
+    expect(input.attributes('aria-activedescendant')).toBe(results[0]?.attributes('id'));
+    expect(results[1]?.attributes('aria-disabled')).toBe('true');
+    await results[1]?.trigger('mouseenter');
+    expect(input.attributes('aria-activedescendant')).toBe(results[0]?.attributes('id'));
+    const modified = new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    input.element.dispatchEvent(modified);
+    expect(modified.defaultPrevented).toBe(false);
+    expect(input.attributes('aria-activedescendant')).toBe(results[0]?.attributes('id'));
+    await input.trigger('keydown', { key: 'ArrowDown' });
+    expect(input.attributes('aria-activedescendant')).toBe(results[2]?.attributes('id'));
+    const navigate = vi.spyOn(router, 'push').mockResolvedValue(undefined);
+    await input.trigger('keydown', { key: 'Enter' });
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/lessons/les-2');
     expect(workspaceApi.search).toHaveBeenCalledWith(
       expect.objectContaining({ q: 'algebra', organizationId: 'org-1' }),
       expect.any(AbortSignal),
@@ -251,6 +428,10 @@ describe('Workspace views and components', () => {
   });
 
   it('CommandPalette opens via Ctrl+K and asks confirmation for dangerous commands', async () => {
+    startWorkspaceSession();
+    const operations = useOperationsCenter();
+    operations.setOrganizationId('org-1');
+
     const auth = useAdminAuthStore();
     auth.status = 'authenticated';
     auth.identity = {
@@ -262,9 +443,8 @@ describe('Workspace views and components', () => {
       sessionId: 's-1',
     };
 
-    const router = createAppRouter(createMemoryHistory());
     const wrapper = mount(CommandPalette, {
-      global: { plugins: [pinia, i18n, router] },
+      global: { plugins: [pinia, i18n, createWorkspaceRouter()] },
     });
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
@@ -272,6 +452,22 @@ describe('Workspace views and components', () => {
 
     const dialog = document.body.querySelector('[data-testid="command-palette-dialog"]');
     expect(dialog).toBeTruthy();
+
+    const input = dialog?.querySelector('[data-testid="command-palette-input"]');
+    const options = dialog?.querySelectorAll('[role="option"]');
+    const modified = new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    expect(input?.getAttribute('aria-activedescendant')).toBe(options?.[0]?.id);
+    input?.dispatchEvent(modified);
+    expect(modified.defaultPrevented).toBe(false);
+    expect(input?.getAttribute('aria-activedescendant')).toBe(options?.[0]?.id);
+    input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await flushPromises();
+    expect(input?.getAttribute('aria-activedescendant')).toBe(options?.[1]?.id);
 
     const emptyTrashOption = Array.from(
       document.body.querySelectorAll('[data-testid="command-palette-item"]'),
@@ -283,7 +479,88 @@ describe('Workspace views and components', () => {
 
     expect(workspaceApi.executeAction).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain('Empty trash permanently?');
+    operations.setOrganizationId('org-2');
+    await flushPromises();
+    expect(document.body.textContent).not.toContain('Empty trash permanently?');
+    expect(workspaceApi.executeAction).not.toHaveBeenCalled();
     wrapper.unmount();
+  });
+
+  it('dashboard confirms a server-requested action in its original organization and surfaces a denial', async () => {
+    startWorkspaceSession();
+    vi.mocked(workspaceApi.getDashboard).mockResolvedValue({
+      organizationId: 'org-1',
+      accountId: 'acc-1',
+      roleContext: 'admin',
+      availableModules: [],
+      summary: [],
+      widgets: [],
+      quickActions: [{ id: 'sync', title: 'Refresh registry', actionCode: 'registry.refresh' }],
+      recentActivity: [],
+    });
+    vi.mocked(workspaceApi.executeAction)
+      .mockRejectedValueOnce(new ApiError(422, 'confirmation_required', 'Confirmation required'))
+      .mockRejectedValueOnce(new ApiError(403, 'auth.permission_denied', 'Permission denied'));
+
+    const wrapper = mount(
+      {
+        components: { WorkspaceDashboardView, AppToast },
+        template: '<WorkspaceDashboardView /><AppToast />',
+      },
+      { global: { plugins: [pinia, i18n, createWorkspaceRouter()] } },
+    );
+
+    try {
+      await flushPromises();
+      const fetchCount = vi.mocked(workspaceApi.getDashboard).mock.calls.length;
+      const action = wrapper
+        .findAll('button')
+        .find((button) => button.text() === 'Refresh registry');
+      expect(action).toBeDefined();
+      await action?.trigger('click');
+      await flushPromises();
+      expect(workspaceApi.executeAction).toHaveBeenCalledExactlyOnceWith({
+        actionCode: 'registry.refresh',
+        organizationId: 'org-1',
+        confirmed: false,
+      });
+
+      const dialog = document.body.querySelector('[role="dialog"]');
+      const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find(
+        (button) => button.textContent?.trim() === 'Confirm',
+      );
+      expect(confirm).toBeDefined();
+      confirm?.click();
+      confirm?.click();
+      await flushPromises();
+      expect(workspaceApi.executeAction).toHaveBeenCalledTimes(2);
+      expect(workspaceApi.executeAction).toHaveBeenLastCalledWith({
+        actionCode: 'registry.refresh',
+        organizationId: 'org-1',
+        confirmed: true,
+      });
+      expect(document.body.querySelector('.app-toast--error')?.textContent).toContain(
+        'You do not have permission for this section.',
+      );
+      expect(vi.mocked(workspaceApi.getDashboard).mock.calls).toHaveLength(fetchCount);
+
+      let rejectRequest!: (error: ApiError) => void;
+      vi.mocked(workspaceApi.executeAction).mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectRequest = reject;
+          }),
+      );
+      await action?.trigger('click');
+      useOperationsCenter().setOrganizationId('org-2');
+      rejectRequest(new ApiError(422, 'confirmation_required', 'Confirmation required'));
+      await flushPromises();
+      expect(document.body.querySelector('[role="dialog"]:not([inert])')).toBeNull();
+      expect(workspaceApi.executeAction).toHaveBeenCalledTimes(3);
+    } finally {
+      wrapper.unmount();
+      clearToasts();
+    }
   });
 
   it('NotificationsCenterView shows unavailable badge, bulk actions, and honest push status', async () => {
@@ -348,5 +625,76 @@ describe('Workspace views and components', () => {
       undefined,
     );
     wrapper.unmount();
+  });
+
+  it('preserves notification delivery edits after a rejected checkbox change and locks the form during save', async () => {
+    const delivery: NotificationDeliverySettings = {
+      quietStart: '22:00',
+      quietEnd: '08:00',
+      timezone: 'UTC',
+      displayToasts: true,
+      vibrate: false,
+    };
+    vi.mocked(notificationsApi.list).mockResolvedValueOnce({
+      offset: 0,
+      hasMore: false,
+      unreadCount: 0,
+      items: [],
+    });
+    vi.mocked(notificationsApi.deliverySettings).mockResolvedValueOnce(delivery);
+    vi.mocked(notificationsApi.getPreferences).mockResolvedValueOnce({
+      items: [
+        {
+          category: 'homework',
+          inApp: true,
+          realtime: true,
+          webPush: false,
+          email: false,
+          sound: false,
+        },
+      ],
+    });
+    vi.mocked(notificationsApi.updatePreference).mockRejectedValueOnce(
+      new ApiError(422, 'validation_error', 'Setting rejected'),
+    );
+    let finish!: (result: NotificationDeliverySettings) => void;
+    vi.mocked(notificationsApi.saveDeliverySettings).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const router = createWorkspaceRouter();
+    const wrapper = mount(NotificationsCenterView, {
+      props: { organizationId: 'org-1', personId: 'person-1' },
+      global: { plugins: [pinia, i18n, router] },
+    });
+    try {
+      await flushPromises();
+      await wrapper.get('button[aria-label="Delivery preferences"]').trigger('click');
+      await flushPromises();
+      const quietStart = wrapper.get<HTMLInputElement>('#notif-quiet-start');
+      await quietStart.setValue('23:00');
+      const checkbox = wrapper.get<HTMLInputElement>('#notif-homework-inapp');
+      await checkbox.setValue(false);
+      await flushPromises();
+      expect(checkbox.element.checked).toBe(true);
+      expect(quietStart.element.value).toBe('23:00');
+
+      const form = wrapper.get('form');
+      await form.trigger('submit');
+      expect(quietStart.element.disabled).toBe(true);
+      expect(wrapper.get<HTMLInputElement>('#notif-vibrate').element.disabled).toBe(true);
+      await form.trigger('submit');
+      expect(notificationsApi.saveDeliverySettings).toHaveBeenCalledExactlyOnceWith('org-1', {
+        ...delivery,
+        quietStart: '23:00',
+      });
+      finish({ ...delivery, quietStart: '23:00' });
+      await flushPromises();
+      expect(quietStart.element.disabled).toBe(false);
+      expect(quietStart.element.value).toBe('23:00');
+    } finally {
+      wrapper.unmount();
+    }
   });
 });

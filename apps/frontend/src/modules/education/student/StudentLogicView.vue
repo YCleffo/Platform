@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { actT } from '@/modules/activity/activityI18n';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -11,7 +12,7 @@ import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { invalidateEducationCache } from '../cache';
 import { homeworkApi } from '../homework/api';
-import { useHomeworkMutation, useHomeworkResource } from '../homework/resources';
+import { useOrganizationMutation, useOrganizationResource } from '../organizationResource';
 import { useEducationI18n } from '../i18n';
 import EducationState from '../EducationState.vue';
 import StudentLearningAssignments from './StudentLearningAssignments.vue';
@@ -46,7 +47,7 @@ const attemptId = computed(() =>
   typeof route.query.attempt === 'string' ? route.query.attempt : '',
 );
 
-const assigned = useHomeworkResource(
+const assigned = useOrganizationResource(
   () => org.value,
   (organization, signal) =>
     homeworkId.value
@@ -54,7 +55,7 @@ const assigned = useHomeworkResource(
       : Promise.resolve(null),
   [homeworkId],
 );
-const attachment = useHomeworkMutation(
+const attachment = useOrganizationMutation(
   () => org.value,
   () => homeworkId.value,
 );
@@ -66,7 +67,7 @@ const canRunAssigned = computed(
     ['NOT_STARTED', 'IN_PROGRESS', 'RETURNED'].includes(assigned.data.value.submission.state),
 );
 
-const pending = useHomeworkResource(() => org.value, studentPortalApi.home);
+const pending = useOrganizationResource(() => org.value, studentPortalApi.home);
 const resumable = computed(() =>
   (pending.data.value?.pendingAttempts ?? []).filter(
     (a) =>
@@ -76,7 +77,7 @@ const resumable = computed(() =>
   ),
 );
 
-const bootstrap = useHomeworkResource(
+const bootstrap = useOrganizationResource(
   () => (homeworkId.value ? '' : org.value),
   (organization, signal) => activityApi.bootstrapPlugin(organization, 'platform-logic', signal),
 );
@@ -150,12 +151,11 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
       <AppPageHeader
         class="edu-page-title"
         title="Platform Logic"
-        :heading-level="2"
       >
         <template #actions>
           <RouterLink
             :to="homeworkId ? `/student/homework/${homeworkId}` : '/student/activities'"
-            class="edu-link"
+            class="app-compact-link"
           >
             {{ t('education.back') }}
           </RouterLink>
@@ -186,7 +186,7 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
       />
       <p
         v-if="!learning.allowed.value && !learning.loading.value && !learning.error.value"
-        class="edu-subtle"
+        class="app-secondary-text"
       >
         {{ t('education.learningAssignmentUnavailable') }}
       </p>
@@ -204,7 +204,7 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
         <AppDropdown
           id="logic-practice-difficulty"
           :model-value="String(practiceDifficulty)"
-          :label="t('education.difficulty')"
+          :label="actT('difficulty')"
           :options="difficultyOptions"
           show-label
           @update:model-value="practiceDifficulty = Number($event)"
@@ -266,7 +266,7 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
 
     <p
       v-if="homeworkId && assigned.data.value && !canRunAssigned"
-      class="edu-subtle"
+      class="app-secondary-text"
     >
       {{ t('education.homeworkLocked') }}
     </p>

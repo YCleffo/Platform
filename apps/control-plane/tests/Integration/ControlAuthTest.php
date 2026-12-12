@@ -86,6 +86,36 @@ final class ControlAuthTest extends DatabaseTestCase
         $this->expectAuthFailure(fn () => $auth->register('mixed@example.com', 'another correct horse battery', '192.0.2.11', $correlation), 'email_unavailable');
     }
 
+    public function testBrowserSessionIsVerifiedAndRevokedSeparatelyFromBearerSessions(): void
+    {
+        $auth = $this->authService();
+        $security = $this->authSecurityService();
+        $correlation = $this->uuid();
+        $email = 'browser-session@example.test';
+        $password = 'correct horse battery staple';
+        $ip = '192.0.2.45';
+        $registered = $auth->register($email, $password, $ip, $correlation);
+        $auth->verifyEmail($registered['verification_token'], $correlation);
+        $browser = $security->login($email, $password, $ip, 'PHPUnit', $correlation, true);
+        $native = $security->login($email, $password, $ip, 'PHPUnit', $correlation);
+        $principal = $auth->authenticateAccessToken($browser['access_token'], true);
+        self::assertSame($registered['user_id'], $principal->id());
+        self::assertSame($browser['session_expires_in'], $browser['access_expires_in']);
+        self::assertLessThan($native['session_expires_in'], $native['access_expires_in']);
+        $this->expectAuthFailure(fn () => $auth->authenticateAccessToken($browser['access_token']), 'invalid_access_token');
+        $this->expectAuthFailure(fn () => $auth->authenticateAccessToken($native['access_token'], true), 'invalid_access_token');
+        $this->expectAuthFailure(fn () => $auth->refresh($browser['refresh_token'], $ip, 'PHPUnit', $correlation), 'refresh_invalid');
+
+        $auth->logout($browser['access_token'], $correlation, true);
+        $auth->logout($browser['access_token'], $correlation, true);
+        $this->expectAuthFailure(fn () => $auth->authenticateAccessToken($browser['access_token'], true), 'invalid_access_token');
+        self::assertSame($registered['user_id'], $auth->authenticateAccessToken($native['access_token'])->id());
+        self::assertSame(1, (int) $this->connection->fetchOne(
+            "SELECT count(*) FROM commercial.audit_events WHERE resource_id = ? AND action = 'control_session.logout'",
+            [$principal->sessionId()],
+        ));
+    }
+
     public function testMalformedVerificationTokenIsRejectedAsAnAuthFailure(): void
     {
         $this->expectAuthFailure(

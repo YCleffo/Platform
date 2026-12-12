@@ -15,9 +15,10 @@ import { linkExternalIdentity } from './auth/externalLink';
 import { useAdminOperation } from './useAdminOperation';
 import { requestSecurityConfirmation } from './securityConfirmation';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppMetadataList, { type AppMetadataItem } from '@/shared/ui/surfaces/AppMetadataList.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import './credentials.css';
@@ -41,16 +42,36 @@ const identity = (code: CoreExternalProvider) =>
   identities.value?.find((item) => item.provider === code);
 const available = (code: CoreExternalProvider) =>
   providers.value?.some((item) => item.code === code) === true;
+const providerCards = computed(() =>
+  codes.map((code) => ({
+    code,
+    name: providerName(code),
+    linked: identity(code),
+    available: available(code),
+  })),
+);
 const recent = computed(
   () => error.value instanceof ApiError && error.value.code === 'auth.recent_required',
 );
 const message = computed(() => (error.value === null ? '' : resolveErrorMessage(error.value)));
+const loadMessage = computed(() => (readError.value ? resolveErrorMessage(readError.value) : ''));
 const confirmOpen = computed({
   get: () => withdrawal.value !== null,
   set: (value) => {
     if (!value) withdrawal.value = null;
   },
 });
+function identityDates(linked: CoreExternalIdentity): AppMetadataItem[] {
+  return [
+    { label: t('coreCredentials.linkedAt'), value: formatDateTime(linked.linkedAt, locale.value) },
+    {
+      label: t('coreCredentials.lastUsed'),
+      value: linked.lastLoginAt
+        ? formatDateTime(linked.lastLoginAt, locale.value)
+        : t('coreCredentials.neverUsed'),
+    },
+  ];
+}
 async function load(): Promise<void> {
   const request = reads.begin();
   loading.value = true;
@@ -162,10 +183,10 @@ onMounted(load);
       {{ $t(success) }}
     </p>
     <p
-      v-if="readError"
+      v-if="identities && loadMessage"
       role="alert"
     >
-      {{ resolveErrorMessage(readError) }}
+      {{ loadMessage }}
     </p>
     <p
       v-if="message && !withdrawal"
@@ -194,78 +215,74 @@ onMounted(load);
         {{ $t('common.cancel') }}
       </AppButton>
     </div>
-    <AppSkeleton
-      v-if="identities === null && loading"
-      variant="card"
-      :lines="4"
-    />
-    <div
-      v-else-if="identities"
-      class="core-credentials__grid"
+    <AppContentState
+      :loading="identities === null && loading"
+      :loading-lines="4"
+      :error="identities === null ? loadMessage : undefined"
+      retry
+      @retry="load"
     >
-      <AppCard
-        v-for="code in codes"
-        :key="code"
+      <div
+        v-if="identities"
+        class="core-credentials__grid"
       >
-        <h3>{{ providerName(code) }}</h3>
-        <AppBadge :variant="identity(code) ? 'success' : 'neutral'">
-          {{ $t(identity(code) ? 'coreCredentials.connected' : 'coreCredentials.notConnected') }}
-        </AppBadge>
-        <template v-if="identity(code)">
-          <p v-if="identity(code)?.displayName">{{ identity(code)?.displayName }}</p>
-          <p v-if="identity(code)?.email">{{ identity(code)?.email }}</p>
-          <AppBadge v-if="identity(code)?.emailVerified">
-            {{ $t('coreCredentials.emailVerified') }}
-          </AppBadge>
-          <dl>
-            <div>
-              <dt>{{ $t('coreCredentials.linkedAt') }}</dt>
-              <dd>{{ formatDateTime(identity(code)?.linkedAt, locale) }}</dd>
-            </div>
-            <div>
-              <dt>{{ $t('coreCredentials.lastUsed') }}</dt>
-              <dd>
+        <AppSettingsSection
+          v-for="provider in providerCards"
+          :key="provider.code"
+          :title="provider.name"
+          :heading-level="3"
+        >
+          <div class="core-credentials__card">
+            <AppBadge :variant="provider.linked ? 'success' : 'neutral'">
+              {{
+                $t(provider.linked ? 'coreCredentials.connected' : 'coreCredentials.notConnected')
+              }}
+            </AppBadge>
+            <template v-if="provider.linked">
+              <p v-if="provider.linked.displayName">{{ provider.linked.displayName }}</p>
+              <p v-if="provider.linked.email">{{ provider.linked.email }}</p>
+              <AppBadge v-if="provider.linked.emailVerified">
+                {{ $t('coreCredentials.emailVerified') }}
+              </AppBadge>
+              <AppMetadataList
+                :items="identityDates(provider.linked)"
+                :columns="1"
+              />
+              <AppButton
+                variant="danger"
+                :disabled="busy"
+                :aria-label="$t('coreCredentials.unlinkNamed', { provider: provider.name })"
+                @click="
+                  withdrawal = provider.code;
+                  error = null;
+                  success = '';
+                "
+              >
+                {{ $t('coreCredentials.unlink') }}
+              </AppButton>
+            </template>
+            <template v-else>
+              <p>
                 {{
-                  identity(code)?.lastLoginAt
-                    ? formatDateTime(identity(code)?.lastLoginAt, locale)
-                    : $t('coreCredentials.neverUsed')
+                  $t(
+                    provider.available
+                      ? 'coreCredentials.connectHint'
+                      : 'coreCredentials.providerUnavailable',
+                  )
                 }}
-              </dd>
-            </div>
-          </dl>
-          <AppButton
-            variant="danger"
-            :disabled="busy"
-            :aria-label="$t('coreCredentials.unlinkNamed', { provider: providerName(code) })"
-            @click="
-              withdrawal = code;
-              error = null;
-              success = '';
-            "
-          >
-            {{ $t('coreCredentials.unlink') }}
-          </AppButton>
-        </template>
-        <template v-else>
-          <p>
-            {{
-              $t(
-                available(code)
-                  ? 'coreCredentials.connectHint'
-                  : 'coreCredentials.providerUnavailable',
-              )
-            }}
-          </p>
-          <AppButton
-            :disabled="busy || !available(code)"
-            :aria-label="$t('coreCredentials.connectNamed', { provider: providerName(code) })"
-            @click="link(code)"
-          >
-            {{ $t('coreCredentials.connect') }}
-          </AppButton>
-        </template>
-      </AppCard>
-    </div>
+              </p>
+              <AppButton
+                :disabled="busy || !provider.available"
+                :aria-label="$t('coreCredentials.connectNamed', { provider: provider.name })"
+                @click="link(provider.code)"
+              >
+                {{ $t('coreCredentials.connect') }}
+              </AppButton>
+            </template>
+          </div>
+        </AppSettingsSection>
+      </div>
+    </AppContentState>
     <AppConfirmDialog
       v-model="confirmOpen"
       :title="$t('coreCredentials.unlink')"

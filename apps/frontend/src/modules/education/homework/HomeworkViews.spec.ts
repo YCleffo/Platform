@@ -149,9 +149,24 @@ afterEach(() => {
   wrappers.splice(0).forEach((wrapper) => wrapper.unmount());
   coreAdminSession.clear();
   studentSession.organizationId = '';
+  studentSession.timezone = 'UTC';
 });
 
 describe('Homework learner view', () => {
+  it('shows submitted answers in the learner time zone', async () => {
+    const result = answer();
+    result.submission.versions = [result.submission.currentVersion!];
+    vi.mocked(homeworkApi.studentDetail).mockResolvedValue(result);
+    studentSession.timezone = 'Asia/Yekaterinburg';
+    const wrapper = mount(StudentHomeworkView, {
+      global: { plugins: [i18n], stubs: { ...stubs, HomeworkAnswerHistory: false } },
+    });
+    wrappers.push(wrapper);
+    await flushPromises();
+
+    expect(wrapper.get('.edu-homework-version summary').text()).toMatch(/5:00\sPM/);
+  });
+
   it('requires confirmation and sends a single submit while the response is pending', async () => {
     let resolve!: (value: HomeworkAnswer) => void;
     vi.mocked(homeworkApi.submit).mockImplementation(

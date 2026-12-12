@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import { defineStore } from 'pinia';
 import { ApiError, SupersededOperationError } from '@/shared/api/errors';
 import {
@@ -14,7 +14,8 @@ import {
   hasBrowserSession,
   rememberBrowserSession,
 } from './browserSession';
-import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { coreProfile, type CoreOwnProfile } from '@/shared/api/core/profile';
+import { coreAccount, type CorePreferences } from '@/shared/api/core/account';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { authenticatePasskey } from '@/shared/webauthn';
 import { applyAccountLocale } from '@/shared/i18n';
@@ -45,7 +46,11 @@ function tokensFromResult(result: CoreAdminLoginResult): CoreAdminTokens {
 export const useAdminAuthStore = defineStore('adminAuth', () => {
   const status = ref<AdminStatus>('anonymous');
   const identity = ref<CoreAdminIdentity | null>(null);
-  const displayName = ref<string | null>(null);
+  const profile = ref<CoreOwnProfile | null>(null);
+  const displayName = computed(() => {
+    const person = profile.value?.person;
+    return person ? person.displayName || [person.givenName, person.familyName].join(' ') : null;
+  });
   const challengeToken = ref<string | null>(null);
   const restoreUnavailable = ref(false);
   const isAuthenticated = computed(
@@ -53,9 +58,58 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   );
   const permissions = computed(() => identity.value?.permissions ?? []);
   const roles = computed(() => identity.value?.roles ?? []);
+  const preferenceChange = shallowRef<AbortController | null>(null);
+  const preferencesSaving = computed(() => preferenceChange.value !== null);
   let generation = 0;
   let pending: Operation | null = null;
   let restoring: Promise<void> | null = null;
+  let profileLoad: { controller: AbortController; promise: Promise<CoreOwnProfile> } | null = null;
+
+  function clearProfile(): void {
+    profileLoad?.controller.abort();
+    profileLoad = null;
+    profile.value = null;
+  }
+
+  function takeProfile(value: CoreOwnProfile): void {
+    if (identity.value?.account.personId !== value.person.id) throw new SupersededOperationError();
+    profile.value = value;
+  }
+
+  async function savePreferences(patch: Partial<CorePreferences>): Promise<CorePreferences> {
+    if (!isAuthenticated.value || preferenceChange.value) throw new SupersededOperationError();
+    const epoch = coreAdminSession.epoch();
+    const controller = new AbortController();
+    preferenceChange.value = controller;
+    try {
+      const { locale, timezone } = await coreAccount.patchPreferences(patch, controller.signal);
+      if (!identity.value || controller.signal.aborted || epoch !== coreAdminSession.epoch()) {
+        throw new SupersededOperationError();
+      }
+      identity.value = { ...identity.value, locale, timezone };
+      applyAccountLocale(locale);
+      return { locale, timezone };
+    } finally {
+      if (preferenceChange.value === controller) preferenceChange.value = null;
+    }
+  }
+
+  function loadProfile(): Promise<CoreOwnProfile> {
+    if (profile.value) return Promise.resolve(profile.value);
+    if (profileLoad) return profileLoad.promise;
+    const controller = new AbortController();
+    const promise = coreProfile.get(controller.signal)
+      .then((value) => {
+        controller.signal.throwIfAborted();
+        takeProfile(value);
+        return value;
+      })
+      .finally(() => {
+        if (profileLoad?.controller === controller) profileLoad = null;
+      });
+    profileLoad = { controller, promise };
+    return promise;
+  }
 
   function invalidate(): void {
     generation += 1;
@@ -64,9 +118,11 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   }
 
   function resetIdentity(): void {
+    preferenceChange.value?.abort();
+    preferenceChange.value = null;
     status.value = 'anonymous';
     identity.value = null;
-    displayName.value = null;
+    clearProfile();
     challengeToken.value = null;
   }
 
@@ -123,26 +179,6 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     rememberBrowserSession();
     status.value = 'authenticated';
     challengeToken.value = null;
-    if (
-      me.account.personId !== null &&
-      (me.roles.includes('core.superadmin') || me.permissions.includes('core.persons.read'))
-    ) {
-      void coreAdminHttp
-        .get<Record<string, unknown>>(`/core/persons/${encodeURIComponent(me.account.personId)}`)
-        .then((person) => {
-          if (!current(operation) || coreAdminSession.epoch() !== epoch) return;
-          const display =
-            typeof person.displayName === 'string' && person.displayName.trim() !== ''
-              ? person.displayName
-              : [person.givenName, person.familyName]
-                  .filter((value) => typeof value === 'string' && value.trim() !== '')
-                  .join(' ');
-          displayName.value = display === '' ? null : display;
-        })
-        .catch(() => {
-          /* Decoration is optional; never alter a newer identity on failure. */
-        });
-    }
   }
 
   function restoreBrowserSession(force = false): Promise<void> {
@@ -164,7 +200,11 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
         if (tokens) {
           const { identity: restoredIdentity, ...sessionTokens } = tokens;
           await accept({ status: 'authenticated', ...sessionTokens }, operation, restoredIdentity);
-        } else resetIdentity();
+        } else {
+          forgetBrowserSession();
+          coreAdminSession.clear();
+          resetIdentity();
+        }
       } catch (error) {
         if (!current(operation)) return;
         const expired =
@@ -229,7 +269,7 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
       if (current(operation)) {
         coreAdminSession.clear();
         identity.value = null;
-        displayName.value = null;
+        clearProfile();
         status.value = kind;
         challengeToken.value = token;
       }
@@ -333,6 +373,11 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     status,
     identity,
     displayName,
+    profile,
+    loadProfile,
+    takeProfile,
+    preferencesSaving,
+    savePreferences,
     challengeToken,
     restoreUnavailable,
     isAuthenticated,

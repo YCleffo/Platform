@@ -24,7 +24,9 @@ python scripts/database/provision-runtime-roles.py
 docker compose --profile control up -d --wait --wait-timeout 120
 ```
 
-The Core plan is transactional. Unknown history entries or a changed SHA-256 for an applied module migration abort it. To install Education, set `EDUCATION_ENABLED=1` before running migrations and provisioning roles. The launcher checks the database name and that the PostgreSQL container belongs to the project. It runs Core and Commercial migrations in one-off containers from the target images with owner credentials. Compose removes the containers on exit.
+The Core plan is transactional. Unknown history entries and unverified checksums block it. The runner and catalog export use exact SHA-256 pairs from the [compatibility manifest](../../apps/backend/migrations/checksum-compatibility.json). History retains the SHA-256 of the bytes actually applied. The recovered early Activity 004 and Education 024 sources match the published files up to the later idempotent permission grants. Education 032 restores the teacher grants for the early 024 source. To install Education, set `EDUCATION_ENABLED=1` before running migrations and provisioning roles. The launcher checks the database name and that the PostgreSQL container belongs to the project. It runs Core and Commercial migrations in one-off containers from the target images with owner credentials. Compose removes the containers on exit.
+
+When migrating Education messaging, reconciliation preserves the earlier creation time of mirrored rooms with matching organization, title and context and no recorded Chat creator. For deleted organizations, it removes a legacy homework notice only when Notifications already retains the complete record with the same UUID and preserves its read state. Other discrepancies still stop the migration.
 
 ## Checks
 

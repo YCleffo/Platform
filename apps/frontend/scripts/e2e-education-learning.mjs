@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { navigateClientSide, selectDropdown } from './e2e-support.mjs';
+import { clickTableRowLink, navigateClientSide, selectDropdown } from './e2e-support.mjs';
 
 const finishTraining = /^(Завершить и проверить|Submit & Evaluate)$/i;
 const typingResultTitle = /^(Результаты тренировки|Training Results)$/i;
@@ -34,7 +34,7 @@ async function confirm(page, name) {
 
 async function verifyMaterialViewer(page, trigger, fileName, text) {
   await trigger.click().catch(async (error) => {
-    const titles = await page.locator('main h1, .edu-homework-files, .edu-parent-section header, [role=alert]').allTextContents();
+    const titles = await page.locator('main h1, main h2, .edu-homework-files, [role=alert]').allTextContents();
     throw new Error('File preview trigger was unavailable: ' + titles.join(' ').slice(0, 400), { cause: error });
   });
   const dialog = page.getByRole('dialog', { name: fileName });
@@ -156,7 +156,7 @@ async function verifyHomework(teacher, student, parent, first) {
   const submission = roster.items.find((row) => row.studentId === first.id)?.submissionId;
   assert.ok(submission, 'Published homework has no submission for the fixture student.');
   await teacher.reopen();
-  await teacherPage.locator(`a[href="/homework/submissions/${submission}"]`).click();
+  await clickTableRowLink(teacherPage.locator(`a[href="/homework/submissions/${submission}"]`));
   await teacherPage.waitForURL((url) => url.pathname === `/homework/submissions/${submission}`);
   const currentAnswer = teacherPage
     .getByRole('heading', { name: title, exact: true })
@@ -270,7 +270,7 @@ async function assignLearningActivity(teacher, groupId, code) {
 async function openLearningAssignment(student, code, assignment, path) {
   const { page } = student;
   await navigateClientSide(page, '/student/activities');
-  await page.locator(`.edu-activity-catalog a[href="${path}"]`).click();
+  await page.locator(`.app-card-grid a[href="${path}"]`).click();
   const started = await afterMutation(
     page,
     'POST',
@@ -361,7 +361,7 @@ async function verifyActivities(teacher, student, first) {
   assert.ok(progress.logic.history.some((entry) => entry.attemptId === logicId));
   const achievements = await student.api('/student/achievements');
   await navigateClientSide(page, '/student/progress');
-  const history = page.locator('.edu-list__item');
+  const history = page.locator('.app-item-list__row');
   await history.filter({ hasText: typingResult.activityTitle }).last().waitFor();
   await history.filter({ hasText: logicResult.activityTitle }).last().waitFor();
   await navigateClientSide(page, '/student/achievements');

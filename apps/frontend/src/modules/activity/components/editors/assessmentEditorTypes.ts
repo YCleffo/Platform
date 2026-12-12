@@ -1,4 +1,4 @@
-import type { AssessmentQuestion } from '@/modules/education/activityTypes';
+import type { AssessmentQuestion } from '@/modules/activity/assessmentTypes';
 import type { AssessmentQuestionActions } from '../../composables/useAssessmentQuestions';
 
 export interface QuestionEditorProps {

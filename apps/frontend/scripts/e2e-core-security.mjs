@@ -51,7 +51,7 @@ function totpGenerator(secret) {
 async function login(code) {
   await page.goto(env.APP_URL + '/admin/login?redirect=/admin/security/mfa'); await page.locator('#admin-identifier').fill(actor.email); await page.locator('#admin-password').fill(actor.password);
   await page.locator('form button[type=submit]').click();
-  if (code) { await page.locator('#admin-totp').fill(await code()); await page.locator('form button[type=submit]').click(); }
+  if (code) await page.locator('#admin-totp').fill(await code());
   await page.waitForURL(url => url.pathname === '/admin/security/mfa');
 }
 async function confirmIdentity(password = actor.password) {
@@ -73,30 +73,31 @@ try {
   assert.equal((await request('/auth/me/security-confirmation', { token: second.accessToken })).confirmedUntil, null);
   states.push('incorrect password rejected; fresh but unconfirmed session cannot change password; confirmed proof belongs to one session');
   const third = await request('/auth/login', { method: 'POST', token: null, body: { identifierType: 'email', identifier: actor.email, password: actor.password } });
-  await navigateClientSide(page, '/admin/security/sessions'); await page.locator('.core-sessions__item').nth(2).waitFor();
+  await navigateClientSide(page, '/admin/security/sessions'); await page.locator('[data-testid="security-session-list"] [data-session-id]').nth(2).waitFor();
   // last_seen_at changes between reads, so API and rendered row positions can differ.
-  const targetSession = page.locator(`.core-sessions__item[data-session-id="${second.sessionId}"]`);
+  const targetSession = page.locator(`[data-testid="security-session-list"] [data-session-id="${second.sessionId}"]`);
   await targetSession.getByRole('button', { name: 'Revoke', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Revoke', exact: true }).click(); await page.getByText('Session revoked.', { exact: true }).waitFor();
   await request('/auth/me', { token: second.accessToken, status: 401 }); await request('/auth/me', { token: third.accessToken });
   await page.getByRole('button', { name: 'Revoke other sessions', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Revoke', exact: true }).click();
   await page.getByText('Other sessions revoked.', { exact: true }).waitFor(); await request('/auth/me', { token: third.accessToken, status: 401 });
   states.push('addressed session and remaining other sessions revoked through UI; current session remains valid');
-  await navigateClientSide(page, '/admin/security/mfa'); await page.getByRole('button', { name: 'Connect authenticator', exact: true }).click(); await page.locator('.core-mfa__secret').waitFor();
-  const next = totpGenerator((await page.locator('.core-mfa__secret').textContent()).trim()); const first = await next();
+  await navigateClientSide(page, '/admin/security/mfa'); await page.getByRole('button', { name: 'Connect authenticator', exact: true }).click(); await page.locator('[data-testid="authenticator-setup-secret"]').waitFor();
+  const next = totpGenerator((await page.locator('[data-testid="authenticator-setup-secret"]').textContent()).trim()); const first = await next();
   await page.locator('#core-mfa-code').fill(first); await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click();
-  await page.locator('.core-mfa__codes li').first().waitFor(); assert.ok((await page.locator('.core-mfa__codes li').count()) > 0);
+  const codes = page.getByTestId('recovery-codes');
+  await codes.locator('li').first().waitFor(); assert.ok((await codes.locator('li').count()) > 0);
   await page.keyboard.press('Escape');
   const closeCodes = page.getByRole('dialog', { name: 'Close the window with sensitive information?' });
   await closeCodes.getByRole('button', { name: 'Cancel', exact: true }).click();
-  assert.ok(await page.locator('.core-mfa__codes').isVisible());
+  assert.ok(await codes.isVisible());
   await page.getByRole('button', { name: 'I have saved the codes', exact: true }).click();
-  await page.locator('.core-mfa__codes').waitFor({ state: 'detached' });
+  await codes.waitFor({ state: 'detached' });
   assert.equal((await request('/auth/mfa')).totpEnabled, true);
   await page.getByRole('button', { name: 'New recovery codes', exact: true }).click(); await page.locator('#core-mfa-code').fill(first);
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click(); await page.getByRole('dialog').getByRole('alert').waitFor();
   await page.locator('#core-mfa-code').fill(await next()); await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click();
-  await page.locator('.core-mfa__codes li').first().waitFor(); const savedCodes = await page.locator('.core-mfa__codes li').allTextContents();
+  await codes.locator('li').first().waitFor(); const savedCodes = await codes.locator('li').allTextContents();
   await page.getByRole('button', { name: 'I have saved the codes', exact: true }).click();
   const db = fixture('state', actor.email); assert.equal(Number(db.factors), 1); assert.equal(Number(db.codes), savedCodes.length);
   states.push('real TOTP enrollment, replay rejection, recovery-code rotation and persisted factor/code counts');

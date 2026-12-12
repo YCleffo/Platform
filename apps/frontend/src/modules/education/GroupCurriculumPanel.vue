@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import CurriculumProgressList from './CurriculumProgressList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { computed, ref, useId } from 'vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -29,6 +31,7 @@ const programs = computed(() => data.value?.catalog.items.filter((p) => !p.archi
 const mutation = useEducationMutation();
 const { busy, error: actionError, uncertain } = mutation;
 async function assign(): Promise<void> {
+  if (props.archived || !programs.value.some(({ id }) => id === programId.value)) return;
   await mutation.run(
     () => educationApi.assignProgram(workspace.organizationId, props.groupId, programId.value),
     () => refresh(),
@@ -43,7 +46,7 @@ async function assign(): Promise<void> {
     <template #actions>
       <RouterLink
         to="/programs"
-        class="edu-link"
+        class="app-compact-link"
       >
         {{ t('education.programs') }}
       </RouterLink>
@@ -56,43 +59,17 @@ async function assign(): Promise<void> {
     <template v-if="data">
       <p
         v-if="!data.assigned.items.length"
-        class="edu-subtle"
+        class="app-secondary-text"
       >
         {{ t('education.noAssignedPrograms') }}
       </p>
-      <div
-        v-for="program in data.progress.programs"
-        :key="program.assignmentId"
-      >
-        <strong>{{ program.name }}</strong>
-        <div class="edu-progress">
-          <progress
-            :value="program.completedLessons"
-            :max="program.totalLessons || 1"
-            :aria-label="program.name"
-          ></progress>
-          <span>
-            {{ program.completedLessons }} / {{ program.totalLessons }} · {{ program.percent }}%
-          </span>
-        </div>
-        <ul class="edu-module__lessons">
-          <li
-            v-for="m in program.modules"
-            :key="m.id ?? m.name"
-          >
-            <div>
-              <strong>{{ m.name }}</strong>
-              <p class="edu-subtle">
-                {{ m.completedLessons }} / {{ m.totalLessons }} · {{ m.percent }}%
-              </p>
-            </div>
-          </li>
-        </ul>
-      </div>
-      <form
+      <CurriculumProgressList :programs="data.progress.programs" />
+      <AppFormPage
         v-if="!archived && programs.length"
-        class="edu-form"
-        @submit.prevent="assign"
+        width="full"
+        :submitting="busy"
+        :submit-disabled="!programId || uncertain"
+        @submit="assign"
       >
         <AppDropdown
           id="group-program"
@@ -106,21 +83,23 @@ async function assign(): Promise<void> {
         />
         <p
           :id="historyHintId"
-          class="edu-subtle"
+          class="app-secondary-text"
         >
           {{ t('education.catalogHistoryHint') }}
         </p>
-        <AppButton
-          leading-icon="check"
-          type="submit"
-          :disabled="!programId || busy || uncertain"
-          variant="soft"
-          size="s"
-          touch-target="compact"
-        >
-          {{ t('education.assignProgram') }}
-        </AppButton>
-      </form>
+        <template #actions>
+          <AppButton
+            leading-icon="check"
+            type="submit"
+            :disabled="!programId || busy || uncertain"
+            variant="soft"
+            size="s"
+            touch-target="compact"
+          >
+            {{ t('education.assignProgram') }}
+          </AppButton>
+        </template>
+      </AppFormPage>
       <AppButton
         leading-icon="plus"
         v-if="!archived && data.assigned.items.length"

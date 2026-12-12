@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { formatMoney } from '@/shared/formatting/money';
 import type { RefundLine } from './refundItems';
@@ -32,7 +32,15 @@ const { locale } = useI18n();
     :title="$t('billing.refundTitle')"
     :description="$t('billing.refundSelectionHint')"
   >
-    <div class="billing__items">
+    <AppFormPage
+      width="full"
+      :native-validation="false"
+      :submitting="busy"
+      :action-error="error"
+      :show-cancel="false"
+      :submit-label="$t('billing.refundPayment')"
+      @submit="emit('submit')"
+    >
       <AppInput
         v-for="line in lines"
         :id="`refund-${line.id}`"
@@ -52,38 +60,6 @@ const { locale } = useI18n();
         {{ $t('billing.refundTotal') }}:
         {{ formatMoney(total, currency, locale) }}
       </p>
-      <p
-        v-if="error"
-        role="alert"
-        class="billing__error"
-      >
-        {{ error }}
-      </p>
-      <AppButton
-        :disabled="busy"
-        @click="emit('submit')"
-      >
-        {{ $t('billing.refundPayment') }}
-      </AppButton>
-    </div>
+    </AppFormPage>
   </AppDialog>
 </template>
-
-<style scoped>
-.billing__items {
-  display: grid;
-  gap: var(--space-8);
-  margin-top: var(--space-12);
-}
-.billing__error {
-  padding: var(--space-12);
-  border: 1px solid var(--danger);
-  border-radius: var(--radius-control-m);
-  background: var(--danger-soft);
-  color: var(--danger-text);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-}
-</style>

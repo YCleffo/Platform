@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { useEducationI18n } from '@/modules/education/i18n';
+import { actT } from '@/modules/activity/activityI18n';
 import type { QuestionEditorProps } from './assessmentEditorTypes';
 
 defineProps<QuestionEditorProps>();
-
-const { t } = useEducationI18n();
 </script>
 
 <template>
@@ -17,7 +15,7 @@ const { t } = useEducationI18n();
       @click="question.answerKey = true"
       size="s"
     >
-      {{ t('education.trueLabel') }}
+      {{ actT('trueLabel') }}
     </AppButton>
     <AppButton
       type="button"
@@ -26,7 +24,7 @@ const { t } = useEducationI18n();
       @click="question.answerKey = false"
       size="s"
     >
-      {{ t('education.falseLabel') }}
+      {{ actT('falseLabel') }}
     </AppButton>
   </div>
 </template>

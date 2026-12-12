@@ -9,6 +9,7 @@ use App\Api\Shared\ResponseFactory;
 use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationAccessPolicy;
+use App\Core\Organization\Application\OrganizationPage;
 use App\Core\Organization\Application\OrganizationService;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -26,8 +27,15 @@ final readonly class OrganizationAction
     ): ResponseInterface {
         $identity = AuthenticatedIdentity::fromRequest($request);
         $operation = (string) $route->getArgument('operation');
-        if ($operation === 'list') {
+        if ($operation === 'list' || $operation === 'page') {
             $personId = $identity->hasRole('core.superadmin') ? null : $identity->personId;
+            if ($operation === 'page') {
+                $query = OrganizationInput::page($request->getQueryParams());
+                $page = $personId === null && !$identity->hasRole('core.superadmin')
+                    ? new OrganizationPage([], $query->limit, $query->offset, 0)
+                    : $organizations->pageFor($personId, $query);
+                return $responses->success($page->toArray());
+            }
             if ($personId === null && !$identity->hasRole('core.superadmin')) {
                 return $responses->success([]);
             }

@@ -1,22 +1,24 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { RouterLink, useRouter } from 'vue-router';
+import { computed, onMounted, ref, watch } from 'vue';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { CircleCheck } from '@/shared/ui/icons';
 import { ApiError } from '@/shared/api/errors';
 import { useAuthStore } from '@/core/auth/authStore';
+import { getSessionEpoch } from '@/core/auth/session';
 import { useAccountStore } from '@/core/account/accountStore';
 import { useToast } from '@/shared/composables/useToast';
 import { formatDateTime } from '@/shared/formatting/date';
 import { useInvitationAcceptance } from './useInvitationAcceptance';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 
 const { t, locale } = useI18n();
+const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
 const accounts = useAccountStore();
@@ -75,6 +77,12 @@ const missingToken = computed(() => !loading.value && !declined.value && !hasTok
 onMounted(() => {
   void load();
 });
+watch(
+  () => route.hash,
+  (hash) => {
+    if (new URLSearchParams(hash.slice(1)).has('token')) void load();
+  },
+);
 
 function goToLogin(): void {
   void router.push({ name: 'login', query: { redirect: '/invitation' } });
@@ -85,12 +93,14 @@ async function onAccept(): Promise<void> {
     goToLogin();
     return;
   }
+  const epoch = getSessionEpoch();
   const result = await accept();
   if (result === null) {
     return;
   }
   toast.show(t('invitations.accepted'), 'success');
   await accounts.loadPage(0);
+  if (epoch !== getSessionEpoch() || route.name !== 'invitation') return;
   await router.push({ name: 'account-overview', params: { accountId: result.account_id } });
 }
 
@@ -256,41 +266,16 @@ function statusVariant(status: string): 'neutral' | 'primary' | 'success' | 'war
       </div>
     </AppPageSection>
 
-    <AppDialog
+    <AppConfirmDialog
       v-model="declineOpen"
       :title="$t('invitations.declineTitle')"
       :description="$t('invitations.declineDescription')"
-      :persistent="acting"
-      size="s"
-    >
-      <div class="invitation-accept__decline">
-        <p
-          v-if="actionError"
-          class="invitation-accept__error"
-          role="alert"
-        >
-          {{ actionErrorText }}
-        </p>
-        <div class="invitation-accept__actions">
-          <AppButton
-            type="button"
-            variant="secondary"
-            :disabled="acting"
-            @click="declineOpen = false"
-          >
-            {{ $t('common.cancel') }}
-          </AppButton>
-          <AppButton
-            type="button"
-            variant="danger"
-            :loading="acting"
-            @click="onDecline"
-          >
-            {{ $t('invitations.decline') }}
-          </AppButton>
-        </div>
-      </div>
-    </AppDialog>
+      :confirm-label="$t('invitations.decline')"
+      :busy="acting"
+      :action-error="actionError ? actionErrorText : null"
+      danger
+      @confirm="onDecline"
+    />
   </AppPage>
 </template>
 
@@ -367,11 +352,5 @@ function statusVariant(status: string): 'neutral' | 'primary' | 'success' | 'war
   background: var(--success-soft);
   color: var(--success);
   transition: var(--theme-transition);
-}
-
-.invitation-accept__decline {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
 }
 </style>

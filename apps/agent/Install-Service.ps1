@@ -29,17 +29,19 @@ if ($CredentialProviderPath -and -not $EnableNative) { throw 'Credential Provide
 if ($EnableNative -and -not $CredentialProviderPath) { throw 'Native prelogin deployment requires the built x64 Credential Provider DLL.' }
 $source = (Resolve-Path -LiteralPath $ServiceBinPath).Path
 if ($ExpectedSignerThumbprint) { Assert-PlatformSignedFile -Path $source -Thumbprint $ExpectedSignerThumbprint }
-if ([IO.Path]::GetFileName($source) -ne 'platform-agent.exe') { throw 'Select the published platform-agent.exe (net10.0-windows, win-x64).' }
+if ([IO.Path]::GetFileName($source) -ne 'Platform.Service.exe') { throw 'Select the published Platform.Service.exe (net10.0-windows, win-x64).' }
 $sourceDirectory = Split-Path -Parent $source
-if (-not (Test-Path -LiteralPath (Join-Path $sourceDirectory 'platform-agent.runtimeconfig.json'))) { throw 'Publish the service with its runtime files before installation.' }
-$serviceAssembly = Join-Path $sourceDirectory 'platform-agent.dll'
-if (-not (Test-Path -LiteralPath $serviceAssembly)) { throw 'The published service assembly platform-agent.dll is missing.' }
+if (-not (Test-Path -LiteralPath (Join-Path $sourceDirectory 'Platform.Service.runtimeconfig.json'))) { throw 'Publish the service with its runtime files before installation.' }
+$serviceAssembly = Join-Path $sourceDirectory 'Platform.Service.dll'
+if (-not (Test-Path -LiteralPath $serviceAssembly)) { throw 'The published service assembly Platform.Service.dll is missing.' }
 $sourceVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($serviceAssembly)
 if ($sourceVersion.ProductName -ne 'Platform Agent' -or [string]::IsNullOrWhiteSpace($sourceVersion.FileVersion)) {
     throw 'The service assembly does not carry the canonical Platform Agent version metadata.'
 }
 $install = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Platform\Agent'
-$target = Join-Path $install 'platform-agent.exe'
+$target = Join-Path $install 'Platform.Service.exe'
+# An installation from before the component rename keeps its SCM identity and state.
+$managedExecutables = @($target, (Join-Path $install 'platform-agent.exe'))
 $state = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'Platform\Agent'
 Assert-PlatformNoReparsePath -Path $sourceDirectory
 Assert-PlatformNoReparsePath -Path $install
@@ -85,7 +87,7 @@ if (-not $CredentialProviderPath) {
     }
 }
 $existing = Get-CimInstance Win32_Service -Filter "Name='PlatformAgent'"
-if ($existing -and $existing.PathName.Trim('"') -ne $target) { throw 'Existing PlatformAgent registration points elsewhere; refusing to replace an unrelated service.' }
+if ($existing -and $existing.PathName.Trim('"') -notin $managedExecutables) { throw 'Existing PlatformAgent registration points elsewhere; refusing to replace an unrelated service.' }
 if ($existing) {
     $journalPath = Join-Path $state 'agent-state.json'
     if (Test-Path -LiteralPath $journalPath) {

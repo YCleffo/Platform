@@ -4,22 +4,43 @@ import { useI18n } from 'vue-i18n';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreConfiguration, type CoreModule } from '@/shared/api/core/configuration';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { formatDateTime } from '@/shared/formatting/date';
 import { useAdminOperation } from './useAdminOperation';
 import { useConfigCollection } from './configuration/useConfigCollection';
 import ConfigSettingsPanel from './configuration/ConfigSettingsPanel.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
+import { matchesTableSearch, tableSearchTerms } from '@/shared/ui/data/tableSearch';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppMetadataList from '@/shared/ui/surfaces/AppMetadataList.vue';
 import './configuration/configuration.css';
-const { locale } = useI18n();
+const { t, locale } = useI18n();
 const auth = useAdminAuthStore();
 const detailGuard = useAdminOperation();
 const search = ref('');
 const code = ref<string | null>(null);
 const selected = ref<CoreModule | null>(null);
+const metadata = computed(() => {
+  const module = selected.value;
+  if (!module) return [];
+  return [
+    { label: t('configuration.code'), value: module.code },
+    { label: t('configuration.version'), value: module.version },
+    { label: t('configuration.schemaVersion'), value: module.settingsSchemaVersion },
+    {
+      label: t('configuration.state'),
+      value: t(module.enabled ? 'configuration.enabled' : 'configuration.disabled'),
+    },
+    {
+      label: t('configuration.installedAt'),
+      value: formatDateTime(module.installedAt, locale.value),
+    },
+  ];
+});
 const detailBusy = ref(false);
 const detailError = ref<unknown>(null);
 const confirm = ref(false);
@@ -38,10 +59,9 @@ const collection = useConfigCollection(
 const { items, loading, ready, error, busy, actionError, uncertain, saved } = collection;
 const canRead = computed(() => auth.can('core.modules.read'));
 const canManage = computed(() => auth.can('core.modules.manage'));
+const terms = computed(() => tableSearchTerms(search.value, locale.value));
 const filtered = computed(() =>
-  items.value.filter((m) =>
-    (m.code + ' ' + m.name).toLocaleLowerCase().includes(search.value.toLocaleLowerCase()),
-  ),
+  items.value.filter((m) => matchesTableSearch(terms.value, [m.code, m.name], locale.value)),
 );
 async function detail(value: string) {
   const op = detailGuard.begin();
@@ -163,30 +183,10 @@ watch(
             >
               {{ selected.description }}
             </p>
-            <dl class="config-meta">
-              <div>
-                <dt>{{ $t('configuration.code') }}</dt>
-                <dd>{{ selected.code }}</dd>
-              </div>
-              <div>
-                <dt>{{ $t('configuration.version') }}</dt>
-                <dd>{{ selected.version }}</dd>
-              </div>
-              <div>
-                <dt>{{ $t('configuration.schemaVersion') }}</dt>
-                <dd>{{ selected.settingsSchemaVersion }}</dd>
-              </div>
-              <div>
-                <dt>{{ $t('configuration.state') }}</dt>
-                <dd>
-                  {{ $t(selected.enabled ? 'configuration.enabled' : 'configuration.disabled') }}
-                </dd>
-              </div>
-              <div>
-                <dt>{{ $t('configuration.installedAt') }}</dt>
-                <dd>{{ new Date(selected.installedAt).toLocaleString(locale) }}</dd>
-              </div>
-            </dl>
+            <AppMetadataList
+              :items="metadata"
+              :columns="3"
+            />
             <AppButton
               v-if="canManage"
               :variant="selected.enabled ? 'danger' : 'primary'"
@@ -209,26 +209,25 @@ watch(
         </template>
       </template>
       <template v-else>
-        <AppInput
+        <AppSearchField
           id="config-module-search"
           v-model="search"
-          class="config-search"
           :label="$t('configuration.searchModules')"
-          type="search"
+          header-search="local"
         />
-        <p
-          v-if="loading && !items.length"
-          role="status"
+        <AppContentState
+          v-if="(loading && !items.length) || (!filtered.length && ready)"
+          :loading="loading"
+          loading-variant="list"
+          :empty="terms.length ? null : $t('configuration.emptyModules')"
+          :search-empty="terms.length ? $t('workbench.noMatches') : null"
+          allow-global-search
+          @clear-search="search = ''"
+        />
+        <div
+          v-else
+          class="config-grid"
         >
-          {{ $t('common.loading') }}
-        </p>
-        <p
-          v-else-if="!filtered.length && ready"
-          class="config-note"
-        >
-          {{ $t('configuration.emptyModules') }}
-        </p>
-        <div class="config-grid">
           <article
             v-for="row in filtered"
             :key="row.code"

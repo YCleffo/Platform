@@ -25,12 +25,12 @@ final readonly class AuthSecurityService
     ) {}
 
     /** @return array<string, mixed> */
-    public function login(string $emailInput, string $password, string $ip, string $agent, string $correlation): array
+    public function login(string $emailInput, string $password, string $ip, string $agent, string $correlation, bool $browser = false): array
     {
         $email = EmailPolicy::normalize($emailInput)['normalized'];
         $this->rateLimiter->consume('auth.login.ip', $ip, 30, 300);
         $this->rateLimiter->consume('auth.login.identity', $email, 10, 300);
-        $result = $this->connection->transactional(function (Connection $db) use ($email, $password, $ip, $agent, $correlation): array {
+        $result = $this->connection->transactional(function (Connection $db) use ($email, $password, $ip, $agent, $correlation, $browser): array {
             $user = $db->fetchAssociative('SELECT id, email_normalized, password_hash, status FROM commercial.control_users WHERE email_normalized = ? FOR UPDATE', [$email]);
             $valid = $user !== false && is_string($user['id']) && is_string($user['password_hash'])
                 && $this->passwordHasher->isPasswordValid(new ControlUserPrincipal($user['id'], $email, $user['password_hash']), $password);
@@ -40,7 +40,7 @@ final readonly class AuthSecurityService
             }
             if ($user['status'] !== 'active' || !is_string($user['email_normalized'])) return ['failure' => 'invalid_credentials'];
             $factor = $db->fetchAssociative("SELECT id FROM commercial.control_user_totp_factors WHERE control_user_id = ? AND status = 'active' FOR UPDATE", [$user['id']]);
-            if ($factor === false) { return $this->sessions->issuePasswordSessionForAuthenticatedUser($user['id'], $user['email_normalized'], $ip, $agent, $correlation); }
+            if ($factor === false) { return $this->sessions->issuePasswordSessionForAuthenticatedUser($user['id'], $user['email_normalized'], $ip, $agent, $correlation, $browser); }
             $challengeId = Uuid::v7()->toRfc4122(); $token = $this->tokens->mfaChallengeToken($challengeId);
             $db->executeStatement("UPDATE commercial.control_auth_challenges SET invalidated_at = now() WHERE control_user_id = ? AND kind = 'mfa_login' AND consumed_at IS NULL AND invalidated_at IS NULL", [$user['id']]);
             $db->executeStatement("INSERT INTO commercial.control_auth_challenges (id, control_user_id, token_hash, kind, expires_at) VALUES (?, ?, decode(?, 'hex'), 'mfa_login', now() + (? * interval '1 second'))", [$challengeId, $user['id'], $this->tokens->hash($token), $this->mfaChallengeTtlSeconds]);
@@ -133,13 +133,13 @@ final readonly class AuthSecurityService
     }
 
     /** @return array<string, mixed> */
-    public function verifyMfaLogin(string $token, ?string $code, ?string $recoveryCode, string $ip, string $agent, string $correlation): array
+    public function verifyMfaLogin(string $token, ?string $code, ?string $recoveryCode, string $ip, string $agent, string $correlation, bool $browser = false): array
     {
         try { $this->tokens->validateMfaChallengeToken($token); } catch (\Throwable) { throw new AuthFailure('mfa_challenge_invalid'); }
         if (($code === null) === ($recoveryCode === null)) throw new AuthFailure('mfa_method_required');
         $this->rateLimiter->consume('auth.mfa.login_verify.ip', $ip, 30, 300);
         $this->rateLimiter->consume('auth.mfa.login_verify.challenge', $this->tokens->hash($token), 10, 300);
-        $result = $this->connection->transactional(function (Connection $db) use ($token, $code, $recoveryCode, $ip, $agent, $correlation): array {
+        $result = $this->connection->transactional(function (Connection $db) use ($token, $code, $recoveryCode, $ip, $agent, $correlation, $browser): array {
             $challenge = $db->fetchAssociative("SELECT c.*, u.email_normalized FROM commercial.control_auth_challenges c JOIN commercial.control_users u ON u.id=c.control_user_id WHERE c.token_hash=decode(?, 'hex') FOR UPDATE OF c, u", [$this->tokens->hash($token)]);
             if ($challenge === false || $challenge['consumed_at'] !== null || $challenge['invalidated_at'] !== null || strtotime((string) $challenge['expires_at']) <= time()) throw new AuthFailure('mfa_challenge_invalid');
             $factor = $db->fetchAssociative("SELECT f.*, encode(f.secret_ciphertext, 'hex') AS secret_ciphertext_hex FROM commercial.control_user_totp_factors f WHERE control_user_id=? AND status='active' FOR UPDATE", [$challenge['control_user_id']]);
@@ -148,7 +148,7 @@ final readonly class AuthSecurityService
             if ($factor !== false && $recoveryCode !== null) { $id=$db->fetchOne("UPDATE commercial.control_user_recovery_codes SET consumed_at=now() WHERE id=(SELECT id FROM commercial.control_user_recovery_codes WHERE factor_id=? AND code_hash=decode(?, 'hex') AND consumed_at IS NULL AND revoked_at IS NULL FOR UPDATE) RETURNING id", [$factor['id'], $this->tokens->hash($recoveryCode)]); if ($id !== false) { $method='password_recovery'; $this->audit($db, (string) $challenge['control_user_id'], 'control_mfa.recovery_code_consumed', 'control_user_recovery_code', (string) $id, $correlation); } }
             if ($method === null) { $db->executeStatement("UPDATE commercial.control_auth_challenges SET attempts=attempts+1, invalidated_at=CASE WHEN attempts+1 >= 8 THEN now() ELSE invalidated_at END WHERE id=?", [$challenge['id']]); $this->audit($db, (string) $challenge['control_user_id'], 'control_mfa.login_denied', 'control_auth_challenge', (string) $challenge['id'], $correlation, 'denied'); return ['failure' => 'mfa_code_invalid']; }
             $db->executeStatement('UPDATE commercial.control_auth_challenges SET consumed_at=now() WHERE id=?', [$challenge['id']]); $this->audit($db, (string)$challenge['control_user_id'], 'control_mfa.login_verified', 'control_auth_challenge', (string)$challenge['id'], $correlation);
-            return $this->sessions->issueMfaSession((string)$challenge['control_user_id'], (string)$challenge['email_normalized'], $ip, $agent, $correlation, $method);
+            return $this->sessions->issueMfaSession((string)$challenge['control_user_id'], (string)$challenge['email_normalized'], $ip, $agent, $correlation, $method, $browser);
         });
         if (($result['failure'] ?? null) === 'mfa_code_invalid') throw new AuthFailure('mfa_code_invalid');
         return $result;

@@ -3,6 +3,7 @@ import { i18n } from '@/shared/i18n';
 import { ref } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
+import { actT } from '@/modules/activity/activityI18n';
 import AssessmentListView from './AssessmentListView.vue';
 import AssessmentEditorView from './AssessmentEditorView.vue';
 import StudentAssessmentRunner from './StudentAssessmentRunner.vue';
@@ -122,14 +123,15 @@ describe('Assessment Studio Components', () => {
 
     expect(wrapper.text()).toContain('Python Basics Test');
     expect(wrapper.text()).toContain('Algorithms & Data Structures');
-    expect(wrapper.text()).toContain('PUBLISHED');
-    expect(wrapper.text()).toContain('DRAFT');
-    expect(wrapper.text()).toContain('84.5%');
+    expect(wrapper.text()).toContain(actT('statusPUBLISHED'));
+    expect(wrapper.text()).toContain(actT('statusDRAFT'));
+    expect(wrapper.text()).toMatch(/84[.,]5\s*%/);
+    expect(wrapper.find('table.app-table').exists()).toBe(true);
 
     // Emits create on button click
     const createBtn = wrapper
       .findAll('button')
-      .find((button) => button.text().includes('education.createAssessment'))!;
+      .find((button) => button.text().includes(actT('createAssessment')))!;
     await createBtn.trigger('click');
     expect(wrapper.emitted('create')).toBeTruthy();
   });
@@ -141,26 +143,26 @@ describe('Assessment Studio Components', () => {
     wrappers.push(wrapper);
     await flushPromises();
 
-    expect(wrapper.text()).toContain('education.createAssessment');
+    expect(wrapper.text()).toContain(actT('createAssessment'));
 
     // Add a single choice question
     const addSingleBtn = wrapper
       .findAll('button')
-      .find((b) => b.text().includes('questionType_single_choice'));
+      .find((b) => b.text().includes(actT('questionType_single_choice')));
     expect(addSingleBtn).toBeDefined();
     await addSingleBtn!.trigger('click');
 
     // Add a numeric question
     const addNumericBtn = wrapper
       .findAll('button')
-      .find((b) => b.text().includes('questionType_numeric'));
+      .find((b) => b.text().includes(actT('questionType_numeric')));
     expect(addNumericBtn).toBeDefined();
     await addNumericBtn!.trigger('click');
 
     await flushPromises();
 
-    expect(wrapper.findAll('.edu-question-card')).toHaveLength(2);
-    expect(wrapper.text()).toContain('education.score');
+    expect(wrapper.findAll('article.edu-question-card.app-card--stacked')).toHaveLength(2);
+    expect(wrapper.text()).toContain(actT('score'));
   });
 
   it('AssessmentEditorView supports all 8 question types, unique option IDs, duplication, preview, and published immutability', async () => {
@@ -207,28 +209,28 @@ describe('Assessment Studio Components', () => {
     await flushPromises();
 
     // Published test shows immutability banner and locks saveDraft
-    expect(wrapper.text()).toContain('education.publishedImmutableTitle');
-    expect(wrapper.text()).toContain('education.duplicateAsDraft');
-    expect(wrapper.text()).toContain('education.editNewVersion');
+    expect(wrapper.text()).toContain(actT('publishedImmutableTitle'));
+    expect(wrapper.text()).toContain(actT('duplicateAsDraft'));
+    expect(wrapper.text()).toContain(actT('editNewVersion'));
 
     // Unlock as new version
     const editNewVerBtn = wrapper
       .findAll('button')
-      .find((b) => b.text().includes('editNewVersion'));
+      .find((b) => b.text().includes(actT('editNewVersion')));
     await editNewVerBtn!.trigger('click');
     await flushPromises();
-    expect(wrapper.text()).toContain('education.publishNewVersion');
+    expect(wrapper.text()).toContain(actT('publishNewVersion'));
 
     // Add all remaining question types including ordering & long_text
     const addOrderingBtn = wrapper
       .findAll('button')
-      .find((b) => b.text().includes('questionType_ordering'));
+      .find((b) => b.text().includes(actT('questionType_ordering')));
     const addLongTextBtn = wrapper
       .findAll('button')
-      .find((b) => b.text().includes('questionType_long_text'));
+      .find((b) => b.text().includes(actT('questionType_long_text')));
     const addSingleBtn = wrapper
       .findAll('button')
-      .find((b) => b.text().includes('questionType_single_choice'));
+      .find((b) => b.text().includes(actT('questionType_single_choice')));
     await addOrderingBtn!.trigger('click');
     await addLongTextBtn!.trigger('click');
     await addSingleBtn!.trigger('click');
@@ -237,7 +239,7 @@ describe('Assessment Studio Components', () => {
     expect(wrapper.findAll('.edu-question-card')).toHaveLength(4);
 
     // Verify option IDs stay unique after add -> remove -> add
-    const addOptBtn = wrapper.findAll('button').find((b) => b.text().includes('addOption'));
+    const addOptBtn = wrapper.findAll('button').find((b) => b.text().includes(actT('addOption')));
     await addOptBtn!.trigger('click');
     await flushPromises();
     const singleCard = wrapper.findAll('.edu-question-card')[3]!;
@@ -252,10 +254,10 @@ describe('Assessment Studio Components', () => {
     // Toggle preview mode
     const previewBtn = wrapper
       .findAll('button')
-      .find((b) => b.text().includes('assessmentPreview'));
+      .find((b) => b.text().includes(actT('assessmentPreview')));
     await previewBtn!.trigger('click');
     await flushPromises();
-    expect(wrapper.text()).toContain('education.previewBanner');
+    expect(wrapper.get('.app-notice.app-notice--info').text()).toBe(actT('previewBanner'));
   });
 
   it('StudentAssessmentRunner loads attempt and handles answer selection', async () => {

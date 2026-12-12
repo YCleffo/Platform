@@ -1,84 +1,8 @@
+import type { AssessmentQuestion, AssessmentResult } from '@/modules/activity/assessmentTypes';
+
 export type ActivityLanguage = 'ru' | 'en';
 export type TypingMode =
   'words' | 'sentences' | 'numbers' | 'code' | 'accuracy' | 'zen' | 'quote' | 'custom' | 'time';
-
-export type QuestionType =
-  | 'single_choice'
-  | 'multi_choice'
-  | 'true_false'
-  | 'short_text'
-  | 'long_text'
-  | 'numeric'
-  | 'matching'
-  | 'ordering';
-
-export interface AssessmentOption {
-  id: string;
-  label: string;
-}
-
-export interface MatchingPair {
-  left: string;
-  right: string;
-}
-
-export interface AssessmentQuestion {
-  id: string;
-  type: QuestionType;
-  prompt: string;
-  media?: { kind: 'audio' | 'video'; url: string };
-  points: number;
-  options?: AssessmentOption[];
-  pairs?: MatchingPair[];
-  items?: string[];
-  answerKey?: unknown;
-  explanation?: string;
-  tolerance?: number;
-}
-
-export interface AssessmentQuestionEvaluation {
-  questionId: string;
-  type: QuestionType;
-  correct: boolean;
-  earnedPoints: number;
-  possiblePoints: number;
-  explanation?: string;
-  correctAnswer?: unknown;
-  clientAnswer?: unknown;
-}
-
-export interface AssessmentResult {
-  attemptId?: string;
-  score: number;
-  maxScore: number;
-  percentage: number;
-  passed: boolean;
-  passingScorePercent: number;
-  totalQuestions: number;
-  correctQuestions: number;
-  elapsedSeconds: number;
-  questions?: AssessmentQuestionEvaluation[];
-}
-
-export interface QuestionBankItem {
-  id: string;
-  category: string;
-  tags: string[];
-  difficulty: 1 | 2 | 3;
-  questionType: QuestionType;
-  content: {
-    prompt: string;
-    options?: AssessmentOption[];
-    pairs?: MatchingPair[];
-    items?: string[];
-    tolerance?: number;
-  };
-  answerKey: unknown;
-  explanation: string;
-  defaultPoints: number;
-  createdAt: string;
-  updatedAt: string;
-}
 
 export interface ActivityConfig {
   language: ActivityLanguage;

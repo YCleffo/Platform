@@ -6,6 +6,8 @@ namespace App\Core\Organization\Infrastructure;
 
 use App\Core\Organization\Application\Organization;
 use App\Core\Organization\Application\OrganizationMembership;
+use App\Core\Organization\Application\OrganizationPage;
+use App\Core\Organization\Application\OrganizationPageQuery;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Privacy\Application\PrivacyResourceUsePolicy;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -13,6 +15,17 @@ use DomainException;
 
 final readonly class PostgresOrganizationRepository implements OrganizationRepository
 {
+    private const string LIST_COLUMNS = 'o.id::text, o.code, o.name, o.status, o.created_at::text, '
+        . 'o.updated_at::text, o.archived_at::text, m.id::text AS membership_id';
+
+    private const string LIST_SCOPE = <<<'SQL'
+        FROM core.organizations o
+        LEFT JOIN core.organization_memberships m ON m.organization_id = o.id
+            AND m.person_id = CAST(:person AS uuid) AND m.status = 'active'
+        LEFT JOIN core.persons p ON p.id = m.person_id AND p.status = 'active' AND p.archived_at IS NULL
+        WHERE o.status = 'active' AND (CAST(:person AS uuid) IS NULL OR p.id IS NOT NULL)
+        SQL;
+
     public function __construct(
         private ConnectionInterface $db,
         private PrivacyResourceUsePolicy $privacy,
@@ -21,23 +34,65 @@ final readonly class PostgresOrganizationRepository implements OrganizationRepos
     /** @return list<Organization> */
     public function listFor(?string $personId): array
     {
-        $rows = $this->db->createCommand(<<<'SQL'
-            SELECT o.id::text, o.code, o.name, o.status, o.created_at::text, o.updated_at::text, o.archived_at::text
-            FROM core.organizations o
-            WHERE o.status = 'active' AND (
-                CAST(:person AS uuid) IS NULL OR EXISTS (
-                    SELECT 1 FROM core.organization_memberships m
-                    JOIN core.persons p ON p.id = m.person_id
-                    WHERE m.organization_id = o.id AND m.person_id = CAST(:person AS uuid)
-                      AND m.status = 'active' AND p.status = 'active' AND p.archived_at IS NULL
-                )
-            ) ORDER BY o.code LIMIT 1000
-            SQL, [':person' => $personId])->queryAll();
-        /** @var list<array<string, mixed>> $rows */
-        $organizations = array_map(self::organization(...), $rows);
-        return $personId === null ? $organizations : array_values(array_filter(
-            $organizations,
-            fn(Organization $organization): bool => $this->activeMember($personId, $organization->id),
+        $rows = $this->db->createCommand(
+            'SELECT ' . self::LIST_COLUMNS . ' ' . self::LIST_SCOPE . ' ORDER BY o.code LIMIT 1000',
+            [':person' => $personId],
+        )->queryAll();
+
+        return array_map(self::organization(...), array_values(array_filter(
+            $rows,
+            fn(array $row): bool => $this->visibleTo($personId, $row),
+        )));
+    }
+
+    public function pageFor(?string $personId, OrganizationPageQuery $query): OrganizationPage
+    {
+        $scope = self::LIST_SCOPE;
+        $parameters = [':person' => $personId];
+        if ($query->search !== '') {
+            $scope .= ' AND (strpos(lower(o.name), lower(:query)) > 0 OR strpos(lower(o.code), lower(:query)) > 0)';
+            $parameters[':query'] = $query->search;
+        }
+        $column = match ($query->sort) {
+            'name' => 'o.name',
+            'code' => 'o.code',
+            'createdAt' => 'o.created_at',
+        };
+        $order = ' ORDER BY ' . $column . ($query->descending ? ' DESC' : ' ASC') . ', o.id';
+        $sql = 'SELECT ' . self::LIST_COLUMNS . ' ' . $scope . $order;
+
+        if ($personId === null) {
+            $total = (int) $this->db->createCommand('SELECT COUNT(*) ' . $scope, $parameters)->queryScalar();
+            $rows = $this->db->createCommand($sql . ' LIMIT :limit OFFSET :offset', $parameters + [
+                ':limit' => $query->limit, ':offset' => $query->offset,
+            ])->queryAll();
+
+            return new OrganizationPage(array_map(self::organization(...), $rows), $query->limit, $query->offset, $total);
+        }
+
+        // Privacy checks belong to the shared policy. Neither the page nor its total can include a blocked membership.
+        $items = [];
+        $total = 0;
+        foreach ($this->db->createCommand($sql, $parameters)->queryAll() as $row) {
+            if ($this->visibleTo($personId, $row)) {
+                if ($total >= $query->offset && count($items) < $query->limit) {
+                    $items[] = self::organization($row);
+                }
+                $total++;
+            }
+        }
+
+        return new OrganizationPage($items, $query->limit, $query->offset, $total);
+    }
+
+    /** @param array<string, mixed> $row */
+    private function visibleTo(?string $personId, array $row): bool
+    {
+        return $personId === null || (is_string($row['membership_id']) && $this->privacy->allowed(
+            $personId,
+            'core.organization_membership',
+            $row['membership_id'],
+            'identity',
         ));
     }
 

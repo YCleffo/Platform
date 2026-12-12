@@ -1,58 +1,76 @@
 <script setup lang="ts">
-import { computed, onMounted, onScopeDispose, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { useAuthStore } from '@/core/auth/authStore';
+import { sessionEpoch } from '@/core/auth/session';
+import { useCommercialSessionRead } from '@/core/auth/useCommercialSessionRead';
+import { commercialAuth } from '@/core/api';
 import { useToast } from '@/shared/composables/useToast';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import { formatDateTime } from '@/shared/formatting/date';
 import type { ControlSession } from '@/shared/types';
-import { useMfaStatus } from './useMfaStatus';
-import { useSessions } from './useSessions';
 import { useSensitiveAction } from '@/shared/composables/useSensitiveAction';
 import MfaSetupDialog from './MfaSetupDialog.vue';
 import PasswordChangeDialog from './PasswordChangeDialog.vue';
 import ReauthenticateDialog from './ReauthenticateDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppSessionList, { type AppSessionItem } from '@/shared/ui/settings/AppSessionList.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppRecoveryCodes from '@/shared/ui/surfaces/AppRecoveryCodes.vue';
 
 const auth = useAuthStore();
 const route = useRoute();
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const toast = useToast();
 
 const {
-  status,
+  data: status,
   loading: statusLoading,
   errorMessage: statusError,
   load: loadStatus,
-} = useMfaStatus();
+} = useCommercialSessionRead((signal) => commercialAuth.mfaStatus(signal));
 const {
-  sessions,
+  data: sessionList,
   loading: sessionsLoading,
   errorMessage: sessionsError,
   load: loadSessions,
-} = useSessions();
+} = useCommercialSessionRead((signal) => commercialAuth.sessions(signal));
+const sessions = computed(() => sessionList.value?.items ?? []);
 
 const setupOpen = ref(false);
 const passwordOpen = ref(false);
 const codesOpen = ref(false);
 const recoveryCodes = ref<string[]>([]);
-const actionBusy = ref(false);
+watch(codesOpen, (open) => {
+  if (!open) recoveryCodes.value = [];
+});
 
 const confirmOpen = ref(false);
 const confirmTitle = ref('');
 const confirmDescription = ref('');
 const confirmLabel = ref('');
-const confirmAction = ref<null | (() => Promise<void>)>(null);
+type SensitiveAction = (assertCurrent: () => void) => Promise<void>;
+const confirmAction = ref<SensitiveAction | null>(null);
 
-const sensitive = useSensitiveAction();
-const { reauthOpen: sensitiveReauthOpen, run: runSensitive } = sensitive;
+watch(
+  sessionEpoch,
+  () => {
+    codesOpen.value = false;
+    recoveryCodes.value = [];
+    setupOpen.value = false;
+    passwordOpen.value = false;
+    confirmOpen.value = false;
+    confirmAction.value = null;
+  },
+  { flush: 'sync' },
+);
+
+const sensitive = useSensitiveAction([sessionEpoch]);
+const { reauthOpen: sensitiveReauthOpen, run: runSensitive, busy: actionBusy } = sensitive;
 watch(sensitive.error, (failure) => {
   if (!failure) return;
   if (sensitive.needsMfaEnrollment.value) {
@@ -62,9 +80,28 @@ watch(sensitive.error, (failure) => {
     toast.show(resolveErrorMessage(failure), 'error', 7000);
   }
 });
-onScopeDispose(sensitive.reset);
 
-const otherSessions = computed(() => sessions.value.filter((session) => !session.current));
+const canRevokeOtherSessions = computed(() =>
+  sessions.value.some((session) => !session.current && session.revoked_at === null),
+);
+const sessionItems = computed<AppSessionItem[]>(() =>
+  sessions.value.map((session) => ({
+    id: session.id,
+    device: deviceLabel(session),
+    current: session.current,
+    canRevoke: session.revoked_at === null,
+    issuedAt: session.issued_at,
+    lastUsedAt: session.last_used_at,
+    expiresAt: session.expires_at,
+    details: [
+      {
+        key: 'method',
+        label: t('security.authenticationMethod'),
+        value: methodLabel(session.authentication_method),
+      },
+    ],
+  })),
+);
 const billingReturn = computed(() => {
   const id = route.query.billingAccount;
   return typeof id === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
@@ -87,7 +124,6 @@ function deviceLabel(session: ControlSession): string {
 
 async function onSensitiveReauthenticated(): Promise<void> {
   await sensitive.resume();
-  await Promise.all([loadStatus(), loadSessions()]);
 }
 
 function onMfaEnabled(): void {
@@ -99,7 +135,7 @@ function askConfirm(
   title: string,
   description: string,
   label: string,
-  action: () => Promise<void>,
+  action: SensitiveAction,
 ): void {
   confirmTitle.value = title;
   confirmDescription.value = description;
@@ -110,18 +146,10 @@ function askConfirm(
 
 async function confirm(): Promise<void> {
   const action = confirmAction.value;
-  if (action === null) {
-    return;
-  }
+  if (!confirmOpen.value || action === null) return;
+  confirmAction.value = null;
   confirmOpen.value = false;
-  actionBusy.value = true;
-  try {
-    await action();
-  } catch (error) {
-    toast.show(resolveErrorMessage(error), 'error', 7000);
-  } finally {
-    actionBusy.value = false;
-  }
+  await runSensitive(action);
 }
 
 function ensureMfa(): boolean {
@@ -143,17 +171,13 @@ function onPasswordChanged(): void {
 }
 
 async function regenerateCodes(): Promise<void> {
-  actionBusy.value = true;
-  try {
-    await runSensitive(async () => {
-      const result = await auth.regenerateRecoveryCodes();
-      recoveryCodes.value = result.recovery_codes;
-      codesOpen.value = true;
-      await loadStatus();
-    });
-  } finally {
-    actionBusy.value = false;
-  }
+  await runSensitive(async (assertCurrent) => {
+    const result = await auth.regenerateRecoveryCodes();
+    assertCurrent();
+    recoveryCodes.value = result.recovery_codes;
+    codesOpen.value = true;
+    await loadStatus();
+  });
 }
 
 function disableMfa(): void {
@@ -161,28 +185,27 @@ function disableMfa(): void {
     t('security.disableMfaTitle'),
     t('security.disableMfaText'),
     t('security.disableMfa'),
-    async () => {
-      await runSensitive(async () => {
-        await auth.disableMfa();
-        toast.show(t('security.mfaDisabledToast'), 'success');
-        await Promise.all([loadStatus(), loadSessions()]);
-      });
+    async (assertCurrent) => {
+      await auth.disableMfa();
+      assertCurrent();
+      toast.show(t('security.mfaDisabledToast'), 'success');
+      await Promise.all([loadStatus(), loadSessions()]);
     },
   );
 }
 
-function revokeSession(session: ControlSession): void {
-  if (!ensureMfa()) return;
+function revokeSession(id: string): void {
+  const session = sessions.value.find((item) => item.id === id);
+  if (!session || session.current || session.revoked_at !== null || !ensureMfa()) return;
   askConfirm(
     t('security.revokeSessionTitle'),
     t('security.revokeSessionText', { device: deviceLabel(session) }),
     t('security.revokeSession'),
-    async () => {
-      await runSensitive(async () => {
-        await auth.revokeSession(session.id);
-        toast.show(t('security.sessionRevoked'), 'success');
-        await loadSessions();
-      });
+    async (assertCurrent) => {
+      await auth.revokeSession(session.id);
+      assertCurrent();
+      toast.show(t('security.sessionRevoked'), 'success');
+      await loadSessions();
     },
   );
 }
@@ -193,12 +216,11 @@ function revokeOtherSessions(): void {
     t('security.revokeOthersTitle'),
     t('security.revokeOthersText'),
     t('security.revokeOthers'),
-    async () => {
-      await runSensitive(async () => {
-        await auth.revokeOtherSessions();
-        toast.show(t('security.sessionsRevoked'), 'success');
-        await loadSessions();
-      });
+    async (assertCurrent) => {
+      await auth.revokeOtherSessions();
+      assertCurrent();
+      toast.show(t('security.sessionsRevoked'), 'success');
+      await loadSessions();
     },
   );
 }
@@ -210,69 +232,69 @@ function revokeOtherSessions(): void {
       id="commercial-mfa"
       :title="$t('security.mfaTitle')"
     >
-      <AppButton
+      <template
         v-if="billingReturn"
-        :to="billingReturn"
-        variant="secondary"
-      >
-        {{ $t('billing.returnToBilling') }}
-      </AppButton>
-      <AppSkeleton
-        v-if="statusLoading"
-        variant="text"
-        :lines="2"
-      />
-      <AppErrorState
-        v-else-if="statusError"
-        :message="statusError"
+        #actions
       >
         <AppButton
-          leading-icon="restart"
+          :to="billingReturn"
           variant="secondary"
-          @click="loadStatus"
         >
-          {{ $t('common.retry') }}
+          {{ $t('billing.returnToBilling') }}
         </AppButton>
-      </AppErrorState>
-      <template v-else-if="status">
-        <AppBadge
-          :variant="status.enabled ? 'success' : 'warning'"
-          dot
-        >
-          {{ status.enabled ? $t('security.mfaEnabled') : $t('security.mfaDisabled') }}
-        </AppBadge>
-        <p class="security-view__muted">{{ $t('security.mfaDescription') }}</p>
-        <p
-          v-if="status.enabled"
-          class="security-view__muted"
-        >
-          {{ $t('security.recoveryRemaining', { count: status.recovery_codes_remaining }) }}
-        </p>
-        <div class="security-view__actions">
-          <AppButton
-            v-if="!status.enabled"
-            @click="setupOpen = true"
-          >
-            {{ $t('security.connectMfa') }}
-          </AppButton>
-          <template v-else>
-            <AppButton
-              variant="secondary"
-              :loading="actionBusy"
-              @click="regenerateCodes"
-            >
-              {{ $t('security.regenerateCodes') }}
-            </AppButton>
-            <AppButton
-              variant="danger"
-              :loading="actionBusy"
-              @click="disableMfa"
-            >
-              {{ $t('security.disableMfa') }}
-            </AppButton>
-          </template>
-        </div>
       </template>
+      <AppContentState
+        :loading="statusLoading"
+        :error="statusError"
+        loading-variant="text"
+        :loading-lines="2"
+        compact
+        retry
+        @retry="loadStatus"
+      >
+        <div
+          v-if="status"
+          class="security-view__status"
+        >
+          <AppBadge
+            :variant="status.enabled ? 'success' : 'warning'"
+            dot
+          >
+            {{ status.enabled ? $t('security.mfaEnabled') : $t('security.mfaDisabled') }}
+          </AppBadge>
+          <p class="security-view__muted">{{ $t('security.mfaDescription') }}</p>
+          <p
+            v-if="status.enabled"
+            class="security-view__muted"
+          >
+            {{ $t('security.recoveryRemaining', { count: status.recovery_codes_remaining }) }}
+          </p>
+          <div class="security-view__actions">
+            <AppButton
+              v-if="!status.enabled"
+              @click="setupOpen = true"
+            >
+              {{ $t('security.connectMfa') }}
+            </AppButton>
+            <template v-else>
+              <AppButton
+                variant="secondary"
+                :loading="actionBusy"
+                @click="regenerateCodes"
+              >
+                {{ $t('security.regenerateCodes') }}
+              </AppButton>
+              <AppButton
+                variant="danger"
+                :loading="actionBusy"
+                @click="disableMfa"
+              >
+                {{ $t('security.disableMfa') }}
+              </AppButton>
+            </template>
+          </div>
+        </div>
+      </AppContentState>
     </AppSettingsSection>
 
     <AppSettingsSection :title="$t('security.passwordTitle')">
@@ -286,9 +308,12 @@ function revokeOtherSessions(): void {
       </template>
     </AppSettingsSection>
 
-    <AppSettingsSection :title="$t('security.sessionsTitle')">
+    <AppSettingsSection
+      id="commercial-sessions"
+      :title="$t('security.sessionsTitle')"
+    >
       <template
-        v-if="otherSessions.length > 0"
+        v-if="canRevokeOtherSessions"
         #actions
       >
         <AppButton
@@ -300,70 +325,22 @@ function revokeOtherSessions(): void {
           {{ $t('security.revokeOthers') }}
         </AppButton>
       </template>
-      <AppSkeleton
-        v-if="sessionsLoading"
-        variant="text"
-        :lines="3"
-      />
-      <AppErrorState
-        v-else-if="sessionsError"
-        :message="sessionsError"
+      <AppContentState
+        :loading="sessionsLoading"
+        :error="sessionsError"
+        :empty="sessionItems.length === 0 ? $t('security.noSession') : null"
+        loading-variant="text"
+        :loading-lines="3"
+        compact
+        retry
+        @retry="loadSessions"
       >
-        <AppButton
-          leading-icon="restart"
-          variant="secondary"
-          @click="loadSessions"
-        >
-          {{ $t('common.retry') }}
-        </AppButton>
-      </AppErrorState>
-      <div
-        v-else-if="sessions.length > 0"
-        class="security-view__session-list"
-      >
-        <div
-          v-for="session in sessions"
-          :key="session.id"
-          class="security-view__session-row"
-        >
-          <div class="security-view__session-main">
-            <div class="security-view__session-title">
-              <strong>{{ deviceLabel(session) }}</strong>
-              <AppBadge
-                v-if="session.current"
-                variant="success"
-              >
-                {{ $t('security.currentSession') }}
-              </AppBadge>
-            </div>
-            <p class="security-view__muted">
-              {{ methodLabel(session.authentication_method) }} · {{ $t('security.issuedAt') }}
-              {{ formatDateTime(session.issued_at, locale) }}
-            </p>
-            <p class="security-view__muted">
-              {{ $t('security.lastUsedAt') }}:
-              {{ session.last_used_at ? formatDateTime(session.last_used_at, locale) : '—' }}
-              · {{ $t('security.expiresAt') }}:
-              {{ formatDateTime(session.expires_at, locale) }}
-            </p>
-          </div>
-          <AppButton
-            v-if="!session.current && session.revoked_at === null"
-            size="s"
-            variant="danger"
-            :loading="actionBusy"
-            @click="revokeSession(session)"
-          >
-            {{ $t('security.revokeSession') }}
-          </AppButton>
-        </div>
-      </div>
-      <p
-        v-else
-        class="security-view__muted"
-      >
-        {{ $t('security.noSession') }}
-      </p>
+        <AppSessionList
+          :sessions="sessionItems"
+          :busy="actionBusy"
+          @revoke="revokeSession"
+        />
+      </AppContentState>
     </AppSettingsSection>
 
     <MfaSetupDialog
@@ -392,16 +369,11 @@ function revokeOtherSessions(): void {
       v-model="codesOpen"
       confirm-close="sensitive"
       :title="$t('security.recoveryCodesTitle')"
-      :description="$t('security.recoveryCodesDescription')"
     >
-      <ol class="security-view__codes">
-        <li
-          v-for="code in recoveryCodes"
-          :key="code"
-        >
-          <code>{{ code }}</code>
-        </li>
-      </ol>
+      <AppRecoveryCodes
+        :codes="recoveryCodes"
+        @done="codesOpen = false"
+      />
     </AppDialog>
   </div>
 </template>
@@ -430,52 +402,9 @@ function revokeOtherSessions(): void {
   gap: var(--space-8);
 }
 
-.security-view__session-list {
+.security-view__status {
   display: grid;
-  gap: var(--space-8);
-  width: 100%;
-}
-
-.security-view__session-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  justify-items: start;
   gap: var(--space-12);
-  padding: var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
-  transition: var(--theme-transition);
-}
-
-.security-view__session-main {
-  display: grid;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
-.security-view__session-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  color: var(--text-1);
-  overflow-wrap: anywhere;
-}
-
-.security-view__codes {
-  display: grid;
-  gap: var(--space-8);
-  margin-bottom: var(--space-16);
-  padding-left: var(--space-20);
-}
-
-.security-view__codes code {
-  font-family: var(--font-mono);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  color: var(--text-1);
 }
 </style>

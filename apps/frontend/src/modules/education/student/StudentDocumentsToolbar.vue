@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { AppIcon } from '@/shared/ui/icons';
+import { formatFileSize } from '@/shared/formatting/fileSize';
 import type { TransferProgress } from '../fileTransfer';
 import { useEducationI18n } from '../i18n';
-import { formatBytes } from './studentDocumentsFormat';
 
 const props = defineProps<{
   folders: string[];
   uploadBusy: boolean;
+  uploadPreview: File | null;
   downloading: boolean;
   transferProgress: TransferProgress | null;
   downloadProgress: TransferProgress | null;
@@ -23,7 +25,8 @@ const emit = defineEmits<{
 }>();
 const folder = defineModel<string>('folder', { required: true });
 const uploadFolder = defineModel<string>('uploadFolder', { required: true });
-const { t } = useEducationI18n();
+const { t, locale } = useEducationI18n();
+const downloadLabelId = useId();
 
 const transferPercent = computed<number | null>(() =>
   props.transferProgress
@@ -32,7 +35,7 @@ const transferPercent = computed<number | null>(() =>
 );
 const statusText = computed(() =>
   props.transferProgress
-    ? `${t(`education.transfer_${props.transferProgress.phase}`)} · ${formatBytes(props.transferProgress.loaded)} / ${formatBytes(props.transferProgress.total)}`
+    ? `${t(`education.transfer_${props.transferProgress.phase}`)} · ${formatFileSize(props.transferProgress.loaded, locale.value)} / ${formatFileSize(props.transferProgress.total, locale.value)}`
     : t('education.loading'),
 );
 </script>
@@ -56,6 +59,8 @@ const statusText = computed(() =>
     />
     <AppFileDropzone
       compact
+      :model-value="uploadPreview"
+      :removable="false"
       :label="t('education.uploadFile')"
       :hint="t('education.uploadReselectHint')"
       :disabled="uploadBusy || downloading"
@@ -69,17 +74,19 @@ const statusText = computed(() =>
     />
     <div
       v-if="downloading && downloadProgress"
-      class="edu-transfer-progress"
       role="status"
     >
-      <label for="document-download-progress">{{ t('education.transfer_downloading') }}</label>
-      <progress
+      <span :id="downloadLabelId">{{ t('education.transfer_downloading') }}</span>
+      <AppProgress
         id="document-download-progress"
+        :label="t('education.transfer_downloading')"
+        :labelled-by="downloadLabelId"
         :value="downloadProgress.loaded"
         :max="downloadProgress.total || 1"
-      ></progress>
+      />
       <span>
-        {{ formatBytes(downloadProgress.loaded) }} / {{ formatBytes(downloadProgress.total) }}
+        {{ formatFileSize(downloadProgress.loaded, locale) }} /
+        {{ formatFileSize(downloadProgress.total, locale) }}
       </span>
       <AppButton
         :label="t('education.cancelTransfer')"

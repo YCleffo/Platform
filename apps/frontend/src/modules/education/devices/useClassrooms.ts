@@ -31,9 +31,13 @@ export function useClassrooms(options: ClassroomOptions = {}) {
     [offset, search, showArchived],
   );
 
-  watch([search, showArchived], () => {
-    offset.value = 0;
-  });
+  watch(
+    [search, showArchived],
+    () => {
+      offset.value = 0;
+    },
+    { flush: 'sync' },
+  );
 
   const newName = ref('');
   const error = ref('');
@@ -128,14 +132,6 @@ export function useClassrooms(options: ClassroomOptions = {}) {
     }
   }
 
-  function previousPage(): void {
-    offset.value = Math.max(0, offset.value - 50);
-  }
-
-  function nextPage(): void {
-    offset.value = list.data.value?.nextOffset ?? 0;
-  }
-
   function reset(): void {
     offset.value = 0;
     search.value = '';
@@ -167,8 +163,6 @@ export function useClassrooms(options: ClassroomOptions = {}) {
     renameClassroom,
     archiveClassroom,
     restoreClassroom,
-    previousPage,
-    nextPage,
     reset,
   };
 }

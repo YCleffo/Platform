@@ -3,14 +3,17 @@ import { createHmac } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { evaluateMutationGate } from './e2e-guard.mjs';
+import { guard } from './acceptance-support.mjs';
 import {
   assertAccountNavigation,
   createCommercialAccount,
   dialog,
+  holdBrowserResponse,
   launchBrowser,
   navigateClientSide,
+  openTableControls,
   registerAndVerify,
+  revealTableRow,
   submitLogin,
   stableScreenshot,
   verifySecuritySession,
@@ -18,8 +21,7 @@ import {
 } from './e2e-support.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const outDir = join(root, 'screenshots');
-mkdirSync(outDir, { recursive: true });
+const outDir = process.env.PLATFORM_VERIFY_OUTPUT ?? join(root, 'screenshots');
 
 const APP = process.env.APP_URL ?? '';
 const API = process.env.CONTROL_API_URL ?? '';
@@ -99,7 +101,7 @@ async function enrollMfa(page) {
   const setup = dialog(page, 'Connect authenticator');
   await setup.waitFor({ state: 'visible' });
   await scanAccessibility(page, 'mfa-setup-dialog');
-  const secret = (await setup.locator('.mfa-setup__secret').textContent())?.trim() ?? '';
+  const secret = (await setup.locator('[data-testid="authenticator-setup-secret"]').textContent())?.trim() ?? '';
   check(secret.length > 0, 'MFA setup exposes the manual secret');
   if (secret === '') throw new Error('MFA secret is unavailable.');
   const nextCode = totpFactory(secret);
@@ -134,6 +136,7 @@ async function completeReauthIfVisible(page, totp) {
 }
 
 async function createInvitation(page, email, role) {
+  await openTableControls(page);
   await page.getByRole('button', { name: 'Invite by email' }).click();
   const invite = dialog(page, 'Invite a member');
   await invite.waitFor({ state: 'visible' });
@@ -145,12 +148,8 @@ async function createInvitation(page, email, role) {
 }
 
 async function main() {
-  const gate = await evaluateMutationGate(process.env);
-  if (!gate.allowed) {
-    console.error('NOT_VERIFIED: invitation/MFA browser E2E refused (no approved isolated runtime).');
-    for (const reason of gate.reasons) console.error(`  - ${reason}`);
-    process.exit(2);
-  }
+  await guard();
+  mkdirSync(outDir, { recursive: true });
 
   const runId = `${Date.now().toString(36)}-${process.pid}`;
   const emailA = `e2e-owner-${runId}@example.test`;
@@ -163,7 +162,11 @@ async function main() {
     ),
   );
 
-  const browser = await launchBrowser();
+  const browser = await launchBrowser(
+    process.env.E2E_LOOPBACK_ALIAS === '1'
+      ? { args: ['--host-resolver-rules=MAP e2e.platform.test 127.0.0.1'] }
+      : {},
+  );
   const ownerErrors = [];
   const context = await browser.newContext({ viewport: { width: 393, height: 852 }, ignoreHTTPSErrors: true });
   await context.addInitScript(() => {
@@ -208,7 +211,7 @@ async function main() {
     const neededReauth = await completeReauthIfVisible(page, nextCode);
     check(neededReauth, 'first invitation action requires MFA step-up after enrollment');
     await inviteB.waitFor({ state: 'hidden', timeout: 30_000 });
-    await page.locator('.invitation__email').filter({ hasText: emailB }).waitFor({ timeout: 20_000 });
+    await page.locator('.invitation').getByRole('button', { name: emailB, exact: true }).waitFor({ timeout: 20_000 });
     const tokenB = await waitForMailToken(MAILPIT, emailB);
 
     const contextB = await browser.newContext({ viewport: { width: 393, height: 852 }, ignoreHTTPSErrors: true });
@@ -229,7 +232,7 @@ async function main() {
     await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link', { name: 'Members', exact: true }).click();
     await page.waitForURL(`**/accounts/${accountId}/members`, { timeout: 20_000 });
     const memberB = page.locator('.member').filter({ hasText: emailB });
-    await memberB.waitFor({ timeout: 20_000 });
+    await revealTableRow(memberB);
     check(await memberB.getByText('Billing', { exact: true }).first().isVisible(), 'accepted invitation creates a billing membership');
 
     await memberB.getByRole('button', { name: 'Change role' }).click();
@@ -239,11 +242,13 @@ async function main() {
     await roleDialog.getByRole('button', { name: 'Save' }).click();
     await roleDialog.waitFor({ state: 'hidden', timeout: 20_000 });
     try {
+      await revealTableRow(memberB);
       await memberB.getByText('Technical', { exact: true }).first().waitFor({ timeout: 20_000 });
     } catch {
       throw new Error(`role change page: ${await page.locator('body').innerText()}`);
     }
     const ownerRow = page.locator('.member').filter({ hasText: emailA });
+    await revealTableRow(ownerRow);
     await ownerRow.getByRole('button', { name: 'Remove member' }).click();
     const removeDialog = dialog(page, 'Remove member');
     await removeDialog.getByRole('button', { name: 'Remove member' }).click();
@@ -256,10 +261,10 @@ async function main() {
 
     const inviteC = await createInvitation(page, emailC, 'technical');
     await inviteC.waitFor({ state: 'hidden', timeout: 30_000 });
-    const cardC = page.locator('.invitation').filter({ hasText: emailC });
-    await cardC.waitFor({ timeout: 20_000 });
+    const rowC = page.locator('.invitation').filter({ hasText: emailC });
+    await revealTableRow(rowC);
     const oldTokenC = await waitForMailToken(MAILPIT, emailC);
-    await cardC.getByRole('button', { name: 'Resend invitation' }).click();
+    await rowC.getByRole('button', { name: 'Resend invitation' }).click();
     const newTokenC = await waitForMailToken(MAILPIT, emailC, { exclude: oldTokenC });
     check(newTokenC !== oldTokenC, 'resend rotates the invitation token');
 
@@ -291,13 +296,14 @@ async function main() {
     const inviteD = await createInvitation(page, emailD, 'admin');
     await inviteD.waitFor({ state: 'hidden', timeout: 30_000 });
     const tokenD = await waitForMailToken(MAILPIT, emailD);
-    const cardD = page.locator('.invitation').filter({ hasText: emailD });
-    await cardD.waitFor({ timeout: 20_000 });
-    await cardD.getByRole('button', { name: 'Revoke invitation' }).click();
+    const rowD = page.locator('.invitation').filter({ hasText: emailD });
+    await revealTableRow(rowD);
+    await rowD.getByRole('button', { name: 'Revoke invitation' }).click();
     const revokeDialog = dialog(page, 'Revoke invitation');
     await revokeDialog.getByRole('button', { name: 'Revoke invitation' }).click();
     await revokeDialog.waitFor({ state: 'hidden', timeout: 20_000 });
-    await cardD.getByText('Revoked', { exact: true }).first().waitFor({ timeout: 20_000 });
+    await revealTableRow(rowD);
+    await rowD.getByText('Revoked', { exact: true }).first().waitFor({ timeout: 20_000 });
 
     const contextD = await browser.newContext({ viewport: { width: 393, height: 852 }, ignoreHTTPSErrors: true });
     await contextD.addInitScript(() => localStorage.setItem('platform.locale', 'en'));
@@ -314,10 +320,6 @@ async function main() {
     await pageA2.locator('#mfa-code').waitFor({ state: 'visible', timeout: 20_000 });
     await scanAccessibility(pageA2, 'mfa-challenge');
     await pageA2.locator('#mfa-code').fill(await nextCode());
-    const verifyButtonA2 = pageA2.getByRole('button', { name: 'Verify', exact: true });
-    if (await verifyButtonA2.isVisible().catch(() => false)) {
-      await verifyButtonA2.click().catch(() => {});
-    }
     await pageA2.waitForURL('**/cabinet', { timeout: 20_000 });
     await pageA2.locator('.account-list__link').filter({ hasText: `Invitation E2E ${runId}` }).waitFor({ timeout: 20_000 });
     await stableScreenshot(pageA2, join(outDir, 'e2e-owner-after-mfa-login.png'));
@@ -326,31 +328,27 @@ async function main() {
     const lateContext = await browser.newContext({ viewport: { width: 393, height: 852 }, ignoreHTTPSErrors: true });
     await lateContext.addInitScript(() => localStorage.setItem('platform.locale', 'en'));
     const latePage = await lateContext.newPage();
-    await latePage.route('**/api/control/auth/mfa/login/verify', async route => {
-      try {
-        const response = await route.fetch();
-        await new Promise(resolve => setTimeout(resolve, 1_500));
-        await route.fulfill({ response });
-      } catch {
-        // The abandoned MFA request was aborted by the page lifecycle.
-      }
-    });
-    await latePage.goto(`${APP}/login`, { waitUntil: 'networkidle' });
-    await submitLogin(latePage, emailA, PASSWORD);
-    await latePage.waitForURL('**/mfa', { timeout: 20_000 });
-    const startedMfa = latePage.waitForRequest('**/api/control/auth/mfa/login/verify', { timeout: 10_000 });
-    await latePage.locator('#mfa-code').fill(await nextCode());
-    const lateVerifyButton = latePage.getByRole('button', { name: 'Verify', exact: true });
-    if (await lateVerifyButton.isVisible().catch(() => false)) {
-      await lateVerifyButton.click().catch(() => {});
+    try {
+      await latePage.goto(`${APP}/login`, { waitUntil: 'networkidle' });
+      await submitLogin(latePage, emailA, PASSWORD);
+      await latePage.waitForURL('**/mfa', { timeout: 20_000 });
+      const code = await nextCode();
+      const verification = await holdBrowserResponse(
+        latePage,
+        '/api/control/auth/browser/mfa/login/verify',
+        () => latePage.locator('#mfa-code').fill(code),
+      );
+      check(verification.status === 200, 'the real backend confirmed MFA before the response was released');
+      await navigateClientSide(latePage, '/register');
+      await latePage.waitForURL('**/register', { timeout: 20_000 });
+      await latePage.locator('#register-email').waitFor({ state: 'visible' });
+      await verification.release();
+      await latePage.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      check(new URL(latePage.url()).pathname === '/register', 'a late MFA response does not leave the new page');
+      check(await latePage.locator('#register-email').isVisible(), 'the newer registration form remains intact after late MFA');
+    } finally {
+      await lateContext.close();
     }
-    await startedMfa;
-    await navigateClientSide(latePage, '/register');
-    await latePage.waitForURL('**/register', { timeout: 20_000 });
-    await latePage.waitForTimeout(2_000);
-    check(new URL(latePage.url()).pathname === '/register', 'a late MFA response does not leave the new page');
-    check(await latePage.locator('#register-email').isVisible(), 'the newer registration form remains intact after late MFA');
-    await lateContext.close();
 
     await contextD.close();
     await contextC.close();
@@ -364,19 +362,6 @@ async function main() {
   if (ownerErrors.length > 0) failures.push(`owner browser errors: ${ownerErrors.join(' | ')}`);
   await context.close();
   await browser.close();
-}
-
-if (process.argv.includes('--check-guard')) {
-  const gate = await evaluateMutationGate(process.env, { verifyRuntime: false });
-  if (gate.allowed) {
-    console.error('E2E GUARD FAILED: mutating run would be allowed without explicit isolated markers.');
-    process.exit(1);
-  }
-  console.log('E2E GUARD OK: invitation/MFA mutating run is refused without an approved isolated runtime.');
-  for (const reason of gate.reasons) {
-    console.log(`  - ${reason}`);
-  }
-  process.exit(0);
 }
 
 await main();

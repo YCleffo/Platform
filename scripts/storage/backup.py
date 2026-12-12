@@ -3,16 +3,17 @@
 The encryption key stays outside the archive. Run against an explicitly named
 backend and PostgreSQL container. Restore refuses an existing database.
 """
+
 from __future__ import annotations
 
 import argparse
 import datetime as dt
 import hashlib
 import json
-from pathlib import Path
 import re
 import subprocess
 import tempfile
+from pathlib import Path
 from typing import IO, NotRequired, Protocol, TypedDict, cast
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -93,7 +94,9 @@ def encrypt(source: ByteSource, target: Path, key: Path) -> EncryptedMetadata:
     size = 0
     partial = target.with_suffix(target.suffix + '.partial')
     with partial.open('xb') as output:
-        process = subprocess.Popen(['php', str(CRYPT), 'encrypt', str(key)], stdin=subprocess.PIPE, stdout=output)
+        process = subprocess.Popen(
+            ['php', str(CRYPT), 'encrypt', str(key)], stdin=subprocess.PIPE, stdout=output
+        )
         assert process.stdin
         try:
             while chunk := source.read(65536):
@@ -120,7 +123,8 @@ def bridge(
 ) -> subprocess.Popen[bytes]:
     return subprocess.Popen(
         ['docker', 'exec', '-i', backend, 'php', BRIDGE, mode, *arguments],
-        stdin=stdin, stdout=stdout,
+        stdin=stdin,
+        stdout=stdout,
     )
 
 
@@ -148,7 +152,9 @@ def backup(args: BackupArguments) -> None:
     completed = False
     try:
         descriptor = cast(Snapshot, json.loads(snapshot.stdout.readline()))
-        if descriptor['database'] != args.database or not re.fullmatch(r'[A-Fa-f0-9-]+', descriptor['snapshot']):
+        if descriptor['database'] != args.database or not re.fullmatch(
+            r'[A-Fa-f0-9-]+', descriptor['snapshot']
+        ):
             raise RuntimeError('The requested database does not match the backend snapshot')
         count = 0
         with tempfile.TemporaryFile() as inventory:
@@ -158,37 +164,70 @@ def backup(args: BackupArguments) -> None:
                     completed = True
                     break
                 relative = f"objects/{item['kind']}-{item['id']}.enc"
-                process = bridge(args.backend, 'read', item['kind'], item['id'], stdout=subprocess.PIPE)
+                process = bridge(
+                    args.backend, 'read', item['kind'], item['id'], stdout=subprocess.PIPE
+                )
                 assert process.stdout
                 try:
                     metadata = encrypt(process.stdout, destination / relative, args.key_file)
                     if process.wait() != 0 or not matches_metadata(item, metadata):
-                        raise RuntimeError('An object is missing or differs from committed PostgreSQL metadata')
+                        raise RuntimeError(
+                            'An object is missing or differs from committed PostgreSQL metadata'
+                        )
                 finally:
                     process.stdout.close()
                     if process.poll() is None:
                         process.kill()
                         process.wait()
-                inventory.write((json.dumps({**item, 'file': relative, **metadata}) + '\n').encode())
+                inventory.write(
+                    (json.dumps({**item, 'file': relative, **metadata}) + '\n').encode()
+                )
                 count += 1
             if not completed:
                 raise RuntimeError('Object inventory was interrupted')
-            database = encrypt_command(['docker', 'exec', args.postgres, 'pg_dump', '-U', args.user,
-                '-d', args.database, '-Fc', '--snapshot', descriptor['snapshot']], destination / 'database.dump.enc', args.key_file)
+            database = encrypt_command(
+                [
+                    'docker',
+                    'exec',
+                    args.postgres,
+                    'pg_dump',
+                    '-U',
+                    args.user,
+                    '-d',
+                    args.database,
+                    '-Fc',
+                    '--snapshot',
+                    descriptor['snapshot'],
+                ],
+                destination / 'database.dump.enc',
+                args.key_file,
+            )
             inventory.seek(0)
-            inventory_metadata = encrypt(inventory, destination / 'inventory.jsonl.enc', args.key_file)
-        manifest: Manifest = {'format': 1, 'database': args.database, 'objects': count,
+            inventory_metadata = encrypt(
+                inventory, destination / 'inventory.jsonl.enc', args.key_file
+            )
+        manifest: Manifest = {
+            'format': 1,
+            'database': args.database,
+            'objects': count,
             'createdAt': dt.datetime.now(dt.timezone.utc).isoformat(),
-            'retainUntil': (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=args.retention_days)).isoformat(),
+            'retainUntil': (
+                dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=args.retention_days)
+            ).isoformat(),
             'dump': {'file': 'database.dump.enc', **database},
-            'inventory': {'file': 'inventory.jsonl.enc', **inventory_metadata}}
+            'inventory': {'file': 'inventory.jsonl.enc', **inventory_metadata},
+        }
         with tempfile.TemporaryFile() as data:
-            data.write(json.dumps(manifest).encode()); data.seek(0)
+            data.write(json.dumps(manifest).encode())
+            data.seek(0)
             encrypt(data, destination / 'manifest.json.enc', args.key_file)
-        snapshot.stdin.write(b'release\n'); snapshot.stdin.close()
+        snapshot.stdin.write(b'release\n')
+        snapshot.stdin.close()
         if snapshot.wait() != 0:
             raise RuntimeError('Backup snapshot release failed')
-        (destination / 'READY').write_text(digest_file(destination / 'manifest.json.enc') + '\n', encoding='ascii')
+        (destination / 'READY').write_text(
+            digest_file(destination / 'manifest.json.enc') + '\n', encoding='ascii'
+        )
         print(f'Encrypted backup verified: {count} objects and one consistent PostgreSQL snapshot.')
     finally:
         snapshot.stdout.close()
@@ -216,7 +255,9 @@ def artifact(directory: Path, relative: str) -> Path:
 
 def decrypt(path: Path, key: Path) -> subprocess.Popen[bytes]:
     source = path.open('rb')
-    process = subprocess.Popen(['php', str(CRYPT), 'decrypt', str(key)], stdin=source, stdout=subprocess.PIPE)
+    process = subprocess.Popen(
+        ['php', str(CRYPT), 'decrypt', str(key)], stdin=source, stdout=subprocess.PIPE
+    )
     source.close()
     return process
 
@@ -224,7 +265,10 @@ def decrypt(path: Path, key: Path) -> subprocess.Popen[bytes]:
 def restore(args: BackupArguments) -> None:
     configuration = bridge(args.backend, 'config', stdout=subprocess.PIPE)
     configured, _ = configuration.communicate(timeout=15)
-    if configuration.returncode != 0 or cast(BridgeResult, json.loads(configured)).get('database') != args.database:
+    if (
+        configuration.returncode != 0
+        or cast(BridgeResult, json.loads(configured)).get('database') != args.database
+    ):
         raise RuntimeError('The restore backend must point to the explicitly named new database')
     directory = args.directory.resolve()
     if not (directory / 'READY').is_file():
@@ -245,11 +289,29 @@ def restore(args: BackupArguments) -> None:
     if not re.fullmatch(r'[a-zA-Z_][a-zA-Z0-9_]{0,62}', args.database):
         raise RuntimeError('Invalid target database name')
     # createdb refuses an existing target. No DROP, TRUNCATE or overwrite option exists.
-    subprocess.run(['docker', 'exec', args.postgres, 'createdb', '-U', args.user, args.database], check=True)
+    subprocess.run(
+        ['docker', 'exec', args.postgres, 'createdb', '-U', args.user, args.database], check=True
+    )
     dump = decrypt(artifact(directory, manifest['dump']['file']), args.key_file)
     assert dump.stdout
-    database = subprocess.Popen(['docker', 'exec', '-i', args.postgres, 'pg_restore', '-U', args.user,
-        '-d', args.database, '--no-owner', '--no-privileges', '--exit-on-error', '--single-transaction'], stdin=dump.stdout)
+    database = subprocess.Popen(
+        [
+            'docker',
+            'exec',
+            '-i',
+            args.postgres,
+            'pg_restore',
+            '-U',
+            args.user,
+            '-d',
+            args.database,
+            '--no-owner',
+            '--no-privileges',
+            '--exit-on-error',
+            '--single-transaction',
+        ],
+        stdin=dump.stdout,
+    )
     dump.stdout.close()
     if database.wait() != 0 or dump.wait() != 0:
         raise RuntimeError('PostgreSQL restore failed')
@@ -264,12 +326,27 @@ def restore(args: BackupArguments) -> None:
                 raise RuntimeError('Object backup ciphertext integrity mismatch')
             plaintext = decrypt(path, args.key_file)
             assert plaintext.stdout
-            writer = bridge(args.backend, 'write', item['kind'], item['id'], str(item['size']), item['sha256'],
-                stdin=plaintext.stdout, stdout=subprocess.PIPE)
+            writer = bridge(
+                args.backend,
+                'write',
+                item['kind'],
+                item['id'],
+                str(item['size']),
+                item['sha256'],
+                stdin=plaintext.stdout,
+                stdout=subprocess.PIPE,
+            )
             plaintext.stdout.close()
             result, _ = writer.communicate()
-            receipt: BridgeResult = cast(BridgeResult, json.loads(result)) if writer.returncode == 0 else {}
-            if writer.returncode != 0 or plaintext.wait() != 0 or receipt.get('verified') is not True or receipt.get('database') != args.database:
+            receipt: BridgeResult = (
+                cast(BridgeResult, json.loads(result)) if writer.returncode == 0 else {}
+            )
+            if (
+                writer.returncode != 0
+                or plaintext.wait() != 0
+                or receipt.get('verified') is not True
+                or receipt.get('database') != args.database
+            ):
                 raise RuntimeError('Restored object failed its full SHA-256 verification')
             count += 1
         if inventory.wait() != 0 or count != manifest['objects']:
@@ -277,7 +354,8 @@ def restore(args: BackupArguments) -> None:
     finally:
         inventory.stdout.close()
         if inventory.poll() is None:
-            inventory.kill(); inventory.wait()
+            inventory.kill()
+            inventory.wait()
     print(f'Restore verified: new database and {count} objects passed full SHA-256 checks.')
 
 
@@ -296,8 +374,10 @@ def main() -> None:
         parser.error('Supply a separate private 32-byte encryption key file')
     if not 1 <= args.retention_days <= 3650:
         parser.error('Retention must be between 1 and 3650 days')
-    if args.operation == 'backup': backup(args)
-    else: restore(args)
+    if args.operation == 'backup':
+        backup(args)
+    else:
+        restore(args)
 
 
 if __name__ == '__main__':

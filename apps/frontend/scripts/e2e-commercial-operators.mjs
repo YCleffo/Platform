@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { guard, actor, uiLogin, fixture, api, sql, env, suffix, observations } from './acceptance-support.mjs';
-import { launchBrowser, stableScreenshot } from './e2e-support.mjs';
+import { launchBrowser, openTableControls, stableScreenshot } from './e2e-support.mjs';
 import { captureAuthenticated, observeAuthenticated } from './frontend09-authenticated-evidence.mjs';
 await guard();
 const owner = await actor('operator-owner'); const first = await actor('operator-first'); const second = await actor('operator-second');
@@ -17,11 +17,12 @@ async function selectRowAction(page, label, rowId) {
   if (rowId) {
     // List refreshes temporarily remove every row. Wait for this exact trigger
     // so a completed dialog cannot race a count() against an empty list.
-    await page.getByRole('button', { name: `Actions for ${rowId}`, exact: true }).click();
+    await page.locator(`[data-row-key="${rowId}"]`).getByRole('button', { name: /^Actions for / }).click();
     await page.getByRole('menu').getByRole('menuitem', { name: label, exact: true }).click();
     return;
   }
   const buttons = page.getByRole('button', { name: /^Actions for / });
+  await buttons.first().waitFor();
   for (let i = 0; i < await buttons.count(); i++) {
     await buttons.nth(i).click();
     const menu = page.getByRole('menu');
@@ -72,7 +73,6 @@ try {
   await observeAuthenticated(a);
   const operatorCapture = {
     suite: 'commercial-operator', screen: 'privacy-queue',
-    mask: ['.operator-console > p:first-of-type'],
   };
   const requests = a.locator('.operator-console__tabs [aria-selected="true"]');
   await requests.getByText('Subject requests', { exact: true }).waitFor();
@@ -80,6 +80,8 @@ try {
   await captureAuthenticated(a, operatorCapture);
 
   await a.setViewportSize({ width: 393, height: 852 });
+  await openTableControls(a);
+  await a.getByRole('button', { name: 'Register a request', exact: true }).waitFor();
   await a.getByRole('button', { name: 'Open menu', exact: true }).click();
   const menu = a.getByRole('dialog', { name: 'Menu', exact: true });
   await menu.getByRole('button', { name: 'Light theme', exact: true }).click();
@@ -97,14 +99,18 @@ try {
   await requests.getByText('Subject requests', { exact: true }).waitFor();
   states.push('operator tabs expose one active section; real authenticated workspace retains it across mobile locale and theme changes');
 
+  const refresh = a.getByRole('button', { name: 'Refresh', exact: true });
+  const before = await refresh.boundingBox();
   await tab(a, 'External compensation');
-  await a.getByRole('button', { name: 'Propose compensation', exact: true }).first().click(); await fill(a, evidence);
+  const after = await refresh.boundingBox();
+  assert.ok(Math.abs(before.x - after.x) < 1 && Math.abs(before.y - after.y) < 1, 'Refresh stays anchored across registers with different actions');
+  await selectRowAction(a, 'Propose compensation'); await fill(a, evidence);
   sql(`UPDATE commercial.control_sessions SET primary_authenticated_at=now()-interval '1 hour',mfa_authenticated_at=now()-interval '1 hour' WHERE control_user_id='${first.id}' AND revoked_at IS NULL AND mfa_authenticated_at IS NOT NULL`);
   const step = await save(a, [403]); assert.ok(['recent_authentication_required', 'recent_mfa_required'].includes((await step.json()).error.code));
   const security = a.getByRole('dialog').locator('.operator-security'); await security.locator('.app-disclosure__trigger').click();
   await security.locator('input[type=password]').fill(env.E2E_PASSWORD);
-  await security.getByRole('checkbox', { name: 'Use a recovery code', exact: true }).check();
-  await security.getByRole('textbox', { name: 'Authenticator or recovery code', exact: true }).fill(first.recovery.shift());
+  await security.getByRole('button', { name: 'Recover access using a backup code', exact: true }).click();
+  await security.getByRole('textbox', { name: 'Recovery code', exact: true }).fill(first.recovery.shift());
   const reauth = a.waitForResponse((r) => r.url().endsWith('/auth/reauthenticate'));
   await security.getByRole('button', { name: 'Confirm operator identity', exact: true }).click(); assert.equal((await reauth).status(), 200);
   assert.equal(sql(`SELECT count(*) FROM commercial.external_compensation_attestations WHERE plan_change_id='${recovery.change_id}'`), '0', 'Step-up must not auto-submit a financial action');
@@ -119,12 +125,12 @@ try {
   await api(`/api/control/finance/plan-change-compensations/attestations/${proposal.id}/approve`, { method: 'POST', token: tokens[0], body: evidence, expected: [403, 404] });
   states.push('two real MFA operators; expired authentication preserves evidence; explicit re-submit after step-up; self-review denied by HTTP');
 
-  await tab(b, 'External compensation'); await b.getByRole('button', { name: 'Approve compensation', exact: true }).first().click();
+  await tab(b, 'External compensation'); await selectRowAction(b, 'Approve compensation');
   assert.equal(await b.getByRole('dialog').locator('[data-field=documentSha256] input').isEditable(), false);
   sql(`UPDATE commercial.financial_operators SET revoked_at=now() WHERE control_user_id='${second.id}'`);
   await save(b, [403, 404]);
   await b.getByRole('dialog').waitFor({ state: 'hidden' });
-  assert.equal(await b.getByRole('button', { name: 'External compensation', exact: true }).count(), 0);
+  assert.equal(await b.getByRole('tab', { name: 'External compensation', exact: true }).count(), 0);
   assert.equal(sql(`SELECT status FROM commercial.external_compensation_attestations WHERE id='${proposal.id}'`), 'proposed');
   sql(`UPDATE commercial.financial_operators SET revoked_at=NULL WHERE control_user_id='${second.id}'`);
   await b.getByRole('button', { name: 'Sign out operator', exact: true }).click(); await uiLogin(b, second, true); await tab(b, 'External compensation');
@@ -132,9 +138,9 @@ try {
   await selectRowAction(b, 'Reject compensation'); await fill(b, { rejectionReason: 'Document requires correction.' }); await save(b); await dismiss(b);
   assert.equal(sql(`SELECT status FROM commercial.external_compensation_attestations WHERE id='${proposal.id}'`), 'rejected');
   assert.equal(sql(`SELECT compensation_status FROM commercial.subscription_plan_changes WHERE id='${recovery.change_id}'`), 'recovery_required');
-  await a.getByRole('button', { name: 'Refresh', exact: true }).click(); await a.getByRole('button', { name: 'Propose compensation', exact: true }).first().click(); await fill(a, evidence); await save(a); await dismiss(a);
+  await a.getByRole('button', { name: 'Refresh', exact: true }).click(); await selectRowAction(a, 'Propose compensation'); await fill(a, evidence); await save(a); await dismiss(a);
   proposal = JSON.parse(sql(`SELECT json_build_object('id',id,'status',status) FROM commercial.external_compensation_attestations WHERE plan_change_id='${recovery.change_id}' ORDER BY proposed_at DESC LIMIT 1`));
-  await b.getByRole('button', { name: 'Refresh', exact: true }).click(); await b.getByRole('button', { name: 'Approve compensation', exact: true }).first().click(); await save(b); await dismiss(b);
+  await b.getByRole('button', { name: 'Refresh', exact: true }).click(); await selectRowAction(b, 'Approve compensation'); await save(b); await dismiss(b);
   assert.equal(sql(`SELECT status||'/'||compensation_status FROM commercial.subscription_plan_changes WHERE id='${recovery.change_id}'`), 'refunded/succeeded');
   assert.equal(sql(`SELECT count(*) FROM commercial.refunds WHERE payment_id='${recovery.payment_id}'`), '0');
   await stableScreenshot(b, 'screenshots/operators-real-finance.png');
@@ -147,7 +153,7 @@ try {
   const now = new Date(Date.now() - 60000); const local = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}T${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
   await fill(a, { subjectReference: 'urn:test:subject:' + suffix, identityEvidenceReference: 'urn:test:identity:' + suffix, receivedAt: local });
   await save(a); await dismiss(a);
-  await a.getByRole('button', { name: 'Resolve request', exact: true }).first().click(); await fill(a, { responseEvidenceReference: 'urn:test:response:' + suffix }); await save(a); await dismiss(a);
+  await selectRowAction(a, 'Resolve request'); await fill(a, { responseEvidenceReference: 'urn:test:response:' + suffix }); await save(a); await dismiss(a);
   assert.equal(sql(`SELECT status FROM commercial.privacy_subject_requests WHERE subject_reference='urn:test:subject:${suffix}'`), 'completed');
   states.push('privacy intake and evidence-bound resolution via actual operator UI/HTTP/PG');
   await stableScreenshot(a, 'screenshots/operators-real-privacy.png');
@@ -167,7 +173,7 @@ try {
     .getByRole('button', { name: 'Discard changes', exact: true }).click();
   await a.getByRole('dialog').waitFor({ state: 'hidden' });
   for (const code of ['containment', 'investigation', 'initial_notification', 'investigation_notification']) {
-    await a.getByRole('button', { name: 'Record incident event', exact: true }).first().click();
+    await selectRowAction(a, 'Record incident event', incidentId);
     await choose('eventCode', code); await fill(a, { evidenceReference: 'urn:test:incident:' + code + ':' + suffix });
     await save(a); await dismiss(a);
   }

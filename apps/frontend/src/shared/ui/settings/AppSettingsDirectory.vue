@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router';
 import { ChevronRight } from '@/shared/ui/icons';
+import AppNavLink from '@/shared/ui/navigation/AppNavLink.vue';
 import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 
@@ -16,6 +16,7 @@ defineProps<{
   <AppCard padding="tight">
     <nav
       class="app-settings-page__directory"
+      :class="{ 'app-settings-page__directory--persistent': persistent }"
       :aria-label="label"
       :data-route-focus-preserve="persistent ? '' : undefined"
     >
@@ -25,10 +26,10 @@ defineProps<{
           :key="item.value"
           class="settings-directory__section"
         >
-          <RouterLink
+          <AppNavLink
             :to="item.to!"
             :data-settings-section-link="item.value"
-            :aria-current="item.value === active ? 'page' : undefined"
+            :current="item.value === active"
             class="settings-directory__link"
           >
             <span>{{ item.label }}</span>
@@ -36,7 +37,7 @@ defineProps<{
               :size="16"
               aria-hidden="true"
             />
-          </RouterLink>
+          </AppNavLink>
         </li>
       </ul>
     </nav>
@@ -83,6 +84,13 @@ defineProps<{
   color: var(--text-2);
 }
 
+.app-settings-page__directory--persistent .settings-directory__link > span {
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .settings-directory__link:hover,
 .settings-directory__link:focus-visible {
   background: var(--surface-hover);
@@ -91,6 +99,10 @@ defineProps<{
 .settings-directory__link[aria-current='page'] {
   background: var(--selected-surface);
   color: var(--accent-text);
+}
+
+.app-settings-page__directory:not(.app-settings-page__directory--persistent)
+  .settings-directory__link[aria-current='page'] {
   font-weight: var(--type-body-medium-emphasis-weight);
 }
 

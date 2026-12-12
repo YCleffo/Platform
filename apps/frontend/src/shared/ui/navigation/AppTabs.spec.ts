@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import AppTabs, { type AppTabItem } from './AppTabs.vue';
@@ -62,6 +62,24 @@ describe('AppTabs', () => {
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['groups']);
     expect(document.activeElement).toBe(tabs[3]!.element);
     wrapper.unmount();
+  });
+
+  it('reveals a keyboard-selected tab within the strip without scrolling the enclosing page', async () => {
+    const wrapper = mountTabs();
+    const scroll = wrapper.get<HTMLElement>('.app-tabs__scroll').element;
+    const last = wrapper.get<HTMLButtonElement>('[data-tab-value="groups"]');
+    Object.defineProperties(scroll, { scrollWidth: { value: 300 }, clientWidth: { value: 100 } });
+    vi.spyOn(scroll, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 40));
+    vi.spyOn(last.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(200, 0, 100, 40));
+    const focus = vi.spyOn(last.element, 'focus');
+    try {
+      await wrapper.get('[data-tab-value="all"]').trigger('keydown', { key: 'End' });
+      expect(wrapper.emitted('update:modelValue')).toEqual([['groups']]);
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+      expect(scroll.scrollLeft).toBe(200);
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('renders route destinations as labelled navigation links without a parallel value', async () => {

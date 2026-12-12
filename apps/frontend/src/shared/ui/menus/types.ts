@@ -3,6 +3,24 @@ import type { RouteLocationRaw } from 'vue-router';
 import type { ShortcutAction } from '@/shared/navigation/shortcuts';
 
 export const CONTEXT_MENU_MODAL_QUERY = '(max-width: 767px)';
+export const CONTEXT_MENU_LONG_PRESS_MS = 500;
+export const CONTEXT_MENU_PRESS_SLOP = 10;
+export const SEARCH_CONTEXT_TARGET = 'input[type="search"][data-app-search-context]';
+
+export interface MenuContext {
+  target: HTMLElement;
+  generation: number;
+}
+
+export interface ContextMenuTriggerAttrs {
+  'data-context-trigger': string;
+  'data-context-key': string | undefined;
+  'aria-haspopup': 'dialog' | 'menu';
+  'aria-expanded': boolean;
+  'aria-controls': string | undefined;
+  'aria-keyshortcuts': string | undefined;
+  onClick: (event: MouseEvent) => void;
+}
 
 /** IDs must be unique throughout a menu tree. Labels are plain text, never HTML. */
 export interface MenuItem {
@@ -12,7 +30,7 @@ export interface MenuItem {
   description?: string;
   shortcut?: string;
   shortcutAction?: ShortcutAction;
-  icon?: Component;
+  icon?: Component | string;
   disabled?: boolean;
   danger?: boolean;
   to?: RouteLocationRaw;
@@ -20,6 +38,13 @@ export interface MenuItem {
   checkType?: 'radio' | 'checkbox';
   children?: readonly MenuItem[];
 }
+
+/** Context menu actions always have a Solar icon. Headings and separators are not actions. */
+export type ContextMenuItem = Omit<MenuItem, 'kind' | 'icon' | 'children'> &
+  (
+    | { kind?: 'item'; icon: NonNullable<MenuItem['icon']>; children?: readonly ContextMenuItem[] }
+    | { kind: 'separator' | 'group'; icon?: never; children?: never }
+  );
 
 export interface DropdownOption<Value extends string = string> {
   value: Value;

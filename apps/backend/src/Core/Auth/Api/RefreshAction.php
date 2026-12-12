@@ -10,6 +10,7 @@ use App\Core\Auth\Application\RefreshSession;
 use App\Core\Auth\Application\AuthenticationService;
 use App\Core\Client\Domain\ClientContext;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 
@@ -20,6 +21,7 @@ final readonly class RefreshAction
         RefreshSession $refresh,
         ResponseFactory $responses,
         AuthenticationService $authentication,
+        ResponseFactoryInterface $httpResponses,
     ): ResponseInterface {
         $body = $request->getParsedBody();
         $cookieRequest = is_array($body) && ($body['browserSession'] ?? null) === true;
@@ -34,13 +36,18 @@ final readonly class RefreshAction
             $data = $identity === null ? null : ['identity' => MeAction::data($identity)] + $result->toArray();
         }
 
-        return $data === null
-            ? BrowserRefreshCookie::clear(
-                $request,
-                $responses
-                    ->error(ApiMessage::AUTH_REFRESH_INVALID, httpCode: Status::UNAUTHORIZED)
-                    ->withHeader('WWW-Authenticate', 'Bearer'),
-            )
-            : BrowserRefreshCookie::success($request, $responses, $data);
+        if ($data !== null) {
+            return BrowserRefreshCookie::success($request, $responses, $data);
+        }
+
+        $optionalRestore = $cookieRequest && ($body['allowMissingSession'] ?? null) === true
+            && BrowserRefreshCookie::accepts($request);
+        $response = $optionalRestore
+            ? $httpResponses->createResponse(Status::NO_CONTENT)
+            : $responses
+                ->error(ApiMessage::AUTH_REFRESH_INVALID, httpCode: Status::UNAUTHORIZED)
+                ->withHeader('WWW-Authenticate', 'Bearer');
+
+        return BrowserRefreshCookie::clear($request, $response);
     }
 }

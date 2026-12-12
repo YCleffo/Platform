@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { Trash2 } from '@/shared/ui/icons';
@@ -65,12 +66,12 @@ function close(): void {
   />
   <p
     v-if="mutation.error.value && !confirmOpen"
-    class="edu-error"
+    class="app-feedback-error"
     role="alert"
   >
     {{ mutation.uncertain.value ? t('education.uncertain') : issue(mutation.error.value) }}
   </p>
-  <ul class="edu-list">
+  <AppItemList>
     <li
       v-for="{ material, file } in entries"
       :key="`${workspace.revision}:${file.id}`"
@@ -96,7 +97,7 @@ function close(): void {
         </template>
       </FileAttachment>
     </li>
-  </ul>
+  </AppItemList>
   <AppButton
     v-if="!hidePagination && page.nextOffset !== null"
     type="button"
@@ -122,13 +123,13 @@ function close(): void {
   >
     <p
       v-if="pending"
-      class="edu-message"
+      class="app-multiline"
     >
       {{ pending.name }}
     </p>
     <p
       v-if="mutation.error.value"
-      class="edu-error"
+      class="app-feedback-error"
       role="alert"
     >
       {{ mutation.uncertain.value ? t('education.uncertain') : issue(mutation.error.value) }}

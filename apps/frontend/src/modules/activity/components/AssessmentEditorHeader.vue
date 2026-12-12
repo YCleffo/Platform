@@ -3,7 +3,8 @@ import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { AppIcon } from '@/shared/ui/icons';
-import { useEducationI18n } from '@/modules/education/i18n';
+import { useI18n } from 'vue-i18n';
+import { actT } from '@/modules/activity/activityI18n';
 import type { AssessmentStatus } from '../composables/useAssessmentEditorModel';
 
 defineProps<{
@@ -30,13 +31,13 @@ const emit = defineEmits<{
   publish: [];
 }>();
 
-const { t } = useEducationI18n();
+const { t } = useI18n();
 </script>
 
 <template>
   <AppPageHeader
     class="edu-editor-bar"
-    :title="currentId ? t('education.editAssessment') : t('education.createAssessment')"
+    :title="currentId ? actT('editAssessment') : actT('createAssessment')"
     :heading-level="headingLevel"
     size="m"
   >
@@ -45,14 +46,14 @@ const { t } = useEducationI18n();
         :variant="status === 'PUBLISHED' ? 'success' : 'neutral'"
         size="s"
       >
-        {{ t(`education.status${status}`) }} · v{{ versionNumber }}
+        {{ actT(`status${status}`) }} · v{{ versionNumber }}
       </AppBadge>
       <AppBadge
         v-if="isDirty"
         variant="neutral"
         size="s"
       >
-        {{ t('education.unsavedChangesBadge') }}
+        {{ actT('unsavedChangesBadge') }}
       </AppBadge>
     </template>
 
@@ -69,7 +70,7 @@ const { t } = useEducationI18n();
             name="arrow-left"
             :size="16"
           />
-          {{ t('education.backToList') }}
+          {{ actT('backToList') }}
         </AppButton>
         <AppButton
           type="button"
@@ -77,7 +78,7 @@ const { t } = useEducationI18n();
           variant="secondary"
           size="s"
         >
-          {{ previewMode ? t('education.exitPreview') : t('education.assessmentPreview') }}
+          {{ previewMode ? actT('exitPreview') : actT('assessmentPreview') }}
         </AppButton>
         <AppButton
           v-if="currentId"
@@ -86,7 +87,7 @@ const { t } = useEducationI18n();
           variant="secondary"
           size="s"
         >
-          {{ t('education.versionHistory') }}
+          {{ actT('versionHistory') }}
         </AppButton>
         <AppButton
           v-if="!isReadOnly && status !== 'PUBLISHED'"
@@ -95,7 +96,7 @@ const { t } = useEducationI18n();
           @click="emit('saveDraft')"
           variant="secondary"
         >
-          {{ saving ? t('education.savingLabel') : t('education.saveDraft') }}
+          {{ saving ? t('common.saving') : actT('saveDraft') }}
         </AppButton>
         <AppButton
           v-if="!isPublishedLocked"
@@ -106,10 +107,10 @@ const { t } = useEducationI18n();
         >
           {{
             publishing
-              ? t('education.publishingLabel')
+              ? actT('publishingLabel')
               : editingNewVersion
-                ? t('education.publishNewVersion')
-                : t('education.publishAssessment')
+                ? actT('publishNewVersion')
+                : actT('publishAssessment')
           }}
         </AppButton>
       </div>

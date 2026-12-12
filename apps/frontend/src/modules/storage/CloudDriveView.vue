@@ -2,16 +2,21 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { MediaAsset } from '@/shared/api/mediaApi';
+import { formatDateTime } from '@/shared/formatting/date';
 import { formatFileSize } from '@/shared/formatting/fileSize';
 import { useToast } from '@/shared/composables/useToast';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppNameDialog from '@/shared/ui/overlays/AppNameDialog.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
-import AppMenu from '@/shared/ui/menus/AppMenu.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppMetadataList, { type AppMetadataItem } from '@/shared/ui/surfaces/AppMetadataList.vue';
 import { mediaController } from '@/shared/media/mediaController';
+import { formatMediaTime } from '@/shared/media/mediaElement';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
+import { getAssetFolder } from './driveModel';
 import { useDriveContextMenu } from './useDriveContextMenu';
 import { useDrivePreview } from './useDrivePreview';
 import { useDriveFiles } from './useDriveFiles';
@@ -24,10 +29,6 @@ import DriveToolbar from './DriveToolbar.vue';
 import DriveBulkBar from './DriveBulkBar.vue';
 import DriveFileTable from './DriveFileTable.vue';
 import DriveFileGrid from './DriveFileGrid.vue';
-import DriveNewFolderDialog from './DriveNewFolderDialog.vue';
-import DriveRenameDialog from './DriveRenameDialog.vue';
-import DriveMoveDialog from './DriveMoveDialog.vue';
-import DriveInfoDialog from './DriveInfoDialog.vue';
 
 const props = defineProps<{
   organizationId?: string;
@@ -109,6 +110,7 @@ const uploads = useDriveUploads({
 const {
   uploadProgress,
   uploadError,
+  uploadFiles,
   retryFiles,
   cancelActiveUpload,
   retryUpload,
@@ -141,6 +143,7 @@ const {
   handleDeleteFiles,
   downloadAsset,
   handleCopyFile,
+  reset: resetMutations,
 } = mutations;
 
 const showNewFolderModal = ref(false);
@@ -148,6 +151,25 @@ const newFolderName = ref('');
 
 const showInfoModal = ref(false);
 const infoAsset = ref<MediaAsset | null>(null);
+const fileMetadata = computed<AppMetadataItem[]>(() => {
+  const asset = infoAsset.value;
+  if (!asset) return [];
+  return [
+    { label: t('drive.fileName'), value: asset.originalName, full: true },
+    { label: t('drive.mimeType'), value: asset.verifiedMime || asset.originalMime },
+    { label: t('drive.fileSize'), value: formatBytes(asset.sizeBytes) },
+    { label: t('drive.folderPath'), value: `/${getAssetFolder(asset)}` },
+    { label: t('drive.status'), value: asset.status },
+    ...(asset.width && asset.height
+      ? [{ label: t('drive.dimensions'), value: `${asset.width} × ${asset.height}` }]
+      : []),
+    ...(asset.durationSeconds
+      ? [{ label: t('drive.duration'), value: formatMediaTime(asset.durationSeconds) }]
+      : []),
+    { label: t('drive.sha256'), value: asset.sha256, mono: true, full: true },
+    { label: t('drive.createdAt'), value: formatDateTime(asset.createdAt, locale.value) },
+  ];
+});
 
 function formatBytes(bytes: number): string {
   return formatFileSize(bytes, locale.value);
@@ -168,8 +190,8 @@ function openNewFolderModal(): void {
   showNewFolderModal.value = true;
 }
 
-function handleCreateFolder(): void {
-  const clean = newFolderName.value.trim().replace(/[/\\]+/g, '');
+function handleCreateFolder(name: string): void {
+  const clean = name.replace(/[/\\]+/g, '');
   if (!clean) return;
   const full = currentFolder.value ? `${currentFolder.value}/${clean}` : clean;
   addCreatedFolder(full);
@@ -197,15 +219,7 @@ const contextMenu = useDriveContextMenu({
   copy: handleCopyFile,
   delete: (asset) => openDeleteModal([asset]),
 });
-const {
-  open: assetMenuOpen,
-  anchor: assetMenuAnchor,
-  point: assetMenuPoint,
-  source: assetMenuSource,
-  items: contextMenuItems,
-  openMenu: openAssetMenu,
-  select: handleContextSelect,
-} = contextMenu;
+const { items: contextMenuItems, select: handleContextSelect } = contextMenu;
 
 function selectedAssets(): MediaAsset[] {
   return assets.value.filter((asset) => selectedIds.value.includes(asset.id));
@@ -223,6 +237,11 @@ function bulkDeleteSelected(): void {
 
 watch(activeOrgId, (_next, previous) => {
   disposeUploads();
+  resetMutations();
+  showNewFolderModal.value = false;
+  newFolderName.value = '';
+  showInfoModal.value = false;
+  infoAsset.value = null;
   closeViewer();
   if (previous && props.organizationId) mediaController.reset();
   clearAssets();
@@ -235,6 +254,7 @@ onBeforeUnmount(() => {
   closeViewer();
   abortList();
   disposeUploads();
+  resetMutations();
   mediaRealtimeUnsub?.();
   mediaRealtimeUnsub = null;
   if (mediaRealtimeTimer !== null) clearTimeout(mediaRealtimeTimer);
@@ -270,8 +290,14 @@ onMounted(() => {
     :loading-variant="viewMode === 'list' ? 'list' : 'card'"
     :loading-rows="5"
     :error="error || null"
-    :empty="showEmpty ? $t(searchActive ? 'menus.noResults' : 'drive.noFiles') : null"
+    :empty="
+      showEmpty && !searchQuery.trim()
+        ? t(searchActive ? 'menus.noResults' : 'drive.noFiles')
+        : null
+    "
+    :search-empty="showEmpty && searchQuery.trim() ? t('menus.noResults') : null"
     @retry="reload"
+    @clear-search="clearFilters"
   >
     <template #header>
       <DriveHeader
@@ -286,6 +312,8 @@ onMounted(() => {
       <div class="cloud-drive__tools">
         <AppFileDropzone
           multiple
+          :model-value="uploadFiles"
+          :removable="false"
           :label="$t('drive.uploadFile')"
           :busy="saving"
           :progress="uploadProgress"
@@ -334,12 +362,13 @@ onMounted(() => {
       :assets="visibleAssets"
       :current-folder="currentFolder"
       :selected-ids="selectedIds"
+      :menu-items="contextMenuItems"
       @open-folder="navigateTo"
       @go-up="goUpAndClear"
       @update-selection="selectedIds = $event"
       @preview="openPreviewModal"
       @download="downloadAsset"
-      @menu="openAssetMenu"
+      @menu-select="handleContextSelect"
     />
     <DriveFileGrid
       v-else
@@ -347,39 +376,51 @@ onMounted(() => {
       :assets="visibleAssets"
       :current-folder="currentFolder"
       :selected-ids="selectedIds"
+      :menu-items="contextMenuItems"
       @open-folder="navigateTo"
       @go-up="goUpAndClear"
       @toggle-select="toggle"
       @preview="openPreviewModal"
       @download="downloadAsset"
       @info="openInfoModal"
-      @menu="openAssetMenu"
+      @menu-select="handleContextSelect"
     />
     <template #overlays>
-      <DriveNewFolderDialog
+      <AppNameDialog
         v-model:open="showNewFolderModal"
         v-model="newFolderName"
+        :title="t('drive.newFolder')"
+        :label="t('drive.folderName')"
+        :submit-label="t('drive.createFolder')"
         @submit="handleCreateFolder"
       />
 
-      <DriveRenameDialog
+      <AppNameDialog
         v-model:open="showRenameModal"
         v-model="newFileName"
+        :title="t('drive.renameFile')"
+        :label="t('drive.fileName')"
         :busy="saving"
         @submit="handleRenameFile"
       />
 
-      <DriveMoveDialog
+      <AppNameDialog
         v-model:open="showMoveModal"
         v-model="targetMoveFolder"
+        :title="t('drive.moveFile')"
+        :label="t('drive.folderPath')"
         :busy="saving"
+        allow-empty
         @submit="handleMoveFiles"
       />
 
-      <DriveInfoDialog
-        v-model:open="showInfoModal"
-        :asset="infoAsset"
-      />
+      <AppDialog
+        v-model="showInfoModal"
+        :title="t('drive.fileInfo')"
+        size="m"
+      >
+        <AppMetadataList :items="fileMetadata" />
+      </AppDialog>
 
       <AppConfirmDialog
         v-model="showDeleteModal"
@@ -390,17 +431,6 @@ onMounted(() => {
         :busy="saving"
         danger
         @confirm="handleDeleteFiles"
-      />
-
-      <AppMenu
-        v-model="assetMenuOpen"
-        :items="contextMenuItems"
-        :label="$t('admin.actions')"
-        :anchor="assetMenuAnchor"
-        :point="assetMenuPoint"
-        :source="assetMenuSource"
-        context-menu
-        @select="handleContextSelect"
       />
     </template>
   </AppPage>

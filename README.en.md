@@ -52,7 +52,7 @@ Core and Commercial have separate databases and credentials. Education uses Core
 
 In development, Vite proxies `/api/control/*` to Commercial on `:8090` and the remaining `/api/*` routes to Core on `:8082`. Override the targets in `apps/frontend/.env.local`, using [`.env.example`](apps/frontend/.env.example) as a template. Enabling Education on the server and frontend does not grant organization membership or permissions. [Set up Education](docs/architecture/EDUCATION_BACKEND.en.md)
 
-A valid Core session can resume when you reload the same tab. A new independent tab and Commercial do not inherit that session. Inter, Roboto, Space Mono, and Solar SVG icons are bundled locally. See the [frontend guide](docs/frontend/README.en.md) and [third-party notices](THIRD_PARTY_NOTICES.en.md).
+A valid Core session can resume when you reload the same tab. The Commercial customer cabinet uses a separate server session shared by tabs in the same browser. Vue receives user data, not cabinet tokens. Inter, Roboto, Space Mono, and Solar SVG icons are bundled locally. See the [frontend guide](docs/frontend/README.en.md) and [third-party notices](THIRD_PARTY_NOTICES.en.md).
 
 For local passkey sign-in, open `http://localhost:5173` unless you configured a different WebAuthn origin. Browsers treat `localhost` and `127.0.0.1` as different origins.
 
@@ -61,6 +61,18 @@ For local passkey sign-in, open `http://localhost:5173` unless you configured a 
 `./scripts/init-env.ps1` fills in missing settings without resetting existing secrets. Operators supply credentials for external providers. To rotate the password of an existing PostgreSQL role, update both the role and the configuration. Editing `.env` alone does not change the database password. Follow the [safe upgrade procedure](docs/operations/SAFE_DATABASE_UPGRADE.en.md) for an existing database, and the [release](docs/operations/RELEASE.en.md) and [recovery](docs/operations/BACKUP_RESTORE.en.md) guides for production.
 
 ## Checks
+
+Run the Python checks from the repository root after installing Ruff and mypy in your development environment:
+
+```powershell
+$pythonSources = git ls-files --cached --others --exclude-standard -- '*.py' |
+    Sort-Object -Unique | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+python -m ruff check $pythonSources
+python -m ruff format --check $pythonSources
+python -m mypy $pythonSources
+python -m unittest discover -s scripts/database -p 'test_*.py'
+python -m unittest discover -s scripts/storage -p 'test_*.py'
+```
 
 ```powershell
 cd apps/frontend

@@ -6,7 +6,14 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { request as playwrightRequest } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
-import { launchBrowser, selectDropdown, stableScreenshot } from './e2e-support.mjs';
+import {
+  clickTableRowLink,
+  launchBrowser,
+  localDateTime as wall,
+  openTableControls,
+  selectDropdown,
+  stableScreenshot,
+} from './e2e-support.mjs';
 import {
   captureAuthenticated,
   observeAuthenticated,
@@ -74,7 +81,10 @@ async function session(actor, width = 393) {
   context.setDefaultTimeout(30000);
   context.setDefaultNavigationTimeout(45000);
   await context.addInitScript(() => {
-    localStorage.setItem('platform.locale', 'ru');
+    if (!sessionStorage.getItem('education.localeInitialized')) {
+      localStorage.setItem('platform.locale', 'ru');
+      sessionStorage.setItem('education.localeInitialized', 'true');
+    }
     localStorage.setItem('platform.theme', 'light');
   });
   const page = await context.newPage();
@@ -164,22 +174,6 @@ async function session(actor, width = 393) {
       assert.ok(!value.includes(secret), 'An authentication secret reached browser storage.');
   }
   return { page, api, storage };
-}
-function wall(instant, zone) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone: zone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    })
-      .formatToParts(new Date(instant))
-      .map((item) => [item.type, item.value]),
-  );
-  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 }
 function localNoon(date, zone) {
   const utcNoon = Date.parse(`${date}T12:00:00Z`);
@@ -310,6 +304,7 @@ try {
   const moreLink = (path) => page.getByRole('main').locator(`a[href="${path}"]:visible`);
   await workspaceLink(page, '/more').click();
   await moreLink('/homework').click();
+  await openTableControls(page);
   await page.getByRole('link', { name: 'Создать задание', exact: true }).click();
   await page.waitForURL((url) => url.pathname === '/homework/new');
   await page.getByRole('main').getByRole('heading', { level: 1 }).waitFor();
@@ -330,7 +325,8 @@ try {
     if (source.includes('?'))
       await page.locator('main nav a[href="/people?tab=groups"]').click();
     await page.waitForURL((url) => url.pathname + url.search === source);
-    await headerLink(destination).click();
+    await openTableControls(page);
+    await page.getByRole('main').locator(`.app-data-table a[href="${destination}"]`).click();
     await page.waitForURL((url) => url.pathname === destination);
     await headerLink(source).click();
     await page.waitForURL((url) => url.pathname + url.search === source);
@@ -387,7 +383,7 @@ try {
   const roster = (await api('/students')).items;
   await workspaceLink(page, '/people').click();
   await page.getByRole('link', { name: 'Группы', exact: true }).click();
-  await page.locator(`main a[href="/groups/${group.id}"]`).click();
+  await clickTableRowLink(page.locator(`main a[href="/groups/${group.id}"]`));
   await page.waitForURL((url) => url.pathname === `/groups/${group.id}`);
   await page.locator('[data-student-id]').first().waitFor();
   assert.equal(await page.locator('[data-student-id]').count(), 12);
@@ -430,6 +426,8 @@ try {
 
   await page.getByRole('main').getByRole('link', { name: 'Учебные программы', exact: true }).click();
   await page.waitForURL((url) => url.pathname === '/programs');
+  await page.getByRole('heading', { name: 'Учебные программы', exact: true }).waitFor();
+  await openTableControls(page);
   await page.getByRole('button', { name: 'Создать программу', exact: true }).click();
   await page.locator('#program-name').fill('Программа занятия');
   await page
@@ -498,8 +496,16 @@ try {
   await page
     .locator('form input[type="file"]')
     .setInputFiles({ name: 'lesson-material.txt', mimeType: 'text/plain', buffer: bytes });
-  await page.locator('form button[type=submit]').click();
-  await page.getByText('lesson-material.txt', { exact: true }).waitFor();
+  const [completedUpload] = await Promise.all([
+    page.waitForResponse((response) =>
+      response.request().method() === 'POST' &&
+      /^\/api\/education\/file-transfers\/[^/]+\/complete$/.test(new URL(response.url()).pathname),
+    ),
+    page.locator('form button[type=submit]').click(),
+  ]);
+  assert.equal(completedUpload.status(), 200, 'Core did not confirm the lesson material upload');
+  assert.equal((await completedUpload.json()).data.status, 'confirmed');
+  await page.waitForURL((url) => url.pathname === `/lessons/${lessonId}/materials`);
   const downloadMaterial = page.getByRole('button', { name: 'Скачать lesson-material.txt', exact: true });
   await downloadMaterial.waitFor();
   const [download] = await Promise.all([
@@ -509,7 +515,7 @@ try {
   await download.saveAs(`${artifact}/lesson-material.txt`);
   assert.deepEqual(readFileSync(`${artifact}/lesson-material.txt`), bytes);
   report(
-    'lesson form, real participant snapshot, multipart upload and completed browser download with matching bytes',
+    'lesson form, real participant snapshot, signed upload and completed browser download with matching bytes',
   );
 
   await page.getByRole('link', { name: 'Открыть занятие', exact: true }).click();
@@ -643,37 +649,37 @@ try {
   assert.equal((await api('/attention')).items.length, 2);
   const calendarViewport = page.viewportSize();
   await page.getByRole('tab', { name: 'Месяц', exact: true }).click();
-  // The month mode is presented as an agenda on narrow screens and a grid on desktop.
-  await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
+  await page.locator(`.app-calendar-month [data-day="${header.date}"]`).click();
+  await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.locator('.edu-month').waitFor();
+  await page.locator('.app-calendar-month').waitFor();
   assert.ok(
-    (await page.locator('.edu-month__count').count()) > 0,
+    (await page.locator('.app-calendar-month__count').count()) > 0,
     'month view lost scheduled days',
   );
   await page.setViewportSize(calendarViewport);
   await page.getByRole('tab', { name: 'Список', exact: true }).click();
-  await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
+  await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
   await page.getByRole('tab', { name: /^События/ }).click();
-  await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
+  await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
   assert.equal(
-    await page.locator('.edu-agenda__title', { hasText: 'Python + Ai помощник' }).count(),
+    await page.locator('.app-calendar-agenda__title', { hasText: 'Python + Ai помощник' }).count(),
     0,
   );
   await page.getByRole('tab', { name: /^Занятия/ }).click();
-  await page.locator('.edu-agenda__title', { hasText: 'Python + Ai помощник' }).first().waitFor();
+  await page.locator('.app-calendar-agenda__title', { hasText: 'Python + Ai помощник' }).first().waitFor();
   assert.equal(
-    await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).count(),
+    await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).count(),
     0,
   );
   await page.getByRole('tab', { name: /^Все/ }).click();
   const rangeEnd = new Date(Date.parse(header.date) + 86400000).toISOString().slice(0, 10);
   await applyCalendarPeriod(page, header.date, rangeEnd);
-  await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
+  await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForURL((url) => url.pathname === '/calendar' &&
     url.searchParams.get('date') === header.date && url.searchParams.get('end') === rangeEnd);
-  await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
+  await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
   await applyCalendarPeriod(page, header.date);
   await applyCalendarPeriod(page, header.date);
   report(
@@ -687,7 +693,7 @@ try {
   for (const id of yesterdayLessons) await api(`/lessons/${id}/complete`, { method: 'POST' });
   await workspaceLink(page, '/people').click();
   await page.getByRole('link', { name: 'Группы', exact: true }).click();
-  await page.locator(`main a[href="/groups/${group.id}"]`).click();
+  await clickTableRowLink(page.locator(`main a[href="/groups/${group.id}"]`));
   await page.waitForURL((url) => url.pathname === `/groups/${group.id}`);
   await page.getByRole('link', { name: 'Журнал', exact: true }).click();
   await page
@@ -810,22 +816,30 @@ try {
   });
   await profileForm.locator('#education-display-name').fill('Юрий');
   await profileForm.locator('button[type=submit]').click();
-  await profileForm.locator('.edu-avatar img').waitFor();
+  await profileForm.locator('.app-avatar img').waitFor();
   assert.ok((await api('/today/header')).avatarFileId, 'Profile avatar was not persisted.');
   report('profile alias and actual private avatar upload persist through the real API');
   await today(page);
+  await page.evaluate(() => localStorage.removeItem('platform.locale'));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('.edu-quick').waitFor();
   for (const language of ['ru-RU', 'en-US']) {
     await openTeacherProfile(page);
+    const preferences = page.locator('form').filter({ has: page.locator('#education-language') });
+    const submitPreferences = preferences.locator('button[type=submit]');
+    const savedPreferences = preferences.getByRole('status').filter({
+      hasText: /^(Изменения сохранены\.|Changes saved\.)$/,
+    });
     await selectDropdown(page, 'education-language', language);
-    await page
-      .locator('form')
-      .filter({ has: page.locator('#education-language') })
-      .locator('button[type=submit]')
-      .click();
-    await page
-      .getByRole('status')
-      .filter({ hasText: language === 'ru-RU' ? 'Сохранено' : 'Saved' })
-      .waitFor();
+    if (!(await submitPreferences.isEnabled())) {
+      await selectDropdown(page, 'education-language', 'default');
+      await submitPreferences.click();
+      await savedPreferences.waitFor();
+      await selectDropdown(page, 'education-language', language);
+    }
+    await submitPreferences.click();
+    await savedPreferences.waitFor();
+    await page.waitForFunction((expected) => document.documentElement.lang === expected, language.slice(0, 2));
     for (const theme of ['light', 'dark']) {
       const label =
         language === 'ru-RU'
@@ -846,10 +860,9 @@ try {
         await page.setViewportSize({ width: 393, height: 852 });
         await workspaceLink(page, '/people').click();
         await page.getByRole('link', { name: 'Groups', exact: true }).click();
-        await page
-          .getByRole('link', { name: archivedGroup.name, exact: true })
-          .and(page.locator('a[href="/groups/' + group.id + '"]'))
-          .click();
+        const groupLink = page.locator('main a[href="/groups/' + group.id + '"]');
+        await clickTableRowLink(groupLink);
+        await page.getByRole('heading', { level: 1, name: archivedGroup.name, exact: true }).waitFor();
         await page.locator('[data-student-id]').first().waitFor();
         await inspect(page, 'en-dark-group-393', '/people');
         await page.setViewportSize({ width: 1440, height: 1000 });

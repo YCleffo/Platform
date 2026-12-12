@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
@@ -166,7 +167,7 @@ const dateLine = computed(() =>
       >
         <template #meta>
           <time
-            class="edu-date"
+            class="edu-date app-caption"
             :datetime="selected"
           >
             {{ dateLine }}
@@ -205,7 +206,7 @@ const dateLine = computed(() =>
     <template v-if="data">
       <p
         v-if="loading"
-        class="edu-subtle"
+        class="app-secondary-text"
         role="status"
       >
         {{ t('education.refreshing') }}
@@ -244,7 +245,7 @@ const dateLine = computed(() =>
                 {{ data.next.title.slice(0, 2) }}
               </span>
               <div>
-                <p class="edu-caption">
+                <p class="app-caption">
                   {{ time(data.next.startsAt) }} – {{ time(data.next.endsAt) }}
                 </p>
                 <h2>{{ data.next.title }}</h2>
@@ -286,7 +287,7 @@ const dateLine = computed(() =>
             <template #actions>
               <RouterLink
                 :to="`/calendar?date=${selected}`"
-                class="edu-link"
+                class="app-compact-link"
               >
                 {{ t('education.allEvents') }}
                 <ChevronRight
@@ -378,13 +379,13 @@ const dateLine = computed(() =>
             v-if="data.attention.items.length"
             class="edu-attention"
           >
-            <div class="edu-section-title">
+            <div class="app-section-heading">
               <h2>{{ t('education.attention') }}</h2>
               <RouterLink
                 to="/attention"
-                class="edu-link"
+                class="app-compact-link"
               >
-                {{ t('education.all') }}
+                {{ t('common.all') }}
                 <ChevronRight
                   :size="14"
                   aria-hidden="true"
@@ -413,11 +414,11 @@ const dateLine = computed(() =>
             v-if="upcomingLessons.length"
             class="edu-timeline-section"
           >
-            <div class="edu-section-title">
+            <div class="app-section-heading">
               <h2>{{ t('education.upcomingLessons') }}</h2>
               <RouterLink
                 to="/calendar"
-                class="edu-link"
+                class="app-compact-link"
               >
                 {{ t('education.calendar') }}
                 <ChevronRight
@@ -426,18 +427,18 @@ const dateLine = computed(() =>
                 />
               </RouterLink>
             </div>
-            <ul class="edu-list">
+            <AppItemList>
               <li
                 v-for="lesson in upcomingLessons"
                 :key="lesson.id"
               >
                 <RouterLink
                   :to="`/lessons/${lesson.id}`"
-                  class="edu-list__item"
+                  class="app-item-list__row"
                 >
-                  <div class="edu-list__main">
+                  <div class="app-item-list__main">
                     <strong>{{ lesson.title }}</strong>
-                    <p class="edu-subtle">
+                    <p class="app-secondary-text">
                       {{ lesson.groupName }} · {{ time(lesson.startsAt) }} –
                       {{ time(lesson.endsAt) }}
                     </p>
@@ -448,17 +449,17 @@ const dateLine = computed(() =>
                   />
                 </RouterLink>
               </li>
-            </ul>
+            </AppItemList>
           </section>
           <section
             v-if="currentGroups.length"
             class="edu-timeline-section"
           >
-            <div class="edu-section-title">
+            <div class="app-section-heading">
               <h2>{{ t('education.currentGroups') }}</h2>
               <RouterLink
                 to="/people?tab=groups"
-                class="edu-link"
+                class="app-compact-link"
               >
                 {{ t('education.groups') }}
                 <ChevronRight
@@ -467,18 +468,18 @@ const dateLine = computed(() =>
                 />
               </RouterLink>
             </div>
-            <ul class="edu-list">
+            <AppItemList>
               <li
                 v-for="group in currentGroups"
                 :key="group.id"
               >
                 <RouterLink
                   :to="`/groups/${group.id}`"
-                  class="edu-list__item"
+                  class="app-item-list__row"
                 >
-                  <div class="edu-list__main">
+                  <div class="app-item-list__main">
                     <strong>{{ group.name }}</strong>
-                    <p class="edu-subtle">{{ students(group.studentCount) }}</p>
+                    <p class="app-secondary-text">{{ students(group.studentCount) }}</p>
                   </div>
                   <ChevronRight
                     :size="18"
@@ -486,7 +487,7 @@ const dateLine = computed(() =>
                   />
                 </RouterLink>
               </li>
-            </ul>
+            </AppItemList>
           </section>
         </div>
         <div
@@ -497,11 +498,11 @@ const dateLine = computed(() =>
             v-if="pendingReviews.length"
             class="edu-timeline-section"
           >
-            <div class="edu-section-title">
+            <div class="app-section-heading">
               <h2>{{ t('education.pendingHomeworkReviews') }}</h2>
               <RouterLink
                 to="/homework"
-                class="edu-link"
+                class="app-compact-link"
               >
                 {{ t('education.homework') }}
                 <ChevronRight
@@ -510,18 +511,18 @@ const dateLine = computed(() =>
                 />
               </RouterLink>
             </div>
-            <ul class="edu-list">
+            <AppItemList>
               <li
                 v-for="item in pendingReviews"
                 :key="item.submissionId"
               >
                 <RouterLink
                   :to="`/homework/submissions/${item.submissionId}`"
-                  class="edu-list__item"
+                  class="app-item-list__row"
                 >
-                  <div class="edu-list__main">
+                  <div class="app-item-list__main">
                     <strong>{{ item.assignmentTitle }}</strong>
-                    <p class="edu-subtle">{{ t(`education.homework${item.state}`) }}</p>
+                    <p class="app-secondary-text">{{ t(`education.homework${item.state}`) }}</p>
                   </div>
                   <ChevronRight
                     :size="18"
@@ -529,17 +530,17 @@ const dateLine = computed(() =>
                   />
                 </RouterLink>
               </li>
-            </ul>
+            </AppItemList>
           </section>
           <section
             v-if="pendingManualGrading.length"
             class="edu-timeline-section"
           >
-            <div class="edu-section-title">
+            <div class="app-section-heading">
               <h2>{{ t('education.pendingManualGrading') }}</h2>
               <RouterLink
                 to="/assessments"
-                class="edu-link"
+                class="app-compact-link"
               >
                 {{ t('education.assessments') }}
                 <ChevronRight
@@ -548,20 +549,20 @@ const dateLine = computed(() =>
                 />
               </RouterLink>
             </div>
-            <ul class="edu-list">
+            <AppItemList>
               <li
                 v-for="item in pendingManualGrading"
                 :key="item.attemptId"
               >
                 <RouterLink
                   :to="`/assessments/${item.activityId}/results/${item.attemptId}`"
-                  class="edu-list__item"
+                  class="app-item-list__row"
                 >
-                  <div class="edu-list__main">
+                  <div class="app-item-list__main">
                     <strong>{{ item.activityTitle }}</strong>
                     <p
                       v-if="item.studentName"
-                      class="edu-subtle"
+                      class="app-secondary-text"
                     >
                       {{ item.studentName }}
                     </p>
@@ -572,39 +573,39 @@ const dateLine = computed(() =>
                   />
                 </RouterLink>
               </li>
-            </ul>
+            </AppItemList>
           </section>
           <section
             v-if="recentNotifications.length"
             class="edu-timeline-section"
           >
-            <div class="edu-section-title">
+            <div class="app-section-heading">
               <h2>{{ t('education.recentNotifications') }}</h2>
               <RouterLink
                 to="/notifications"
-                class="edu-link"
+                class="app-compact-link"
               >
-                {{ t('education.all') }}
+                {{ t('common.all') }}
                 <ChevronRight
                   :size="14"
                   aria-hidden="true"
                 />
               </RouterLink>
             </div>
-            <ul class="edu-list">
+            <AppItemList>
               <li
                 v-for="item in recentNotifications"
                 :key="item.id"
               >
                 <RouterLink
                   :to="item.resourcePath || '/notifications'"
-                  class="edu-list__item"
+                  class="app-item-list__row"
                 >
-                  <div class="edu-list__main">
+                  <div class="app-item-list__main">
                     <strong>{{ item.title }}</strong>
                     <p
                       v-if="item.body"
-                      class="edu-subtle"
+                      class="app-secondary-text"
                     >
                       {{ item.body }}
                     </p>
@@ -622,10 +623,245 @@ const dateLine = computed(() =>
                   />
                 </RouterLink>
               </li>
-            </ul>
+            </AppItemList>
           </section>
         </div>
       </div>
     </template>
   </AppPage>
 </template>
+
+<style scoped>
+.edu-date::first-letter {
+  text-transform: uppercase;
+}
+.edu-week {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--gap-m);
+  max-width: 620px;
+}
+.edu-next__top,
+.edu-next__when {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.edu-next__top {
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.edu-next__when {
+  color: var(--accent-text);
+  font-size: var(--type-body-caption-size);
+  font-weight: var(--type-body-caption-weight);
+  line-height: var(--type-body-caption-line);
+}
+.edu-next__body {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  color: inherit;
+  text-decoration: none;
+  margin: var(--space-8) 0;
+  min-height: 53px;
+}
+.edu-next__body > div {
+  flex: 1;
+  min-width: 0;
+}
+.edu-next__body h2 {
+  font-size: var(--type-h3-size);
+  font-weight: var(--type-h3-weight);
+  line-height: var(--type-h3-line);
+  letter-spacing: var(--type-h3-tracking);
+  overflow-wrap: anywhere;
+}
+.edu-monogram {
+  display: grid;
+  place-items: center;
+  flex: 0 0 52px;
+  min-height: 52px;
+  padding: var(--space-6);
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-radius: var(--radius-control-l);
+  font-size: var(--type-h1-size);
+  font-weight: var(--type-h1-weight);
+  line-height: var(--type-h1-line);
+  text-transform: capitalize;
+}
+.edu-next__meta {
+  color: var(--text-2);
+  font-size: var(--type-body-caption-size);
+  font-weight: var(--type-body-caption-weight);
+  line-height: var(--type-body-caption-line);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.edu-next__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.edu-next__actions > * {
+  flex: 1 0 auto;
+}
+@media (max-width: 359px) {
+  .edu-next__actions > .edu-next__open {
+    flex-basis: 100%;
+  }
+}
+.edu-timeline-section {
+  margin-top: var(--space-12);
+}
+.edu-timeline {
+  display: grid;
+  gap: var(--space-6);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.edu-timeline__item {
+  display: grid;
+  grid-template-columns: 52px 10px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-10);
+  position: relative;
+  --edu-point: var(--accent);
+  --edu-row: var(--accent-soft);
+}
+.edu-timeline__item:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  width: 1px;
+  background: var(--border-strong);
+  left: 66px;
+  top: 50%;
+  bottom: -24px;
+}
+.edu-timeline__item time {
+  align-self: start;
+  padding-top: var(--space-10);
+  text-align: center;
+  color: var(--text-1);
+  font-size: var(--type-body-caption-size);
+  font-weight: var(--type-body-caption-weight);
+  line-height: var(--type-body-caption-line);
+}
+.edu-timeline__point {
+  height: 7px;
+  width: 7px;
+  border-radius: var(--radius-circle);
+  background: var(--edu-point);
+  z-index: 1;
+  justify-self: center;
+}
+.edu-timeline__card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+  min-height: 40px;
+  min-width: 0;
+  padding: var(--space-6) var(--space-10);
+  background: var(--edu-row);
+  border-radius: var(--radius-control-l);
+  color: var(--text-1);
+  text-decoration: none;
+}
+.edu-timeline__text {
+  flex: 1 1 8ch;
+  min-width: 0;
+}
+.edu-timeline__status {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.edu-timeline__card strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-emphasis-weight);
+  line-height: var(--type-body-small-line);
+}
+.edu-timeline__card p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--type-body-caption-size);
+  font-weight: var(--type-body-caption-weight);
+  line-height: var(--type-body-caption-line);
+  color: var(--text-2);
+}
+.edu-timeline__item--completed {
+  --edu-point: var(--success);
+  --edu-row: var(--success-soft);
+}
+.edu-timeline__item--meeting,
+.edu-timeline__item--other,
+.edu-timeline__item--cancelled {
+  --edu-point: var(--text-3);
+  --edu-row: var(--surface-2);
+}
+.edu-timeline__item--birthday {
+  --edu-point: var(--info);
+  --edu-row: var(--info-soft);
+}
+.edu-timeline__item--now {
+  --edu-point: var(--info);
+  --edu-row: var(--info-soft);
+}
+.edu-attention {
+  margin-top: var(--space-12);
+}
+.edu-attention__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-top: var(--space-4);
+  min-height: 44px;
+  padding: var(--space-4) var(--space-8);
+  color: var(--text-1);
+  background: var(--danger-soft);
+  border: 1px solid var(--danger-soft);
+  border-radius: var(--radius-card-s);
+  text-decoration: none;
+  font-size: var(--type-body-caption-size);
+  font-weight: var(--type-body-caption-weight);
+  line-height: var(--type-body-caption-line);
+}
+.edu-attention__item > .edu-attention__icon {
+  margin-left: 0;
+  color: var(--danger-text);
+  flex-shrink: 0;
+}
+.edu-attention__item > svg {
+  margin-left: auto;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.edu-today-columns,
+.edu-today-primary,
+.edu-today-secondary {
+  display: grid;
+  gap: var(--gap-blocks);
+  min-inline-size: 0;
+}
+@media (min-width: 900px) {
+  .edu-today-columns:not(.edu-today-columns--single) {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+@media (min-width: 1280px) {
+  .edu-today-columns:not(.edu-today-columns--single) {
+    grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
+  }
+}
+</style>

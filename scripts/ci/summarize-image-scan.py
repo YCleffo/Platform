@@ -24,6 +24,7 @@ class ScanResult(TypedDict):
 class ScanReport(TypedDict):
     Results: list[ScanResult]
 
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("report", type=Path)
 parser.add_argument(
@@ -48,12 +49,24 @@ blocking = [
     for item in findings
     if item["Severity"] in {"CRITICAL", "HIGH"} and item.get("FixedVersion")
 ]
-lines = [f"### {args.plane} image vulnerabilities", "", "| Severity | All | Fix available | No fix available |",
-         "| --- | ---: | ---: | ---: |"]
+lines = [
+    f"### {args.plane} image vulnerabilities",
+    "",
+    "| Severity | All | Fix available | No fix available |",
+    "| --- | ---: | ---: | ---: |",
+]
 for severity in ["CRITICAL", "HIGH"]:
-    lines.append(f"| {severity} | {total[severity]} | {fixable[severity]} | {total[severity] - fixable[severity]} |")
-lines.extend(["", "CI blocks HIGH/CRITICAL findings with a released fix. The full inventory includes unfixed findings.",
-              "A passing fixable-vulnerability gate does not establish production readiness.", ""])
+    lines.append(
+        f"| {severity} | {total[severity]} | {fixable[severity]} | {total[severity] - fixable[severity]} |"
+    )
+lines.extend(
+    [
+        "",
+        "CI blocks HIGH/CRITICAL findings with a released fix. The full inventory includes unfixed findings.",
+        "A passing fixable-vulnerability gate does not establish production readiness.",
+        "",
+    ]
+)
 if blocking:
     lines.extend(
         [
@@ -82,7 +95,9 @@ if destination := os.environ.get("GITHUB_STEP_SUMMARY"):
     with Path(destination).open("a", encoding="utf-8") as output:
         output.write(summary)
 if unfixed_critical := total["CRITICAL"] - fixable["CRITICAL"]:
-    print(f"{args.plane} image has {unfixed_critical} CRITICAL finding(s) without a released fix; see the full inventory.")
+    print(
+        f"{args.plane} image has {unfixed_critical} CRITICAL finding(s) without a released fix; see the full inventory."
+    )
 if args.fail_on_fixable and blocking:
     print(
         f"::error::{args.plane} image has {len(blocking)} HIGH/CRITICAL vulnerability finding(s) with a released fix.",

@@ -20,7 +20,6 @@ import {
   type FileConflict,
 } from './storage';
 import type { Page } from '../api';
-import { formatBytes, formatDate } from './studentDocumentsFormat';
 
 export interface StudentDocumentsConfirmation {
   title: string;
@@ -31,7 +30,7 @@ export interface StudentDocumentsConfirmation {
 }
 
 export function useStudentDocuments() {
-  const { t, locale } = useEducationI18n();
+  const { t } = useEducationI18n();
   const { t: sharedText } = useI18n();
   const issue = useEducationError();
   const viewer = useFileViewer();
@@ -52,6 +51,8 @@ export function useStudentDocuments() {
     actionMessage = ref('');
   const transferProgress = ref<TransferProgress | null>(null);
   const failedUpload = shallowRef<{ file: File; path: string; review: boolean } | null>(null);
+  const activeUpload = shallowRef<File | null>(null);
+  const uploadPreview = computed(() => activeUpload.value ?? failedUpload.value?.file ?? null);
   const downloading = ref<string | null>(null);
   const downloadProgress = ref<TransferProgress | null>(null);
   const folder = ref(''),
@@ -146,6 +147,7 @@ export function useStudentDocuments() {
       downloadController = null;
       transferProgress.value = null;
       failedUpload.value = null;
+      activeUpload.value = null;
       downloading.value = null;
       downloadProgress.value = null;
       data.value = null;
@@ -261,6 +263,7 @@ export function useStudentDocuments() {
   }
   function cancelConfirmation(): void {
     confirmation.value = null;
+    activeUpload.value = null;
   }
   function confirm(): void {
     const next = confirmation.value;
@@ -360,11 +363,11 @@ export function useStudentDocuments() {
         ),
     });
   }
-  async function renameFile(): Promise<void> {
+  async function renameFile(path: string): Promise<void> {
     const target = renameTarget.value;
-    if (!target || !newPath.value.trim()) return;
+    if (!target) return;
     await action(
-      (id) => storageApi.renameFile(id, target.path, newPath.value.trim()),
+      (id) => storageApi.renameFile(id, target.path, path),
       t('education.fileRenamed'),
       () => {
         renameTarget.value = null;
@@ -386,6 +389,7 @@ export function useStudentDocuments() {
   async function onFilesSelected(files: File[]): Promise<void> {
     const file = files[0];
     if (!file || uploadBusy.value || downloading.value !== null) return;
+    activeUpload.value = file;
     const path = [uploadFolder.value.trim().replace(/^\/+|\/+$/g, ''), file.name]
       .filter(Boolean)
       .join('/');
@@ -400,12 +404,16 @@ export function useStudentDocuments() {
         exists = (await storageApi.fileVersions(ctx.org, path, request.signal)).items.length > 0;
       } catch (failure) {
         if (ctx.current() && !request.signal.aborted) uploadError.value = issue(failure);
+        if (activeUpload.value === file) activeUpload.value = null;
         return;
       } finally {
         if (transferController === request) transferController = null;
         if (ctx.current()) uploadBusy.value = false;
       }
-      if (!ctx.current() || request.signal.aborted) return;
+      if (!ctx.current() || request.signal.aborted) {
+        if (activeUpload.value === file) activeUpload.value = null;
+        return;
+      }
     }
     if (exists) {
       askConfirmation({
@@ -439,6 +447,7 @@ export function useStudentDocuments() {
     transferController?.abort();
     const request = new AbortController();
     transferController = request;
+    activeUpload.value = file;
     uploadBusy.value = true;
     failedUpload.value = null;
     uploadError.value = '';
@@ -472,6 +481,7 @@ export function useStudentDocuments() {
       if (transferController === request) {
         transferController = null;
         transferProgress.value = null;
+        activeUpload.value = null;
       }
       if (ctx.current()) uploadBusy.value = false;
     }
@@ -528,18 +538,13 @@ export function useStudentDocuments() {
   function abortDownload(): void {
     downloadController?.abort();
   }
-  function formatSize(value: number): string {
-    return formatBytes(value);
-  }
-  function formatWhen(value: string | null): string {
-    return formatDate(value, locale.value);
-  }
 
   return {
     data,
     loading,
     error,
     uploadBusy,
+    uploadPreview,
     uploadError,
     actionMessage,
     transferProgress,
@@ -582,7 +587,5 @@ export function useStudentDocuments() {
     abortDownload,
     confirm,
     cancelConfirmation,
-    formatSize,
-    formatWhen,
   };
 }

@@ -7,18 +7,18 @@ import AppMfaFields from '@/shared/ui/fields/AppMfaFields.vue';
 import AppAuthFrame from '@/shared/ui/surfaces/AppAuthFrame.vue';
 import AppSignInForm from '@/shared/ui/surfaces/AppSignInForm.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+import AppTableToolbar from '@/shared/ui/data/AppTableToolbar.vue';
+import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
-import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
-import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
-import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
-import type { MenuItem } from '@/shared/ui/menus/types';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import { formatMoney } from '@/shared/formatting/money';
-import { formatDateTime } from '@/shared/formatting/date';
+import { Eye } from '@/shared/ui/icons';
 import OperationDialog from '@/modules/admin/workbench/OperationDialog.vue';
 import RecordView from '@/modules/admin/workbench/RecordView.vue';
 import { rowsFrom, type Operation } from '@/modules/admin/workbench/form';
@@ -34,6 +34,9 @@ import {
 } from './session';
 import OperatorSecurity from './OperatorSecurity.vue';
 const { t, te, locale } = useI18n();
+type Registry = 'requests' | 'incidents' | 'compensations';
+type OperatorRow = Record<string, unknown>;
+const pageSize = 25;
 const email = ref('');
 const password = ref('');
 const code = ref('');
@@ -41,10 +44,13 @@ const recovery = ref('');
 const mfaMode = ref<'totp' | 'recovery'>('totp');
 const mfaFields = ref<InstanceType<typeof AppMfaFields> | null>(null);
 const error = ref('');
+const listError = ref('');
 const busy = ref(false);
 const listBusy = ref(false);
-const rows = ref<Record<string, unknown>[]>([]);
-const tab = ref<'requests' | 'incidents' | 'compensations'>('requests');
+const rows = ref<OperatorRow[]>([]);
+const tab = ref<Registry>('requests');
+const details = ref<OperatorRow | null>(null);
+const detailsOpen = ref(false);
 const offset = ref(0);
 const total = ref(0);
 const selected = ref<Operation | null>(null);
@@ -56,13 +62,24 @@ const canView = computed(() =>
   tab.value === 'compensations' ? operatorIdentity.value?.finance : operatorIdentity.value?.privacy,
 );
 const tabItems = computed<AppTabItem[]>(() => {
-  const values: Array<'requests' | 'incidents' | 'compensations'> = [];
+  const values: Registry[] = [];
   if (operatorIdentity.value?.privacy) values.push('requests', 'incidents');
   if (operatorIdentity.value?.finance) values.push('compensations');
   return values.map((value) => ({ value, label: t('operator.' + value) }));
 });
+const pagination = computed(() =>
+  total.value > pageSize
+    ? {
+        offset: offset.value,
+        limit: pageSize,
+        total: total.value,
+        label: t('operator.' + tab.value),
+        loading: listBusy.value,
+      }
+    : undefined,
+);
 function selectTab(value: string): void {
-  tab.value = value as 'requests' | 'incidents' | 'compensations';
+  if (tabItems.value.some((item) => item.value === value)) tab.value = value as Registry;
 }
 function state(value: unknown): string {
   const key = String(value ?? '');
@@ -72,94 +89,123 @@ function state(value: unknown): string {
       ? t('workbench.options.' + key)
       : key || '—';
 }
-function summary(row: Record<string, unknown>): { label: string; value: string }[] {
-  if (tab.value === 'compensations') {
-    const amount =
-      typeof row.amount_minor === 'number'
-        ? row.amount_minor
-        : typeof row.amount_minor === 'string' && /^\d+$/.test(row.amount_minor)
-          ? Number(row.amount_minor)
-          : NaN;
-    return [
-      {
-        label: t('operator.amount'),
-        value:
-          Number.isSafeInteger(amount) && typeof row.currency === 'string'
-            ? formatMoney(amount, row.currency, locale.value)
-            : '—',
-      },
-      { label: t('operator.compensationState'), value: state(row.compensation_status) },
-      { label: t('operator.attestationState'), value: state(row.attestation_status) },
-    ];
+const columns = computed<AppDataTableColumn<OperatorRow>[]>(() => {
+  const status: AppDataTableColumn<OperatorRow> = {
+    key: 'status',
+    label: t('operator.catalogEditor.statusHeading'),
+    value: (row) => state(row.status),
+  };
+  switch (tab.value) {
+    case 'requests':
+      return [
+        {
+          key: 'request_type',
+          label: t('workbench.fields.requestType'),
+          value: (row) => state(row.request_type),
+          mobile: 'primary',
+        },
+        {
+          key: 'subject_kind',
+          label: t('workbench.fields.subjectKind'),
+          value: (row) => state(row.subject_kind),
+        },
+        { key: 'received_at', label: t('workbench.fields.receivedAt'), format: 'datetime' },
+        status,
+      ];
+    case 'incidents':
+      return [
+        {
+          key: 'detected_at',
+          label: t('workbench.fields.detectedAt'),
+          format: 'datetime',
+          mobile: 'primary',
+        },
+        { key: 'initial_notification_due_at', label: t('operator.initialDue'), format: 'datetime' },
+        {
+          key: 'investigation_notification_due_at',
+          label: t('operator.investigationDue'),
+          format: 'datetime',
+        },
+        status,
+      ];
+    default:
+      return [
+        { key: 'account_name', label: t('operator.account'), mobile: 'primary' },
+        {
+          key: 'amount_minor',
+          label: t('operator.amount'),
+          align: 'end',
+          value: (row) => {
+            const amount =
+              typeof row.amount_minor === 'string' && /^\d+$/.test(row.amount_minor)
+                ? Number(row.amount_minor)
+                : row.amount_minor;
+            return typeof amount === 'number' &&
+              Number.isSafeInteger(amount) &&
+              typeof row.currency === 'string'
+              ? formatMoney(amount, row.currency, locale.value)
+              : null;
+          },
+        },
+        {
+          key: 'compensation_status',
+          label: t('operator.compensationState'),
+          value: (row) => state(row.compensation_status),
+        },
+        {
+          key: 'attestation_status',
+          label: t('operator.attestationState'),
+          value: (row) => state(row.attestation_status),
+        },
+      ];
   }
-  if (tab.value === 'requests')
-    return [
-      { label: t('workbench.fields.requestType'), value: state(row.request_type) },
-      { label: t('workbench.fields.subjectKind'), value: state(row.subject_kind) },
-      {
-        label: t('workbench.fields.receivedAt'),
-        value: formatDateTime(
-          typeof row.received_at === 'string' ? row.received_at : null,
-          locale.value,
-        ),
-      },
-    ];
-  return [
-    {
-      label: t('workbench.fields.detectedAt'),
-      value: formatDateTime(
-        typeof row.detected_at === 'string' ? row.detected_at : null,
-        locale.value,
-      ),
-    },
-    {
-      label: t('operator.initialDue'),
-      value: formatDateTime(
-        typeof row.initial_notification_due_at === 'string'
-          ? row.initial_notification_due_at
-          : null,
-        locale.value,
-      ),
-    },
-    {
-      label: t('operator.investigationDue'),
-      value: formatDateTime(
-        typeof row.investigation_notification_due_at === 'string'
-          ? row.investigation_notification_due_at
-          : null,
-        locale.value,
-      ),
-    },
-  ];
-}
+});
 function action(key: string): Operation {
   return operatorOperations.find((op) => op.key === 'commercial.' + key)!;
 }
-function rowMenu(row: Record<string, unknown>): MenuItem[] {
+function rowMenu(row: OperatorRow): ContextMenuItem[] {
   if (!canView.value) return [];
-  if (tab.value === 'incidents' && row.status !== 'closed')
-    return [{ id: 'close', label: t('operator.close'), danger: true }];
-  if (tab.value !== 'compensations') return [];
-  const items: MenuItem[] = [];
-  if (row.attestation_id) items.push({ id: 'current', label: t('operator.current') });
-  if (
-    row.attestation_status === 'proposed' &&
-    row.proposed_by !== operatorIdentity.value?.user.id
-  ) {
-    if (items.length) items.push({ id: 'divider', kind: 'separator', label: '' });
-    items.push({ id: 'reject', label: t('operator.reject'), danger: true });
+  const items: ContextMenuItem[] = [{ id: 'details', label: t('operator.references'), icon: Eye }];
+  if (tab.value === 'requests' && ['submitted', 'in_review'].includes(String(row.status))) {
+    items.push({ id: 'resolve', label: t('operator.resolve'), icon: 'check' });
+  }
+  if (tab.value === 'incidents' && row.status !== 'closed') {
+    items.push(
+      { id: 'event', label: t('operator.event'), icon: 'plus' },
+      { id: 'close', label: t('operator.close'), icon: 'lock', danger: true },
+    );
+  }
+  if (tab.value === 'compensations') {
+    if (!row.attestation_id && row.compensation_status === 'recovery_required') {
+      items.push({ id: 'propose', label: t('operator.propose'), icon: 'file-text' });
+    }
+    if (row.attestation_id)
+      items.push({ id: 'current', label: t('operator.current'), icon: 'info' });
+    if (
+      row.attestation_status === 'proposed' &&
+      row.proposed_by !== operatorIdentity.value?.user.id
+    ) {
+      items.push(
+        { id: 'approve', label: t('operator.approve'), icon: 'check-circle' },
+        { id: 'reject', label: t('operator.reject'), icon: 'close', danger: true },
+      );
+    }
   }
   return items;
 }
-function selectRowAction(row: Record<string, unknown>, item: MenuItem): void {
-  if (rowMenu(row).some((entry) => entry.id === item.id && entry.kind !== 'separator'))
-    start(action(item.id), row);
+function selectRowAction(item: MenuItem, row: OperatorRow): void {
+  if (!rowMenu(row).some((entry) => entry.id === item.id)) return;
+  if (item.id === 'details') {
+    details.value = row;
+    detailsOpen.value = true;
+  } else start(action(item.id), row);
 }
 async function login(): Promise<void> {
   if (busy.value) return;
+  const hasChallenge = Boolean(operatorChallenge.value);
   const isRecovery = mfaMode.value === 'recovery';
   const value = (isRecovery ? recovery.value : code.value).trim();
-  if (operatorChallenge.value && (isRecovery ? !value : !/^\d{6}$/.test(value))) {
+  if (hasChallenge && (isRecovery ? !value : !/^\d{6}$/.test(value))) {
     error.value = t(isRecovery ? 'validation.required' : 'coreAuth.totpInvalid');
     mfaFields.value?.focus();
     return;
@@ -167,8 +213,9 @@ async function login(): Promise<void> {
   busy.value = true;
   error.value = '';
   try {
-    if (operatorChallenge.value) await verifyOperator(value, isRecovery);
-    else await loginOperator(email.value, password.value);
+    if (hasChallenge) {
+      await verifyOperator(value, isRecovery, () => mfaFields.value?.showSuccess());
+    } else await loginOperator(email.value, password.value);
   } catch (e) {
     error.value = resolveErrorMessage(e);
   } finally {
@@ -176,7 +223,7 @@ async function login(): Promise<void> {
     code.value = '';
     recovery.value = '';
     busy.value = false;
-    if (operatorChallenge.value) await nextTick(() => mfaFields.value?.focus());
+    if (hasChallenge && operatorChallenge.value) await nextTick(() => mfaFields.value?.focus());
   }
 }
 
@@ -192,18 +239,19 @@ async function load(): Promise<void> {
   const version = ++generation;
   const epoch = operatorEpoch.value;
   rows.value = [];
-  error.value = '';
+  listError.value = '';
   if (!canView.value) return;
   listBusy.value = true;
-  controller = new AbortController();
-  const timer = setTimeout(() => controller?.abort(), 10000);
+  const request = new AbortController();
+  controller = request;
+  const timer = setTimeout(() => request.abort(), 10000);
   try {
     const path =
       tab.value === 'compensations' ? '/operator/compensations' : '/operator/privacy/' + tab.value;
     const result = rowsFrom(
       await operatorHttp.get<unknown>(path, {
-        query: { limit: 25, offset: offset.value },
-        signal: controller.signal,
+        query: { limit: pageSize, offset: offset.value },
+        signal: request.signal,
         retryTransient: false,
       }),
     );
@@ -211,8 +259,8 @@ async function load(): Promise<void> {
     rows.value = result.items;
     total.value = result.total;
   } catch (e) {
-    if (version === generation) {
-      error.value = resolveErrorMessage(e);
+    if (version === generation && epoch === operatorEpoch.value) {
+      listError.value = resolveErrorMessage(e);
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
         rows.value = [];
         open.value = false;
@@ -254,31 +302,33 @@ async function run(
     retryTransient: false,
   });
 }
-function page(delta: number): void {
-  offset.value = Math.max(0, offset.value + delta * 25);
-  void load();
-}
 function setOffset(next: number): void {
   offset.value = Math.max(0, next);
   void load();
 }
 watch(
-  () => [operatorIdentity.value, tab.value],
+  [operatorIdentity, tab],
   () => {
     offset.value = 0;
+    total.value = 0;
     rows.value = [];
+    detailsOpen.value = false;
+    details.value = null;
     open.value = false;
     selected.value = null;
     target.value = {};
-    if (operatorIdentity.value) {
-      if (!canView.value) tab.value = operatorIdentity.value.privacy ? 'requests' : 'compensations';
+    const first = tabItems.value[0];
+    if (!canView.value && first) {
+      selectTab(first.value);
+    } else if (canView.value) {
       void load();
     } else {
       controller?.abort();
       generation++;
-      open.value = false;
+      listBusy.value = false;
     }
   },
+  { immediate: true },
 );
 onBeforeUnmount(() => {
   generation++;
@@ -316,6 +366,7 @@ onBeforeUnmount(() => {
           :invalid="Boolean(error)"
           :disabled="busy"
           @edit="error = ''"
+          @completed="login"
         />
       </template>
       <template
@@ -335,39 +386,28 @@ onBeforeUnmount(() => {
   </AppAuthFrame>
   <AppPage
     v-else
-    class="operator-console"
-    width="standard"
+    width="wide"
   >
     <template #header>
-      <AppPageHeader :title="t('operator.title')" />
+      <AppPageHeader :title="t('operator.registryTitle')" />
     </template>
-    <template v-if="operatorIdentity">
-      <p>{{ operatorIdentity.user.email }}</p>
-      <OperatorSecurity />
-      <AppTabs
-        class="operator-console__tabs"
-        :model-value="tab"
-        :items="tabItems"
-        :label="t('operator.title')"
-        @update:model-value="selectTab"
-      />
-      <AppToolbar :label="t('operator.title')">
+    <template v-if="tabItems.length">
+      <AppTableToolbar
+        :label="t('operator.registryTitle')"
+        :pagination="pagination"
+        @update:offset="setOffset"
+      >
         <template #actions>
           <AppButton
-            v-if="tab === 'requests'"
-            :disabled="listBusy || !!error"
-            @click="start(action('intake'))"
+            v-if="tab !== 'compensations'"
+            :key="tab"
+            leading-icon="plus"
+            @click="start(action(tab === 'requests' ? 'intake' : 'detect'))"
           >
-            {{ t('operator.intake') }}
+            {{ t(tab === 'requests' ? 'operator.intake' : 'operator.detect') }}
           </AppButton>
           <AppButton
-            v-if="tab === 'incidents'"
-            :disabled="listBusy || !!error"
-            @click="start(action('detect'))"
-          >
-            {{ t('operator.detect') }}
-          </AppButton>
-          <AppButton
+            key="refresh"
             icon="restart"
             :label="t('configuration.refresh')"
             variant="secondary"
@@ -375,145 +415,102 @@ onBeforeUnmount(() => {
             @click="load"
           />
         </template>
-      </AppToolbar>
-      <p v-if="!rows.length && !listBusy && !error">{{ t('workbench.noRecords') }}</p>
-      <AppPageSection
-        v-for="row in rows"
-        :key="String(row.id)"
-        :title="
-          tab === 'compensations'
-            ? String(row.account_name || t('operator.compensations'))
-            : t(tab === 'requests' ? 'operator.requestTitle' : 'operator.incidentTitle')
-        "
+      </AppTableToolbar>
+      <AppTabs
+        class="operator-console__tabs"
+        :model-value="tab"
+        :items="tabItems"
+        :label="t('operator.registryTitle')"
+        scrollable
+        @update:model-value="selectTab"
       >
-        <template #actions>
-          <AppBadge
-            :variant="
-              ['completed', 'closed', 'approved', 'refunded'].includes(String(row.status))
-                ? 'success'
-                : 'warning'
-            "
+        <template #panel="{ value }">
+          <Transition
+            name="operator-panel"
+            appear
           >
-            {{ state(row.status) }}
-          </AppBadge>
-          <AppContextMenu
-            v-if="rowMenu(row).length"
-            show-trigger
-            :contextual="false"
-            :items="rowMenu(row)"
-            :label="t('menus.actionsFor', { name: row.account_name || row.id })"
-            @select="selectRowAction(row, $event)"
-          />
-        </template>
-        <dl class="operator-console__summary">
-          <div
-            v-for="entry in summary(row)"
-            :key="entry.label"
-          >
-            <dt>{{ entry.label }}</dt>
-            <dd>{{ entry.value }}</dd>
-          </div>
-        </dl>
-        <AppDisclosure
-          class="operator-console__references"
-          :label="t('operator.references')"
-        >
-          <RecordView :data="row" />
-        </AppDisclosure>
-        <div class="operator-console__actions">
-          <AppButton
-            v-if="tab === 'requests' && ['submitted', 'in_review'].includes(String(row.status))"
-            variant="secondary"
-            @click="start(action('resolve'), row)"
-          >
-            {{ t('operator.resolve') }}
-          </AppButton>
-          <template v-if="tab === 'incidents' && row.status !== 'closed'">
-            <AppButton
-              variant="secondary"
-              @click="start(action('event'), row)"
-            >
-              {{ t('operator.event') }}
-            </AppButton>
-          </template>
-          <template v-if="tab === 'compensations'">
-            <AppButton
-              v-if="!row.attestation_id && row.compensation_status === 'recovery_required'"
-              @click="start(action('propose'), row)"
-            >
-              {{ t('operator.propose') }}
-            </AppButton>
-            <template v-if="row.attestation_status === 'proposed'">
-              <p v-if="row.proposed_by === operatorIdentity.user.id">
-                {{ t('operator.secondOperator') }}
-              </p>
-              <AppButton
-                v-else
-                variant="secondary"
-                @click="start(action('approve'), row)"
+            <AppPageSection :key="value">
+              <AppDataTable
+                :columns="columns"
+                :pagination="pagination"
+                external-toolbar
+                :rows="rows"
+                :row-key="(row) => String(row.id)"
+                :label="t('operator.' + value)"
+                :loading="listBusy"
+                :error="listError"
+                :empty="t('operator.registryEmpty.' + value + '.title')"
+                :empty-description="t('operator.registryEmpty.' + value + '.description')"
+                :row-menu="rowMenu"
+                mobile-layout="accordion"
+                @retry="load"
+                @row-command="selectRowAction"
               >
-                {{ t('operator.approve') }}
-              </AppButton>
-            </template>
-          </template>
-        </div>
-      </AppPageSection>
-      <AppPagination
-        :offset="offset"
-        :limit="25"
-        :total="total"
-        :label="t('operator.title')"
-        :loading="listBusy"
-        @prev="page(-1)"
-        @next="page(1)"
-        @update:offset="setOffset"
-      />
-      <OperationDialog
-        v-model="open"
-        :operation="selected"
-        :row="target"
-        :run="run"
-        :session-key="`${operatorEpoch}:${operatorIdentity?.privacy}:${operatorIdentity?.finance}`"
-        @done="load"
-      >
-        <template #authorization><OperatorSecurity /></template>
-      </OperationDialog>
+                <template #cell-status="{ row, value: status }">
+                  <AppBadge
+                    :variant="
+                      ['completed', 'closed'].includes(String(row.status)) ? 'success' : 'warning'
+                    "
+                  >
+                    {{ status }}
+                  </AppBadge>
+                </template>
+              </AppDataTable>
+            </AppPageSection>
+          </Transition>
+        </template>
+      </AppTabs>
     </template>
-    <p
-      v-if="error"
-      class="operator-console__error"
-      role="alert"
+    <AppPageSection v-else-if="operatorIdentity?.catalog">
+      <AppEmptyState :title="t('operator.noRegistries')">
+        <AppButton
+          variant="secondary"
+          :to="{ name: 'operator-catalog' }"
+        >
+          {{ t('operator.catalog') }}
+        </AppButton>
+      </AppEmptyState>
+    </AppPageSection>
+    <OperatorSecurity />
+    <AppDialog
+      v-model="detailsOpen"
+      :title="t('operator.references')"
+      size="l"
     >
-      {{ error }}
-    </p>
+      <template v-if="details">
+        <p
+          v-if="
+            tab === 'compensations' &&
+            details.attestation_status === 'proposed' &&
+            details.proposed_by === operatorIdentity?.user.id
+          "
+        >
+          {{ t('operator.secondOperator') }}
+        </p>
+        <RecordView :data="details" />
+      </template>
+    </AppDialog>
+    <OperationDialog
+      v-model="open"
+      :operation="selected"
+      :row="target"
+      :run="run"
+      :session-key="`${operatorEpoch}:${operatorIdentity?.privacy}:${operatorIdentity?.finance}`"
+      @done="load"
+    >
+      <template #authorization><OperatorSecurity /></template>
+    </OperationDialog>
   </AppPage>
 </template>
+
 <style scoped>
-.operator-console__summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
-  gap: var(--space-16);
+.operator-panel-enter-active {
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-enter-duration) var(--motion-ease);
 }
-.operator-console__summary dt {
-  color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
-}
-.operator-console__summary dd {
-  margin-top: var(--space-4);
-}
-.operator-console__references {
-  color: var(--text-2);
-}
-.operator-console__actions {
-  display: flex;
-  gap: var(--space-8);
-  flex-wrap: wrap;
-  align-items: center;
-  margin-top: var(--space-12);
-}
-.operator-console__error {
-  color: var(--danger);
+
+.operator-panel-enter-from {
+  opacity: 0;
 }
 </style>

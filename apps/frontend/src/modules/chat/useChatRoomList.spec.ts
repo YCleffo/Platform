@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatApi } from './chatApi';
@@ -122,8 +122,13 @@ describe('useChatRoomList', () => {
       .mockResolvedValueOnce({ items: [room], hasMore: true, offset: 0 })
       .mockResolvedValueOnce({
         items: [room, { ...room, id: 'room-2', title: 'Second' }],
+        hasMore: true,
+        offset: 1,
+      })
+      .mockResolvedValueOnce({
+        items: [{ ...room, id: 'room-3', title: 'Third' }],
         hasMore: false,
-        offset: 50,
+        offset: 3,
       });
     const list = useChatRoomList({
       organizationId: ref('org-1'),
@@ -139,8 +144,46 @@ describe('useChatRoomList', () => {
       'org-1',
       expect.objectContaining({ offset: 1, limit: 50 }),
     );
+    await list.loadMoreRooms();
+    expect(chatApi.listRooms).toHaveBeenLastCalledWith(
+      'org-1',
+      expect.objectContaining({ offset: 3, limit: 50 }),
+    );
+    expect(list.rooms.value.map((item) => item.id)).toEqual(['room-1', 'room-2', 'room-3']);
     expect(list.hasMoreRooms.value).toBe(false);
 
+    list.cleanup();
+  });
+
+  it('cancels an overlapping page on refresh and lets the reader fetch another page', async () => {
+    const firstPage = { items: [room], hasMore: true, offset: 0 };
+    const newerRoom = { ...room, id: 'room-2' };
+    let finishStalePage!: (result: Awaited<ReturnType<typeof chatApi.listRooms>>) => void;
+    const stalePage = new Promise<Awaited<ReturnType<typeof chatApi.listRooms>>>((resolve) => {
+      finishStalePage = resolve;
+    });
+    vi.mocked(chatApi.listRooms)
+      .mockResolvedValueOnce(firstPage)
+      .mockReturnValueOnce(stalePage)
+      .mockResolvedValueOnce(firstPage)
+      .mockResolvedValueOnce({ items: [newerRoom], hasMore: false, offset: 1 });
+    const list = useChatRoomList({
+      organizationId: ref('org-1'),
+      context: computed(() => undefined),
+      onError: vi.fn(),
+    });
+
+    await list.loadRooms();
+    const pending = list.loadMoreRooms();
+    const staleSignal = vi.mocked(chatApi.listRooms).mock.lastCall?.[1]?.signal;
+    expect(list.loadingMoreRooms.value).toBe(true);
+    await list.loadRooms();
+    expect(staleSignal?.aborted).toBe(true);
+    expect(list.loadingMoreRooms.value).toBe(false);
+    await list.loadMoreRooms();
+    finishStalePage({ items: [{ ...room, id: 'old' }], hasMore: false, offset: 1 });
+    await pending;
+    expect(list.rooms.value.map((item) => item.id)).toEqual(['room-1', 'room-2']);
     list.cleanup();
   });
 
@@ -157,7 +200,7 @@ describe('useChatRoomList', () => {
       context: computed(() => undefined),
       onError: vi.fn(),
     });
-    list.searchQuery.value = 'anna';
+    list.searchQuery.value = ' anna ';
     await vi.advanceTimersByTimeAsync(300);
     await flushPromises();
     expect(list.searchHasMore.value).toBe(true);
@@ -172,8 +215,28 @@ describe('useChatRoomList', () => {
       expect.objectContaining({ limit: 50, offset: 1 }),
     );
     expect(list.searchHasMore.value).toBe(false);
+    list.searchQuery.value = 'anna';
+    await vi.advanceTimersByTimeAsync(300);
+    expect(chatApi.searchMessages).toHaveBeenCalledTimes(2);
+    expect(list.searchResults.value.map((item) => item.id)).toEqual(['message-1', 'message-2']);
 
     list.cleanup();
+  });
+
+  it('reflects row updates from realtime events', async () => {
+    const list = useChatRoomList({
+      organizationId: ref('org-1'),
+      context: computed(() => undefined),
+      onError: vi.fn(),
+    });
+    await list.loadRooms();
+    const changed = vi.fn();
+    const stop = watch(() => list.rooms.value[0]?.unreadCount, changed, { flush: 'sync' });
+    list.rooms.value[0]!.unreadCount = 2;
+    expect(changed).toHaveBeenCalledWith(2, 0, expect.any(Function));
+    stop();
+    list.cleanup();
+    room.unreadCount = 0;
   });
 
   it('drops rooms and search state on reset', async () => {

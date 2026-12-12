@@ -5,6 +5,8 @@ import { parse } from '@vue/compiler-sfc';
 import { NodeTypes, type TemplateChildNode } from '@vue/compiler-dom';
 import en from './messages/en';
 import ru from './messages/ru';
+import { actT } from '@/modules/activity/activityI18n';
+import { QUESTION_TYPES } from '@/modules/activity/assessmentTypes';
 import { educationCopy } from '@/modules/education/i18n';
 import { i18n, SUPPORTED_LOCALES } from './index';
 import { shortcutActions } from '@/shared/navigation/shortcuts';
@@ -61,6 +63,32 @@ describe('i18n messages', () => {
     expect(Object.keys(collect(en)).sort()).toEqual(Object.keys(collect(ru)).sort());
   });
 
+  it.each([
+    ['ru', 'слов/мин', 'Сопоставление', 'Средний', 'Опубликован'],
+    ['en', 'WPM', 'Matching', 'Intermediate', 'Published'],
+  ] as const)(
+    'resolves Activity question types, statuses and validation in %s',
+    (locale, wpm, matching, intermediate, published) => {
+      const previousLocale = i18n.global.locale.value;
+      i18n.global.locale.value = locale;
+      try {
+        for (const type of QUESTION_TYPES) {
+          expect(actT(`questionType_${type}`)).not.toContain('questionType_');
+        }
+        for (const status of ['DRAFT', 'PUBLISHED', 'CLOSED', 'ARCHIVED'] as const) {
+          expect(actT(`status${status}`)).not.toContain('activity.status');
+        }
+        expect(actT('questionType_matching')).toBe(matching);
+        expect(actT('statusPUBLISHED')).toBe(published);
+        expect(actT('difficulty2')).toBe(intermediate);
+        expect(actT('typingWpm')).toBe(wpm);
+        expect(actT('validationPromptRequired', { num: 17 })).toContain('17');
+      } finally {
+        i18n.global.locale.value = previousLocale;
+      }
+    },
+  );
+
   it('has no empty translations', () => {
     const locales: Array<[string, Record<string, string>]> = [
       ['en', collect(en)],
@@ -100,7 +128,6 @@ describe('i18n messages', () => {
     const exceptions = new Set([
       // Example identifiers and URLs, product names and language codes.
       'AccountCreateDialog.vue:placeholder:acme',
-      'DriveMoveDialog.vue:placeholder:docs/archive',
       'ActivityProgressPanel.vue:text:Platform Typing',
       'ActivityProgressPanel.vue:text:Platform Logic',
       'HomeworkDetailView.vue:text:Platform Typing ·',
@@ -195,7 +222,6 @@ describe('i18n messages', () => {
     const technicalLabels = new Set([
       'csv',
       'json',
-      'wpm',
       'cpm',
       'platformTyping',
       'platformLogic',

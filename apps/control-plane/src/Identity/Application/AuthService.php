@@ -240,22 +240,26 @@ SQL, [$this->tokens->hash($newRefreshToken), $this->tokens->hash($accessToken), 
         ];
     }
 
-    public function logout(string $accessToken, string $correlationId): void
+    public function logout(string $accessToken, string $correlationId, bool $browser = false): void
     {
         if ($accessToken === '' || strlen($accessToken) > 200) {
             return;
         }
-        $session = $this->connection->fetchAssociative("UPDATE commercial.control_sessions SET revoked_at = COALESCE(revoked_at, now()), revoke_reason = COALESCE(revoke_reason, 'logout') WHERE access_token_hash = decode(?, 'hex') RETURNING id, control_user_id", [$this->tokens->hash($accessToken)]);
+        $session = $this->connection->fetchAssociative(
+            "UPDATE commercial.control_sessions SET revoked_at = now(), revoke_reason = 'logout' WHERE revoked_at IS NULL AND access_token_hash = decode(?, 'hex') RETURNING id, control_user_id",
+            [$this->accessHash($accessToken, $browser)],
+        );
         if ($session !== false) {
             $this->connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, actor_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('control_user', ?, 'control_session.logout', 'control_session', ?, ?, 'success')", [$session['control_user_id'], $session['id'], $correlationId]);
         }
     }
 
-    public function authenticateAccessToken(string $accessToken): ControlUserPrincipal
+    public function authenticateAccessToken(string $accessToken, bool $browser = false): ControlUserPrincipal
     {
         if ($accessToken === '' || strlen($accessToken) > 200) {
             throw new AuthFailure('invalid_access_token');
         }
+        $hash = $this->accessHash($accessToken, $browser);
         $user = $this->connection->fetchAssociative(<<<'SQL'
 SELECT u.id, u.email_normalized, u.password_hash, u.status, s.id AS session_id,
        s.primary_authenticated_at, s.mfa_authenticated_at
@@ -263,7 +267,7 @@ FROM commercial.control_sessions s
 JOIN commercial.control_users u ON u.id = s.control_user_id
 WHERE s.access_token_hash = decode(?, 'hex') AND s.revoked_at IS NULL
   AND s.access_expires_at > now() AND s.expires_at > now()
-SQL, [$this->tokens->hash($accessToken)]);
+SQL, [$hash]);
         if ($user === false || $user['status'] !== 'active' || !is_string($user['id']) || !is_string($user['email_normalized']) || !is_string($user['password_hash'])) {
             throw new AuthFailure('invalid_access_token');
         }
@@ -275,7 +279,7 @@ SQL, [$this->tokens->hash($accessToken)]);
 UPDATE commercial.control_sessions SET last_used_at = now()
 WHERE access_token_hash = decode(?, 'hex') AND revoked_at IS NULL
   AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')
-SQL, [$this->tokens->hash($accessToken)]);
+SQL, [$hash]);
 
         return new ControlUserPrincipal($user['id'], $user['email_normalized'], $user['password_hash'],
             is_string($user['session_id'] ?? null) ? $user['session_id'] : null,
@@ -284,20 +288,20 @@ SQL, [$this->tokens->hash($accessToken)]);
     }
 
     /** @return array{access_token: string, refresh_token: string, access_expires_in: int, session_expires_in: int} */
-    public function issueMfaSession(string $userId, string $emailNormalized, string $ip, string $userAgent, string $correlationId, string $method): array
+    public function issueMfaSession(string $userId, string $emailNormalized, string $ip, string $userAgent, string $correlationId, string $method, bool $browser = false): array
     {
         if (!in_array($method, ['password_totp', 'password_recovery'], true)) {
             throw new \InvalidArgumentException('Invalid MFA session method.');
         }
-        return $this->issueSession($userId, $emailNormalized, $ip, $userAgent, $correlationId, $method);
+        return $this->issueSession($userId, $emailNormalized, $ip, $userAgent, $correlationId, $method, $browser);
     }
 
     /** Internal application boundary: credentials were already checked and MFA was transactionally decided.
      * @return array{access_token: string, refresh_token: string, access_expires_in: int, session_expires_in: int}
      */
-    public function issuePasswordSessionForAuthenticatedUser(string $userId, string $emailNormalized, string $ip, string $userAgent, string $correlationId): array
+    public function issuePasswordSessionForAuthenticatedUser(string $userId, string $emailNormalized, string $ip, string $userAgent, string $correlationId, bool $browser = false): array
     {
-        return $this->issueSession($userId, $emailNormalized, $ip, $userAgent, $correlationId);
+        return $this->issueSession($userId, $emailNormalized, $ip, $userAgent, $correlationId, browser: $browser);
     }
 
     public function recordLoginFailure(string $emailNormalized, string $correlationId): void
@@ -306,22 +310,29 @@ SQL, [$this->tokens->hash($accessToken)]);
     }
 
     /** @return array{access_token: string, refresh_token: string, access_expires_in: int, session_expires_in: int} */
-    private function issueSession(string $userId, string $emailNormalized, string $ip, string $userAgent, string $correlationId, string $method = 'password'): array
+    private function issueSession(string $userId, string $emailNormalized, string $ip, string $userAgent, string $correlationId, string $method = 'password', bool $browser = false): array
     {
         $accessToken = $this->tokens->randomToken();
         $refreshToken = $this->tokens->randomToken();
         $sessionId = Uuid::v7()->toRfc4122();
-        $this->connection->transactional(function (Connection $connection) use ($userId, $accessToken, $refreshToken, $ip, $userAgent, $sessionId, $correlationId, $method): void {
+        $accessTtl = $browser ? $this->sessionTtlSeconds : $this->accessTokenTtlSeconds;
+        $refreshHash = $this->tokens->hash($browser ? 'commercial-browser-no-refresh:' . $refreshToken : $refreshToken);
+        $this->connection->transactional(function (Connection $connection) use ($userId, $accessToken, $refreshHash, $ip, $userAgent, $sessionId, $correlationId, $method, $browser, $accessTtl): void {
             $connection->executeStatement(<<<'SQL'
 INSERT INTO commercial.control_sessions
  (id, control_user_id, access_token_hash, refresh_token_hash, access_expires_at, expires_at, ip_hash, user_agent, authentication_method, mfa_authenticated_at)
 VALUES (?, ?, decode(?, 'hex'), decode(?, 'hex'), now() + (? * interval '1 second'), now() + (? * interval '1 second'), decode(?, 'hex'), ?, ?, CASE WHEN ? = 'password' THEN NULL ELSE now() END)
-SQL, [$sessionId, $userId, $this->tokens->hash($accessToken), $this->tokens->hash($refreshToken), $this->accessTokenTtlSeconds, $this->sessionTtlSeconds, $this->tokens->pseudonym($ip), mb_substr($userAgent, 0, 300), $method, $method]);
+SQL, [$sessionId, $userId, $this->accessHash($accessToken, $browser), $refreshHash, $accessTtl, $this->sessionTtlSeconds, $this->tokens->pseudonym($ip), mb_substr($userAgent, 0, 300), $method, $method]);
             $connection->executeStatement('UPDATE commercial.control_users SET last_login_at = now(), updated_at = now() WHERE id = ?', [$userId]);
             $connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, actor_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('control_user', ?, 'control_session.login', 'control_session', ?, ?, 'success')", [$userId, $sessionId, $correlationId]);
         });
 
-        return ['access_token' => $accessToken, 'refresh_token' => $refreshToken, 'access_expires_in' => $this->accessTokenTtlSeconds, 'session_expires_in' => $this->sessionTtlSeconds];
+        return ['access_token' => $accessToken, 'refresh_token' => $refreshToken, 'access_expires_in' => $accessTtl, 'session_expires_in' => $this->sessionTtlSeconds];
+    }
+
+    private function accessHash(string $token, bool $browser): string
+    {
+        return $this->tokens->hash($browser ? 'commercial-browser-session:' . $token : $token);
     }
 
     private function auditLoginFailure(string $emailNormalized, string $correlationId): void

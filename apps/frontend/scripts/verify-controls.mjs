@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { launchBrowser, mockDefaultBranding, stableScreenshot } from './e2e-support.mjs';
+import { launchBrowser, mockSignedInCommercialUi, stableScreenshot } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
 const browser = await launchBrowser();
@@ -13,7 +13,7 @@ function observe(page) {
 }
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1100 } });
-  await mockDefaultBranding(context);
+  await mockSignedInCommercialUi(context);
   await context.addInitScript(() => { localStorage.setItem('platform.locale', 'en'); localStorage.setItem('platform.theme', 'light'); });
   const page = await context.newPage(); observe(page);
   await page.goto(`${base}/__dev/components`, { waitUntil: 'networkidle' });
@@ -21,17 +21,51 @@ try {
   const dialogLayer = page.locator('.app-dialog');
   const traceBackdrop = () => page.evaluate(() => {
     const frames = [];
+    const capture = (layer, shade) => {
+      frames.push({
+        layer: Number(getComputedStyle(layer).opacity),
+        blur: parseFloat(getComputedStyle(layer, '::before').backdropFilter.slice(5)),
+        shade: Number(getComputedStyle(shade).opacity),
+      });
+    };
+    const captureMidpoint = (event) => {
+      const shade = event.target;
+      if (!shade.matches('.app-dialog__shade') || event.propertyName !== 'opacity') return;
+      const layer = shade.closest('.app-dialog');
+      const animations = layer.getAnimations({ subtree: true });
+      const blur = animations.find(animation =>
+        animation.transitionProperty === 'backdrop-filter' && animation.effect.pseudoElement === '::before');
+      const tint = animations.find(animation =>
+        animation.transitionProperty === 'opacity' && animation.effect.target === shade);
+      if (!blur || !tint) return;
+
+      // Chromium can skip the intermediate rendered frames under load. Also
+      // sample the real CSS transitions at a shared document timeline instant.
+      const rootOpacity = animations.find(animation =>
+        animation.transitionProperty === 'opacity' && animation.effect.target === layer);
+      const sampled = [blur, tint, rootOpacity].filter(Boolean);
+      const elapsed = sampled.map(animation => animation.currentTime);
+      const now = document.timeline.currentTime;
+      const { delay, duration } = tint.effect.getTiming();
+      const midpoint = (tint.startTime ?? now) + delay + duration / 2;
+      try {
+        for (const animation of sampled) {
+          animation.currentTime = midpoint - (animation.startTime ?? now);
+        }
+        capture(layer, shade);
+      } finally {
+        sampled.forEach((animation, index) => { animation.currentTime = elapsed[index]; });
+      }
+    };
+    document.addEventListener('transitionrun', captureMidpoint);
     window.__readDialogBackdrop = () => {
       cancelAnimationFrame(frame);
+      document.removeEventListener('transitionrun', captureMidpoint);
       return frames;
     };
     const sample = () => {
       const layer = document.querySelector('.app-dialog');
-      if (layer) frames.push({
-        layer: Number(getComputedStyle(layer).opacity),
-        blur: parseFloat(getComputedStyle(layer, '::before').backdropFilter.slice(5)),
-        shade: Number(getComputedStyle(layer.querySelector('.app-dialog__shade')).opacity),
-      });
+      if (layer) capture(layer, layer.querySelector('.app-dialog__shade'));
       frame = requestAnimationFrame(sample);
     };
     let frame = requestAnimationFrame(sample);
@@ -61,16 +95,30 @@ try {
     'The desktop layout mounts a table without duplicating the mobile rows');
   check(await desktopTable.locator('.app-table-frame').evaluate(frame => {
     const style = getComputedStyle(frame);
-    return parseFloat(style.borderTopWidth) > 0 && parseFloat(style.borderTopLeftRadius) > 0 && style.overflowX === 'auto';
+    return parseFloat(style.borderTopWidth) > 0 && parseFloat(style.borderTopLeftRadius) > 0 &&
+      ['auto', 'hidden'].includes(style.overflowX) && style.overflowY === 'auto';
   }), 'The table scroll container clips cell backgrounds inside its rounded frame');
   check(await desktopTable.locator('.app-data-table__toolbar').evaluate(toolbar => {
     const search = toolbar.querySelector('.app-input__control').getBoundingClientRect();
     const filter = toolbar.querySelector('#demo-table-filter').getBoundingClientRect();
+    const pagination = toolbar.querySelector('.app-pagination--toolbar').getBoundingClientRect();
+    const create = toolbar.querySelector('.app-toolbar__actions button:last-child').getBoundingClientRect();
     const width = toolbar.getBoundingClientRect();
-    return Math.abs(search.width - filter.width) < 1 && Math.abs(search.height - filter.height) < 1
-      && Math.abs(search.top - filter.top) < 1 && Math.abs(search.left - width.left) < 1
-      && Math.abs(filter.right - width.right) < 1;
-  }), 'Search and filter align at equal sizes and fill the table toolbar');
+    return search.width > 0 && Math.abs(search.left - width.left) < 1
+      && [filter, pagination, create].every(control => Math.abs(search.top - control.top) < 1 &&
+        Math.abs(search.height - control.height) < 1 && control.right <= width.right + 1)
+      && search.right <= filter.left && filter.right <= pagination.left && pagination.right <= create.left;
+  }), 'Search, filters, pagination and creation align in one desktop toolbar row');
+  await desktopTable.getByRole('button', { name: 'Select', exact: true }).click();
+  const selection = desktopTable.getByRole('checkbox', { name: 'Select “English”', exact: true });
+  await selection.check();
+  await desktopTable.getByRole('button', { name: /^Bulk actions/ }).waitFor();
+  check(await desktopTable.getByRole('columnheader').count() === 3,
+    'Selection opens the checkbox column and shows bulk actions in the shared toolbar');
+  await selection.press('Escape');
+  await selection.waitFor({ state: 'detached' });
+  check(await desktopTable.getByRole('button', { name: 'Select', exact: true })
+    .evaluate(button => document.activeElement === button), 'Leaving table selection restores keyboard focus');
   const englishRow = desktopTable.locator('[data-row-key="en"]');
   const desktopActions = englishRow.getByRole('button', { name: 'Actions for English' });
   check(await desktopActions.count() === 1 && await desktopActions.evaluate(
@@ -125,6 +173,14 @@ try {
   await shortcutTip.waitFor({ state: 'detached' });
   check(await desktopTable.locator('[data-row-key="en"] + [data-row-key="new-language-2"]').count() === 1,
     'Duplicating inserts a new record directly below the source');
+  await desktopTable.getByRole('button', { name: 'Create', exact: true }).click();
+  const createLanguage = page.getByRole('dialog', { name: 'Create', exact: true });
+  await createLanguage.getByRole('textbox', { name: 'Language' }).fill('Italiano');
+  await createLanguage.getByRole('textbox', { name: 'Code' }).fill('it');
+  await createLanguage.getByRole('button', { name: 'Save', exact: true }).click();
+  await createLanguage.waitFor({ state: 'hidden' });
+  check(await desktopTable.getByRole('row').filter({ hasText: 'Italiano' }).count() === 1,
+    'The desktop toolbar creates a record through the same editor as the row action');
   check(await demoGrid.evaluate(grid => {
     const table = document.getElementById('demo-adaptive-list');
     return Boolean(table?.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING)
@@ -561,7 +617,7 @@ try {
   await context.close();
 
   const mobile = await browser.newContext({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
-  await mockDefaultBranding(mobile);
+  await mockSignedInCommercialUi(mobile);
   await mobile.addInitScript(() => { localStorage.setItem('platform.locale', 'ru'); localStorage.setItem('platform.theme', 'dark'); });
   const touch = await mobile.newPage(); observe(touch);
   await touch.goto(`${base}/__dev/components`, { waitUntil: 'networkidle' });
@@ -574,19 +630,35 @@ try {
   await touch.setViewportSize({ width: 393, height: 852 });
   const mobileRows = touch.locator('#demo-adaptive-list');
   const row = (key) => mobileRows.locator(`[data-row-key="${key}"]`);
+  const mobileMore = mobileRows.getByRole('button', { name: 'Ещё действия таблицы' });
   await touch.setViewportSize({ width: 500, height: 852 });
-  check(await mobileRows.locator('.app-data-table__filter').evaluateAll(filters => {
-    const [search, language, sort] = filters.map(filter => filter.getBoundingClientRect());
-    return Math.abs(search.top - language.top) <= 1 && sort.top >= search.bottom
-      && Math.abs(sort.left - search.left) <= 1 && Math.abs(sort.right - language.right) <= 1;
-  }), 'Sorting fills the entire second row when the search and language share the first');
+  check(await mobileRows.locator('.app-data-table__toolbar').evaluate(toolbar => {
+    const primary = toolbar.querySelector('.app-table-toolbar__primary');
+    const [sort, more] = [...primary.children].slice(-2).map(control => control.getBoundingClientRect());
+    return !primary.querySelector('[type="search"]') &&
+      !toolbar.querySelector('#demo-table-filter').getClientRects().length &&
+      Math.abs(sort.top - more.top) < 1
+      && sort.right < more.left && [sort, more].every(box => Math.abs(box.width - box.height) < 1)
+      && more.right <= toolbar.getBoundingClientRect().right && !toolbar.querySelector('nav');
+  }), 'The compact table toolbar shows square sort and more buttons and hides the filters and pagination');
+  await mobileMore.tap();
+  await mobileRows.locator('#demo-table-filter').waitFor();
+  await mobileRows.getByRole('button', { name: 'Создать', exact: true }).waitFor();
+  await mobileMore.tap();
+  await touch.getByTestId('header-search-trigger').tap();
+  const mobileSearch = touch.getByRole('banner').getByRole('searchbox', { name: 'Поиск по таблице' });
+  await mobileSearch.fill('english');
+  check(await mobileRows.getByRole('listitem').count() === 1 && await row('en').isVisible(),
+    'The single mobile search in the header filters the demo table');
+  await mobileSearch.press('Escape');
+  await mobileRows.getByRole('listitem').nth(2).waitFor();
   await touch.setViewportSize({ width: 393, height: 852 });
   check(await mobileRows.getByRole('table').count() === 0 && await mobileRows.getByRole('listitem').count() === 3,
     'The mobile layout renders one navigable list instead of a second table');
   check(await mobileRows.getByRole('list').evaluate(list => {
     const style = getComputedStyle(list);
     return parseFloat(style.borderStartStartRadius) > 0 && parseFloat(style.borderEndEndRadius) > 0
-      && style.overflow === 'clip';
+      && ['clip', 'auto'].includes(style.overflowY);
   }), 'The mobile table clips its rows to the same rounded scroll surface as desktop');
   const ruRow = row('ru');
   const enRow = row('en');
@@ -670,7 +742,25 @@ try {
     'Closing mobile row actions restores focus to the row trigger');
   check(JSON.stringify(await scrollLayout()) === JSON.stringify(beforeMenu),
     'Dismissing the modal preserves the scrollport geometry');
-  await mobileActions.tap();
+  const touchInput = await mobile.newCDPSession(touch);
+  async function longPress(control) {
+    await control.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await control.boundingBox();
+    await touchInput.send('Input.dispatchTouchEvent', {
+      type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }],
+    });
+    await new Promise(resolve => setTimeout(resolve, 650));
+    await touchInput.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  await longPress(enRow.getByRole('button', { name: 'English', exact: true }));
+  await actionDialog.waitFor();
+  check(await enRow.getByRole('button', { name: 'English', exact: true }).getAttribute('aria-expanded') === 'true',
+    'Holding a mobile disclosure opens its row menu without toggling the row');
+  const editItem = mobileMenu.getByRole('menuitem', { name: 'Редактировать', exact: true });
+  await longPress(editItem);
+  await touchInput.detach();
+  check(await actionDialog.isVisible() && await touch.getByRole('dialog').count() === 1,
+    'Holding a mobile menu item leaves the same dialog open without activating the item');
   const duplicate = mobileMenu.locator('[data-menu-id="duplicate"]');
   check(await duplicate.evaluate(item => {
     const label = item.querySelector('.app-menu__label');
@@ -686,6 +776,7 @@ try {
   await mobileEditor.getByRole('button', { name: 'Сохранить', exact: true }).tap();
   await mobileEditor.waitFor({ state: 'hidden' });
   check((await enRow.locator('dd').textContent()).trim() === 'en-GB', 'The mobile action updates the expanded record');
+  await mobileMore.tap();
   await mobileRows.locator('#demo-table-filter').tap();
   await touch.locator('[data-menu-id="de"]').tap();
   check(await mobileRows.getByRole('listitem').count() === 1 && await row('de').isVisible(),
@@ -694,6 +785,7 @@ try {
   await touch.locator('[data-menu-id="all"]').tap();
   await mobileRows.getByRole('button', { name: 'Сортировка' }).tap();
   await touch.locator('[data-menu-id="label:asc"]').tap();
+  await touch.getByRole('dialog', { name: 'Сортировка', exact: true }).waitFor({ state: 'detached' });
   check(await mobileRows.getByRole('listitem').evaluateAll(items => {
     const order = items.map(item => item.dataset.rowKey);
     return order.indexOf('de') < order.indexOf('en');
@@ -701,6 +793,7 @@ try {
     'The mobile sorting dropdown uses the same table sort');
   await mobileRows.getByRole('button', { name: 'Сортировка' }).tap();
   await touch.locator('[data-menu-id="default"]').tap();
+  await touch.getByRole('dialog', { name: 'Сортировка', exact: true }).waitFor({ state: 'detached' });
   check((await mobileRows.getByRole('listitem').first().getAttribute('data-row-key')) === 'ru',
     'The default sorting option restores the original order');
   await mobileRows.locator('#demo-table-filter').tap();
@@ -793,7 +886,7 @@ try {
     colorScheme: 'dark',
     reducedMotion: 'reduce',
   });
-  await mockDefaultBranding(resetContext);
+  await mockSignedInCommercialUi(resetContext);
   const resetPage = await resetContext.newPage();
   observe(resetPage);
   await resetPage.goto(`${base}/settings/appearance`, { waitUntil: 'networkidle' });

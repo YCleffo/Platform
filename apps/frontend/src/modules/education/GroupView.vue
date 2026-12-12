@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -9,7 +10,7 @@ import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
-import type { MenuItem } from '@/shared/ui/menus/types';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import { Archive, Trash2 } from '@/shared/ui/icons';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
@@ -30,6 +31,7 @@ import GroupNavigation from './GroupNavigation.vue';
 import GroupLinksPanel from './GroupLinksPanel.vue';
 import EducationGroupPicker from './EducationGroupPicker.vue';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 const route = useRoute();
@@ -73,7 +75,7 @@ const rosterPage = computed(() =>
 );
 const rosterRows = computed(() => rosterPage.value?.items ?? []);
 const rosterColumns = computed<AppDataTableColumn<Student>[]>(() => [
-  { key: 'name', label: t('education.students'), mobile: 'primary' },
+  { key: 'name', label: t('education.students'), mobile: 'primary', value: personLabel },
 ]);
 const name = ref('');
 const archived = computed(() => !!group.value?.archivedAt);
@@ -110,12 +112,13 @@ const transientReason = computed(() =>
       ? t('education.groupOperationInProgress')
       : undefined,
 );
-const groupActions = computed<MenuItem[]>(() =>
+const groupActions = computed<ContextMenuItem[]>(() =>
   canManageRoster.value
     ? [
         {
           id: 'rename',
           label: t('education.renameGroup'),
+          icon: 'pencil',
           disabled: !!transientReason.value,
           description: transientReason.value,
         },
@@ -130,12 +133,24 @@ const groupActions = computed<MenuItem[]>(() =>
       ]
     : [],
 );
-const studentActions = computed<MenuItem[]>(() => {
+const studentActions = computed<ContextMenuItem[]>(() => {
   if (!canManageRoster.value) return [];
   const reason = transientReason.value;
   return [
-    { id: 'add', label: t('education.addToAnotherGroup'), disabled: !!reason, description: reason },
-    { id: 'transfer', label: t('education.transfer'), disabled: !!reason, description: reason },
+    {
+      id: 'add',
+      label: t('education.addToAnotherGroup'),
+      icon: 'user-plus',
+      disabled: !!reason,
+      description: reason,
+    },
+    {
+      id: 'transfer',
+      label: t('education.transfer'),
+      icon: 'transfer-horizontal',
+      disabled: !!reason,
+      description: reason,
+    },
     { id: 'separate-remove', kind: 'separator', label: '' },
     {
       id: 'remove',
@@ -482,39 +497,39 @@ async function reconcile(): Promise<void> {
         :title="t('education.openScheduledLessons')"
         padding="compact"
       >
-        <p class="edu-subtle">{{ t('education.archiveBlocked') }}</p>
+        <p class="app-secondary-text">{{ t('education.archiveBlocked') }}</p>
         <EducationState
           :loading="scheduled.loading.value"
           :error="scheduled.error.value"
           :empty="!scheduled.data.value?.items.length ? t('education.noLessons') : undefined"
           @retry="scheduled.refresh"
         />
-        <ul
+        <AppItemList
           v-if="scheduled.data.value?.items.length"
-          class="edu-list edu-list--flush"
+          flush
         >
           <li
             v-for="lesson in scheduled.data.value.items"
             :key="lesson.id"
-            class="edu-list__item"
+            class="app-item-list__row"
           >
             <RouterLink
               :to="`/lessons/${lesson.id}`"
-              class="edu-list__main"
+              class="app-item-list__main"
             >
               {{ lesson.title }}
             </RouterLink>
           </li>
-        </ul>
+        </AppItemList>
         <AppPagination
           v-if="scheduled.data.value"
           mode="offset"
           :label="t('education.openScheduledLessons')"
           :offset="lessonsOffset"
           :limit="scheduled.data.value.limit"
-          :has-more="scheduled.data.value.nextOffset !== null"
-          @prev="lessonsOffset = Math.max(0, lessonsOffset - scheduled.data.value.limit)"
-          @next="lessonsOffset = scheduled.data.value.nextOffset ?? lessonsOffset"
+          :next-offset="scheduled.data.value.nextOffset"
+          :loading="scheduled.loading.value"
+          @update:offset="lessonsOffset = $event"
         />
       </AppPageSection>
       <AppPageSection
@@ -531,7 +546,7 @@ async function reconcile(): Promise<void> {
         <p
           v-for="item in membershipNotice"
           :key="item.id"
-          class="edu-subtle"
+          class="app-secondary-text"
           role="status"
         >
           {{
@@ -543,6 +558,19 @@ async function reconcile(): Promise<void> {
         </p>
         <AppDataTable
           :columns="rosterColumns"
+          :pagination="
+            rosterPage
+              ? {
+                  offset: rosterPage.offset,
+                  limit: rosterPage.limit,
+                  total: null,
+                  nextOffset: rosterPage.nextOffset,
+                  label: t('education.groupStudents'),
+                  loading: roster.loading.value,
+                }
+              : undefined
+          "
+          @update:offset="offset = $event"
           :rows="rosterRows"
           row-key="id"
           :label="t('education.groupStudents')"
@@ -550,41 +578,20 @@ async function reconcile(): Promise<void> {
           :error="roster.error.value ? issue(roster.error.value) : null"
           :empty="t('education.noGroupStudents')"
           mobile-layout="list"
+          :row-menu="() => studentActions"
+          @row-command="(action, row) => chooseStudentAction(row.id, action)"
           @retry="roster.refresh"
         >
           <template #cell-name="{ row }">
             <RouterLink
               :to="`/students/${row.id}`"
               :data-student-id="row.id"
-              class="edu-link"
+              class="app-compact-link"
             >
               {{ personLabel(row) }}
             </RouterLink>
           </template>
-          <template
-            v-if="studentActions.length"
-            #actions="{ row }"
-          >
-            <AppContextMenu
-              :items="studentActions"
-              :label="t('education.studentRosterActions', { student: personLabel(row) })"
-              show-trigger
-              :contextual="false"
-              @select="chooseStudentAction(row.id, $event)"
-            />
-          </template>
         </AppDataTable>
-        <AppPagination
-          v-if="rosterPage"
-          mode="offset"
-          :offset="offset"
-          :limit="50"
-          :has-more="rosterPage.nextOffset !== null"
-          :label="t('education.groupStudents')"
-          @update:offset="offset = $event"
-          @prev="offset = Math.max(0, offset - 50)"
-          @next="offset = rosterPage.nextOffset ?? offset"
-        />
       </AppPageSection>
       <GroupLinksPanel
         :key="id"
@@ -610,41 +617,32 @@ async function reconcile(): Promise<void> {
       size="s"
       :persistent="busy"
     >
-      <form
-        id="education-rename-group"
-        class="edu-form"
-        @submit.prevent="saveName"
-      >
-        <AppInput
-          id="education-group-name"
-          v-model="name"
-          :label="t('education.groupName')"
-          :maxlength="160"
-          required
-          :disabled="busy || uncertain"
-        />
-        <EducationActionError
-          :error="actionError"
-          :uncertain="uncertain"
-          @retry="reconcile"
-        />
-      </form>
-      <template #footer="{ requestClose }">
-        <AppButton
-          variant="secondary"
-          :disabled="busy"
-          @click="requestClose"
+      <template #default="{ requestClose }">
+        <AppFormPage
+          width="full"
+          :submitting="busy"
+          :submit-disabled="
+            !canManageRoster || uncertain || !name.trim() || name.trim() === group?.name
+          "
+          :submit-label="t('education.save')"
+          :cancel-label="t('education.cancel')"
+          @submit="saveName"
+          @cancel="requestClose()"
         >
-          {{ t('education.cancel') }}
-        </AppButton>
-        <AppButton
-          type="submit"
-          form="education-rename-group"
-          :loading="busy"
-          :disabled="uncertain || !name.trim() || name.trim() === group?.name"
-        >
-          {{ t('education.save') }}
-        </AppButton>
+          <AppInput
+            id="education-group-name"
+            v-model="name"
+            :label="t('education.groupName')"
+            :maxlength="160"
+            required
+            :disabled="busy || uncertain"
+          />
+          <EducationActionError
+            :error="actionError"
+            :uncertain="uncertain"
+            @retry="reconcile"
+          />
+        </AppFormPage>
       </template>
     </AppDialog>
     <AppConfirmDialog
@@ -697,10 +695,15 @@ async function reconcile(): Promise<void> {
         }
       "
     >
-      <form
+      <AppFormPage
         v-if="transferOpen"
-        class="edu-form"
-        @submit.prevent="transfer"
+        width="full"
+        :submitting="busy"
+        :submit-disabled="!targetGroup || uncertain || !canManageRoster"
+        :submit-label="t('education.transfer')"
+        :cancel-label="t('education.cancel')"
+        @submit="transfer"
+        @cancel="closeDialogs"
       >
         <p v-if="selected">{{ personLabel(selected) }}</p>
         <EducationGroupPicker
@@ -717,27 +720,7 @@ async function reconcile(): Promise<void> {
           :uncertain="uncertain"
           @retry="reconcile"
         />
-      </form>
-      <template #footer>
-        <div class="edu-form-actions">
-          <AppButton
-            variant="secondary"
-            size="s"
-            :disabled="busy"
-            @click="closeDialogs"
-          >
-            {{ t('education.cancel') }}
-          </AppButton>
-          <AppButton
-            size="s"
-            :loading="busy"
-            :disabled="!targetGroup || uncertain || !canManageRoster"
-            @click="transfer"
-          >
-            {{ t('education.transfer') }}
-          </AppButton>
-        </div>
-      </template>
+      </AppFormPage>
     </AppDialog>
   </AppEntityPage>
 </template>

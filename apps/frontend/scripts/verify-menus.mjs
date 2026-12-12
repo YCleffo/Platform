@@ -355,6 +355,20 @@ try {
   await page.keyboard.press('Escape');
   await shareDialog.waitFor({ state: 'hidden' });
 
+  await page.locator('.components-view .app-page-section__title').first().click({ button: 'right' });
+  const pageDialog = page.getByRole('dialog', { name: 'Page actions', exact: true });
+  await pageDialog.waitFor();
+  check(await page.locator('.app-dialog__preview').count() === 0, 'Page actions do not preview an arbitrary page element');
+  check(await pageActions.locator('[data-menu-id="settings"], [data-menu-id="theme"], [data-menu-id="density"]').count() === 0,
+    'Page actions omit the settings and appearance controls');
+  const shareItem = pageActions.locator('[data-menu-id="share"]');
+  await shareItem.click({ button: 'right' });
+  await shareItem.dispatchEvent('contextmenu', { pointerType: 'touch', button: 2 });
+  check(await page.getByRole('dialog').count() === 1 && await shareItem.isVisible(),
+    'A second context gesture inside the mobile menu leaves the existing menu open');
+  await page.keyboard.press('Escape');
+  await pageDialog.waitFor({ state: 'detached' });
+
   for (const width of [320, 393, 768, 1024]) {
     console.log(`Verify menu hierarchy at ${width}px`);
     await page.setViewportSize({ width, height: 852 });
@@ -383,6 +397,12 @@ try {
         (await page.locator('.app-menu:not([inert]) .app-menu__panel').count()) === 1,
         `${width}px hierarchy did not switch to Back navigation`,
       );
+      check(await page.locator('.app-menu__header--nested').evaluate(header => {
+        const rule = header.getBoundingClientRect();
+        const back = header.querySelector('.app-menu__back').getBoundingClientRect();
+        const list = header.nextElementSibling.getBoundingClientRect();
+        return rule.bottom - back.bottom >= 4 && list.top - rule.bottom >= 4;
+      }), 'Nested menu items and Back have space on both sides of the divider');
       await page.locator('.app-menu__back').click();
       await activeMenu.locator('[data-menu-id="development"]').waitFor();
     }

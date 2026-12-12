@@ -4,10 +4,12 @@ import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
+import { writeClipboardText } from '@/shared/browser/clipboard';
 import {
   ArrowDown,
   ArrowUp,
@@ -345,12 +347,8 @@ function documentSearchShortcut(event: KeyboardEvent): void {
 
 async function copy() {
   const current = props.file;
-  try {
-    await navigator.clipboard.writeText(copyText.value);
-    if (props.file === current) copyMessage.value = 'media.copiedText';
-  } catch {
-    if (props.file === current) copyMessage.value = 'media.unavailable';
-  }
+  const copied = await writeClipboardText(copyText.value);
+  if (props.file === current) copyMessage.value = copied ? 'media.copiedText' : 'media.unavailable';
 }
 
 function pageKey(event: KeyboardEvent) {
@@ -675,24 +673,30 @@ defineExpose({ actions, action });
             v-for="(block, blockIndex) in activeSection?.blocks"
             :key="blockIndex"
           >
-            <table
+            <AppDataTable
               v-if="block.kind === 'table'"
-              :aria-label="activeSection?.label || file.name"
+              class="document-office__table"
+              :label="activeSection?.label || file.name"
+              :focusable="false"
+              inner-rules
             >
-              <tbody>
-                <tr
-                  v-for="(row, rowIndex) in block.rows"
-                  :key="rowIndex"
-                >
-                  <td
-                    v-for="(cell, columnIndex) in row"
-                    :key="columnIndex"
+              <template #structure>
+                <tbody>
+                  <tr
+                    v-for="(row, rowIndex) in block.rows"
+                    :key="rowIndex"
                   >
-                    {{ cell }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+                    <td
+                      v-for="(cell, columnIndex) in row"
+                      :key="columnIndex"
+                      class="document-office__cell"
+                    >
+                      {{ cell }}
+                    </td>
+                  </tr>
+                </tbody>
+              </template>
+            </AppDataTable>
             <component
               :is="block.heading ? `h${Math.min(block.heading + 2, 6)}` : 'p'"
               v-else
@@ -851,19 +855,11 @@ defineExpose({ actions, action });
 .document-office__underline {
   text-decoration: underline;
 }
-.document-office table:not(:last-child) {
+.document-office__table:not(:last-child) {
   margin-block-end: var(--space-12);
 }
-.document-office tr:nth-child(even) {
-  background: var(--surface-2);
-}
-td {
-  padding: var(--space-4) var(--space-8);
-  border: 1px solid var(--border);
+.document-office__cell {
   min-width: 2rem;
   white-space: pre-wrap;
-}
-table {
-  border-collapse: collapse;
 }
 </style>

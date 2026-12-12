@@ -2,21 +2,20 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
+import subprocess
+import time
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
-import hashlib
-import hmac
 from http.client import HTTPResponse, IncompleteRead
-import json
 from pathlib import Path
-import subprocess
-import time
 from typing import IO, TypedDict, cast
 from urllib.error import HTTPError, URLError
 from urllib.parse import SplitResult, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
-
 
 LOCAL_PROJECT = "platform-education-local"
 DEFAULT_RUNTIME = Path(__file__).resolve().parents[3] / "runtime/education-local"
@@ -39,7 +38,13 @@ class SmokeEnvironmentError(RuntimeError):
 
 class NoRedirects(HTTPRedirectHandler):
     def redirect_request(
-        self, req: Request, fp: IO[bytes], code: int, msg: str, headers: object, newurl: str,
+        self,
+        req: Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: object,
+        newurl: str,
     ) -> None:
         return None
 
@@ -90,7 +95,11 @@ class ProofResponse(TypedDict):
 
 def docker(*arguments: str) -> str:
     result = subprocess.run(
-        ["docker", *arguments], check=False, capture_output=True, encoding="utf-8", timeout=20,
+        ["docker", *arguments],
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=20,
     )
     if result.returncode:
         raise SmokeEnvironmentError(f"Docker {arguments[0]} failed (exit {result.returncode}).")
@@ -99,11 +108,17 @@ def docker(*arguments: str) -> str:
 
 def service(project: str, name: str) -> Container:
     ids = docker(
-        "ps", "-q", "--filter", f"label=com.docker.compose.project={project}",
-        "--filter", f"label=com.docker.compose.service={name}",
+        "ps",
+        "-q",
+        "--filter",
+        f"label=com.docker.compose.project={project}",
+        "--filter",
+        f"label=com.docker.compose.service={name}",
     ).split()
     if len(ids) != 1:
-        raise SmokeEnvironmentError(f"Expected one running {project}/{name} container. Run education-local.py start.")
+        raise SmokeEnvironmentError(
+            f"Expected one running {project}/{name} container. Run education-local.py start."
+        )
     containers = cast(list[Container], json.loads(docker("inspect", "--type", "container", ids[0])))
     return containers[0]
 
@@ -115,9 +130,13 @@ def loopback(url: str, *, origin_only: bool) -> SplitResult:
     except ValueError:
         raise SmokeEnvironmentError("Expected an explicit local HTTP loopback endpoint.") from None
     if (
-        parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost")
-        or parsed.username is not None or parsed.password is not None or parsed.fragment
-        or port is None or (origin_only and (parsed.path not in ("", "/") or parsed.query))
+        parsed.scheme != "http"
+        or parsed.hostname not in ("127.0.0.1", "localhost")
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.fragment
+        or port is None
+        or (origin_only and (parsed.path not in ("", "/") or parsed.query))
     ):
         raise SmokeEnvironmentError("Expected an explicit local HTTP loopback endpoint.")
     return parsed
@@ -132,8 +151,11 @@ def published_port(container: Container, port: str) -> str:
 
 def require_owned_volume(container: Container, project: str, destination: str) -> None:
     name = next(
-        (mount.get("Name") for mount in container["Mounts"]
-         if mount.get("Type") == "volume" and mount.get("Destination") == destination),
+        (
+            mount.get("Name")
+            for mount in container["Mounts"]
+            if mount.get("Type") == "volume" and mount.get("Destination") == destination
+        ),
         None,
     )
     if not name:
@@ -152,14 +174,21 @@ def require_owned_network(project: str, *containers: Container) -> None:
         # Obtain labels via JSON so Windows does not reinterpret nested quotes.
         metadata = cast(list[dict[str, object]], json.loads(docker("network", "inspect", network)))
         labels = cast(dict[str, str] | None, metadata[0].get("Labels"))
-        if metadata[0].get("Internal") is True and labels and labels.get("com.docker.compose.project") == project:
+        if (
+            metadata[0].get("Internal") is True
+            and labels
+            and labels.get("com.docker.compose.project") == project
+        ):
             return
-    raise SmokeEnvironmentError("Test backend and dependencies lack a shared project-owned internal network.")
+    raise SmokeEnvironmentError(
+        "Test backend and dependencies lack a shared project-owned internal network."
+    )
 
 
 def read_proof(runtime: Path) -> str:
     values = dict(
-        line.split("=", 1) for line in (runtime / "local.env").read_text(encoding="utf-8").splitlines()
+        line.split("=", 1)
+        for line in (runtime / "local.env").read_text(encoding="utf-8").splitlines()
         if "=" in line and not line.lstrip().startswith("#")
     )
     proof = values.get("EDUCATION_LOCAL_PROOF", "")
@@ -174,8 +203,12 @@ def verify_http_origin(api_origin: str, proof: str) -> None:
             payload = cast(ProofResponse, json.load(response))
             nonce = payload["data"]["nonce"]
     except (HTTPError, URLError, TimeoutError, ValueError, KeyError, TypeError):
-        raise SmokeEnvironmentError("The local API did not prove its isolated fixture identity.") from None
-    if not isinstance(nonce, str) or not hmac.compare_digest(nonce, hashlib.sha256(proof.encode()).hexdigest()):
+        raise SmokeEnvironmentError(
+            "The local API did not prove its isolated fixture identity."
+        ) from None
+    if not isinstance(nonce, str) or not hmac.compare_digest(
+        nonce, hashlib.sha256(proof.encode()).hexdigest()
+    ):
         raise SmokeEnvironmentError("The local API nonce does not match this fixture.")
 
 
@@ -201,22 +234,30 @@ class FixtureRuntime:
             deadline = time.monotonic() + 45
             while time.monotonic() < deadline:
                 try:
-                    with cast(HTTPResponse, opener.open(self.api_origin + "/health/storage", timeout=4)) as response:
+                    with cast(
+                        HTTPResponse, opener.open(self.api_origin + "/health/storage", timeout=4)
+                    ) as response:
                         if response.status == 200:
                             break
                 except (URLError, TimeoutError):
                     pass
                 time.sleep(1)
             else:
-                raise SmokeEnvironmentError("The isolated S3 service did not recover after restart.")
+                raise SmokeEnvironmentError(
+                    "The isolated S3 service did not recover after restart."
+                )
 
     def signed(
-        self, descriptor: SignedRequest, data: bytes | None = None,
+        self,
+        descriptor: SignedRequest,
+        data: bytes | None = None,
         extra_headers: dict[str, str] | None = None,
     ) -> tuple[int, bytes, dict[str, str]]:
         target = loopback(descriptor["url"], origin_only=False)
         if self.s3_origin is None or f"{target.scheme}://{target.netloc}" != self.s3_origin:
-            raise SmokeEnvironmentError("The signed request points outside the proven test S3 origin.")
+            raise SmokeEnvironmentError(
+                "The signed request points outside the proven test S3 origin."
+            )
         if not target.path.startswith(tuple(f"/{bucket}/" for bucket in BUCKETS)):
             raise SmokeEnvironmentError("The signed request points outside the test buckets.")
         if descriptor["method"] not in ("GET", "PUT"):
@@ -229,7 +270,11 @@ class FixtureRuntime:
         for attempt in range(attempts):
             try:
                 with cast(HTTPResponse, opener.open(req, timeout=35)) as response:
-                    return response.status, response.read(), {name.lower(): value for name, value in response.headers.items()}
+                    return (
+                        response.status,
+                        response.read(),
+                        {name.lower(): value for name, value in response.headers.items()},
+                    )
             except HTTPError as error:
                 with error:
                     return error.code, b"", {}
@@ -237,7 +282,9 @@ class FixtureRuntime:
                 if attempt + 1 == attempts:
                     break
                 time.sleep(1)
-        raise SmokeEnvironmentError("The isolated signed object request could not transfer its bytes.")
+        raise SmokeEnvironmentError(
+            "The isolated signed object request could not transfer its bytes."
+        )
 
 
 def verify_fixture(runtime: Path, *, with_s3: bool = False) -> FixtureRuntime:
@@ -246,7 +293,9 @@ def verify_fixture(runtime: Path, *, with_s3: bool = False) -> FixtureRuntime:
     environment = dict(value.split("=", 1) for value in backend["Config"]["Env"])
     for key, expected in REQUIRED_ENV.items():
         if environment.get(key) != expected:
-            raise SmokeEnvironmentError(f"The isolated backend does not declare the expected {key}.")
+            raise SmokeEnvironmentError(
+                f"The isolated backend does not declare the expected {key}."
+            )
     if not hmac.compare_digest(environment.get("E2E_ISOLATION_PROOF", ""), proof):
         raise SmokeEnvironmentError("The running backend does not match the nonce in local.env.")
 
@@ -269,5 +318,7 @@ def verify_fixture(runtime: Path, *, with_s3: bool = False) -> FixtureRuntime:
     require_owned_network(LOCAL_PROJECT, backend, s3)
     s3_origin = loopback(environment.get("S3_PUBLIC_ENDPOINT", ""), origin_only=True)
     if str(s3_origin.port) != published_port(s3, "8333/tcp"):
-        raise SmokeEnvironmentError("The signed S3 port does not match the test service publication.")
+        raise SmokeEnvironmentError(
+            "The signed S3 port does not match the test service publication."
+        )
     return FixtureRuntime(api_origin, f"{s3_origin.scheme}://{s3_origin.netloc}", s3["Id"])

@@ -39,7 +39,6 @@ const ShortcutSettingsView = () => import('@/modules/settings/ShortcutSettingsVi
 const NavigationSettingsView = () => import('@/modules/settings/NavigationSettingsView.vue');
 const ComponentsSettingsView = () => import('@/modules/settings/ComponentsSettingsView.vue');
 const PrivacySettingsView = () => import('@/modules/settings/PrivacySettingsView.vue');
-const DeveloperSettingsView = () => import('@/modules/settings/DeveloperSettingsView.vue');
 
 function waitForScrollSpace(top: number): Promise<{ left: number; top: number }> {
   return new Promise((resolve) => {
@@ -61,6 +60,13 @@ function waitForScrollSpace(top: number): Promise<{ left: number; top: number }>
 
 function usesAppScroll(route: RouteLocationNormalized): boolean {
   return route.meta.workspaceShell === true;
+}
+
+export function usesCommercialSession(route: RouteLocationNormalized): boolean {
+  return route.meta.requiresAuth === true ||
+    (route.meta.restoreCommercialSession === true &&
+      route.meta.requiresAdminAuth !== true &&
+      route.meta.requiresEducationAuth !== true);
 }
 
 function restoreAppScroll(isCurrent: () => boolean, top: number, hash: string): void {
@@ -142,7 +148,7 @@ export function createAppRouter(
       {
         path: '/',
         component: AppLayout,
-        meta: { workspaceShell: true },
+        meta: { workspaceShell: true, restoreCommercialSession: true },
         children: [
           ...(import.meta.env.DEV || import.meta.env.MODE === 'test'
             ? [{ path: '__dev/components', name: 'dev-components', component: ComponentsSettingsView }]
@@ -271,8 +277,7 @@ export function createAppRouter(
               {
                 path: 'developer',
                 name: 'settings-developer',
-                component: DeveloperSettingsView,
-                meta: { requiresAuth: true },
+                redirect: { name: 'admin-accounts' },
               },
             ],
           },
@@ -331,6 +336,7 @@ export function createAppRouter(
       {
         path: '/login',
         component: AuthLayout,
+        meta: { restoreCommercialSession: true },
         children: [{ path: '', name: 'login', component: LoginView }],
       },
       {
@@ -399,6 +405,11 @@ export function createAppRouter(
               {
                 path: '',
                 name: 'admin-profile',
+                component: () => import('@/modules/admin/profile/CorePersonalProfileView.vue'),
+              },
+              {
+                path: 'preferences',
+                name: 'admin-profile-preferences',
                 component: () => import('@/modules/admin/profile/CorePreferencesView.vue'),
               },
               {
@@ -568,6 +579,7 @@ export function createAppRouter(
       {
         path: '/invitation',
         component: AuthLayout,
+        meta: { restoreCommercialSession: true },
         children: [{ path: '', name: 'invitation', component: InvitationAcceptView }],
       },
     ],
@@ -606,7 +618,14 @@ export function createAppRouter(
       return safeCoreAdminRedirect(to.query.redirect, router);
     }
 
-    if (to.meta.requiresAuth === true && !auth.isAuthenticated) {
+    if (!auth.isAuthenticated && usesCommercialSession(to)) {
+      if (to.meta.requiresAuth === true || to.name === 'login') {
+        await auth.restoreBrowserSession();
+      } else {
+        void auth.restoreBrowserSession();
+      }
+    }
+    if (to.meta.requiresAuth === true && !auth.isAuthenticated && !auth.restoreUnavailable) {
       return { name: 'login', query: { redirect: to.fullPath } };
     }
     if (to.name === 'login' && auth.isAuthenticated) {

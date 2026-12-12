@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue';
-import type { AssessmentQuestion, QuestionType } from '@/modules/education/activityTypes';
+import type { AssessmentQuestion, QuestionType } from '@/modules/activity/assessmentTypes';
 import { assessmentMedia } from '../assessmentMedia';
 import { nextId } from './useAssessmentQuestions';
 

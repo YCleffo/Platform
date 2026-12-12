@@ -7,18 +7,14 @@ import { useEducationI18n } from '../i18n';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { applyContextLocale } from '@/shared/i18n';
-import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import type { EducationContext } from '../api';
 import { educationApi } from '../api';
 import { scopeEducationCache } from '../cache';
 import { studentSession } from './session';
 import EducationState from '../EducationState.vue';
-import AppWorkspaceShell from '@/app/layouts/AppWorkspaceShell.vue';
-import AppShellPreferences from '@/app/layouts/AppShellPreferences.vue';
+import EducationPortalLayout from '../EducationPortalLayout.vue';
 import type { MenuGroup } from '@/app/layouts/appNavigationLinks';
-import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
 import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import {
   Home,
   Calendar,
@@ -26,13 +22,10 @@ import {
   CircleCheck,
   Bell,
   Message,
-  LogOut,
   TransferHorizontal,
 } from '@/shared/ui/icons';
 import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
-import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
-import '../education.css';
 
 const { t } = useEducationI18n();
 const route = useRoute();
@@ -68,7 +61,6 @@ const groups = computed<MenuGroup[]>(() => [
         routeName: 'education-contexts',
         icon: TransferHorizontal,
       },
-      { label: t('education.profile'), routeName: 'admin-profile', icon: CircleCheck },
     ],
   },
 ]);
@@ -155,32 +147,37 @@ watch(
 );
 </script>
 <template>
-  <AppWorkspaceShell
-    class="education-shell edu-student"
+  <EducationPortalLayout
     main-id="education-main"
     :items="current ? navigation : []"
     :active-route="activeSection"
     :groups="groups"
-    wrap-actions
+    :tabs="current ? studentTabItems : []"
+    :label="t('education.studentCabinet')"
+    :identity="
+      current
+        ? [data?.displayName, studentOrganizations.length === 1 ? current.name : null]
+            .filter(Boolean)
+            .join(' · ')
+        : null
+    "
+    :shortcuts="current ? shortcutTabItems : []"
+    :loading="loading"
+    :error="error"
+    :selector="
+      current && studentOrganizations.length > 1
+        ? {
+            id: 'education-student-organization',
+            value: current.id,
+            label: t('education.organization'),
+            options: studentOrganizations.map((org) => ({ value: org.id, label: org.name })),
+          }
+        : undefined
+    "
+    @select="selectedOrganization = $event"
+    @retry="refresh"
   >
-    <template #header-context="{ desktop }">
-      <div
-        v-if="desktop && current"
-        class="edu-student-tabs"
-      >
-        <AppTabs
-          :model-value="activeSection"
-          :items="studentTabItems"
-          :label="t('education.studentCabinet')"
-          size="s"
-        />
-      </div>
-    </template>
-    <template #header-actions="{ desktop }">
-      <WorkspaceShellControls
-        :show-operations="false"
-        compact
-      />
+    <template #header-actions>
       <AppIconButton
         :label="t('education.notifications')"
         :to="{ name: 'education-student-notifications' }"
@@ -191,80 +188,8 @@ watch(
           aria-hidden="true"
         />
       </AppIconButton>
-      <template v-if="desktop">
-        <AppIconButton
-          :label="t('education.changeContext')"
-          to="/education/contexts"
-        >
-          <TransferHorizontal
-            :size="18"
-            aria-hidden="true"
-          />
-        </AppIconButton>
-        <AppShellPreferences />
-        <AppIconButton
-          :label="t('education.signOut')"
-          data-testid="logout"
-          @click="auth.logout()"
-        >
-          <LogOut
-            :size="18"
-            aria-hidden="true"
-          />
-        </AppIconButton>
-        <RouterLink
-          to="/admin/profile"
-          class="edu-link"
-        >
-          {{ t('education.profile') }}
-        </RouterLink>
-      </template>
     </template>
-    <template #menu-footer="{ close }">
-      <AppButton
-        block
-        variant="secondary"
-        leading-icon="logout"
-        @click="
-          close();
-          auth.logout();
-        "
-      >
-        {{ t('education.signOut') }}
-      </AppButton>
-    </template>
-    <EducationState
-      :loading="loading"
-      :error="error"
-      @retry="refresh"
-    />
     <template v-if="current">
-      <AppPageHeader
-        class="edu-page-title"
-        :title="t('education.studentCabinet')"
-      >
-        <template #meta>
-          <p class="edu-subtle">
-            {{ data?.displayName ?? '' }}
-            <template v-if="studentOrganizations.length === 1">· {{ current.name }}</template>
-          </p>
-        </template>
-      </AppPageHeader>
-      <AppDropdown
-        v-if="studentOrganizations.length > 1"
-        id="education-student-organization"
-        :model-value="current.id"
-        :options="studentOrganizations.map((org) => ({ value: org.id, label: org.name }))"
-        :label="t('education.organization')"
-        @update:model-value="(value) => (selectedOrganization = String(value))"
-      />
-      <AppTabs
-        class="edu-student-shortcuts"
-        :model-value="activeSection"
-        :items="shortcutTabItems"
-        :label="t('education.studentCabinet')"
-        size="s"
-      />
       <RouterView :key="current.id" />
     </template>
     <template v-else-if="!loading && !error">
@@ -285,19 +210,5 @@ watch(
         </AppButton>
       </p>
     </template>
-  </AppWorkspaceShell>
+  </EducationPortalLayout>
 </template>
-<style scoped>
-.edu-student-tabs {
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-.edu-student-shortcuts {
-  margin-block: var(--space-12);
-}
-@media (min-width: 768px) {
-  .edu-student-shortcuts {
-    display: none;
-  }
-}
-</style>

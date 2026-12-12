@@ -16,6 +16,7 @@ interface Props {
   title: string;
   description?: string;
   size?: 's' | 'm' | 'l' | 'xl' | 'full';
+  placement?: 'auto' | 'end';
   centered?: boolean;
   previewSource?: HTMLElement | null;
   closeOnBackdrop?: boolean;
@@ -28,6 +29,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   description: undefined,
   size: 'm',
+  placement: 'auto',
   centered: false,
   previewSource: null,
   closeOnBackdrop: true,
@@ -47,8 +49,14 @@ const dialogEl = ref<HTMLElement | null>(null);
 const previewEl = ref<HTMLElement | null>(null);
 const { reducedMotion } = useAppearance();
 const { activate, deactivate } = useFocusTrap(dialogEl, { preventScroll: true });
+const atInlineEnd = computed(() => props.placement === 'end' && props.size !== 'full');
 const canSwipe = computed(
-  () => !props.centered && !props.persistent && props.closeOnBackdrop && props.size !== 'full',
+  () =>
+    !props.centered &&
+    !atInlineEnd.value &&
+    !props.persistent &&
+    props.closeOnBackdrop &&
+    props.size !== 'full',
 );
 const dragOffset = ref(0);
 const dragTravel = ref(0);
@@ -68,7 +76,7 @@ const overlayStyle = computed(() => {
     style.height = height;
     style.bottom = 'auto';
     style['--app-dialog-viewport-height'] = height;
-    if (props.centered) {
+    if (props.centered || atInlineEnd.value) {
       style.left = `${viewport.value.left}px`;
       style.width = `${viewport.value.width}px`;
       style.right = 'auto';
@@ -213,6 +221,13 @@ function deactivateOverlay(): void {
   }
 }
 
+function blockBackdropContext(event: MouseEvent): void {
+  if (event.shiftKey || (event.target instanceof Node && dialogEl.value?.contains(event.target)))
+    return;
+  event.preventDefault();
+  event.stopPropagation();
+}
+
 watch(
   open,
   (value) => {
@@ -269,10 +284,12 @@ function markEntering(element: Element): void {
         class="app-dialog app-overlay-layer"
         :class="{
           'app-dialog--full': size === 'full',
-          'app-dialog--centered': centered,
+          'app-dialog--centered': centered && !atInlineEnd,
+          'app-dialog--end': atInlineEnd,
           'app-dialog--dragging': dragging,
         }"
         :style="overlayStyle"
+        @contextmenu="blockBackdropContext"
       >
         <div
           class="app-dialog__shade"
@@ -519,11 +536,13 @@ function markEntering(element: Element): void {
     transition: var(--theme-transition);
   }
 
-  .app-dialog:not(.app-dialog--full, .app-dialog--centered).dialog-enter-from .app-dialog__panel {
+  .app-dialog:not(.app-dialog--full, .app-dialog--centered, .app-dialog--end).dialog-enter-from
+    .app-dialog__panel {
     inset-block-start: 100%;
   }
 
-  .app-dialog:not(.app-dialog--full, .app-dialog--centered).dialog-leave-to .app-dialog__panel {
+  .app-dialog:not(.app-dialog--full, .app-dialog--centered, .app-dialog--end).dialog-leave-to
+    .app-dialog__panel {
     inset-block-start: var(--app-dialog-exit-offset);
   }
 
@@ -685,9 +704,31 @@ function markEntering(element: Element): void {
   }
 }
 
+.app-dialog--end,
 .app-dialog.app-dialog--full {
   padding: 0;
   align-items: stretch;
+}
+
+.app-dialog--end {
+  justify-content: flex-end;
+}
+
+.app-dialog--end .app-dialog__panel {
+  inset-block-start: 0;
+  max-inline-size: 440px;
+  max-block-size: none;
+  border-block: 0;
+  border-inline-end: 0;
+  border-radius: 0;
+}
+
+.app-dialog--end .app-dialog__header {
+  padding-block-end: var(--pad-modal-default);
+  border-block-end: 1px solid var(--border);
+}
+
+.app-dialog.app-dialog--full {
   width: 100vw;
   width: 100dvw;
 }

@@ -130,8 +130,39 @@ export async function api(path, { method = 'GET', body, token, expected = 200, k
   try { response = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(25000) }); }
   catch { throw new Error('Acceptance API unavailable; request credentials suppressed.'); }
   const value = response.status === 204 ? null : await response.json();
-  observations.push({ method, path, status: response.status });
-  assert.ok((Array.isArray(expected) ? expected : [expected]).includes(response.status), `${method} ${path}: HTTP ${response.status} ${value?.error?.code ?? 'unexpected status'}`);
+  expectApiResponse(method, path, expected, response.status, value);
+  return value;
+}
+function expectApiResponse(method, path, expected, status, value) {
+  observations.push({ method, path, status });
+  assert.ok((Array.isArray(expected) ? expected : [expected]).includes(status), `${method} ${path}: HTTP ${status} ${value?.error?.code ?? 'unexpected status'}`);
+}
+export async function browserApi(page, actor, path, { method = 'GET', body, expected = 200, key } = {}) {
+  assert.ok(appContainer, 'Browser API assertions require a proven isolated runtime');
+  assert.ok(path.startsWith('/api/control/'));
+  const origin = new URL(APP).origin;
+  assert.equal(new URL(path, origin).origin, origin);
+  assert.equal(new URL(page.url()).origin, origin);
+  const { status, value } = await page.evaluate(async ({ origin, user, path, method, body, key }) => {
+    if (location.origin !== origin) throw new Error('Commercial page changed origin before the API assertion.');
+    const headers = {
+      Accept: 'application/json',
+      'X-Platform-Commercial-Session': '1',
+      'X-Platform-Expected-Control-User': user,
+    };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (key) headers['Idempotency-Key'] = key;
+    const response = await fetch(path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: 'same-origin',
+      redirect: 'error',
+      signal: AbortSignal.timeout(25000),
+    });
+    return { status: response.status, value: response.status === 204 ? null : await response.json() };
+  }, { origin, user: actor.id, path, method, body, key });
+  expectApiResponse(method, path, expected, status, value);
   return value;
 }
 export function totp(secret) {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { request as playwrightRequest } from 'playwright';
+import { revealTableRow } from './e2e-support.mjs';
 
 const resource = 'device-management';
 const saved = { sessionEnded: true, storageConfirmed: true };
@@ -137,6 +138,7 @@ export async function verifyClassroomLifecycle({
     await agent('storage/sync', { version: 0, entries: [] });
     await close(second);
     await teacher.reopen();
+    await revealTableRow(card);
     await card.getByRole('button', { name: 'Журнал компьютера' }).click();
     const history = page.getByRole('dialog', { name: 'Журнал компьютера' });
     await history.getByText('Илья Гилёв', { exact: false }).first().waitFor();

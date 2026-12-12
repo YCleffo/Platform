@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { actT } from '@/modules/activity/activityI18n';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import { computed, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -21,7 +22,7 @@ import {
   type HomeworkDetail,
   type HomeworkInput,
 } from './api';
-import { useHomeworkMutation, useHomeworkResource } from './resources';
+import { useOrganizationMutation, useOrganizationResource } from '../organizationResource';
 const props = defineProps<{ assignment?: HomeworkAssignment }>();
 const emit = defineEmits<{ saved: [detail: HomeworkDetail]; cancel: [] }>();
 const workspace = useEducationWorkspace(),
@@ -119,7 +120,7 @@ const {
   loading,
   error,
   refresh,
-} = useHomeworkResource(
+} = useOrganizationResource(
   () => workspace.organizationId,
   async (org, signal) => {
     const week = calendarWeek(lessonDate.value);
@@ -149,7 +150,7 @@ const {
   error: actionError,
   uncertain,
   run,
-} = useHomeworkMutation(
+} = useOrganizationMutation(
   () => workspace.organizationId,
   () => props.assignment?.id ?? 'new',
 );
@@ -246,7 +247,7 @@ async function save(): Promise<void> {
     <AppInput
       id="homework-description"
       v-model="form.description"
-      :label="t('education.description')"
+      :label="t('common.description')"
       multiline
       :rows="3"
       maxlength="8000"
@@ -255,7 +256,7 @@ async function save(): Promise<void> {
     <AppInput
       id="homework-instructions"
       v-model="form.instructions"
-      :label="t('education.homeworkInstructions')"
+      :label="t('common.instructions')"
       multiline
       :rows="6"
       required
@@ -274,7 +275,7 @@ async function save(): Promise<void> {
         }))
       "
     />
-    <p class="edu-subtle">{{ t('education.homeworkRecipientHint') }}</p>
+    <p class="app-secondary-text">{{ t('education.homeworkRecipientHint') }}</p>
     <EducationGroupPicker
       id="education-homework-group"
       v-model="groupChoice"
@@ -306,11 +307,11 @@ async function save(): Promise<void> {
       />
       <p
         v-if="form.studentIds.length"
-        class="edu-subtle"
+        class="app-secondary-text"
       >
         {{ t('education.homeworkRecipients') }}: {{ form.studentIds.length }}
       </p>
-      <div class="edu-form-actions">
+      <div class="app-inline-actions">
         <AppButton
           v-if="studentOffset"
           variant="secondary"
@@ -362,9 +363,9 @@ async function save(): Promise<void> {
     />
     <fieldset
       v-if="activity"
-      class="edu-homework-settings"
+      class="app-field-stack"
     >
-      <legend>{{ t('education.exerciseSettings') }}</legend>
+      <legend>{{ actT('exerciseSettings') }}</legend>
       <AppDropdown
         v-if="form.type === 'activity'"
         v-model="gameChoice"

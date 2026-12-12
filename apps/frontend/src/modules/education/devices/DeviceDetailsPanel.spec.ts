@@ -95,7 +95,9 @@ describe('device details permissions', () => {
       },
     });
     expect(wrapper.get('[data-action="end_session"]').attributes('disabled')).toBeDefined();
-    expect(wrapper.get('progress').attributes('value')).toBe('2');
+    const progress = wrapper.get('[role="progressbar"][aria-label="education.syncProgress"]');
+    expect(progress.attributes('aria-valuenow')).toBe('2');
+    expect(progress.attributes('aria-valuemax')).toBe('3');
     expect(wrapper.text()).toContain('checksum_mismatch');
   });
 });

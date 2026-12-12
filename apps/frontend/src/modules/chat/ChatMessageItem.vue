@@ -3,6 +3,8 @@ import { computed } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppContextMenuTrigger from '@/shared/ui/menus/AppContextMenuTrigger.vue';
+import type { ContextMenuTriggerAttrs } from '@/shared/ui/menus/types';
 import MediaPlayer from '@/shared/ui/media/MediaPlayer.vue';
 import type { ViewerFile } from '@/shared/media/fileViewer';
 import type { ChatMessage } from './chatApi';
@@ -19,12 +21,12 @@ const props = defineProps<{
   attachmentFiles: ViewerFile[];
   attachmentFile?: ViewerFile;
   canRetry: boolean;
+  menuTriggerAttrs: ContextMenuTriggerAttrs;
 }>();
 
 const emit = defineEmits<{
   reply: [];
   react: [emoji: string];
-  menu: [event: MouseEvent];
   jump: [messageId: string];
   retry: [];
   audio: [];
@@ -67,7 +69,6 @@ function mediaStart(): void {
       'uchat__msg--highlighted': highlighted,
       'uchat__msg--continuation': !meta.dayLabel && !meta.showSender,
     }"
-    @contextmenu="emit('menu', $event)"
   >
     <div
       v-if="meta.showSender"
@@ -228,17 +229,12 @@ function mediaStart(): void {
             :size="18"
           />
         </AppIconButton>
-        <AppIconButton
+        <AppContextMenuTrigger
+          v-bind="menuTriggerAttrs"
           :label="chatT('moreActions')"
-          @click.stop="emit('menu', $event)"
           variant="secondary"
           size="s"
-        >
-          <AppIcon
-            name="more-horizontal"
-            :size="18"
-          />
-        </AppIconButton>
+        />
       </div>
     </div>
   </article>

@@ -33,20 +33,20 @@ const { t } = useEducationI18n();
     <div class="edu-dialog-stack">
       <p
         v-if="loading && !device"
-        class="edu-subtle"
+        class="app-secondary-text"
       >
         {{ t('education.loading') }}
       </p>
       <p
         v-if="error"
-        class="edu-error"
+        class="app-feedback-error"
         role="alert"
       >
         {{ error }}
       </p>
       <p
         v-if="actionError"
-        class="edu-error"
+        class="app-feedback-error"
         role="alert"
       >
         {{ actionError }}
@@ -58,7 +58,7 @@ const { t } = useEducationI18n();
         :enrollment="enrollment"
         @action="emit('action', $event)"
       />
-      <div class="edu-form-actions">
+      <div class="app-inline-actions">
         <AppButton
           :label="t('education.refresh')"
           type="button"

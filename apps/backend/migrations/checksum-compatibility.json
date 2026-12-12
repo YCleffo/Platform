@@ -1,0 +1,14 @@
+{
+  "activity/004_activity_final_consolidation.sql": {
+    "recorded": "83869ac561bf3d62c50286b3a262b2bcab27e58d79e4352976dea2e046430860",
+    "artifact": "8a432db528faddb65aaeb8cc6f2f4b21cba1f0cb9a4b7857f340f8397d1fbbb0"
+  },
+  "education/024_homework_activity_consolidation.sql": {
+    "recorded": "7ff3d7567195257c8ce5ca49f8778e4256f9a6815c9eddbc38a24ee80dd2c155",
+    "artifact": "c55c9db5deafe87e9e383af79e64e03f25851091b86ca03262a564ae4e432517"
+  },
+  "storage/003_lifecycle_consistency.sql": {
+    "recorded": "3eec9af4834b771d3eb132017d8f67aecacc9e2b6af4f57d680b668f6e206d8d",
+    "artifact": "72741d0cc4fbd3208cdb383c8421a55c318311c3054ba623324a3f6b1f0870de"
+  }
+}

@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import type { Component } from 'vue';
 import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue';
-import { useRoute, type RouteLocationRaw } from 'vue-router';
-import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
+import { useRoute } from 'vue-router';
+import {
+  activeNavigationRoute,
+  navigationLocation,
+  type NavigationItem,
+} from '@/shared/navigation/activeRoute';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import AppNavLink from './AppNavLink.vue';
 
-export interface BottomNavItem {
-  label: string;
-  icon: Component;
-  routeName: string;
-  to?: RouteLocationRaw;
+export interface BottomNavItem extends NavigationItem {
   badge?: number;
 }
 export interface NavigationScrub {
@@ -279,17 +279,15 @@ onBeforeUnmount(() => {
             '--label-width': `${geometry.label}px`,
           }"
         >
-          <RouterLink
+          <AppNavLink
             :ref="(element) => setLink(item.routeName, element)"
             v-tooltip="true"
             class="app-bottom-nav__link"
             :class="{ 'app-bottom-nav__link--active': active === item.routeName }"
-            :to="item.to ?? { name: item.routeName }"
+            :to="navigationLocation(item)"
             :aria-label="item.badge ? `${item.label} ${Math.min(item.badge, 99)}` : item.label"
-            :aria-current="active === item.routeName ? 'page' : undefined"
+            :current="active === item.routeName"
             :draggable="false"
-            active-class=""
-            exact-active-class=""
             @click.capture="onLinkClick"
             @dragstart.prevent
           >
@@ -317,7 +315,7 @@ onBeforeUnmount(() => {
                 {{ Math.min(item.badge, 99) }}
               </span>
             </span>
-          </RouterLink>
+          </AppNavLink>
         </li>
       </ul>
     </div>

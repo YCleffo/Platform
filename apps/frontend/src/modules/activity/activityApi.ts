@@ -161,6 +161,7 @@ export const activityApi = {
   async listActivities(
     organizationId: string,
     params?: { status?: string; pluginCode?: string; q?: string },
+    signal?: AbortSignal,
   ): Promise<{ items: ActivityItem[] }> {
     const q = new URLSearchParams();
     if (params?.status) q.set('status', params.status);
@@ -170,6 +171,7 @@ export const activityApi = {
     return coreAdminHttp.request(`/activity/items${qs ? '?' + qs : ''}`, {
       method: 'GET',
       headers: orgHeaders(organizationId),
+      signal,
     });
   },
 
@@ -393,6 +395,7 @@ export const activityApi = {
       type?: string;
       q?: string;
     },
+    signal?: AbortSignal,
   ): Promise<{ items: UniversalQuestionBankItem[] }> {
     const q = new URLSearchParams();
     if (params?.archived) q.set('archived', '1');
@@ -404,6 +407,7 @@ export const activityApi = {
     return coreAdminHttp.request(`/activity/question-bank${qs ? '?' + qs : ''}`, {
       method: 'GET',
       headers: orgHeaders(organizationId),
+      signal,
     });
   },
 

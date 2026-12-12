@@ -39,7 +39,7 @@ Migration `014_passkey_runtime.sql` adds `transports text[]`, `backup_eligible b
 
 ## Session and token contract
 
-Core resumes an active session after reloading the same tab using the [browser refresh contract](../../contracts/openapi/core-auth-session.yaml). The refresh cookie is scoped to the refresh route and uses `Secure`, `HttpOnly`, and `SameSite=Strict`. The tab identifier is not a credential. Session eligibility, revocation, and MFA checks are unchanged.
+Core resumes an active session after reloading the same tab using the [browser refresh contract](../../contracts/openapi/core-auth-session.yaml). The refresh cookie is scoped to the refresh route and uses `Secure`, `HttpOnly`, and `SameSite=Strict`. The tab identifier is not a credential. When optional recovery finds no active session, Core returns `204`, clears the tab's cookie, and the UI opens the sign-in form. Ordinary refresh requests still receive `401` on rejection. Session eligibility, revocation, and MFA checks are unchanged.
 
 - Access and refresh tokens each have at least 256 bits of cryptographic randomness. Only their SHA-256 hashes are stored server-side.
 - The access token has a short, separately configurable lifetime. `expires_at` is the absolute session expiry and activity does not extend it.

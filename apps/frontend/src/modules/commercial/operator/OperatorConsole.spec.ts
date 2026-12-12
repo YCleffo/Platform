@@ -1,0 +1,70 @@
+import { flushPromises, mount } from '@vue/test-utils';
+import { createI18n } from 'vue-i18n';
+import { describe, expect, it, vi } from 'vitest';
+import messages from '@/shared/i18n/messages/en';
+import { operatorEn } from '@/shared/i18n/operator';
+import OperatorConsole from './OperatorConsole.vue';
+
+const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock('./session', async () => {
+  const { ref } = await import('vue');
+  return {
+    operatorHttp: { get },
+    operatorIdentity: ref({
+      user: { id: 'operator', email: 'operator@example.test' },
+      privacy: true,
+      finance: true,
+    }),
+    operatorEpoch: ref(1),
+    operatorChallenge: ref(''),
+  };
+});
+
+describe('Commercial registers', () => {
+  it('keeps refresh mounted and separates empty, failed and superseded tab loads', async () => {
+    let finishIncidents: (value: unknown) => void = () => undefined;
+    get.mockImplementation((path: string) => {
+      if (path === '/operator/privacy/incidents') {
+        return new Promise((resolve) => {
+          finishIncidents = resolve;
+        });
+      }
+      if (path === '/operator/compensations') return Promise.reject(new Error('offline'));
+      return Promise.resolve({ items: [], total: 0 });
+    });
+    const wrapper = mount(OperatorConsole, {
+      global: {
+        plugins: [
+          createI18n({
+            legacy: false,
+            locale: 'en',
+            messages: { en: { ...messages, operator: operatorEn } },
+          }),
+        ],
+        stubs: { OperatorSecurity: true, OperationDialog: true, Teleport: true },
+      },
+    });
+    const refresh = () => wrapper.get('button[aria-label="Refresh"]');
+    const currentPanel = () => wrapper.get('[role="tabpanel"]:not([hidden])');
+    try {
+      await flushPromises();
+      expect(currentPanel().text()).toContain(operatorEn.registryEmpty.requests.title);
+      const refreshElement = refresh().element;
+      await wrapper.get('[data-tab-value="incidents"]').trigger('click');
+      expect(currentPanel().get('[role="status"]').attributes('aria-label')).toBe('Loading…');
+      const started = get.mock.calls.find(([path]) => path === '/operator/privacy/incidents');
+      await wrapper.get('[data-tab-value="compensations"]').trigger('click');
+      await flushPromises();
+      expect(started?.[1].signal.aborted).toBe(true);
+      expect(refresh().element).toBe(refreshElement);
+      finishIncidents({ items: [{ id: 'stale' }], total: 1 });
+      await flushPromises();
+      expect(currentPanel().find('[role="alert"]').exists()).toBe(true);
+      expect(currentPanel().text()).not.toContain(operatorEn.registryEmpty.compensations.title);
+      expect(wrapper.find('[data-row-key="stale"]').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+      get.mockReset();
+    }
+  });
+});

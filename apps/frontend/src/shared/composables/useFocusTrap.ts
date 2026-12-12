@@ -1,9 +1,18 @@
 import { onBeforeUnmount, type Ref } from 'vue';
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]';
 
 const activeTraps: Array<() => void> = [];
+
+function focusableItems(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (node) =>
+      node.tabIndex >= 0 &&
+      !node.matches(':disabled, input[type="hidden"]') &&
+      !node.closest('[inert], [hidden]') &&
+      node.checkVisibility?.({ visibilityProperty: true }) !== false,
+  );
+}
 
 export function useFocusTrap(container: Ref<HTMLElement | null>, activationFocus?: FocusOptions) {
   let lastActive: HTMLElement | null = null;
@@ -17,14 +26,9 @@ export function useFocusTrap(container: Ref<HTMLElement | null>, activationFocus
     if (el === null) {
       return;
     }
-    const autofocus = el.querySelector<HTMLElement>('[autofocus]');
-    const first =
-      autofocus?.matches(FOCUSABLE) === true ? autofocus : el.querySelector<HTMLElement>(FOCUSABLE);
-    if (first !== null) {
-      first.focus(activationFocus);
-    } else {
-      el.focus(activationFocus);
-    }
+    const items = focusableItems(el);
+    const first = items.find((node) => node.hasAttribute('autofocus')) ?? items[0] ?? el;
+    first.focus(activationFocus);
   }
 
   function onKeydown(event: KeyboardEvent): void {
@@ -35,29 +39,21 @@ export function useFocusTrap(container: Ref<HTMLElement | null>, activationFocus
     if (el === null) {
       return;
     }
-    const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-      (node) =>
-        node.tabIndex >= 0 && (node.offsetParent !== null || node === document.activeElement),
-    );
-    if (items.length === 0) {
-      event.preventDefault();
-      el.focus();
-      return;
-    }
+    const items = focusableItems(el);
     const first = items[0];
     const last = items[items.length - 1];
     if (first === undefined || last === undefined) {
-      return;
-    }
-    if (!el.contains(document.activeElement)) {
       event.preventDefault();
-      (event.shiftKey ? last : first).focus();
+      el.focus(activationFocus);
+    } else if (!el.contains(document.activeElement) || document.activeElement === el) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus(activationFocus);
     } else if (event.shiftKey && document.activeElement === first) {
       event.preventDefault();
-      last.focus();
+      last.focus(activationFocus);
     } else if (!event.shiftKey && document.activeElement === last) {
       event.preventDefault();
-      first.focus();
+      first.focus(activationFocus);
     }
   }
 

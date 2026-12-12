@@ -303,6 +303,76 @@ describe('UniversalMessenger', () => {
     wrapper.unmount();
   });
 
+  it('moves the one search field and message results between mobile chats and an open room', async () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      media,
+      matches: true,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    vi.mocked(chatApi.searchMessages).mockResolvedValue({
+      items: [{
+        id: 'message-result',
+        roomId: 'room-1',
+        roomTitle: 'Math Group',
+        senderName: 'Teacher One',
+        body: 'Message from shared search',
+        createdAt: '2026-11-27T10:00:00Z',
+      }],
+      hasMore: false,
+      offset: 0,
+    });
+    const wrapper = mount(UniversalMessenger, {
+      attachTo: document.body,
+      props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+
+    try {
+      await flushPromises();
+      const room = wrapper.get('.uchat__main');
+      await room.get(`button[aria-label="${chatT('search')}"]`).trigger('click');
+      const field = room.get<HTMLInputElement>('#uchat-search');
+      expect(wrapper.findAll('input#uchat-search')).toHaveLength(1);
+      await field.setValue('message');
+      await vi.waitFor(() => expect(room.text()).toContain('Message from shared search'));
+      await room.get(`button[aria-label="${chatT('backToChats')}"]`).trigger('click');
+      await flushPromises();
+      const sidebar = wrapper.get('.uchat__sidebar');
+      expect(sidebar.get('#uchat-search').element).toBe(field.element);
+      expect(sidebar.text()).toContain('Message from shared search');
+      expect(wrapper.findAll('input#uchat-search')).toHaveLength(1);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('opens the message actions from the keyboard and replies to the focused message', async () => {
+    const wrapper = mount(UniversalMessenger, {
+      attachTo: document.body,
+      props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+
+    try {
+      await flushPromises();
+      const trigger = wrapper.get<HTMLButtonElement>('[data-message-id="msg-1"] [data-context-trigger]');
+      trigger.element.focus();
+      await trigger.trigger('keydown', { key: 'ArrowDown' });
+      await flushPromises();
+      expect(trigger.attributes('aria-expanded')).toBe('true');
+      const reply = document.querySelector<HTMLButtonElement>('[data-menu-id="reply"]');
+      expect(reply).not.toBeNull();
+      expect(document.activeElement).toBe(reply);
+      reply!.click();
+      await flushPromises();
+      expect(wrapper.get('.uchat__composer .uchat__pin-bar').text()).toContain('Hello teacher');
+      expect(trigger.attributes('aria-expanded')).toBe('false');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('keeps a sent message when the initial history response arrives late', async () => {
     const history = await chatApi.listMessages('org-1', 'room-1');
     let finishHistory!: (value: typeof history) => void;

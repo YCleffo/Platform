@@ -101,18 +101,30 @@ export function useWorkspaceSearch() {
   const response = shallowRef<WorkspaceSearchResponse | null>(null);
   const error = ref('');
   const loading = ref(false);
+  const offset = ref(0);
+  let intent: SearchQuery | undefined;
   let controller: AbortController | undefined;
+  let bootstrap: AbortController | undefined;
 
-  function reset(): void {
+  function cancel(): void {
     controller?.abort();
     controller = undefined;
+    bootstrap = undefined;
     response.value = null;
     error.value = '';
     loading.value = false;
   }
 
+  function reset(): void {
+    intent = undefined;
+    offset.value = 0;
+    cancel();
+  }
+
   function search(query: SearchQuery, immediate = false): void {
-    reset();
+    cancel();
+    intent = query;
+    offset.value = query.offset ?? 0;
     const current = new AbortController();
     controller = current;
     const epoch = coreAdminSessionEpoch.value;
@@ -122,7 +134,15 @@ export function useWorkspaceSearch() {
 
     async function run(): Promise<void> {
       try {
-        const organization = operations.organizationId ?? (await operations.ensureOrganization());
+        let organization = operations.organizationId;
+        if (!organization) {
+          bootstrap = current;
+          try {
+            organization = await operations.ensureOrganization();
+          } finally {
+            if (bootstrap === current) bootstrap = undefined;
+          }
+        }
         if (!isCurrent()) return;
         if (!organization) {
           error.value = t('workspace.noOrganization');
@@ -140,8 +160,20 @@ export function useWorkspaceSearch() {
     void run();
   }
 
-  watch([() => operations.organizationId, coreAdminSessionEpoch], reset, { flush: 'sync' });
+  watch(
+    () => operations.organizationId,
+    (organization, previous) => {
+      if (!previous && organization && bootstrap) return;
+      if (organization && intent) search({ ...intent, offset: 0 }, true);
+      else {
+        offset.value = 0;
+        cancel();
+      }
+    },
+    { flush: 'sync' },
+  );
+  watch(coreAdminSessionEpoch, reset, { flush: 'sync' });
   onScopeDispose(reset);
 
-  return { response, error, loading, search, reset };
+  return { response, error, loading, offset, search, reset };
 }

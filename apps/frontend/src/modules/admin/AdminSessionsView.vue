@@ -2,16 +2,14 @@
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { coreSecurity, type CoreOwnSession } from '@/shared/api/core/security';
-import { formatDateTime } from '@/shared/formatting/date';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useAdminOperation } from './useAdminOperation';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
-import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppSessionList, { type AppSessionItem } from '@/shared/ui/settings/AppSessionList.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const reads = useAdminOperation();
 const actions = useAdminOperation();
 const sessions = ref<CoreOwnSession[]>([]);
@@ -22,6 +20,21 @@ const success = ref('');
 const busy = ref(false);
 const target = ref<CoreOwnSession | 'others' | null>(null);
 const others = computed(() => sessions.value.filter((item) => !item.current));
+const sessionItems = computed<AppSessionItem[]>(() =>
+  sessions.value.map((item) => ({
+    id: item.id,
+    device: device(item),
+    current: item.current,
+    canRevoke: !item.current,
+    issuedAt: item.createdAt,
+    lastUsedAt: item.lastSeenAt,
+    expiresAt: item.expiresAt,
+    details: [
+      { key: 'ip', label: t('coreSecurity.ipAddress'), value: item.ipAddress },
+      { key: 'location', label: t('coreSecurity.approximateLocation'), value: location(item) },
+    ],
+  })),
+);
 function device(item: CoreOwnSession): string {
   return (
     item.deviceName?.trim() ||
@@ -57,6 +70,10 @@ function confirm(item: CoreOwnSession | 'others'): void {
   target.value = item;
   actionError.value = '';
 }
+function confirmSession(id: string): void {
+  const item = sessions.value.find((session) => session.id === id && !session.current);
+  if (item) confirm(item);
+}
 async function revoke(): Promise<void> {
   if (busy.value || target.value === null || (target.value !== 'others' && target.value.current))
     return;
@@ -82,7 +99,6 @@ onMounted(load);
 
 <template>
   <AppCollectionPage
-    class="core-sessions"
     :title="$t('coreSecurity.sessionsTitle')"
     :heading-level="2"
     title-visually-hidden
@@ -95,23 +111,21 @@ onMounted(load);
     @retry="load"
   >
     <template #header-actions>
-      <div class="core-sessions__actions">
-        <AppButton
-          icon="restart"
-          :label="$t('coreSecurity.refreshSessions')"
-          variant="secondary"
-          :loading="loading"
-          :disabled="busy"
-          @click="load"
-        />
-        <AppButton
-          variant="secondary"
-          :disabled="loading || busy || others.length === 0"
-          @click="confirm('others')"
-        >
-          {{ $t('security.revokeOthers') }}
-        </AppButton>
-      </div>
+      <AppButton
+        icon="restart"
+        :label="$t('coreSecurity.refreshSessions')"
+        variant="secondary"
+        :loading="loading"
+        :disabled="busy"
+        @click="load"
+      />
+      <AppButton
+        variant="secondary"
+        :disabled="loading || busy || others.length === 0"
+        @click="confirm('others')"
+      >
+        {{ $t('security.revokeOthers') }}
+      </AppButton>
     </template>
     <template
       v-if="success"
@@ -119,52 +133,11 @@ onMounted(load);
     >
       <p role="status">{{ success }}</p>
     </template>
-    <AppCard
-      v-for="item in sessions"
-      :key="item.id"
-      class="core-sessions__item"
-      :data-session-id="item.id"
-    >
-      <div class="core-sessions__head">
-        <strong>{{ device(item) }}</strong>
-        <AppBadge
-          v-if="item.current"
-          variant="success"
-        >
-          {{ $t('security.currentSession') }}
-        </AppBadge>
-      </div>
-      <dl>
-        <div>
-          <dt>{{ $t('coreSecurity.ipAddress') }}</dt>
-          <dd>{{ item.ipAddress ?? '—' }}</dd>
-        </div>
-        <div>
-          <dt>{{ $t('coreSecurity.approximateLocation') }}</dt>
-          <dd>{{ location(item) }}</dd>
-        </div>
-        <div>
-          <dt>{{ $t('security.issuedAt') }}</dt>
-          <dd>{{ formatDateTime(item.createdAt, locale) }}</dd>
-        </div>
-        <div>
-          <dt>{{ $t('security.lastUsedAt') }}</dt>
-          <dd>{{ formatDateTime(item.lastSeenAt, locale) }}</dd>
-        </div>
-        <div>
-          <dt>{{ $t('security.expiresAt') }}</dt>
-          <dd>{{ formatDateTime(item.expiresAt, locale) }}</dd>
-        </div>
-      </dl>
-      <AppButton
-        v-if="!item.current"
-        variant="danger"
-        :disabled="busy"
-        @click="confirm(item)"
-      >
-        {{ $t('security.revokeSession') }}
-      </AppButton>
-    </AppCard>
+    <AppSessionList
+      :sessions="sessionItems"
+      :busy="busy"
+      @revoke="confirmSession"
+    />
     <template #overlays>
       <AppConfirmDialog
         :model-value="target !== null"
@@ -196,43 +169,3 @@ onMounted(load);
     </template>
   </AppCollectionPage>
 </template>
-
-<style scoped>
-.core-sessions {
-  display: grid;
-  gap: var(--space-16);
-}
-.core-sessions__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-.core-sessions__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-.core-sessions p,
-.core-sessions dt {
-  color: var(--text-2);
-}
-.core-sessions__item {
-  display: grid;
-  gap: var(--space-16);
-}
-.core-sessions dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: var(--space-12);
-}
-.core-sessions dd,
-.core-sessions strong {
-  color: var(--text-1);
-  overflow-wrap: anywhere;
-}
-.core-sessions__item > button {
-  justify-self: start;
-}
-</style>

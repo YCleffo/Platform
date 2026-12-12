@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { X } from '@/shared/ui/icons';
 import { educationApi, type Group } from './api';
@@ -96,7 +98,7 @@ async function reconcile(): Promise<void> {
         {{ t('education.linkGroup') }}
       </AppButton>
     </template>
-    <p class="edu-subtle">{{ t('education.groupLinkExplanation') }}</p>
+    <p class="app-secondary-text">{{ t('education.groupLinkExplanation') }}</p>
     <EducationState
       v-if="loading || error || !data?.items.length"
       :loading="loading"
@@ -104,18 +106,18 @@ async function reconcile(): Promise<void> {
       :empty="t('education.noRelatedGroups')"
       @retry="refresh"
     />
-    <ul
+    <AppItemList
       v-if="data?.items.length"
-      class="edu-list edu-list--flush"
+      flush
     >
       <li
         v-for="group in data.items"
         :key="group.id"
-        class="edu-list__item"
+        class="app-item-list__row"
       >
         <RouterLink
           :to="`/groups/${group.id}`"
-          class="edu-list__main"
+          class="app-item-list__main"
         >
           <strong>{{ group.name }}</strong>
         </RouterLink>
@@ -130,21 +132,23 @@ async function reconcile(): Promise<void> {
           <X aria-hidden="true" />
         </AppIconButton>
       </li>
-    </ul>
+    </AppItemList>
     <AppPagination
       v-if="data"
       mode="offset"
       :label="t('education.relatedGroups')"
       :offset="offset"
       :limit="data.limit"
-      :has-more="data.nextOffset !== null"
-      @prev="offset = Math.max(0, offset - data.limit)"
-      @next="offset = data.nextOffset ?? offset"
+      :next-offset="data.nextOffset"
+      :loading="loading || busy"
+      @update:offset="offset = $event"
     />
-    <form
+    <AppFormPage
       v-if="pickerOpen && canManage && !archived"
-      class="edu-form"
-      @submit.prevent="save(true)"
+      width="full"
+      :submitting="busy"
+      :submit-disabled="uncertain || !selection"
+      @submit="save(true)"
     >
       <EducationGroupPicker
         id="education-link-target"
@@ -154,7 +158,7 @@ async function reconcile(): Promise<void> {
         :disabled="busy || uncertain"
         @update:selection="selection = $event"
       />
-      <div class="edu-form-actions">
+      <template #actions>
         <AppButton
           size="s"
           variant="secondary"
@@ -170,8 +174,8 @@ async function reconcile(): Promise<void> {
         >
           {{ t('education.linkGroup') }}
         </AppButton>
-      </div>
-    </form>
+      </template>
+    </AppFormPage>
     <EducationActionError
       v-if="!unlinkOpen"
       :error="actionError"

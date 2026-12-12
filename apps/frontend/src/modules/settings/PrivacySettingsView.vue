@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { commercialPrivacy } from '@/core/api';
+import { getSessionEpoch, sessionEpoch } from '@/core/auth/session';
+import { SupersededOperationError } from '@/shared/api/errors';
 import { useAsyncAction } from '@/shared/composables/useAsyncAction';
 import { useToast } from '@/shared/composables/useToast';
+import { downloadBlob } from '@/shared/browser/download';
 import type { PersonalDataExport } from '@/shared/types';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppMetadataList from '@/shared/ui/surfaces/AppMetadataList.vue';
@@ -15,6 +18,18 @@ import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
 const { t } = useI18n();
 const toast = useToast();
 const exported = ref<PersonalDataExport | null>(null);
+let disposed = false;
+let releaseDownload: (() => void) | undefined;
+function clearExport(): void {
+  exported.value = null;
+  releaseDownload?.();
+  releaseDownload = undefined;
+}
+watch(sessionEpoch, clearExport, { flush: 'sync' });
+onBeforeUnmount(() => {
+  disposed = true;
+  clearExport();
+});
 const summaryItems = computed<AppMetadataItem[]>(() => {
   if (exported.value === null) {
     return [];
@@ -34,16 +49,17 @@ const summaryItems = computed<AppMetadataItem[]>(() => {
 
 function download(result: PersonalDataExport): void {
   const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = `platform-personal-data-${new Date().toISOString().slice(0, 10)}.json`;
-  anchor.click();
-  URL.revokeObjectURL(url);
+  releaseDownload?.();
+  releaseDownload = downloadBlob(
+    blob,
+    `platform-personal-data-${new Date().toISOString().slice(0, 10)}.json`,
+  );
 }
 
 const { submitting, message, run } = useAsyncAction(async () => {
+  const epoch = getSessionEpoch();
   const result = await commercialPrivacy.exportMyData();
+  if (disposed || epoch !== getSessionEpoch()) throw new SupersededOperationError();
   exported.value = result;
   download(result);
   toast.show(t('privacy.downloaded'), 'success');

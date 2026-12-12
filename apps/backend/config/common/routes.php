@@ -75,6 +75,7 @@ use App\Core\Person\Api\ArchivePersonAction;
 use App\Core\Person\Api\CreatePersonAction;
 use App\Core\Person\Api\CreatePersonContactAction;
 use App\Core\Person\Api\GetPersonAction;
+use App\Core\Person\Api\OwnPersonProfileAction;
 use App\Core\Person\Api\ListPersonContactsAction;
 use App\Core\Person\Api\ListPersonsAction;
 use App\Core\Person\Api\UpdatePersonAction;
@@ -254,6 +255,16 @@ return [
         ->middleware(RequireAuthentication::class)
         ->action(MeAction::class)
         ->name('auth/me'),
+
+    Route::get('/api/auth/me/profile')
+        ->middleware(RequireAuthentication::class)
+        ->action(OwnPersonProfileAction::class)
+        ->name('auth/me/profile'),
+
+    Route::patch('/api/auth/me/profile')
+        ->middleware(RequireAuthentication::class)
+        ->action(OwnPersonProfileAction::class)
+        ->name('auth/me/profile/update'),
 
     Route::patch('/api/auth/me/preferences')
         ->middleware(RequireAuthentication::class)
@@ -600,6 +611,12 @@ return [
         ->middleware(RequireAuthentication::class, $permission('core.organizations.read'))
         ->action(OrganizationAction::class)
         ->name('core/organizations/index'),
+
+    Route::get('/api/core/organizations/page')
+        ->defaults(['operation' => 'page'])
+        ->middleware(RequireAuthentication::class, $permission('core.organizations.read'))
+        ->action(OrganizationAction::class)
+        ->name('core/organizations/page'),
 
     Route::post('/api/core/organizations')
         ->defaults(['operation' => 'create'])

@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import { useEducationI18n } from '@/modules/education/i18n';
+import { actT } from '@/modules/activity/activityI18n';
 import type { QuestionEditorProps } from './assessmentEditorTypes';
 
 defineProps<QuestionEditorProps>();
-
-const { t } = useEducationI18n();
 </script>
 
 <template>
@@ -14,7 +12,7 @@ const { t } = useEducationI18n();
       :id="`asm-numeric-answer-${question.id}`"
       :model-value="question.answerKey as number"
       @update:model-value="question.answerKey = Number($event)"
-      :label="t('education.correctOption')"
+      :label="actT('correctAnswerLabel')"
       type="number"
       step="any"
       :disabled="isReadOnly"
@@ -22,7 +20,7 @@ const { t } = useEducationI18n();
     <AppInput
       :id="`asm-numeric-tolerance-${question.id}`"
       v-model.number="question.tolerance"
-      :label="`${t('education.toleranceLabel')} (±)`"
+      :label="`${actT('toleranceLabel')} (±)`"
       type="number"
       min="0"
       step="any"

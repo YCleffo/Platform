@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/shared/i18n', () => ({ resetSessionLocales: vi.fn() }));
-vi.mock('@/shared/realtime/realtimeClient', () => ({ realtimeClient: { disconnect: vi.fn() } }));
 vi.mock('@/shared/session/resetHooks', () => ({ runSessionReset: vi.fn() }));
 
 afterEach(() => vi.unstubAllGlobals());

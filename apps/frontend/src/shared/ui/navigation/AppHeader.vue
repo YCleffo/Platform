@@ -1,36 +1,49 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ sticky?: boolean | 'desktop'; wrapActions?: boolean }>(), {
-  sticky: true,
-  wrapActions: false,
-});
+withDefaults(
+  defineProps<{ sticky?: boolean | 'desktop'; wrapActions?: boolean; panelOpen?: boolean }>(),
+  {
+    sticky: true,
+    wrapActions: false,
+  },
+);
 </script>
 
 <template>
   <header
-    class="app-header"
+    class="app-header app-header-band"
     :data-overlay-occluder="sticky ? '' : undefined"
     :class="{
       'app-header--sticky': sticky === true,
       'app-header--sticky-desktop': sticky === 'desktop',
       'app-header--wrap-actions': wrapActions,
+      'app-header--panel-open': panelOpen,
     }"
   >
     <div class="app-header__inner">
       <div
         v-if="$slots.leading"
         class="app-header__leading"
+        :inert="panelOpen || undefined"
+        :aria-hidden="panelOpen || undefined"
       >
         <slot name="leading" />
       </div>
-      <div class="app-header__center">
+      <div
+        class="app-header__center"
+        :inert="panelOpen || undefined"
+        :aria-hidden="panelOpen || undefined"
+      >
         <slot name="center" />
       </div>
       <div
         v-if="$slots.actions"
         class="app-header__actions"
+        :inert="panelOpen || undefined"
+        :aria-hidden="panelOpen || undefined"
       >
         <slot name="actions" />
       </div>
+      <slot name="panel" />
     </div>
   </header>
 </template>
@@ -39,7 +52,6 @@ withDefaults(defineProps<{ sticky?: boolean | 'desktop'; wrapActions?: boolean }
 .app-header {
   inline-size: 100%;
   background: var(--surface);
-  border-bottom: 1px solid var(--border);
   padding-top: env(safe-area-inset-top);
   transition: var(--theme-transition);
 }
@@ -51,6 +63,7 @@ withDefaults(defineProps<{ sticky?: boolean | 'desktop'; wrapActions?: boolean }
 }
 
 .app-header__inner {
+  position: relative;
   display: flex;
   max-inline-size: var(--app-header-content-width, var(--app-shell-max-width));
   margin-inline-start: var(--app-header-content-start, auto);
@@ -59,6 +72,18 @@ withDefaults(defineProps<{ sticky?: boolean | 'desktop'; wrapActions?: boolean }
   gap: var(--space-12);
   min-height: 60px;
   padding: var(--space-8) var(--app-shell-gutter);
+}
+
+.app-header__leading,
+.app-header__center,
+.app-header__actions {
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-control-duration) var(--motion-ease);
+}
+
+.app-header--panel-open :is(.app-header__leading, .app-header__center, .app-header__actions) {
+  opacity: 0;
 }
 
 .app-header__leading {
@@ -107,7 +132,7 @@ withDefaults(defineProps<{ sticky?: boolean | 'desktop'; wrapActions?: boolean }
   }
 
   .app-header__inner {
-    min-height: 68px;
+    min-height: var(--app-header-desktop-min-height);
     gap: var(--space-24);
     padding-block: var(--space-12);
   }

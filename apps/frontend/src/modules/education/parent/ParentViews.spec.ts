@@ -10,9 +10,12 @@ import {
   type NotificationListResponse,
 } from '@/shared/api/notificationsApi';
 import { i18n } from '@/shared/i18n';
+import { addCalendarDays, monthEnd, monthStart, zonedDay } from '@/shared/formatting/calendar';
+import AppDateRangeField from '@/shared/ui/fields/AppDateRangeField.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import { parentApi, type FamilyList, type ParentChild, type ParentHomework } from './api';
 import { parentChildKey, useParentWorkspace } from './workspace';
-import ParentSectionView from './ParentSectionView.vue';
+import PortalSectionView from '../portal/PortalSectionView.vue';
 import StudentFamilyPanel from './StudentFamilyPanel.vue';
 
 const state = vi.hoisted(() => ({ route: undefined as unknown, teacher: undefined as unknown }));
@@ -95,7 +98,7 @@ const dropdown = defineComponent({
   template:
     '<select :aria-label="label" :value="modelValue" @change="$emit(\'update:modelValue\', $event.target.value)"><option value=""></option><option v-for="option in options" :key="option.value" :value="option.value">{{ option.label }}</option></select>',
 });
-function open(component: typeof ParentSectionView | typeof StudentFamilyPanel, props = {}) {
+function open(component: typeof PortalSectionView | typeof StudentFamilyPanel, props = {}) {
   const wrapper = mount(component, {
     props,
     attachTo: document.body,
@@ -164,6 +167,47 @@ afterEach(() => {
 });
 
 describe('parent pages', () => {
+  it('paginates the last applied range, applies once, and restores schedule defaults on navigation', async () => {
+    const route = reactive({ meta: { parentSection: 'diary' }, query: {} });
+    state.route = route;
+    vi.mocked(parentApi.diary).mockResolvedValue({ items: [], limit: 50, offset: 0, nextOffset: 50 });
+    vi.mocked(parentApi.schedule).mockResolvedValue({
+      items: [], from: '2026-11-01', to: '2026-11-30', timezone: 'UTC',
+    });
+    const wrapper = open(PortalSectionView);
+    await flushPromises();
+    const today = zonedDay(new Date().toISOString(), 'UTC');
+    expect(parentApi.diary).toHaveBeenCalledExactlyOnceWith(
+      child, 0, expect.any(AbortSignal), monthStart(today), monthEnd(today),
+    );
+
+    const period = wrapper.getComponent(AppDateRangeField);
+    period.vm.$emit('update:from', '2026-12-01');
+    period.vm.$emit('update:to', '2026-11-01');
+    await wrapper.get('form').trigger('submit');
+    expect(parentApi.diary).toHaveBeenCalledTimes(1);
+
+    period.vm.$emit('update:from', '2026-11-14');
+    period.vm.$emit('update:to', '2026-11-21');
+    wrapper.getComponent(AppPagination).vm.$emit('update:offset', 50);
+    await flushPromises();
+    expect(parentApi.diary).toHaveBeenNthCalledWith(
+      2, child, 50, expect.any(AbortSignal), monthStart(today), monthEnd(today),
+    );
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(parentApi.diary).toHaveBeenCalledTimes(3);
+    expect(parentApi.diary).toHaveBeenNthCalledWith(
+      3, child, 0, expect.any(AbortSignal), '2026-11-14', '2026-11-21',
+    );
+
+    route.meta.parentSection = 'schedule';
+    await flushPromises();
+    expect(parentApi.schedule).toHaveBeenCalledExactlyOnceWith(
+      child, today, addCalendarDays(today, 6), expect.any(AbortSignal),
+    );
+  });
+
   it('localizes family notification events without exposing their internal subject and body codes', async () => {
     state.route = reactive({ meta: { parentSection: 'notifications' }, query: {} });
     vi.mocked(notificationsApi.list).mockResolvedValue(
@@ -174,8 +218,10 @@ describe('parent pages', () => {
         }),
       ),
     );
-    const wrapper = open(ParentSectionView);
+    const wrapper = open(PortalSectionView);
     await flushPromises();
+    expect(wrapper.findAll('h1')).toHaveLength(1);
+    expect(wrapper.get('[data-testid="notifications-center"] h1').text()).not.toBe('');
     expect(wrapper.text()).toContain('education.parentNotice_parent_homework_published');
     expect(wrapper.text()).not.toContain('INTERNAL_SUBJECT');
     expect(wrapper.text()).not.toContain('INTERNAL_BODY');
@@ -200,7 +246,7 @@ describe('parent pages', () => {
         reject = fail;
       }),
     );
-    const wrapper = open(ParentSectionView);
+    const wrapper = open(PortalSectionView);
     await flushPromises();
     await wrapper.get('[data-testid="notif-mark-read"]').trigger('click');
     const signal = vi.mocked(notificationsApi.markRead).mock.calls[0]?.[3];
@@ -220,7 +266,7 @@ describe('parent pages', () => {
     vi.mocked(notificationsApi.markRead).mockRejectedValueOnce(
       new ApiError(404, 'not_found', 'Missing notice'),
     );
-    const wrapper = open(ParentSectionView);
+    const wrapper = open(PortalSectionView);
     await flushPromises();
     await wrapper.get('[data-testid="notif-mark-read"]').trigger('click');
     await flushPromises();
@@ -252,7 +298,7 @@ describe('parent pages', () => {
       offset: 0,
       nextOffset: null,
     });
-    const wrapper = open(ParentSectionView);
+    const wrapper = open(PortalSectionView);
     await flushPromises();
     expect(wrapper.text()).toContain('Explain loops');
     expect(wrapper.text()).toContain('Clear explanation');
@@ -281,7 +327,7 @@ describe('parent pages', () => {
       offset: 0,
       nextOffset: null,
     });
-    const wrapper = open(ParentSectionView);
+    const wrapper = open(PortalSectionView);
     await flushPromises();
     expect(wrapper.text()).toContain('Child A homework');
     coreAdminSession.clear();
@@ -295,7 +341,7 @@ describe('parent pages', () => {
       offset: 0,
       nextOffset: null,
     });
-    const wrapper = open(ParentSectionView);
+    const wrapper = open(PortalSectionView);
     await flushPromises();
     expect(wrapper.text()).toContain('education.noHomework');
     vi.mocked(parentApi.homework).mockRejectedValue(new ApiError(403, 'access_denied', 'Denied'));
@@ -324,6 +370,7 @@ describe('teacher family card', () => {
     const wrapper = open(StudentFamilyPanel, { studentId: child.id });
     await flushPromises();
     await wrapper.find('#family-person-search').setValue('Guardian');
+    expect(wrapper.text()).not.toContain('education.familyNoCandidates');
     await wrapper.find('form').trigger('submit');
     await flushPromises();
     const selects = wrapper.findAll('select');
@@ -341,6 +388,27 @@ describe('teacher family card', () => {
     expect(wrapper.text()).toContain('education.familypending');
     expect(wrapper.text()).not.toContain('education.familyConfirm');
   });
+  it('clears the previous candidate and submits only against the current search', async () => {
+    vi.mocked(parentApi.guardians).mockResolvedValue(family(true, false));
+    vi.mocked(parentApi.candidates)
+      .mockResolvedValueOnce({ items: [{ id: guardian, name: 'Guardian A' }] })
+      .mockResolvedValueOnce({ items: [] });
+    const wrapper = open(StudentFamilyPanel, { studentId: child.id });
+    await flushPromises();
+    const search = wrapper.get('#family-person-search');
+    await search.setValue('Guardian');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    await wrapper.get('#family-person').setValue(guardian);
+
+    await search.setValue('Nobody');
+    expect(wrapper.find('#family-person').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('education.familyNoCandidates');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.text()).toContain('education.familyNoCandidates');
+    expect(parentApi.addGuardian).not.toHaveBeenCalled();
+  });
   it('requires the second revoke action and preserves the selected child identifier', async () => {
     vi.mocked(parentApi.guardians).mockResolvedValue(family(true, false));
     vi.mocked(parentApi.familyAction).mockResolvedValue({ revoked: true });
@@ -353,10 +421,13 @@ describe('teacher family card', () => {
     item!.click();
     await flushPromises();
     expect(parentApi.familyAction).not.toHaveBeenCalled();
-    await wrapper
-      .findAll('button')
-      .find((item) => item.text() === 'education.confirm')!
-      .trigger('click');
+    const dialog = document.querySelector('[role="dialog"][aria-modal="true"]');
+    expect(dialog).not.toBeNull();
+    const confirmation = [...dialog!.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent?.trim() === 'education.confirm',
+    );
+    expect(confirmation).toBeDefined();
+    confirmation!.click();
     await flushPromises();
     expect(parentApi.familyAction).toHaveBeenCalledWith(
       child.organizationId,

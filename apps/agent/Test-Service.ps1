@@ -66,7 +66,8 @@ try {
     $evidence = [ordered]@{ at = [DateTimeOffset]::UtcNow.ToString('o'); machine = $env:COMPUTERNAME; permitExpires = $expiry.ToString('o');
         IPC_VERIFIED = $true; VM_NATIVE_VERIFIED = 'NOT_VERIFIED'; PRELOGIN_VERIFIED = 'NOT_VERIFIED';
         serviceState = $service.State; testAdapter = $reply.state.testAdapter; sessionStatus = $reply.state.sessionStatus;
-        serverConnected = $reply.state.serverConnected; recoveryPending = $reply.state.recoveryPending }
+        serverConnected = $reply.state.serverConnected; recoveryPending = $reply.state.recoveryPending
+    }
     $json = $evidence | ConvertTo-Json
     if ($OutputPath) { [IO.File]::WriteAllText([IO.Path]::GetFullPath($OutputPath), $json, [Text.UTF8Encoding]::new($false)) }
     Write-Output $json

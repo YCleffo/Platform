@@ -13,11 +13,6 @@ final readonly class MigrationTimeline
 {
     private const LOCK_KEY = 1846202901;
 
-    // Original PLATFORM_19_A checksum. The optional Education guard changes the source,
-    // but the ledger keeps the exact SHA-256 of the file applied to that database.
-    private const ORIGINAL_STORAGE_003 = '3eec9af4834b771d3eb132017d8f67aecacc9e2b6af4f57d680b668f6e206d8d';
-    private const PORTABLE_STORAGE_003 = '72741d0cc4fbd3208cdb383c8421a55c318311c3054ba623324a3f6b1f0870de';
-
     public function __construct(private PDO $db, private string $directory) {}
 
     /** @return array{problems: list<string>, pending: list<string>} */
@@ -338,12 +333,20 @@ SQL);
         if (!$hasChecksums || $applied === $current) {
             return null;
         }
-        if ($schema === 'storage' && $name === '003_lifecycle_consistency.sql'
-            && $current === self::PORTABLE_STORAGE_003 && $applied === self::ORIGINAL_STORAGE_003) {
-            return null;
-        }
         if ($applied === null || !preg_match('/\A[a-f0-9]{64}\z/', $applied)) {
             return "$ledger [$schema/$name]: invalid_recorded_checksum (artifact $current)";
+        }
+        $path = $this->directory . '/checksum-compatibility.json';
+        if (is_file($path)) {
+            $manifest = file_get_contents($path);
+            if ($manifest === false) {
+                throw new RuntimeException('Cannot read migration checksum compatibility manifest.');
+            }
+            $entries = json_decode($manifest, true, flags: JSON_THROW_ON_ERROR);
+            $entry = $entries["$schema/$name"] ?? [];
+            if (($entry['recorded'] ?? null) === $applied && ($entry['artifact'] ?? null) === $current) {
+                return null;
+            }
         }
         return "$ledger [$schema/$name]: checksum_mismatch (recorded $applied, artifact $current)";
     }

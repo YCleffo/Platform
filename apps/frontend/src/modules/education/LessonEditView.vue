@@ -12,7 +12,7 @@ import EducationGroupPicker from './EducationGroupPicker.vue';
 import { curriculumLessonOptions, curriculumSnapshotLabel } from './curriculum';
 import { useEducationWorkspace } from './workspace';
 import { useEducationError, useEducationMutation, useEducationResource } from './resources';
-import { useHomeworkResource } from './homework/resources';
+import { useOrganizationResource } from './organizationResource';
 import { useEducationI18n } from './i18n';
 const route = useRoute();
 const router = useRouter();
@@ -67,7 +67,7 @@ watch(
   },
   { immediate: true },
 );
-const curriculum = useHomeworkResource(
+const curriculum = useOrganizationResource(
   () => workspace.organizationId,
   async (org, signal) => {
     const group = groupId.value;
@@ -162,7 +162,7 @@ async function submit(): Promise<void> {
     </template>
     <p
       v-if="locked"
-      class="edu-notice"
+      class="app-notice"
     >
       {{ t('education.lessonLocked') }}
     </p>
@@ -204,7 +204,9 @@ async function submit(): Promise<void> {
           {{ t('education.retry') }}
         </AppButton>
       </AppErrorState>
-      <p class="edu-subtle">{{ t('education.timezone') }}: {{ workspace.header!.timezone }}</p>
+      <p class="app-secondary-text">
+        {{ t('education.timezone') }}: {{ workspace.header!.timezone }}
+      </p>
       <AppInput
         id="education-edit-starts-at"
         v-model="startsAt"

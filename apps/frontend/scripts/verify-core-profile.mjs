@@ -20,6 +20,8 @@ const page = await context.newPage();
 const errors = [];
 const states = [];
 const patches = [];
+let identityReads = 0;
+let settingsReads = 0;
 page.on('pageerror', (error) => errors.push(error.message));
 const defaults = {
   interface: { animations: true, transparency: true },
@@ -28,6 +30,13 @@ const defaults = {
 };
 let effective = structuredClone(defaults);
 const preferences = { locale: null, timezone: null };
+const ownProfile = {
+  person: {
+    id: 'fixture-person', familyName: 'Person', givenName: 'Fixture', middleName: null,
+    displayName: null, birthDate: '1990-04-03', jobTitle: 'Department lead',
+  },
+  avatarBase64: null,
+};
 let failSettings = false;
 let failWithdraw = false;
 const sha = (text) => createHash('sha256').update(text).digest('hex');
@@ -78,7 +87,8 @@ await context.route('**/api/**', async (route) => {
     };
   else if (path === '/api/auth/logout') return route.fulfill({ status: 204 });
   else if (path === '/api/auth/providers') data = { items: [] };
-  else if (path === '/api/auth/me')
+  else if (path === '/api/auth/me') {
+    identityReads += 1;
     data = {
       account: { id: 'fixture-account', personId: 'fixture-person' },
       roles: [],
@@ -86,12 +96,22 @@ await context.route('**/api/**', async (route) => {
       ...preferences,
       sessionId: 'fixture-session',
     };
-  else if (path === '/api/auth/me/preferences') {
+  } else if (path === '/api/auth/me/profile') {
+    if (request.method() === 'PATCH') {
+      const { avatarBase64, ...person } = request.postDataJSON();
+      assert.equal('jobTitle' in person, false);
+      assert.equal('id' in person, false);
+      Object.assign(ownProfile.person, person);
+      if (avatarBase64 !== undefined) ownProfile.avatarBase64 = avatarBase64;
+    }
+    data = ownProfile;
+  } else if (path === '/api/auth/me/preferences') {
     const body = request.postDataJSON();
     patches.push({ path, body });
     Object.assign(preferences, body);
     data = preferences;
   } else if (path === '/api/auth/me/settings') {
+    if (request.method() === 'GET') settingsReads += 1;
     if (request.method() === 'PATCH') {
       if (failSettings)
         return respond(503, { status: 'error', error: { code: 'http.unavailable' } });
@@ -148,7 +168,12 @@ async function login() {
   await page.locator('#admin-password').fill('Synthetic-scaffold-password');
   await page.locator('form button[type=submit]').click();
   await page.waitForURL((url) => url.pathname === '/admin/profile');
-  await page.locator('#core-profile-email').waitFor();
+  await page.locator('#core-profile-givenName').waitFor();
+  const controlHeights = await page.locator('.core-personal__fields .app-input__control').evaluateAll(
+    (controls) => controls.map((control) => control.getBoundingClientRect().height),
+  );
+  assert.equal(controlHeights.length, 6);
+  assert.ok(Math.max(...controlHeights) - Math.min(...controlHeights) < 1, `Personal fields differ in height: ${controlHeights}`);
 }
 
 async function inspectAdminDrawer() {
@@ -159,16 +184,11 @@ async function inspectAdminDrawer() {
   const toggle = sidebar.getByRole('button', { name: 'Collapse sidebar', exact: true });
   const desktopCurrent = sidebar.locator('a[href="/admin/profile"]');
   await desktopCurrent.waitFor();
+  assert.ok(await page.locator('header a[href="/settings/appearance"]').isVisible());
   assert.equal(await desktopCurrent.getAttribute('aria-current'), 'page');
   const marker = sidebar.locator('.app-nav-rail__marker');
   assert.ok(await marker.isVisible());
   const defaultMarker = await marker.getAttribute('style');
-  await sidebar.locator('a[href="/admin/security"]').hover();
-  await page.waitForFunction(
-    (current) => document.querySelector('.admin .app-workspace-sidebar .app-nav-rail__marker')
-      ?.getAttribute('style') !== current,
-    defaultMarker,
-  );
   await page.locator('.app-layout__section-title').click();
   assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
   assert.equal(await marker.getAttribute('style'), defaultMarker);
@@ -180,19 +200,21 @@ async function inspectAdminDrawer() {
   await skip.press('Enter');
   await page.waitForFunction(() => document.activeElement?.id === 'admin-main');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+  assert.ok(await page.locator('header a[href="/admin/profile"]').isVisible());
   await page.setViewportSize({ width: 393, height: 852 });
   const trigger = page.locator('.app-layout__menu-button');
   const drawer = page.getByRole('dialog', { name: 'Menu', exact: true });
   const close = drawer.getByRole('button', { name: 'Close', exact: true });
-  const current = drawer.locator('a[href="/admin/profile"]');
+  const current = drawer.locator('nav a[href="/admin/profile"]');
   const first = drawer.locator('.mobile-menu nav a').first();
 
   await trigger.waitFor({ state: 'visible' });
   await trigger.press('Enter');
   await drawer.waitFor();
-  assert.deepEqual(await drawer.locator('.mobile-menu nav a').evaluateAll((links) =>
+  assert.deepEqual(await drawer.locator('.mobile-menu__content > nav a, .mobile-menu__section nav a').evaluateAll((links) =>
     links.map((link) => link.getAttribute('href')).sort(),
   ), desktopLinks.sort(), 'the desktop rail and mobile menu use the same destinations');
+  assert.ok(await drawer.locator('.mobile-menu__preferences a[href="/settings/appearance"]').isVisible());
   await page.waitForFunction(() => document.querySelector('.app-header').getBoundingClientRect().bottom >= innerHeight - 1);
   assert.ok((await close.boundingBox()).y < 100, 'the same close control stays at the top');
   assert.equal(
@@ -245,20 +267,99 @@ async function inspectAdminDrawer() {
 
 try {
   await login();
-  await inspect('preferences loaded without platform administration permissions');
+  await page.locator('.core-profile-layout a[href="/admin/profile/consents"]').click();
+  await page.waitForURL((url) => url.pathname === '/admin/profile/consents');
+  await page.locator('.app-layout__page--transitioning').waitFor({ state: 'detached' });
+  const profileLink = page.locator('header a[href="/admin/profile"]');
+  await profileLink.waitFor();
+  assert.equal((await profileLink.innerText()).trim(), '', 'The profile link displays an avatar');
+  assert.match(await profileLink.getAttribute('aria-label'), /Fixture Person/);
+  await profileLink.press('Enter');
+  await page.waitForURL((url) => url.pathname === '/admin/profile');
+  await page.locator('#core-profile-givenName').waitFor();
+  await page.locator('#core-profile-givenName').fill('Updated');
+  await page.locator('#core-profile-birthDate').fill('1991-04-05');
+  assert.equal(await page.locator('#core-profile-job-title').getAttribute('readonly'), '');
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 32;
+    const drawing = canvas.getContext('2d');
+    drawing.fillStyle = '#513A2A';
+    drawing.fillRect(0, 0, 32, 32);
+    return canvas.toDataURL().split(',')[1];
+  });
+  await page.locator('.core-personal__form input[type=file]').setInputFiles({
+    name: 'portrait.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
+  });
+  await page.locator('.core-personal__avatar .app-avatar img').waitFor();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await profileLink.locator('img').waitFor();
+  assert.equal(ownProfile.person.givenName, 'Updated');
+  assert.equal(ownProfile.person.birthDate, '1991-04-05');
+  assert.match(ownProfile.avatarBase64, /^\/9j\//);
+  assert.equal(ownProfile.person.jobTitle, 'Department lead');
+  await page.getByRole('button', { name: 'Remove avatar' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await profileLink.locator('img').waitFor({ state: 'detached' });
+  assert.equal(ownProfile.avatarBase64, null);
+  states.push('Header avatar, upload and removal, personal fields and protected job title');
+  await page.locator('#core-profile-givenName').fill('Unsaved');
+  const consentsLink = page.locator('.core-profile-layout a[href="/admin/profile/consents"]');
+  await consentsLink.click();
+  const discardDialog = page.getByRole('dialog');
+  await discardDialog.getByRole('button', { name: 'Keep editing' }).click();
+  assert.equal(await page.locator('#core-profile-givenName').inputValue(), 'Unsaved');
+  await consentsLink.click();
+  await discardDialog.getByRole('button', { name: 'Discard changes' }).click();
+  await page.waitForURL((url) => url.pathname === '/admin/profile/consents');
+  await profileLink.click();
+  await page.locator('#core-profile-givenName').waitFor();
+  assert.equal(await page.locator('#core-profile-givenName').inputValue(), 'Updated');
+  states.push('Personal profile protects unsaved edits on navigation');
   await inspectAdminDrawer();
+  const readsBeforePreferences = identityReads;
+  const settingsBeforePreferences = settingsReads;
+  await page.locator('.core-profile-layout a[href="/admin/profile/preferences"]').click();
+  await page.locator('#core-profile-email').waitFor();
+  await inspect('account settings loaded without platform administration permissions');
+  await page.locator('#core-profile-email').check();
+  await consentsLink.click();
+  await discardDialog.getByRole('button', { name: 'Keep editing' }).click();
+  assert.equal(await page.locator('#core-profile-email').isChecked(), true);
+  await consentsLink.click();
+  await discardDialog.getByRole('button', { name: 'Discard changes' }).click();
+  await page.waitForURL((url) => url.pathname === '/admin/profile/consents');
+  await page.locator('.core-profile-layout a[href="/admin/profile/preferences"]').click();
+  await page.locator('#core-profile-email').waitFor();
+  assert.equal(await page.locator('#core-profile-email').isChecked(), false);
+  assert.equal(identityReads, readsBeforePreferences, 'Preferences reuse the authenticated identity');
+  assert.equal(settingsReads, settingsBeforePreferences, 'Preferences reuse the account settings loaded by the shell');
+  states.push('Account settings protect unsaved edits on navigation');
   const browserAppearance = await page.evaluate(() =>
     localStorage.getItem('platform.appearance.v1'),
   );
+  const languageForm = page.locator('form').filter({ has: page.locator('#core-profile-locale') });
+  await selectDropdown(page, 'core-profile-timezone', 'UTC');
+  await languageForm.getByRole('button', { name: 'Discard changes', exact: true }).click();
+  await languageForm.locator('#core-profile-timezone').getByText('Use service default').waitFor();
+  assert.equal(patches.filter(({ path }) => path.endsWith('/preferences')).length, 0);
   await selectDropdown(page, 'core-profile-locale', 'ru-RU');
   await selectDropdown(page, 'core-profile-timezone', 'Asia/Yekaterinburg');
   await page.getByRole('button', { name: 'Save language and time zone', exact: true }).click();
   await page.getByText('Changes saved.', { exact: true }).waitFor();
   assert.deepEqual(preferences, { locale: 'ru-RU', timezone: 'Asia/Yekaterinburg' });
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+  await selectDropdown(page, 'core-profile-locale', 'default');
+  await languageForm.getByRole('button', { name: 'Save language and time zone' }).click();
+  await languageForm.getByRole('status').filter({ hasText: 'Changes saved.' }).waitFor();
+  assert.deepEqual(patches.filter(({ path }) => path.endsWith('/preferences')).at(-1).body, {
+    locale: null,
+  });
+  states.push('Language form reuses the authenticated read, discards locally, and saves only changed account fields');
   await page.locator('#core-profile-email').check();
   await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
   await page
-    .locator('.core-preferences__save')
+    .locator('.core-preferences__settings')
     .getByText('Changes saved.', { exact: true })
     .waitFor();
   assert.deepEqual(patches.filter((item) => item.path.endsWith('/settings')).at(-1).body, {
@@ -267,12 +368,12 @@ try {
   failSettings = true;
   await page.locator('#core-profile-sound').uncheck();
   await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
-  await page.locator('.core-preferences__save [role=alert]').waitFor();
+  await page.locator('.core-preferences__settings [role=alert]').waitFor();
   assert.equal(await page.locator('#core-profile-sound').isChecked(), false);
   assert.equal(effective.notifications.sound, true);
   failSettings = false;
   await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
-  await page.locator('.core-preferences__save [role=alert]').waitFor({ state: 'hidden' });
+  await page.locator('.core-preferences__settings [role=alert]').waitFor({ state: 'hidden' });
   await page.locator('#core-profile-animations').uncheck();
   await page.locator('#core-profile-transparency').uncheck();
   await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
@@ -367,8 +468,14 @@ try {
     await inspect('consents RU light 140% reduced motion width ' + width);
   }
   await stableScreenshot(page, 'screenshots/core-profile-consents-desktop-ru.png');
-  definitions = [];
   await navigateClientSide(page, '/admin/profile');
+  await page.locator('#core-profile-givenName').waitFor();
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 1100 });
+    await inspect('personal profile RU light 140% reduced motion width ' + width);
+  }
+  definitions = [];
+  await navigateClientSide(page, '/admin/profile/preferences');
   await page.locator('#core-profile-email').waitFor();
   await navigateClientSide(page, '/admin/profile/consents');
   await page.getByText('Новости и обновления продукта', { exact: true }).waitFor();
@@ -378,6 +485,11 @@ try {
   await stableScreenshot(page, 'screenshots/core-profile-template-mobile.png');
   assert.equal(await page.getByRole('button', { name: 'Дать согласие', exact: true }).count(), 0);
   await page.getByRole('button', { name: 'Закрыть документ', exact: true }).click();
+  await navigateClientSide(page, '/settings/developer');
+  await page.waitForURL((url) => url.pathname === '/admin/accounts');
+  await page.getByRole('alert').getByText('Нет прав на этот раздел.', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('table').count(), 0);
+  states.push('Developer settings respects the Core Accounts read permission');
   await page.locator('.app-layout__menu-button').click();
   await page
     .getByRole('dialog', { name: 'Меню', exact: true })

@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue';
 import type { MenuGroup, MenuLink } from './appNavigationLinks';
 import { useShellPreferences } from './useShellPreferences';
+import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import AppMobileMenuPreferences from './AppMobileMenuPreferences.vue';
 import AppMobileMenuSection from './AppMobileMenuSection.vue';
 
@@ -13,11 +14,11 @@ const props = defineProps<{
   showWorkspaceActions?: boolean;
 }>();
 const emit = defineEmits<{ select: []; command: []; operations: [] }>();
-const scroll = ref<HTMLElement | null>(null);
+const scroll = ref<InstanceType<typeof AppScrollArea> | null>(null);
 watch(
   () => props.open,
   (open) => {
-    if (open && scroll.value) scroll.value.scrollTop = 0;
+    if (open && scroll.value?.viewport) scroll.value.viewport.scrollTop = 0;
   },
 );
 const { isDark, toggleTheme, localeLabel, toggleLocale } = useShellPreferences();
@@ -29,53 +30,62 @@ const close = () => emit('select');
     <div class="mobile-menu__heading">
       <h2 class="mobile-menu__title">{{ $t('nav.menuTitle') }}</h2>
     </div>
-    <div
+    <AppScrollArea
       ref="scroll"
-      class="mobile-menu__scroll"
+      v-slot="{ viewport }"
+      :label="$t('nav.menuTitle')"
+      :rail="open"
+      compact
     >
-      <div class="mobile-menu__content">
-        <AppMobileMenuSection
-          v-if="primaryLinks.length"
-          :label="$t('nav.primary')"
-          :links="primaryLinks"
-          :active-route="activePrimaryRoute"
-          @select="close"
-        />
-        <slot
-          name="account"
-          :close="close"
-        />
-        <div
-          v-for="group in groups"
-          :key="group.key"
-          class="mobile-menu__section"
-        >
-          <p class="mobile-menu__section-title">{{ group.title }}</p>
+      <div
+        v-bind="viewport"
+        class="mobile-menu__scroll"
+      >
+        <div class="mobile-menu__content">
           <AppMobileMenuSection
-            :links="group.links"
-            :label="group.title"
-            :active-route="group.activeRoute ?? activePrimaryRoute"
+            v-if="primaryLinks.length"
+            :label="$t('nav.primary')"
+            :links="primaryLinks"
+            :active-route="activePrimaryRoute"
             @select="close"
           />
+          <slot
+            name="account"
+            :close="close"
+          />
+          <div
+            v-for="group in groups"
+            :key="group.key"
+            class="mobile-menu__section"
+          >
+            <p class="mobile-menu__section-title">{{ group.title }}</p>
+            <AppMobileMenuSection
+              :links="group.links"
+              :label="group.title"
+              :active-route="group.activeRoute ?? activePrimaryRoute"
+              @select="close"
+            />
+          </div>
+          <AppMobileMenuPreferences
+            class="mobile-menu__preference-dock"
+            :is-dark="isDark"
+            :locale-label="localeLabel"
+            :show-workspace-actions="!!showWorkspaceActions"
+            @toggle-theme="toggleTheme"
+            @toggle-locale="toggleLocale"
+            @select="close"
+            @command-palette="
+              close();
+              emit('command');
+            "
+            @operations="
+              close();
+              emit('operations');
+            "
+          />
         </div>
-        <AppMobileMenuPreferences
-          class="mobile-menu__preference-dock"
-          :is-dark="isDark"
-          :locale-label="localeLabel"
-          :show-workspace-actions="!!showWorkspaceActions"
-          @toggle-theme="toggleTheme"
-          @toggle-locale="toggleLocale"
-          @command-palette="
-            close();
-            emit('command');
-          "
-          @operations="
-            close();
-            emit('operations');
-          "
-        />
       </div>
-    </div>
+    </AppScrollArea>
     <div
       v-if="$slots.footer"
       class="mobile-menu__footer"

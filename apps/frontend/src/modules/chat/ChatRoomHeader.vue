@@ -4,12 +4,10 @@ import { useI18n } from 'vue-i18n';
 import { AppIcon, Archive, Bell, BellOff, Pin } from '@/shared/ui/icons';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppMenu from '@/shared/ui/menus/AppMenu.vue';
 import type { MenuItem } from '@/shared/ui/menus/types';
-import ChatMessageSearchResults from './ChatMessageSearchResults.vue';
-import type { ChatMessageSearchHit, ChatRoomSummary } from './chatApi';
+import type { ChatRoomSummary } from './chatApi';
 import { chatT } from './chatI18n';
 import { isRoomMuted, wsStatusLabel } from './chatLabels';
 
@@ -19,13 +17,7 @@ const props = defineProps<{
   typingText: string;
   wsStatus: 'disconnected' | 'connecting' | 'connected';
   showMobileSearch: boolean;
-  searchQuery: string;
-  searchResults: ChatMessageSearchHit[];
-  searchLoading: boolean;
-  searchLoadingMore: boolean;
-  searchHasMore: boolean;
-  searchError: string;
-  showSearchEmpty: boolean;
+  canToggleSearch: boolean;
   pinnedMessage: Record<string, unknown> | null;
 }>();
 
@@ -38,9 +30,6 @@ const emit = defineEmits<{
   archive: [];
   unpin: [];
   jump: [roomId: string, messageId: string];
-  'search-jump': [roomId: string, messageId: string];
-  'load-more-search': [];
-  'update:searchQuery': [value: string];
 }>();
 
 const { t } = useI18n();
@@ -134,7 +123,10 @@ function pinnedText(): string {
       </template>
       <template #actions>
         <div class="uchat__msg-actions">
-          <span class="uchat__mobile-only">
+          <span
+            v-if="canToggleSearch"
+            class="uchat__mobile-only"
+          >
             <AppIconButton
               :label="chatT('search')"
               :aria-pressed="showMobileSearch"
@@ -186,28 +178,7 @@ function pinnedText(): string {
     </AppPageHeader>
   </div>
 
-  <div
-    v-if="showMobileSearch"
-    class="uchat__mobile-search"
-  >
-    <AppSearchField
-      id="uchat-mobile-search"
-      :model-value="searchQuery"
-      :label="chatT('searchPlaceholder')"
-      :placeholder="chatT('searchPlaceholder')"
-      @update:model-value="emit('update:searchQuery', $event)"
-    />
-    <ChatMessageSearchResults
-      :items="searchResults"
-      :loading="searchLoading"
-      :loading-more="searchLoadingMore"
-      :has-more="searchHasMore"
-      :error="searchError"
-      :empty="showSearchEmpty"
-      @jump="(roomId, messageId) => emit('search-jump', roomId, messageId)"
-      @load-more="emit('load-more-search')"
-    />
-  </div>
+  <slot name="search" />
 
   <div
     v-if="pinnedMessage"

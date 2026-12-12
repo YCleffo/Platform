@@ -71,14 +71,25 @@ describe('useAccountMemberships', () => {
     const { scope, state } = runComposable();
 
     await vi.waitFor(() => expect(state.total.value).toBe(45));
-    expect(state.hasNext.value).toBe(true);
+    expect(state.limit.value).toBe(20);
 
-    state.nextPage();
-    await vi.waitFor(() => expect(state.offset.value).toBe(20));
-    expect(state.hasPrev.value).toBe(true);
+    await state.loadPage(20);
+    expect(commercialAccount.listMemberships).toHaveBeenLastCalledWith(
+      'account-1',
+      20,
+      20,
+      expect.any(AbortSignal),
+    );
+    expect(state.offset.value).toBe(20);
 
-    state.prevPage();
-    await vi.waitFor(() => expect(state.offset.value).toBe(0));
+    await state.loadPage(0);
+    expect(commercialAccount.listMemberships).toHaveBeenLastCalledWith(
+      'account-1',
+      20,
+      0,
+      expect.any(AbortSignal),
+    );
+    expect(state.offset.value).toBe(0);
     scope.stop();
   });
 
@@ -124,5 +135,35 @@ describe('useAccountMemberships', () => {
     expect(state.offset.value).toBe(20);
     expect(state.memberships.value[0]?.id).toBe('b');
     scope.stop();
+  });
+
+  it('clears results immediately across account and permission changes and only loads the final scope', async () => {
+    const accountId = ref('first');
+    const enabled = ref(true);
+    const scope = effectScope();
+    try {
+      vi.mocked(commercialAccount.listMemberships)
+        .mockResolvedValueOnce(page([member('first')], 1))
+        .mockResolvedValueOnce(page([member('last')], 1));
+      const state = scope.run(() => useAccountMemberships(accountId, enabled))!;
+      await vi.waitFor(() => expect(state.memberships.value[0]?.id).toBe('first'));
+
+      enabled.value = false;
+      accountId.value = 'intermediate';
+      expect(state.memberships.value).toEqual([]);
+      accountId.value = 'last';
+      enabled.value = true;
+      await vi.waitFor(() => expect(state.memberships.value[0]?.id).toBe('last'));
+
+      expect(commercialAccount.listMemberships).toHaveBeenCalledTimes(2);
+      expect(commercialAccount.listMemberships).toHaveBeenLastCalledWith(
+        'last',
+        20,
+        0,
+        expect.any(AbortSignal),
+      );
+    } finally {
+      scope.stop();
+    }
   });
 });

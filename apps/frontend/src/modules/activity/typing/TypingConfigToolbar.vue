@@ -113,7 +113,7 @@ const emit = defineEmits<{
         :aria-pressed="props.config.difficulty === diff"
         @click="emit('update-config', { difficulty: diff })"
       >
-        {{ actT('typingLevelNumber').replace('{level}', String(diff)) }}
+        {{ actT('typingLevelNumber', { level: diff }) }}
       </AppButton>
     </div>
 

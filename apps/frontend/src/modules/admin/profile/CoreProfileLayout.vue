@@ -11,8 +11,13 @@ const { t } = useI18n();
 const items = computed<AppTabItem[]>(() => [
   {
     value: 'admin-profile',
-    label: t('coreProfile.preferences'),
+    label: t('coreProfile.personal'),
     to: { name: 'admin-profile' },
+  },
+  {
+    value: 'admin-profile-preferences',
+    label: t('coreProfile.preferences'),
+    to: { name: 'admin-profile-preferences' },
   },
   {
     value: 'admin-profile-privacy',
@@ -36,7 +41,6 @@ const active = computed(() => {
   <AppSettingsPage
     class="core-profile-layout"
     :title="$t('coreProfile.title')"
-    title-visually-hidden
     :active="active"
     :items="items"
     :label="$t('coreProfile.title')"

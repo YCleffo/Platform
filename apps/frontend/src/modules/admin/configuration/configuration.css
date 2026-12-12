@@ -14,9 +14,6 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.config-search {
-  inline-size: 100%;
-}
 .config-grid {
   min-width: 0;
   display: grid;
@@ -45,19 +42,6 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--gap-s);
-}
-.config-meta {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: var(--space-16);
-  margin: 0;
-}
-.config-meta dt {
-  color: var(--text-2);
-}
-.config-meta dd {
-  margin: var(--space-4) 0 0;
-  overflow-wrap: anywhere;
 }
 .config-form {
   display: grid;

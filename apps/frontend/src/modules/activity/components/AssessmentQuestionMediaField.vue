@@ -2,8 +2,8 @@
 import { computed } from 'vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import { useEducationI18n } from '@/modules/education/i18n';
-import type { AssessmentQuestion } from '@/modules/education/activityTypes';
+import { useI18n } from 'vue-i18n';
+import type { AssessmentQuestion } from '@/modules/activity/assessmentTypes';
 import type { AssessmentQuestionActions } from '../composables/useAssessmentQuestions';
 
 defineProps<{
@@ -12,7 +12,7 @@ defineProps<{
   actions: AssessmentQuestionActions;
 }>();
 
-const { t } = useEducationI18n();
+const { t } = useI18n();
 
 const mediaOptions = computed(() => [
   { value: '', label: t('media.noMedia') },

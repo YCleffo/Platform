@@ -11996,6 +11996,30 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "job_title",
+          "type": "text",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "text",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "avatar_jpeg",
+          "type": "bytea",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "bytea",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": "Physical individuals separated from accounts. Core v1 base table (1 of 23). Data hygiene constraints applied.",
@@ -12175,6 +12199,21 @@
           "initially_deferred": false
         },
         {
+          "kind": "c",
+          "name": "persons_avatar_jpeg_bounded",
+          "columns": [
+            "avatar_jpeg"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (avatar_jpeg IS NULL OR octet_length(avatar_jpeg) >= 4 AND octet_length(avatar_jpeg) <= 131072 AND SUBSTRING(avatar_jpeg FROM 1 FOR 3) = decode('ffd8ff'::text, 'hex'::text) AND SUBSTRING(avatar_jpeg FROM octet_length(avatar_jpeg) - 1) = decode('ffd9'::text, 'hex'::text))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
           "kind": "n",
           "name": "persons_created_at_not_null",
           "columns": [
@@ -12229,6 +12268,21 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "persons_job_title_nonempty",
+          "columns": [
+            "job_title"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (job_title IS NULL OR char_length(job_title) >= 1 AND char_length(job_title) <= 120 AND job_title = btrim(job_title))",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -22168,7 +22222,8 @@
     "031_platform_runtime_operational_status.sql",
     "032_external_identity_mini_app_foundation.sql",
     "033_reconcile_legacy_data_hygiene.sql",
-    "034_core_audit_identity_immutable.sql"
+    "034_core_audit_identity_immutable.sql",
+    "035_core_person_profile.sql"
   ],
   "migration_sources": [
     {
@@ -22306,6 +22361,10 @@
     {
       "path": "apps/backend/migrations/sql/034_core_audit_identity_immutable.sql",
       "sha256": "e2bafa9d43c0b2cb1e671ff8a4d8099dfc718dd1367072ba44fbcf0cc5035bf2"
+    },
+    {
+      "path": "apps/backend/migrations/sql/035_core_person_profile.sql",
+      "sha256": "9599384c26fa8f83498247894ea8c250291e701e783132062bcfbb9a02a00416"
     }
   ]
 }

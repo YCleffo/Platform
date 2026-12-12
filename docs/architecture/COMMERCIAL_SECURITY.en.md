@@ -2,7 +2,7 @@
 
 [Русский](COMMERCIAL_SECURITY.md) · English
 
-Commercial uses its own `control_users`, sessions, and memberships. Core Account or `core.superadmin` access is not allowed.
+Commercial uses its own `control_users`, sessions and memberships. The Core superadmin role, ownership of a customer account and a matching email do not grant operator access by themselves.
 
 ## Account data and sessions
 
@@ -15,6 +15,17 @@ User activity, cancellation, and both session durations are checked on each acce
 The TOTP secret is encrypted with a 32-byte key. Connection switch from `pending` to `active` after code verification; reusing TOTP or used backup code is prohibited. Password reset cancels sessions and verification data by lifecycle.
 
 Fresh TOTP or backup code raises the password session to `password_totp`/`password_recovery` and atomically writes `mfa_authenticated_at`. Token update preserves the certificate, but does not create a new MFA verification.
+
+## Platform owner access
+
+Verify the Platform owner's Core identity and their separate, active Commercial user. The Commercial database administrator runs the grant with the two verified UUIDs.
+
+```bash
+psql "$COMMERCIAL_ADMIN_DSN" -X -v control_user_id="$commercial_user_id" \
+  -v core_account_id="$core_account_id" -f scripts/operations/grant-commercial-owner.sql
+```
+
+The script adds the missing catalog, privacy and finance grants in one audited transaction. It preserves existing grants, does nothing on a successful repeat and does not restore revoked grants. The Commercial password and session, MFA and the second financial operator requirement are unchanged.
 
 ## Authentication and sensitive actions
 

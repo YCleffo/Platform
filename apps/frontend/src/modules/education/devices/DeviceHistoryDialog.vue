@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { AppIcon } from '@/shared/ui/icons';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import { onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
@@ -16,6 +18,7 @@ const tabs = ['sessionHistory', 'eventHistory', 'commandHistory'] as const;
 type HistoryTab = (typeof tabs)[number];
 const activeTab = ref<HistoryTab>('sessionHistory');
 const offset = ref(0);
+const limit = ref<number>();
 const nextOffset = ref<number | null>(null);
 const loading = ref(false);
 const error = shallowRef<unknown>(null);
@@ -49,6 +52,7 @@ async function load(): Promise<void> {
         status: label(`session_${session.status.toLowerCase()}`, session.status),
         endedAt: session.endedAt,
       }));
+      limit.value = page.limit;
       nextOffset.value = page.nextOffset;
     } else if (activeTab.value === 'eventHistory') {
       const page = await deviceApi.events(organizationId, device.id, offset.value, signal);
@@ -59,6 +63,7 @@ async function load(): Promise<void> {
         date: event.createdAt,
         status: transitionLabel(event),
       }));
+      limit.value = page.limit;
       nextOffset.value = page.nextOffset;
     } else {
       const page = await deviceApi.commands(organizationId, device.id, offset.value, signal);
@@ -69,6 +74,7 @@ async function load(): Promise<void> {
         date: command.createdAt,
         status: label(`command_${command.status.toLowerCase()}`, command.status),
       }));
+      limit.value = page.limit;
       nextOffset.value = page.nextOffset;
     }
   } catch (caught) {
@@ -110,7 +116,7 @@ onScopeDispose(() => controller?.abort());
     @update:model-value="emit('close')"
   >
     <template #toolbar>
-      <div class="edu-form-actions">
+      <div class="app-inline-actions">
         <AppButton
           v-for="tab in tabs"
           :key="tab"
@@ -129,48 +135,36 @@ onScopeDispose(() => controller?.abort());
       :empty="rows.length === 0 ? t(`education.empty_${activeTab}`) : undefined"
       @retry="load"
     />
-    <ul
-      v-if="rows.length"
-      class="edu-list"
-    >
+    <AppItemList v-if="rows.length">
       <li
         v-for="row in rows"
         :key="row.id"
-        class="edu-list__item"
+        class="app-item-list__row"
       >
-        <div class="edu-list__main device-history__entry">
+        <div class="app-item-list__main device-history__entry">
           <strong>{{ row.title }}</strong>
-          <p class="edu-subtle">
+          <p class="app-secondary-text">
             {{ row.status ? `${row.status} · ` : '' }}{{ formatDateTime(row.date, locale) }}
           </p>
           <p
             v-if="row.endedAt"
-            class="edu-subtle"
+            class="app-secondary-text"
           >
             {{ t('education.endedAt') }} {{ formatDateTime(row.endedAt, locale) }}
           </p>
         </div>
       </li>
-    </ul>
+    </AppItemList>
     <template #footer>
-      <div class="edu-form-actions">
-        <AppButton
-          v-if="offset > 0"
-          type="button"
-          :disabled="loading"
-          @click="offset = Math.max(0, offset - 50)"
-          variant="soft"
-        >
-          {{ t('education.back') }}
-        </AppButton>
-        <AppButton
-          v-if="nextOffset !== null"
-          type="button"
-          @click="offset = nextOffset ?? offset"
-          variant="soft"
-        >
-          {{ t('education.loadMore') }}
-        </AppButton>
+      <div class="app-inline-actions">
+        <AppPagination
+          :label="t('education.deviceHistory')"
+          :offset="offset"
+          :limit="limit"
+          :next-offset="nextOffset"
+          :loading="loading"
+          @update:offset="offset = $event"
+        />
         <AppIconButton
           :label="t('education.refresh')"
           :disabled="loading"

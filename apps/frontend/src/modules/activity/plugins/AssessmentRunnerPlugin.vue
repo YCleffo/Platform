@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import '@/modules/education/i18n';
 import { AppIcon } from '@/shared/ui/icons';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, ref, watch } from 'vue';
@@ -463,7 +462,7 @@ function confirmSubmit(): void {
           >
             <button
               v-tooltip="true"
-              :aria-label="$t('education.moveUp')"
+              :aria-label="actT('moveUp')"
               type="button"
               class="uact-mini-btn"
               :disabled="oi === 0"
@@ -476,7 +475,7 @@ function confirmSubmit(): void {
             </button>
             <button
               v-tooltip="true"
-              :aria-label="$t('education.moveDown')"
+              :aria-label="actT('moveDown')"
               type="button"
               class="uact-mini-btn"
               :disabled="

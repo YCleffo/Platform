@@ -339,9 +339,10 @@ export const coreAdminAuth = {
     if (!tab || signal?.aborted) return null;
     const tokens = await request<unknown>(
       '/auth/refresh',
-      { ...jsonInit('POST', { browserSession: true }), signal },
+      { ...jsonInit('POST', { browserSession: true, allowMissingSession: true }), signal },
       tab,
     );
+    if (tokens === undefined) return null;
     return expectData(
       tokens,
       (data) =>

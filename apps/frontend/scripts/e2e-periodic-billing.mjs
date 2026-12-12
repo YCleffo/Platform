@@ -7,6 +7,7 @@ import {
   uiLogin,
   fixture,
   api,
+  browserApi,
   sql,
   provider,
   startScheduler,
@@ -45,7 +46,6 @@ const page = await context.newPage();
 const errors = [];
 const states = [];
 const billingResponses = [];
-let access;
 page.on('console', (msg) => {
   if (msg.type() === 'error') {
     console.error(`[Browser Console Error] ${msg.text()}`);
@@ -55,21 +55,14 @@ page.on('requestfailed', (req) => {
   console.error(`[Browser Request Failed] ${req.method()} ${req.url()} - ${req.failure()?.errorText}`);
 });
 page.on('pageerror', (error) => errors.push(error.message));
-page.on('response', async (r) => {
-  if (
-    /\/api\/control\/auth\/(login|mfa\/login\/verify|refresh)$/.test(new URL(r.url()).pathname) &&
-    r.ok()
-  ) {
-    const body = await r.json().catch(() => null);
-    if (body?.access_token) access = body.access_token;
-  }
+page.on('response', (r) => {
   if (r.request().method() === 'POST' && new URL(r.url()).pathname.startsWith('/api/control/')) {
     const route = new URL(r.url()).pathname.replace(/\b[0-9a-f-]{36}\b/gi, ':id');
     billingResponses.push(`${route} ${r.status()}`);
   }
 });
 mkdirSync('screenshots', { recursive: true });
-const get = (path) => api(path, { token: access });
+const get = (path) => browserApi(page, owner, path);
 let lastOffset = 0;
 async function until(read, expected, message) {
   const deadline = Date.now() + 30000;

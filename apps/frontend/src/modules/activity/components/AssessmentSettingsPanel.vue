@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
-import { useEducationI18n } from '@/modules/education/i18n';
+import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
+import AppSettingsSwitchRow from '@/shared/ui/settings/AppSettingsSwitchRow.vue';
+import { actT } from '@/modules/activity/activityI18n';
+import AssessmentPolicyFields from './AssessmentPolicyFields.vue';
 import type { GradingPolicy, RevealAnswersPolicy } from '../composables/useAssessmentEditorModel';
 
 defineProps<{
@@ -22,114 +24,87 @@ const shuffleQuestions = defineModel<boolean>('shuffleQuestions', { required: tr
 const shuffleOptions = defineModel<boolean>('shuffleOptions', { required: true });
 const openPractice = defineModel<boolean>('openPractice', { required: true });
 
-const { t } = useEducationI18n();
+const timeLimitLabel = computed(() => `${actT('assessmentTimeLimit')} (${actT('minutes')})`);
 
 const gradingOptions = computed(() => [
-  { value: 'highest', label: t('education.gradingHighest') },
-  { value: 'latest', label: t('education.gradingLatest') },
-  { value: 'average', label: t('education.gradingAverage') },
-]);
-const revealOptions = computed(() => [
-  { value: 'after_grading', label: t('education.revealAfterGrading') },
-  { value: 'immediate', label: t('education.revealImmediate') },
-  { value: 'deadline', label: t('education.revealDeadline') },
-  { value: 'never', label: t('education.revealNever') },
+  { value: 'highest', label: actT('gradingHighest') },
+  { value: 'latest', label: actT('gradingLatest') },
+  { value: 'average', label: actT('gradingAverage') },
 ]);
 </script>
 
 <template>
-  <AppCard
-    class="edu-settings-card edu-assessment-stack"
-    as="section"
-  >
-    <h2 class="edu-settings-card__title">{{ t('education.exerciseSettings') }}</h2>
+  <AppSettingsSection :title="actT('exerciseSettings')">
+    <AssessmentPolicyFields
+      id-prefix="asm"
+      v-model:passing-score-percent="passingScorePercent"
+      v-model:reveal-answers-policy="revealAnswersPolicy"
+      v-model:shuffle-questions="shuffleQuestions"
+      v-model:shuffle-options="shuffleOptions"
+      :disabled="isReadOnly"
+      allow-reveal-at-deadline
+    >
+      <AppSettingsRow
+        v-slot="{ labelId }"
+        :label="timeLimitLabel"
+        label-for="asm-time"
+        control-width="full"
+      >
+        <AppInput
+          id="asm-time"
+          :model-value="timeLimitMinutes ?? ''"
+          @update:model-value="timeLimitMinutes = $event === '' ? null : Number($event)"
+          :label="timeLimitLabel"
+          :aria-labelledby="labelId"
+          hide-label
+          type="number"
+          stepper
+          min="1"
+          max="240"
+          :disabled="isReadOnly"
+          :placeholder="actT('noTimeLimit')"
+        />
+      </AppSettingsRow>
 
-    <AppInput
-      id="asm-pass"
-      v-model.number="passingScorePercent"
-      :label="t('education.assessmentPassingScore')"
-      type="number"
-      stepper
-      min="0"
-      max="100"
-      :disabled="isReadOnly"
-    />
+      <AppSettingsRow
+        v-slot="{ labelId }"
+        :label="actT('assessmentMaxAttempts')"
+        label-for="asm-attempts"
+        control-width="full"
+      >
+        <AppInput
+          id="asm-attempts"
+          v-model.number="maxAttempts"
+          :label="actT('assessmentMaxAttempts')"
+          :aria-labelledby="labelId"
+          hide-label
+          type="number"
+          stepper
+          :min="0"
+          max="20"
+          :disabled="isReadOnly"
+        />
+      </AppSettingsRow>
 
-    <AppInput
-      id="asm-time"
-      :model-value="timeLimitMinutes ?? ''"
-      @update:model-value="timeLimitMinutes = $event === '' ? null : Number($event)"
-      :label="`${t('education.assessmentTimeLimit')} (${t('education.minutes')})`"
-      type="number"
-      stepper
-      min="1"
-      max="240"
-      :disabled="isReadOnly"
-      :placeholder="t('education.noTimeLimit')"
-    />
-
-    <AppInput
-      id="asm-attempts"
-      v-model.number="maxAttempts"
-      :label="t('education.assessmentMaxAttempts')"
-      type="number"
-      stepper
-      :min="0"
-      max="20"
-      :disabled="isReadOnly"
-    />
-
-    <AppDropdown
-      id="asm-grading"
-      v-model="gradingPolicy"
-      :label="t('education.assessmentGradingPolicy')"
-      :options="gradingOptions"
-      show-label
-      :disabled="isReadOnly"
-    />
-
-    <AppDropdown
-      id="asm-reveal"
-      v-model="revealAnswersPolicy"
-      :label="t('education.assessmentRevealPolicy')"
-      :options="revealOptions"
-      show-label
-      :disabled="isReadOnly"
-    />
-
-    <AppCheckbox
-      id="asm-shuffle-questions"
-      v-model="shuffleQuestions"
-      :label="t('education.assessmentShuffleQuestions')"
-      :disabled="isReadOnly"
-    />
-    <AppCheckbox
-      id="asm-shuffle-options"
-      v-model="shuffleOptions"
-      :label="t('education.assessmentShuffleOptions')"
-      :disabled="isReadOnly"
-    />
-    <AppCheckbox
+      <AppSettingsRow
+        :label="actT('assessmentGradingPolicy')"
+        label-for="asm-grading"
+        control-width="full"
+      >
+        <AppDropdown
+          id="asm-grading"
+          v-model="gradingPolicy"
+          :label="actT('assessmentGradingPolicy')"
+          :options="gradingOptions"
+          :disabled="isReadOnly"
+        />
+      </AppSettingsRow>
+    </AssessmentPolicyFields>
+    <AppSettingsSwitchRow
       id="asm-open-practice"
       v-model="openPractice"
-      :label="t('education.assessmentOpenPractice')"
+      :label="actT('assessmentOpenPractice')"
       :disabled="isReadOnly"
     />
-  </AppCard>
+  </AppSettingsSection>
 </template>
-
-<style scoped>
-.edu-assessment-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  min-width: 0;
-}
-
-.edu-settings-card__title {
-  font-size: var(--type-h3-size);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  margin: 0;
-}
-</style>

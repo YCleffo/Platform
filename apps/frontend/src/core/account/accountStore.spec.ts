@@ -88,7 +88,7 @@ describe('accountStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     endSession();
-    beginSession({ access_token: 'access-a', refresh_token: 'refresh-a' });
+    beginSession('access-a-user');
     vi.resetAllMocks();
   });
 
@@ -112,7 +112,7 @@ describe('accountStore', () => {
 
     expect(store.accounts).toHaveLength(0);
     expect(store.total).toBe(0);
-    expect(store.hasNext).toBe(false);
+    expect(store.offset).toBe(0);
   });
 
   it('exposes a localized error on API failure', async () => {
@@ -134,18 +134,21 @@ describe('accountStore', () => {
 
     const store = useAccountStore();
     await store.loadPage(0);
-    expect(store.page).toBe(1);
-    expect(store.pageCount).toBe(3);
-    expect(store.hasNext).toBe(true);
-    expect(store.hasPrev).toBe(false);
+    expect(store.offset).toBe(0);
+    expect(store.total).toBe(45);
+    expect(store.limit).toBe(20);
 
-    store.nextPage();
-    await vi.waitFor(() => expect(store.offset).toBe(20));
-    expect(store.page).toBe(2);
-    expect(store.hasPrev).toBe(true);
+    await store.loadPage(20);
+    expect(commercialAccount.listAccounts).toHaveBeenLastCalledWith(
+      20,
+      20,
+      expect.any(AbortSignal),
+    );
+    expect(store.offset).toBe(20);
 
-    store.prevPage();
-    await vi.waitFor(() => expect(store.offset).toBe(0));
+    await store.loadPage(0);
+    expect(commercialAccount.listAccounts).toHaveBeenLastCalledWith(20, 0, expect.any(AbortSignal));
+    expect(store.offset).toBe(0);
   });
 
   it('ignores a stale list response from an earlier request', async () => {
@@ -260,7 +263,7 @@ describe('accountStore', () => {
     const store = useAccountStore();
     await store.loadAccount('1');
 
-    beginSession({ access_token: 'access-b', refresh_token: 'refresh-b' });
+    beginSession('access-b-user');
     await nextTick();
 
     expect(store.accountDetail).toBeNull();

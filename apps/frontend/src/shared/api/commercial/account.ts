@@ -20,12 +20,17 @@ import type {
 
 export interface CommercialAccountApi {
   me(signal?: AbortSignal): Promise<CurrentUser>;
-  listAccounts(limit?: number, offset?: number): Promise<CommercialAccountList>;
+  listAccounts(
+    limit?: number,
+    offset?: number,
+    signal?: AbortSignal,
+  ): Promise<CommercialAccountList>;
   getAccount(accountId: string): Promise<CommercialAccountDetail>;
   listMemberships(
     accountId: string,
     limit?: number,
     offset?: number,
+    signal?: AbortSignal,
   ): Promise<CommercialMembershipList>;
   createAccount(
     payload: CreateAccountPayload,
@@ -40,19 +45,21 @@ export interface CommercialAccountApi {
 export function createCommercialAccountApi(http: HttpClient): CommercialAccountApi {
   return {
     me: (signal) => http.get<CurrentUser>('/me', { validate: isCurrentUser, signal }),
-    listAccounts: (limit = 20, offset = 0) =>
+    listAccounts: (limit = 20, offset = 0, signal) =>
       http.get<CommercialAccountList>('/accounts', {
         query: { limit, offset },
         validate: isCommercialAccountList,
+        signal,
       }),
     getAccount: (accountId) =>
       http.get<CommercialAccountDetail>(`/accounts/${accountId}`, {
         validate: isCommercialAccountDetail,
       }),
-    listMemberships: (accountId, limit = 50, offset = 0) =>
+    listMemberships: (accountId, limit = 50, offset = 0, signal) =>
       http.get<CommercialMembershipList>(`/accounts/${accountId}/memberships`, {
         query: { limit, offset },
         validate: isCommercialMembershipList,
+        signal,
       }),
     createAccount: (payload, idempotencyKey) =>
       http.post<CreateAccountResult>('/accounts', payload, {

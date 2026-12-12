@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
-import type { MenuItem } from '@/shared/ui/menus/types';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { Info, MoreHorizontal, Pencil, Trash2 } from '@/shared/ui/icons';
 
@@ -15,7 +15,7 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ details: []; remove: [] }>();
 const { t } = useI18n();
-const actions = computed<MenuItem[]>(() => [
+const actions = computed<ContextMenuItem[]>(() => [
   {
     id: 'details',
     label: t(props.editable ? 'configuration.edit' : 'configuration.details'),

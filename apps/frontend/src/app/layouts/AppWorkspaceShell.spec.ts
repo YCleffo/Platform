@@ -1,0 +1,115 @@
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createPinia } from 'pinia';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import { i18n } from '@/shared/i18n';
+import { useCoreAccountSettings } from '@/core/admin/accountSettingsStore';
+import { useAppearance } from '@/app/appearance';
+import AppWorkspaceShell from './AppWorkspaceShell.vue';
+
+const auth = vi.hoisted(() => ({
+  isAuthenticated: true,
+  displayName: 'Fixture Person',
+  profile: { avatarBase64: 'YWJj' },
+}));
+vi.mock('@/core/admin/adminAuthStore', () => ({ useAdminAuthStore: () => auth }));
+
+async function render(desktop: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: desktop && query === '(min-width: 768px)',
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const component = { template: '<div />' };
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'catalog', component },
+      { path: '/admin/profile', name: 'admin-profile', component },
+      { path: '/settings/appearance', name: 'settings-appearance', component },
+      { path: '/login', name: 'login', component },
+    ],
+  });
+  await router.push('/');
+  return mount(AppWorkspaceShell, {
+    attachTo: document.body,
+    global: { plugins: [createPinia(), router, i18n], stubs: { SiteContextMenu: true } },
+    props: { items: [], activeRoute: 'catalog', sessionAction: { kind: 'signOut' } },
+  });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('AppWorkspaceShell account controls', () => {
+  it('uses the account avatar, device preferences, and the caller’s session action on desktop', async () => {
+    const wrapper = await render(true);
+    vi.spyOn(useCoreAccountSettings(), 'load').mockRejectedValue(new Error('Unavailable'));
+    try {
+      await wrapper.setProps({ showCoreProfile: true });
+      const profile = wrapper.get('header a[href="/admin/profile"]');
+      expect(profile.attributes('aria-label')).toContain('Fixture Person');
+      expect(profile.get('img').attributes('src')).toBe('data:image/jpeg;base64,YWJj');
+      expect(wrapper.find('header a[href="/settings/appearance"]').exists()).toBe(true);
+      const signOut = wrapper.get('[data-testid="logout"]');
+      await signOut.trigger('click');
+      expect(wrapper.emitted('signOut')).toHaveLength(1);
+
+      await wrapper.setProps({ sessionAction: { kind: 'signIn', to: { name: 'login' } } });
+      expect(wrapper.find('[data-testid="logout"]').exists()).toBe(false);
+      expect(wrapper.find('header a[href="/login"]').exists()).toBe(true);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('closes the mobile menu when requesting its workspace’s sign-out', async () => {
+    const wrapper = await render(false);
+    try {
+      await wrapper.setProps({ sessionAction: { kind: 'signOut', label: 'Workspace sign-out' } });
+      const toggle = wrapper.get('[aria-haspopup="dialog"]');
+      expect(wrapper.find('[data-testid="logout"]').exists()).toBe(false);
+      await toggle.trigger('click');
+      expect(toggle.attributes('aria-expanded')).toBe('true');
+      const menu = wrapper.get('[role="dialog"]');
+      expect(menu.get('a[href="/settings/appearance"]').text()).toBe(
+        i18n.global.t('appearance.appearance'),
+      );
+      const signOut = menu
+        .findAll('button')
+        .find((button) => button.text() === 'Workspace sign-out');
+      expect(signOut).toBeDefined();
+      await signOut!.trigger('click');
+      await flushPromises();
+      expect(wrapper.emitted('signOut')).toHaveLength(1);
+      expect(toggle.attributes('aria-expanded')).toBe('false');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('uses the Core account’s motion policy only in a Core account workspace', async () => {
+    const wrapper = await render(true);
+    const settings = useCoreAccountSettings();
+    const load = vi
+      .spyOn(settings, 'load')
+      .mockResolvedValue({} as Awaited<ReturnType<typeof settings.load>>);
+    try {
+      expect(load).not.toHaveBeenCalled();
+      await wrapper.setProps({ showCoreProfile: true });
+      expect(load).toHaveBeenCalledTimes(1);
+      settings.value = {
+        settings: { interface: { animations: false, transparency: false } },
+      } as NonNullable<typeof settings.value>;
+      const { reducedMotion, transparencyRestricted } = useAppearance();
+      expect(reducedMotion.value).toBe(true);
+      expect(transparencyRestricted.value).toBe(true);
+      await wrapper.setProps({ showCoreProfile: false });
+      expect(reducedMotion.value).toBe(false);
+      expect(transparencyRestricted.value).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+});

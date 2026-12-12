@@ -25,11 +25,9 @@ const { data, loading, error, refresh } = useEducationResource(
     mode="offset"
     :offset="offset"
     :limit="50"
-    :has-more="data?.nextOffset !== null && data?.nextOffset !== undefined"
+    :next-offset="data?.nextOffset"
     :show-pagination="Boolean(data)"
     @update:offset="offset = $event"
-    @prev="offset = Math.max(0, offset - 50)"
-    @next="offset = data?.nextOffset ?? offset + 50"
     @retry="refresh"
   >
     <template #header-actions>

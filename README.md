@@ -52,7 +52,7 @@ Core и Commercial используют разные базы и учётные 
 
 В разработке Vite проксирует `/api/control/*` в Commercial на `:8090`, а остальные `/api/*` — в Core на `:8082`. Переопределения находятся в `apps/frontend/.env.local`, пример — [`.env.example`](apps/frontend/.env.example). Включение Education на сервере и во фронтенде не заменяет членство и права в организации. [Подключение Education](docs/architecture/EDUCATION_BACKEND.md)
 
-Действующий сеанс Core может восстановиться после обновления той же вкладки. Новая независимая вкладка и Commercial эту сессию не наследуют. Интерфейс поставляет Inter, Roboto, Space Mono и Solar SVG локально. Подробности — в [руководстве по интерфейсу](docs/frontend/README.md) и [перечне сторонних компонентов](THIRD_PARTY_NOTICES.md).
+Сеанс Core восстанавливается после обновления той же вкладки. У кабинета Commercial независимый серверный сеанс, общий для вкладок одного браузера. Vue получает данные пользователя, а не токены кабинета. Интерфейс поставляет Inter, Roboto, Space Mono и Solar SVG локально. Подробности — в [руководстве по интерфейсу](docs/frontend/README.md) и [перечне сторонних компонентов](THIRD_PARTY_NOTICES.md).
 
 Для локального входа ключом доступа откройте `http://localhost:5173`, если адрес WebAuthn не менялся. `localhost` и `127.0.0.1` — разные источники для браузера.
 
@@ -61,6 +61,18 @@ Core и Commercial используют разные базы и учётные 
 `./scripts/init-env.ps1` добавляет недостающие параметры, не сбрасывая имеющиеся секреты. Значения для внешних провайдеров задаёт оператор. Пароль существующей роли PostgreSQL меняют и в БД, и в конфигурации. Изменения `.env` недостаточно. Для существующей базы используйте [безопасное обновление](docs/operations/SAFE_DATABASE_UPGRADE.md), для промышленной установки — [порядок выпуска](docs/operations/RELEASE.md) и [восстановление](docs/operations/BACKUP_RESTORE.md).
 
 ## Проверки
+
+Проверки Python из корня репозитория после установки Ruff и mypy в окружение разработки:
+
+```powershell
+$pythonSources = git ls-files --cached --others --exclude-standard -- '*.py' |
+    Sort-Object -Unique | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+python -m ruff check $pythonSources
+python -m ruff format --check $pythonSources
+python -m mypy $pythonSources
+python -m unittest discover -s scripts/database -p 'test_*.py'
+python -m unittest discover -s scripts/storage -p 'test_*.py'
+```
 
 ```powershell
 cd apps/frontend

@@ -7,6 +7,7 @@ import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { computed, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import CurriculumItemEditForm from './CurriculumItemEditForm.vue';
 import { educationApi, type CurriculumModule, type CurriculumLesson } from './api';
 import { useEducationWorkspace } from './workspace';
 import {
@@ -17,6 +18,7 @@ import {
 } from './resources';
 import { useEducationI18n } from './i18n';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 const workspace = useEducationWorkspace();
 const route = useRoute();
@@ -212,7 +214,7 @@ async function confirmArchive(): Promise<void> {
     </template>
     <p
       v-if="actionError && !archiveOpen"
-      class="edu-error"
+      class="app-feedback-error"
       role="alert"
     >
       {{ uncertain ? t('education.uncertain') : issue(actionError) }}
@@ -220,7 +222,7 @@ async function confirmArchive(): Promise<void> {
     <template v-if="data">
       <p
         v-if="data.archivedAt"
-        class="edu-notice edu-notice--warning"
+        class="app-notice app-notice--warning"
       >
         {{ t('education.programArchivedHint') }}
       </p>
@@ -229,10 +231,13 @@ async function confirmArchive(): Promise<void> {
         padding="compact"
       >
         <p v-if="data.description && !editing">{{ data.description }}</p>
-        <form
+        <AppFormPage
           v-if="editing"
-          class="edu-form"
-          @submit.prevent="save"
+          width="full"
+          :show-cancel="false"
+          :submit-disabled="busy || uncertain"
+          :submit-label="t('education.save')"
+          @submit="save"
         >
           <AppInput
             id="edit-program-name"
@@ -244,24 +249,16 @@ async function confirmArchive(): Promise<void> {
           <AppInput
             id="edit-program-description"
             v-model="description"
-            :label="t('education.description')"
+            :label="t('common.description')"
             multiline
             :rows="4"
             maxlength="5000"
           />
-          <AppButton
-            leading-icon="check"
-            type="submit"
-            :disabled="busy || uncertain"
-            variant="primary"
-          >
-            {{ t('education.save') }}
-          </AppButton>
-        </form>
+        </AppFormPage>
       </AppPageSection>
       <div
         v-if="!moduleId"
-        class="edu-section-title"
+        class="app-section-heading"
       >
         <h2>{{ t('education.curriculumModules') }}</h2>
       </div>
@@ -274,11 +271,11 @@ async function confirmArchive(): Promise<void> {
       >
         <header
           v-if="!activeModule"
-          class="edu-section-title"
+          class="app-section-heading"
         >
           <h2>
             <RouterLink
-              class="edu-link"
+              class="app-compact-link"
               :to="`/programs/${id}/modules/${m.id}`"
             >
               {{ m.position }}. {{ m.name }}
@@ -291,56 +288,22 @@ async function confirmArchive(): Promise<void> {
             {{ t('education.archived') }}
           </EducationStatusBadge>
         </header>
-        <p class="edu-subtle">{{ m.description }}</p>
+        <p class="app-secondary-text">{{ m.description }}</p>
         <AppDisclosure
           v-if="!data.archivedAt && !m.archivedAt"
           :label="t('education.edit')"
         >
-          <form
+          <CurriculumItemEditForm
             v-if="moduleDrafts.get(m.id)"
-            class="edu-form"
-            @submit.prevent="saveModule(m)"
-          >
-            <AppInput
-              :id="`module-name-${m.id}`"
-              v-model="moduleDrafts.get(m.id)!.name"
-              :label="t('education.name')"
-              required
-              :maxlength="160"
-            />
-            <AppInput
-              :id="`module-description-${m.id}`"
-              v-model="moduleDrafts.get(m.id)!.description"
-              :label="t('education.description')"
-              :maxlength="5000"
-            />
-            <AppInput
-              :id="`module-position-${m.id}`"
-              v-model.number="moduleDrafts.get(m.id)!.position"
-              :label="t('education.position')"
-              type="number"
-              min="0"
-              required
-            />
-            <div class="edu-form-actions">
-              <AppButton
-                leading-icon="check"
-                type="submit"
-                :disabled="busy || uncertain"
-                variant="soft"
-              >
-                {{ t('education.save') }}
-              </AppButton>
-              <AppButton
-                type="button"
-                :disabled="busy || uncertain"
-                @click="askArchive({ kind: 'module', value: m })"
-                variant="danger"
-              >
-                {{ t('education.archive') }}
-              </AppButton>
-            </div>
-          </form>
+            :id-prefix="`curriculum-module-${m.id}`"
+            v-model:name="moduleDrafts.get(m.id)!.name"
+            v-model:description="moduleDrafts.get(m.id)!.description"
+            v-model:position="moduleDrafts.get(m.id)!.position"
+            :busy="busy"
+            :uncertain="uncertain"
+            @save="saveModule(m)"
+            @archive="askArchive({ kind: 'module', value: m })"
+          />
         </AppDisclosure>
         <ol class="edu-module__lessons">
           <li
@@ -349,7 +312,7 @@ async function confirmArchive(): Promise<void> {
           >
             <div>
               <strong>{{ lesson.position }}. {{ lesson.title }}</strong>
-              <p class="edu-subtle">{{ lesson.description }}</p>
+              <p class="app-secondary-text">{{ lesson.description }}</p>
               <EducationStatusBadge
                 v-if="lesson.archivedAt"
                 status="archived"
@@ -361,58 +324,27 @@ async function confirmArchive(): Promise<void> {
               v-if="!data.archivedAt && !m.archivedAt && !lesson.archivedAt"
               :label="t('education.edit')"
             >
-              <form
+              <CurriculumItemEditForm
                 v-if="lessonDrafts.get(lesson.id)"
-                class="edu-form"
-                @submit.prevent="saveLesson(lesson)"
-              >
-                <AppInput
-                  :id="`lesson-title-${lesson.id}`"
-                  v-model="lessonDrafts.get(lesson.id)!.title"
-                  :label="t('education.name')"
-                  required
-                  :maxlength="160"
-                />
-                <AppInput
-                  :id="`lesson-description-${lesson.id}`"
-                  v-model="lessonDrafts.get(lesson.id)!.description"
-                  :label="t('education.description')"
-                  :maxlength="5000"
-                />
-                <AppInput
-                  :id="`lesson-position-${lesson.id}`"
-                  v-model.number="lessonDrafts.get(lesson.id)!.position"
-                  :label="t('education.position')"
-                  type="number"
-                  min="0"
-                  required
-                />
-                <div class="edu-form-actions">
-                  <AppButton
-                    leading-icon="check"
-                    type="submit"
-                    :disabled="busy || uncertain"
-                    variant="soft"
-                  >
-                    {{ t('education.save') }}
-                  </AppButton>
-                  <AppButton
-                    type="button"
-                    :disabled="busy || uncertain"
-                    @click="askArchive({ kind: 'lesson', value: lesson })"
-                    variant="danger"
-                  >
-                    {{ t('education.archive') }}
-                  </AppButton>
-                </div>
-              </form>
+                :id-prefix="`curriculum-lesson-${lesson.id}`"
+                v-model:name="lessonDrafts.get(lesson.id)!.title"
+                v-model:description="lessonDrafts.get(lesson.id)!.description"
+                v-model:position="lessonDrafts.get(lesson.id)!.position"
+                :busy="busy"
+                :uncertain="uncertain"
+                @save="saveLesson(lesson)"
+                @archive="askArchive({ kind: 'lesson', value: lesson })"
+              />
             </AppDisclosure>
           </li>
         </ol>
-        <form
+        <AppFormPage
           v-if="!data.archivedAt && !m.archivedAt"
-          class="edu-form"
-          @submit.prevent="addLesson(m)"
+          width="full"
+          :show-cancel="false"
+          :submit-disabled="busy || uncertain"
+          :submit-label="t('education.addCurriculumLesson')"
+          @submit="addLesson(m)"
         >
           <AppInput
             :id="`new-lesson-${m.id}`"
@@ -421,23 +353,18 @@ async function confirmArchive(): Promise<void> {
             required
             :maxlength="160"
           />
-          <AppButton
-            leading-icon="check"
-            type="submit"
-            :disabled="busy || uncertain"
-            variant="soft"
-          >
-            {{ t('education.addCurriculumLesson') }}
-          </AppButton>
-        </form>
+        </AppFormPage>
       </AppCard>
       <AppPageSection
         v-if="!data.archivedAt && !moduleId"
         :title="t('education.addModule')"
       >
-        <form
-          class="edu-form"
-          @submit.prevent="addModule"
+        <AppFormPage
+          width="full"
+          :show-cancel="false"
+          :submit-disabled="busy || uncertain"
+          :submit-label="t('education.addModule')"
+          @submit="addModule"
         >
           <AppInput
             id="new-module-name"
@@ -449,18 +376,10 @@ async function confirmArchive(): Promise<void> {
           <AppInput
             id="new-module-description"
             v-model="moduleDescription"
-            :label="t('education.description')"
+            :label="t('common.description')"
             :maxlength="5000"
           />
-          <AppButton
-            leading-icon="check"
-            type="submit"
-            :disabled="busy || uncertain"
-            variant="primary"
-          >
-            {{ t('education.addModule') }}
-          </AppButton>
-        </form>
+        </AppFormPage>
       </AppPageSection>
     </template>
     <AppConfirmDialog
@@ -475,7 +394,7 @@ async function confirmArchive(): Promise<void> {
     >
       <p
         v-if="actionError"
-        class="edu-error"
+        class="app-feedback-error"
         role="alert"
       >
         {{ uncertain ? t('education.uncertain') : issue(actionError) }}
@@ -483,3 +402,32 @@ async function confirmArchive(): Promise<void> {
     </AppConfirmDialog>
   </AppEntityPage>
 </template>
+
+<style scoped>
+.edu-module {
+  scroll-margin-top: 92px;
+  margin-top: var(--space-16);
+}
+.edu-module__lessons {
+  list-style: none;
+  margin: var(--space-12) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-8);
+}
+.edu-module__lessons > li {
+  border-top: 1px solid var(--border);
+  padding: var(--space-12) 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+.edu-module__lessons > li > div:first-child {
+  flex: 1;
+  min-width: 150px;
+}
+.edu-module__lessons input {
+  max-width: 100%;
+}
+</style>

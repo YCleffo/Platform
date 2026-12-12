@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { commercialAuth } from '@/core/api';
 import { useMfaEnrollment } from './useMfaEnrollment';
 import { ApiError } from '@/shared/api/errors';
+import { beginSession, endSession } from '@/core/auth/session';
+import { effectScope } from 'vue';
 
 vi.mock('@/core/api', () => ({
   commercialAuth: {
@@ -65,5 +67,38 @@ describe('useMfaEnrollment', () => {
     expect(state.setup.value?.factor_id).toBe('factor-1');
     expect(state.recoveryCodes.value).toEqual([]);
     expect(state.error.value).toBeInstanceOf(ApiError);
+  });
+
+  it('clears enrollment secrets and ignores the previous confirmation after switching user', async () => {
+    beginSession('first-user');
+    const scope = effectScope();
+    try {
+      vi.mocked(commercialAuth.beginTotpSetup).mockResolvedValue({
+        factor_id: 'factor-1',
+        secret: 'SECRET',
+        otpauth_uri: 'otpauth://totp/Platform:user?secret=SECRET',
+      });
+      let complete!: (value: { recovery_codes: string[] }) => void;
+      vi.mocked(commercialAuth.confirmTotpSetup).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            complete = resolve;
+          }),
+      );
+      const state = scope.run(useMfaEnrollment)!;
+      await state.begin();
+      const confirmation = state.confirm('123456');
+      await expect(state.confirm('123456')).resolves.toBe(false);
+      expect(commercialAuth.confirmTotpSetup).toHaveBeenCalledTimes(1);
+
+      beginSession('next-user');
+      expect(state.setup.value).toBeNull();
+      complete({ recovery_codes: ['prior-user-code'] });
+      await expect(confirmation).resolves.toBe(false);
+      expect(state.recoveryCodes.value).toEqual([]);
+    } finally {
+      scope.stop();
+      endSession();
+    }
   });
 });

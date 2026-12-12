@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { useEducationI18n } from '@/modules/education/i18n';
+import { actT } from '@/modules/activity/activityI18n';
 
 defineProps<{
   editingNewVersion: boolean;
@@ -12,24 +12,16 @@ const emit = defineEmits<{
   duplicate: [];
   editNewVersion: [];
 }>();
-
-const { t } = useEducationI18n();
 </script>
 
 <template>
   <div class="edu-immutable-banner">
     <div class="edu-immutable-banner__text">
       <strong>
-        {{
-          editingNewVersion ? t('education.editNewVersion') : t('education.publishedImmutableTitle')
-        }}
+        {{ editingNewVersion ? actT('editNewVersion') : actT('publishedImmutableTitle') }}
       </strong>
       <p>
-        {{
-          editingNewVersion
-            ? t('education.newVersionDraftNotice')
-            : t('education.publishedImmutableDesc')
-        }}
+        {{ editingNewVersion ? actT('newVersionDraftNotice') : actT('publishedImmutableDesc') }}
       </p>
     </div>
     <div class="edu-immutable-banner__actions">
@@ -40,7 +32,7 @@ const { t } = useEducationI18n();
         variant="secondary"
         size="s"
       >
-        {{ t('education.duplicateAsDraft') }}
+        {{ actT('duplicateAsDraft') }}
       </AppButton>
       <AppButton
         v-if="!editingNewVersion"
@@ -49,7 +41,7 @@ const { t } = useEducationI18n();
         variant="primary"
         size="s"
       >
-        {{ t('education.editNewVersion') }}
+        {{ actT('editNewVersion') }}
       </AppButton>
     </div>
   </div>

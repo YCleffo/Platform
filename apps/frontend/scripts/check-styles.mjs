@@ -14,7 +14,6 @@ const whiteContentSurfaces = new Set([
 ]);
 // These dimensions align fixed elements or reserve room for them in the layout.
 const fixedSpacing = new Set([
-  'modules/education/education.css|.edu-sr-only|margin|-1px',
   'modules/workspace/CommandPalette.vue|.cmd-palette__backdrop|padding|88px',
   'shared/styles/base.css|.visually-hidden|margin|-1px',
   'shared/ui/navigation/AppBottomNav.vue|.app-bottom-nav__pill|margin-top|-21px',

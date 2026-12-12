@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import { formatDateTime } from '@/shared/formatting/date';
+import { formatFileSize } from '@/shared/formatting/fileSize';
 import { useEducationI18n } from '../i18n';
 import type { FileVersion, StorageFile } from './storage';
-import { formatBytes, formatDate } from './studentDocumentsFormat';
 
 defineProps<{
   open: boolean;
@@ -31,27 +33,28 @@ const { t, locale } = useEducationI18n();
       <template v-if="file">
         <p
           v-if="loading"
-          class="edu-subtle"
+          class="app-secondary-text"
         >
           {{ t('education.loading') }}
         </p>
         <p
           v-if="error"
-          class="edu-error"
+          class="app-feedback-error"
           role="alert"
         >
           {{ error }}
         </p>
-        <ul class="edu-list">
+        <AppItemList>
           <li
             v-for="version in versions"
             :key="version.id"
-            class="edu-list__item"
+            class="app-item-list__row"
           >
             <div>
               <strong>{{ t('education.versionNumber', { version: version.version }) }}</strong>
-              <p class="edu-subtle">
-                {{ formatBytes(version.sizeBytes) }} · {{ formatDate(version.createdAt, locale) }}
+              <p class="app-secondary-text">
+                {{ formatFileSize(version.sizeBytes, locale) }} ·
+                {{ formatDateTime(version.createdAt, locale) }}
               </p>
             </div>
             <AppButton
@@ -69,7 +72,7 @@ const { t, locale } = useEducationI18n();
               }}
             </AppButton>
           </li>
-        </ul>
+        </AppItemList>
         <AppButton
           type="button"
           @click="emit('update:open', false)"

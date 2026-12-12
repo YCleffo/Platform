@@ -150,7 +150,11 @@ async function revokeOperatorToken(token: string): Promise<void> {
   });
   if (!response.ok) throw new ApiError(response.status, 'logout_failed', 'Operator logout failed.');
 }
-async function establish(value: unknown, epoch: number): Promise<void> {
+async function establish(
+  value: unknown,
+  epoch: number,
+  onVerified?: () => Promise<void> | undefined,
+): Promise<void> {
   if (epoch !== operatorEpoch.value) throw new SupersededOperationError();
   if (!isTokens(value)) throw new ApiResponseError('/auth/login');
   tokens.value = value;
@@ -168,6 +172,8 @@ async function establish(value: unknown, epoch: number): Promise<void> {
       (!identity.privacy && !identity.finance && !identity.catalog)
     )
       throw new ApiResponseError('/operator/me');
+    if (onVerified) await onVerified();
+    if (epoch !== operatorEpoch.value) throw new SupersededOperationError();
     operatorIdentity.value = identity;
     operatorChallenge.value = '';
   } catch (error) {
@@ -202,13 +208,17 @@ export async function loginOperator(email: string, password: string): Promise<vo
   }
   await establish(value, epoch);
 }
-export async function verifyOperator(code: string, recovery: boolean): Promise<void> {
+export async function verifyOperator(
+  code: string,
+  recovery: boolean,
+  onVerified?: () => Promise<void> | undefined,
+): Promise<void> {
   const epoch = operatorEpoch.value;
   const value = await auth('/mfa/login/verify', {
     challenge_token: operatorChallenge.value,
     ...(recovery ? { recovery_code: code } : { code }),
   });
-  await establish(value, epoch);
+  await establish(value, epoch, onVerified);
 }
 export async function logoutOperator(): Promise<void> {
   const token = tokens.value?.access_token;

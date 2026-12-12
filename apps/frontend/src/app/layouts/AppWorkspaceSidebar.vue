@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { useId } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
+import { navigationLocation } from '@/shared/navigation/activeRoute';
+import AppNavLink from '@/shared/ui/navigation/AppNavLink.vue';
 import AppNavRail from '@/shared/ui/navigation/AppNavRail.vue';
 import AppSidebarToggle from '@/shared/ui/navigation/AppSidebarToggle.vue';
+import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import type { MenuGroup, MenuLink } from './appNavigationLinks';
 
@@ -29,7 +32,13 @@ const navigationId = useId();
     :class="{ 'app-workspace-sidebar--collapsed': collapsed }"
     :aria-label="sidebar.label"
   >
-    <div class="app-workspace-sidebar__heading">
+    <div class="app-workspace-sidebar__heading app-header-band">
+      <AppSidebarToggle
+        class="app-workspace-sidebar__toggle"
+        :expanded="!collapsed"
+        :controls="navigationId"
+        @toggle="emit('toggle')"
+      />
       <RouterLink
         :to="sidebar.home"
         class="app-workspace-sidebar__brand"
@@ -38,76 +47,103 @@ const navigationId = useId();
       >
         {{ $t('app.name') }}
       </RouterLink>
-      <AppSidebarToggle
-        :expanded="!collapsed"
-        :controls="navigationId"
-        @toggle="emit('toggle')"
-      />
     </div>
-    <div class="app-workspace-sidebar__scroll">
-      <AppNavRail
-        :id="navigationId"
-        class="app-workspace-sidebar__nav"
-        :label="sidebar.label"
-        :active-key="activeRoute"
+    <AppScrollArea
+      v-slot="{ viewport }"
+      :rail="!collapsed"
+      :label="sidebar.label"
+      compact
+    >
+      <div
+        v-bind="viewport"
+        class="app-workspace-sidebar__scroll"
       >
-        <div
-          v-for="group in sidebar.groups"
-          :key="group.key"
-          class="app-workspace-sidebar__group"
-          :role="sidebar.groups.length > 1 ? 'group' : undefined"
-          :aria-label="sidebar.groups.length > 1 ? group.title : undefined"
+        <AppNavRail
+          :id="navigationId"
+          class="app-workspace-sidebar__nav"
+          :label="sidebar.label"
+          :active-key="activeRoute"
+          hover-preview
         >
-          <RouterLink
-            v-for="item in group.links"
-            :key="item.routeName"
-            v-tooltip.right="collapsed"
-            class="app-workspace-sidebar__link"
-            :to="item.to ?? { name: item.routeName }"
-            :aria-label="item.label"
-            :aria-current="activeRoute === item.routeName ? 'page' : undefined"
-            active-class=""
-            exact-active-class=""
-            @pointerenter="emit('prefetch', item)"
-            @focus="emit('prefetch', item)"
+          <div
+            v-for="group in sidebar.groups"
+            :key="group.key"
+            class="app-workspace-sidebar__group"
+            :role="sidebar.groups.length > 1 ? 'group' : undefined"
+            :aria-label="sidebar.groups.length > 1 ? group.title : undefined"
           >
-            <component
-              :is="item.icon"
-              :size="21"
-              aria-hidden="true"
-            />
-            <span class="app-workspace-sidebar__label">{{ item.label }}</span>
-          </RouterLink>
-        </div>
-      </AppNavRail>
-    </div>
+            <AppNavLink
+              v-for="item in group.links"
+              :key="item.routeName"
+              v-tooltip.right="collapsed"
+              class="app-workspace-sidebar__link"
+              :to="navigationLocation(item)"
+              :aria-label="item.label"
+              :current="activeRoute === item.routeName"
+              @pointerenter="emit('prefetch', item)"
+              @focus="emit('prefetch', item)"
+            >
+              <span
+                class="app-workspace-sidebar__icon"
+                aria-hidden="true"
+              >
+                <component
+                  :is="item.icon"
+                  :size="21"
+                />
+              </span>
+              <span class="app-workspace-sidebar__label">{{ item.label }}</span>
+            </AppNavLink>
+          </div>
+        </AppNavRail>
+      </div>
+    </AppScrollArea>
   </aside>
 </template>
 
 <style scoped>
 .app-workspace-sidebar {
+  --workspace-sidebar-inset: min(
+    var(--space-8),
+    (var(--app-header-desktop-min-height) - var(--control-size-m)) / 2
+  );
+  --workspace-sidebar-leading: calc(
+    var(--app-header-desktop-min-height) - 2 * var(--workspace-sidebar-inset)
+  );
   position: sticky;
   inset-block-start: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--space-8);
+  grid-template-rows: var(--app-layout-header-height) minmax(0, 1fr);
   block-size: 100dvh;
   min-inline-size: 0;
-  padding: var(--space-8);
-  border-inline-end: var(--control-stroke) solid var(--border);
   background: var(--surface);
+}
+.app-workspace-sidebar::after {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  border-inline-end: var(--control-stroke) solid var(--border);
+  pointer-events: none;
+  content: '';
 }
 .app-workspace-sidebar__heading {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: var(--workspace-sidebar-leading) minmax(0, 1fr);
+  grid-template-rows: var(--app-header-desktop-min-height);
   align-items: center;
-  min-block-size: var(--action-touch-min);
-  padding-inline-start: var(--space-8);
+  align-content: start;
+  padding-inline: var(--workspace-sidebar-inset);
+  overflow: clip;
+}
+.app-workspace-sidebar__toggle {
+  justify-self: center;
 }
 .app-workspace-sidebar__scroll {
   overflow: hidden auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  padding-block: var(--space-8);
+  padding-inline: var(--workspace-sidebar-inset);
+  scroll-padding-block: var(--space-8);
 }
 .app-workspace-sidebar__nav {
   display: grid;
@@ -125,33 +161,62 @@ const navigationId = useId();
 }
 .app-workspace-sidebar__link {
   display: grid;
-  grid-template-columns: var(--action-touch-min) minmax(0, 1fr);
+  grid-template-columns: var(--workspace-sidebar-leading) minmax(0, 1fr);
   align-items: center;
   min-inline-size: 0;
-  min-block-size: var(--action-touch-min);
+  min-block-size: max(var(--action-touch-min), var(--control-size-m));
   border-radius: var(--radius-control-m);
   overflow: hidden;
   color: var(--text-2);
   text-decoration: none;
   transition: var(--theme-transition);
 }
-.app-workspace-sidebar__link > svg {
+.app-workspace-sidebar__icon {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
   justify-self: center;
+  inline-size: var(--control-size-m);
+  block-size: var(--control-size-m);
+  border-radius: var(--radius-control-m);
+  transition: var(--theme-transition);
+}
+.app-workspace-sidebar__icon::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--surface-hover);
+  opacity: 0;
+  pointer-events: none;
+  content: '';
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-fast-duration) var(--motion-ease);
 }
 .app-workspace-sidebar__link[aria-current='page'] {
   color: var(--accent-text);
   font-weight: var(--type-body-small-emphasis-weight);
 }
-.app-workspace-sidebar__link:hover,
-.app-workspace-sidebar__link:focus-visible {
-  background: var(--surface-hover);
+.app-workspace-sidebar__link:is(:hover, :focus-visible, :active)
+  .app-workspace-sidebar__icon::before {
+  opacity: 1;
 }
-.app-workspace-sidebar__link:focus-visible,
+.app-workspace-sidebar__link:active .app-workspace-sidebar__icon::before {
+  background: var(--surface-2);
+}
+.app-workspace-sidebar__link:focus-visible {
+  outline: none;
+}
+.app-workspace-sidebar__link:focus-visible .app-workspace-sidebar__icon,
 .app-workspace-sidebar__brand:focus-visible {
   outline: var(--focus-outline);
   outline-offset: var(--focus-inset);
 }
 .app-workspace-sidebar__brand {
+  justify-self: start;
+  max-inline-size: 100%;
   color: var(--text-1);
   font-size: var(--type-body-medium-emphasis-size);
   line-height: var(--type-body-medium-emphasis-line);
@@ -159,23 +224,26 @@ const navigationId = useId();
   letter-spacing: var(--type-body-medium-emphasis-tracking);
   text-decoration: none;
 }
-.app-workspace-sidebar__brand,
-.app-workspace-sidebar__label {
+:is(.app-workspace-sidebar__brand, .app-workspace-sidebar__label) {
   min-inline-size: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   opacity: 1;
+  translate: 0;
   transition:
     var(--theme-transition),
-    opacity var(--motion-control-duration) var(--motion-segment-ease);
+    opacity var(--motion-enter-duration) var(--motion-ease),
+    translate var(--motion-control-duration) var(--motion-ease);
 }
-.app-workspace-sidebar:not(.app-workspace-sidebar--collapsed)
-  :is(.app-workspace-sidebar__brand, .app-workspace-sidebar__label) {
-  transition-delay: calc(var(--motion-control-duration) / 2);
+.app-workspace-sidebar--collapsed .app-workspace-sidebar__scroll {
+  /* The native viewport still handles wheel, touch and keyboard movement. */
+  scrollbar-width: none;
 }
 .app-workspace-sidebar--collapsed
   :is(.app-workspace-sidebar__brand, .app-workspace-sidebar__label) {
   opacity: 0;
+  translate: calc(-1 * var(--space-8));
+  pointer-events: none;
 }
 </style>

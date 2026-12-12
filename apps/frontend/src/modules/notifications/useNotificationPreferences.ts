@@ -30,6 +30,7 @@ export function useNotificationPreferences(options: PreferencesOptions) {
   let scopeController = new AbortController();
 
   async function loadPreferences(): Promise<void> {
+    if (loadingPreferences.value || savingPreferences.value) return;
     const scope = scopeRevision;
     const org = options.organizationId();
     loadingPreferences.value = true;
@@ -58,7 +59,7 @@ export function useNotificationPreferences(options: PreferencesOptions) {
 
   async function togglePrefs(): Promise<void> {
     showPreferences.value = !showPreferences.value;
-    if (showPreferences.value && (preferences.value.length === 0 || preferencesError.value)) {
+    if (showPreferences.value && (!deliveryDraft.value || preferencesError.value)) {
       await loadPreferences();
     }
   }
@@ -69,6 +70,7 @@ export function useNotificationPreferences(options: PreferencesOptions) {
     value: boolean,
   ): Promise<void> {
     if (savingPreferences.value) return;
+    const previous = pref[channel];
     pref[channel] = value;
     const scope = scopeRevision;
     const org = options.organizationId();
@@ -85,8 +87,7 @@ export function useNotificationPreferences(options: PreferencesOptions) {
       }
     } catch (caught) {
       if (scope === scopeRevision) {
-        preferences.value = [];
-        showPreferences.value = false;
+        pref[channel] = previous;
         toast.error(resolveErrorMessage(caught));
       }
     } finally {
@@ -95,7 +96,7 @@ export function useNotificationPreferences(options: PreferencesOptions) {
   }
 
   function updateDelivery(patch: Partial<NotificationDeliverySettings>): void {
-    if (!deliveryDraft.value) return;
+    if (!deliveryDraft.value || savingPreferences.value) return;
     deliveryDraft.value = { ...deliveryDraft.value, ...patch };
   }
 

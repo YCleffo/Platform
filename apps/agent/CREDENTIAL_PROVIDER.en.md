@@ -6,7 +6,7 @@ The native source implements the dedicated test-VM path, but its C++ compilation
 
 ## Executed boundary
 
-`Platform.Agent.Service` runs as LocalSystem through SCM or in explicit `--console` development mode. `Platform.Agent.Ui` is a Windows Forms application with an optional JSON console client. The ordinary `platform-agent` pipe carries versioned status, enrollment and end-session requests; OS-authenticated SID/administrator checks determine authorization. It never returns Windows passwords. A device end request reaches the authenticated backend before local sign-out can start.
+`Service` runs as LocalSystem through SCM or in explicit `--console` development mode. `Agent` is a Windows Forms application with an optional JSON console client. The ordinary `platform-agent` pipe carries versioned status, enrollment and end-session requests; OS-authenticated SID/administrator checks determine authorization. It never returns Windows passwords. A device end request reaches the authenticated backend before local sign-out can start.
 
 `Platform.CredentialProvider` is a separate x64 COM DLL for `CPUS_LOGON`. It adds one classroom tile and does not filter, disable, replace or auto-select any built-in provider. The title is visible in both selected and unselected tiles. Activation uses CLSID `{A14BF3C8-E945-47C4-83AB-38CF95BB7F02}` and the `DllGetClassObject`/`DllCanUnloadNow` exports; there is no `DllRegisterServer` or `regsvr32` contract.
 
@@ -27,10 +27,10 @@ Sign-out addresses only WTS sessions with the exact managed SID. Cleanup require
 ## Build and deployment
 
 ```powershell
-dotnet build .\apps\agent\Platform.Agent.Service\Platform.Agent.Service.csproj
-dotnet build .\apps\agent\Platform.Agent.Ui\Platform.Agent.Ui.csproj
+dotnet build .\apps\agent\Service\Platform.Service.csproj
+dotnet build .\apps\agent\Agent\Platform.Agent.csproj
 # C++ requires VS C++ v143 x64 tools plus Windows SDK:
-msbuild .\apps\agent\Platform.CredentialProvider\Platform.CredentialProvider.vcxproj /p:Configuration=Release /p:Platform=x64
+msbuild .\apps\agent\Service\Native\CredentialProvider\Platform.CredentialProvider.vcxproj /p:Configuration=Release /p:Platform=x64
 ```
 
 `Install-Service.ps1` copies a published service into Program Files, sets private ProgramData ACLs, creates/updates only the owned `PlatformAgent` service, sets its LocalSystem environment, and optionally registers the x64 provider's COM/tile keys. `Test-Service.ps1` checks the actual service IPC and configuration. `Uninstall-Service.ps1` removes only the owned SCM/COM registrations and preserves binaries, accounts, profiles, Documents and journals. Emergency registration removal may use an expired matching VM permit, but still requires virtual firmware and MachineGuid identity.

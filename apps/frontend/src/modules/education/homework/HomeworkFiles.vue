@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
@@ -7,7 +8,7 @@ import { Trash2 } from '@/shared/ui/icons';
 import FileAttachment from '@/shared/ui/media/FileAttachment.vue';
 import { fileCapability } from '@/shared/media/fileViewer';
 import { homeworkApi, type HomeworkFile } from './api';
-import { useHomeworkMutation } from './resources';
+import { useOrganizationMutation } from '../organizationResource';
 import { educationFileAccept, educationFileLimit, type TransferProgress } from '../fileTransfer';
 import { educationViewerFile } from '../downloads';
 import { useEducationError } from '../resources';
@@ -29,12 +30,13 @@ const emit = defineEmits<{ changed: [] }>();
 const { t } = useEducationI18n();
 const issue = useEducationError();
 const operations = useOperationsCenter();
-const { busy, error, uncertain, run } = useHomeworkMutation(
+const { busy, error, uncertain, run } = useOrganizationMutation(
   () => props.organizationId,
   () => props.assignmentId,
 );
 const validation = ref('');
 const progress = shallowRef<TransferProgress | null>(null);
+const uploadPreview = shallowRef<File | null>(null);
 const entries = computed(() => {
   const org = props.organizationId;
   return props.files.map((item) => ({
@@ -60,6 +62,7 @@ function clearTransfers(): void {
   }
   uploadController = null;
   progress.value = null;
+  uploadPreview.value = null;
   validation.value = '';
 }
 
@@ -97,6 +100,7 @@ async function onFilesSelected(files: File[]): Promise<void> {
     return;
   }
   const request = new AbortController();
+  uploadPreview.value = file;
   uploadController = request;
   const tracker = operations.registerUpload({
     organizationId: props.organizationId,
@@ -150,6 +154,7 @@ async function onFilesSelected(files: File[]): Promise<void> {
       uploadController = null;
       uploadHandle = null;
       progress.value = null;
+      uploadPreview.value = null;
     }
   }
 }
@@ -164,10 +169,7 @@ async function remove(file: HomeworkFile): Promise<void> {
 <template>
   <section class="edu-homework-files">
     <h3>{{ title }}</h3>
-    <ul
-      v-if="files.length"
-      class="edu-list"
-    >
+    <AppItemList v-if="files.length">
       <li
         v-for="{ item, file } in entries"
         :key="file.trackKey"
@@ -193,10 +195,12 @@ async function remove(file: HomeworkFile): Promise<void> {
           </template>
         </FileAttachment>
       </li>
-    </ul>
+    </AppItemList>
     <AppFileDropzone
       v-if="editable"
       compact
+      :model-value="uploadPreview"
+      :removable="false"
       :accept="educationFileAccept"
       :label="t('education.homeworkUpload')"
       :hint="t('education.homeworkFileHint')"
@@ -211,7 +215,7 @@ async function remove(file: HomeworkFile): Promise<void> {
     />
     <p
       v-if="error"
-      class="edu-error"
+      class="app-feedback-error"
       role="alert"
     >
       {{ issue(error) }}
@@ -223,7 +227,7 @@ async function remove(file: HomeworkFile): Promise<void> {
       {{ t('education.homeworkUncertain') }}
       <button
         type="button"
-        class="edu-link"
+        class="app-compact-link"
         @click="
           emit('changed');
           uncertain = false;

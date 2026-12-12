@@ -100,12 +100,12 @@ function isConsent(v: unknown): v is CoreConsent {
   );
 }
 export const coreAccount = {
-  async preferences(): Promise<CorePreferences> {
-    return checked(await coreAdminHttp.get('/auth/me'), isCorePreferences, '/auth/me');
-  },
-  async patchPreferences(patch: Partial<CorePreferences>): Promise<CorePreferences> {
+  async patchPreferences(
+    patch: Partial<CorePreferences>,
+    signal?: AbortSignal,
+  ): Promise<CorePreferences> {
     return checked(
-      await coreAdminHttp.patch('/auth/me/preferences', patch),
+      await coreAdminHttp.patch('/auth/me/preferences', patch, signal),
       isCorePreferences,
       '/auth/me/preferences',
     );

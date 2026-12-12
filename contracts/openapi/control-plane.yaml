@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API Commercial Control Plane платформы Platform
-  version: 3.11.0
+  version: 3.12.0
   description: >-
     Пользовательский API Commercial. Секреты провайдеров, ключи запросов, исходные уведомления и фискальные ПД клиента
     не возвращаются. Неизвестный маршрут даёт 404 с error.code resource_not_found; неподдерживаемый метод — 405 с
@@ -11,6 +11,9 @@ servers:
   - url: /
 security:
   - bearerAuth: []
+  - commercialBrowserSession: []
+    commercialBrowserTransport: []
+    expectedControlUser: []
 paths:
   /api/control/operator/me:
     get:
@@ -331,6 +334,10 @@ paths:
           description: Метрики выключены или токен отсутствует
   /api/control/me:
     get:
+      security:
+        - bearerAuth: []
+        - commercialBrowserSession: []
+          commercialBrowserTransport: []
       operationId: getCurrentUser
       responses:
         "200":
@@ -394,11 +401,77 @@ paths:
           $ref: "#/components/responses/Error"
   /api/control/auth/logout:
     post:
+      security:
+        - bearerAuth: []
       operationId: logout
       responses:
         "204":
           description: Выход выполнен
         "401":
+          $ref: "#/components/responses/Error"
+  /api/control/auth/browser/login:
+    post:
+      security:
+        - commercialBrowserTransport: []
+      operationId: startCommercialBrowserSession
+      description: Успешный вход устанавливает серверную cookie. Если требуется MFA, сессия не создаётся до подтверждения. Токены в JSON не возвращаются.
+      requestBody:
+        $ref: "#/components/requestBodies/EmailPassword"
+      responses:
+        "200":
+          description: Браузерная сессия или проверочный запрос MFA.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/CommercialBrowserAuthenticated"
+                  - $ref: "#/components/schemas/CommercialBrowserChallenge"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/control/auth/browser/mfa/login/verify:
+    post:
+      security:
+        - commercialBrowserTransport: []
+      operationId: verifyCommercialBrowserMfa
+      description: Одноразовый запрос MFA приходит из краткоживущей HttpOnly cookie. В теле передаётся ровно одно из code или recovery_code.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: { type: [string, "null"] }
+                recovery_code: { type: [string, "null"] }
+      responses:
+        "200":
+          description: Подтверждена MFA и установлена браузерная cookie без токенов в JSON.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommercialBrowserAuthenticated"
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/control/auth/browser/logout:
+    post:
+      security:
+        - commercialBrowserTransport: []
+      operationId: logoutCommercialBrowserSession
+      description: Отзывает серверный сеанс и удаляет cookie. Если вкладка указала другого пользователя, сервер не затрагивает текущий сеанс.
+      parameters:
+        - name: X-Platform-Expected-Control-User
+          in: header
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Выход выполнен или браузерного сеанса нет.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
           $ref: "#/components/responses/Error"
   /api/control/auth/password/reset/request:
     post:
@@ -477,7 +550,7 @@ paths:
     post:
       security: []
       operationId: verifyMfaLogin
-      description: Передайте ровно одно из code или recovery_code.
+      description: Передайте ровно одно из code или recovery_code вместе с challenge_token.
       requestBody:
         $ref: "#/components/requestBodies/MfaVerify"
       responses:
@@ -953,6 +1026,8 @@ paths:
     parameters:
       - $ref: "#/components/parameters/PlanChangeId"
     get:
+      security:
+        - bearerAuth: []
       operationId: getExternalPlanChangeCompensation
       description: >-
         Только активным финансовым операторам Platform. Возвращает неизменяемую ссылку на доказательство для независимой
@@ -963,6 +1038,8 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
     post:
+      security:
+        - bearerAuth: []
       operationId: proposeExternalPlanChangeCompensation
       description: >-
         Требует финансового оператора и недавней MFA. Записывает подтверждение уже выполненного полного внешнего
@@ -982,6 +1059,8 @@ paths:
     parameters:
       - $ref: "#/components/parameters/AttestationId"
     post:
+      security:
+        - bearerAuth: []
       operationId: approveExternalPlanChangeCompensation
       description: >-
         Другой активный финансовый оператор с недавней MFA подтверждает тот же перевод и документ. Только после этого
@@ -1001,6 +1080,8 @@ paths:
     parameters:
       - $ref: "#/components/parameters/AttestationId"
     post:
+      security:
+        - bearerAuth: []
       operationId: rejectExternalPlanChangeCompensation
       description: >-
         Другой активный финансовый оператор с недавней MFA отклоняет предложение с причиной. Финансовая блокировка
@@ -1281,6 +1362,8 @@ paths:
           $ref: "#/components/responses/Error"
   /api/control/privacy/operator/requests/intake:
     post:
+      security:
+        - bearerAuth: []
       operationId: intakePrivacySubjectRequest
       requestBody:
         $ref: "#/components/requestBodies/PrivacyRequestIntake"
@@ -1299,6 +1382,8 @@ paths:
     parameters:
       - $ref: "#/components/parameters/PrivacyRequestId"
     post:
+      security:
+        - bearerAuth: []
       operationId: resolvePrivacySubjectRequest
       requestBody:
         $ref: "#/components/requestBodies/PrivacyRequestResolution"
@@ -1317,6 +1402,8 @@ paths:
           $ref: "#/components/responses/Error"
   /api/control/privacy/operator/incidents:
     post:
+      security:
+        - bearerAuth: []
       operationId: detectPrivacyIncident
       requestBody:
         $ref: "#/components/requestBodies/PrivacyIncidentDetect"
@@ -1335,6 +1422,8 @@ paths:
     parameters:
       - $ref: "#/components/parameters/PrivacyIncidentId"
     post:
+      security:
+        - bearerAuth: []
       operationId: recordPrivacyIncidentEvent
       requestBody:
         $ref: "#/components/requestBodies/PrivacyIncidentEvent"
@@ -1355,6 +1444,8 @@ paths:
     parameters:
       - $ref: "#/components/parameters/PrivacyIncidentId"
     post:
+      security:
+        - bearerAuth: []
       operationId: closePrivacyIncident
       requestBody:
         $ref: "#/components/requestBodies/Object"
@@ -1587,6 +1678,21 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
+    commercialBrowserSession:
+      type: apiKey
+      in: cookie
+      name: __Secure-platform-commercial-session
+      description: Непрозрачный идентификатор серверного сеанса. Атрибуты Secure, HttpOnly, SameSite=Strict, Path=/api/control.
+    commercialBrowserTransport:
+      type: apiKey
+      in: header
+      name: X-Platform-Commercial-Session
+      description: Браузер передаёт значение 1. Сервер дополнительно требует Sec-Fetch-Site со значением same-origin.
+    expectedControlUser:
+      type: apiKey
+      in: header
+      name: X-Platform-Expected-Control-User
+      description: UUID из GET /api/control/me. Служит только проверкой контекста вкладки и не выбирает серверную личность.
     serviceCredential:
       type: apiKey
       in: header
@@ -1877,11 +1983,9 @@ components:
         application/json:
           schema:
             type: object
-            required:
-              - refresh_token
+            required: [refresh_token]
             properties:
-              refresh_token:
-                type: string
+              refresh_token: { type: string }
     ResetConfirm:
       required: true
       content:
@@ -2175,15 +2279,7 @@ components:
       content:
         application/json:
           schema:
-            type: object
-            required:
-              - access_token
-              - refresh_token
-            properties:
-              access_token:
-                type: string
-              refresh_token:
-                type: string
+            $ref: "#/components/schemas/Tokens"
     LoginResult:
       description: Токены или проверочный запрос MFA
       content:
@@ -3487,6 +3583,19 @@ components:
           type: integer
         session_expires_in:
           type: integer
+    CommercialBrowserAuthenticated:
+      type: object
+      required: [status]
+      additionalProperties: false
+      properties:
+        status: { const: authenticated }
+    CommercialBrowserChallenge:
+      type: object
+      required: [status, expires_in]
+      additionalProperties: false
+      properties:
+        status: { const: mfa_required }
+        expires_in: { type: integer, minimum: 1 }
     MfaChallenge:
       type: object
       required:

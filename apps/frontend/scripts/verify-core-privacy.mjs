@@ -199,12 +199,21 @@ async function inspect(label) {
         b && b.top >= 0 && b.left >= 0 && b.bottom <= innerHeight + 1 && b.right <= innerWidth + 1
       );
     });
+  // Opening dialogs and dismissed tooltips fade. Scan their settled colors.
+  await page.waitForFunction(
+    () =>
+      !document.querySelector(
+        '[role="tooltip"].app-tooltip__bubble--leaving, .app-dialog:is(.dialog-enter-active, .dialog-leave-active)',
+      ),
+  );
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
   assert.deepEqual(
-    (
-      await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-        .analyze()
-    ).violations.map((v) => v.id),
+    violations.map(({ id, nodes }) => ({
+      id,
+      nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
+    })),
     [],
     label + ': axe',
   );
@@ -273,6 +282,8 @@ async function ready() {
   ];
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await page.getByRole('button', { name: 'Receive response', exact: true }).waitFor();
+  await page.getByText('Extended from', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Extend deadline', exact: true }).count(), 0);
 }
 async function receive() {
   await page.getByRole('button', { name: 'Receive response', exact: true }).click();

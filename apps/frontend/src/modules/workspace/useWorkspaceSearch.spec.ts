@@ -75,7 +75,7 @@ describe('shared workspace search', () => {
     }
   });
 
-  it('clears and aborts a previous organization search, ignoring a late resolved response', async () => {
+  it('restarts in the new organization on its first page and ignores the old response', async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const operations = useOperationsCenter();
@@ -86,19 +86,44 @@ describe('shared workspace search', () => {
       .mockReturnValueOnce(stale.result)
       .mockResolvedValueOnce(page('fresh'));
     try {
-      controller.search({ q: 'algebra' }, true);
+      controller.search({ q: 'algebra', offset: 80 }, true);
       const oldSignal = vi.mocked(workspaceApi.search).mock.calls[0]?.[1];
       operations.setOrganizationId('org-2');
       expect(oldSignal?.aborted).toBe(true);
       expect(controller.response.value).toBeNull();
-      controller.search({ q: 'algebra' }, true);
       stale.resolve(page('stale'));
       await flushPromises();
       expect(workspaceApi.search).toHaveBeenCalledTimes(2);
-      expect(vi.mocked(workspaceApi.search).mock.lastCall?.[0].organizationId).toBe('org-2');
+      expect(vi.mocked(workspaceApi.search).mock.lastCall?.[0]).toMatchObject({
+        organizationId: 'org-2',
+        offset: 0,
+      });
+      expect(controller.offset.value).toBe(0);
       expect(controller.response.value?.query).toBe('fresh');
     } finally {
       wrapper.unmount();
+    }
+  });
+
+  it('continues the first search when the workspace context supplies an organization', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const operations = useOperationsCenter();
+    const ensure = vi.spyOn(operations, 'ensureOrganization').mockImplementation(async () => {
+      operations.setOrganizationId('org-1');
+      return 'org-1';
+    });
+    const { controller, wrapper } = mountSearch(pinia);
+    vi.mocked(workspaceApi.search).mockResolvedValueOnce(page('algebra'));
+    try {
+      controller.search({ q: 'algebra' }, true);
+      await flushPromises();
+      expect(ensure).toHaveBeenCalledOnce();
+      expect(workspaceApi.search).toHaveBeenCalledOnce();
+      expect(controller.response.value?.query).toBe('algebra');
+    } finally {
+      wrapper.unmount();
+      ensure.mockRestore();
     }
   });
 });

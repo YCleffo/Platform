@@ -1,4 +1,4 @@
-import { ApiError, ApiResponseError, NetworkError, RequestAbortedError } from './errors';
+import { ApiError, ApiResponseError, NetworkError, RequestAbortedError, SupersededOperationError } from './errors';
 import type { ApiErrorEnvelope, SessionTokens } from '@/shared/types';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -12,6 +12,8 @@ export interface RequestOptions {
   query?: Record<string, string | number | undefined>;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** Do not opt in to this client's session or handle a 401 as session loss. */
+  auth?: false;
   idempotencyKey?: string;
   validate?: Validator;
   /** Stateful GET responses, such as one-time privacy exports, must not be replayed. */
@@ -40,20 +42,27 @@ export interface HttpClientConfig {
   baseUrl: string;
   credentials?: RequestCredentials;
   getClientHeaders?: () => Record<string, string>;
-  getAccessToken: () => string | null;
+  getAccessToken?: () => string | null;
   getSessionEpoch: () => number;
-  refreshTokens: (expectedEpoch: number) => Promise<RefreshOutcome>;
+  refreshTokens?: (expectedEpoch: number) => Promise<RefreshOutcome>;
+  browserSession?: {
+    headers: Record<string, string>;
+    isActive: () => boolean;
+  };
+  isUnauthorized?: (error: ApiError) => boolean;
   onUnauthorized: () => void;
 }
 
 export function createHttpClient(config: HttpClientConfig): HttpClient {
   let refreshInFlight: { epoch: number; promise: Promise<RefreshOutcome> } | null = null;
+  const isUnauthorized = (error: unknown): error is ApiError =>
+    error instanceof ApiError && error.status === 401 && (config.isUnauthorized?.(error) ?? true);
 
-  function refreshOnce(epoch: number): Promise<RefreshOutcome> {
+  function refreshOnce(epoch: number, refresh: (epoch: number) => Promise<RefreshOutcome>): Promise<RefreshOutcome> {
     if (refreshInFlight !== null && refreshInFlight.epoch === epoch) {
       return refreshInFlight.promise;
     }
-    const promise = config.refreshTokens(epoch).finally(() => {
+    const promise = refresh(epoch).finally(() => {
       if (refreshInFlight !== null && refreshInFlight.promise === promise) {
         refreshInFlight = null;
       }
@@ -65,7 +74,11 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
   async function send<T>(path: string, options: RequestOptions, token: string | null): Promise<T> {
     const method = options.method ?? 'GET';
     const url = buildUrl(config.baseUrl, path, options.query);
-    const headers = new Headers({ Accept: 'application/json', ...config.getClientHeaders?.() });
+    const headers = new Headers({
+      Accept: 'application/json',
+      ...config.getClientHeaders?.(),
+      ...(options.auth !== false ? config.browserSession?.headers : undefined),
+    });
     const multipart = options.body instanceof FormData;
     const isBinary =
       (typeof Blob !== 'undefined' && options.body instanceof Blob) ||
@@ -158,11 +171,16 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
 
   async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const startEpoch = config.getSessionEpoch();
-    const token = config.getAccessToken();
+    const token = options.auth === false ? null : (config.getAccessToken?.() ?? null);
+    const browserSession = options.auth !== false && config.browserSession?.isActive() === true;
     try {
-      return await send<T>(path, options, token);
+      const result = await send<T>(path, options, token);
+      if (browserSession && config.getSessionEpoch() !== startEpoch) {
+        throw new SupersededOperationError();
+      }
+      return result;
     } catch (error) {
-      if (!(error instanceof ApiError) || error.status !== 401 || token === null) {
+      if (!isUnauthorized(error) || (token === null && !browserSession)) {
         throw error;
       }
       if (config.getSessionEpoch() !== startEpoch) {
@@ -170,16 +188,21 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
         throw error;
       }
       if (options.signal?.aborted) throw new RequestAbortedError();
+      if (browserSession) {
+        config.onUnauthorized();
+        throw error;
+      }
+      if (token === null || !config.getAccessToken || !config.refreshTokens) throw error;
+      const { getAccessToken, refreshTokens } = config;
 
       async function retryWith(accessToken: string): Promise<T> {
         try {
           return await send<T>(path, options, accessToken);
         } catch (retryError) {
           if (
-            retryError instanceof ApiError &&
-            retryError.status === 401 &&
+            isUnauthorized(retryError) &&
             config.getSessionEpoch() === startEpoch &&
-            config.getAccessToken() === accessToken &&
+            getAccessToken() === accessToken &&
             refreshInFlight?.epoch !== startEpoch
           ) {
             config.onUnauthorized();
@@ -190,12 +213,12 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
 
       // Another response may already have rotated the credential sent with
       // this request. A late 401 must not rotate that newer token again.
-      const currentToken = config.getAccessToken();
+      const currentToken = getAccessToken();
       if (currentToken !== token) {
         if (currentToken === null) throw error;
         return retryWith(currentToken);
       }
-      const outcome = await refreshOnce(startEpoch);
+      const outcome = await refreshOnce(startEpoch, refreshTokens);
       if (outcome.status === 'refreshed') {
         if (config.getSessionEpoch() !== startEpoch) {
           throw error;
@@ -203,7 +226,7 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
         return retryWith(outcome.tokens.access_token);
       }
       if (outcome.status === 'expired') {
-        if (config.getSessionEpoch() === startEpoch && config.getAccessToken() === token) {
+        if (config.getSessionEpoch() === startEpoch && getAccessToken() === token) {
           config.onUnauthorized();
         }
         throw error;

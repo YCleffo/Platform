@@ -122,6 +122,30 @@ final readonly class AuthenticationRuntimeCest
         }
     }
 
+    public function optionalBrowserRestoreDoesNotAuthorizeAGuest(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->haveHttpHeader('X-Platform-Browser-Tab', '11111111-1111-4111-8111-111111111111');
+        $I->haveHttpHeader('Sec-Fetch-Site', 'same-origin');
+
+        $I->sendPOST('/api/auth/refresh', ['browserSession' => true, 'allowMissingSession' => true]);
+        $I->seeResponseCodeIs(HttpCode::NO_CONTENT);
+        $I->seeHttpHeader('Cache-Control', 'no-store');
+        assertSame('', $I->grabResponse());
+
+        $I->sendGET('/api/auth/me');
+        $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+
+        $I->sendPOST('/api/auth/refresh', ['browserSession' => true]);
+        $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+        $I->seeResponseContainsJson(['error' => ['code' => 'auth.refresh.invalid']]);
+
+        $I->haveHttpHeader('Sec-Fetch-Site', 'cross-site');
+        $I->sendPOST('/api/auth/refresh', ['browserSession' => true, 'allowMissingSession' => true]);
+        $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+        $I->dontSeeHttpHeader('Set-Cookie');
+    }
+
     public function sessionOperationsKeepTheCurrentAndForeignAccountsSeparate(ApiTester $I): void
     {
         $owner = $I->havePasswordAccount();

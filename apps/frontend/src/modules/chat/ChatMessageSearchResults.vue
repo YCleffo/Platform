@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppSearchOption from '@/shared/ui/fields/AppSearchOption.vue';
 import type { ChatMessageSearchHit } from './chatApi';
 import { chatT } from './chatI18n';
 
 defineProps<{
   items: ChatMessageSearchHit[];
+  query: string;
   loading: boolean;
   loadingMore: boolean;
   hasMore: boolean;
@@ -21,40 +24,28 @@ const emit = defineEmits<{
 <template>
   <div
     v-if="items.length > 0 || loading || empty || error"
-    class="uchat__search"
+    class="uchat__search chat-message-search-results"
   >
     <div class="uchat__header-meta">{{ chatT('searchMessagesTitle') }}</div>
-    <p
-      v-if="loading"
-      class="uchat__search-state"
-      role="status"
+    <AppContentState
+      :loading="loading"
+      :error="error"
+      :empty="empty ? chatT('noSearchResults') : null"
+      compact
     >
-      {{ chatT('loadingMessages') }}
-    </p>
-    <p
-      v-else-if="error"
-      class="uchat__search-state"
-      role="alert"
-    >
-      {{ error }}
-    </p>
-    <p
-      v-else-if="empty"
-      class="uchat__search-state"
-      role="status"
-    >
-      {{ chatT('noSearchResults') }}
-    </p>
-    <button
+      <template #loading>
+        <p class="uchat__search-state">{{ chatT('loadingMessages') }}</p>
+      </template>
+    </AppContentState>
+    <AppSearchOption
       v-for="hit in items"
       :key="hit.id"
-      type="button"
-      class="uchat__room-btn"
-      @click="emit('jump', hit.roomId, hit.id)"
-    >
-      <strong>{{ hit.roomTitle }} — {{ hit.senderName }}</strong>
-      <span class="uchat__room-preview">{{ hit.body }}</span>
-    </button>
+      :title="`${hit.roomTitle} — ${hit.senderName}`"
+      :snippet="hit.body"
+      :query="query"
+      compact
+      @select="emit('jump', hit.roomId, hit.id)"
+    />
     <AppButton
       v-if="!error && hasMore"
       variant="ghost"
@@ -65,3 +56,10 @@ const emit = defineEmits<{
     </AppButton>
   </div>
 </template>
+
+<style scoped>
+.chat-message-search-results {
+  display: grid;
+  gap: var(--space-4);
+}
+</style>

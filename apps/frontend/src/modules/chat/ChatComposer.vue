@@ -18,6 +18,7 @@ defineProps<{
   canWrite: boolean;
   attachmentError: string;
   uploadBusy: boolean;
+  uploadFiles: File[];
   uploadProgress: number | null;
   failedAttachmentName: string | null;
 }>();
@@ -140,9 +141,11 @@ function onVideoNoteRecorded(payload: { blob: Blob; durationSeconds: number }): 
     />
 
     <AppFileDropzone
-      v-if="showAttachmentPanel || uploadBusy || failedAttachmentName"
+      v-if="showAttachmentPanel || uploadBusy || uploadFiles.length || failedAttachmentName"
       compact
       multiple
+      :model-value="uploadFiles"
+      :removable="false"
       :busy="uploadBusy"
       :progress="uploadProgress"
       :cancellable="uploadBusy"

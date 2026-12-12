@@ -4,11 +4,11 @@ import argparse
 import base64
 import json
 import os
-from pathlib import Path
 import secrets
 import subprocess
 import sys
 import time
+from pathlib import Path
 from typing import TypedDict, cast
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, build_opener
@@ -37,17 +37,40 @@ def run(*args: str, capture: bool = False, compose_environment: bool = False) ->
     if compose_environment:
         # PowerShell/CMD environment takes precedence over Compose env files.
         # Use the isolated files even when the developer has working S3 vars exported.
-        env = {key: value for key, value in os.environ.items()
-               if not key.upper().startswith(("COMPOSE_", "EDUCATION_LOCAL_", "S3_"))}
-    result = subprocess.run(list(args), cwd=ROOT, check=True, text=True,
-                            encoding="utf-8", capture_output=capture, env=env)
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.upper().startswith(("COMPOSE_", "EDUCATION_LOCAL_", "S3_"))
+        }
+    result = subprocess.run(
+        list(args),
+        cwd=ROOT,
+        check=True,
+        text=True,
+        encoding="utf-8",
+        capture_output=capture,
+        env=env,
+    )
     return result.stdout if capture else ""
 
 
 def compose(*args: str, capture: bool = False) -> str:
     # Explicit file/project/env excludes all working Compose services and secrets.
-    return run("docker", "compose", "--env-file", str(ENV_FILE), "--env-file", str(S3_DIRECTORY / "s3.env"),
-               "-p", PROJECT, "-f", str(COMPOSE), *args, capture=capture, compose_environment=True)
+    return run(
+        "docker",
+        "compose",
+        "--env-file",
+        str(ENV_FILE),
+        "--env-file",
+        str(S3_DIRECTORY / "s3.env"),
+        "-p",
+        PROJECT,
+        "-f",
+        str(COMPOSE),
+        *args,
+        capture=capture,
+        compose_environment=True,
+    )
 
 
 class Ports(TypedDict):
@@ -71,8 +94,11 @@ def ensure_environment() -> Ports:
         with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
             stream.writelines(f"{key}={value}\n" for key, value in values.items())
 
-    settings = dict(line.split("=", 1) for line in ENV_FILE.read_text(encoding="utf-8-sig").splitlines()
-                    if "=" in line)
+    settings = dict(
+        line.split("=", 1)
+        for line in ENV_FILE.read_text(encoding="utf-8-sig").splitlines()
+        if "=" in line
+    )
 
     def port(name: str, default: int) -> int:
         variable = f"EDUCATION_LOCAL_{name}_PORT"
@@ -84,10 +110,22 @@ def ensure_environment() -> Ports:
     ports = Ports(api=port("API", 8088), s3=port("S3", 18338), vite=port("VITE", 5178))
     if len(set(ports.values())) != 3:
         raise RuntimeError("Education API, S3 and Vite require distinct loopback ports.")
-    run(sys.executable, str(ROOT / "scripts/dev/storage02/s3-config.py"),
-        "--directory", str(S3_DIRECTORY), "--test-suite", "education-local",
-        "--port", str(ports["s3"]), "--public-endpoint", f"http://127.0.0.1:{ports['s3']}",
-        "--cors-origin", f"http://127.0.0.1:{ports['vite']}", "--cors-origin", f"http://localhost:{ports['vite']}")
+    run(
+        sys.executable,
+        str(ROOT / "scripts/dev/storage02/s3-config.py"),
+        "--directory",
+        str(S3_DIRECTORY),
+        "--test-suite",
+        "education-local",
+        "--port",
+        str(ports["s3"]),
+        "--public-endpoint",
+        f"http://127.0.0.1:{ports['s3']}",
+        "--cors-origin",
+        f"http://127.0.0.1:{ports['vite']}",
+        "--cors-origin",
+        f"http://localhost:{ports['vite']}",
+    )
     return ports
 
 
@@ -123,10 +161,17 @@ def assert_destination(*, backend_running: bool = True) -> None:
     for service, expected_volumes in volumes.items():
         container = compose("ps", "-q", service, capture=True).strip()
         if not container:
-            raise RuntimeError(f"Start the isolated Education environment first. Missing service: {service}.")
-        info = cast(list[ContainerInfo], json.loads(run("docker", "inspect", container, capture=True)))[0]
+            raise RuntimeError(
+                f"Start the isolated Education environment first. Missing service: {service}."
+            )
+        info = cast(
+            list[ContainerInfo], json.loads(run("docker", "inspect", container, capture=True))
+        )[0]
         labels = info["Config"]["Labels"]
-        if labels.get("com.docker.compose.project") != PROJECT or labels.get("com.docker.compose.service") != service:
+        if (
+            labels.get("com.docker.compose.project") != PROJECT
+            or labels.get("com.docker.compose.service") != service
+        ):
             raise RuntimeError(f"Unexpected Compose ownership for {service}.")
         attached = set(info["NetworkSettings"]["Networks"])
         if f"{PROJECT}_education_local" not in attached or not attached <= networks:
@@ -178,10 +223,28 @@ def main() -> None:
         return
     if args.command == "start":
         compose("config", "--quiet")
-        compose("up", "-d", "--wait", "--wait-timeout", "110", "postgres-test", "redis-test", "seaweedfs-test")
+        compose(
+            "up",
+            "-d",
+            "--wait",
+            "--wait-timeout",
+            "110",
+            "postgres-test",
+            "redis-test",
+            "seaweedfs-test",
+        )
         assert_destination(backend_running=False)
         compose("run", "--rm", "--no-deps", "-T", "s3-init-test")
-        compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "php", "backend", "/education-tools/migrate.php")
+        compose(
+            "run",
+            "--rm",
+            "--no-deps",
+            "-T",
+            "--entrypoint",
+            "php",
+            "backend",
+            "/education-tools/migrate.php",
+        )
         compose("up", "-d", "--wait", "--wait-timeout", "110", "backend")
     assert_destination()
     wait_http(ports["api"], "/health/storage", "Isolated S3")
@@ -194,8 +257,10 @@ def main() -> None:
     print(f"Isolated Education API: http://127.0.0.1:{ports['api']}")
     print(f"Isolated S3 endpoint: http://127.0.0.1:{ports['s3']}")
     print("Credentials: runtime/education-local/data/access.json (local, ignored by Git)")
-    print(f"Frontend: set VITE_EDUCATION_ENABLED=1 and VITE_CORE_PROXY_TARGET=http://127.0.0.1:{ports['api']}, "
-          f"then run npm run dev -- --host 127.0.0.1 --port {ports['vite']} --strictPort from apps/frontend.")
+    print(
+        f"Frontend: set VITE_EDUCATION_ENABLED=1 and VITE_CORE_PROXY_TARGET=http://127.0.0.1:{ports['api']}, "
+        f"then run npm run dev -- --host 127.0.0.1 --port {ports['vite']} --strictPort from apps/frontend."
+    )
 
 
 if __name__ == "__main__":

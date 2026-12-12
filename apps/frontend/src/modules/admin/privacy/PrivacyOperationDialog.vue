@@ -18,6 +18,8 @@ import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
+import { usePrivacyRequestLabel } from './usePrivacyRequestLabel';
 const props = defineProps<{
   kind: OperatorAction;
   row: OwnPrivacyRequest;
@@ -31,6 +33,7 @@ const props = defineProps<{
 const open = defineModel<boolean>({ required: true });
 const emit = defineEmits<{ submit: [command: OperatorCommand] }>();
 const { t } = useI18n();
+const label = usePrivacyRequestLabel();
 const auth = useAdminAuthStore();
 const guard = useAdminOperation();
 const ack = ref(false);
@@ -83,7 +86,7 @@ const targetOptions = computed(() => [
 const transitions = computed(() =>
   allowedTransitions(props.row.status).map((value) => ({
     value,
-    label: t(`corePrivacy.status_${value}`),
+    label: label('status', value),
   })),
 );
 const scopes = computed(() =>
@@ -226,45 +229,44 @@ function submit() {
     size="l"
   >
     <template #default="{ requestClose }">
-      <form
+      <AppFormPage
         class="core-privacy"
-        @submit.prevent="submit"
+        width="full"
+        :submitting="busy"
+        :submit-disabled="!valid"
+        :submit-label="$t(`privacyOperator.action_${kind}`)"
+        :submit-variant="['terminate', 'release', 'block'].includes(kind) ? 'danger' : 'primary'"
+        :action-error="error ? resolveErrorMessage(error) : undefined"
+        @submit="submit"
+        @cancel="requestClose"
       >
         <p>{{ $t(`privacyOperator.hint_${kind}`) }}</p>
         <p>{{ $t('corePrivacy.reference') }}: {{ row.id }}</p>
-        <div
+        <AppDropdown
           v-if="kind === 'transition'"
-          class="core-privacy__field"
-        >
-          <label for="op-next-status">{{ $t('privacyOperator.nextStatus') }}</label>
-          <AppDropdown
-            id="op-next-status"
-            v-model="toStatus"
-            :label="$t('privacyOperator.nextStatus')"
-            :options="transitions"
-            :disabled="disabled"
-          />
-        </div>
-        <p v-if="kind === 'extend'">{{ $t(`corePrivacy.deadline_${deadlineCode}`) }}</p>
-        <div
+          id="op-next-status"
+          v-model="toStatus"
+          :label="$t('privacyOperator.nextStatus')"
+          :options="transitions"
+          :disabled="disabled"
+          show-label
+        />
+        <p v-if="kind === 'extend' && deadlineCode">{{ label('deadline', deadlineCode) }}</p>
+        <AppDropdown
           v-if="kind === 'block'"
-          class="core-privacy__field"
-        >
-          <label for="op-scope">{{ $t('privacyOperator.scope') }}</label>
-          <AppDropdown
-            id="op-scope"
-            v-model="scope"
-            :label="$t('privacyOperator.scope')"
-            :options="scopes"
-            :disabled="disabled"
-          />
-        </div>
+          id="op-scope"
+          v-model="scope"
+          :label="$t('privacyOperator.scope')"
+          :options="scopes"
+          :disabled="disabled"
+          show-label
+        />
         <div
           v-if="kind === 'block' && scope === 'purpose'"
           class="core-privacy__field"
         >
-          <label for="op-purpose">{{ $t('privacyOperator.purpose') }}</label>
           <AppDropdown
+            show-label
             id="op-purpose"
             v-model="purpose"
             :label="$t('privacyOperator.purpose')"
@@ -275,16 +277,14 @@ function submit() {
           <p v-if="purposes.length === 0">{{ $t('privacyOperator.noPurposes') }}</p>
         </div>
         <template v-if="kind === 'correct' || (kind === 'block' && scope === 'resource')">
-          <div class="core-privacy__field">
-            <label for="op-target">{{ $t('privacyOperator.target') }}</label>
-            <AppDropdown
-              id="op-target"
-              v-model="target"
-              :label="$t('privacyOperator.target')"
-              :options="targetOptions"
-              :disabled="disabled"
-            />
-          </div>
+          <AppDropdown
+            show-label
+            id="op-target"
+            v-model="target"
+            :label="$t('privacyOperator.target')"
+            :options="targetOptions"
+            :disabled="disabled"
+          />
           <p v-if="target === 'core.person'">{{ $t('privacyOperator.personBound') }}</p>
           <template v-else>
             <p
@@ -308,17 +308,15 @@ function submit() {
             >
               {{ $t('common.retry') }}
             </AppButton>
-            <div class="core-privacy__field">
-              <label for="op-contact">{{ $t('privacyOperator.contact') }}</label>
-              <AppDropdown
-                id="op-contact"
-                v-model="contact"
-                :label="$t('privacyOperator.contact')"
-                :options="contactOptions"
-                searchable
-                :disabled="disabled || contactsLoading"
-              />
-            </div>
+            <AppDropdown
+              show-label
+              id="op-contact"
+              v-model="contact"
+              :label="$t('privacyOperator.contact')"
+              :options="contactOptions"
+              searchable
+              :disabled="disabled || contactsLoading"
+            />
             <p v-if="!contactsLoading && !contactError && contacts.length === 0">
               {{ $t('privacyOperator.noContacts') }}
             </p>
@@ -330,23 +328,21 @@ function submit() {
             :key="index"
             class="privacy-operator__edit"
           >
-            <div class="core-privacy__field">
-              <label :for="`op-field-${index}`">{{ $t('privacyOperator.field') }}</label>
-              <AppDropdown
-                :id="`op-field-${index}`"
-                v-model="edit.field"
-                :label="$t('privacyOperator.field')"
-                :options="
-                  fieldNames.map((value) => ({
-                    value,
-                    label: t('privacyOperator.field_' + value),
-                    disabled: edits.some((e, i) => i !== index && e.field === value),
-                  }))
-                "
-                :disabled="disabled"
-                @update:model-value="changedField(edit)"
-              />
-            </div>
+            <AppDropdown
+              show-label
+              :id="`op-field-${index}`"
+              v-model="edit.field"
+              :label="$t('privacyOperator.field')"
+              :options="
+                fieldNames.map((value) => ({
+                  value,
+                  label: t('privacyOperator.field_' + value),
+                  disabled: edits.some((e, i) => i !== index && e.field === value),
+                }))
+              "
+              :disabled="disabled"
+              @update:model-value="changedField(edit)"
+            />
             <AppSwitch
               v-if="edit.field === 'isPrimary'"
               :id="`op-primary-${index}`"
@@ -427,36 +423,12 @@ function submit() {
           :disabled="disabled"
         />
         <p
-          v-if="error"
-          role="alert"
-        >
-          {{ resolveErrorMessage(error) }}
-        </p>
-        <p
           v-if="uncertain"
           role="alert"
         >
           {{ $t('privacyOperator.uncertain') }}
         </p>
-        <div class="core-privacy__actions">
-          <AppButton
-            leading-icon="check"
-            type="submit"
-            :variant="['terminate', 'release', 'block'].includes(kind) ? 'danger' : 'primary'"
-            :loading="busy"
-            :disabled="!valid"
-          >
-            {{ $t(`privacyOperator.action_${kind}`) }}
-          </AppButton>
-          <AppButton
-            variant="secondary"
-            :disabled="busy"
-            @click="requestClose"
-          >
-            {{ $t('common.cancel') }}
-          </AppButton>
-        </div>
-      </form>
+      </AppFormPage>
     </template>
   </AppDialog>
 </template>

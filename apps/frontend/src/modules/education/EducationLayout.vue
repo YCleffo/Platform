@@ -3,17 +3,13 @@ import AppWorkspaceShell from '@/app/layouts/AppWorkspaceShell.vue';
 import type { MenuGroup, MenuLink } from '@/app/layouts/appNavigationLinks';
 import type { WorkspaceSidebar } from '@/app/layouts/AppWorkspaceSidebar.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import AppMenu from '@/shared/ui/menus/AppMenu.vue';
-import type { MenuItem } from '@/shared/ui/menus/types';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import {
   Calendar,
-  AppIcon,
   Home,
   People,
   Message,
@@ -21,7 +17,6 @@ import {
   Book,
   Layers,
   Trash2,
-  LogOut,
   User,
 } from '@/shared/ui/icons';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -34,7 +29,6 @@ import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.v
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import { teacherCourseLinks, teacherResourceLinks } from './secondaryNavigation';
 import { educationContexts } from './contexts';
-import './education.css';
 const workspace = useEducationWorkspace();
 const operations = useOperationsCenter();
 watch(
@@ -49,9 +43,6 @@ const route = useRoute();
 const router = useRouter();
 const { t } = useEducationI18n();
 const { t: translate } = useI18n();
-const profileMenuId = `education-profile-${useId()}`;
-const profileOpen = ref(false);
-const profileAnchor = ref<HTMLElement | null>(null);
 const navigation = [
   { path: '/today', key: 'today', icon: Home, routeName: 'education-today' },
   { path: '/calendar', key: 'calendar', icon: Calendar, routeName: 'education-calendar' },
@@ -137,27 +128,18 @@ const sidebar = computed<WorkspaceSidebar>(() => ({
     },
   ],
 }));
-const profileItems = computed<MenuItem[]>(() => [
-  { id: 'education-profile', label: translate('navigation.profile'), icon: User },
-  { id: 'workspace', label: translate('nav.workspace'), icon: Layers },
-  { id: 'trash', label: translate('nav.trash'), icon: Trash2 },
-  ...(workspace.context && educationContexts(workspace.context).length > 1
-    ? [{ id: 'education-contexts', label: t('education.changeContext'), icon: People }]
-    : []),
-  { id: 'profile-divider', label: '', kind: 'separator' },
-  { id: 'logout', label: t('education.signOut'), icon: LogOut },
-]);
-
-function openProfile(event: MouseEvent): void {
-  if (!(event.currentTarget instanceof HTMLElement)) return;
-  profileAnchor.value = event.currentTarget;
-  profileOpen.value = !profileOpen.value;
-}
-
-function selectProfile(item: MenuItem): void {
-  if (item.id === 'logout') void auth.logout();
-  else void router.push({ name: item.id });
-}
+const profileMenu = computed(() => ({
+  label: translate('navigation.profile'),
+  testId: 'education-account-menu',
+  items: [
+    { id: 'education-profile', label: translate('navigation.profile'), icon: User },
+    { id: 'workspace', label: translate('nav.workspace'), icon: Layers },
+    { id: 'trash', label: translate('nav.trash'), icon: Trash2 },
+    ...(workspace.context && educationContexts(workspace.context).length > 1
+      ? [{ id: 'education-contexts', label: t('education.changeContext'), icon: People }]
+      : []),
+  ].map((item) => ({ ...item, to: { name: item.id } })),
+}));
 const menuGroups = computed<MenuGroup[]>(() => [
   {
     key: 'education-workspace',
@@ -223,24 +205,28 @@ onBeforeUnmount(() => {
   <RouterView v-if="studentPortal" />
   <AppWorkspaceShell
     v-else
-    class="education-shell education-shell--workbench"
+    class="education-shell"
     main-id="education-main"
     :items="bottomNavigation"
     :active-route="String(mobileSection || 'today')"
     :groups="menuGroups"
     :sidebar="sidebar"
     :page-label="sectionLabel"
+    :profile-menu="profileMenu"
+    :session-action="{ kind: 'signOut' }"
+    show-core-profile
     compact-content
     wrap-actions
     @command="operations.commandPaletteOpen = true"
     @operations="operations.drawerOpen = true"
     @prefetch="prefetch"
+    @sign-out="auth.logout()"
   >
-    <template #header-actions="{ desktop }">
+    <template #header-meta>
       <AppDropdown
-        class="edu-topbar__picker"
         v-if="workspaceOrganizations.length > 1"
         id="education-organization"
+        class="edu-topbar__picker"
         :label="t('education.organization')"
         :model-value="workspace.organizationId"
         :options="workspaceOrganizations.map((item) => ({ value: item.id, label: item.name }))"
@@ -252,34 +238,12 @@ onBeforeUnmount(() => {
       >
         {{ currentOrganization?.name }}
       </span>
+    </template>
+    <template #header-actions="{ desktop }">
       <WorkspaceShellControls
         show-notifications
         :show-back="desktop"
         compact
-      />
-      <AppIconButton
-        size="s"
-        :label="translate('navigation.profile')"
-        data-testid="education-account-menu"
-        aria-haspopup="menu"
-        :aria-expanded="profileOpen"
-        :aria-controls="profileOpen ? profileMenuId : undefined"
-        @click="openProfile"
-      >
-        <AppIcon
-          name="user"
-          :size="18"
-          aria-hidden="true"
-        />
-      </AppIconButton>
-      <AppMenu
-        :id="profileMenuId"
-        v-model="profileOpen"
-        :label="translate('navigation.profile')"
-        :anchor="profileAnchor"
-        :items="profileItems"
-        size="s"
-        @select="selectProfile"
       />
     </template>
     <EducationState
@@ -307,7 +271,7 @@ onBeforeUnmount(() => {
       <template v-else>
         <p
           v-if="workspace.headerError"
-          class="edu-error"
+          class="app-feedback-error"
           role="status"
         >
           {{ t('education.refreshFailed') }}
@@ -325,3 +289,18 @@ onBeforeUnmount(() => {
     </template>
   </AppWorkspaceShell>
 </template>
+
+<style scoped>
+.edu-topbar__organization {
+  max-inline-size: min(260px, 100%);
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.edu-topbar__picker {
+  inline-size: min(260px, 100%);
+  min-inline-size: 0;
+}
+</style>

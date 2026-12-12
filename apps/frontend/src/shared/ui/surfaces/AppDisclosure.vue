@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { useId } from 'vue';
 import { ChevronDown } from '@/shared/ui/icons';
-defineProps<{ label: string; disabled?: boolean; divided?: boolean; variant?: 'inline' | 'row' }>();
+defineProps<{
+  label: string;
+  disabled?: boolean;
+  divided?: boolean;
+  variant?: 'inline' | 'row';
+  contextual?: boolean;
+}>();
 const open = defineModel<boolean>({ default: false });
 const id = `disclosure-${useId()}`;
 </script>
@@ -22,6 +28,7 @@ const id = `disclosure-${useId()}`;
       class="app-disclosure__trigger"
       :aria-expanded="open"
       :aria-controls="`${id}-content`"
+      :data-context-long-press="contextual ? '' : undefined"
       :disabled="disabled"
       @click="open = !open"
     >

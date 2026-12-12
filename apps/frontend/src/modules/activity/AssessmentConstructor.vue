@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, watch } from 'vue';
-import { useEducationI18n } from '@/modules/education/i18n';
-import QuestionBankDrawer from '@/modules/education/assessment/QuestionBankDrawer.vue';
+import { useI18n } from 'vue-i18n';
+import QuestionBankDrawer from './components/QuestionBankDrawer.vue';
 import type { ActivityItem } from './activityApi';
 import { useAssessmentEditorModel } from './composables/useAssessmentEditorModel';
 import { useAssessmentQuestions } from './composables/useAssessmentQuestions';
@@ -37,7 +37,7 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
-const { t } = useEducationI18n();
+const { t } = useI18n();
 
 const model = useAssessmentEditorModel({ assessmentId: props.assessmentId });
 const questionActions = useAssessmentQuestions(model.questions, model.isReadOnly);
@@ -46,7 +46,6 @@ const persistence = useAssessmentPersistence({
   model,
   questionActions,
   emit,
-  t,
 });
 const { discardOpen, confirmDiscard } = useUnsavedChangesGuard(model.isDirty);
 
@@ -133,14 +132,14 @@ onMounted(() => {
 
     <div
       v-if="toastMessage"
-      class="edu-notice edu-notice--success"
+      class="app-notice app-notice--success app-notice--flush"
       role="status"
     >
       {{ toastMessage }}
     </div>
     <div
       v-if="errorMessage"
-      class="edu-notice edu-notice--error"
+      class="app-notice app-notice--danger app-notice--flush"
       role="alert"
     >
       {{ errorMessage }}
@@ -165,7 +164,7 @@ onMounted(() => {
       v-if="loading"
       class="edu-loading-state"
     >
-      {{ t('education.loadingLabel') }}
+      {{ t('common.loading') }}
     </div>
 
     <AssessmentPreviewPane
@@ -245,22 +244,6 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
-}
-
-.edu-notice {
-  padding: var(--space-12) var(--space-16);
-  border-radius: var(--radius-control-s);
-  border: 1px solid var(--border);
-}
-
-.edu-notice--success {
-  background: var(--success-soft);
-  border-color: var(--success);
-}
-
-.edu-notice--error {
-  background: var(--danger-soft);
-  border-color: var(--danger);
 }
 
 @media (max-width: 900px) {

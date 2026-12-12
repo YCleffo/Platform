@@ -2,6 +2,9 @@ import { effectScope, nextTick, reactive } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { ApiResponseError, RequestAbortedError } from '@/shared/api/errors';
+import { deviceApi } from './devices/api';
+import { useClassrooms } from './devices/useClassrooms';
+import { useDeviceList } from './devices/useDeviceList';
 import { useEducationMutation, useEducationResource } from './resources';
 
 const state = vi.hoisted(() => ({ workspace: undefined as unknown }));
@@ -82,6 +85,67 @@ describe('Education asynchronous scope', () => {
     expect(resource.error.value).toBeNull();
     scope.stop();
   });
+  it('requests the first device page once when debounced search or filters change', async () => {
+    vi.useFakeTimers();
+    const list = vi.spyOn(deviceApi, 'devices').mockImplementation(async (_org, offset = 0) => ({
+      items: [],
+      limit: 50,
+      offset,
+      nextOffset: null,
+    }));
+    const scope = effectScope();
+    try {
+      const devices = scope.run(useDeviceList)!;
+      devices.offset.value = 50;
+      await nextTick();
+      list.mockClear();
+
+      devices.searchQuery.value = 'Computer';
+      devices.searchQuery.value = 'Computer 17';
+      await vi.advanceTimersByTimeAsync(299);
+      expect(list).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(list).toHaveBeenCalledExactlyOnceWith(
+        'first',
+        0,
+        undefined,
+        undefined,
+        'Computer 17',
+        expect.any(AbortSignal),
+      );
+
+      devices.offset.value = 50;
+      await nextTick();
+      list.mockClear();
+      devices.selectedStatus.value = 'ONLINE';
+      await nextTick();
+      expect(list).toHaveBeenCalledExactlyOnceWith(
+        'first',
+        0,
+        undefined,
+        'ONLINE',
+        'Computer 17',
+        expect.any(AbortSignal),
+      );
+
+      list.mockClear();
+      devices.searchQuery.value = 'Computer 20';
+      devices.resetFilters();
+      await vi.runAllTimersAsync();
+      expect(list).toHaveBeenCalledExactlyOnceWith(
+        'first',
+        0,
+        undefined,
+        undefined,
+        undefined,
+        expect.any(AbortSignal),
+      );
+    } finally {
+      scope.stop();
+      list.mockRestore();
+      vi.useRealTimers();
+    }
+  });
   it('does not accept mutation results after the organization changes', async () => {
     const pending = deferred<string>();
     const accept = vi.fn();
@@ -93,6 +157,40 @@ describe('Education asynchronous scope', () => {
     await running;
     expect(accept).not.toHaveBeenCalled();
     scope.stop();
+  });
+  it('requests only the first classroom page when a filter changes on a later page', async () => {
+    const all = vi.spyOn(deviceApi, 'allClassrooms').mockResolvedValue({ items: [] });
+    const list = vi
+      .spyOn(deviceApi, 'classrooms')
+      .mockImplementation(async (_org, _signal, offset = 0) => ({
+        items: [],
+        limit: 50,
+        offset,
+        nextOffset: null,
+      }));
+    const scope = effectScope();
+    try {
+      const classrooms = scope.run(useClassrooms)!;
+      classrooms.offset.value = 50;
+      await nextTick();
+      list.mockClear();
+
+      classrooms.search.value = 'Physics';
+      classrooms.showArchived.value = true;
+      await nextTick();
+
+      expect(list).toHaveBeenCalledExactlyOnceWith(
+        'first',
+        expect.any(AbortSignal),
+        0,
+        'Physics',
+        true,
+      );
+    } finally {
+      scope.stop();
+      all.mockRestore();
+      list.mockRestore();
+    }
   });
   it('blocks duplicate submission when the write response cannot confirm its outcome', async () => {
     const scope = effectScope();

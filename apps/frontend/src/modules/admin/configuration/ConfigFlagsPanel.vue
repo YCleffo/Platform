@@ -18,14 +18,17 @@ import ConfigValueView from './ConfigValueView.vue';
 import ConfigEntryCard from './ConfigEntryCard.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
+import { matchesTableSearch, tableSearchTerms } from '@/shared/ui/data/tableSearch';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppRange from '@/shared/ui/fields/AppRange.vue';
 import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const auth = useAdminAuthStore();
 const detailGuard = useAdminOperation();
 const moduleGuard = useAdminOperation();
@@ -64,11 +67,10 @@ const { items, loading, ready, error, busy, actionError, uncertain, saved } = co
 const localValidation = computed(() => actionError.value instanceof TypeError);
 const canRead = computed(() => auth.can('core.feature_flags.read'));
 const canManage = computed(() => auth.can('core.feature_flags.manage'));
+const terms = computed(() => tableSearchTerms(search.value, locale.value));
 const filtered = computed(() =>
   items.value.filter((row) =>
-    (row.code + ' ' + (row.description ?? ''))
-      .toLocaleLowerCase()
-      .includes(search.value.toLocaleLowerCase()),
+    matchesTableSearch(terms.value, [row.code, row.description ?? ''], locale.value),
   ),
 );
 const moduleOptions = computed(() => [
@@ -236,26 +238,25 @@ watch(
         v-if="error || detailError"
         :message="resolveErrorMessage(error || detailError)"
       />
-      <AppInput
+      <AppSearchField
         id="config-flag-search"
         v-model="search"
-        class="config-search"
         :label="$t('configuration.searchFlags')"
-        type="search"
+        header-search="local"
       />
-      <p
-        v-if="loading && !items.length"
-        role="status"
+      <AppContentState
+        v-if="(loading && !items.length) || (!filtered.length && ready)"
+        :loading="loading"
+        loading-variant="list"
+        :empty="terms.length ? null : $t('configuration.emptyFlags')"
+        :search-empty="terms.length ? $t('workbench.noMatches') : null"
+        allow-global-search
+        @clear-search="search = ''"
+      />
+      <div
+        v-else
+        class="config-grid"
       >
-        {{ $t('common.loading') }}
-      </p>
-      <p
-        v-else-if="!filtered.length && ready"
-        class="config-note"
-      >
-        {{ $t('configuration.emptyFlags') }}
-      </p>
-      <div class="config-grid">
         <ConfigEntryCard
           v-for="row in filtered"
           :key="row.code"

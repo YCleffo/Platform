@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiError, ApiResponseError } from '@/shared/api/errors';
+import { writeClipboardText } from '@/shared/browser/clipboard';
 import { coreAdminSession } from '@/core/admin/session';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
@@ -50,6 +51,32 @@ let controller: AbortController | undefined;
 const uncertain = ref(false);
 const reviewed = ref(false);
 const mutation = computed(() => props.operation?.method !== 'GET');
+const resultSecret = computed(() =>
+  result.value &&
+  typeof result.value === 'object' &&
+  'secret' in result.value &&
+  typeof result.value.secret === 'string'
+    ? result.value.secret
+    : null,
+);
+
+async function copySecret(): Promise<void> {
+  const secret = resultSecret.value;
+  if (!secret) return;
+  const copied = await writeClipboardText(secret);
+  if (resultSecret.value !== secret) return;
+  if (copied) toast.success(t('developer.secretCopied'));
+  else toast.error(t('menus.clipboardUnavailable'));
+}
+
+async function closeResult(isOpen: boolean): Promise<void> {
+  if (isOpen) return;
+  result.value = null;
+  // Render without the response before the dialog keeps its last frame for the leave animation.
+  await nextTick();
+  if (result.value === null) resultOpen.value = false;
+}
+
 function clear(): void {
   generation++;
   controller?.abort();
@@ -194,9 +221,6 @@ watch(
     uncertain.value = false;
   },
 );
-watch(resultOpen, (value) => {
-  if (!value) result.value = null;
-});
 onBeforeUnmount(clear);
 </script>
 <template>
@@ -298,12 +322,11 @@ onBeforeUnmount(clear);
     </template>
   </AppDialog>
   <AppDialog
-    v-model="resultOpen"
-    :confirm-close="
-      result && typeof result === 'object' && 'secret' in result ? 'sensitive' : false
-    "
+    :model-value="resultOpen"
+    :confirm-close="resultSecret ? 'sensitive' : false"
     :title="t('admin.response')"
     size="full"
+    @update:model-value="closeResult"
   >
     <div class="wb-operation">
       <p
@@ -313,11 +336,19 @@ onBeforeUnmount(clear);
         {{ t('workbench.completed') }}
       </p>
       <p
-        v-if="result && typeof result === 'object' && 'secret' in result"
+        v-if="resultSecret"
         role="alert"
       >
         {{ t('workbench.secretOnce') }}
       </p>
+      <AppButton
+        v-if="resultSecret"
+        leading-icon="copy"
+        variant="secondary"
+        @click="copySecret"
+      >
+        {{ t('developer.copySecret') }}
+      </AppButton>
       <RecordView :data="result" />
     </div>
   </AppDialog>

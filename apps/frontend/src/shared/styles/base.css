@@ -13,7 +13,41 @@ html[data-theme='dark'] {
   color-scheme: dark;
 }
 
-/* Keep native scrolling and its hit area, but paint only the inset accent thumb. */
+.app-header-band {
+  position: relative;
+}
+
+.app-header-band::after {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  border-block-end: var(--control-stroke) solid var(--border);
+  pointer-events: none;
+  content: '';
+}
+
+/* Fade the paint, not the native scrollbar or the space it occupies. */
+@property --app-scroll-reveal {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 100%;
+}
+
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  :where(.app-scroll-fade, .app-scroll-surface, .app-scroll-surface--compact, [data-app-scroll]) {
+    --app-scroll-reveal: 0%;
+    transition:
+      var(--theme-transition),
+      --app-scroll-reveal var(--motion-control-duration) var(--motion-ease);
+  }
+
+  :where(.app-scroll-fade, .app-scroll-surface, .app-scroll-surface--compact, [data-app-scroll]):is(
+    :hover, :focus-visible, :has(:focus-visible)
+  ) {
+    --app-scroll-reveal: 100%;
+  }
+}
+
 @supports selector(::-webkit-scrollbar) {
   :where(*)::-webkit-scrollbar {
     width: 12px;
@@ -27,13 +61,17 @@ html[data-theme='dark'] {
   }
 
   :where(*)::-webkit-scrollbar-thumb {
-    background: var(--focus-border);
+    background-color: color-mix(in srgb, var(--focus-border) var(--app-scroll-reveal, 100%), transparent);
     background-clip: padding-box;
     border: 4px solid transparent;
     border-radius: var(--radius-circle);
   }
 
   :where(*)::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--accent-strong) var(--app-scroll-reveal, 100%), transparent);
+  }
+
+  :where(*)::-webkit-scrollbar-thumb:active {
     background-color: var(--accent-strong);
   }
 
@@ -48,7 +86,7 @@ html[data-theme='dark'] {
 @supports not selector(::-webkit-scrollbar) {
   :where(*) {
     scrollbar-width: thin;
-    scrollbar-color: var(--focus-border) transparent;
+    scrollbar-color: color-mix(in srgb, var(--focus-border) var(--app-scroll-reveal, 100%), transparent) transparent;
   }
 }
 
@@ -206,4 +244,135 @@ code,
 .selectable {
   -webkit-user-select: text;
   user-select: text;
+}
+
+.app-caption {
+  color: var(--text-2);
+  font-size: var(--type-body-caption-size);
+  font-weight: var(--type-body-caption-weight);
+  line-height: var(--type-body-caption-line);
+}
+.app-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-10);
+  margin-bottom: var(--space-8);
+}
+.app-compact-link {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--accent-text);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: none;
+  cursor: pointer;
+  font-size: var(--type-body-caption-size);
+  font-weight: var(--type-body-caption-weight);
+  line-height: var(--type-body-caption-line);
+}
+.app-compact-link:hover {
+  text-decoration: underline;
+}
+.app-notice {
+  margin: var(--space-12) 0;
+  padding: var(--space-12) var(--space-16);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control-s);
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+.app-notice--warning {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+  color: var(--warning-text);
+}
+.app-notice--info {
+  border-color: var(--info);
+  background: var(--info-soft);
+  color: var(--info-text);
+}
+.app-notice--success {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success-text);
+}
+.app-notice--danger {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+.app-notice--flush {
+  margin: 0;
+}
+.app-feedback-error {
+  color: var(--danger-text);
+}
+.app-secondary-text {
+  color: var(--text-2);
+  font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  line-height: var(--type-body-small-line);
+}
+.app-field-stack {
+  display: grid;
+  gap: var(--space-16);
+  max-width: 640px;
+}
+fieldset.app-field-stack {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.app-field-stack > label {
+  display: grid;
+  gap: var(--space-6);
+  color: var(--text-1);
+}
+.app-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-10);
+  align-items: center;
+}
+.app-multiline {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.app-brand-title {
+  color: var(--accent-text);
+  font-size: var(--type-h2-size);
+  font-weight: var(--type-h2-weight);
+  line-height: var(--type-h2-line);
+}
+@media (min-width: 768px) {
+  .app-field-stack {
+    max-width: 760px;
+  }
+}
+.app-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: var(--space-12);
+  list-style: none;
+  padding: 0;
+  margin: var(--space-16) 0;
+}
+.app-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-16);
+  color: var(--text-2);
+  font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  line-height: var(--type-body-small-line);
+  overflow-wrap: anywhere;
 }

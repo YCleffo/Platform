@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { actT } from '@/modules/activity/activityI18n';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { useEducationI18n } from './i18n';
 import type { ActivityHistoryEntry, ActivityProgress } from './activityTypes';
@@ -16,28 +17,28 @@ function series(entries: ActivityHistoryEntry[], metric: 'wpm' | 'accuracy' | 's
 <template>
   <p
     v-if="progress.historyTruncated"
-    class="edu-caption"
+    class="app-caption"
   >
     {{ t('education.activityHistoryLimit', { count: progress.historyLimit ?? 500 }) }}
   </p>
   <div class="edu-activity-summary">
     <AppCard>
       <strong>Platform Typing</strong>
-      <p>{{ t('education.completedAttempts') }}: {{ progress.typing.attempts }}</p>
+      <p>{{ actT('completedAttemptCount') }}: {{ progress.typing.attempts }}</p>
       <p>
         {{ t('education.bestTyping') }}: {{ progress.typing.bestWpm ?? '—' }}
-        {{ t('education.wpm') }}
+        {{ actT('typingWpm') }}
       </p>
       <p>{{ t('education.averageAccuracy') }}: {{ progress.typing.averageAccuracy ?? '—' }}%</p>
     </AppCard>
     <AppCard>
       <strong>Platform Logic</strong>
-      <p>{{ t('education.completedAttempts') }}: {{ progress.logic.attempts }}</p>
+      <p>{{ actT('completedAttemptCount') }}: {{ progress.logic.attempts }}</p>
       <p>{{ t('education.bestScore') }}: {{ progress.logic.bestScore ?? '—' }}</p>
     </AppCard>
     <AppCard v-if="progress.assessments">
       <strong>{{ t('education.assessmentStudio') }}</strong>
-      <p>{{ t('education.completedAttempts') }}: {{ progress.assessments.attempts }}</p>
+      <p>{{ actT('completedAttemptCount') }}: {{ progress.assessments.attempts }}</p>
       <p>
         {{ t('education.averageAccuracy') }}:
         {{ progress.assessments.avgScore !== null ? `${progress.assessments.avgScore}%` : '—' }}
@@ -52,7 +53,7 @@ function series(entries: ActivityHistoryEntry[], metric: 'wpm' | 'accuracy' | 's
     <AppTimeSeries
       :entries="series(progress.typing.history, 'wpm')"
       :label="t('education.wpmTrend')"
-      :unit="t('education.wpm')"
+      :unit="actT('typingWpm')"
       :empty-text="t('education.noTrainingResults')"
       :details-label="t('education.chartData')"
     />
@@ -79,3 +80,13 @@ function series(entries: ActivityHistoryEntry[], metric: 'wpm' | 'accuracy' | 's
     />
   </template>
 </template>
+
+<style scoped>
+.edu-activity-summary,
+.edu-activity-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-12);
+  margin: var(--space-16) 0;
+}
+</style>

@@ -63,6 +63,10 @@
   border-bottom: 1px solid var(--border);
 }
 
+.uchat__search-field:empty {
+  display: none;
+}
+
 
 .uchat__rooms {
   flex: 1;

@@ -4,14 +4,12 @@ import { RouterLink, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { Layers, RotateCw } from '@/shared/ui/icons';
 import {
-  isConfirmationRequiredError,
   workspaceApi,
   type WorkspaceDashboardResponse,
   type WorkspaceQuickAction,
   type WorkspaceSummaryItem,
 } from '@/shared/api/workspaceApi';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import { useToast } from '@/shared/composables/useToast';
 import { formatDateTime } from '@/shared/formatting/date';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -25,20 +23,20 @@ import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { useOperationsCenter } from './useOperationsCenter';
+import { useWorkspaceAction } from './useWorkspaceAction';
 import WorkspaceNavigation from './WorkspaceNavigation.vue';
 
 const { t, locale } = useI18n();
 const router = useRouter();
-const toast = useToast();
 const operations = useOperationsCenter();
+const { run, confirmation, confirm, dismiss } = useWorkspaceAction(() => {
+  void loadDashboard();
+});
 
 const loading = ref(true);
 const needsOrganization = ref(false);
 const error = ref('');
 const dashboard = ref<WorkspaceDashboardResponse | null>(null);
-const confirmOpen = ref(false);
-const confirmBusy = ref(false);
-const pendingAction = ref<WorkspaceQuickAction | null>(null);
 
 const summaryCards = computed<WorkspaceSummaryItem[]>(() => {
   const raw = dashboard.value?.summary;
@@ -109,45 +107,20 @@ function handleOrganizationChange(nextOrgId: string | string[]): void {
   }
 }
 
-async function runQuickAction(action: WorkspaceQuickAction, confirmed = false): Promise<void> {
-  if (action.dangerous && !confirmed) {
-    pendingAction.value = action;
-    confirmOpen.value = true;
-    return;
-  }
+async function runQuickAction(action: WorkspaceQuickAction): Promise<void> {
   if (action.actionCode) {
-    try {
-      await operations.executeAction({
+    await run({
+      payload: {
         actionCode: action.actionCode,
-        organizationId: dashboard.value?.organizationId ?? operations.organizationId ?? undefined,
-        confirmed,
-      });
-      toast.success(t('workspace.cmdExecuted'));
-      void loadDashboard();
-    } catch (caught) {
-      if (!confirmed && isConfirmationRequiredError(caught)) {
-        pendingAction.value = action;
-        confirmOpen.value = true;
-        return;
-      }
-      toast.error(resolveErrorMessage(caught));
-    }
+        organizationId: dashboard.value?.organizationId ?? undefined,
+      },
+      description: action.description,
+      danger: action.dangerous,
+    });
     return;
   }
   if (action.route) {
     await router.push(action.route);
-  }
-}
-
-async function confirmQuickAction(): Promise<void> {
-  if (!pendingAction.value) return;
-  confirmBusy.value = true;
-  try {
-    await runQuickAction(pendingAction.value, true);
-    confirmOpen.value = false;
-    pendingAction.value = null;
-  } finally {
-    confirmBusy.value = false;
   }
 }
 
@@ -464,13 +437,9 @@ onBeforeUnmount(() => {
     </template>
 
     <AppConfirmDialog
-      v-model="confirmOpen"
-      :title="$t('workspace.cmdConfirmTitle')"
-      :description="pendingAction?.description ?? $t('workspace.cmdConfirmDesc')"
-      :confirm-label="$t('common.confirm')"
-      :busy="confirmBusy"
-      :danger="Boolean(pendingAction?.dangerous)"
-      @confirm="confirmQuickAction"
+      v-bind="confirmation"
+      @update:model-value="dismiss"
+      @confirm="confirm"
     />
   </AppPage>
 </template>

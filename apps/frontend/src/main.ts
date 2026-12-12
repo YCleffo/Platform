@@ -1,7 +1,7 @@
 import { createApp, watch } from 'vue';
 import { createPinia } from 'pinia';
 import App from './App.vue';
-import { router } from './app/router';
+import { router, usesCommercialSession } from './app/router';
 import { initPageMetadata } from './app/pageMetadata';
 import { i18n, initLocale } from './shared/i18n';
 import { initTheme } from './app/theme';
@@ -42,9 +42,18 @@ if (import.meta.env.VITE_CORE_BRANDING_ENABLED !== '0') {
 }
 
 setUnauthorizedHandler(() => {
-  useAuthStore(pinia).reset();
+  const auth = useAuthStore(pinia);
+  const route = router.currentRoute.value;
+  const redirect = auth.isAuthenticated && route.meta.requiresAuth === true;
+  auth.reset();
   clearToasts();
-  void router.push({ name: 'login' });
+  if (redirect) void router.replace({ name: 'login', query: { redirect: route.fullPath } });
+});
+
+window.addEventListener('focus', () => {
+  if (usesCommercialSession(router.currentRoute.value)) {
+    void useAuthStore(pinia).refreshUser().catch(() => undefined);
+  }
 });
 
 // Any session boundary invalidates transient notifications from the previous user.

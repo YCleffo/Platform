@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { launchBrowser, selectDropdown } from './e2e-support.mjs';
+import { launchBrowser, mockCommercialGuest, selectDropdown } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
 const browser = await launchBrowser();
@@ -48,8 +48,40 @@ async function wholeLabels(page, label) {
   check(split.length === 0, `${label}: labels break inside words: ${split.join(', ')}`);
 }
 
+async function directoryLayout(page, widths) {
+  const directory = page.locator('.app-settings-page-frame__sidebar');
+  let first;
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 1000 });
+    const layout = await directory.evaluate(sidebar => {
+      const frame = sidebar.parentElement;
+      const bounds = frame.getBoundingClientRect();
+      const shell = frame.closest('main').getBoundingClientRect();
+      return {
+        sidebar: sidebar.getBoundingClientRect().width,
+        workspace: frame.querySelector('.app-settings-page-frame__workspace').getBoundingClientRect().width,
+        wider: bounds.width > frame.parentElement.getBoundingClientRect().width,
+        insideShell: bounds.left >= shell.left && bounds.right <= shell.right,
+        broken: [...sidebar.querySelectorAll('a > span')].filter(span => {
+          const label = document.createRange();
+          label.selectNodeContents(span);
+          return label.getClientRects().length !== 1 || span.scrollWidth > span.clientWidth + 1;
+        }).map(span => span.textContent?.trim()),
+      };
+    });
+    check(layout.broken.length === 0, `${width}px: settings links must fit on one line: ${layout.broken.join(', ')}`);
+    check(layout.wider && layout.insideShell, `${width}px: settings must use more of the shell without overflowing`);
+    if (first) {
+      check(Math.abs(first.sidebar - layout.sidebar) < 1 && first.workspace < layout.workspace,
+        `${width}px: only the settings workspace should absorb the change in width`);
+    }
+    first = layout;
+  }
+}
+
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await mockCommercialGuest(context);
   await context.addInitScript(() => {
     if (!localStorage.getItem('platform.locale')) localStorage.setItem('platform.locale', 'en');
     if (!localStorage.getItem('platform.theme')) localStorage.setItem('platform.theme', 'light');
@@ -58,6 +90,33 @@ try {
   await page.goto(`${base}/settings/appearance`, { waitUntil: 'domcontentloaded' });
   await page.locator('.appearance-view').waitFor();
   check((await page.locator('.app-layout__nav-link--active').getAttribute('href')) === '/settings', 'Settings navigation is not active');
+  {
+    await page.setViewportSize({ width: 1440, height: 540 });
+    const scrollPanel = page.locator('[data-app-scroll-panel]');
+    const scrollRail = page.locator('.app-settings-page-frame__workspace .app-scroll-rail');
+    await scrollRail.waitFor();
+    const opacityIs = value => page.waitForFunction(value => {
+      const handle = document.querySelector('.app-settings-page-frame__workspace .app-scroll-rail__thumb');
+      const opacity = handle ? Number(getComputedStyle(handle).opacity) : -1;
+      return value === 'transitioning' ? opacity > 0 && opacity < 1 : opacity === value;
+    }, value);
+    await page.mouse.move(8, 24);
+    await opacityIs(0);
+    const beforeHover = await scrollPanel.boundingBox();
+    await page.mouse.move(beforeHover.x + 30, beforeHover.y + 32);
+    await opacityIs('transitioning');
+    await opacityIs(1);
+    check((await scrollPanel.boundingBox()).width === beforeHover.width, 'Fading the settings rail must not shift content');
+    await page.mouse.move(8, 24);
+    await opacityIs('transitioning');
+    await opacityIs(0);
+    await scrollRail.press('End');
+    await opacityIs(1);
+    check(await scrollPanel.evaluate(el => el.scrollTop > 0), 'The revealed settings rail remains keyboard-operable');
+    await scrollRail.press('Home');
+    await scrollRail.evaluate(el => el.blur());
+    await page.setViewportSize({ width: 1440, height: 1000 });
+  }
   const initialFont = await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
   const initialSpacing = await page.evaluate(() => ({
     page: parseFloat(getComputedStyle(document.querySelector('.app-layout__main')).paddingLeft),
@@ -149,7 +208,7 @@ try {
   await page.getByRole('radio', { name: 'Spacious', exact: true }).check();
   await selectDropdown(page, 'appearance-shadows', 'none');
   const reset = page.locator('#appearance-reset-all');
-  const rail = page.locator('.app-scroll-rail');
+  const rail = page.locator('.app-settings-page-frame__workspace .app-scroll-rail');
   const panel = page.locator('[data-app-scroll-panel]');
   await reset.scrollIntoViewIfNeeded();
   await rail.waitFor();
@@ -254,8 +313,10 @@ try {
   await page.getByRole('radio', { name: 'Dark', exact: true }).check(); await settled(page);
   await page.screenshot({ path: 'screenshots/settings-desktop-dark.png', fullPage: true });
   await selectDropdown(page, 'appearance-language', 'ru');
+  await directoryLayout(page, [1034, 1143]);
   await range(page, 'appearance-font-scale', 1.4);
   await page.getByRole('radio', { name: 'Просторная', exact: true }).check();
+  await directoryLayout(page, [768, 1034, 1143]);
   for (const width of [320, 393]) {
     await page.setViewportSize({ width, height: 852 });
     await overflow(page, `${width}px Russian spacious + largest font`);

@@ -1,5 +1,6 @@
 import { onScopeDispose, ref, shallowReadonly, shallowRef, watch } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
+import { downloadFromUrl } from '@/shared/browser/download';
 import type { MediaKind } from '@/shared/ui/media/types';
 import type { MediaSource, ResolveMediaSource } from './types';
 
@@ -252,12 +253,7 @@ export async function downloadViewerFile(file: ViewerFile, signal: AbortSignal):
     if (url.origin === location.origin && url.pathname.startsWith('/api/media/stream/')) {
       url.searchParams.set('download', '1');
     }
-    const link = document.createElement('a');
-    link.href = url.href;
-    link.download = file.name;
-    link.rel = 'noopener noreferrer';
-    link.referrerPolicy = 'no-referrer';
-    link.click();
+    downloadFromUrl(url, file.name);
     if (source.release) {
       setTimeout(abort, 1000);
       return;

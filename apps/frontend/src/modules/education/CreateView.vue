@@ -16,7 +16,7 @@ import EducationGroupPicker from './EducationGroupPicker.vue';
 import { curriculumLessonOptions } from './curriculum';
 import { useEducationWorkspace } from './workspace';
 import { useEducationMutation, useEducationResource, useEducationError } from './resources';
-import { useHomeworkResource } from './homework/resources';
+import { useOrganizationResource } from './organizationResource';
 import { useEducationI18n } from './i18n';
 import { educationFileAccept, educationFileLimit } from './fileTransfer';
 import EducationState from './EducationState.vue';
@@ -90,7 +90,7 @@ const choices = useEducationResource(
       : Promise.resolve(null),
   [studentMode],
 );
-const curriculum = useHomeworkResource(
+const curriculum = useOrganizationResource(
   () => workspace.organizationId,
   async (org, signal) => {
     const group = selectedGroup.value?.id;
@@ -273,7 +273,7 @@ async function submit(): Promise<void> {
     :submit-disabled="submitDisabled || uncertain"
     @submit="submit"
   >
-    <div class="edu-form">
+    <div class="app-field-stack">
       <AppInput
         v-if="kind !== 'student' && kind !== 'material'"
         id="education-create-title"
@@ -295,10 +295,13 @@ async function submit(): Promise<void> {
           :error="existingStudent.error.value"
           @retry="existingStudent.refresh"
         />
-        <p v-if="existingStudent.data.value">
+        <p
+          v-if="existingStudent.data.value"
+          class="app-multiline"
+        >
           <strong>{{ existingStudent.data.value.name }}</strong>
         </p>
-        <p class="edu-subtle">{{ t('education.addToAnotherGroupHint') }}</p>
+        <p class="app-secondary-text">{{ t('education.addToAnotherGroupHint') }}</p>
       </template>
       <template v-else-if="kind === 'student'">
         <AppTabs
@@ -311,7 +314,7 @@ async function submit(): Promise<void> {
           <template #panel="{ value }">
             <div
               v-if="value === 'new'"
-              class="edu-form"
+              class="app-field-stack"
             >
               <AppInput
                 id="student-family-name"
@@ -403,7 +406,9 @@ async function submit(): Promise<void> {
         @retry="curriculum.refresh"
       />
       <template v-if="kind === 'lesson' || kind === 'event'">
-        <p class="edu-subtle">{{ t('education.timezone') }}: {{ workspace.header!.timezone }}</p>
+        <p class="app-secondary-text">
+          {{ t('education.timezone') }}: {{ workspace.header!.timezone }}
+        </p>
         <AppInput
           id="education-starts-at"
           v-model="startsAt"
@@ -454,13 +459,13 @@ async function submit(): Promise<void> {
       <p
         v-if="moreError"
         role="alert"
-        class="edu-error"
+        class="app-feedback-error"
       >
         {{ issue(moreError) }}
       </p>
       <div
         v-if="uncertain"
-        class="edu-form-actions"
+        class="app-inline-actions"
       >
         <AppButton
           :to="listPath"

@@ -22,6 +22,7 @@ export function useChatAttachments(options: {
   const uploadMediaBusy = ref(false);
   const attachmentError = ref('');
   const failedAttachment = ref<PendingAttachment | null>(null);
+  const uploadFiles = shallowRef<File[]>([]);
   const pendingAttachments: PendingAttachment[] = [];
 
   let drainingAttachments = false;
@@ -31,6 +32,7 @@ export function useChatAttachments(options: {
 
   function cancelMediaUpload(): void {
     pendingAttachments.length = 0;
+    uploadFiles.value = [];
     failedAttachment.value = null;
     attachmentError.value = '';
     if (mediaUpload.value) {
@@ -124,9 +126,22 @@ export function useChatAttachments(options: {
     return 'document';
   }
 
+  function previewFile(attachment: PendingAttachment): File {
+    return attachment.blob instanceof File
+      ? attachment.blob
+      : new File([attachment.blob], attachment.filename, { type: attachment.blob.type });
+  }
+
+  function finishPreviews(): void {
+    const failed = failedAttachment.value;
+    uploadFiles.value = failed ? [previewFile(failed)] : [];
+  }
+
   async function queueAttachments(attachments: PendingAttachment[]): Promise<void> {
     if (!options.canWrite()) return;
     pendingAttachments.push(...attachments);
+    const files = attachments.map(previewFile);
+    uploadFiles.value = drainingAttachments ? [...uploadFiles.value, ...files] : files;
     if (drainingAttachments) return;
     drainingAttachments = true;
     try {
@@ -136,6 +151,7 @@ export function useChatAttachments(options: {
       }
     } finally {
       drainingAttachments = false;
+      finishPreviews();
     }
   }
 
@@ -156,7 +172,8 @@ export function useChatAttachments(options: {
     if (!attachment || uploadMediaBusy.value) return;
     failedAttachment.value = null;
     attachmentError.value = '';
-    void uploadAndSendMedia(attachment);
+    uploadFiles.value = [previewFile(attachment)];
+    void uploadAndSendMedia(attachment).finally(finishPreviews);
   }
 
   function onVoiceRecorded(payload: { blob: Blob; durationSeconds: number }): void {
@@ -186,6 +203,7 @@ export function useChatAttachments(options: {
     uploadMediaProgress,
     attachmentError,
     failedAttachment,
+    uploadFiles,
     cancelMediaUpload,
     onFilesSelected,
     retryFailedAttachment,

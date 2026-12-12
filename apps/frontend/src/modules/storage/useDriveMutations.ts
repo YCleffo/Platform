@@ -4,6 +4,7 @@ import { mediaApi, type MediaAsset } from '@/shared/api/mediaApi';
 import { workspaceApi } from '@/shared/api/workspaceApi';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
+import { downloadFromUrl } from '@/shared/browser/download';
 
 export interface DriveMutationsContext {
   activeOrgId: () => string;
@@ -31,18 +32,53 @@ export function useDriveMutations(context: DriveMutationsContext) {
 
   const deletingAssets = ref<MediaAsset[]>([]);
   const showDeleteModal = ref(false);
+  let revision = 0;
+
+  function requestScope() {
+    const started = revision;
+    const orgId = context.activeOrgId();
+    return { orgId, current: () => revision === started && context.activeOrgId() === orgId };
+  }
+
+  async function save(
+    success: string,
+    action: (scope: ReturnType<typeof requestScope>) => Promise<void>,
+  ): Promise<void> {
+    const scope = requestScope();
+    if (!scope.orgId || context.saving.value) return;
+    context.saving.value = true;
+    try {
+      await action(scope);
+      if (scope.current()) toast.success(t(success));
+    } catch (caught) {
+      if (scope.current()) toast.error(resolveErrorMessage(caught));
+    } finally {
+      if (scope.current()) context.saving.value = false;
+    }
+  }
+
+  function reset(): void {
+    revision++;
+    context.saving.value = false;
+    showRenameModal.value = false;
+    showMoveModal.value = false;
+    showDeleteModal.value = false;
+    renamingAsset.value = null;
+    newFileName.value = '';
+    movingAssets.value = [];
+    targetMoveFolder.value = '';
+    deletingAssets.value = [];
+  }
 
   async function downloadAsset(asset: MediaAsset): Promise<void> {
+    const scope = requestScope();
+    if (!scope.orgId) return;
     try {
-      const url = await mediaApi.getDownloadUrl(context.activeOrgId(), asset.id);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = asset.originalName;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      const url = await mediaApi.getDownloadUrl(scope.orgId, asset.id);
+      if (!scope.current()) return;
+      downloadFromUrl(url, asset.originalName);
     } catch (caught) {
-      toast.error(resolveErrorMessage(caught));
+      if (scope.current()) toast.error(resolveErrorMessage(caught));
     }
   }
 
@@ -52,26 +88,15 @@ export function useDriveMutations(context: DriveMutationsContext) {
     showRenameModal.value = true;
   }
 
-  async function handleRenameFile(): Promise<void> {
-    if (!renamingAsset.value || !newFileName.value.trim()) return;
-    context.saving.value = true;
-    const orgId = context.activeOrgId();
-    try {
-      const updated = await mediaApi.renameAsset(
-        orgId,
-        renamingAsset.value.id,
-        newFileName.value.trim(),
-      );
-      if (context.activeOrgId() === orgId) {
-        context.applyAsset(updated);
-        showRenameModal.value = false;
-      }
-      toast.success(t('drive.fileRenamed'));
-    } catch (caught) {
-      toast.error(resolveErrorMessage(caught));
-    } finally {
-      context.saving.value = false;
-    }
+  async function handleRenameFile(name: string): Promise<void> {
+    const asset = renamingAsset.value;
+    if (!asset) return;
+    await save('drive.fileRenamed', async ({ orgId, current }) => {
+      const updated = await mediaApi.renameAsset(orgId, asset.id, name);
+      if (!current()) return;
+      context.applyAsset(updated);
+      showRenameModal.value = false;
+    });
   }
 
   function openMoveModal(targets: MediaAsset[]): void {
@@ -81,44 +106,28 @@ export function useDriveMutations(context: DriveMutationsContext) {
   }
 
   async function handleMoveFiles(): Promise<void> {
-    if (movingAssets.value.length === 0) return;
-    context.saving.value = true;
-    const orgId = context.activeOrgId();
-    try {
-      const target = targetMoveFolder.value.trim().replace(/^\/+|\/+$/g, '');
-      for (const asset of movingAssets.value) {
+    const assets = movingAssets.value;
+    if (!assets.length) return;
+    const target = targetMoveFolder.value.trim().replace(/^\/+|\/+$/g, '');
+    await save('drive.fileMoved', async ({ orgId, current }) => {
+      for (const asset of assets) {
         const updated = await mediaApi.moveAsset(orgId, asset.id, target);
-        if (context.activeOrgId() === orgId) {
-          context.applyAsset(updated);
-        }
-      }
-      if (context.activeOrgId() === orgId) {
+        if (!current()) return;
+        context.applyAsset(updated);
+        movingAssets.value = movingAssets.value.filter(({ id }) => id !== asset.id);
+        context.removeSelection(new Set([asset.id]));
         if (target) context.addCreatedFolder(target);
-        showMoveModal.value = false;
-        context.clearSelection();
       }
-      toast.success(t('drive.fileMoved'));
-    } catch (caught) {
-      toast.error(resolveErrorMessage(caught));
-    } finally {
-      context.saving.value = false;
-    }
+      showMoveModal.value = false;
+      context.clearSelection();
+    });
   }
 
   async function handleCopyFile(asset: MediaAsset): Promise<void> {
-    context.saving.value = true;
-    const orgId = context.activeOrgId();
-    try {
+    await save('drive.fileCopied', async ({ orgId, current }) => {
       const copied = await mediaApi.copyAsset(orgId, asset.id, context.currentFolder.value);
-      if (context.activeOrgId() === orgId) {
-        context.prependAsset(copied);
-      }
-      toast.success(t('drive.fileCopied'));
-    } catch (caught) {
-      toast.error(resolveErrorMessage(caught));
-    } finally {
-      context.saving.value = false;
-    }
+      if (current()) context.prependAsset(copied);
+    });
   }
 
   function openDeleteModal(targets: MediaAsset[]): void {
@@ -127,29 +136,23 @@ export function useDriveMutations(context: DriveMutationsContext) {
   }
 
   async function handleDeleteFiles(): Promise<void> {
-    if (deletingAssets.value.length === 0) return;
-    context.saving.value = true;
-    const orgId = context.activeOrgId();
-    try {
-      const ids = new Set(deletingAssets.value.map((asset) => asset.id));
-      for (const asset of deletingAssets.value) {
+    const assets = deletingAssets.value;
+    if (!assets.length) return;
+    await save('drive.fileDeleted', async ({ orgId, current }) => {
+      for (const asset of assets) {
         await workspaceApi.moveToTrash({
           entityType: 'media.asset',
           entityId: asset.id,
           organizationId: orgId,
         });
-      }
-      if (context.activeOrgId() === orgId) {
+        if (!current()) return;
+        const ids = new Set([asset.id]);
         context.removeAssets(ids);
         context.removeSelection(ids);
-        showDeleteModal.value = false;
+        deletingAssets.value = deletingAssets.value.filter(({ id }) => id !== asset.id);
       }
-      toast.success(t('drive.fileDeleted'));
-    } catch (caught) {
-      toast.error(resolveErrorMessage(caught));
-    } finally {
-      context.saving.value = false;
-    }
+      showDeleteModal.value = false;
+    });
   }
 
   return {
@@ -169,5 +172,6 @@ export function useDriveMutations(context: DriveMutationsContext) {
     handleDeleteFiles,
     downloadAsset,
     handleCopyFile,
+    reset,
   };
 }

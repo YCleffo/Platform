@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick, ref } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import en from '@/shared/i18n/messages/en';
 import AppPageHeader from './AppPageHeader.vue';
-import { shellPageLabel } from './pageHeading';
+import { registerPageHeading, shellPageLabel } from './pageHeading';
 
 const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
 const router = createRouter({
@@ -72,6 +72,28 @@ describe('AppPageHeader', () => {
     label.value = 'Education';
     await nextTick();
     expect(wrapper.get('h1').classes()).not.toContain('visually-hidden');
+  });
+
+  it('publishes the live primary title even when the heading is visually hidden', async () => {
+    const unregister = vi.fn();
+    const register = vi.fn().mockReturnValue(unregister);
+    const wrapper = mount(AppPageHeader, {
+      props: { title: 'Students', titleVisuallyHidden: true },
+      global: { plugins: [i18n, router], provide: { [registerPageHeading]: register } },
+    });
+
+    try {
+      expect(register).toHaveBeenCalledOnce();
+      const title = register.mock.calls[0]?.[0];
+      expect(title?.value).toBe('Students');
+      await wrapper.setProps({ title: 'Families' });
+      expect(title?.value).toBe('Families');
+      await wrapper.setProps({ headingLevel: 2 });
+      expect(unregister).toHaveBeenCalledOnce();
+      expect(register).toHaveBeenCalledOnce();
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('keeps description, context and menu out of the route heading', () => {

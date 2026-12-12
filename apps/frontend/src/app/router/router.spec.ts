@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory } from 'vue-router';
 import { createAppRouter } from './index';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { beginSession, endSession } from '@/core/auth/session';
+import { commercialAccount } from '@/core/api';
+import { ApiError } from '@/shared/api/errors';
 import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
 
 const accountId = '018f0000-0000-7000-8000-000000000001';
@@ -13,6 +15,7 @@ describe('router account guard', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     endSession();
+    vi.spyOn(commercialAccount, 'me').mockReset().mockRejectedValue(new ApiError(401, 'authentication_required', ''));
   });
 
   it('redirects unauthenticated account routes to login', async () => {
@@ -24,8 +27,20 @@ describe('router account guard', () => {
     expect(router.currentRoute.value.query.redirect).toBe('/accounts/' + accountId);
   });
 
+  it('only probes the Commercial session for destinations that use it', async () => {
+    const router = createAppRouter(createMemoryHistory(), true);
+    for (const path of ['/admin/', '/admin/login', '/drive', '/education/login', '/operator']) {
+      await router.push(path);
+    }
+    expect(commercialAccount.me).not.toHaveBeenCalled();
+
+    await router.push('/plans');
+    expect(commercialAccount.me).toHaveBeenCalledOnce();
+    expect(router.currentRoute.value.name).toBe('plans');
+  });
+
   it('opens a direct account URL when authenticated', async () => {
-    beginSession({ access_token: 'access-a', refresh_token: 'refresh-a' });
+    beginSession('commercial-user');
     const auth = useAuthStore();
     auth.status = 'authenticated';
 
@@ -41,7 +56,7 @@ describe('router account guard', () => {
     const router = createAppRouter(createMemoryHistory());
     expect(router.hasRoute('settings-components')).toBe(false);
     expect(router.resolve('/__dev/components').name).toBe('dev-components');
-    for (const path of ['/settings/security', '/settings/privacy', '/settings/developer']) {
+    for (const path of ['/settings/security', '/settings/privacy']) {
       await router.push(path);
       expect(router.currentRoute.value.name).toBe('login');
       expect(router.currentRoute.value.query.redirect).toBe(path);
@@ -49,7 +64,7 @@ describe('router account guard', () => {
   });
 
   it('requires the Core session for Drive and returns to the requested workspace page after login', async () => {
-    beginSession({ access_token: 'commercial-access', refresh_token: 'commercial-refresh' });
+    beginSession('commercial-user');
     const commercial = useAuthStore();
     commercial.status = 'authenticated';
     const router = createAppRouter(createMemoryHistory(), false);
@@ -90,6 +105,35 @@ describe('router account guard', () => {
     expect(commercial.isAuthenticated).toBe(false);
   });
 
+  it('routes Developer credentials to Core Accounts in guest, Core and dual sessions', async () => {
+    const router = createAppRouter(createMemoryHistory());
+    beginSession('commercial-user');
+    const commercial = useAuthStore();
+    commercial.status = 'authenticated';
+    await router.push('/settings/developer');
+    expect(router.currentRoute.value.name).toBe('admin-login');
+    expect(router.currentRoute.value.query.redirect).toBe('/admin/accounts');
+
+    const core = useAdminAuthStore();
+    core.status = 'authenticated';
+    core.identity = {
+      account: { id: accountId, personId: accountId },
+      roles: [],
+      permissions: ['core.accounts.read', 'core.service_credentials.read'],
+      locale: 'en-US',
+      timezone: 'UTC',
+      sessionId: 'core-session',
+    };
+    await router.push('/settings/developer');
+    expect(router.currentRoute.value.name).toBe('admin-accounts');
+    expect(commercial.isAuthenticated).toBe(true);
+
+    endSession();
+    commercial.status = 'anonymous';
+    await router.push('/settings/developer');
+    expect(router.currentRoute.value.name).toBe('admin-accounts');
+  });
+
   it('exposes public plan comparison and detail routes', async () => {
     const router = createAppRouter(createMemoryHistory());
 
@@ -105,7 +149,7 @@ describe('router account guard', () => {
   });
 
   it('keeps /cabinet and / routes working', async () => {
-    beginSession({ access_token: 'access-a', refresh_token: 'refresh-a' });
+    beginSession('commercial-user');
     const auth = useAuthStore();
     auth.status = 'authenticated';
 

@@ -41,7 +41,8 @@ function onClick(event: MouseEvent): void {
 
   const parent = stack.at(-2)?.layer;
   const trigger =
-    target instanceof Element && target.closest('button[data-dropdown-trigger]:not(:disabled)');
+    target instanceof Element &&
+    target.closest('button:is([data-dropdown-trigger], [data-context-trigger]):not(:disabled)');
   // A sibling trigger opens normally and registration replaces the old menu.
   // Do not let a click reach a trigger behind the containing dialog or picker.
   if (top.kind === 'menu' && trigger && (!parent || parent.content()?.contains(trigger))) return;

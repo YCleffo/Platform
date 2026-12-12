@@ -1,21 +1,39 @@
 <script setup lang="ts">
+import { ref } from 'vue';
+import { useOverflowMotion } from '@/shared/composables/useOverflowMotion';
+
 interface Props {
   label?: string;
   align?: 'start' | 'between';
   equalFilters?: boolean;
+  inlineFilters?: boolean;
+  navigationBelow?: boolean;
+  animateOverflow?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   label: undefined,
   align: 'between',
   equalFilters: false,
+  inlineFilters: false,
+  navigationBelow: false,
+  animateOverflow: false,
 });
+const root = ref<HTMLElement | null>(null);
+useOverflowMotion(() => (props.animateOverflow ? root.value : null));
 </script>
 
 <template>
   <div
+    ref="root"
     class="app-toolbar"
-    :class="`app-toolbar--${props.align}`"
+    :class="[
+      `app-toolbar--${props.align}`,
+      {
+        'app-toolbar--inline': props.inlineFilters,
+        'app-toolbar--overflow-motion': props.animateOverflow,
+      },
+    ]"
     :role="props.label ? 'group' : undefined"
     :aria-label="props.label"
   >
@@ -32,12 +50,22 @@ const props = withDefaults(defineProps<Props>(), {
     >
       <slot name="filters" />
     </div>
-    <div
-      v-if="$slots.actions"
-      class="app-toolbar__actions"
+    <template
+      v-for="region in props.navigationBelow
+        ? ['actions', 'navigation']
+        : ['navigation', 'actions']"
+      :key="region"
     >
-      <slot name="actions" />
-    </div>
+      <div
+        v-if="$slots[region]"
+        :class="[
+          `app-toolbar__${region}`,
+          { 'app-toolbar__navigation--below': region === 'navigation' && props.navigationBelow },
+        ]"
+      >
+        <slot :name="region" />
+      </div>
+    </template>
     <div
       v-if="$slots.summary"
       class="app-toolbar__summary"
@@ -85,6 +113,35 @@ const props = withDefaults(defineProps<Props>(), {
 .app-toolbar__filters--equal > :slotted(*) {
   flex: 1 1 min(100%, 12rem);
   min-inline-size: 0;
+}
+
+.app-toolbar--inline {
+  align-items: center;
+  column-gap: var(--space-8);
+}
+
+.app-toolbar--overflow-motion {
+  position: relative;
+  align-content: start;
+  animation-duration: var(--motion-enter-duration);
+  animation-timing-function: var(--motion-ease);
+}
+
+.app-toolbar--inline .app-toolbar__filters {
+  flex-basis: var(--space-64);
+}
+
+.app-toolbar--inline .app-toolbar__actions {
+  width: auto;
+  margin-inline-start: auto;
+}
+
+.app-toolbar__navigation {
+  min-width: 0;
+}
+
+.app-toolbar__navigation--below {
+  flex-basis: 100%;
 }
 
 .app-toolbar__summary {

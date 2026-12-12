@@ -1,43 +1,26 @@
 // Real HTTP + PostgreSQL + SMTP + MFA. This covers a zero-price lifecycle, not a paid provider sandbox.
 import assert from 'node:assert/strict';
-import { createHmac, randomBytes } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { createHmac } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { evaluateMutationGate } from './e2e-guard.mjs';
+import { browserApi, env, guard, sql, suffix } from './acceptance-support.mjs';
 import { createCommercialAccount, dialog, launchBrowser, navigateClientSide, registerAndVerify, selectDropdown, stableScreenshot } from './e2e-support.mjs';
 
-const env = process.env;
-if (process.argv.includes('--check-guard')) {
-  const gate = await evaluateMutationGate(env, { verifyRuntime: false });
-  assert.equal(gate.allowed, false, 'Billing mutations must refuse a non-isolated runtime');
-  console.log('Billing mutation guard refuses without an isolated runtime.');
-  process.exit(0);
-}
-const gate = await evaluateMutationGate(env);
-assert.equal(gate.allowed, true, gate.reasons.join('; '));
+await guard();
 const APP = env.APP_URL; const API = env.CONTROL_API_URL;
-const postgres = execFileSync('docker', ['compose', '--profile', 'control-test', 'ps', '-q', 'control-postgres-test'], { encoding: 'utf8', cwd: fileURLToPath(new URL('../../../', import.meta.url)) }).trim();
-assert.ok(postgres);
-const meta = JSON.parse(execFileSync('docker', ['inspect', postgres], { encoding: 'utf8' }))[0];
-assert.equal(meta.Config.Labels['com.docker.compose.service'], 'control-postgres-test');
-assert.equal(meta.Config.Labels['com.docker.compose.project'], env.COMPOSE_PROJECT_NAME ?? 'platform');
-assert.ok(meta.Config.Env.includes('POSTGRES_DB=platform_commercial_test'));
-const suffix = randomBytes(6).toString('hex');
-const sql = `BEGIN; DO $$ BEGIN IF current_database()<>'platform_commercial_test' THEN RAISE EXCEPTION 'Isolated billing fixture required'; END IF; END $$;
+const priceId = sql(`BEGIN; DO $$ BEGIN IF current_database()<>'platform_commercial_test' THEN RAISE EXCEPTION 'Isolated billing fixture required'; END IF; END $$;
 WITH plan AS (INSERT INTO commercial.plans(code,version,name) VALUES('browser.free.${suffix}',1,'Browser zero-price plan') RETURNING id)
 INSERT INTO commercial.plan_prices(plan_id,currency,amount_minor,billing_period) SELECT id,'RUB',0,'month' FROM plan RETURNING id;
-UPDATE commercial.plans SET status='published',published_at=now() WHERE code='browser.free.${suffix}'; COMMIT;`;
-const priceId = execFileSync('docker', ['exec', '-i', postgres, 'sh', '-c', 'exec psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], { input: sql, encoding: 'utf8' }).trim();
+UPDATE commercial.plans SET status='published',published_at=now() WHERE code='browser.free.${suffix}'; COMMIT;`);
 assert.match(priceId, /^[0-9a-f-]{36}$/);
 const email = `billing-${suffix}@example.test`;
 await registerAndVerify({ api: API, mailpit: env.MAILPIT_URL, email, password: env.E2E_PASSWORD });
-const browser = await launchBrowser(env.E2E_BROWSER_HOST_RULES ? { args: [`--host-resolver-rules=${env.E2E_BROWSER_HOST_RULES}`] } : {});
+const hostRules = env.E2E_LOOPBACK_ALIAS === '1' ? 'MAP e2e.platform.test 127.0.0.1' : env.E2E_BROWSER_HOST_RULES;
+const browser = await launchBrowser(hostRules ? { args: [`--host-resolver-rules=${hostRules}`] } : {});
 const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 1000 } });
 await context.addInitScript(() => { localStorage.setItem('platform.locale', 'en'); localStorage.setItem('platform.theme', 'dark'); });
 const page = await context.newPage(); const errors = []; const states = [];
 const apiShapes = [];
-let access;
+let user;
 page.on('pageerror', error => errors.push(error.message));
 page.on('response', async response => {
   const path = new URL(response.url()).pathname;
@@ -45,10 +28,6 @@ page.on('response', async response => {
     const body = await response.json().catch(() => null);
     if (body) apiShapes.push({ path: path.replace(/[0-9a-f-]{36}/gi, ':id'), method: response.request().method(), status: response.status(),
       fields: Object.fromEntries(Object.entries(body).map(([key, value]) => [key, value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value])), error: body.error?.code });
-  }
-  if (/\/api\/control\/auth\/(login|mfa\/login\/verify)$/.test(new URL(response.url()).pathname) && response.ok()) {
-    const body = await response.json().catch(() => null);
-    if (body?.access_token) access = body.access_token;
   }
 });
 mkdirSync('screenshots', { recursive: true });
@@ -68,28 +47,21 @@ function codeFactory(secret) {
 }
 async function login(nextCode) {
   await page.goto(APP + '/login'); await page.locator('#login-email').fill(email); await page.locator('#login-password').fill(env.E2E_PASSWORD);
+  const session = page.waitForResponse((response) => response.ok() && new URL(response.url()).pathname === '/api/control/me');
   await page.locator('form button[type=submit]').click();
-  if (nextCode) {
-    await page.locator('#mfa-code').fill(await nextCode());
-    const submitBtn = page.locator('form button[type=submit]');
-    if (await submitBtn.isVisible().catch(() => false)) {
-      await submitBtn.click().catch(() => {});
-    }
-  }
+  if (nextCode) await page.locator('#mfa-code').fill(await nextCode());
   await page.waitForURL(url => url.pathname === '/cabinet');
+  const verified = await (await session).json();
+  assert.equal(verified.email, email);
+  if (user) assert.equal(verified.id, user.id);
+  user = verified;
 }
-async function get(path) {
-  assert.ok(access);
-  let response;
-  try { response = await fetch(API + path, { headers: { Authorization: `Bearer ${access}` }, signal: AbortSignal.timeout(10000) }); }
-  catch { throw new Error('The isolated billing API is unavailable. Request headers are suppressed.'); }
-  assert.equal(response.status, 200); return response.json();
-}
+const get = (path) => browserApi(page, user, path);
 try {
   await login(); await navigateClientSide(page, '/settings/security');
   await page.getByRole('button', { name: 'Connect authenticator', exact: true }).click();
-  const setup = dialog(page, 'Connect authenticator'); await setup.locator('.mfa-setup__secret').waitFor();
-  const nextCode = codeFactory((await setup.locator('.mfa-setup__secret').textContent()).trim());
+  const setup = dialog(page, 'Connect authenticator'); await setup.locator('[data-testid="authenticator-setup-secret"]').waitFor();
+  const nextCode = codeFactory((await setup.locator('[data-testid="authenticator-setup-secret"]').textContent()).trim());
   await setup.locator('#totp-code').fill(await nextCode()); await setup.getByRole('button', { name: 'Confirm code', exact: true }).click();
   await setup.getByRole('button', { name: 'I have saved the codes', exact: true }).click();
   await navigateClientSide(page, '/cabinet');
@@ -113,8 +85,13 @@ try {
   assert.equal(payment.status, 'succeeded'); assert.equal(payment.amount_minor, 0); assert.equal(payment.attempts.length, 0);
   assert.equal((await get(`/api/control/accounts/${accountId}/entitlements`)).subscription.id, state.subscription_id);
   states.push('real SMTP registration, MFA enrollment/step-up, profile/catalog, zero-price invoice/payment and active entitlement; no provider charge');
-  await page.reload(); await page.waitForURL(url => url.pathname === '/login');
-  await login(nextCode); await navigateClientSide(page, `/accounts/${accountId}/billing`);
+  await page.reload();
+  await page.locator('#billing-legal-name').waitFor();
+  assert.equal((await get(`/api/control/accounts/${accountId}/billing-state`)).subscription_id, state.subscription_id);
+  await browserApi(page, user, '/api/control/auth/browser/logout', { method: 'POST', expected: 204 });
+  await page.goto(APP + '/login');
+  await login(nextCode);
+  await navigateClientSide(page, `/accounts/${accountId}/billing`);
   assert.equal(await page.locator('#billing-legal-name').inputValue(), 'Real isolated billing company');
   assert.equal(await page.locator('#billing-city').inputValue(), 'Saved test city');
   assert.equal((await get(`/api/control/accounts/${accountId}/billing-state`)).subscription_id, state.subscription_id);

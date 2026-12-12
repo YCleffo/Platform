@@ -167,7 +167,7 @@ function scrollByWheel(event: WheelEvent) {
   --scroll-rail-thumb-height: min(100%, max(var(--control-size-s), var(--scroll-visible)));
   position: relative;
   min-block-size: 0;
-  margin-block: var(--radius-card-m);
+  margin-block: max(var(--space-8), var(--radius-card-m));
   touch-action: none;
   border-radius: var(--radius-circle);
 }
@@ -181,6 +181,7 @@ function scrollByWheel(event: WheelEvent) {
   inset-block-start: calc((100% - var(--scroll-rail-thumb-height)) * var(--scroll-progress));
   inset-inline: max(0px, (100% - var(--space-4)) / 2);
   block-size: var(--scroll-rail-thumb-height);
+  opacity: var(--app-scroll-reveal, 100%);
   background: var(--focus-border);
   border-radius: var(--radius-circle);
   transition: var(--theme-transition);

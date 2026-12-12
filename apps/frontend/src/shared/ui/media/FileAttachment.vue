@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { AppIcon } from '@/shared/ui/icons';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppFilePreview from './AppFilePreview.vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
@@ -46,6 +47,7 @@ const displayName = computed(
 
 const resolvedMime = computed(
   () =>
+    props.file?.mime ||
     props.mime ||
     props.asset?.verifiedMime ||
     props.asset?.originalMime ||
@@ -95,12 +97,14 @@ function openPreview(): void {
       'app-file-attachment--full': fullWidth,
     }"
   >
-    <div class="app-file-attachment__icon-wrapper">
-      <AppIcon
-        name="file-text"
-        :size="20"
-      />
-    </div>
+    <AppFilePreview
+      class="app-file-attachment__thumbnail"
+      :name="displayName"
+      :mime="resolvedMime"
+      :kind="file?.kind || asset?.kind"
+      :thumbnail-url="asset?.thumbnailUrl"
+      thumbnail-only
+    />
 
     <div class="app-file-attachment__info">
       <span
@@ -185,16 +189,9 @@ function openPreview(): void {
   opacity: 0.75;
 }
 
-.app-file-attachment__icon-wrapper {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: var(--radius-card-s);
-  background: var(--surface-2);
-  color: var(--accent);
-  flex-shrink: 0;
+.app-file-attachment__thumbnail {
+  flex: 0 0 var(--space-40);
+  inline-size: var(--space-40);
 }
 
 .app-file-attachment__info {

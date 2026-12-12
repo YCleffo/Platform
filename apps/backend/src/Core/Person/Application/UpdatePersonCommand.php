@@ -18,5 +18,10 @@ final readonly class UpdatePersonCommand
         public ?string $displayName,
         public bool $birthDateProvided,
         public ?string $birthDate,
+        public bool $jobTitleProvided = false,
+        public ?string $jobTitle = null,
+        public bool $avatarProvided = false,
+        public ?string $avatarBase64 = null,
+        public bool $activeOnly = false,
     ) {}
 }

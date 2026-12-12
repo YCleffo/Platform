@@ -4,27 +4,15 @@ import { commercialAccount } from '@/core/api';
 import { getSessionEpoch, sessionEpoch } from '@/core/auth/session';
 import { RequestAbortedError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { useCommercialAccountList } from './useCommercialAccountList';
 import type {
   CommercialAccountDetail,
-  CommercialAccountSummary,
   CreateAccountPayload,
   CreateAccountResult,
 } from '@/shared/types';
 
 export const useAccountStore = defineStore('account', () => {
-  const accounts = ref<CommercialAccountSummary[]>([]);
-  const total = ref(0);
-  const limit = ref(20);
-  const offset = ref(0);
-  const loading = ref(false);
-  const error = ref<unknown>(null);
-  const errorMessage = computed(() =>
-    error.value === null ? null : resolveErrorMessage(error.value),
-  );
-  const page = computed(() => Math.floor(offset.value / limit.value) + 1);
-  const pageCount = computed(() => Math.max(1, Math.ceil(total.value / limit.value)));
-  const hasPrev = computed(() => offset.value > 0);
-  const hasNext = computed(() => offset.value + limit.value < total.value);
+  const { clear: clearAccounts, ...accountList } = useCommercialAccountList();
 
   const selectedAccountId = ref<string | null>(null);
   const accountDetail = ref<CommercialAccountDetail | null>(null);
@@ -34,7 +22,6 @@ export const useAccountStore = defineStore('account', () => {
     detailError.value === null ? null : resolveErrorMessage(detailError.value),
   );
 
-  let requestToken = 0;
   let detailToken = 0;
 
   function clearAccountContext(): void {
@@ -46,46 +33,11 @@ export const useAccountStore = defineStore('account', () => {
   }
 
   function clear(): void {
-    requestToken += 1;
-    accounts.value = [];
-    total.value = 0;
-    offset.value = 0;
-    loading.value = false;
-    error.value = null;
+    clearAccounts();
     clearAccountContext();
   }
 
-  // Any session boundary (login, logout, user switch) invalidates account data.
-  watch(sessionEpoch, clear);
-
-  async function loadPage(nextOffset: number = offset.value): Promise<void> {
-    const epoch = getSessionEpoch();
-    const token = ++requestToken;
-    loading.value = true;
-    error.value = null;
-    try {
-      const result = await commercialAccount.listAccounts(limit.value, nextOffset);
-      if (token !== requestToken || epoch !== getSessionEpoch()) {
-        return;
-      }
-      accounts.value = result.items;
-      total.value = result.total;
-      limit.value = result.limit;
-      offset.value = result.offset;
-    } catch (err) {
-      if (token !== requestToken || epoch !== getSessionEpoch()) {
-        return;
-      }
-      if (err instanceof RequestAbortedError) {
-        return;
-      }
-      error.value = err;
-    } finally {
-      if (token === requestToken) {
-        loading.value = false;
-      }
-    }
-  }
+  watch(sessionEpoch, clearAccountContext, { flush: 'sync' });
 
   async function loadAccount(id: string): Promise<void> {
     const epoch = getSessionEpoch();
@@ -153,43 +105,18 @@ export const useAccountStore = defineStore('account', () => {
     return commercialAccount.createAccount(payload, idempotencyKey);
   }
 
-  function nextPage(): void {
-    if (hasNext.value) {
-      void loadPage(offset.value + limit.value);
-    }
-  }
-
-  function prevPage(): void {
-    if (hasPrev.value) {
-      void loadPage(Math.max(0, offset.value - limit.value));
-    }
-  }
-
   return {
-    accounts,
-    total,
-    limit,
-    offset,
-    loading,
-    error,
-    errorMessage,
-    page,
-    pageCount,
-    hasPrev,
-    hasNext,
+    ...accountList,
     selectedAccountId,
     accountDetail,
     detailLoading,
     detailError,
     detailErrorMessage,
-    loadPage,
     loadAccount,
     refreshAccount,
     invalidateAccount,
     clearAccountContext,
     clear,
     create,
-    nextPage,
-    prevPage,
   };
 });

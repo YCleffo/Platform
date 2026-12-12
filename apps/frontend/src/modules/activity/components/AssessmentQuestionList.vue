@@ -1,12 +1,9 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
-import { useEducationI18n } from '@/modules/education/i18n';
-import type { AssessmentQuestion } from '@/modules/education/activityTypes';
-import {
-  QUESTION_TYPES,
-  type AssessmentQuestionActions,
-} from '../composables/useAssessmentQuestions';
+import { actT } from '@/modules/activity/activityI18n';
+import { QUESTION_TYPES, type AssessmentQuestion } from '../assessmentTypes';
+import type { AssessmentQuestionActions } from '../composables/useAssessmentQuestions';
 import AssessmentQuestionCard from './AssessmentQuestionCard.vue';
 
 defineProps<{
@@ -20,8 +17,6 @@ defineProps<{
 const emit = defineEmits<{
   openBank: [];
 }>();
-
-const { t } = useEducationI18n();
 </script>
 
 <template>
@@ -29,9 +24,9 @@ const { t } = useEducationI18n();
     <div class="edu-questions-toolbar">
       <div class="edu-questions-toolbar__summary">
         <strong>{{ questions.length }}</strong>
-        {{ t('education.questionsCount') }} ·
+        {{ actT('questionsCount') }} ·
         <strong>{{ totalPoints }}</strong>
-        {{ t('education.score') }}
+        {{ actT('score') }}
       </div>
       <AppButton
         v-if="!isReadOnly"
@@ -40,15 +35,15 @@ const { t } = useEducationI18n();
         variant="secondary"
         size="s"
       >
-        + {{ t('education.importFromBank') }}
+        + {{ actT('importFromBank') }}
       </AppButton>
     </div>
 
     <AppCard
       v-if="questions.length === 0"
-      class="edu-empty-questions edu-assessment-stack"
+      stacked
     >
-      <p>{{ t('education.noQuestionsYet') }}</p>
+      <p>{{ actT('noQuestionsYet') }}</p>
     </AppCard>
 
     <AssessmentQuestionCard
@@ -64,10 +59,10 @@ const { t } = useEducationI18n();
 
     <AppCard
       v-if="!isReadOnly"
-      class="edu-add-palette edu-assessment-stack"
       as="section"
+      stacked
     >
-      <h2 class="edu-add-palette__title">{{ t('education.addQuestion') }}</h2>
+      <h2 class="edu-add-palette__title">{{ actT('addQuestion') }}</h2>
       <div class="edu-add-palette__grid">
         <AppButton
           v-for="qt in QUESTION_TYPES"
@@ -77,7 +72,7 @@ const { t } = useEducationI18n();
           variant="secondary"
           size="s"
         >
-          + {{ t(`education.questionType_${qt}`) }}
+          + {{ actT(`questionType_${qt}`) }}
         </AppButton>
       </div>
     </AppCard>
@@ -98,13 +93,6 @@ const { t } = useEducationI18n();
   align-items: center;
   gap: var(--space-8);
   padding: var(--space-4) 0;
-}
-
-.edu-assessment-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  min-width: 0;
 }
 
 .edu-add-palette__title {

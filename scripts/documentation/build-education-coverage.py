@@ -4,13 +4,20 @@ import argparse
 import sys
 from pathlib import Path
 
+from reference_support import (
+    Language,
+    coverage_index,
+    coverage_rows,
+    load_php,
+    metrics_header,
+    metrics_row,
+    write_reference,
+)
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from reference_support import (
-    Language, coverage_index, coverage_rows, load_php, metrics_header, metrics_row, write_reference,
-)
-from scripts.database.catalog_types import decode_catalog
+from scripts.database.catalog_types import decode_catalog  # noqa: E402 - direct script execution needs ROOT
 
 
 def main() -> None:

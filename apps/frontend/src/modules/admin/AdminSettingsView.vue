@@ -9,6 +9,7 @@ import ConfigSettingsPanel from './configuration/ConfigSettingsPanel.vue';
 import ConfigFlagsPanel from './configuration/ConfigFlagsPanel.vue';
 import ConfigPublicPanel from './configuration/ConfigPublicPanel.vue';
 import BrandingSettingsPanel from './configuration/BrandingSettingsPanel.vue';
+import BulkActionsSettingsPanel from './configuration/BulkActionsSettingsPanel.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import './configuration/configuration.css';
 
@@ -37,6 +38,11 @@ const tabs = computed<AppTabItem[]>(() =>
     {
       value: 'public',
       label: t('configuration.publicConfig'),
+      allowed: auth.can('core.settings.read'),
+    },
+    {
+      value: 'bulk-actions',
+      label: t('dataTable.bulkActions'),
       allowed: auth.can('core.settings.read'),
     },
   ]
@@ -68,6 +74,7 @@ function chooseTab(key: string): void {
     <ConfigSettingsPanel v-else-if="tab === 'settings'" />
     <ConfigFlagsPanel v-else-if="tab === 'flags'" />
     <ConfigPublicPanel v-else-if="tab === 'public'" />
+    <BulkActionsSettingsPanel v-else-if="tab === 'bulk-actions'" />
     <AppEmptyState
       v-else
       :title="t('configuration.noRead')"

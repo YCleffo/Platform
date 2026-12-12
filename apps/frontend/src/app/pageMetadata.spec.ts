@@ -1,13 +1,132 @@
 import { afterEach, expect, it } from 'vitest';
-import { nextTick } from 'vue';
-import { createMemoryHistory, createRouter } from 'vue-router';
+import { mount, flushPromises } from '@vue/test-utils';
+import { createPinia } from 'pinia';
+import { defineComponent, h, nextTick, shallowRef } from 'vue';
+import {
+  createMemoryHistory,
+  createRouter,
+  RouterView,
+  type RouteLocationNormalizedLoaded,
+} from 'vue-router';
 import { applyPlatformBranding } from '@/shared/branding';
 import { i18n } from '@/shared/i18n';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppLayout from './layouts/AppLayout.vue';
+import EducationPortalLayout from '@/modules/education/EducationPortalLayout.vue';
+import SettingsLayout from '@/modules/settings/SettingsLayout.vue';
+import DriveHeader from '@/modules/storage/DriveHeader.vue';
 import { initPageMetadata, setPlanMetadata } from './pageMetadata';
 
 afterEach(() => {
   setPlanMetadata();
   applyPlatformBranding({ name: 'Platform', favicon: null });
+});
+
+it('publishes primary headings from workspace, settings and portal route layouts', async () => {
+  const retained = shallowRef<RouteLocationNormalizedLoaded>();
+  const blank = defineComponent({ render: () => h('section') });
+  const heading = (title: string, headingLevel: 1 | 2 = 1) =>
+    defineComponent({ render: () => h(AppPageHeader, { title, headingLevel }) });
+  const portal = defineComponent({
+    render: () =>
+      h(
+        EducationPortalLayout,
+        {
+          mainId: 'portal-main',
+          items: [],
+          groups: [],
+          activeRoute: 'portal',
+          tabs: [],
+          label: 'Education',
+        },
+        {
+          default: () => [
+            h(RouterView, { key: 'current' }),
+            ...(retained.value ? [h(RouterView, { key: 'outgoing', route: retained.value })] : []),
+          ],
+        },
+      ),
+  });
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      {
+        path: '/',
+        component: AppLayout,
+        children: [
+          { path: '', name: 'catalog', component: heading('Catalog heading') },
+          {
+            path: 'drive',
+            name: 'drive',
+            component: defineComponent({
+              render: () => h(DriveHeader, { viewMode: 'list', fileCount: 0, sizeText: '0 B' }),
+            }),
+          },
+          {
+            path: 'settings',
+            component: SettingsLayout,
+            children: [
+              { path: '', name: 'settings', component: blank },
+              { path: 'shortcuts', name: 'settings-shortcuts', component: blank },
+              { path: 'appearance', name: 'settings-appearance', component: blank },
+              { path: 'navigation', name: 'settings-navigation', component: blank },
+            ],
+          },
+        ],
+      },
+      {
+        path: '/school',
+        component: portal,
+        children: [
+          { path: 'documents', name: 'student-documents', component: heading('Student documents') },
+          { path: 'activity', name: 'student-activity', component: heading('Recent activity', 2) },
+        ],
+      },
+    ],
+  });
+  await router.push('/drive');
+  const stop = initPageMetadata(router.currentRoute);
+  const wrapper = mount(RouterView, {
+    global: {
+      plugins: [createPinia(), router, i18n],
+      stubs: { RouterLink: true, AppNavLink: true, Teleport: true },
+    },
+  });
+  try {
+    await flushPromises();
+    const driveTitle = i18n.global.t('drive.title');
+    expect(wrapper.get('h1').text()).toBe(driveTitle);
+    expect(wrapper.get('h1').classes()).not.toContain('visually-hidden');
+    expect(document.title).toBe(`${driveTitle} · Platform`);
+
+    await router.push('/settings/shortcuts');
+    await flushPromises();
+    const shortcutTitle = i18n.global.t('shortcuts.title');
+    expect(wrapper.get('h1').classes()).toContain('visually-hidden');
+    expect(document.title).toBe(`${shortcutTitle} · Platform`);
+    await router.push('/settings/appearance');
+    await flushPromises();
+    expect(document.title).toBe(`${i18n.global.t('appearance.appearance')} · Platform`);
+
+    await router.push('/school/documents');
+    await flushPromises();
+    expect(document.title).toBe('Student documents · Platform');
+    retained.value = router.currentRoute.value;
+    await flushPromises();
+    await router.push('/school/activity');
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toBe('Student documents');
+    expect(wrapper.findAll('h2').map((heading) => heading.text())).toContain('Recent activity');
+    expect(document.title).toBe('Platform');
+
+    await router.push('/');
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toBe('Catalog heading');
+    expect(document.title).toBe('Platform');
+  } finally {
+    wrapper.unmount();
+    stop();
+  }
 });
 
 it('updates canonical URLs, translated metadata and indexing after navigation', async () => {
@@ -19,6 +138,7 @@ it('updates canonical URLs, translated metadata and indexing after navigation', 
       { path: '/plans', name: 'plans', component },
       { path: '/plans/:code', name: 'plan-detail', component },
       { path: '/settings', name: 'settings', component },
+      { path: '/search', name: 'search', component },
     ],
   });
   const robots = () => document.querySelector('meta[name=robots]')?.getAttribute('content');
@@ -56,6 +176,11 @@ it('updates canonical URLs, translated metadata and indexing after navigation', 
     expect(canonical()).toBeUndefined();
 
     await router.push('/settings');
+    expect(robots()).toBe('noindex, nofollow');
+    expect(canonical()).toBeUndefined();
+
+    await router.push('/search?q=fixture');
+    expect(document.title).toBe(`${i18n.global.t('workspace.searchTitle')} · Platform`);
     expect(robots()).toBe('noindex, nofollow');
     expect(canonical()).toBeUndefined();
   } finally {

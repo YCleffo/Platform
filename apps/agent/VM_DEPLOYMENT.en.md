@@ -11,9 +11,9 @@
 
 ```powershell
 # Build/publish on development machine, without installing anything:
-dotnet publish .\apps\agent\Platform.Agent.Service\Platform.Agent.Service.csproj -c Release -r win-x64 --self-contained false -o .\runtime\vm-service
-dotnet publish .\apps\agent\Platform.Agent.Ui\Platform.Agent.Ui.csproj -c Release -r win-x64 --self-contained false -o .\runtime\vm-ui
-msbuild .\apps\agent\Platform.CredentialProvider\Platform.CredentialProvider.vcxproj /p:Configuration=Release /p:Platform=x64
+dotnet publish .\apps\agent\Service\Platform.Service.csproj -c Release -r win-x64 --self-contained false -o .\runtime\vm-service
+dotnet publish .\apps\agent\Agent\Platform.Agent.csproj -c Release -r win-x64 --self-contained false -o .\runtime\vm-agent
+msbuild .\apps\agent\Service\Native\CredentialProvider\Platform.CredentialProvider.vcxproj /p:Configuration=Release /p:Platform=x64
 
 # Guest only, from the copied agent scripts directory:
 .\Authorize-TestVm.ps1 -ConfirmIsolatedVm -RecoveryAdministrator 'VmRecoveryAdmin' -Hours 8
@@ -49,7 +49,7 @@ The guest script imports only the matching public root into LocalMachine Root fo
 ## Install and inspect in guest
 
 ```powershell
-.\Install-Service.ps1 -ConfirmIsolatedVm -ServiceBinPath C:\VmTest\service\platform-agent.exe -BaseUri $baseUri -EnableNative -CredentialProviderPath C:\VmTest\Platform.CredentialProvider.dll
+.\Install-Service.ps1 -ConfirmIsolatedVm -ServiceBinPath C:\VmTest\service\Platform.Service.exe -BaseUri $baseUri -EnableNative -CredentialProviderPath C:\VmTest\Platform.CredentialProvider.dll
 .\Test-Service.ps1 -ConfirmIsolatedVm -ExpectNative -OutputPath C:\VmTest\service-evidence.json
 ```
 

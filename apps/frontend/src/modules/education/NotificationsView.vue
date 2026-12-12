@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import { computed } from 'vue';
 import NotificationsCenterView from '@/modules/notifications/NotificationsCenterView.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
-import { useHomeworkResource } from './homework/resources';
+import { useOrganizationResource } from './organizationResource';
 import { studentSession } from './student/session';
 import { useEducationI18n } from './i18n';
 import { useEducationError } from './resources';
@@ -23,7 +24,7 @@ const personId = computed(() =>
 const timezone = computed(() =>
   props.student ? studentSession.timezone : (workspace.header?.timezone ?? 'UTC'),
 );
-const { data, loading, error, refresh } = useHomeworkResource(
+const { data, loading, error, refresh } = useOrganizationResource(
   () => (props.attention ? organizationId.value : ''),
   (org, signal) => educationApi.attention(org, signal),
 );
@@ -37,7 +38,6 @@ const { data, loading, error, refresh } = useHomeworkResource(
     :error="attention && error ? issue(error) : null"
     :empty="attention && data && !data.items.length ? t('education.noNotifications') : null"
     :show-pagination="false"
-    :heading-level="student ? 2 : 1"
     :access-denied="!attention && (!organizationId || !personId)"
     :access-denied-message="t('workspace.notificationsNoScope')"
     @retry="refresh"
@@ -45,36 +45,36 @@ const { data, loading, error, refresh } = useHomeworkResource(
     <template #header-actions>
       <RouterLink
         :to="student ? '/student/home' : '/today'"
-        class="edu-link"
+        class="app-compact-link"
       >
         {{ t('education.today') }}
       </RouterLink>
     </template>
     <template v-if="attention">
-      <ul class="edu-list">
+      <AppItemList>
         <li
           v-for="item in data?.items ?? []"
           :key="item.id"
         >
           <RouterLink
             :to="`/lessons/${item.id}/participants`"
-            class="edu-list__item"
+            class="app-item-list__row"
           >
             <strong>{{ item.title }}</strong>
             <span>{{ t('education.absent', { count: item.absentCount }) }}</span>
           </RouterLink>
         </li>
-      </ul>
+      </AppItemList>
     </template>
   </AppCollectionPage>
   <AppPage v-else>
     <NotificationsCenterView
+      :heading-level="1"
       :organization-id="organizationId"
       :person-id="personId"
       education
       :student="student"
       :timezone="timezone"
-      :heading-level="student ? 2 : 1"
       :back-to="student ? '/student/home' : '/today'"
       :back-label="t('education.today')"
     />

@@ -66,14 +66,26 @@ describe('useAccountInvitations', () => {
 
     await vi.waitFor(() => expect(state.total.value).toBe(45));
     expect(state.invitations.value).toHaveLength(1);
-    expect(state.page.value).toBe(1);
+    expect(state.offset.value).toBe(0);
+    expect(state.limit.value).toBe(20);
 
-    state.nextPage();
-    await vi.waitFor(() => expect(state.offset.value).toBe(20));
-    expect(state.page.value).toBe(2);
+    await state.loadPage(20);
+    expect(commercialInvitation.list).toHaveBeenLastCalledWith(
+      'account-1',
+      20,
+      20,
+      expect.any(AbortSignal),
+    );
+    expect(state.offset.value).toBe(20);
 
-    state.prevPage();
-    await vi.waitFor(() => expect(state.offset.value).toBe(0));
+    await state.loadPage(0);
+    expect(commercialInvitation.list).toHaveBeenLastCalledWith(
+      'account-1',
+      20,
+      0,
+      expect.any(AbortSignal),
+    );
+    expect(state.offset.value).toBe(0);
     scope.stop();
   });
 

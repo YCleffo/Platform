@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initialData, serialize, operationPath, rowsFrom, FormValidationError } from './form';
+import { entityValue, initialData, serialize, operationPath, rowsFrom, FormValidationError } from './form';
 import { coreOperations, coreResources } from './catalog';
 const id = '01900000-0000-7000-8000-000000000001';
 const operation = (key: string) => coreOperations.find((op) => op.key === key)!;
@@ -51,6 +51,28 @@ describe('Core workflow request contracts', () => {
     expect(operation('account.enable').blocked!({ status: 'disabled' })).toBe(false);
     expect(operation('person.update').permission).toBe('core.persons.manage');
   });
+  it('uses the public credential identifier and limits new keys to active machine accounts', () => {
+    const create = operation('credential.create');
+    const rotate = operation('credential.rotate');
+    const revoke = operation('credential.revoke');
+    const credentialId = '01900000-0000-7000-8000-000000000002';
+    expect(create.blocked?.({ accountType: 'service', status: 'active' })).toBe(false);
+    expect(create.blocked?.({ accountType: 'human', status: 'active' })).toBe(true);
+    expect(rotate.blocked?.({ accountType: 'system', status: 'disabled' })).toBe(true);
+    expect(revoke.blocked?.({ accountType: 'system', status: 'disabled' })).toBe(false);
+    expect(serialize(create.fields, { scopes: ['usage.report'], name: 'ignored' })).toEqual({
+      scopes: ['usage.report'],
+      expiresAt: null,
+    });
+    for (const action of [rotate, revoke]) {
+      const selectedId = entityValue(action.fields[0]!, { id, credentialId });
+      expect(selectedId).toBe(credentialId);
+      expect(entityValue(action.fields[0]!, { id })).toBe('');
+      expect(operationPath(action, { id }, { credentialId: selectedId })).toContain(
+        `/${credentialId}/`,
+      );
+    }
+  });
   it('retains unchanged nullable person values and false booleans', () => {
     const op = operation('person.update');
     expect(
@@ -62,6 +84,7 @@ describe('Core workflow request contracts', () => {
           middleName: null,
           displayName: null,
           birthDate: null,
+          jobTitle: null,
         }),
       ),
     ).toEqual({
@@ -70,6 +93,7 @@ describe('Core workflow request contracts', () => {
       middleName: null,
       displayName: null,
       birthDate: null,
+      jobTitle: null,
     });
     expect(
       serialize(operation('person.contact').fields, {

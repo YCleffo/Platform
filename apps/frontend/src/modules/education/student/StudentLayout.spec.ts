@@ -2,23 +2,42 @@
 import { ref } from 'vue';
 import { createPinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { coreAdminSession } from '@/core/admin/session';
 import { i18n, setLocale } from '@/shared/i18n';
 import { educationApi } from '../api';
 import { studentSession } from './session';
 import StudentLayout from './StudentLayout.vue';
-vi.mock('vue-router', () => ({
-  useRoute: () => ({ name: 'education-student-home', meta: {} }),
-  RouterLink: {
-    name: 'RouterLink',
-    props: ['to'],
-    template: '<a><slot /></a>',
-  },
-}));
 vi.mock('../i18n', () => ({
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
 }));
 vi.mock('../api', () => ({ educationApi: { context: vi.fn() } }));
+vi.mock('@/modules/workspace/useOperationsCenter', () => ({
+  useOperationsCenter: () => ({ setOrganizationId: vi.fn() }),
+}));
+
+async function open() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: ['home', 'schedule', 'activities', 'achievements', 'documents'].map((section) => ({
+      name: `education-student-${section}`,
+      path: `/student/${section}`,
+      component: { template: '<div />' },
+    })),
+  });
+  await router.push('/student/home');
+  const wrapper = mount(StudentLayout, {
+    global: {
+      plugins: [createPinia(), i18n, router],
+      stubs: {
+        RouterView: true,
+        EducationState: true,
+        AppWorkspaceShell: { template: '<main><slot /></main>' },
+      },
+    },
+  });
+  return { wrapper, router };
+}
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => {
   coreAdminSession.clear();
@@ -41,16 +60,16 @@ describe('student layout context', () => {
       locale: 'en',
       timezone: 'UTC',
     });
-    const wrapper = mount(StudentLayout, {
-      global: {
-        plugins: [createPinia(), i18n],
-        stubs: { RouterLink: true, RouterView: true, EducationState: true, AppWorkspaceShell: { template: '<main><slot /></main>' } },
-      },
-    });
+    const { wrapper, router } = await open();
     await flushPromises();
     expect(educationApi.context).toHaveBeenCalledTimes(1);
     expect(studentSession.organizationId).toBe('org');
     expect(wrapper.text()).toContain('Student A');
+    const schedule = wrapper.get('a[href="/student/schedule"]');
+    await schedule.trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe('education-student-schedule');
+    expect(schedule.attributes('aria-current')).toBe('page');
     coreAdminSession.clear();
     await flushPromises();
     expect(studentSession.organizationId).toBe('');
@@ -75,12 +94,7 @@ describe('student layout context', () => {
         resolveContext = resolve;
       }),
     );
-    const wrapper = mount(StudentLayout, {
-      global: {
-        plugins: [createPinia(), i18n],
-        stubs: { RouterLink: true, RouterView: true, EducationState: true, AppWorkspaceShell: { template: '<main><slot /></main>' } },
-      },
-    });
+    const { wrapper } = await open();
     try {
       setLocale('en');
       resolveContext({

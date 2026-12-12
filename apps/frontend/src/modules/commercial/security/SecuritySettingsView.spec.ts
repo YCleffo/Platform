@@ -3,6 +3,8 @@ import { mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { commercialAuth } from '@/core/api';
+import { beginSession, endSession } from '@/core/auth/session';
+import { nextTick } from 'vue';
 import { i18n } from '@/shared/i18n';
 import SecuritySettingsView from './SecuritySettingsView.vue';
 import type { ControlSession } from '@/shared/types';
@@ -91,7 +93,7 @@ describe('SecuritySettingsView', () => {
       expect(wrapper.text()).toContain('7 recovery codes remaining');
       expect(wrapper.text()).toContain('Password + authenticator');
       expect(wrapper.text()).toContain('This device');
-      expect(wrapper.find('.security-view__session-list').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="security-session-list"]').exists()).toBe(true);
     } finally {
       wrapper.unmount();
     }
@@ -117,10 +119,10 @@ describe('SecuritySettingsView', () => {
     const { wrapper } = await mountSecuritySettings();
     try {
       await vi.waitFor(() =>
-        expect(wrapper.find('.security-view__session-list').exists()).toBe(true),
+        expect(wrapper.find('[data-testid="security-session-list"]').exists()).toBe(true),
       );
       expect(wrapper.text()).toContain('Unknown device');
-      expect(wrapper.find('.security-view__session .app-error-state').exists()).toBe(false);
+      expect(wrapper.find('#commercial-sessions [role="alert"]').exists()).toBe(false);
     } finally {
       wrapper.unmount();
     }
@@ -135,6 +137,58 @@ describe('SecuritySettingsView', () => {
       await router.push({ name: 'security', query: { billingAccount: 'not-an-account-id' } });
       expect(wrapper.find(`a[href="${billingHref}"]`).exists()).toBe(false);
       expect(wrapper.text()).not.toContain('Return to billing');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('clears the previous sessions and discards a pending confirmation on account change', async () => {
+    beginSession('first-user');
+    vi.mocked(commercialAuth.mfaStatus).mockResolvedValue({
+      enabled: true,
+      factor_id: '018f0000-0000-7000-8000-000000000002',
+      recovery_codes_remaining: 7,
+    });
+    vi.mocked(commercialAuth.sessions).mockResolvedValue({ items: [session] });
+    const { wrapper } = await mountSecuritySettings();
+    try {
+      await vi.waitFor(() => expect(wrapper.text()).toContain('7 recovery codes remaining'));
+      const button = wrapper.findAll('button').find((button) => button.text() === 'Disable MFA');
+      expect(button).toBeDefined();
+      await button?.trigger('click');
+      expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+
+      beginSession('next-user');
+      await nextTick();
+
+      expect(wrapper.text()).not.toContain('7 recovery codes remaining');
+      expect(wrapper.text()).not.toContain('This device');
+      expect(document.body.querySelector('[role="dialog"]:not([aria-hidden="true"])')).toBeNull();
+      expect(commercialAuth.disableMfa).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+      endSession();
+    }
+  });
+
+  it('drops a stale security read failure after a session change', async () => {
+    beginSession('first-user');
+    let rejectStatus!: (failure: Error) => void;
+    vi.mocked(commercialAuth.mfaStatus).mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectStatus = reject;
+        }),
+    );
+    const { wrapper } = await mountSecuritySettings();
+    try {
+      const signal = vi.mocked(commercialAuth.mfaStatus).mock.lastCall?.[0];
+      endSession();
+      expect(signal?.aborted).toBe(true);
+      rejectStatus(new Error('obsolete security failure'));
+      await nextTick();
+
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     } finally {
       wrapper.unmount();
     }

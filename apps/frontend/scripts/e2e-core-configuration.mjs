@@ -291,6 +291,8 @@ try {
     'anonymous public API preview exposes the published value without private configuration',
   );
   await navigateClientSide(page, '/admin/modules');
+  await page.locator('#config-module-search').waitFor({ state: 'attached' });
+  await page.getByTestId('header-search-trigger').click();
   await page.locator('#config-module-search').fill(moduleCode);
   await button('Open module').click();
   await page.getByRole('heading', { name: 'Configuration browser module', exact: true }).waitFor();
@@ -407,6 +409,8 @@ try {
   );
   states.push('confirmed deletion removes only selected entries and withdraws the public value');
   await navigateClientSide(page, '/admin/modules');
+  await page.locator('#config-module-search').waitFor({ state: 'attached' });
+  await page.getByTestId('header-search-trigger').click();
   await page.locator('#config-module-search').fill(moduleCode);
   await button('Open module').click();
   await page.getByRole('heading', { name: 'Configuration browser module', exact: true }).waitFor();

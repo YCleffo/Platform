@@ -1,6 +1,6 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
-import { useHomeworkResource } from '../homework/resources';
+import { useOrganizationResource } from '../organizationResource';
 import { studentPortalApi, type StudentAssignment } from './api';
 import { studentSession } from './session';
 
@@ -20,7 +20,7 @@ export function useLearningAssignments(
   const id = computed(() =>
     typeof route.query.assignment === 'string' ? route.query.assignment : '',
   );
-  const resource = useHomeworkResource(
+  const resource = useOrganizationResource(
     () => studentSession.organizationId,
     (org, signal) =>
       homeworkId() ? Promise.resolve(null) : studentPortalApi.activityConfig(org, code, signal),

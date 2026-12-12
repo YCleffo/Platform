@@ -8,6 +8,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import {
   getAssetFolder,
   isPreviewProcessing,
@@ -28,6 +29,7 @@ const props = defineProps<{
   assets: MediaAsset[];
   currentFolder: string;
   selectedIds: string[];
+  menuItems: (asset: MediaAsset) => readonly ContextMenuItem[];
 }>();
 
 const emit = defineEmits<{
@@ -36,7 +38,7 @@ const emit = defineEmits<{
   updateSelection: [ids: string[]];
   preview: [asset: MediaAsset];
   download: [asset: MediaAsset];
-  menu: [asset: MediaAsset, event: MouseEvent];
+  menuSelect: [item: MenuItem, asset: MediaAsset];
 }>();
 const { t, locale } = useI18n();
 
@@ -48,7 +50,12 @@ const rows = computed<DriveRow[]>(() => [
   ...props.assets.map((asset) => ({ type: 'asset', key: asset.id, asset }) as const),
 ]);
 const columns = computed<AppDataTableColumn<DriveRow>[]>(() => [
-  { key: 'name', label: t('drive.fileName'), mobile: 'primary' },
+  {
+    key: 'name',
+    label: t('drive.fileName'),
+    mobile: 'primary',
+    value: (row) => (row.type === 'asset' ? row.asset.originalName : ''),
+  },
   {
     key: 'kind',
     label: t('drive.fileType'),
@@ -67,14 +74,11 @@ const columns = computed<AppDataTableColumn<DriveRow>[]>(() => [
 ]);
 
 function rowAttrs(row: DriveRow): Record<string, unknown> {
-  if (row.type !== 'asset') return {};
-  return {
-    'data-testid': 'drive-file-row',
-    onContextmenu: (event: MouseEvent) => {
-      event.preventDefault();
-      emit('menu', row.asset, event);
-    },
-  };
+  return row.type === 'asset' ? { 'data-testid': 'drive-file-row' } : {};
+}
+
+function selectRowMenu(item: MenuItem, row: DriveRow): void {
+  if (row.type === 'asset') emit('menuSelect', item, row.asset);
 }
 
 function updateSelection(keys: (string | number)[]): void {
@@ -93,6 +97,7 @@ function updateSelection(keys: (string | number)[]): void {
     :columns="columns"
     row-key="key"
     :row-attrs="rowAttrs"
+    :row-menu="(row) => (row.type === 'asset' ? menuItems(row.asset) : [])"
     :row-selectable="(row) => row.type === 'asset'"
     :row-selection-label="
       (row) => (row.type === 'asset' ? `${t('common.select')} ${row.asset.originalName}` : '')
@@ -101,9 +106,8 @@ function updateSelection(keys: (string | number)[]): void {
     :selected="selectedIds"
     :actions-label="t('admin.actions')"
     mobile-layout="list"
-    compact
-    framed
     @update:selected="updateSelection"
+    @row-command="selectRowMenu"
   >
     <template #cell-name="{ row }">
       <AppButton
@@ -180,16 +184,6 @@ function updateSelection(keys: (string | number)[]): void {
         >
           <AppIcon
             name="download"
-            :size="18"
-          />
-        </AppIconButton>
-        <AppIconButton
-          :label="t('admin.actions')"
-          size="s"
-          @click.stop="emit('menu', row.asset, $event)"
-        >
-          <AppIcon
-            name="more-horizontal"
             :size="18"
           />
         </AppIconButton>

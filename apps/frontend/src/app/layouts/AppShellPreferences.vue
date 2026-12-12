@@ -3,6 +3,8 @@ import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { useShellPreferences } from './useShellPreferences';
 
+defineProps<{ showAppearance?: boolean }>();
+
 const { isDark, toggleTheme, localeLabel, toggleLocale } = useShellPreferences();
 </script>
 
@@ -24,6 +26,12 @@ const { isDark, toggleTheme, localeLabel, toggleLocale } = useShellPreferences()
     >
       <span class="app-shell-preferences__locale">{{ localeLabel }}</span>
     </AppIconButton>
+    <AppIconButton
+      v-if="showAppearance"
+      icon="settings"
+      :label="$t('appearance.appearance')"
+      :to="{ name: 'settings-appearance' }"
+    />
   </div>
 </template>
 

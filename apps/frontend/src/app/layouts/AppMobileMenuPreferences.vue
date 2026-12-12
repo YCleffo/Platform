@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { Settings } from '@/shared/ui/icons';
+import { useRoute } from 'vue-router';
+import AppMobileMenuSection from './AppMobileMenuSection.vue';
+
+const route = useRoute();
 
 defineProps<{
   isDark: boolean;
@@ -11,6 +16,7 @@ defineProps<{
 const emit = defineEmits<{
   'toggle-theme': [];
   'toggle-locale': [];
+  select: [];
   'command-palette': [];
   operations: [];
 }>();
@@ -75,6 +81,15 @@ const emit = defineEmits<{
       >
         {{ $t('nav.operations') }}
       </AppButton>
+
+      <AppMobileMenuSection
+        :label="$t('appearance.appearance')"
+        :active-route="String(route.name ?? '')"
+        :links="[
+          { label: $t('appearance.appearance'), routeName: 'settings-appearance', icon: Settings },
+        ]"
+        @select="emit('select')"
+      />
     </div>
   </section>
 </template>

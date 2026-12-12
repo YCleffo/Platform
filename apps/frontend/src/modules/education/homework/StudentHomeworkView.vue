@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { actT } from '@/modules/activity/activityI18n';
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import { formatDateTime } from '@/shared/formatting/date';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
@@ -17,18 +19,18 @@ import HomeworkFiles from './HomeworkFiles.vue';
 import HomeworkAnswerHistory from './HomeworkAnswerHistory.vue';
 import StudentAssessmentRunner from '../assessment/StudentAssessmentRunner.vue';
 import { homeworkApi } from './api';
-import { useHomeworkMutation, useHomeworkResource } from './resources';
+import { useOrganizationMutation, useOrganizationResource } from '../organizationResource';
 const route = useRoute(),
   { t, locale } = useEducationI18n(),
   issue = useEducationError();
 const id = computed(() => String(route.params.id ?? '')),
   org = () => studentSession.organizationId;
-const { data, loading, error, refresh } = useHomeworkResource(
+const { data, loading, error, refresh } = useOrganizationResource(
   org,
   (organization, signal) => homeworkApi.studentDetail(organization, id.value, signal),
   [id],
 );
-const { busy, error: actionError, uncertain, run } = useHomeworkMutation(org, () => id.value);
+const { busy, error: actionError, uncertain, run } = useOrganizationMutation(org, () => id.value);
 const text = ref(''),
   saved = ref(false),
   confirm = ref(false);
@@ -76,13 +78,6 @@ const canSubmit = computed(
         ? data.value.submission.files.length > 0
         : !!text.value.trim() || data.value.submission.files.length > 0),
 );
-function date(value: string): string {
-  return new Intl.DateTimeFormat(locale.value, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: studentSession.timezone,
-  }).format(new Date(value));
-}
 
 async function onAssessmentComplete(result: ActivityFinishedResult): Promise<void> {
   if (result.state === 'PENDING_REVIEW') return;
@@ -135,7 +130,6 @@ async function reconcile(): Promise<void> {
       <AppPageHeader
         class="edu-page-title"
         :title="data?.assignment.title ?? t('education.myHomework')"
-        :heading-level="2"
         :back-to="'/student/homework'"
       />
     </template>
@@ -146,21 +140,25 @@ async function reconcile(): Promise<void> {
     />
     <template v-if="data">
       <AppPageSection>
-        <div class="edu-form-actions">
+        <div class="app-inline-actions">
           <EducationStatusBadge :status="data.submission.state">
             {{ t(`education.homework${data.submission.state}`) }}
           </EducationStatusBadge>
           <span>{{ t(`education.homework${data.assignment.status}`) }}</span>
         </div>
-        <p class="edu-homework-prose">{{ data.assignment.description }}</p>
-        <h2>{{ t('education.homeworkInstructions') }}</h2>
-        <p class="edu-homework-prose">{{ data.assignment.instructions }}</p>
+        <p class="app-multiline">{{ data.assignment.description }}</p>
+        <h2>{{ t('common.instructions') }}</h2>
+        <p class="app-multiline">{{ data.assignment.instructions }}</p>
         <p>
           {{ t('education.homeworkDue') }}:
-          {{ data.assignment.dueAt ? date(data.assignment.dueAt) : t('education.homeworkNoDue') }}
+          {{
+            data.assignment.dueAt
+              ? formatDateTime(data.assignment.dueAt, locale, studentSession.timezone)
+              : t('education.homeworkNoDue')
+          }}
           <strong
             v-if="overdue"
-            class="edu-error"
+            class="app-feedback-error"
           >
             · {{ t('education.homeworkOverdue') }}
           </strong>
@@ -169,7 +167,7 @@ async function reconcile(): Promise<void> {
         <RouterLink
           v-if="data.assignment.lessonId"
           :to="`/student/diary/${data.assignment.lessonId}`"
-          class="edu-link"
+          class="app-compact-link"
         >
           {{ t('education.lesson') }}
         </RouterLink>
@@ -192,29 +190,27 @@ async function reconcile(): Promise<void> {
             }}
           </p>
           <template v-if="data.assignment.activityCode === 'platform-assessment'">
-            <div class="edu-homework-assessment-box">
-              <AppButton
-                v-if="
-                  !showAssessmentModal &&
-                  editable &&
-                  data.recipient.activityAssignmentId &&
-                  data.assignment.activityConfig.assessmentId
-                "
-                type="button"
-                @click="showAssessmentModal = true"
-                variant="primary"
-              >
-                {{ t('education.takeAssessment') }}
-              </AppButton>
-              <StudentAssessmentRunner
-                v-if="showAssessmentModal"
-                :assessment-id="data.assignment.activityConfig?.assessmentId"
-                :assignment-id="data.recipient.activityAssignmentId ?? undefined"
-                show-close
-                @finished="onAssessmentComplete"
-                @close="showAssessmentModal = false"
-              />
-            </div>
+            <AppButton
+              v-if="
+                !showAssessmentModal &&
+                editable &&
+                data.recipient.activityAssignmentId &&
+                data.assignment.activityConfig.assessmentId
+              "
+              type="button"
+              @click="showAssessmentModal = true"
+              variant="primary"
+            >
+              {{ t('education.takeAssessment') }}
+            </AppButton>
+            <StudentAssessmentRunner
+              v-if="showAssessmentModal"
+              :assessment-id="data.assignment.activityConfig?.assessmentId"
+              :assignment-id="data.recipient.activityAssignmentId ?? undefined"
+              show-close
+              @finished="onAssessmentComplete"
+              @close="showAssessmentModal = false"
+            />
           </template>
           <template v-else>
             <p>
@@ -250,8 +246,8 @@ async function reconcile(): Promise<void> {
               {{ t('education.homeworkActivityResult') }}:
               {{
                 data.submission.activityResult.wpm !== undefined
-                  ? `${data.submission.activityResult.wpm} ${t('education.wpm')}`
-                  : `${data.submission.activityResult.score} ${t('education.score')}`
+                  ? `${data.submission.activityResult.wpm} ${actT('typingWpm')}`
+                  : `${data.submission.activityResult.score} ${actT('score')}`
               }}
             </strong>
             · {{ data.submission.activityResult.accuracy }}% ·
@@ -259,14 +255,14 @@ async function reconcile(): Promise<void> {
           </p>
           <p
             v-if="data.submission.activityResult?.passed === false"
-            class="edu-error"
+            class="app-feedback-error"
             role="status"
           >
             {{ t('education.activityTargetNotReached') }}
           </p>
           <p
             v-else-if="!data.submission.activityResult"
-            class="edu-subtle"
+            class="app-secondary-text"
           >
             {{ t('education.homeworkActivityMissing') }}
           </p>
@@ -294,7 +290,7 @@ async function reconcile(): Promise<void> {
           />
           <p
             v-if="dirty"
-            class="edu-subtle"
+            class="app-secondary-text"
             role="status"
           >
             {{ t('education.homeworkUnsaved') }}
@@ -308,19 +304,19 @@ async function reconcile(): Promise<void> {
         </p>
         <p
           v-if="!editable"
-          class="edu-subtle"
+          class="app-secondary-text"
         >
           {{ t('education.homeworkLocked') }}
         </p>
         <p
           v-if="editable"
-          class="edu-subtle"
+          class="app-secondary-text"
         >
           {{ t('education.homeworkSubmitHint') }}
         </p>
         <div
           v-if="editable"
-          class="edu-form-actions"
+          class="app-inline-actions"
         >
           <AppButton
             v-if="!activity"
@@ -340,6 +336,7 @@ async function reconcile(): Promise<void> {
         </div>
       </AppPageSection>
       <HomeworkAnswerHistory
+        :timezone="studentSession.timezone"
         :submission="data.submission"
         :organization-id="org()"
         :assignment-id="id"
@@ -347,7 +344,7 @@ async function reconcile(): Promise<void> {
     </template>
     <p
       v-if="actionError"
-      class="edu-error"
+      class="app-feedback-error"
       role="alert"
     >
       {{ issue(actionError) }}

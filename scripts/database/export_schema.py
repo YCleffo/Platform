@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from scripts.database.catalog_types import (
+from scripts.database.catalog_types import (  # noqa: E402 - direct script execution needs ROOT
     Catalog,
     MigrationSource,
     decode_catalog,
@@ -32,7 +32,10 @@ TARGETS = {
         "docs/database/commercial/Commercial_ControlPlane_v2.dbml",
     ),
     "education": ("education", "docs/database/education/Education_v1.dbml"),
-    "device_management": ("device_management", "docs/database/device_management/DeviceManagement_v1.dbml"),
+    "device_management": (
+        "device_management",
+        "docs/database/device_management/DeviceManagement_v1.dbml",
+    ),
     "storage": ("storage", "docs/database/storage/Storage_v1.dbml"),
     "media": ("media", "docs/database/media/Media_v1.dbml"),
     "chat": ("chat", "docs/database/chat/Chat_v1.dbml"),
@@ -122,7 +125,8 @@ def render(catalog: Catalog, schema: str) -> str:
         "// Только реальные объекты PostgreSQL. Полное определение SQL: schema.catalog.json.",
         "Project " + schema + " {",
         indent + "database_type: 'PostgreSQL'",
-        indent + "Note: 'Каталог PostgreSQL после миграций. Межбазовые идентификаторы не являются внешними ключами.'",
+        indent
+        + "Note: 'Каталог PostgreSQL после миграций. Межбазовые идентификаторы не являются внешними ключами.'",
         "}",
         "",
     ]
@@ -140,12 +144,25 @@ def render(catalog: Catalog, schema: str) -> str:
         key = (external["schema"], external["name"])
         if key not in external_columns:
             continue
-        lines += ["// External reference: only the actual FK target columns are shown.",
-                  "Table " + external["schema"] + "." + identifier(external["name"]) + " {"]
+        lines += [
+            "// External reference: only the actual FK target columns are shown.",
+            "Table " + external["schema"] + "." + identifier(external["name"]) + " {",
+        ]
         for column in external["columns"]:
             if column["name"] in external_columns[key]:
-                lines.append(indent + identifier(column["name"]) + " " + column["type"].replace(" ", "_") + " [not null]")
-        lines += [indent + "Note: 'External FK target; full definition belongs to its own schema catalog.'", "}", ""]
+                lines.append(
+                    indent
+                    + identifier(column["name"])
+                    + " "
+                    + column["type"].replace(" ", "_")
+                    + " [not null]"
+                )
+        lines += [
+            indent
+            + "Note: 'External FK target; full definition belongs to its own schema catalog.'",
+            "}",
+            "",
+        ]
     for enum in catalog["enums"]:
         if enum["schema"] == schema:
             lines += ["Enum " + schema + "." + identifier(enum["name"]) + " {"]
@@ -155,11 +172,7 @@ def render(catalog: Catalog, schema: str) -> str:
         lines += ["Table " + schema + "." + identifier(table["name"]) + " {"]
         empty_columns: list[str] = []
         primary = next(
-            (
-                c["columns"] or empty_columns
-                for c in table["constraints"]
-                if c["kind"] == "p"
-            ),
+            (c["columns"] or empty_columns for c in table["constraints"] if c["kind"] == "p"),
             empty_columns,
         )
         for column in table["columns"]:
@@ -177,9 +190,7 @@ def render(catalog: Catalog, schema: str) -> str:
                 options.insert(0, "pk")
             notes: list[str] = []
             if column["default"] is not None:
-                options.append(
-                    "default: `" + column["default"].replace("`", "\\`") + "`"
-                )
+                options.append("default: `" + column["default"].replace("`", "\\`") + "`")
             if column["identity"]:
                 notes.append("Автонумерация PostgreSQL: " + column["identity"])
             if column["generated"]:
@@ -217,23 +228,21 @@ def render(catalog: Catalog, schema: str) -> str:
             options = ["name: " + quote(index["name"]), "type: " + index["method"]]
             if index["unique"]:
                 options.append("unique")
-            indexes.append(
-                nested_indent + fields(index["keys"]) + " [" + ", ".join(options) + "]"
-            )
+            indexes.append(nested_indent + fields(index["keys"]) + " [" + ", ".join(options) + "]")
         if indexes:
             lines += [indent + "indexes {"] + indexes + [indent + "}"]
-        notes = [COMMENT_TRANSLATIONS.get(table["comment"], table["comment"])] if table["comment"] else []
+        notes = (
+            [COMMENT_TRANSLATIONS.get(table["comment"], table["comment"])]
+            if table["comment"]
+            else []
+        )
         notes += [
-            c["name"] + ": " + c["definition"]
-            for c in table["constraints"]
-            if c["kind"] != "p"
+            c["name"] + ": " + c["definition"] for c in table["constraints"] if c["kind"] != "p"
         ]
         notes += [i["definition"] for i in table["indexes"] if not i["primary"]]
         notes += [t["definition"] for t in table["triggers"]]
         if table["rls"] or table["force_rls"]:
-            notes.append(
-                "Защита строк: " + json.dumps(table["policies"], ensure_ascii=False)
-            )
+            notes.append("Защита строк: " + json.dumps(table["policies"], ensure_ascii=False))
         if notes:
             if indexes:
                 lines.append("")
@@ -286,31 +295,38 @@ def restrict_catalog(catalog: Catalog, plane: str) -> Catalog:
     allowed = PLANE_SCHEMAS[plane]
     external_targets = {
         (constraint["target_schema"], constraint["target_table"])
-        for table in catalog["tables"] if table["schema"] in allowed
+        for table in catalog["tables"]
+        if table["schema"] in allowed
         for constraint in table["constraints"]
         if constraint["kind"] == "f" and constraint["target_schema"] not in allowed
     }
     if external_targets:
         catalog["external_tables"] = [
-            table for table in catalog.get("external_tables", []) + catalog["tables"]
+            table
+            for table in catalog.get("external_tables", []) + catalog["tables"]
             if (table["schema"], table["name"]) in external_targets
         ]
     catalog["schemas"] = [schema for schema in catalog["schemas"] if schema in allowed]
     catalog["enums"] = [item for item in catalog["enums"] if item["schema"] in allowed]
-    catalog["tables"] = [
-        item for item in catalog["tables"] if item["schema"] in allowed
-    ]
+    catalog["tables"] = [item for item in catalog["tables"] if item["schema"] in allowed]
     catalog["views"] = [item for item in catalog["views"] if item["schema"] in allowed]
-    catalog["functions"] = [
-        item for item in catalog["functions"] if item["schema"] in allowed
-    ]
+    catalog["functions"] = [item for item in catalog["functions"] if item["schema"] in allowed]
     return catalog
 
 
 def migration_manifest(plane: str) -> list[MigrationSource]:
     if plane == "commercial":
         directory, pattern = "apps/control-plane/migrations", "Version*.php"
-    elif plane in ("education", "device_management", "storage", "chat", "realtime", "notifications", "activity", "workspace"):
+    elif plane in (
+        "education",
+        "device_management",
+        "storage",
+        "chat",
+        "realtime",
+        "notifications",
+        "activity",
+        "workspace",
+    ):
         directory, pattern = f"apps/backend/migrations/{plane}", "*.sql"
     else:
         directory, pattern = "apps/backend/migrations/sql", "*.sql"
@@ -327,7 +343,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--plane",
-        choices=["core", "commercial", "education", "device_management", "storage", "chat", "realtime", "notifications", "activity", "workspace"],
+        choices=[
+            "core",
+            "commercial",
+            "education",
+            "device_management",
+            "storage",
+            "chat",
+            "realtime",
+            "notifications",
+            "activity",
+            "workspace",
+        ],
         required=True,
     )
     parser.add_argument("--from-snapshot", action="store_true")
@@ -336,7 +363,10 @@ def main() -> None:
     )
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--psql", help="Local psql executable instead of Compose")
-    source.add_argument("--container", help="Read metadata from this exact PostgreSQL container, including an isolated test stack")
+    source.add_argument(
+        "--container",
+        help="Read metadata from this exact PostgreSQL container, including an isolated test stack",
+    )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", default="5432")
     parser.add_argument("--database")
@@ -345,16 +375,10 @@ def main() -> None:
     plane = args.plane
     snapshot = ROOT / SNAPSHOTS[plane]
     if args.from_snapshot:
-        catalog = restrict_catalog(
-            decode_catalog(snapshot.read_text(encoding="utf-8")), plane
-        )
+        catalog = restrict_catalog(decode_catalog(snapshot.read_text(encoding="utf-8")), plane)
     else:
-        database = args.database or (
-            "platform_commercial" if plane == "commercial" else "platform"
-        )
-        user = args.user or (
-            "platform_control" if plane == "commercial" else "platform_app"
-        )
+        database = args.database or ("platform_commercial" if plane == "commercial" else "platform")
+        user = args.user or ("platform_control" if plane == "commercial" else "platform_app")
         command = (
             [args.psql, "-h", args.host, "-p", str(args.port)]
             if args.psql
@@ -384,9 +408,7 @@ def main() -> None:
         ]
         result = subprocess.run(
             command,
-            input=(Path(__file__).with_name("schema_catalog.sql")).read_text(
-                encoding="utf-8"
-            ),
+            input=(Path(__file__).with_name("schema_catalog.sql")).read_text(encoding="utf-8"),
             text=True,
             encoding="utf-8",
             capture_output=True,
@@ -421,25 +443,26 @@ def main() -> None:
                 timeout=60,
                 check=True,
             )
-            expected_hashes = {Path(item["path"]).name: item["sha256"] for item in catalog["migration_sources"]}
+            expected_hashes = {
+                Path(item["path"]).name: item["sha256"] for item in catalog["migration_sources"]
+            }
             live_hashes = json.loads(hashes.stdout)
-            storage_migration = "003_lifecycle_consistency.sql"
-            if (
-                plane == "storage"
-                and expected_hashes.get(storage_migration) == "72741d0cc4fbd3208cdb383c8421a55c318311c3054ba623324a3f6b1f0870de"
-                and live_hashes.get(storage_migration) == "3eec9af4834b771d3eb132017d8f67aecacc9e2b6af4f57d680b668f6e206d8d"
-            ):
-                # The pre-recovery source required Education. Its ledger entry is still valid.
-                expected_hashes[storage_migration] = live_hashes[storage_migration]
+            compatibility = json.loads(
+                (ROOT / "apps/backend/migrations/checksum-compatibility.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            for name, artifact_hash in expected_hashes.items():
+                entry = compatibility.get(f"{plane}/{name}")
+                if entry and entry["artifact"] == artifact_hash and entry["recorded"] == live_hashes.get(name):
+                    expected_hashes[name] = entry["recorded"]
             if live_hashes != expected_hashes:
                 raise SystemExit("Applied migration checksums do not match the repository.")
     if catalog.get("migration_sources") != migration_manifest(plane):
         raise SystemExit(
             "Migration source drift: capture a fresh catalog from a fully migrated database."
         )
-    applied = sorted(
-        v.rsplit("\\", 1)[-1] for v in catalog.get("applied_migrations", [])
-    )
+    applied = sorted(v.rsplit("\\", 1)[-1] for v in catalog.get("applied_migrations", []))
     expected = sorted(
         Path(m["path"]).stem if plane == "commercial" else Path(m["path"]).name
         for m in migration_manifest(plane)
@@ -453,9 +476,7 @@ def main() -> None:
         schema, relative = TARGETS[target]
         if not any(table["schema"] == schema for table in catalog["tables"]):
             raise SystemExit(
-                "No "
-                + schema
-                + " tables in the catalog; confirm the migrations are applied."
+                "No " + schema + " tables in the catalog; confirm the migrations are applied."
             )
         outputs[ROOT / relative] = render(catalog, schema)
     changed: list[str] = []

@@ -89,6 +89,26 @@ final readonly class OrganizationsCest
         $I->seeResponseContainsJson(['data' => [['id' => $a]]]);
         $I->dontSeeResponseContains($b);
 
+        $I->sendGET('/api/core/organizations/page?q=test.scope');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['items' => [['id' => $a]], 'pagination' => ['total' => 1]]]);
+        $I->dontSeeResponseContains($b);
+        $I->sendGET('/api/core/organizations/page?q=test.scope.b');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['items' => [], 'pagination' => ['total' => 0]]]);
+
+        ApiTester::getDb()->createCommand(<<<'SQL'
+            INSERT INTO core.privacy_processing_blocks
+                (subject_person_id, scope_type, resource_type, resource_id, reason_code, started_at, created_by_account_id)
+            SELECT person_id, 'resource', 'core.organization_membership', id, 'test.block', now() - interval '1 minute', CAST(:actor AS uuid)
+            FROM core.organization_memberships
+            WHERE organization_id = CAST(:organization AS uuid) AND person_id = CAST(:person AS uuid)
+            SQL, [':actor' => $auth['accountId'], ':organization' => $a, ':person' => $actor])->execute();
+        $I->sendGET('/api/core/organizations/page?q=test.scope');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['items' => [], 'pagination' => ['total' => 0]]]);
+        $I->dontSeeResponseContains($a);
+
         $withoutPermission = $I->amAuthenticatedWithPermissions(['core.organizations.read']);
         $this->attachPerson($withoutPermission['accountId'], $limited);
         $I->sendGET('/api/core/organizations/' . $a . '/members');
@@ -98,6 +118,50 @@ final readonly class OrganizationsCest
         $this->attachPerson($withoutScope['accountId'], $outsider);
         $I->sendGET('/api/core/organizations/' . $a . '/members');
         $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+        $I->sendGET('/api/core/organizations/page');
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+    }
+
+    public function organizationPageLimitsSearchAndSortBeforeSlicing(ApiTester $I): void
+    {
+        ApiTester::getDb()->createCommand(<<<'SQL'
+            INSERT INTO core.organizations (code, name, created_at)
+            SELECT 'test.page.' || lpad(i::text, 2, '0'),
+                   'Test page ' || lpad((32 - i)::text, 2, '0'), now() - i * interval '1 minute'
+            FROM generate_series(1, 31) i
+            SQL)->execute();
+
+        $path = '/api/core/organizations/page';
+        $I->sendGET($path . '?q=TEST.PAGE.');
+        OpenApiResponse::see($I, self::CONTRACT, 'get', $path, HttpCode::OK);
+        $first = json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data'];
+        assertSame(['limit' => 25, 'offset' => 0, 'total' => 31], $first['pagination']);
+        assertCount(25, $first['items']);
+        assertSame('test.page.01', $first['items'][0]['code']);
+        assertSame('test.page.25', $first['items'][24]['code']);
+
+        $I->sendGET($path . '?q=test.page.&sort=name&direction=asc&limit=2&offset=2');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $sorted = json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data'];
+        assertSame(['test.page.29', 'test.page.28'], array_column($sorted['items'], 'code'));
+
+        $I->sendGET($path . '?q=test.page.&sort=createdAt&direction=desc&offset=25');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $last = json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data'];
+        assertSame(['limit' => 25, 'offset' => 25, 'total' => 31], $last['pagination']);
+        assertSame('test.page.26', $last['items'][0]['code']);
+        assertCount(6, $last['items']);
+
+        $I->sendGET($path . '?q=%25');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['items' => [], 'pagination' => ['total' => 0]]]);
+        foreach (['limit=101', 'direction=sideways', 'sort=unsupported', 'q[]=test'] as $invalid) {
+            $I->sendGET($path . '?' . $invalid);
+            $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        }
+        $I->deleteHeader('Authorization');
+        $I->sendGET($path);
+        $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
     }
 
     public function createPermissionAndMutationAudit(ApiTester $I): void

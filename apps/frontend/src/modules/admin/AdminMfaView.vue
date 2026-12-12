@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import QrCode from '@/shared/ui/media/QrCode.vue';
+import AppAuthenticatorSetup from '@/shared/ui/settings/AppAuthenticatorSetup.vue';
 import { coreSecurity, type CoreMfaStatus, type CoreTotpSetup } from '@/shared/api/core/security';
 import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
@@ -10,6 +10,7 @@ import { useAdminOperation } from './useAdminOperation';
 import { requestSecurityConfirmation } from './securityConfirmation';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppRecoveryCodes from '@/shared/ui/surfaces/AppRecoveryCodes.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
@@ -32,7 +33,6 @@ const busy = ref(false);
 const formError = ref('');
 const recentRequired = ref(false);
 const success = ref('');
-const copied = ref(false);
 
 async function load(): Promise<void> {
   const request = reads.begin();
@@ -55,19 +55,8 @@ function close(): void {
   code.value = '';
   formError.value = '';
   recentRequired.value = false;
-  copied.value = false;
 }
 onBeforeUnmount(close);
-async function copyCodes(): Promise<void> {
-  const request = actions.begin();
-  formError.value = '';
-  try {
-    await navigator.clipboard.writeText(codes.value.join('\n'));
-    if (actions.current(request)) copied.value = true;
-  } catch {
-    if (actions.current(request)) formError.value = t('coreSecurity.copyFailed');
-  }
-}
 function fail(caught: unknown): void {
   recentRequired.value = caught instanceof ApiError && caught.code === 'auth.recent_required';
   formError.value = recentRequired.value
@@ -239,61 +228,23 @@ onMounted(load);
       "
     >
       <template #default>
-        <div
+        <AppRecoveryCodes
           v-if="mode === 'codes'"
-          class="core-mfa__content"
-        >
-          <p>{{ $t('security.recoveryIntro') }}</p>
-          <ul class="core-mfa__codes">
-            <li
-              v-for="item in codes"
-              :key="item"
-            >
-              <code>{{ item }}</code>
-            </li>
-          </ul>
-          <AppButton
-            :icon="copied ? 'check' : 'copy'"
-            :label="$t(copied ? 'security.copied' : 'security.copyCodes')"
-            variant="secondary"
-            :disabled="busy"
-            @click="copyCodes"
-          />
-          <p
-            v-if="formError"
-            role="alert"
-          >
-            {{ formError }}
-          </p>
-          <AppButton
-            :disabled="busy"
-            @click="close"
-          >
-            {{ $t('security.recoveryDone') }}
-          </AppButton>
-        </div>
+          :codes="codes"
+          :disabled="busy"
+          @done="close"
+        />
         <form
           v-else
           class="core-mfa__content"
           @submit.prevent="submit"
         >
-          <template v-if="mode === 'setup' && setup">
-            <p>{{ $t('security.mfaSetupIntro') }}</p>
-            <div
-              class="core-mfa__qr"
-              role="img"
-              :aria-label="$t('security.qrLabel')"
-            >
-              <QrCode
-                aria-hidden="true"
-                :value="setup.provisioningUri"
-                :size="180"
-              />
-            </div>
-            <p>{{ $t('security.manualSecret') }}</p>
-            <code class="core-mfa__secret">{{ setup.secret }}</code>
-            <p>{{ $t('security.expiresAt') }}: {{ formatDateTime(setup.expiresAt, locale) }}</p>
-          </template>
+          <AppAuthenticatorSetup
+            v-if="mode === 'setup' && setup"
+            :uri="setup.provisioningUri"
+            :secret="setup.secret"
+            :expires-at="setup.expiresAt"
+          />
           <p v-if="mode === 'disable'">{{ $t('coreSecurity.disableWarning') }}</p>
           <p v-if="mode === 'regenerate'">{{ $t('coreSecurity.regenerateWarning') }}</p>
           <template v-if="mode !== 'setup' || setup">
@@ -365,24 +316,5 @@ onMounted(load);
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
-}
-.core-mfa__qr {
-  padding: var(--space-12);
-  background: var(--color-white);
-  width: fit-content;
-  border-radius: var(--radius-control-m);
-}
-.core-mfa__secret {
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-.core-mfa__codes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
-  gap: var(--space-8);
-}
-.core-mfa__codes code {
-  user-select: all;
-  overflow-wrap: anywhere;
 }
 </style>

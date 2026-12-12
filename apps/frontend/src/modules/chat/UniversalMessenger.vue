@@ -5,10 +5,14 @@ import { chatApi, type ChatContact, type ChatMember, type ChatMessage } from './
 import { chatT } from './chatI18n';
 import { isRoomMuted } from './chatLabels';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppMenu from '@/shared/ui/menus/AppMenu.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
+import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
+import { useHeaderSearch } from '@/shared/navigation/headerSearch';
 import ChatConversationList from './ChatConversationList.vue';
+import ChatMessageSearchResults from './ChatMessageSearchResults.vue';
 import ChatMessageItem from './ChatMessageItem.vue';
 import ChatComposer from './ChatComposer.vue';
 import ChatRoomHeader from './ChatRoomHeader.vue';
@@ -76,6 +80,9 @@ function clearError(): void {
 
 const activeRoomId = ref(props.initialRoomId);
 const roomDetails = ref<ChatRoomDetails | null>(null);
+const shellSearch = useHeaderSearch();
+const searchField = ref<InstanceType<typeof AppSearchField> | null>(null);
+const roomSearchTarget = ref<HTMLElement | null>(null);
 const showMobileSearch = ref(false);
 const isNewChatOpen = ref(false);
 const isMembersOpen = ref(false);
@@ -156,7 +163,7 @@ const attachments = useChatAttachments({
   onError: setError,
 });
 
-let closeMessageMenu = (): void => {};
+const messageMenuOpen = ref(false);
 
 const session = useChatSession({
   organizationId,
@@ -184,7 +191,9 @@ const session = useChatSession({
   onRoomOpened: () => {
     showMobileSearch.value = false;
   },
-  onRoomMenuClose: () => closeMessageMenu(),
+  onRoomMenuClose: () => {
+    messageMenuOpen.value = false;
+  },
 });
 
 const messageMenu = useChatMessageMenu({
@@ -203,10 +212,38 @@ const messageMenu = useChatMessageMenu({
   },
   onDelete: (message, mode) => void session.onDeleteMessage(message, mode),
 });
-closeMessageMenu = messageMenu.closeMessageMenu;
+
+const messagesById = computed(
+  () => new Map(messages.value.map((message) => [message.id, message])),
+);
+
+function messageMenuSource(target: HTMLElement): HTMLElement | null {
+  return target.closest<HTMLElement>('[data-message-id]');
+}
+
+function messageForMenu(target: HTMLElement | null): ChatMessage | undefined {
+  const id = target && messageMenuSource(target)?.dataset.messageId;
+  return id ? messagesById.value.get(id) : undefined;
+}
+
+function messageMenuItems(target: HTMLElement): readonly ContextMenuItem[] | undefined {
+  const message = messageForMenu(target);
+  return message ? messageMenu.items(message) : undefined;
+}
+
+function selectMessageMenuItem(item: MenuItem, target: HTMLElement | null): void {
+  const message = messageForMenu(target);
+  if (message) messageMenu.select(item, message);
+}
 
 const activeRoom = session.activeRoom;
 const mobile = useMediaQuery('(max-width: 767px)');
+const searchInRoom = computed(
+  () => mobile.value && Boolean(activeRoom.value) && Boolean(roomSearchTarget.value),
+);
+const showRoomSearch = computed(
+  () => showMobileSearch.value || Boolean(shellSearch && searchQuery.value.trim().length >= 2),
+);
 const roomRegionLabel = useId();
 const showRoomPageHeading = computed(
   () => props.headingLevel === 1 && mobile.value && !!activeRoomId.value,
@@ -319,6 +356,11 @@ function onSearchJump(roomId: string, messageId: string): void {
   showMobileSearch.value = false;
   searchQuery.value = '';
   void jumpToMessage(roomId, messageId);
+}
+
+function toggleMobileSearch(): void {
+  showMobileSearch.value = !showMobileSearch.value;
+  if (showMobileSearch.value) void nextTick(() => searchField.value?.focus());
 }
 
 async function jumpToMessage(roomId: string, messageId: string): Promise<void> {
@@ -535,24 +577,56 @@ onBeforeUnmount(() => {
       :has-more-rooms="hasMoreRooms"
       :loading-more-rooms="loadingMoreRooms"
       :tab="tab"
-      :search-query="searchQuery"
-      :search-results="searchResults"
-      :search-loading="searchLoading"
-      :search-loading-more="searchLoadingMore"
-      :search-has-more="searchHasMore"
-      :search-error="searchError"
-      :show-search-empty="showSearchEmpty"
       :ws-status="wsStatus"
       :format-time="presentation.formatRoomTime"
       @update:tab="tab = $event"
-      @update:search-query="searchQuery = $event"
       @new-chat="isNewChatOpen = true"
       @open-room="session.openRoom"
-      @jump="jumpToMessage"
       @load-more-rooms="roomList.loadMoreRooms"
-      @load-more-search="roomList.loadMoreSearchResults"
       @retry-rooms="roomList.loadRooms"
-    />
+    >
+      <template #search>
+        <Teleport
+          :to="roomSearchTarget ?? 'body'"
+          :disabled="!searchInRoom || Boolean(shellSearch)"
+        >
+          <div
+            v-show="!searchInRoom || showMobileSearch"
+            class="uchat__search uchat__search-field"
+          >
+            <AppSearchField
+              id="uchat-search"
+              ref="searchField"
+              v-model="searchQuery"
+              header-search="local"
+              :label="chatT('searchPlaceholder')"
+              size="s"
+            />
+          </div>
+        </Teleport>
+      </template>
+      <template #search-results>
+        <Teleport
+          :to="roomSearchTarget ?? 'body'"
+          :disabled="!searchInRoom"
+        >
+          <ChatMessageSearchResults
+            :items="searchResults"
+            :query="searchQuery"
+            :loading="searchLoading"
+            :loading-more="searchLoadingMore"
+            :has-more="searchHasMore"
+            :error="searchError"
+            :empty="showSearchEmpty"
+            @jump="
+              (roomId, messageId) =>
+                searchInRoom ? onSearchJump(roomId, messageId) : jumpToMessage(roomId, messageId)
+            "
+            @load-more="roomList.loadMoreSearchResults"
+          />
+        </Teleport>
+      </template>
+    </ChatConversationList>
 
     <section
       class="uchat__main"
@@ -591,26 +665,25 @@ onBeforeUnmount(() => {
           :typing-text="composer.activeTypingText.value"
           :ws-status="wsStatus"
           :show-mobile-search="showMobileSearch"
-          :search-query="searchQuery"
-          :search-results="searchResults"
-          :search-loading="searchLoading"
-          :search-loading-more="searchLoadingMore"
-          :search-has-more="searchHasMore"
-          :search-error="searchError"
-          :show-search-empty="showSearchEmpty"
+          :can-toggle-search="!shellSearch"
           :pinned-message="roomDetails?.pinnedMessage ?? null"
           @back="closeRoom"
-          @toggle-search="showMobileSearch = !showMobileSearch"
+          @toggle-search="toggleMobileSearch"
           @open-members="openMembersModal"
           @mute="toggleMuteRoom"
           @toggle-pin="toggleRoomPin"
           @archive="toggleArchiveRoom"
           @unpin="session.onPin(null)"
           @jump="(roomId, messageId) => jumpToMessage(roomId, messageId)"
-          @search-jump="onSearchJump"
-          @load-more-search="roomList.loadMoreSearchResults"
-          @update:search-query="searchQuery = $event"
-        />
+        >
+          <template #search>
+            <div
+              v-show="showRoomSearch"
+              ref="roomSearchTarget"
+              class="uchat__mobile-search"
+            />
+          </template>
+        </ChatRoomHeader>
 
         <div class="uchat__timeline">
           <div
@@ -639,60 +712,69 @@ onBeforeUnmount(() => {
               {{ timeline.loadingOlder.value ? chatT('loadingOlder') : chatT('loadOlder') }}
             </AppButton>
 
-            <div
-              ref="messagesContent"
-              class="uchat__message-list"
+            <AppContextMenu
+              v-slot="{ triggerAttrs }"
+              v-model="messageMenuOpen"
+              :label="chatT('moreActions')"
+              :items-for="messageMenuItems"
+              :source-for="messageMenuSource"
+              @select="selectMessageMenuItem"
             >
-              <p
-                v-if="session.roomLoading.value"
-                class="uchat__empty"
-                role="status"
+              <div
+                ref="messagesContent"
+                class="uchat__message-list"
               >
-                {{ chatT('loadingMessages') }}
-              </p>
-              <p
-                v-else-if="session.messagesError.value"
-                class="uchat__empty"
-                role="alert"
-              >
-                {{ session.messagesError.value }}
-              </p>
-              <p
-                v-else-if="messages.length === 0"
-                class="uchat__empty"
-              >
-                {{ chatT('emptyMessages') }}
-              </p>
-
-              <template
-                v-for="message in messages"
-                :key="message.id"
-              >
-                <div
-                  v-if="presentation.metaFor(message).dayLabel"
-                  class="uchat__day"
-                  role="separator"
+                <p
+                  v-if="session.roomLoading.value"
+                  class="uchat__empty"
+                  role="status"
                 >
-                  {{ presentation.metaFor(message).dayLabel }}
-                </div>
-                <ChatMessageItem
-                  :message="message"
-                  :current-person-id="currentPersonId"
-                  :organization-id="organizationId"
-                  :meta="presentation.metaFor(message)"
-                  :highlighted="timeline.highlightedMessageId.value === message.id"
-                  :attachment-files="presentation.attachmentFiles.value"
-                  :attachment-file="presentation.attachmentsById.value.get(message.id)"
-                  :can-retry="outbound.isQueued(message.clientKey)"
-                  @reply="composer.replyingTo.value = message"
-                  @react="(emoji) => session.onReact(message, emoji)"
-                  @menu="(event) => messageMenu.openMessageMenu(message, event)"
-                  @jump="(messageId) => jumpToMessage(activeRoomId, messageId)"
-                  @retry="outbound.flushOfflineQueue"
-                  @audio="presentation.activateMessageAudioQueue(message)"
-                />
-              </template>
-            </div>
+                  {{ chatT('loadingMessages') }}
+                </p>
+                <p
+                  v-else-if="session.messagesError.value"
+                  class="uchat__empty"
+                  role="alert"
+                >
+                  {{ session.messagesError.value }}
+                </p>
+                <p
+                  v-else-if="messages.length === 0"
+                  class="uchat__empty"
+                >
+                  {{ chatT('emptyMessages') }}
+                </p>
+
+                <template
+                  v-for="message in messages"
+                  :key="message.id"
+                >
+                  <div
+                    v-if="presentation.metaFor(message).dayLabel"
+                    class="uchat__day"
+                    role="separator"
+                  >
+                    {{ presentation.metaFor(message).dayLabel }}
+                  </div>
+                  <ChatMessageItem
+                    :message="message"
+                    :current-person-id="currentPersonId"
+                    :organization-id="organizationId"
+                    :meta="presentation.metaFor(message)"
+                    :highlighted="timeline.highlightedMessageId.value === message.id"
+                    :attachment-files="presentation.attachmentFiles.value"
+                    :attachment-file="presentation.attachmentsById.value.get(message.id)"
+                    :can-retry="outbound.isQueued(message.clientKey)"
+                    :menu-trigger-attrs="triggerAttrs(message.id)"
+                    @reply="composer.replyingTo.value = message"
+                    @react="(emoji) => session.onReact(message, emoji)"
+                    @jump="(messageId) => jumpToMessage(activeRoomId, messageId)"
+                    @retry="outbound.flushOfflineQueue"
+                    @audio="presentation.activateMessageAudioQueue(message)"
+                  />
+                </template>
+              </div>
+            </AppContextMenu>
           </div>
           <AppButton
             v-if="!timeline.stickToBottom.value"
@@ -713,6 +795,7 @@ onBeforeUnmount(() => {
           :can-write="Boolean(roomDetails?.canWrite)"
           :attachment-error="attachments.attachmentError.value"
           :upload-busy="attachments.uploadMediaBusy.value"
+          :upload-files="attachments.uploadFiles.value"
           :upload-progress="attachments.uploadMediaProgress.value"
           :failed-attachment-name="attachments.failedAttachment.value?.filename ?? null"
           @input="composer.onComposerInput"
@@ -765,17 +848,6 @@ onBeforeUnmount(() => {
       @remove="removeRoomMember"
       @update-role="changeMemberRole"
       @leave="leaveCurrentRoom"
-    />
-
-    <AppMenu
-      v-model="messageMenu.messageMenuOpen.value"
-      :items="messageMenu.messageMenuItems.value"
-      :label="chatT('moreActions')"
-      :anchor="messageMenu.messageMenuAnchor.value"
-      :point="messageMenu.messageMenuPoint.value"
-      :source="messageMenu.messageMenuSource.value"
-      context-menu
-      @select="messageMenu.onMessageMenuSelect"
     />
   </section>
 </template>

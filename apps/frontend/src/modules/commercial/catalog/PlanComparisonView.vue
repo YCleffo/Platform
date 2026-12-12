@@ -5,7 +5,7 @@ import { useRoute, useRouter } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import AppTable from '@/shared/ui/data/AppTable.vue';
+import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
 import { comparisonPair, comparisonRows, latestPlans } from './comparison';
 import { usePlanCatalog } from './usePlanCatalog';
 import { usePlanTarget } from './planTarget';
@@ -80,94 +80,95 @@ function selectPlan(column: number, value: string | string[]): void {
       </div>
     </template>
 
-    <AppTable
+    <AppDataTable
       v-if="pair.length"
-      class="plans__table"
+      table-class="plans__table"
       :label="$t('plans.compareTitle')"
       :focusable="false"
       fixed
       inner-rules
-      compact
     >
-      <thead>
-        <tr>
-          <th
-            v-for="(plan, index) in pair"
-            :id="`${uid}-plan-${index}`"
-            :key="plan.id"
-            scope="col"
-          >
-            {{ plan.name }}
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <th
-            :id="`${uid}-prices`"
-            :colspan="pair.length"
-            scope="rowgroup"
-          >
-            {{ $t('plans.prices') }}
-          </th>
-        </tr>
-        <tr>
-          <td
-            v-for="(plan, index) in pair"
-            :key="plan.id"
-            :headers="`${uid}-plan-${index} ${uid}-prices`"
-          >
-            <PlanPrices
-              v-if="plan.prices.length"
-              :prices="plan.prices"
-            />
-            <span v-else>—</span>
-          </td>
-        </tr>
-      </tbody>
-      <tbody
-        v-for="(row, index) in rows"
-        :key="row.code"
-      >
-        <tr>
-          <th
-            :id="`${uid}-feature-${index}`"
-            :colspan="pair.length"
-            scope="rowgroup"
-          >
-            {{ row.label }}
-          </th>
-        </tr>
-        <tr>
-          <td
-            v-for="(plan, column) in pair"
-            :key="plan.id"
-            :headers="`${uid}-plan-${column} ${uid}-feature-${index}`"
-          >
-            <PlanFeatureValue :entry="row.values[column]" />
-          </td>
-        </tr>
-      </tbody>
-      <tfoot>
-        <tr>
-          <td
-            v-for="(plan, index) in pair"
-            :key="plan.id"
-            :headers="`${uid}-plan-${index}`"
-          >
-            <AppButton
-              class="plans__cta"
-              size="s"
-              block
-              :label="$t('plans.choosePlanFor', { name: plan.name })"
-              :to="target(plan)"
+      <template #structure>
+        <thead>
+          <tr>
+            <th
+              v-for="(plan, index) in pair"
+              :id="`${uid}-plan-${index}`"
+              :key="plan.id"
+              scope="col"
             >
-              {{ $t('common.select') }}
-            </AppButton>
-          </td>
-        </tr>
-      </tfoot>
-    </AppTable>
+              {{ plan.name }}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th
+              :id="`${uid}-prices`"
+              :colspan="pair.length"
+              scope="rowgroup"
+            >
+              {{ $t('plans.prices') }}
+            </th>
+          </tr>
+          <tr>
+            <td
+              v-for="(plan, index) in pair"
+              :key="plan.id"
+              :headers="`${uid}-plan-${index} ${uid}-prices`"
+            >
+              <PlanPrices
+                v-if="plan.prices.length"
+                :prices="plan.prices"
+              />
+              <span v-else>—</span>
+            </td>
+          </tr>
+        </tbody>
+        <tbody
+          v-for="(row, index) in rows"
+          :key="row.code"
+        >
+          <tr>
+            <th
+              :id="`${uid}-feature-${index}`"
+              :colspan="pair.length"
+              scope="rowgroup"
+            >
+              {{ row.label }}
+            </th>
+          </tr>
+          <tr>
+            <td
+              v-for="(plan, column) in pair"
+              :key="plan.id"
+              :headers="`${uid}-plan-${column} ${uid}-feature-${index}`"
+            >
+              <PlanFeatureValue :entry="row.values[column]" />
+            </td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr>
+            <td
+              v-for="(plan, index) in pair"
+              :key="plan.id"
+              :headers="`${uid}-plan-${index}`"
+            >
+              <AppButton
+                class="plans__cta"
+                size="s"
+                block
+                :label="$t('plans.choosePlanFor', { name: plan.name })"
+                :to="target(plan)"
+              >
+                {{ $t('common.select') }}
+              </AppButton>
+            </td>
+          </tr>
+        </tfoot>
+      </template>
+    </AppDataTable>
   </AppCollectionPage>
 </template>
 

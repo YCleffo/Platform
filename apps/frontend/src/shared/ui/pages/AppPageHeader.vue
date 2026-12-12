@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed, inject } from 'vue';
-import type { RouteLocationRaw } from 'vue-router';
+import { computed, inject, watch } from 'vue';
+import { matchedRouteKey, type RouteLocationRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { AppIcon, ChevronLeft } from '@/shared/ui/icons';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppHelpButton from '@/shared/ui/actions/AppHelpButton.vue';
 import AppBreadcrumbs from '@/shared/ui/navigation/AppBreadcrumbs.vue';
 import type { Breadcrumb } from '@/shared/navigation/breadcrumbs';
-import { shellPageLabel } from './pageHeading';
+import { registerPageHeading, shellPageLabel } from './pageHeading';
 
 interface Props {
   title: string;
@@ -38,6 +38,18 @@ const props = withDefaults(defineProps<Props>(), {
 
 const { t } = useI18n();
 const shellLabel = inject(shellPageLabel, undefined);
+const register = inject(registerPageHeading, undefined);
+if (register) {
+  const routeRecord = inject(matchedRouteKey, undefined)?.value;
+  const pageTitle = computed(() => props.title);
+  watch(
+    () => props.headingLevel,
+    (level, _previous, cleanup) => {
+      if (level === 1) cleanup(register(pageTitle, routeRecord));
+    },
+    { immediate: true },
+  );
+}
 const hideTitle = computed(
   () =>
     props.titleVisuallyHidden || (props.headingLevel === 1 && shellLabel?.value === props.title),

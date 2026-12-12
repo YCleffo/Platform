@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $ConfirmIsolatedVm) { throw 'Explicit isolated-VM acknowledgement is required.' }
 $null = Assert-PlatformTestVm -RequireElevation -AllowExpiredPermit:$EmergencyRecovery
 $install = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Platform\Agent'
-$target = Join-Path $install 'platform-agent.exe'
+$managedExecutables = @((Join-Path $install 'Platform.Service.exe'), (Join-Path $install 'platform-agent.exe'))
 $state = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'Platform\Agent'
 Assert-PlatformNoReparsePath -Path $install
 Assert-PlatformNoReparsePath -Path $state
@@ -17,7 +17,7 @@ if ((Test-Path -LiteralPath $journalPath) -and -not $EmergencyRecovery) {
 }
 $existing = Get-CimInstance Win32_Service -Filter "Name='PlatformAgent'"
 if ($existing) {
-    if ($existing.PathName.Trim('"') -ne $target) { throw 'Service points outside the managed install path.' }
+    if ($existing.PathName.Trim('"') -notin $managedExecutables) { throw 'Service points outside the managed install path.' }
     Stop-Service -Name PlatformAgent -ErrorAction Stop
     Invoke-PlatformSc -Arguments @('delete', 'PlatformAgent')
 }

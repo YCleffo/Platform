@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onUnmounted, watch } from 'vue';
+import { computed, defineAsyncComponent, h, onUnmounted, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
@@ -10,7 +11,7 @@ import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { useOperationsCenter } from './useOperationsCenter';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import NotificationsCenterView from '@/modules/notifications/NotificationsCenterView.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { useNotifications } from '@/modules/notifications/useNotifications';
 import { useParentWorkspace } from '@/modules/education/parent/workspace';
 import CommandPalette from './CommandPalette.vue';
@@ -19,6 +20,13 @@ import OperationsCenterDrawer from './OperationsCenterDrawer.vue';
 const adminAuth = useAdminAuthStore();
 const operations = useOperationsCenter();
 const notifications = useNotifications();
+const { t } = useI18n();
+const NotificationsCenterView = defineAsyncComponent({
+  loader: () => import('@/modules/notifications/NotificationsCenterView.vue'),
+  loadingComponent: () =>
+    h(AppContentState, { loading: true, loadingVariant: 'list', compact: true }),
+  errorComponent: () => h(AppContentState, { error: t('errors.network'), compact: true }),
+});
 const route = useRoute();
 const family = useParentWorkspace();
 const parentMode = computed(() => route.path.startsWith('/parent/'));

@@ -2,13 +2,11 @@
 import { computed } from 'vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { AppIcon } from '@/shared/ui/icons';
-import type { ChatMessageSearchHit, ChatRoomSummary } from './chatApi';
+import type { ChatRoomSummary } from './chatApi';
 import { chatT } from './chatI18n';
-import ChatMessageSearchResults from './ChatMessageSearchResults.vue';
 import { isRoomMuted, kindLabel, roomTypeLabel, wsStatusLabel } from './chatLabels';
 
 defineProps<{
@@ -20,25 +18,15 @@ defineProps<{
   hasMoreRooms: boolean;
   loadingMoreRooms: boolean;
   tab: 'all' | 'unread' | 'group' | 'archived';
-  searchQuery: string;
-  searchResults: ChatMessageSearchHit[];
-  searchLoading: boolean;
-  searchLoadingMore: boolean;
-  searchHasMore: boolean;
-  searchError: string;
-  showSearchEmpty: boolean;
   wsStatus: 'disconnected' | 'connecting' | 'connected';
   formatTime: (value: string | null | undefined) => string;
 }>();
 
 const emit = defineEmits<{
   'update:tab': [value: 'all' | 'unread' | 'group' | 'archived'];
-  'update:searchQuery': [value: string];
   'new-chat': [];
   'open-room': [roomId: string];
-  jump: [roomId: string, messageId: string];
   'load-more-rooms': [];
-  'load-more-search': [];
   'retry-rooms': [];
 }>();
 
@@ -51,10 +39,6 @@ const tabItems = computed<AppTabItem[]>(() => [
 
 function selectTab(value: string): void {
   emit('update:tab', value as 'all' | 'unread' | 'group' | 'archived');
-}
-
-function onSearchInput(value: string | number): void {
-  emit('update:searchQuery', value === undefined || value === null ? '' : String(value));
 }
 
 function roomPreview(room: ChatRoomSummary): string {
@@ -97,16 +81,7 @@ function roomPreview(room: ChatRoomSummary): string {
       </template>
     </AppPageHeader>
 
-    <div class="uchat__search">
-      <AppSearchField
-        id="uchat-search"
-        :model-value="searchQuery"
-        :label="chatT('searchPlaceholder')"
-        size="s"
-        :placeholder="chatT('searchPlaceholder')"
-        @update:model-value="onSearchInput"
-      />
-    </div>
+    <slot name="search" />
 
     <AppTabs
       :model-value="tab"
@@ -116,16 +91,7 @@ function roomPreview(room: ChatRoomSummary): string {
       @update:model-value="selectTab"
     />
 
-    <ChatMessageSearchResults
-      :items="searchResults"
-      :loading="searchLoading"
-      :loading-more="searchLoadingMore"
-      :has-more="searchHasMore"
-      :error="searchError"
-      :empty="showSearchEmpty"
-      @jump="(roomId, messageId) => emit('jump', roomId, messageId)"
-      @load-more="emit('load-more-search')"
-    />
+    <slot name="search-results" />
 
     <ul class="uchat__rooms app-scroll-surface">
       <li

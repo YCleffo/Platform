@@ -7,7 +7,7 @@ import { activityApi } from '@/modules/activity/activityApi';
 import ActivityRunnerView from '@/modules/activity/ActivityRunnerView.vue';
 import { invalidateEducationCache } from '../cache';
 import { homeworkApi } from '../homework/api';
-import { useHomeworkMutation, useHomeworkResource } from '../homework/resources';
+import { useOrganizationMutation, useOrganizationResource } from '../organizationResource';
 import { useEducationI18n } from '../i18n';
 import EducationState from '../EducationState.vue';
 import StudentLearningAssignments from './StudentLearningAssignments.vue';
@@ -26,7 +26,7 @@ const attemptId = computed(() =>
   typeof route.query.attempt === 'string' ? route.query.attempt : '',
 );
 const learning = useLearningAssignments('platform-typing', () => homeworkId.value);
-const assigned = useHomeworkResource(
+const assigned = useOrganizationResource(
   () => org.value,
   (organization, signal) =>
     homeworkId.value
@@ -34,11 +34,11 @@ const assigned = useHomeworkResource(
       : Promise.resolve(null),
   [homeworkId],
 );
-const bootstrap = useHomeworkResource(
+const bootstrap = useOrganizationResource(
   () => (homeworkId.value ? '' : org.value),
   activityApi.bootstrapTyping,
 );
-const attachment = useHomeworkMutation(
+const attachment = useOrganizationMutation(
   () => org.value,
   () => homeworkId.value,
 );
@@ -101,7 +101,7 @@ async function finished(result: { attemptId: string }): Promise<void> {
         <template #actions>
           <RouterLink
             to="/student/activities"
-            class="edu-link"
+            class="app-compact-link"
           >
             {{ t('education.activities') }}
           </RouterLink>
@@ -112,7 +112,7 @@ async function finished(result: { attemptId: string }): Promise<void> {
     <template v-if="homeworkId">
       <RouterLink
         :to="`/student/homework/${homeworkId}`"
-        class="edu-link"
+        class="app-compact-link"
       >
         {{ t('education.homeworkBack') }}
       </RouterLink>
@@ -140,7 +140,7 @@ async function finished(result: { attemptId: string }): Promise<void> {
       />
       <p
         v-if="!learning.allowed.value && !learning.loading.value && !learning.error.value"
-        class="edu-subtle"
+        class="app-secondary-text"
       >
         {{ t('education.learningAssignmentUnavailable') }}
       </p>
@@ -154,7 +154,7 @@ async function finished(result: { attemptId: string }): Promise<void> {
 
     <p
       v-if="homeworkId && assigned.data.value && !canRunAssigned"
-      class="edu-subtle"
+      class="app-secondary-text"
     >
       {{ t('education.homeworkLocked') }}
     </p>

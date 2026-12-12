@@ -2,12 +2,33 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminAuth } from './adminAuth';
 import { ApiError, ApiResponseError, NetworkError, RequestAbortedError } from '@/shared/api/errors';
 import { setLocale } from '@/shared/i18n';
+import * as browserSession from '@/core/admin/browserSession';
 
 const reply = (data: unknown, status = 200) =>
   new Response(JSON.stringify({ status: 'success', data }), { status });
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Core authentication contracts', () => {
+  it('requests optional browser recovery and interprets 204 only as absence of a session', async () => {
+    const tab = '11111111-1111-4111-8111-111111111111';
+    const claim = vi.spyOn(browserSession, 'browserTab').mockResolvedValue(tab);
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetch);
+    try {
+      await expect(coreAdminAuth.restoreBrowserSession()).resolves.toBeNull();
+      expect(claim).toHaveBeenCalledWith(false);
+      expect(fetch).toHaveBeenCalledOnce();
+      const [path, request] = fetch.mock.calls[0]!;
+      expect(path).toBe('/api/auth/refresh');
+      expect(request.credentials).toBe('same-origin');
+      expect(request.headers.get('X-Platform-Browser-Tab')).toBe(tab);
+      expect(JSON.parse(request.body)).toEqual({ browserSession: true, allowMissingSession: true });
+      await expect(coreAdminAuth.refresh('fixture-token')).rejects.toBeInstanceOf(ApiResponseError);
+    } finally {
+      claim.mockRestore();
+    }
+  });
+
   it('uses Core endpoints, Core field names, current locale and cancellation for email flows', async () => {
     const fetch = vi
       .fn()

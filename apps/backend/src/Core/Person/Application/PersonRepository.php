@@ -10,6 +10,8 @@ interface PersonRepository
 
     public function findById(string $id): ?PersonView;
 
+    public function avatarBase64(string $id): ?string;
+
     public function create(CreatePersonCommand $command): PersonView;
 
     public function update(UpdatePersonCommand $command): ?PersonView;

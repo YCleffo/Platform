@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { RouterLink, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import {
   privacyOperator,
@@ -14,13 +14,13 @@ import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { ApiError } from '@/shared/api/errors';
-import { formatDateTime } from '@/shared/formatting/date';
 import { useAdminOperation } from '../useAdminOperation';
 import PrivacyPersonPicker from './PrivacyPersonPicker.vue';
+import PrivacyRequestCard from './PrivacyRequestCard.vue';
+import { usePrivacyRequestLabel } from './usePrivacyRequestLabel';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
-import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
@@ -30,7 +30,8 @@ import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import '../profile/privacy.css';
-const { t, te, locale } = useI18n();
+const { t } = useI18n();
+const label = usePrivacyRequestLabel();
 const router = useRouter();
 const auth = useAdminAuthStore();
 const reads = useAdminOperation();
@@ -47,11 +48,9 @@ const type = ref('all');
 const overdue = ref('all');
 const statuses = computed(() => [
   { value: 'all', label: t('privacyOperator.allStatuses') },
-  ...requestStatuses.map((value) => ({ value, label: t(`corePrivacy.status_${value}`) })),
+  ...requestStatuses.map((value) => ({ value, label: label('status', value) })),
 ]);
-const types = computed(() =>
-  privacyTypes.map((value) => ({ value, label: t(`corePrivacy.type_${value}`) })),
-);
+const types = computed(() => privacyTypes.map((value) => ({ value, label: label('type', value) })));
 const filterTypes = computed(() => [
   { value: 'all', label: t('privacyOperator.allTypes') },
   ...types.value,
@@ -61,10 +60,6 @@ const overdueOptions = computed(() => [
   { value: 'true', label: t('privacyOperator.overdueOnly') },
   { value: 'false', label: t('privacyOperator.withoutOverdue') },
 ]);
-function label(group: string, value: string) {
-  const key = `corePrivacy.${group}_${value}`;
-  return te(key) ? t(key) : value;
-}
 async function load(nextFilters = applied.value, offset = page.value?.pagination.offset ?? 0) {
   if (!auth.can('core.privacy.requests.read')) return;
   const version = reads.begin();
@@ -249,33 +244,27 @@ onMounted(() => {
         class="privacy-operator__filters"
         @submit.prevent="apply"
       >
-        <div class="core-privacy__field">
-          <label for="op-status">{{ $t('privacyOperator.status') }}</label>
-          <AppDropdown
-            id="op-status"
-            v-model="status"
-            :label="$t('privacyOperator.status')"
-            :options="statuses"
-          />
-        </div>
-        <div class="core-privacy__field">
-          <label for="op-type">{{ $t('corePrivacy.requestType') }}</label>
-          <AppDropdown
-            id="op-type"
-            v-model="type"
-            :label="$t('corePrivacy.requestType')"
-            :options="filterTypes"
-          />
-        </div>
-        <div class="core-privacy__field">
-          <label for="op-overdue">{{ $t('corePrivacy.deadlines') }}</label>
-          <AppDropdown
-            id="op-overdue"
-            v-model="overdue"
-            :label="$t('corePrivacy.deadlines')"
-            :options="overdueOptions"
-          />
-        </div>
+        <AppDropdown
+          show-label
+          id="op-status"
+          v-model="status"
+          :label="$t('privacyOperator.status')"
+          :options="statuses"
+        />
+        <AppDropdown
+          show-label
+          id="op-type"
+          v-model="type"
+          :label="$t('corePrivacy.requestType')"
+          :options="filterTypes"
+        />
+        <AppDropdown
+          show-label
+          id="op-overdue"
+          v-model="overdue"
+          :label="$t('corePrivacy.deadlines')"
+          :options="overdueOptions"
+        />
         <AppButton
           leading-icon="check"
           type="submit"
@@ -310,23 +299,14 @@ onMounted(() => {
         v-if="page"
         class="core-privacy__list"
       >
-        <AppCard
+        <PrivacyRequestCard
           v-for="row in page.items"
           :key="row.id"
+          :request="row"
+          :to="{ name: 'admin-privacy-request', params: { id: row.id } }"
         >
-          <div class="core-privacy__head">
-            <RouterLink :to="{ name: 'admin-privacy-request', params: { id: row.id } }">
-              <h3>{{ label('type', row.requestType) }} · {{ row.id.slice(-8) }}</h3>
-            </RouterLink>
-            <AppBadge>{{ label('status', row.status) }}</AppBadge>
-          </div>
           <p>{{ $t('privacyOperator.subjectReference') }}: {{ row.subjectPersonId }}</p>
-          <p>{{ $t('corePrivacy.submittedAt') }}: {{ formatDateTime(row.submittedAt, locale) }}</p>
-          <p v-if="row.deadlines.some((d) => d.overdue)">{{ $t('privacyOperator.overdueOnly') }}</p>
-          <RouterLink :to="{ name: 'admin-privacy-request', params: { id: row.id } }">
-            {{ $t('corePrivacy.openRequest') }}
-          </RouterLink>
-        </AppCard>
+        </PrivacyRequestCard>
       </div>
       <AppPagination
         v-if="page"
@@ -335,8 +315,6 @@ onMounted(() => {
         :total="page.pagination.total"
         :loading="loading"
         :label="$t('admin.privacyRequests')"
-        @prev="load(applied, Math.max(0, page.pagination.offset - 25))"
-        @next="load(applied, page.pagination.offset + 25)"
         @update:offset="load(applied, $event)"
       />
     </template>
@@ -346,9 +324,17 @@ onMounted(() => {
       :persistent="saving"
       size="l"
     >
-      <form
+      <AppFormPage
         class="core-privacy"
-        @submit.prevent="submit"
+        width="full"
+        :submitting="saving"
+        :submit-disabled="
+          uncertain || !acknowledged || !input.subjectPersonId || !input.identityVerificationCode
+        "
+        :submit-label="$t('privacyOperator.register')"
+        :action-error="actionError ? resolveErrorMessage(actionError) : undefined"
+        @submit="submit"
+        @cancel="createOpen = false"
       >
         <p>{{ $t('privacyOperator.intakeHint') }}</p>
         <PrivacyPersonPicker
@@ -357,16 +343,14 @@ onMounted(() => {
           :label="$t('privacyOperator.person')"
           :disabled="saving || uncertain"
         />
-        <div class="core-privacy__field">
-          <label for="op-intake-type">{{ $t('corePrivacy.requestType') }}</label>
-          <AppDropdown
-            id="op-intake-type"
-            v-model="input.requestType"
-            :label="$t('corePrivacy.requestType')"
-            :options="types"
-            :disabled="saving || uncertain"
-          />
-        </div>
+        <AppDropdown
+          show-label
+          id="op-intake-type"
+          v-model="input.requestType"
+          :label="$t('corePrivacy.requestType')"
+          :options="types"
+          :disabled="saving || uncertain"
+        />
         <AppInput
           id="op-received"
           v-model="receivedLocal"
@@ -376,26 +360,22 @@ onMounted(() => {
           required
           :disabled="saving || uncertain"
         />
-        <div class="core-privacy__field">
-          <label for="op-channel">{{ $t('privacyOperator.channel') }}</label>
-          <AppDropdown
-            id="op-channel"
-            v-model="input.sourceChannel"
-            :label="$t('privacyOperator.channel')"
-            :options="channels"
-            :disabled="saving || uncertain"
-          />
-        </div>
-        <div class="core-privacy__field">
-          <label for="op-verification">{{ $t('privacyOperator.verification') }}</label>
-          <AppDropdown
-            id="op-verification"
-            v-model="input.identityVerificationCode"
-            :label="$t('privacyOperator.verification')"
-            :options="verification"
-            :disabled="saving || uncertain"
-          />
-        </div>
+        <AppDropdown
+          show-label
+          id="op-channel"
+          v-model="input.sourceChannel"
+          :label="$t('privacyOperator.channel')"
+          :options="channels"
+          :disabled="saving || uncertain"
+        />
+        <AppDropdown
+          show-label
+          id="op-verification"
+          v-model="input.identityVerificationCode"
+          :label="$t('privacyOperator.verification')"
+          :options="verification"
+          :disabled="saving || uncertain"
+        />
         <AppInput
           id="op-evidence"
           v-model="input.identityEvidenceReference"
@@ -422,12 +402,6 @@ onMounted(() => {
           :label="$t('privacyOperator.identityAck')"
           :disabled="saving || uncertain"
         />
-        <p
-          v-if="actionError"
-          role="alert"
-        >
-          {{ resolveErrorMessage(actionError) }}
-        </p>
         <p v-if="uncertain">{{ $t('corePrivacy.uncertain') }}</p>
         <AppButton
           v-if="uncertain"
@@ -437,30 +411,7 @@ onMounted(() => {
         >
           {{ $t('corePrivacy.checkList') }}
         </AppButton>
-        <div class="core-privacy__actions">
-          <AppButton
-            leading-icon="check"
-            type="submit"
-            :loading="saving"
-            :disabled="
-              saving ||
-              uncertain ||
-              !acknowledged ||
-              !input.subjectPersonId ||
-              !input.identityVerificationCode
-            "
-          >
-            {{ $t('privacyOperator.register') }}
-          </AppButton>
-          <AppButton
-            variant="secondary"
-            :disabled="saving"
-            @click="createOpen = false"
-          >
-            {{ $t('common.cancel') }}
-          </AppButton>
-        </div>
-      </form>
+      </AppFormPage>
     </AppDialog>
   </section>
 </template>

@@ -67,7 +67,12 @@ describe('AppButton', () => {
     expect(link.attributes('aria-disabled')).toBe('true');
     expect(link.attributes('tabindex')).toBe('-1');
     expect(link.attributes('disabled')).toBeUndefined();
+    expect(link.attributes('role')).toBe('link');
+    expect(link.attributes('href')).toBeUndefined();
     await link.trigger('click');
+    const auxiliary = new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 });
+    link.element.dispatchEvent(auxiliary);
+    expect(auxiliary.defaultPrevented).toBe(true);
     expect(onClick).not.toHaveBeenCalled();
   });
 
@@ -89,6 +94,11 @@ describe('AppButton', () => {
     const link = wrapper.get('a');
     expect(link.attributes('href')).toBe('/plans');
     expect(link.classes()).toContain('app-button--primary');
+    await wrapper.setProps({ loading: true });
+    expect(wrapper.get('a').attributes('href')).toBeUndefined();
+    expect(wrapper.get('a').attributes('aria-disabled')).toBe('true');
+    await wrapper.setProps({ loading: false });
+    expect(wrapper.get('a').attributes('href')).toBe('/plans');
   });
 
   it('keeps an accessible name when rendering a compact action', () => {

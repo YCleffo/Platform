@@ -1,16 +1,29 @@
 import { nextTick, reactive } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPinia } from 'pinia';
 import { i18n } from '@/shared/i18n';
 import { endSession } from '@/core/auth/session';
-import type { AccountAnalytics, AuditEvent, AuditEventPage } from '@/shared/types';
+import type {
+  AccountAnalytics,
+  AuditEvent,
+  AuditEventPage,
+  EffectiveEntitlements,
+} from '@/shared/types';
 import Analytics from '../analytics/AccountAnalyticsView.vue';
 import Audit from '../audit/AccountAuditView.vue';
+import Usage from '../usage/AccountUsageView.vue';
 
-const api = vi.hoisted(() => ({ get: vi.fn(), events: vi.fn() }));
+const api = vi.hoisted(() => ({
+  get: vi.fn(),
+  events: vi.fn(),
+  entitlements: vi.fn(),
+  usage: vi.fn(),
+}));
 vi.mock('@/core/api', () => ({
   commercialAnalytics: { get: api.get },
   commercialAudit: { events: api.events },
+  commercialUsage: { entitlements: api.entitlements, usage: api.usage },
 }));
 const route = reactive({ params: { accountId: 'a' } });
 vi.mock('vue-router', () => ({ useRoute: () => route }));
@@ -62,6 +75,42 @@ beforeEach(() => {
   vi.resetAllMocks();
   route.params.accountId = 'a';
   i18n.global.locale.value = 'en';
+});
+
+it('keeps Commercial usage loading when an earlier account response finishes', async () => {
+  const old = deferred<EffectiveEntitlements>();
+  const latest = deferred<EffectiveEntitlements>();
+  api.entitlements.mockReturnValueOnce(old.promise).mockReturnValueOnce(latest.promise);
+  api.usage.mockImplementation(async (id: string) => ({
+    commercial_account_id: id,
+    subscription: null,
+    period: null,
+    counters: {},
+  }));
+  const wrapper = mount(Usage, { global: { plugins: [i18n, createPinia()] } });
+  try {
+    await flushPromises();
+    const firstSignal = api.entitlements.mock.calls[0]?.[1] as AbortSignal;
+    route.params.accountId = 'b';
+    await flushPromises();
+    expect(firstSignal.aborted).toBe(true);
+    old.resolve({
+      commercial_account_id: 'a',
+      subscription: null,
+      features: { 'old-feature': true },
+    });
+    await flushPromises();
+    expect(wrapper.findComponent({ name: 'AppSkeleton' }).exists()).toBe(true);
+    latest.resolve({
+      commercial_account_id: 'b',
+      subscription: null,
+      features: { 'new-feature': true },
+    });
+    await flushPromises();
+    expect(wrapper.get('dl dt').text()).toBe('new-feature');
+  } finally {
+    wrapper.unmount();
+  }
 });
 
 describe('account analytics request scope', () => {
@@ -122,7 +171,7 @@ describe('account audit cursor and filter scope', () => {
     const more = deferred<AuditEventPage>();
     const filtered = deferred<AuditEventPage>();
     api.events.mockReturnValueOnce(more.promise).mockReturnValueOnce(filtered.promise);
-    await wrapper.find('.audit__more button').trigger('click');
+    await wrapper.get('.app-pagination button').trigger('click');
     await flushPromises();
     await wrapper.find('#audit-action').setValue('filtered');
     await wrapper.find('.audit__filter-actions button').trigger('click');
@@ -132,9 +181,9 @@ describe('account audit cursor and filter scope', () => {
     expect(wrapper.findComponent({ name: 'AppSkeleton' }).exists()).toBe(true);
     filtered.resolve({ items: [event('filtered-first')], next_cursor: null });
     await flushPromises();
-    expect(wrapper.findAll('.audit__event strong').map((node) => node.text())).toEqual([
-      'filtered-first',
-    ]);
+    expect(
+      wrapper.findAll('[data-row-key]').map((node) => node.attributes('data-row-key')),
+    ).toEqual(['filtered-first']);
     wrapper.unmount();
   });
   it('paginates applied filters, deduplicates overlapping events and preserves rows on failure', async () => {
@@ -143,24 +192,23 @@ describe('account audit cursor and filter scope', () => {
     await flushPromises();
     await wrapper.find('#audit-action').setValue('not-applied');
     api.events.mockRejectedValueOnce(new Error('more unavailable'));
-    await wrapper.find('.audit__more button').trigger('click');
+    await wrapper.get('.app-pagination button').trigger('click');
     await flushPromises();
     expect(api.events).toHaveBeenLastCalledWith(
       'a',
       expect.objectContaining({ cursor: 'cursor', action: '' }),
     );
-    expect(wrapper.find('.audit__event strong').text()).toBe('first');
-    expect(wrapper.find('.audit__more [role=alert]').exists()).toBe(true);
+    expect(wrapper.get('[data-row-key="first"]').text()).toContain('first');
+    expect(wrapper.find('.app-pagination [role=alert]').exists()).toBe(true);
     api.events.mockResolvedValueOnce({
       items: [event('first'), event('second')],
       next_cursor: null,
     });
-    await wrapper.find('.audit__more button').trigger('click');
+    await wrapper.get('.app-pagination button').trigger('click');
     await flushPromises();
-    expect(wrapper.findAll('.audit__event strong').map((node) => node.text())).toEqual([
-      'first',
-      'second',
-    ]);
+    expect(
+      wrapper.findAll('[data-row-key]').map((node) => node.attributes('data-row-key')),
+    ).toEqual(['first', 'second']);
     wrapper.unmount();
   });
   it('clears former identity rows before a new session response settles', async () => {

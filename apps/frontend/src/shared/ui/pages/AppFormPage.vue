@@ -20,8 +20,11 @@ interface Props {
   actionError?: string | null;
   submitting?: boolean;
   submitDisabled?: boolean;
+  nativeValidation?: boolean;
   unsaved?: boolean;
   submitLabel?: string;
+  submitIcon?: string;
+  submitVariant?: 'primary' | 'danger';
   cancelLabel?: string;
   cancelTo?: RouteLocationRaw;
   showActions?: boolean;
@@ -40,8 +43,11 @@ const props = withDefaults(defineProps<Props>(), {
   actionError: null,
   submitting: false,
   submitDisabled: false,
+  nativeValidation: true,
   unsaved: false,
   submitLabel: undefined,
+  submitIcon: 'check',
+  submitVariant: 'primary',
   cancelLabel: undefined,
   cancelTo: undefined,
   showActions: true,
@@ -107,6 +113,7 @@ const { t } = useI18n();
     </template>
     <form
       class="app-form-page__form"
+      :novalidate="!props.nativeValidation"
       :aria-busy="props.submitting || undefined"
       @submit.prevent="!props.submitting && !props.submitDisabled && emit('submit')"
     >
@@ -150,7 +157,8 @@ const { t } = useI18n();
           </AppButton>
           <AppButton
             type="submit"
-            leading-icon="check"
+            :leading-icon="props.submitIcon"
+            :variant="props.submitVariant"
             :loading="props.submitting"
             :disabled="props.submitting || props.submitDisabled"
           >

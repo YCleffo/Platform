@@ -2,11 +2,11 @@
 
 Русский · [English](README.en.md)
 
-Агент управляет сеансами учебного класса на Windows и синхронизирует папку Documents через API DeviceManagement и Storage. `Platform.Agent.sln` собирает службу, интерфейс и тестовые проекты .NET. Нативный Credential Provider собирается отдельно средствами MSVC. Ранние проекты KiberOne Agent удалены. Их идентификаторы сохранены только в `Platform.Agent/LegacyInstallation.cs`, `Platform.CredentialProvider/LegacyInstallation.h` и `LegacyInstallation.ps1` для чтения предыдущей установки.
+Агент управляет сеансами учебного класса на Windows и синхронизирует папку Documents через API DeviceManagement и Storage. `Platform.Agent.sln` собирает два приложения .NET, Service и Agent. В `Service/Native/CredentialProvider` находится нативная библиотека службы для экрана входа Windows. Она отдельно собирается средствами MSVC, но не запускается как приложение.
 
 ## Обновление и учётные данные
 
-Для обновления используйте `Install-Service.ps1 -MigrateLegacyState`. Установщик останавливает и выключает свою предыдущую службу, переносит совпадающее разрешение тестовой ВМ в `Platform\Agent\TestVm`, вызывает `--migrate-legacy-state` опубликованной службы и снимает прежнюю или текущую регистрацию своего Credential Provider, если нативный режим не запрошен.
+Установщик переводит существующую службу `PlatformAgent` на `Platform.Service.exe`, сохраняя её имя, канал и состояние. Для переноса данных с более раннего агента используйте `Install-Service.ps1 -MigrateLegacyState`. Установщик останавливает и выключает раннюю службу, переносит совпадающее разрешение тестовой ВМ в `Platform\Agent\TestVm`, вызывает `--migrate-legacy-state` и снимает регистрацию своего Credential Provider, если нативный режим не запрошен.
 
 Перед публикацией `ProgramData\Platform\Agent` проверяются резервная и промежуточная копии. Сохраняются незавершённые сеансы, Documents, SID управляемых аккаунтов и защищённые учётные данные. Конфликт журналов или записи без аккаунта останавливают перенос. Служба проверяет квитанцию переноса перед открытием нового каталога состояния. Старые файлы, профили и бинарные файлы остаются для восстановления, а не для обычной работы.
 
@@ -28,35 +28,40 @@
 
 Неполные файлы размещаются в закрытом ACL каталоге `.platform-transfer-staging` рядом с Documents. Они не попадают в манифест, а итоговый файл переименовывается на той же файловой системе. Перед этим проверяются размер и SHA-256. Уникальная локальная версия при конфликте сохраняется в проверенную копию. Входная синхронизация обязательна до `ACTIVE`. Незавершённая загрузка блокирует подтверждение, очистку и принятие другого сеанса. Повторное скачивание не требуется при совпадении подтверждённых хешей. Временная метка не заменяет проверку содержимого.
 
-| Переменная | По умолчанию | Назначение |
-| --- | --- | --- |
-| `PLATFORM_AGENT_TRANSFER_MAX_BYTES` | 10 GiB | Максимальный размер с учётом серверных ограничений |
-| `PLATFORM_AGENT_TRANSFER_CONCURRENCY` | 3 | Параллельные запросы частей, от 1 до 16 |
-| `PLATFORM_AGENT_TRANSFER_BYTES_PER_SECOND` | 0 | Общий предел передачи в обе стороны. 0 отключает ограничение скорости |
-| `PLATFORM_AGENT_TRANSFER_RETRY_ATTEMPTS` | 4 | Бюджет повторов с экспоненциальной и случайной задержкой |
-| `PLATFORM_AGENT_TRANSFER_TIMEOUT_SECONDS` | 900 | Срок одной передачи. Для запросов метаданных — 30 секунд |
+| Переменная                                 | По умолчанию | Назначение                                                            |
+| ------------------------------------------ | ------------ | --------------------------------------------------------------------- |
+| `PLATFORM_AGENT_TRANSFER_MAX_BYTES`        | 10 GiB       | Максимальный размер с учётом серверных ограничений                    |
+| `PLATFORM_AGENT_TRANSFER_CONCURRENCY`      | 3            | Параллельные запросы частей, от 1 до 16                               |
+| `PLATFORM_AGENT_TRANSFER_BYTES_PER_SECOND` | 0            | Общий предел передачи в обе стороны. 0 отключает ограничение скорости |
+| `PLATFORM_AGENT_TRANSFER_RETRY_ATTEMPTS`   | 4            | Бюджет повторов с экспоненциальной и случайной задержкой              |
+| `PLATFORM_AGENT_TRANSFER_TIMEOUT_SECONDS`  | 900          | Срок одной передачи. Для запросов метаданных — 30 секунд              |
 
 ## Проекты
 
-| Проект | Назначение |
-| --- | --- |
-| `Platform.Agent` | Машина состояний, журнал, манифесты, HTTP и IPC, нативный и тестовый адаптеры |
-| `Platform.Agent.Service` | Служба LocalSystem и именованный канал с проверкой в ОС. Для разработки — `--console` |
-| `Platform.Agent.Ui` | Интерфейс Windows Forms без повышенных прав и JSON-клиент `--console`. Регистрация требует администратора. Ученик может запросить завершение своего сеанса |
-| `Platform.CredentialProvider` | Отдельная плитка входа COM x64 только для ВМ |
-| `Platform.Agent.Tests`, `Platform.Agent.RegressionTests` | Проверки протокола и восстановления с временными Documents и управляемым HTTP-сервером. Проверяют отсутствие второй ветки агента и прежних файлов проектов |
-| `Platform.Agent.StorageTests` | Потоковая загрузка 260 МиБ, возобновление, перезапуск, просроченные передачи и изоляция секретов на тестовом HTTP S3 |
-| `Platform.Agent.HttpScenario` | Интеграция с реальными маршрутами Device/Storage на отдельной тестовой БД класса. Тестовый адаптер не проверяет вход Windows |
+| Проект                             | Назначение                                                                                                                                   |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Service` → `Platform.Service.exe` | Служба LocalSystem, журнал и машина состояний, синхронизация, именованные каналы с проверкой в ОС. Для разработки — `--console`              |
+| `Agent` → `Platform.Agent.exe`     | Приложение Windows Forms без повышенных прав и JSON-режим `--console`. Регистрация требует администратора. Ученик может завершить свой сеанс |
+
+## Оформление
+
+В окне Agent выберите системную, светлую или тёмную тему. Выбор сохраняется для
+текущего пользователя Windows. Базовые цвета берутся из тех же токенов, что и на
+сайте. Высокая контрастность Windows имеет приоритет. Запуск с
+`--theme=light`, `--theme=dark` или `--theme=system` задаёт тему на один запуск.
 
 ## Проверки
 
 ```powershell
-dotnet build .\apps\agent\Platform.Agent.sln
-dotnet run --project .\apps\agent\Platform.Agent.Tests
-dotnet run --project .\apps\agent\Platform.Agent.RegressionTests
-dotnet run --project .\apps\agent\Platform.Agent.StorageTests
-python .\apps\agent\tests\ipc_smoke.py
+dotnet build .\apps\agent\Platform.Agent.sln -c Release
+dotnet build .\apps\agent\Service -c Verification
+dotnet run --project .\apps\agent\Service -c Verification --no-build -- protocol
+dotnet run --project .\apps\agent\Service -c Verification --no-build -- recovery
+dotnet run --project .\apps\agent\Service -c Verification --no-build -- storage
+python .\apps\agent\Service\Tests\ipc_smoke.py
 ```
+
+Тесты в `Service/Tests` проверяют протокол, восстановление и S3, включая потоковую загрузку 260 МиБ. Конфигурация `Verification` не запускается как служба и не подходит для установки. В `Release` код проверок не компилируется.
 
 IPC-проверка выключает оба нативных переключателя, запускает одноразовый консольный процесс и проверяет именованный канал. Она не регистрирует службу, COM, аккаунты или профили и удаляет только свой временный каталог.
 
@@ -69,21 +74,21 @@ $project = 'platform21-r2-core-test'
 $fixture = python apps/backend/tests/Classroom/http-launch.py `
   --source-container "${project}-backend-test" `
   --postgres-container "${project}-postgres-test" | ConvertFrom-Json
-dotnet run --project apps/agent/Platform.Agent.HttpScenario -- $fixture.fixturePath
+dotnet run --project apps/agent/Service -c Verification -- http $fixture.fixturePath
 ```
 
 Замените имя проекта на имя запущенного тестового Compose. Сценарий проверяет переключение учеников, подтверждение Storage до очистки, восстановление из журнала и отзыв учётных данных. При потере успешного ответа первого сеанса он сохраняет локальные файлы и получает подтверждение после повторной загрузки журнала. JSON фикстуры содержит данные регистрации тестового устройства. Не публикуйте его. Реальные перезапуск службы, вход Windows и сбои на крупных S3-передачах проверяются отдельными изолированными сценариями.
 
 ## Конфигурация
 
-| Переменная | Назначение |
-| --- | --- |
-| `PLATFORM_AGENT_BASE_URL` | HTTPS-адрес. Локальный `http://127.0.0.1:8080` требует явного разрешения HTTP |
-| `PLATFORM_AGENT_STATE_DIR` | Закрытый каталог журнала и учётных данных. По умолчанию ProgramData `Platform\Agent` |
-| `PLATFORM_AGENT_DOCUMENTS_ROOT` | Путь Documents для локальных проверок |
-| `PLATFORM_AGENT_ALLOW_INSECURE_HTTP=1` | Разрешает HTTP только на loopback. Удалённые адреса требуют HTTPS |
-| `PLATFORM_AGENT_DANGEROUS_WINDOWS_MODE=1` | Выбирает нативный адаптер. Также нужны следующий переключатель и действующее разрешение ВМ |
-| `PLATFORM_AGENT_DANGEROUS_MODE=true` | Отдельное разрешение нативных операций. Без виртуальной прошивки и разрешения MachineGuid не действует |
-| `PLATFORM_AGENT_ALLOW_CONSOLE_IPC=1` | Разрешает локальную проверку консольного канала того же пользователя. Для установленной службы оставьте выключенным |
+| Переменная                                | Назначение                                                                                                          |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `PLATFORM_AGENT_BASE_URL`                 | HTTPS-адрес. Локальный `http://127.0.0.1:8080` требует явного разрешения HTTP                                       |
+| `PLATFORM_AGENT_STATE_DIR`                | Закрытый каталог журнала и учётных данных. По умолчанию ProgramData `Platform\Agent`                                |
+| `PLATFORM_AGENT_DOCUMENTS_ROOT`           | Путь Documents для локальных проверок                                                                               |
+| `PLATFORM_AGENT_ALLOW_INSECURE_HTTP=1`    | Разрешает HTTP только на loopback. Удалённые адреса требуют HTTPS                                                   |
+| `PLATFORM_AGENT_DANGEROUS_WINDOWS_MODE=1` | Выбирает нативный адаптер. Также нужны следующий переключатель и действующее разрешение ВМ                          |
+| `PLATFORM_AGENT_DANGEROUS_MODE=true`      | Отдельное разрешение нативных операций. Без виртуальной прошивки и разрешения MachineGuid не действует              |
+| `PLATFORM_AGENT_ALLOW_CONSOLE_IPC=1`      | Разрешает локальную проверку консольного канала того же пользователя. Для установленной службы оставьте выключенным |
 
 [Контракт Credential Provider](CREDENTIAL_PROVIDER.md) · [Установка и восстановление в ВМ](VM_DEPLOYMENT.md)

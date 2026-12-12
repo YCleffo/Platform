@@ -19,7 +19,7 @@ const issue = useEducationError();
     class="edu-inline-alert"
   >
     <p
-      class="edu-error"
+      class="app-feedback-error"
       role="alert"
     >
       {{ uncertain ? t('education.uncertain') : issue(error) }}
@@ -40,3 +40,22 @@ const issue = useEducationError();
     </AppButton>
   </div>
 </template>
+
+<style scoped>
+.edu-inline-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-12);
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-control-m);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  overflow-wrap: anywhere;
+}
+.edu-inline-alert .app-feedback-error {
+  margin: 0;
+}
+</style>

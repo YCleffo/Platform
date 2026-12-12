@@ -1,23 +1,19 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
+import { computed, onMounted, provide, shallowRef, watch, type Ref } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { useAdminOperation } from './useAdminOperation';
-import { setAccountInterfacePolicy } from '@/app/appearance';
-import { useCoreAccountSettings } from '@/core/admin/accountSettingsStore';
 import { usePresenceHeartbeat } from '@/core/admin/usePresenceHeartbeat';
 import { breadcrumbs } from '@/shared/navigation/breadcrumbs';
 import { cachedAdminGet } from './adminCache';
 import AppWorkspaceShell from '@/app/layouts/AppWorkspaceShell.vue';
 import type { WorkspaceSidebar } from '@/app/layouts/AppWorkspaceSidebar.vue';
-import AppShellPreferences from '@/app/layouts/AppShellPreferences.vue';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
-import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { Inbox, Layers, LayoutGrid, LogOut, Trash2 } from '@/shared/ui/icons';
+import { Book, ExternalLink, FolderOpen, Layers, Trash2 } from '@/shared/ui/icons';
 import type { MenuGroup, MenuLink } from '@/app/layouts/appNavigationLinks';
+import { resourceHeaderTotal } from './workbench/resourceHeader';
 
 import {
   createAdminSections,
@@ -27,20 +23,28 @@ import {
 
 const auth = useAdminAuthStore();
 usePresenceHeartbeat();
-const accountSettings = useCoreAccountSettings();
-watch(
-  () => accountSettings.value,
-  (value) => setAccountInterfacePolicy(value?.settings.interface ?? null),
-  { immediate: true, flush: 'sync' },
-);
-onMounted(() => {
-  void accountSettings.load().catch(() => undefined);
-});
-onBeforeUnmount(() => setAccountInterfacePolicy(null));
 const prefetchGuard = useAdminOperation();
 const route = useRoute();
 const router = useRouter();
-const { t } = useI18n();
+const { t, n } = useI18n();
+const resourceTotal = shallowRef<{ key: string; source: Readonly<Ref<number | null>> } | null>(
+  null,
+);
+provide(resourceHeaderTotal, (key, source) => {
+  const registration = { key, source };
+  resourceTotal.value = registration;
+  return () => {
+    if (resourceTotal.value === registration) resourceTotal.value = null;
+  };
+});
+const currentResourceTotal = computed(() => {
+  const resource = resourceTotal.value;
+  if (!resource) return null;
+  const matches =
+    route.meta.adminResource === resource.key ||
+    (route.name === 'admin-rbac' && ['roles', 'permissions'].includes(resource.key));
+  return matches ? resource.source.value : null;
+});
 
 const sections = computed(() => createAdminSections((key) => t(key)));
 const visibleSections = computed(() =>
@@ -75,10 +79,10 @@ const workspaceGroups = computed<MenuGroup[]>(() => [
     title: t('nav.main'),
     links: [
       { routeName: 'workspace', label: t('nav.workspace'), icon: Layers },
-      { routeName: 'workspace-modules', label: t('workspace.moduleDirectory'), icon: Layers },
-      { routeName: 'drive', label: t('nav.drive'), icon: Inbox },
+      { routeName: 'workspace-modules', label: t('workspace.moduleDirectory'), icon: Book },
+      { routeName: 'drive', label: t('nav.drive'), icon: FolderOpen },
       { routeName: 'trash', label: t('nav.trash'), icon: Trash2 },
-      { routeName: 'catalog', label: t('admin.customerSite'), icon: LayoutGrid },
+      { routeName: 'catalog', label: t('admin.customerSite'), icon: ExternalLink },
     ],
   },
 ]);
@@ -113,11 +117,6 @@ const pageLabel = computed(() => {
     currentLabel.value
   );
 });
-const identityTitle = computed(() => auth.identity?.account.id);
-const identityText = computed(
-  () => auth.displayName || auth.identity?.roles.join(' · ') || t('admin.operator'),
-);
-
 async function logout(): Promise<void> {
   await auth.logout();
   await router.replace({ name: 'admin-login' });
@@ -135,18 +134,10 @@ watch(
 onMounted(() => {
   const guard = prefetchGuard.begin();
   const paths: Array<[string, string]> = [
-    ['core.organizations.read', '/core/organizations'],
-    ['core.persons.read', '/core/persons?limit=25&offset=0'],
-    ['core.persons.read', '/core/persons?limit=100&offset=0'],
-    ['core.accounts.read', '/core/accounts?limit=25&offset=0'],
-    ['core.rbac.read', '/core/roles?limit=25&offset=0'],
-    ['core.rbac.read', '/core/permissions?limit=25&offset=0'],
     ['core.modules.read', '/core/modules'],
     ['core.settings.read', '/core/settings/system?limit=25&offset=0'],
     ['core.settings.read', '/core/feature-flags'],
     ['core.privacy.requests.read', '/core/privacy/requests?limit=25&offset=0'],
-    ['core.privacy.legal_holds.read', '/core/privacy/legal-holds'],
-    ['core.superadmin', '/core/audit-events?limit=25&offset=0'],
   ];
   void (async () => {
     for (const [permission, requestPath] of paths) {
@@ -167,6 +158,9 @@ onMounted(() => {
     class="admin"
     main-id="admin-main"
     :items="navigation"
+    :session-action="{ kind: 'signOut' }"
+    show-core-profile
+    @sign-out="logout"
     :active-route="activeRoute"
     :groups="groups"
     :sidebar="sidebar"
@@ -174,44 +168,30 @@ onMounted(() => {
     compact-content
     wrap-actions
   >
+    <template
+      v-if="currentResourceTotal !== null"
+      #header-meta="{ desktop }"
+    >
+      <i18n-t
+        v-if="desktop"
+        keypath="admin.recordsTotal"
+        scope="global"
+        tag="span"
+        class="admin__record-total"
+        role="status"
+        data-testid="resource-total"
+      >
+        <template #total>
+          <span class="admin__record-number">{{ n(currentResourceTotal) }}</span>
+        </template>
+      </i18n-t>
+    </template>
     <template #header-actions="{ desktop }">
       <WorkspaceShellControls
         show-notifications
         :show-back="desktop"
         compact
       />
-      <template v-if="desktop">
-        <span
-          class="admin__identity"
-          :title="identityTitle"
-        >
-          {{ identityText }}
-        </span>
-        <AppShellPreferences />
-        <AppIconButton
-          :label="$t('nav.logout')"
-          data-testid="logout"
-          @click="logout"
-        >
-          <LogOut
-            :size="20"
-            aria-hidden="true"
-          />
-        </AppIconButton>
-      </template>
-    </template>
-    <template #menu-footer="{ close }">
-      <AppButton
-        block
-        variant="secondary"
-        leading-icon="logout"
-        @click="
-          close();
-          logout();
-        "
-      >
-        {{ $t('nav.logout') }}
-      </AppButton>
     </template>
     <RouterView
       v-if="auth.isAuthenticated"
@@ -221,14 +201,18 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.admin__identity {
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.admin__record-total {
+  color: var(--text-2);
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);
+  letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
-  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.admin__record-number {
+  display: inline-block;
+  min-inline-size: 4ch;
 }
 </style>

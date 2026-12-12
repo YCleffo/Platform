@@ -154,7 +154,7 @@ async function publishAndPreviewStudentDocument(page, name, input) {
   assert.equal(transfer.result.sha256, digest(input));
   assert.equal(transfer.result.size, input.length);
 
-  const row = page.locator('.edu-list__item').filter({ has: page.getByText(name, { exact: true }) });
+  const row = page.locator('.app-item-list__row').filter({ has: page.getByText(name, { exact: true }) });
   const [response] = await Promise.all([
     page.waitForResponse(signedResponse('GET')),
     row.getByRole('button', { name: /^(Preview|Предпросмотр)$/ }).click(),

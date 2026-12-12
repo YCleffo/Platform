@@ -2,17 +2,15 @@
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { AppIcon } from '@/shared/ui/icons';
-import { useEducationI18n } from '@/modules/education/i18n';
+import { actT } from '@/modules/activity/activityI18n';
 import type { QuestionEditorProps } from './assessmentEditorTypes';
 
 defineProps<QuestionEditorProps>();
-
-const { t } = useEducationI18n();
 </script>
 
 <template>
   <div class="edu-q-ordering">
-    <p class="edu-q-hint">{{ t('education.orderingHint') }}</p>
+    <p class="edu-q-hint">{{ actT('orderingHint') }}</p>
     <div
       v-for="(item, oi) in question.items || []"
       :key="oi"
@@ -22,17 +20,17 @@ const { t } = useEducationI18n();
       <AppInput
         :id="`asm-order-item-${question.id}-${oi}`"
         :model-value="item"
-        :label="t('education.orderingItemPlaceholder')"
+        :label="actT('orderingItemPlaceholder')"
         hide-label
         :disabled="isReadOnly"
-        :placeholder="t('education.orderingItemPlaceholder')"
+        :placeholder="actT('orderingItemPlaceholder')"
         @update:model-value="
           question.items![oi] = String($event);
           actions.syncOrderingAnswerKey(question);
         "
       />
       <AppButton
-        :label="t('education.moveUp')"
+        :label="actT('moveUp')"
         v-if="!isReadOnly"
         type="button"
         :disabled="oi === 0"
@@ -47,7 +45,7 @@ const { t } = useEducationI18n();
         />
       </AppButton>
       <AppButton
-        :label="t('education.moveDown')"
+        :label="actT('moveDown')"
         v-if="!isReadOnly"
         type="button"
         :disabled="oi === (question.items?.length ?? 1) - 1"
@@ -62,7 +60,7 @@ const { t } = useEducationI18n();
         />
       </AppButton>
       <AppButton
-        :label="t('education.removeOrderingItem')"
+        :label="actT('removeOrderingItem')"
         v-if="!isReadOnly && (question.items?.length ?? 0) > 2"
         type="button"
         @click="actions.removeOrderingItem(question, oi)"
@@ -83,7 +81,7 @@ const { t } = useEducationI18n();
       variant="secondary"
       size="s"
     >
-      + {{ t('education.addOrderingItem') }}
+      + {{ actT('addOrderingItem') }}
     </AppButton>
   </div>
 </template>

@@ -47,6 +47,7 @@ const { t } = useI18n();
 
 .account__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-12);
 }
@@ -69,7 +70,7 @@ const { t } = useI18n();
 }
 
 .account__identity {
-  flex: 1;
+  flex: 1 1 min(8rem, 100%);
   min-width: 0;
 }
 

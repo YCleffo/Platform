@@ -4,11 +4,18 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { computed, ref, watch } from 'vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
+import { isTerminalPageError } from '@/shared/ui/feedback/AppErrorState.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import { educationApi, type EducationProgram } from './api';
 import { useEducationWorkspace } from './workspace';
-import { useEducationResource, useEducationMutation, useEducationError } from './resources';
+import {
+  educationPageErrorKind,
+  useEducationResource,
+  useEducationMutation,
+  useEducationError,
+} from './resources';
 import { useEducationI18n } from './i18n';
 import { useRouter } from 'vue-router';
 const workspace = useEducationWorkspace();
@@ -27,12 +34,13 @@ watch(creating, (open) => {
 });
 const columns = computed<AppDataTableColumn<EducationProgram>[]>(() => [
   { key: 'name', label: t('education.program'), mobile: 'primary' },
-  { key: 'description', label: t('education.description'), mobile: 'hidden' },
+  { key: 'description', label: t('common.description'), mobile: 'hidden' },
 ]);
 const { data, loading, error, refresh } = useEducationResource(
   (org, signal) => educationApi.programs(org, offset.value, signal),
   [offset],
 );
+const errorKind = computed(() => educationPageErrorKind(error.value));
 const mutation = useEducationMutation();
 const { busy, error: actionError, uncertain } = mutation;
 watch(
@@ -62,29 +70,11 @@ async function create(): Promise<void> {
   <AppCollectionPage
     :title="t('education.programs')"
     title-visually-hidden
-    :loading="loading && !data"
-    :error="error ? issue(error) : null"
-    :empty="data && !data.items.length ? t('education.noPrograms') : null"
-    mode="offset"
-    :offset="offset"
-    :limit="50"
-    :has-more="data?.nextOffset !== null && data?.nextOffset !== undefined"
-    :show-pagination="Boolean(data)"
-    @update:offset="offset = $event"
-    @prev="offset = Math.max(0, offset - 50)"
-    @next="offset = data?.nextOffset ?? offset + 50"
+    :error="isTerminalPageError(errorKind) ? issue(error) : null"
+    :error-kind="errorKind"
     @retry="refresh"
+    :show-pagination="false"
   >
-    <template #header-actions>
-      <AppButton
-        leading-icon="plus"
-        type="button"
-        variant="primary"
-        @click="creating = true"
-      >
-        {{ t('education.createProgram') }}
-      </AppButton>
-    </template>
     <template #overlays>
       <AppDialog
         v-model="creating"
@@ -94,9 +84,17 @@ async function create(): Promise<void> {
         size="s"
       >
         <template #default="{ requestClose }">
-          <form
-            class="edu-form"
-            @submit.prevent="create"
+          <AppFormPage
+            width="full"
+            :submitting="busy"
+            :submit-disabled="uncertain"
+            :submit-label="t('education.save')"
+            :cancel-label="t('education.cancel')"
+            :action-error="
+              actionError ? (uncertain ? t('education.uncertain') : issue(actionError)) : null
+            "
+            @submit="create"
+            @cancel="requestClose()"
           >
             <AppInput
               id="program-name"
@@ -109,54 +107,67 @@ async function create(): Promise<void> {
             <AppInput
               id="program-description"
               v-model="description"
-              :label="t('education.description')"
+              :label="t('common.description')"
               multiline
               :rows="4"
               maxlength="5000"
               :disabled="busy || uncertain"
             />
-            <p
-              v-if="actionError"
-              class="edu-error"
-              role="alert"
-            >
-              {{ uncertain ? t('education.uncertain') : issue(actionError) }}
-            </p>
-            <div class="edu-form-actions">
-              <AppButton
-                variant="secondary"
-                :disabled="busy"
-                @click="requestClose"
-              >
-                {{ t('education.cancel') }}
-              </AppButton>
-              <AppButton
-                leading-icon="check"
-                type="submit"
-                :disabled="uncertain"
-                :loading="busy"
-                variant="primary"
-              >
-                {{ t('education.save') }}
-              </AppButton>
-            </div>
-          </form>
+          </AppFormPage>
         </template>
       </AppDialog>
     </template>
     <AppDataTable
       :columns="columns"
+      :pagination="
+        data
+          ? {
+              offset: data.offset,
+              limit: data.limit,
+              total: null,
+              nextOffset: data.nextOffset,
+              loading,
+            }
+          : undefined
+      "
+      :loading="loading"
+      :error="error ? issue(error) : null"
+      :empty="t('education.noPrograms')"
+      :search-empty="t('education.noSearchResults')"
+      :search-label="t('education.search')"
+      local-search
+      @retry="refresh"
+      @update:offset="offset = $event"
       :rows="data?.items ?? []"
       :label="t('education.programs')"
       row-key="id"
-      mobile-layout="list"
-      framed
+      mobile-layout="accordion"
     >
+      <template #toolbar-actions="{ compact }">
+        <AppButton
+          :label="t('education.refresh')"
+          :icon="compact ? undefined : 'restart'"
+          :leading-icon="compact ? 'restart' : undefined"
+          :loading="loading"
+          variant="secondary"
+          @click="refresh"
+        >
+          <template v-if="compact">{{ t('education.refresh') }}</template>
+        </AppButton>
+        <AppButton
+          leading-icon="plus"
+          type="button"
+          variant="primary"
+          @click="creating = true"
+        >
+          {{ t('education.createProgram') }}
+        </AppButton>
+      </template>
       <template #cell-name="{ row }">
-        <div class="edu-row-meta">
+        <div class="app-row-meta">
           <RouterLink
             :to="`/programs/${row.id}`"
-            class="edu-link"
+            class="app-compact-link"
           >
             {{ row.name }}
           </RouterLink>

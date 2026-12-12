@@ -6,7 +6,14 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { request as playwrightRequest } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
-import { launchBrowser, navigateClientSide, selectDropdown } from './e2e-support.mjs';
+import {
+  launchBrowser,
+  localDateTime,
+  navigateClientSide,
+  openTableControls,
+  revealTableRow,
+  selectDropdown,
+} from './e2e-support.mjs';
 import { verifyLearning } from './e2e-education-learning.mjs';
 import { captureAuthenticated, observeAuthenticated } from './frontend09-authenticated-evidence.mjs';
 
@@ -247,7 +254,7 @@ async function issueParentCode(page, studentId, parentId, label) {
 }
 
 async function openGuardianActions(page, parentId) {
-  const guardian = page.locator('.edu-family .edu-list__item').filter({
+  const guardian = page.locator('.edu-family .app-item-list__row').filter({
     has: page.locator(`#family-relationship-${parentId}`),
   });
   await guardian.getByRole('button', { name: /^Действия для / }).click();
@@ -263,7 +270,33 @@ async function activateParent(page, code, success) {
   ]);
   assert.equal(response.status(), success ? 200 : 404);
   if (success) await page.waitForURL((url) => url.pathname === '/parent/home');
-  else await page.locator('.edu-error[role="alert"]').waitFor();
+  else await page.locator('main form').getByRole('alert').waitFor();
+}
+
+async function verifyPortalCalendarDay(page, lesson, timezone, { href, note } = {}) {
+  const day = localDateTime(lesson.startsAt, timezone).slice(0, 10);
+  const views = page.getByRole('tablist', { name: 'Вид учебных данных', exact: true });
+  await views.getByRole('tab', { name: 'Календарь', exact: true }).click();
+  const month = page.locator('.app-calendar-month');
+  const dayButton = month.locator(`button[data-day="${day}"]`);
+  await month.waitFor();
+  if (await dayButton.count() === 0) {
+    const first = await month.locator('button[data-day]').first().getAttribute('data-day');
+    const direction = day < first ? 'Предыдущий период' : 'Следующий период';
+    await page.locator('.app-calendar__nav').getByRole('button', { name: direction, exact: true }).click();
+  }
+  await dayButton.click();
+  const agenda = page.locator('.app-calendar-agenda');
+  const entry = agenda.getByRole('listitem').filter({
+    has: page.getByText(lesson.title, { exact: true }),
+  });
+  await entry.waitFor();
+  const link = entry.getByRole('link', { name: lesson.title, exact: true });
+  if (href) assert.equal(await link.getAttribute('href'), href);
+  else assert.equal(await link.count(), 0, 'A parent calendar lesson must not open a restricted route.');
+  if (note) await entry.getByText(note, { exact: false }).waitFor();
+  await views.getByRole('tab', { name: 'Список', exact: true }).click();
+  await agenda.waitFor({ state: 'hidden' });
 }
 
 async function activateStudent(teacher, first) {
@@ -303,7 +336,7 @@ async function activateStudent(teacher, first) {
   } catch (error) {
     const path = new URL(page.url()).pathname;
     const alert = await page
-      .locator('main .edu-error[role="alert"]')
+      .locator('main .app-feedback-error[role="alert"]')
       .first()
       .textContent({ timeout: 1000 })
       .catch(() => '');
@@ -350,8 +383,12 @@ async function verifyStudent(teacher, first) {
   await notifications.and(page.locator('[aria-current="page"]')).waitFor();
   await contextualLink('/student/home').click();
   await checkPath('/student/home');
-  await page.locator('.edu-student-shortcuts a[href="/student/schedule"]').click();
+  await page.locator('.education-portal-shortcuts a[href="/student/schedule"]').click();
   await checkPath('/student/schedule');
+  const { timezone } = await api('/context');
+  await verifyPortalCalendarDay(page, first.lesson, timezone, {
+    href: `/student/diary/${first.lesson.id}`,
+  });
   await contextualLink('/student/diary').click();
   await checkPath('/student/diary');
   await contextualLink('/student/schedule').click();
@@ -363,19 +400,33 @@ async function verifyStudent(teacher, first) {
   await page.getByRole('heading', { name: first.title }).waitFor();
   await page.locator('.app-bottom-nav a[aria-current="page"][href="/student/diary"]:visible').waitFor();
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.locator('.edu-student-tabs a[aria-current="page"][href="/student/diary"]:visible').waitFor();
-  assert.equal(await page.locator('.edu-student-tabs a[href="/student/schedule"]').isVisible(), true);
+  await page.locator('.education-portal-tabs a[aria-current="page"][href="/student/diary"]:visible').waitFor();
+  assert.equal(await page.locator('.education-portal-tabs a[href="/student/schedule"]').isVisible(), true);
+  assert.equal(await page.locator('.education-portal-shortcuts').count(), 0, 'Desktop navigation is shown once');
   assert.equal(await page.locator('.app-bottom-nav').isVisible(), false);
   await page.setViewportSize({ width: 393, height: 852 });
   assert.equal((await api('/student/home')).nextLesson.id, first.lesson.id);
-  await page.locator('.edu-student-shortcuts a[href="/student/documents"]').click();
+  await page.locator('.education-portal-shortcuts a[href="/student/documents"]').click();
   const bytes = Buffer.from('Disposable student document\n');
   const name = 'student-document.txt';
+  const uploaded = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      /^\/api\/storage\/transfers\/[^/]+\/complete$/.test(new URL(response.url()).pathname),
+  );
   await page
     .locator('input[type="file"]')
     .setInputFiles({ name, mimeType: 'text/plain', buffer: bytes });
-  const file = page.locator('.edu-list__item').filter({ hasText: name });
-  await file.waitFor();
+  const file = page.locator('.app-item-list__row').filter({ hasText: name });
+  try {
+    assert.equal((await uploaded).status(), 200);
+    await file.waitFor();
+  } catch (cause) {
+    const issue = await page.getByRole('main').getByRole('alert').first()
+      .textContent({ timeout: 1000 }).catch(() => '');
+    throw new Error('Private document upload was not confirmed. ' +
+      (issue?.trim() || 'No error message was shown.'), { cause });
+  }
   await student.reopen();
   await file.waitFor();
   const preview = page.getByRole('dialog', { name });
@@ -467,7 +518,8 @@ async function verifyParent(teacher, first) {
 
   const parentHome = new URL(page.url());
   const timeOrigin = await page.evaluate(() => performance.timeOrigin);
-  assert.equal((await api('/parent/context')).locale, 'ru-RU');
+  const parentContext = await api('/parent/context');
+  assert.equal(parentContext.locale, 'ru-RU');
   const language = page.getByRole('banner').getByTestId('shell-locale-toggle');
   assert.equal((await language.textContent())?.trim(), 'RU');
   await language.click();
@@ -510,9 +562,26 @@ async function verifyParent(teacher, first) {
           new URL(response.url()).pathname === expectedPath &&
           (section !== 'notifications' || response.request().headers()['x-platform-student'] === second.id),
       ),
-      page.locator(`.edu-parent-nav a[href^="/parent/${section}"]`).click(),
+      page.locator(`.education-portal-tabs a[href^="/parent/${section}"]`).click(),
     ]);
-    await page.locator(`.edu-parent-nav a[aria-current="page"][href^="/parent/${section}"]`).waitFor();
+    await page.locator(`.education-portal-tabs a[aria-current="page"][href^="/parent/${section}"]`).waitFor();
+    if (section === 'schedule')
+      await verifyPortalCalendarDay(page, second.lesson, parentContext.timezone);
+    if (section === 'diary') {
+      await page.locator('#parent-schedule-from').fill('01.04.2026');
+      await page.locator('#parent-schedule-to').fill('14.04.2026');
+      const [filtered] = await Promise.all([
+        page.waitForResponse((response) => {
+          const url = new URL(response.url());
+          return url.pathname === expectedPath &&
+            url.searchParams.get('from') === '2026-04-01' &&
+            url.searchParams.get('to') === '2026-04-14';
+        }),
+        page.getByRole('button', { name: 'Применить', exact: true }).click(),
+      ]);
+      assert.equal(filtered.status(), 200);
+      assert.equal(new URL(filtered.url()).searchParams.get('offset'), '0');
+    }
   }
   await api(`/parent/children/${second.id}/notifications`, { status: 404 });
   await page.setViewportSize({ width: 320, height: 740 });
@@ -588,10 +657,13 @@ async function verifyParent(teacher, first) {
   const family = teacher.page.locator('.edu-family');
   await openGuardianActions(teacher.page, fixture.accounts.parent.personId);
   await teacher.page.getByRole('menuitem', { name: 'Отозвать связь', exact: true }).click();
-  await family.getByRole('group', { name: 'Отозвать связь' }).getByRole('button').first().click();
+  await teacher.page
+    .getByRole('dialog', { name: 'Отозвать связь' })
+    .getByRole('button', { name: 'Подтвердить', exact: true })
+    .click();
   await family.getByText('Представитель · Отозвана', { exact: true }).waitFor();
   if (!(await unavailable.isVisible())) {
-    const refresh = page.locator('.edu-parent-section header').getByRole('button', { name: 'Обновить' });
+    const refresh = page.getByRole('main').getByRole('button', { name: 'Обновить', exact: true });
     await Promise.race([unavailable.waitFor(), refresh.click()]);
   }
   await unavailable.waitFor();
@@ -628,13 +700,47 @@ async function verifyParent(teacher, first) {
 async function verifyDevice(teacher, student, next) {
   const { page, api } = teacher;
   await navigateClientSide(page, '/devices');
-  await page.locator('#search-filter').waitFor();
+  await page.locator('#search-filter').waitFor({ state: 'attached' });
+  await openTableControls(page);
+  if (next) {
+    await page.getByRole('button', { name: 'Управление классами', exact: true }).click();
+    const classrooms = page.getByRole('dialog', { name: 'Управление классами', exact: true });
+    const initialName = 'Класс для сквозной проверки';
+    const renamedClass = 'Класс после переименования';
+    await classrooms.locator('#new-classroom-name').fill(initialName);
+    const [created] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === '/api/device-management/classrooms'
+      ),
+      classrooms.getByRole('button', { name: 'Создать класс', exact: true }).click(),
+    ]);
+    assert.equal(created.status(), 201);
+    const classroom = (await created.json()).data;
+    assert.equal(classroom.name, initialName);
+    await classrooms.getByRole('listitem').filter({ hasText: initialName })
+      .getByRole('button', { name: 'Изменить', exact: true }).click();
+    await classrooms.locator(`#rename-${classroom.id}`).fill(renamedClass);
+    const [updated] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.request().method() === 'PUT' &&
+        new URL(response.url()).pathname === `/api/device-management/classrooms/${classroom.id}`
+      ),
+      classrooms.locator(`#rename-${classroom.id}`).press('Enter'),
+    ]);
+    assert.equal(updated.status(), 200);
+    assert.equal((await updated.json()).data.name, renamedClass);
+    await classrooms.getByText(renamedClass, { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await classrooms.waitFor({ state: 'hidden' });
+  }
   await page.getByRole('button', { name: 'Добавить компьютер', exact: true }).click();
   const form = page.locator('form').filter({ has: page.locator('#education-device-number') });
   await form.locator('#education-device-number').fill('F06-1');
   await form.locator('#education-device-name').fill('Учебный компьютер');
   await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
   const card = page.getByTestId('device-row').filter({ hasText: 'Учебный компьютер' });
+  await revealTableRow(card);
   await card.getByText('нет на связи', { exact: true }).waitFor();
 
   const resource = 'device-management';
@@ -710,6 +816,7 @@ async function verifyDevice(teacher, student, next) {
   assert.equal((await deviceDetails()).sessions[0].status, 'CLOSED');
   if (await dialog.isVisible()) await dialog.getByRole('button', { name: 'Назад' }).click();
 
+  await revealTableRow(card);
   await card.getByRole('button', { name: 'Журнал компьютера' }).click();
   const history = page.getByRole('dialog', { name: 'Журнал компьютера' });
   await history.getByText('Мира', { exact: false }).waitFor();
@@ -717,7 +824,7 @@ async function verifyDevice(teacher, student, next) {
   await history.getByText('Агент запущен', { exact: true }).waitFor();
   await history.getByText('Назначение отменено', { exact: true }).waitFor();
   await history.getByRole('button', { name: 'История команд' }).click();
-  await history.locator('.edu-list').waitFor();
+  await history.locator('.app-item-list').waitFor();
   mkdirSync('screenshots/education-real', { recursive: true });
   await page.screenshot({
     path: 'screenshots/education-real/device-history.png',
@@ -785,6 +892,8 @@ try {
             const diary = await family.api(`/parent/children/${student.id}/diary`, { studentId: student.id });
             assert.equal(diary.items.find(({ id }) => id === historical.id)?.resultStatus, 'mastered');
             assert.ok(!diary.items.some(({ id }) => id === futureA.id));
+            const calendarContext = await family.api('/parent/context');
+            await verifyPortalCalendarDay(family.page, historical, calendarContext.timezone, { note: comment });
             await pupil.api(`/lessons/${historical.id}/participants/${student.id}`, {
               method: 'PUT', body: { status: 'absent' }, status: 403,
             });

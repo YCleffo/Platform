@@ -22,17 +22,18 @@ import { ApiError } from '@/shared/api/errors';
 import { formatDateTime } from '@/shared/formatting/date';
 import { useAdminOperation } from '../useAdminOperation';
 import PrivacyOperationDialog from './PrivacyOperationDialog.vue';
+import PrivacyRequestDetails from './PrivacyRequestDetails.vue';
+import { usePrivacyRequestLabel } from './usePrivacyRequestLabel';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
-import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppJsonResponseDialog from '@/shared/ui/overlays/AppJsonResponseDialog.vue';
+import PrivacyRequestResponse from './PrivacyRequestResponse.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import '../profile/privacy.css';
 const route = useRoute();
 const auth = useAdminAuthStore();
-const { t, te, locale } = useI18n();
+const { locale } = useI18n();
+const label = usePrivacyRequestLabel();
 const reads = useAdminOperation();
 const actions = useAdminOperation();
 const row = ref<OwnPrivacyRequest | null>(null);
@@ -56,10 +57,7 @@ const deadlineCode = ref('');
 const blockId = ref('');
 const response = ref<PrivacyResponse | null>(null);
 const preview = ref(false);
-const handed = ref(false);
 let responseController: AbortController | null = null;
-let objectUrl: string | null = null;
-let releaseTimer: ReturnType<typeof setTimeout> | undefined;
 const canManage = computed(() => auth.can('core.privacy.requests.manage'));
 const terminal = computed(() =>
   ['completed', 'partially_completed', 'cancelled', 'rejected'].includes(row.value?.status ?? ''),
@@ -70,22 +68,11 @@ const canAct = computed(
 const correctionConfirmed = computed(() =>
   row.value?.deadlines.some((d) => d.code === 'confirmed_correction'),
 );
-function label(group: string, value: string) {
-  const key = `corePrivacy.${group}_${value}`;
-  return te(key) ? t(key) : value;
-}
-function releaseUrl() {
-  clearTimeout(releaseTimer);
-  if (objectUrl) URL.revokeObjectURL(objectUrl);
-  objectUrl = null;
-}
 function clear() {
   responseController?.abort();
   responseController = null;
   response.value = null;
   preview.value = false;
-  handed.value = false;
-  releaseUrl();
 }
 async function load(preserve = false, explicit = false) {
   if (!auth.can('core.privacy.requests.read')) return;
@@ -222,21 +209,6 @@ async function execute(command: OperatorCommand) {
     }
   }
 }
-function download() {
-  if (!response.value || !row.value) return;
-  releaseUrl();
-  objectUrl = URL.createObjectURL(
-    new Blob([response.value.raw], { type: 'application/json;charset=utf-8' }),
-  );
-  const link = document.createElement('a');
-  link.href = objectUrl;
-  link.download = `platform-privacy-${row.value.id}.json`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  handed.value = true;
-  releaseTimer = setTimeout(releaseUrl, 1000);
-}
 watch(
   () => route.params.id,
   () => {
@@ -288,29 +260,38 @@ onBeforeUnmount(clear);
     >
       {{ $t('errors.accessDenied') }}
     </p>
-    <AppSkeleton
-      v-if="loading && !row"
-      variant="card"
-      :lines="5"
+    <AppContentState
+      :loading="loading && !row"
+      :loading-lines="5"
+      :error="error ? resolveErrorMessage(error) : undefined"
     />
-    <AppErrorState
-      v-if="error"
-      :message="resolveErrorMessage(error)"
-    />
-    <AppCard v-if="notice">
+    <AppCard
+      v-if="notice"
+      class="core-privacy__card"
+    >
       <p role="status">{{ $t(notice) }}</p>
       <p v-if="executionId">{{ $t('privacyOperator.execution') }}: {{ executionId }}</p>
     </AppCard>
-    <AppCard v-if="uncertain">
+    <AppCard
+      v-if="uncertain"
+      class="core-privacy__card"
+    >
       <p role="alert">{{ $t('privacyOperator.uncertain') }}</p>
     </AppCard>
-    <AppCard v-if="actionError && !operation">
+    <AppCard
+      v-if="actionError && !operation"
+      class="core-privacy__card"
+    >
       <p role="alert">{{ resolveErrorMessage(actionError) }}</p>
     </AppCard>
     <template v-if="row">
-      <AppCard>
-        <div class="core-privacy__head">
-          <AppBadge>{{ label('status', row.status) }}</AppBadge>
+      <PrivacyRequestDetails
+        :request="row"
+        :additional-metadata="[
+          { label: $t('privacyOperator.subjectReference'), value: row.subjectPersonId },
+        ]"
+      >
+        <template #status-actions>
           <AppButton
             v-if="canManage && allowedTransitions(row.status).length"
             variant="secondary"
@@ -319,68 +300,25 @@ onBeforeUnmount(clear);
           >
             {{ $t('privacyOperator.action_transition') }}
           </AppButton>
-        </div>
-        <dl>
-          <div>
-            <dt>{{ $t('corePrivacy.reference') }}</dt>
-            <dd>{{ row.id }}</dd>
-          </div>
-          <div>
-            <dt>{{ $t('privacyOperator.subjectReference') }}</dt>
-            <dd>{{ row.subjectPersonId }}</dd>
-          </div>
-          <div>
-            <dt>{{ $t('corePrivacy.submittedAt') }}</dt>
-            <dd>{{ formatDateTime(row.submittedAt, locale) }}</dd>
-          </div>
-          <div v-if="row.completedAt">
-            <dt>{{ $t('corePrivacy.completedAt') }}</dt>
-            <dd>{{ formatDateTime(row.completedAt, locale) }}</dd>
-          </div>
-          <div v-if="row.resolutionCode">
-            <dt>{{ $t('corePrivacy.resolutionCode') }}</dt>
-            <dd>{{ row.resolutionCode }}</dd>
-          </div>
-        </dl>
-        <p v-if="terminal">{{ $t('privacyOperator.terminalHint') }}</p>
-      </AppCard>
-      <AppCard>
-        <h3>{{ $t('corePrivacy.deadlines') }}</h3>
-        <p v-if="row.deadlines.length === 0">{{ $t('privacyOperator.noDeadline') }}</p>
-        <ul class="core-privacy__deadlines">
-          <li
-            v-for="deadline in row.deadlines"
-            :key="deadline.code"
+        </template>
+        <template #summary-footer>
+          <p v-if="terminal">{{ $t('privacyOperator.terminalHint') }}</p>
+        </template>
+        <template #deadline-actions="{ deadline }">
+          <AppButton
+            v-if="canManage && extendable(deadline)"
+            variant="secondary"
+            :disabled="!canAct"
+            @click="open('extend', deadline.code)"
           >
-            <h3>{{ label('deadline', deadline.code) }}</h3>
-            <p>
-              {{ $t('corePrivacy.dueAt') }}: {{ formatDateTime(deadline.effectiveDueAt, locale) }}
-            </p>
-            <p v-if="deadline.extendedDueAt">
-              {{ $t('corePrivacy.extendedFrom') }}: {{ formatDateTime(deadline.dueAt, locale) }}
-            </p>
-            <p v-if="deadline.satisfiedAt">
-              {{ $t('corePrivacy.satisfiedAt') }}:
-              {{ formatDateTime(deadline.satisfiedAt, locale) }}
-            </p>
-            <AppBadge
-              v-if="deadline.overdue"
-              variant="danger"
-            >
-              {{ $t('corePrivacy.overdue') }}
-            </AppBadge>
-            <AppButton
-              v-if="canManage && extendable(deadline)"
-              variant="secondary"
-              :disabled="!canAct"
-              @click="open('extend', deadline.code)"
-            >
-              {{ $t('privacyOperator.action_extend') }}
-            </AppButton>
-          </li>
-        </ul>
-      </AppCard>
-      <AppCard v-if="row.requestType === 'correction' && !terminal">
+            {{ $t('privacyOperator.action_extend') }}
+          </AppButton>
+        </template>
+      </PrivacyRequestDetails>
+      <AppCard
+        v-if="row.requestType === 'correction' && !terminal"
+        class="core-privacy__card"
+      >
         <h3>{{ $t('privacyOperator.correction') }}</h3>
         <p>{{ $t('privacyOperator.correctionHint') }}</p>
         <div class="core-privacy__actions">
@@ -402,7 +340,10 @@ onBeforeUnmount(clear);
           </AppButton>
         </div>
       </AppCard>
-      <AppCard v-if="row.requestType === 'processing_termination' && !terminal">
+      <AppCard
+        v-if="row.requestType === 'processing_termination' && !terminal"
+        class="core-privacy__card"
+      >
         <h3>{{ $t('privacyOperator.action_terminate') }}</h3>
         <p>{{ $t('privacyOperator.hint_terminate') }}</p>
         <AppButton
@@ -414,40 +355,48 @@ onBeforeUnmount(clear);
           {{ $t('privacyOperator.action_terminate') }}
         </AppButton>
       </AppCard>
-      <AppCard v-if="responseKind(row)">
-        <h3>{{ $t('privacyOperator.response') }}</h3>
-        <p>
-          {{
-            $t(
-              response
-                ? 'corePrivacy.receivedHint'
-                : row.status === 'in_progress'
-                  ? 'corePrivacy.oneTimeWarning'
-                  : terminal
-                    ? row.status === 'completed'
-                      ? 'corePrivacy.completedResponseHint'
-                      : 'corePrivacy.closedHint'
-                    : 'corePrivacy.waitingHint',
-            )
-          }}
-        </p>
-        <AppButton
-          v-if="response"
-          variant="secondary"
-          @click="preview = true"
-        >
-          {{ $t('corePrivacy.preview') }}
-        </AppButton>
-        <AppButton
-          v-else-if="canManage && row.status === 'in_progress' && row.intakeChannel"
-          :disabled="!canAct"
-          @click="open('response')"
-        >
-          {{ $t('privacyOperator.action_response') }}
-        </AppButton>
-        <p v-else-if="!row.intakeChannel">{{ $t('privacyOperator.onlineDelivery') }}</p>
-      </AppCard>
-      <AppCard>
+      <PrivacyRequestResponse
+        v-if="responseKind(row)"
+        v-model="preview"
+        :title="$t('privacyOperator.response')"
+        :response="response"
+        :filename="`platform-privacy-${row.id}.json`"
+      >
+        <AppCard class="core-privacy__card">
+          <h3>{{ $t('privacyOperator.response') }}</h3>
+          <p>
+            {{
+              $t(
+                response
+                  ? 'corePrivacy.receivedHint'
+                  : row.status === 'in_progress'
+                    ? 'corePrivacy.oneTimeWarning'
+                    : terminal
+                      ? row.status === 'completed'
+                        ? 'corePrivacy.completedResponseHint'
+                        : 'corePrivacy.closedHint'
+                      : 'corePrivacy.waitingHint',
+              )
+            }}
+          </p>
+          <AppButton
+            v-if="response"
+            variant="secondary"
+            @click="preview = true"
+          >
+            {{ $t('corePrivacy.preview') }}
+          </AppButton>
+          <AppButton
+            v-else-if="canManage && row.status === 'in_progress' && row.intakeChannel"
+            :disabled="!canAct"
+            @click="open('response')"
+          >
+            {{ $t('privacyOperator.action_response') }}
+          </AppButton>
+          <p v-else-if="!row.intakeChannel">{{ $t('privacyOperator.onlineDelivery') }}</p>
+        </AppCard>
+      </PrivacyRequestResponse>
+      <AppCard class="core-privacy__card">
         <div class="core-privacy__head">
           <h3>{{ $t('privacyOperator.blocks') }}</h3>
           <AppButton
@@ -503,28 +452,6 @@ onBeforeUnmount(clear);
         @submit="execute"
       />
     </template>
-    <AppJsonResponseDialog
-      v-model="preview"
-      :title="$t('privacyOperator.response')"
-      :description="$t('corePrivacy.receivedHint')"
-      :data="response?.document"
-    >
-      <template #actions>
-        <AppButton
-          leading-icon="download"
-          :disabled="!response"
-          @click="download"
-        >
-          {{ $t('corePrivacy.download') }}
-        </AppButton>
-        <p
-          v-if="handed"
-          role="status"
-        >
-          {{ $t('corePrivacy.downloadStarted') }}
-        </p>
-      </template>
-    </AppJsonResponseDialog>
   </section>
 </template>
 <style scoped>

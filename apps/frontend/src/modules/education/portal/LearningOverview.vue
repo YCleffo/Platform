@@ -1,0 +1,297 @@
+<script setup lang="ts">
+import { actT } from '@/modules/activity/activityI18n';
+import { computed } from 'vue';
+import type { RouteLocationRaw } from 'vue-router';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
+import { formatDate, formatDateTime } from '@/shared/formatting/date';
+import { useEducationI18n } from '../i18n';
+import EducationLessonList from '../EducationLessonList.vue';
+import EducationState from '../EducationState.vue';
+import EducationStatusBadge from '../EducationStatusBadge.vue';
+import ParentHomeworkList from '../parent/ParentHomeworkList.vue';
+import HomeworkSummary from '../homework/HomeworkSummary.vue';
+import type { ActivityAttemptSummary } from '../student/api';
+import ActivityResultList from './ActivityResultList.vue';
+import LearningAnalytics from './LearningAnalytics.vue';
+import type { PortalHome } from './portalHome';
+
+const props = defineProps<{
+  home: PortalHome;
+  timezone: string;
+  sectionLink: (section: string) => RouteLocationRaw;
+  lessonLink?: (id: string) => RouteLocationRaw;
+}>();
+const { t, locale } = useEducationI18n();
+const student = computed(() => props.home.student);
+const availableActivities = computed(
+  () =>
+    student.value?.activities.filter(
+      (activity) =>
+        activity.enabled && ['platform-typing', 'platform-logic'].includes(activity.code),
+    ) ?? [],
+);
+const laterLessons = computed(
+  () =>
+    student.value?.upcomingLessons.filter((lesson) => lesson.id !== props.home.nextLesson?.id) ??
+    [],
+);
+function attemptRoute(attempt: ActivityAttemptSummary) {
+  if (attempt.activityCode === 'platform-assessment') {
+    return {
+      name: 'education-student-assessment-runner',
+      params: { id: attempt.activityId },
+      query: { attemptId: attempt.id },
+    };
+  }
+  if (attempt.activityCode === 'platform-typing' || attempt.activityCode === 'platform-logic') {
+    return {
+      name:
+        attempt.activityCode === 'platform-typing'
+          ? 'education-student-typing'
+          : 'education-student-logic',
+      params: { code: attempt.activityCode },
+      query: { attempt: attempt.id },
+    };
+  }
+  return { name: 'universal-activity-attempt', params: { attemptId: attempt.id } };
+}
+</script>
+
+<template>
+  <AppPageSection :title="t('education.nextLesson')">
+    <template #actions>
+      <RouterLink
+        :to="sectionLink('schedule')"
+        class="app-compact-link"
+      >
+        {{ t('education.parentschedule') }}
+      </RouterLink>
+    </template>
+    <EducationLessonList
+      :items="home.nextLesson ? [home.nextLesson] : []"
+      :timezone="timezone"
+      :label="t('education.nextLesson')"
+      :to-lesson="lessonLink"
+    />
+  </AppPageSection>
+  <AppPageSection
+    v-if="laterLessons.length"
+    :title="t('education.parentschedule')"
+  >
+    <EducationLessonList
+      :items="laterLessons"
+      :timezone="timezone"
+      :label="t('education.parentschedule')"
+      :to-lesson="lessonLink"
+    />
+  </AppPageSection>
+  <LearningAnalytics
+    :attendance="home.family?.attendance"
+    :results="home.results"
+    :homework="home.family?.homework"
+    :timezone="timezone"
+    :hide-debts="!home.family"
+    :lesson-link="lessonLink"
+  >
+    <template #actions>
+      <RouterLink
+        :to="sectionLink('diary')"
+        class="app-compact-link"
+      >
+        {{ t('education.parentdiary') }}
+      </RouterLink>
+    </template>
+  </LearningAnalytics>
+  <HomeworkSummary
+    v-if="student"
+    student
+    :dashboard="{ homework: student.homeworkOverview ?? null }"
+  />
+  <AppPageSection
+    v-if="home.family"
+    :title="t('education.parentDeadlines')"
+  >
+    <template #actions>
+      <RouterLink
+        :to="sectionLink('homework')"
+        class="app-compact-link"
+      >
+        {{ t('education.homework') }}
+      </RouterLink>
+    </template>
+    <ParentHomeworkList
+      :items="home.family.homework"
+      :timezone="timezone"
+      compact
+    />
+  </AppPageSection>
+  <div class="app-card-grid">
+    <AppPageSection :title="t('education.assessments')">
+      <EducationState
+        v-if="!home.assessments.length"
+        :empty="t('education.parentNoUpcomingAssessments')"
+      />
+      <AppItemList v-else>
+        <li
+          v-for="item in home.assessments"
+          :key="item.id"
+          class="app-item-list__row"
+        >
+          <div>
+            <RouterLink
+              v-if="item.to"
+              :to="item.to"
+            >
+              {{ item.title }}
+            </RouterLink>
+            <strong v-else>{{ item.title }}</strong>
+            <p class="app-secondary-text">
+              {{ t('education.homeworkDue') }}:
+              {{
+                item.dueAt
+                  ? formatDateTime(item.dueAt, locale, timezone)
+                  : t('education.homeworkNoDue')
+              }}
+            </p>
+          </div>
+          <EducationStatusBadge
+            v-if="item.type"
+            variant="neutral"
+          >
+            {{ item.type }}
+          </EducationStatusBadge>
+        </li>
+      </AppItemList>
+    </AppPageSection>
+    <AppPageSection :title="t('education.parentActivityResults')">
+      <ActivityResultList
+        :items="home.activities"
+        :timezone="timezone"
+        :empty="t('education.parentNoActivityResults')"
+      />
+    </AppPageSection>
+  </div>
+  <AppPageSection
+    v-if="home.unreadCount !== null"
+    :title="t('education.notifications')"
+  >
+    <RouterLink
+      :to="sectionLink('notifications')"
+      class="app-compact-link"
+    >
+      {{ t('education.parentUnread', { count: home.unreadCount }) }}
+    </RouterLink>
+    <AppItemList v-if="home.notifications?.length">
+      <li
+        v-for="item in home.notifications"
+        :key="item.id"
+        class="app-item-list__row"
+      >
+        <strong>{{ item.title }}</strong>
+        <time
+          class="app-secondary-text"
+          :datetime="item.createdAt"
+        >
+          {{ formatDateTime(item.createdAt, locale, timezone) }}
+        </time>
+      </li>
+    </AppItemList>
+  </AppPageSection>
+  <template v-if="student">
+    <AppPageSection :title="t('education.groups')">
+      <EducationState
+        v-if="!student.groups.length"
+        :empty="t('education.noGroups')"
+      />
+      <AppItemList v-else>
+        <li
+          v-for="group in student.groups"
+          :key="group.id"
+          class="app-item-list__row"
+        >
+          <strong>{{ group.name }}</strong>
+          <span v-if="group.archivedAt">{{ t('education.archived') }}</span>
+        </li>
+      </AppItemList>
+    </AppPageSection>
+    <AppPageSection
+      v-if="student.pendingAttempts.length"
+      :title="t('education.studentPendingAttempts')"
+    >
+      <AppItemList>
+        <li
+          v-for="attempt in student.pendingAttempts"
+          :key="attempt.id"
+          class="app-item-list__row"
+        >
+          <RouterLink :to="attemptRoute(attempt)">{{ attempt.activityName }}</RouterLink>
+        </li>
+      </AppItemList>
+    </AppPageSection>
+    <AppPageSection :title="t('education.activities')">
+      <template #actions>
+        <RouterLink
+          to="/student/activities"
+          class="app-compact-link"
+        >
+          {{ t('education.openActivity') }}
+        </RouterLink>
+      </template>
+      <EducationState
+        v-if="!availableActivities.length"
+        :empty="t('education.noActivities')"
+      />
+      <AppItemList v-else>
+        <li
+          v-for="activity in availableActivities"
+          :key="activity.id"
+          class="app-item-list__row"
+        >
+          <RouterLink
+            :to="
+              activity.code === 'platform-logic'
+                ? `/student/logic/${activity.code}`
+                : `/student/typing/${activity.code}`
+            "
+            class="app-item-list__main"
+          >
+            <strong>{{ activity.name }}</strong>
+          </RouterLink>
+        </li>
+      </AppItemList>
+    </AppPageSection>
+    <AppPageSection
+      v-if="student.bestTyping"
+      :title="t('education.bestTyping')"
+    >
+      <p>
+        {{ student.bestTyping.wpm }} {{ actT('typingWpm') }} · {{ student.bestTyping.accuracy }}% ·
+        {{ student.bestTyping.durationSeconds }} {{ t('education.seconds') }}
+      </p>
+    </AppPageSection>
+    <AppPageSection
+      v-if="student.recentAchievements.length"
+      :title="t('education.achievements')"
+    >
+      <template #actions>
+        <RouterLink
+          to="/student/achievements"
+          class="app-compact-link"
+        >
+          {{ t('education.openActivity') }}
+        </RouterLink>
+      </template>
+      <AppItemList>
+        <li
+          v-for="achievement in student.recentAchievements"
+          :key="achievement.id"
+          class="app-item-list__row"
+        >
+          <strong>{{ achievement.name }}</strong>
+          <span>{{ formatDate(achievement.unlockedAt, locale, timezone) }}</span>
+        </li>
+      </AppItemList>
+    </AppPageSection>
+  </template>
+</template>

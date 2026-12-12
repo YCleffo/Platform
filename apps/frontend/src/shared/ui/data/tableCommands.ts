@@ -1,6 +1,6 @@
 import { Copy, Paste, Pencil, Scissors, Trash2 } from '@/shared/ui/icons';
 import type { ShortcutAction } from '@/shared/navigation/shortcuts';
-import type { MenuItem } from '@/shared/ui/menus/types';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 
 const commands = {
   edit: { icon: Pencil },
@@ -19,7 +19,7 @@ export function tableRowCommand(
   id: keyof typeof commands,
   t: (key: string) => string,
   disabled = false,
-): MenuItem {
+): ContextMenuItem {
   const item = commands[id];
   return {
     id,

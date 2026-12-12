@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { evaluateMutationGate } from './e2e-guard.mjs';
+import { guard } from './acceptance-support.mjs';
 import {
   assertAccountNavigation,
   assertPrimaryNavigation,
@@ -10,6 +10,7 @@ import {
   launchBrowser,
   navigateClientSide,
   registerAndVerify,
+  revealTableRow,
   submitLogin,
   stableScreenshot,
   verifySecuritySession,
@@ -21,8 +22,7 @@ import {
 } from './frontend09-authenticated-evidence.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const outDir = join(root, 'screenshots');
-mkdirSync(outDir, { recursive: true });
+const outDir = process.env.PLATFORM_VERIFY_OUTPUT ?? join(root, 'screenshots');
 
 const APP = process.env.APP_URL ?? '';
 const API = process.env.CONTROL_API_URL ?? '';
@@ -80,15 +80,8 @@ async function inspectBillingPreferences(page, billingPath) {
 }
 
 async function main() {
-  const gate = await evaluateMutationGate(process.env);
-  if (!gate.allowed) {
-    console.error('NOT_VERIFIED: mutating account-workspace E2E refused (no approved isolated runtime).');
-    for (const reason of gate.reasons) {
-      console.error(`  - ${reason}`);
-    }
-    console.error('No users, accounts or memberships were created.');
-    process.exit(2);
-  }
+  await guard();
+  mkdirSync(outDir, { recursive: true });
 
   const runId = Date.now().toString(36);
   const emailA = process.env.E2E_EMAIL_A ?? `e2e-a-${runId}@example.test`;
@@ -106,7 +99,11 @@ async function main() {
     await registerAndVerify({ api: API, mailpit: MAILPIT, email: emailB, password });
   }
 
-  const browser = await launchBrowser();
+  const browser = await launchBrowser(
+    process.env.E2E_LOOPBACK_ALIAS === '1'
+      ? { args: ['--host-resolver-rules=MAP e2e.platform.test 127.0.0.1'] }
+      : {},
+  );
   const pageErrors = [];
   let accountAId = '';
 
@@ -159,10 +156,11 @@ async function main() {
     // Members (read-only).
     await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link', { name: 'Members', exact: true }).click();
     await page.waitForURL(`**/accounts/${accountA}/members`, { timeout: 20_000 });
-    await page.waitForSelector('.member__email', { timeout: 20_000 });
+    const ownerMembership = page.locator('.member').filter({ hasText: emailA });
+    await revealTableRow(ownerMembership);
     await assertAccountNavigation(page, `/accounts/${accountA}/members`);
-    check((await page.locator('.member__email').first().textContent())?.trim() === emailA, 'members list shows the owner email');
-    check(await page.getByText('Owner', { exact: true }).first().isVisible(), 'members list shows the role');
+    check(await ownerMembership.getByRole('button', { name: emailA, exact: true }).isVisible(), 'members list shows the owner email');
+    check(await ownerMembership.getByText('Owner', { exact: true }).isVisible(), 'members list shows the role');
     await assertNoOverflow(page, 'members 393');
     await stableScreenshot(page, join(outDir, 'frontend04-members-393-light.png'));
 
@@ -210,7 +208,7 @@ async function main() {
     const enrollmentUrl = new URL(page.url());
     assert.equal(enrollmentUrl.searchParams.get('billingAccount'), accountA);
     assert.equal(enrollmentUrl.hash, '#commercial-mfa');
-    await page.locator('.security-view__session-list').waitFor();
+    await page.locator('[data-testid="security-session-list"]').waitFor();
     await assertPrimaryNavigation(page, '/settings/security');
     await page.goBack();
     await page.waitForURL((url) => url.pathname === billingPath);
@@ -240,9 +238,10 @@ async function main() {
     await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link', { name: 'Audit log', exact: true }).click();
     await page.waitForURL(`**/accounts/${accountA}/audit`, { timeout: 20_000 });
     await page.waitForSelector('.audit__title', { timeout: 20_000 });
-    await page.locator('.audit__event').first().waitFor({ state: 'visible', timeout: 20_000 });
+    const firstAuditEvent = page.locator('.audit [data-row-key]').first();
+    await firstAuditEvent.waitFor({ state: 'visible', timeout: 20_000 });
     await assertAccountNavigation(page, `/accounts/${accountA}/audit`);
-    check((await page.locator('.audit__event').first().innerText()).includes('commercial_account.created'), 'audit page renders account events');
+    check((await firstAuditEvent.innerText()).includes('commercial_account.created'), 'audit page renders account events');
     await assertNoOverflow(page, 'audit 393');
     await stableScreenshot(page, join(outDir, 'frontend05-audit-393-light.png'));
 
@@ -272,7 +271,7 @@ async function main() {
     // Account switching.
     await page.getByRole('button', { name: 'Switch account' }).click();
     const switcher = page.locator('[role="dialog"]').filter({ hasText: 'Switch account' });
-    await switcher.locator('.picker__item').filter({ hasText: nameB }).click();
+    await switcher.getByRole('link').filter({ hasText: nameB }).click();
     await page.waitForURL(`**/accounts/${accountB}`, { timeout: 20_000 });
     await page.waitForSelector('.account-layout__name', { timeout: 20_000 });
     check((await page.locator('.account-layout__name').textContent())?.includes(nameB), 'switcher opens account B');
@@ -291,18 +290,25 @@ async function main() {
       'unknown account shows the not-found/denied state',
     );
 
-    // Direct URL requires re-authentication because tokens are memory-only,
-    // then returns to the originally requested account.
     await page.goto(`${APP}${billingPath}`, { waitUntil: 'networkidle' });
-    await page.waitForURL('**/login**', { timeout: 20_000 });
-    assert.equal(new URL(page.url()).searchParams.get('redirect'), billingPath, 'Nested route survives the login guard');
-    await submitLogin(page, emailA, password);
-    await page.waitForURL((url) => url.pathname === billingPath, { timeout: 20_000 });
-    await page.waitForSelector('.account-layout__name', { timeout: 20_000 });
     await page.locator('#billing-legal-name').waitFor();
     await assertAccountNavigation(page, billingPath);
-    check((await page.locator('.account-layout__name').textContent())?.includes(nameA), 'direct URL returns to account A after re-login');
-    verified.push('Direct nested billing URL reauthenticates and restores account and active section');
+    const guestContext = await browser.newContext({ viewport: { width: 393, height: 852 }, ignoreHTTPSErrors: true });
+    try {
+      await guestContext.addInitScript(() => localStorage.setItem('platform.locale', 'en'));
+      const guest = await guestContext.newPage();
+      await guest.goto(`${APP}${billingPath}`, { waitUntil: 'networkidle' });
+      await guest.waitForURL('**/login**', { timeout: 20_000 });
+      assert.equal(new URL(guest.url()).searchParams.get('redirect'), billingPath, 'Nested route survives the login guard');
+      await submitLogin(guest, emailA, password);
+      await guest.waitForURL((url) => url.pathname === billingPath, { timeout: 20_000 });
+      await guest.locator('#billing-legal-name').waitFor();
+      await assertAccountNavigation(guest, billingPath);
+      check((await guest.locator('.account-layout__name').textContent())?.includes(nameA), 'direct URL returns to account A after login');
+    } finally {
+      await guestContext.close();
+    }
+    verified.push('Nested billing URL restores the browser session and redirects guests through login');
     await tabs.getByRole('link', { name: 'Overview', exact: true }).click();
     await page.waitForURL((url) => url.pathname === `/accounts/${accountA}`);
 
@@ -396,19 +402,6 @@ async function main() {
 
   await context.close();
   await browser.close();
-}
-
-if (process.argv.includes('--check-guard')) {
-  const gate = await evaluateMutationGate(process.env, { verifyRuntime: false });
-  if (gate.allowed) {
-    console.error('E2E GUARD FAILED: mutating run would be allowed without explicit isolated markers.');
-    process.exit(1);
-  }
-  console.log('E2E GUARD OK: mutating run is refused without an approved isolated runtime.');
-  for (const reason of gate.reasons) {
-    console.log(`  - ${reason}`);
-  }
-  process.exit(0);
 }
 
 await main();

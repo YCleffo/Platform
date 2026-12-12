@@ -58,9 +58,7 @@ export interface PersonChoice {
   name: string;
   personId?: string;
 }
-export interface Lesson {
-  curriculumLessonId?: string | null;
-  curriculumSnapshot?: Record<string, unknown> | null;
+interface LessonInfo {
   id: string;
   groupId: string;
   groupName: string;
@@ -69,6 +67,19 @@ export interface Lesson {
   endsAt: string;
   location: string;
   status: 'scheduled' | 'completed' | 'cancelled';
+}
+
+export interface PortalLesson extends LessonInfo {
+  attendance?: Participant['status'];
+  resultStatus?: ResultStatus;
+  resultComment?: string | null;
+  topic?: string | null;
+  summary?: string | null;
+}
+
+export interface Lesson extends LessonInfo {
+  curriculumLessonId?: string | null;
+  curriculumSnapshot?: Record<string, unknown> | null;
   studentCount: number;
   completedAt?: string | null;
   cancelledAt?: string | null;
@@ -444,16 +455,31 @@ const groupGuard: Guard<Group> = (v): v is Group =>
   (!('archivedAt' in v) || nullableInstant(v.archivedAt));
 const studentGuard: Guard<Student> = (v): v is Student =>
   record(v) && uuid(v.id) && uuid(v.personId) && (v.name === undefined || text(v.name));
+function hasLessonInfo(v: unknown, timestamp: Guard<string>): v is LessonInfo {
+  return (
+    record(v) &&
+    uuid(v.id) &&
+    uuid(v.groupId) &&
+    text(v.groupName) &&
+    text(v.title) &&
+    timestamp(v.startsAt) &&
+    timestamp(v.endsAt) &&
+    text(v.location) &&
+    ['scheduled', 'completed', 'cancelled'].includes(String(v.status))
+  );
+}
+
+export const portalLessonGuard = (v: unknown, timestamp: Guard<string>): v is PortalLesson =>
+  hasLessonInfo(v, timestamp) &&
+  (!('attendance' in v) || ['pending', 'present', 'absent'].includes(String(v.attendance))) &&
+  (!('resultStatus' in v) || resultStatusGuard(v.resultStatus)) &&
+  (!('resultComment' in v) || nullableText(v.resultComment)) &&
+  (!('topic' in v) || nullableText(v.topic)) &&
+  (!('summary' in v) || nullableText(v.summary));
+
 const lessonGuard: Guard<Lesson> = (v): v is Lesson =>
-  record(v) &&
-  uuid(v.id) &&
-  uuid(v.groupId) &&
-  text(v.groupName) &&
-  text(v.title) &&
-  instant(v.startsAt) &&
-  instant(v.endsAt) &&
-  text(v.location) &&
-  ['scheduled', 'completed', 'cancelled'].includes(String(v.status)) &&
+  hasLessonInfo(v, instant) &&
+  'studentCount' in v &&
   integer(v.studentCount) &&
   (!('completedAt' in v) || nullableInstant(v.completedAt)) &&
   (!('cancelledAt' in v) || nullableInstant(v.cancelledAt)) &&

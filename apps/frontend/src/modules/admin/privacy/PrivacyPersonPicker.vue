@@ -59,8 +59,8 @@ onMounted(() => {
 </script>
 <template>
   <div class="core-privacy__field">
-    <label :for="id">{{ label }}</label>
     <AppDropdown
+      show-label
       :id="id"
       v-model="model"
       :label="label"

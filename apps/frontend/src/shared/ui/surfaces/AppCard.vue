@@ -5,6 +5,7 @@ import { flatCardElevation } from './cardElevation';
 const flat = inject(flatCardElevation, false);
 interface Props {
   interactive?: boolean;
+  stacked?: boolean;
   padding?: 'tight' | 'compact' | 'default' | 'large';
   as?: 'div' | 'article' | 'section' | 'aside' | 'form' | 'li' | 'figure' | 'details';
 }
@@ -22,7 +23,11 @@ withDefaults(defineProps<Props>(), {
     class="app-card"
     :class="[
       `app-card--${padding}`,
-      { 'app-card--interactive': interactive, 'app-card--flat': flat },
+      {
+        'app-card--interactive': interactive,
+        'app-card--flat': flat,
+        'app-card--stacked': stacked,
+      },
     ]"
   >
     <slot />
@@ -44,6 +49,13 @@ withDefaults(defineProps<Props>(), {
 
 .app-card--flat {
   box-shadow: none;
+}
+
+.app-card--stacked {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-inline-size: 0;
 }
 
 .app-card--compact {

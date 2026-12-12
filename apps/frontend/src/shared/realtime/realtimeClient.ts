@@ -1,4 +1,5 @@
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { onSessionReset } from '@/shared/session/resetHooks';
 
 export interface RealtimeTicketResponse {
   ticket: string;
@@ -688,3 +689,4 @@ export class PlatformRealtimeClient {
 }
 
 export const realtimeClient = new PlatformRealtimeClient();
+onSessionReset(() => realtimeClient.disconnect());

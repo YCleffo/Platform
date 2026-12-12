@@ -2,24 +2,24 @@
 import { computed } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { Building2, Inbox, LayoutGrid, LogIn, LogOut, Settings } from '@/shared/ui/icons';
+import { Building2, Inbox, LayoutGrid, Settings } from '@/shared/ui/icons';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import { isWorkspaceDestination } from '@/modules/workspace/workspaceNavigation';
-import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
 import AppWorkspaceShell from './AppWorkspaceShell.vue';
 import AppMobileMenuAccount from './AppMobileMenuAccount.vue';
-import AppShellPreferences from './AppShellPreferences.vue';
+import { useToast } from '@/shared/composables/useToast';
+import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useMobileMenuLinks, type MenuGroup, type MenuLink } from './appNavigationLinks';
 
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
 const auth = useAuthStore();
+const toast = useToast();
 const adminAuth = useAdminAuthStore();
 const operations = useOperationsCenter();
 const active = computed(() => activeNavigationRoute(route));
@@ -41,6 +41,7 @@ const groups = computed<MenuGroup[]>(() =>
 );
 
 async function logout(): Promise<void> {
+  if (auth.status === 'signing_out') return;
   if (!auth.isAuthenticated && adminAuth.isAuthenticated) {
     await adminAuth.logout();
     await router.push({ name: 'admin-login' });
@@ -48,8 +49,9 @@ async function logout(): Promise<void> {
   }
   try {
     await auth.logout();
-  } finally {
     await router.push({ name: 'login' });
+  } catch (error) {
+    toast.show(resolveErrorMessage(error), 'error');
   }
 }
 </script>
@@ -59,41 +61,24 @@ async function logout(): Promise<void> {
     :items="nav"
     :active-route="active"
     :groups="groups"
+    :session-action="
+      auth.isAuthenticated || adminAuth.isAuthenticated
+        ? { kind: 'signOut' }
+        : { kind: 'signIn', to: { name: 'login' } }
+    "
     :show-workspace-actions="adminAuth.isAuthenticated"
+    :show-core-profile="route.meta.requiresAuth !== true"
     @command="operations.commandPaletteOpen = true"
     @operations="operations.drawerOpen = true"
+    @sign-out="logout"
   >
-    <template #header-actions="{ desktop }">
+    <template #header-actions>
       <WorkspaceShellControls
         :show-notifications="adminAuth.isAuthenticated && !hasWorkspaceNavigation"
         :show-workspace-links="adminAuth.isAuthenticated && !hasWorkspaceNavigation"
         :show-operations="adminAuth.isAuthenticated"
         compact
       />
-      <template v-if="desktop">
-        <AppShellPreferences />
-        <AppIconButton
-          v-if="auth.isAuthenticated || adminAuth.isAuthenticated"
-          :label="$t('nav.logout')"
-          data-testid="logout"
-          @click="logout"
-        >
-          <LogOut
-            :size="20"
-            aria-hidden="true"
-          />
-        </AppIconButton>
-        <AppIconButton
-          v-else
-          :label="$t('nav.login')"
-          :to="{ name: 'login' }"
-        >
-          <LogIn
-            :size="20"
-            aria-hidden="true"
-          />
-        </AppIconButton>
-      </template>
     </template>
     <template #menu-account="{ close }">
       <AppMobileMenuAccount
@@ -105,31 +90,6 @@ async function logout(): Promise<void> {
         :status="detail.status"
         @select="close"
       />
-    </template>
-    <template #menu-footer="{ close }">
-      <AppButton
-        v-if="auth.isAuthenticated || adminAuth.isAuthenticated"
-        variant="secondary"
-        leading-icon="logout"
-        block
-        @click="
-          close();
-          logout();
-        "
-      >
-        {{ $t('nav.logout') }}
-      </AppButton>
-      <AppButton
-        v-else
-        leading-icon="login"
-        block
-        @click="
-          close();
-          router.push({ name: 'login' });
-        "
-      >
-        {{ $t('nav.login') }}
-      </AppButton>
     </template>
     <RouterView />
   </AppWorkspaceShell>

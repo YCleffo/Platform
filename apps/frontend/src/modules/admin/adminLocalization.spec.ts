@@ -14,7 +14,9 @@ vi.mock('./adminCache', () => ({
   peekAdminCache: () => undefined,
   cachedAdminGet: vi.fn(async () => ({ items: [], total: 0 })),
 }));
-vi.mock('@/shared/api/core/adminHttp', () => ({ coreAdminHttp: {} }));
+vi.mock('@/shared/api/core/adminHttp', () => ({ coreAdminHttp: {
+  get: vi.fn(async () => ({ items: [{ id: '01900000-0000-7000-8000-000000000001', label: 'Fixture account', status: 'active' }], total: 1 })),
+} }));
 vi.mock('@/core/admin/adminAuthStore', () => ({ useAdminAuthStore: () => ({ can: () => true }) }));
 vi.mock('@/shared/api/core/configuration', async (original) => ({
   ...(await original<typeof import('@/shared/api/core/configuration')>()),
@@ -115,12 +117,17 @@ describe('admin locale changes without remounting', () => {
       ],
     });
     await router.push('/accounts');
-    const wrapper = mount(AdminResourcePageView, { global: { plugins: [i18n, router] } });
+    const wrapper = mount(AdminResourcePageView, { attachTo: document.body, global: { plugins: [i18n, router] } });
     wrappers.push(wrapper);
-    expect(wrapper.text()).toContain(en.admin.accountRoles);
+    await flushPromises();
+    expect(wrapper.find('.app-page-header__actions').exists()).toBe(false);
+    await wrapper.get('tbody button[aria-haspopup="menu"]').trigger('click');
+    await flushPromises();
+    const menuText = () => document.body.querySelector('[role="menu"]')?.textContent;
+    expect(menuText()).toContain(en.admin.accountRoles);
     i18n.global.locale.value = 'ru';
     await nextTick();
-    expect(wrapper.text()).toContain(ru.admin.accountRoles);
-    expect(wrapper.text()).toContain(ru.admin.assignRole);
+    expect(menuText()).toContain(ru.admin.accountRoles);
+    expect(menuText()).toContain(ru.admin.assignRole);
   });
 });

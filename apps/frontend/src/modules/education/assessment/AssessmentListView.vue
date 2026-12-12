@@ -1,19 +1,20 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import { isTerminalPageError } from '@/shared/ui/feedback/AppErrorState.vue';
+import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
-import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
-import { AppIcon } from '@/shared/ui/icons';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import { computed, onMounted, onScopeDispose, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import { useI18n } from 'vue-i18n';
 import { useEducationI18n } from '../i18n';
 import { useEducationWorkspace } from '../workspace';
-import { useEducationError, useEducationResource } from '../resources';
+import { educationPageErrorKind, useEducationError, useEducationResource } from '../resources';
 import { educationApi, type Group } from '../api';
 import EducationGroupPicker from '../EducationGroupPicker.vue';
 import EducationState from '../EducationState.vue';
@@ -29,6 +30,7 @@ const emit = defineEmits<{
 const router = useRouter();
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
+const { n } = useI18n();
 const issue = useEducationError();
 
 function handleCreate(): void {
@@ -45,33 +47,75 @@ function handleEdit(id: string): void {
   }
 }
 
-const items = ref<ActivityItem[]>([]);
-const loading = ref(false);
-const error = ref('');
 const search = ref('');
+const submittedSearch = ref('');
 const statusFilter = ref<string>('');
-const statusTabs = computed<AppTabItem[]>(() =>
-  ['', 'PUBLISHED', 'DRAFT', 'CLOSED'].map((value) => ({
+const actionError = ref('');
+const assessments = useEducationResource(
+  (org, signal) =>
+    activityApi.listActivities(
+      org,
+      {
+        pluginCode: 'platform-assessment',
+        q: submittedSearch.value || undefined,
+        status: statusFilter.value || undefined,
+      },
+      signal,
+    ),
+  [submittedSearch, statusFilter],
+);
+const items = computed(() => assessments.data.value?.items ?? []);
+const { loading } = assessments;
+const error = computed(() =>
+  assessments.error.value ? issue(assessments.error.value) : actionError.value,
+);
+const errorKind = computed(() => educationPageErrorKind(assessments.error.value));
+const table = ref<{ resetPagination: () => void } | null>(null);
+const columns = computed<AppDataTableColumn<ActivityItem>[]>(() => [
+  { key: 'title', label: t('education.assessments'), mobile: 'primary' },
+  { key: 'status', label: t('education.assessmentAttemptStatus') },
+  {
+    key: 'versionNumber',
+    label: t('education.assessmentAttemptVersion'),
+    format: 'number',
+    mobile: 'hidden',
+  },
+  {
+    key: 'questionsCount',
+    label: actT('questionsCount'),
+    format: 'number',
+    value: (row) => row.questionsCount ?? 0,
+  },
+  {
+    key: 'attemptsCount',
+    label: actT('completedAttemptCount'),
+    format: 'number',
+    value: (row) => row.attemptsCount ?? 0,
+  },
+  { key: 'avgScore', label: t('education.averageAccuracy') },
+]);
+watch(search, (value, _old, cleanup) => {
+  const timer = setTimeout(() => {
+    submittedSearch.value = value.trim();
+  }, 300);
+  cleanup(() => clearTimeout(timer));
+});
+watch([submittedSearch, statusFilter], () => table.value?.resetPagination());
+const statusOptions = computed(() =>
+  (['', 'PUBLISHED', 'DRAFT', 'CLOSED'] as const).map((value) => ({
     value,
-    label: value === '' ? t('education.filterAll') : t(`education.status${value}`),
+    label: value === '' ? t('education.filterAll') : actT(`status${value}`),
   })),
 );
-function onStatus(value: string): void {
-  statusFilter.value = value;
-  void loadAssessments();
+function submitSearch(): void {
+  submittedSearch.value = search.value.trim();
 }
-let loadGeneration = 0;
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-function queueSearch(): void {
-  if (searchTimer) clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => {
-    void loadAssessments();
-  }, 300);
+function clearSearch(): void {
+  search.value = '';
+  submittedSearch.value = '';
+  statusFilter.value = '';
 }
-onScopeDispose(() => {
-  if (searchTimer) clearTimeout(searchTimer);
-});
 
 const showAssignModal = ref(false);
 const assignAssessment = ref<ActivityItem | null>(null);
@@ -126,6 +170,7 @@ const assignReady = computed(
 watch(
   () => workspace.revision,
   () => {
+    actionError.value = '';
     showAssignModal.value = false;
     assigning.value = false;
     assignTargetId.value = '';
@@ -159,33 +204,6 @@ async function submitAssign(): Promise<void> {
   }
 }
 
-async function loadAssessments(): Promise<void> {
-  const version = ++loadGeneration;
-  loading.value = true;
-  error.value = '';
-  const org = workspace.organizationId;
-  if (!org) {
-    items.value = [];
-    loading.value = false;
-    return;
-  }
-  try {
-    const res = await activityApi.listActivities(org, {
-      pluginCode: 'platform-assessment',
-      q: search.value.trim() || undefined,
-      status: statusFilter.value || undefined,
-    });
-    if (version === loadGeneration) items.value = res.items;
-  } catch (caught) {
-    if (version === loadGeneration) {
-      items.value = [];
-      error.value = issue(caught);
-    }
-  } finally {
-    if (version === loadGeneration) loading.value = false;
-  }
-}
-
 function viewAttempts(assessment: ActivityItem): void {
   if (router) {
     void router.push({ name: 'education-assessment-results', params: { id: assessment.id } });
@@ -195,175 +213,139 @@ function viewAttempts(assessment: ActivityItem): void {
 async function quickPublish(item: ActivityItem): Promise<void> {
   const org = workspace.organizationId;
   if (!org) return;
+  const revision = workspace.revision;
+  actionError.value = '';
   try {
     await activityApi.updateActivity(org, item.id, { publish: true });
-    await loadAssessments();
+    if (revision === workspace.revision) await assessments.refresh();
   } catch (caught) {
-    error.value = issue(caught);
+    if (revision === workspace.revision) actionError.value = issue(caught);
   }
 }
-
-onMounted(() => {
-  void loadAssessments();
-});
 </script>
 
 <template>
   <AppCollectionPage
-    class="edu-assessment-list-view edu-page-title"
+    class="edu-page-title"
     :title="t('education.assessments')"
-    :loading="loading"
-    :error="error || null"
-    :empty="
-      items.length === 0 && !search.trim() && !statusFilter ? t('education.noAssessments') : null
-    "
-    :search-active="Boolean((search.trim() || statusFilter) && !loading && items.length === 0)"
-    :search-empty="t('education.noSearchResults')"
+    :error="isTerminalPageError(errorKind) ? error : null"
+    :error-kind="errorKind"
     :show-pagination="false"
-    @clear-search="
-      search = '';
-      statusFilter = '';
-      loadAssessments();
-    "
-    @retry="loadAssessments"
+    @retry="assessments.refresh"
   >
-    <template #header-actions>
-      <AppButton
-        type="button"
-        variant="primary"
-        @click="handleCreate"
-      >
-        <AppIcon
-          name="plus"
-          :size="18"
-        />
-        {{ t('education.createAssessment') }}
-      </AppButton>
-    </template>
-    <template #toolbar>
-      <div class="edu-filter-bar__fields">
-        <AppInput
+    <AppDataTable
+      ref="table"
+      :columns="columns"
+      :rows="items"
+      :label="t('education.assessments')"
+      :loading="loading"
+      :error="error || null"
+      :empty="t('education.noAssessments')"
+      :search-active="Boolean(submittedSearch || statusFilter)"
+      :search-empty="t('education.noSearchResults')"
+      mobile-layout="accordion"
+      local-pagination
+      row-key="id"
+      @clear-search="clearSearch"
+      @retry="assessments.refresh"
+    >
+      <template #search>
+        <AppSearchField
           id="assessment-list-search"
           v-model="search"
-          type="search"
-          class="edu-assessment-list-view__search"
-          :label="t('education.quizTitlePlaceholder')"
-          hide-label
-          :placeholder="t('education.quizTitlePlaceholder')"
-          @update:model-value="queueSearch"
+          :label="t('education.search')"
+          header-search="local"
+          @submit="submitSearch"
+          @clear="submitSearch"
         />
-        <AppTabs
-          class="edu-assessment-list-view__status-filters"
-          :model-value="statusFilter"
-          :items="statusTabs"
-          :label="t('education.assessments')"
-          size="s"
-          scrollable
-          @update:model-value="onStatus"
+      </template>
+      <template #filters>
+        <AppDropdown
+          id="assessment-list-status"
+          v-model="statusFilter"
+          :label="t('education.assessmentAttemptStatus')"
+          :options="statusOptions"
+          show-label
+          @update:model-value="submitSearch"
         />
-      </div>
-      <p
-        class="edu-filter-summary"
-        role="status"
-      >
-        {{ t('education.resultsCount', { count: items.length }) }}
-      </p>
-    </template>
-    <template #empty-action>
-      <AppButton
-        type="button"
-        variant="primary"
-        @click="handleCreate"
-      >
-        <AppIcon
-          name="plus"
-          :size="18"
-        />
-        {{ t('education.createAssessment') }}
-      </AppButton>
-    </template>
-    <div class="edu-assessment-grid">
-      <AppCard
-        v-for="item in items"
-        :key="item.id"
-        as="article"
-        class="edu-assessment-card"
-      >
-        <header class="edu-assessment-card__header">
-          <AppBadge
-            :variant="item.status === 'PUBLISHED' ? 'success' : 'neutral'"
-            size="s"
-          >
-            {{ t(`education.status${item.status}`) }}
-          </AppBadge>
-
-          <span
-            v-if="item.versionNumber"
-            class="edu-assessment-card__ver"
-          >
-            v{{ item.versionNumber }}
-          </span>
-        </header>
-
-        <h2 class="edu-assessment-card__title">{{ item.title }}</h2>
-        <p class="edu-assessment-card__desc">
-          {{ item.description || t('education.assessmentStudio') }}
-        </p>
-
-        <div class="edu-assessment-card__meta">
-          <div class="edu-assessment-stat">
-            <span class="edu-assessment-stat__val">{{ item.questionsCount ?? 0 }}</span>
-            <span class="edu-assessment-stat__label">{{ t('education.questionsCount') }}</span>
-          </div>
-          <div class="edu-assessment-stat">
-            <span class="edu-assessment-stat__val">{{ item.attemptsCount ?? 0 }}</span>
-            <span class="edu-assessment-stat__label">{{ t('education.completedAttempts') }}</span>
-          </div>
-          <div class="edu-assessment-stat">
-            <span class="edu-assessment-stat__val">
-              {{ item.avgScore != null ? `${item.avgScore}%` : '—' }}
-            </span>
-            <span class="edu-assessment-stat__label">{{ t('education.averageAccuracy') }}</span>
-          </div>
+      </template>
+      <template #toolbar-actions="{ compact }">
+        <AppButton
+          :label="t('education.refresh')"
+          :icon="compact ? undefined : 'restart'"
+          :leading-icon="compact ? 'restart' : undefined"
+          :loading="loading"
+          variant="secondary"
+          @click="assessments.refresh"
+        >
+          <template v-if="compact">{{ t('education.refresh') }}</template>
+        </AppButton>
+        <AppButton
+          type="button"
+          leading-icon="plus"
+          variant="primary"
+          @click="handleCreate"
+        >
+          {{ actT('createAssessment') }}
+        </AppButton>
+      </template>
+      <template #cell-title="{ row }">
+        <div class="app-row-meta">
+          <strong>{{ row.title }}</strong>
+          <span v-if="row.description">{{ row.description }}</span>
         </div>
-
-        <footer class="edu-assessment-card__footer">
-          <AppButton
-            type="button"
-            @click="handleEdit(item.id)"
-            size="s"
-          >
-            {{ t('education.editAssessment') }}
-          </AppButton>
-          <AppButton
-            type="button"
-            @click="viewAttempts(item)"
-            variant="secondary"
-            size="s"
-          >
-            {{ t('education.reviewAttempts') }}
-          </AppButton>
-          <AppButton
-            v-if="item.status === 'PUBLISHED'"
-            type="button"
-            @click="openAssignModal(item)"
-            variant="primary"
-            size="s"
-          >
-            {{ actT('assignAssessment') }}
-          </AppButton>
-          <AppButton
-            v-if="item.status === 'DRAFT'"
-            type="button"
-            @click="quickPublish(item)"
-            variant="primary"
-            size="s"
-          >
-            {{ t('education.publishAssessment') }}
-          </AppButton>
-        </footer>
-      </AppCard>
-    </div>
+      </template>
+      <template #cell-status="{ row }">
+        <AppBadge
+          :variant="row.status === 'PUBLISHED' ? 'success' : 'neutral'"
+          size="s"
+        >
+          {{ actT(`status${row.status}`) }}
+        </AppBadge>
+      </template>
+      <template #cell-avgScore="{ row }">
+        {{
+          row.avgScore != null
+            ? n(row.avgScore / 100, { style: 'percent', maximumFractionDigits: 1 })
+            : '—'
+        }}
+      </template>
+      <template #actions="{ row }">
+        <AppButton
+          type="button"
+          @click="handleEdit(row.id)"
+          size="s"
+        >
+          {{ actT('editAssessment') }}
+        </AppButton>
+        <AppButton
+          type="button"
+          @click="viewAttempts(row)"
+          variant="secondary"
+          size="s"
+        >
+          {{ t('education.reviewAttempts') }}
+        </AppButton>
+        <AppButton
+          v-if="row.status === 'PUBLISHED'"
+          type="button"
+          @click="openAssignModal(row)"
+          variant="primary"
+          size="s"
+        >
+          {{ actT('assignAssessment') }}
+        </AppButton>
+        <AppButton
+          v-if="row.status === 'DRAFT'"
+          type="button"
+          @click="quickPublish(row)"
+          variant="primary"
+          size="s"
+        >
+          {{ actT('publishAssessment') }}
+        </AppButton>
+      </template>
+    </AppDataTable>
 
     <!-- Assign Modal -->
     <template #overlays>
@@ -423,7 +405,7 @@ onMounted(() => {
             :label="actT('allowLateLabel')"
           />
           <p v-if="assignMessage">{{ assignMessage }}</p>
-          <div class="edu-review-form__actions">
+          <div class="app-inline-actions">
             <AppButton
               type="button"
               :disabled="assigning || !assignReady"
@@ -440,108 +422,15 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.edu-assessment-list-view {
-  display: grid;
-  gap: var(--space-20);
-  min-width: 0;
-  color: var(--text-1);
-}
-
-.edu-assessment-list-view__search {
-  max-width: 320px;
-}
-
-.edu-assessment-list-view__status-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
-.edu-assessment-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-  gap: var(--space-20);
-}
-
-.edu-assessment-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-  min-width: 0;
-}
-
-.edu-assessment-card__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
-}
-
-.edu-assessment-card__ver {
-  color: var(--text-2);
-  font-size: var(--type-body-caption-size);
-  font-weight: var(--type-body-caption-weight);
-  line-height: var(--type-body-caption-line);
-}
-
-.edu-assessment-card__title {
-  margin: 0;
-  font-size: var(--type-h3-size);
-  font-weight: var(--type-h3-weight);
-  line-height: var(--type-h3-line);
-  overflow-wrap: anywhere;
-}
-
-.edu-assessment-card__desc {
-  margin: 0;
-  color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  line-height: var(--type-body-small-line);
-  overflow-wrap: anywhere;
-}
-
-.edu-assessment-card__meta {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 90px), 1fr));
-  gap: var(--space-8);
-  padding-top: var(--space-12);
-  border-top: 1px solid var(--border);
-}
-
-.edu-assessment-stat {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.edu-assessment-stat__val {
-  font-size: var(--type-h3-size);
-  font-weight: var(--type-h3-weight);
-  line-height: var(--type-h3-line);
-  font-variant-numeric: tabular-nums;
-}
-
-.edu-assessment-stat__label {
-  color: var(--text-2);
-  font-size: var(--type-body-caption-size);
-  font-weight: var(--type-body-caption-weight);
-  line-height: var(--type-body-caption-line);
-}
-
-.edu-assessment-card__footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  margin-top: auto;
-}
-
 .edu-assign-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-20);
+}
+
+.edu-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-12);
 }
 </style>

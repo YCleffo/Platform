@@ -19,7 +19,7 @@ const { t } = useEducationI18n();
       <RouterLink
         v-for="link in [...teacherCourseLinks, ...teacherResourceLinks]"
         :key="link.route"
-        class="edu-link"
+        class="app-compact-link"
         :to="{ name: link.route }"
       >
         {{ t(link.label) }}
@@ -27,3 +27,13 @@ const { t } = useEducationI18n();
     </nav>
   </AppPage>
 </template>
+
+<style scoped>
+.edu-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-10);
+  align-items: center;
+  margin: var(--space-12) 0;
+}
+</style>

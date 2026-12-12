@@ -1,19 +1,20 @@
 ﻿<script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { commercialUsage } from '@/core/api';
 import { useAccountStore } from '@/core/account/accountStore';
+import { sessionEpoch } from '@/core/auth/session';
 import { RequestAbortedError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { formatDateTime } from '@/shared/formatting/date';
 import type { AccountUsage, EffectiveEntitlements } from '@/shared/types';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppMetadataList from '@/shared/ui/surfaces/AppMetadataList.vue';
 
 const route = useRoute();
 const store = useAccountStore();
@@ -25,9 +26,16 @@ const entitlements = ref<EffectiveEntitlements | null>(null);
 const usage = ref<AccountUsage | null>(null);
 const loading = ref(true);
 const errorMessage = ref<string | null>(null);
+let request: AbortController | undefined;
 
 const counterEntries = computed(() => Object.entries(usage.value?.counters ?? {}));
-const featureEntries = computed(() => Object.entries(entitlements.value?.features ?? {}));
+const featureItems = computed(() =>
+  Object.entries(entitlements.value?.features ?? {}).map(([code, value]) => ({
+    key: code,
+    label: code,
+    value: featureValue(value),
+  })),
+);
 
 function featureValue(value: unknown): string {
   if (typeof value === 'boolean') {
@@ -40,34 +48,42 @@ function featureValue(value: unknown): string {
 }
 
 async function load(): Promise<void> {
+  request?.abort();
+  entitlements.value = null;
+  usage.value = null;
+  errorMessage.value = null;
   const id = accountId.value;
+  loading.value = Boolean(id);
   if (id === '') {
+    request = undefined;
     return;
   }
-  loading.value = true;
-  errorMessage.value = null;
+  const current = new AbortController();
+  request = current;
   try {
+    // The route or session may change again before the HTTP request starts.
+    await Promise.resolve();
+    if (current.signal.aborted) return;
     const [nextEntitlements, nextUsage] = await Promise.all([
-      commercialUsage.entitlements(id),
-      commercialUsage.usage(id),
+      commercialUsage.entitlements(id, current.signal),
+      commercialUsage.usage(id, current.signal),
     ]);
-    if (id !== accountId.value) {
-      return;
-    }
+    if (current.signal.aborted) return;
     entitlements.value = nextEntitlements;
     usage.value = nextUsage;
   } catch (error) {
-    if (error instanceof RequestAbortedError || id !== accountId.value) {
-      return;
-    }
+    if (current.signal.aborted || error instanceof RequestAbortedError) return;
     errorMessage.value = resolveErrorMessage(error);
   } finally {
-    loading.value = false;
+    if (request === current && !current.signal.aborted) {
+      request = undefined;
+      loading.value = false;
+    }
   }
 }
 
-onMounted(load);
-watch(accountId, load);
+watch([accountId, sessionEpoch], load, { immediate: true, flush: 'sync' });
+onScopeDispose(() => request?.abort());
 </script>
 
 <template>
@@ -77,25 +93,12 @@ watch(accountId, load);
       title-class="usage__title"
     />
 
-    <AppSkeleton
-      v-if="loading"
-      variant="card"
-      :lines="4"
-    />
-    <AppErrorState
-      v-else-if="errorMessage"
-      :message="errorMessage"
+    <AppContentState
+      :loading="loading"
+      :error="errorMessage"
+      retry
+      @retry="load"
     >
-      <AppButton
-        leading-icon="restart"
-        variant="secondary"
-        @click="load"
-      >
-        {{ $t('common.retry') }}
-      </AppButton>
-    </AppErrorState>
-
-    <template v-else>
       <AppPageSection
         v-if="usage?.subscription"
         :title="$t('usage.currentPeriod')"
@@ -148,27 +151,18 @@ watch(accountId, load);
       </AppPageSection>
 
       <AppPageSection
-        v-if="featureEntries.length > 0"
+        v-if="featureItems.length > 0"
         :title="$t('usage.entitlements')"
       >
-        <dl class="usage__features">
-          <div
-            v-for="[code, value] in featureEntries"
-            :key="code"
-            class="usage__feature"
-          >
-            <dt>{{ code }}</dt>
-            <dd>{{ featureValue(value) }}</dd>
-          </div>
-        </dl>
+        <AppMetadataList :items="featureItems" />
       </AppPageSection>
 
       <AppEmptyState
-        v-if="counterEntries.length === 0 && featureEntries.length === 0"
+        v-if="counterEntries.length === 0 && featureItems.length === 0"
         :title="$t('usage.emptyTitle')"
         :description="$t('usage.emptyText')"
       />
-    </template>
+    </AppContentState>
   </section>
 </template>
 
@@ -225,33 +219,5 @@ watch(accountId, load);
   letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-weight);
-}
-
-.usage__features {
-  display: grid;
-  gap: var(--space-8);
-}
-
-.usage__feature {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-12);
-  padding-bottom: var(--space-8);
-  border-bottom: 1px solid var(--border);
-  font-size: var(--type-body-medium-size);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-}
-
-.usage__feature dt {
-  color: var(--text-2);
-}
-
-.usage__feature dd {
-  margin: 0;
-  color: var(--text-1);
-  text-align: end;
-  overflow-wrap: anywhere;
 }
 </style>

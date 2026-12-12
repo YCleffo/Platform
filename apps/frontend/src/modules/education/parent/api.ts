@@ -2,7 +2,13 @@ import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiResponseError } from '@/shared/api/errors';
 import type { ActivityProgress, Achievement } from '../activityTypes';
 import { progressGuard as activityProgressGuard, achievementGuard } from '../activityApi';
-import type { Page, ProgramProgress, PersonChoice } from '../api';
+import {
+  portalLessonGuard,
+  type PortalLesson,
+  type Page,
+  type ProgramProgress,
+  type PersonChoice,
+} from '../api';
 
 export interface ParentChild {
   id: string;
@@ -19,21 +25,6 @@ export interface ParentContext {
   timezone: string;
   children: ParentChild[];
   notices?: { id: string; kind: string; createdAt: string; readAt: string | null }[];
-}
-export interface ParentLesson {
-  id: string;
-  groupId: string;
-  groupName: string;
-  title: string;
-  startsAt: string;
-  endsAt: string;
-  location: string;
-  status: 'scheduled' | 'completed' | 'cancelled';
-  attendance?: string;
-  resultStatus?: string;
-  resultComment?: string | null;
-  topic?: string | null;
-  summary?: string | null;
 }
 export interface HomeworkMaterial {
   id: string;
@@ -90,8 +81,8 @@ export interface AttendanceTotals {
 }
 export interface ParentHome {
   child: ParentChild;
-  nextLesson: ParentLesson | null;
-  results: ParentLesson[];
+  nextLesson: PortalLesson | null;
+  results: PortalLesson[];
   homework: ParentHomework[];
   attendance: AttendanceTotals;
   upcomingAssessments?: ParentUpcomingAssessment[];
@@ -199,18 +190,7 @@ const contextGuard: Guard<ParentContext> = (v): v is ParentContext =>
         instant(n.createdAt) &&
         nullableInstant(n.readAt),
     ));
-const lessonGuard: Guard<ParentLesson> = (v): v is ParentLesson =>
-  record(v) &&
-  uuid(v.id) &&
-  uuid(v.groupId) &&
-  text(v.groupName) &&
-  text(v.title) &&
-  instant(v.startsAt) &&
-  instant(v.endsAt) &&
-  text(v.location) &&
-  ['scheduled', 'completed', 'cancelled'].includes(String(v.status)) &&
-  (v.attendance === undefined || ['pending', 'present', 'absent'].includes(String(v.attendance))) &&
-  (v.resultComment === undefined || nullableText(v.resultComment));
+const lessonGuard: Guard<PortalLesson> = (v): v is PortalLesson => portalLessonGuard(v, instant);
 const homeworkGuard: Guard<ParentHomework> = (v): v is ParentHomework =>
   record(v) &&
   uuid(v.id) &&
@@ -344,7 +324,7 @@ export const parentApi = {
   schedule: (child: ParentChild, from: string, to: string, signal?: AbortSignal) =>
     request(
       `${childPath(child, 'schedule')}?${new URLSearchParams({ from, to })}`,
-      (v): v is { from: string; to: string; timezone: string; items: ParentLesson[] } =>
+      (v): v is { from: string; to: string; timezone: string; items: PortalLesson[] } =>
         record(v) &&
         text(v.from) &&
         text(v.to) &&

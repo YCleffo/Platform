@@ -1,24 +1,23 @@
 import type { HttpClient } from '../http';
+import { ApiError } from '../errors';
 import {
   isAcceptedStatus,
   isControlSessionList,
-  isLoginResult,
   isMfaStatus,
   isPasswordChangedStatus,
   isRecoveryCodesResult,
   isRegisterResult,
-  isSessionTokens,
+  isRecord,
+  isNumber,
   isTotpSetup,
   isVerifiedStatus,
 } from '../guards';
 import type {
   ControlSessionList,
-  LoginResult,
   MfaStatus,
   ReauthenticateInput,
   RecoveryCodesResult,
   RegisterResult,
-  SessionTokens,
   StatusResult,
   TotpSetup,
 } from '@/shared/types';
@@ -26,6 +25,40 @@ import type {
 export interface MfaVerificationInput {
   code?: string;
   recoveryCode?: string;
+}
+
+export const commercialSessionHeaders = { 'X-Platform-Commercial-Session': '1' };
+export const commercialUserContextHeader = 'X-Platform-Expected-Control-User';
+type BrowserAuthenticated = { status: 'authenticated' };
+export type CommercialBrowserChallenge = { status: 'mfa_required'; expires_in: number };
+export type CommercialBrowserLogin = BrowserAuthenticated | CommercialBrowserChallenge;
+
+function isBrowserAuthenticated(value: unknown): value is BrowserAuthenticated {
+  return isRecord(value) && value.status === 'authenticated' && Object.keys(value).length === 1;
+}
+
+function isBrowserChallenge(value: unknown): value is CommercialBrowserChallenge {
+  return (
+    isRecord(value) &&
+    value.status === 'mfa_required' &&
+    isNumber(value.expires_in) &&
+    Object.keys(value).length === 2
+  );
+}
+
+export function isCommercialUnauthorized(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 401 &&
+    (error.code === 'authentication_required' || error.code === 'invalid_access_token')
+  );
+}
+
+function browserSessionChange<T>(action: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  // Cookie changes must finish in order when sign-in and sign-out overlap across tabs.
+  return globalThis.navigator?.locks
+    ? navigator.locks.request('platform.commercial.session', { signal }, action)
+    : action();
 }
 
 export interface CommercialAuthApi {
@@ -39,48 +72,49 @@ export interface CommercialAuthApi {
   disableMfa(): Promise<void>;
   revokeSession(sessionId: string): Promise<void>;
   revokeOtherSessions(): Promise<void>;
-  login(email: string, password: string, signal?: AbortSignal): Promise<LoginResult>;
-  verifyMfaLogin(
-    challengeToken: string,
-    input: MfaVerificationInput,
-    signal?: AbortSignal,
-  ): Promise<SessionTokens>;
-  /** Sends the logout request with an explicit snapshot of the token being revoked. */
-  logout(token: string): Promise<void>;
-  mfaStatus(): Promise<MfaStatus>;
+  login(email: string, password: string, signal?: AbortSignal): Promise<CommercialBrowserLogin>;
+  verifyMfaLogin(input: MfaVerificationInput, signal?: AbortSignal): Promise<BrowserAuthenticated>;
+  logout(expectedUser: string | null): Promise<void>;
+  mfaStatus(signal?: AbortSignal): Promise<MfaStatus>;
   beginTotpSetup(): Promise<TotpSetup>;
   confirmTotpSetup(factorId: string, code: string): Promise<RecoveryCodesResult>;
   reauthenticate(input: ReauthenticateInput): Promise<void>;
-  sessions(): Promise<ControlSessionList>;
+  sessions(signal?: AbortSignal): Promise<ControlSessionList>;
 }
 
 export function createCommercialAuthApi(http: HttpClient): CommercialAuthApi {
+  const browserAuth = { auth: false, headers: commercialSessionHeaders } as const;
+
   return {
     register: (email, password) =>
       http.post<RegisterResult>(
         '/auth/register',
         { email, password },
-        { validate: isRegisterResult },
+        { auth: false, validate: isRegisterResult },
       ),
     resendVerification: (email) =>
       http.post<StatusResult>(
         '/auth/verification/resend',
         { email },
-        { validate: isAcceptedStatus },
+        { auth: false, validate: isAcceptedStatus },
       ),
     verifyEmail: (token) =>
-      http.post<StatusResult>('/auth/verify', { token }, { validate: isVerifiedStatus }),
+      http.post<StatusResult>(
+        '/auth/verify',
+        { token },
+        { auth: false, validate: isVerifiedStatus },
+      ),
     requestPasswordReset: (email) =>
       http.post<StatusResult>(
         '/auth/password/reset/request',
         { email },
-        { validate: isAcceptedStatus },
+        { auth: false, validate: isAcceptedStatus },
       ),
     confirmPasswordReset: (token, password) =>
       http.post<StatusResult>(
         '/auth/password/reset/confirm',
         { token, password },
-        { validate: isPasswordChangedStatus },
+        { auth: false, validate: isPasswordChangedStatus },
       ),
     changePassword: (currentPassword, password) =>
       http.post<StatusResult>(
@@ -99,26 +133,44 @@ export function createCommercialAuthApi(http: HttpClient): CommercialAuthApi {
       http.delete<void>(`/auth/sessions/${encodeURIComponent(sessionId)}`),
     revokeOtherSessions: () => http.post<void>('/auth/sessions/revoke-others', {}),
     login: (email, password, signal) =>
-      http.post<LoginResult>(
-        '/auth/login',
-        { email, password },
-        { validate: isLoginResult, signal },
+      browserSessionChange(
+        () =>
+          http.post<CommercialBrowserLogin>(
+            '/auth/browser/login',
+            { email, password },
+            {
+              ...browserAuth,
+              validate: (value) => isBrowserAuthenticated(value) || isBrowserChallenge(value),
+              signal,
+            },
+          ),
+        signal,
       ),
-    verifyMfaLogin: (challengeToken, input, signal) =>
-      http.post<SessionTokens>(
-        '/auth/mfa/login/verify',
-        {
-          challenge_token: challengeToken,
-          code: input.code ?? null,
-          recovery_code: input.recoveryCode ?? null,
-        },
-        { validate: isSessionTokens, signal },
+    verifyMfaLogin: (input, signal) =>
+      browserSessionChange(
+        () =>
+          http.post<BrowserAuthenticated>(
+            '/auth/browser/mfa/login/verify',
+            {
+              code: input.code ?? null,
+              recovery_code: input.recoveryCode ?? null,
+            },
+            { ...browserAuth, validate: isBrowserAuthenticated, signal },
+          ),
+        signal,
       ),
-    logout: (token) =>
-      http.post<void>('/auth/logout', undefined, {
-        headers: { Authorization: `Bearer ${token}` },
-      }),
-    mfaStatus: () => http.get<MfaStatus>('/auth/mfa/status', { validate: isMfaStatus }),
+    logout: (expectedUser) =>
+      browserSessionChange(() =>
+        http.post<void>('/auth/browser/logout', undefined, {
+          ...browserAuth,
+          headers: {
+            ...commercialSessionHeaders,
+            [commercialUserContextHeader]: expectedUser ?? '',
+          },
+        }),
+      ),
+    mfaStatus: (signal) =>
+      http.get<MfaStatus>('/auth/mfa/status', { validate: isMfaStatus, signal }),
     beginTotpSetup: () =>
       http.post<TotpSetup>('/auth/mfa/totp/setup', {}, { validate: isTotpSetup }),
     confirmTotpSetup: (factorId, code) =>
@@ -133,7 +185,7 @@ export function createCommercialAuthApi(http: HttpClient): CommercialAuthApi {
         code: input.code ?? null,
         recovery_code: input.recoveryCode ?? null,
       }),
-    sessions: () =>
-      http.get<ControlSessionList>('/auth/sessions', { validate: isControlSessionList }),
+    sessions: (signal) =>
+      http.get<ControlSessionList>('/auth/sessions', { validate: isControlSessionList, signal }),
   };
 }

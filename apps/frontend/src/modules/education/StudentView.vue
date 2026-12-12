@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
@@ -29,8 +30,8 @@ import StudentCurriculumProgress from './StudentCurriculumProgress.vue';
 import HomeworkSummary from './homework/HomeworkSummary.vue';
 import StudentFamilyPanel from './parent/StudentFamilyPanel.vue';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
-import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 const route = useRoute();
 const auth = useAdminAuthStore();
 const workspace = useEducationWorkspace();
@@ -168,20 +169,20 @@ async function reconcileAccount(): Promise<void> {
             {{ t('education.addToAnotherGroup') }}
           </AppButton>
         </template>
-        <ul class="edu-list edu-list--flush">
+        <AppItemList flush>
           <li
             v-for="group in data.card.groups"
             :key="group.id"
-            class="edu-list__item"
+            class="app-item-list__row"
           >
             <RouterLink
               :to="`/groups/${group.id}`"
-              class="edu-list__main"
+              class="app-item-list__main"
             >
               <strong>{{ group.name }}</strong>
               <p
                 v-if="group.archivedAt"
-                class="edu-subtle"
+                class="app-secondary-text"
               >
                 {{ t('education.archived') }}
               </p>
@@ -193,7 +194,7 @@ async function reconcileAccount(): Promise<void> {
               {{ t('education.journal') }}
             </AppButton>
           </li>
-        </ul>
+        </AppItemList>
       </AppPageSection>
       <StudentFamilyPanel :student-id="id" />
       <AppPageSection :title="t('education.studentCabinet')">
@@ -202,17 +203,17 @@ async function reconcileAccount(): Promise<void> {
         </p>
         <p
           v-else
-          class="edu-subtle"
+          class="app-secondary-text"
         >
           {{ t('education.accountPending') }}
         </p>
         <p
           v-if="!data.card.account || data.card.account.revokedAt"
-          class="edu-subtle"
+          class="app-secondary-text"
         >
           {{ t('education.studentInviteTeacherHint') }}
         </p>
-        <div class="edu-form-actions">
+        <div class="app-inline-actions">
           <AppButton
             type="button"
             :disabled="busy || uncertain"
@@ -233,7 +234,7 @@ async function reconcileAccount(): Promise<void> {
         </div>
         <p
           v-if="inviteCode"
-          class="edu-subtle"
+          class="app-secondary-text"
         >
           {{ t('education.generatedInvite') }}:
           <strong>{{ inviteCode }}</strong>
@@ -264,7 +265,12 @@ async function reconcileAccount(): Promise<void> {
         :title="t('education.progress')"
         padding="compact"
       >
-        <form @submit.prevent="refresh">
+        <AppFormPage
+          width="full"
+          :show-actions="false"
+          :submit-disabled="periodInvalid"
+          @submit="refresh"
+        >
           <AppToolbar :label="t('education.progress')">
             <template #filters>
               <AppDateRangeField
@@ -287,9 +293,9 @@ async function reconcileAccount(): Promise<void> {
               </AppButton>
             </template>
           </AppToolbar>
-        </form>
+        </AppFormPage>
         <template v-if="data.progress">
-          <p class="edu-subtle">
+          <p class="app-secondary-text">
             {{ date(`${data.progress.from}T00:00:00Z`) }} –
             {{ date(`${data.progress.to}T00:00:00Z`) }}
           </p>
@@ -308,6 +314,18 @@ async function reconcileAccount(): Promise<void> {
       >
         <AppDataTable
           :columns="attendanceColumns"
+          :pagination="
+            data.attendance
+              ? {
+                  offset: attendanceOffset,
+                  limit: 50,
+                  total: null,
+                  nextOffset: data.attendance.nextOffset,
+                  label: t('education.attendanceHistory'),
+                }
+              : undefined
+          "
+          @update:offset="attendanceOffset = $event"
           :rows="data.attendance?.items ?? []"
           :label="t('education.attendanceHistory')"
           :empty="t('education.noAttendance')"
@@ -316,11 +334,13 @@ async function reconcileAccount(): Promise<void> {
         >
           <template #cell-title="{ row: entry }">
             <strong>{{ entry.title }}</strong>
-            <p class="edu-subtle">{{ date(entry.startsAt) }} · {{ time(entry.startsAt) }}</p>
+            <p class="app-secondary-text">
+              {{ date(entry.startsAt) }} · {{ time(entry.startsAt) }}
+            </p>
             <RouterLink
               v-if="entry.groupId && entry.groupName"
               :to="`/groups/${entry.groupId}`"
-              class="edu-link"
+              class="app-compact-link"
             >
               {{ entry.groupName }}
             </RouterLink>
@@ -337,17 +357,6 @@ async function reconcileAccount(): Promise<void> {
             </EducationStatusBadge>
           </template>
         </AppDataTable>
-        <AppPagination
-          v-if="data.attendance"
-          mode="offset"
-          :offset="attendanceOffset"
-          :limit="50"
-          :has-more="data.attendance.nextOffset !== null"
-          :label="t('education.attendanceHistory')"
-          @update:offset="attendanceOffset = $event"
-          @prev="attendanceOffset = Math.max(0, attendanceOffset - 50)"
-          @next="attendanceOffset = data.attendance.nextOffset ?? attendanceOffset"
-        />
       </AppPageSection>
       <AppPageSection
         :title="t('education.resultsHistory')"
@@ -355,6 +364,14 @@ async function reconcileAccount(): Promise<void> {
       >
         <AppDataTable
           :columns="resultsColumns"
+          :pagination="{
+            offset: resultsOffset,
+            limit: 50,
+            total: null,
+            nextOffset: data.results.nextOffset,
+            label: t('education.resultsHistory'),
+          }"
+          @update:offset="resultsOffset = $event"
           :rows="data.results.items"
           :label="t('education.resultsHistory')"
           :empty="t('education.noStudentResults')"
@@ -363,11 +380,13 @@ async function reconcileAccount(): Promise<void> {
         >
           <template #cell-lessonTitle="{ row: entry }">
             <strong>{{ entry.lessonTitle }}</strong>
-            <p class="edu-subtle">{{ date(entry.startsAt) }} · {{ time(entry.startsAt) }}</p>
+            <p class="app-secondary-text">
+              {{ date(entry.startsAt) }} · {{ time(entry.startsAt) }}
+            </p>
             <RouterLink
               v-if="entry.groupId && entry.groupName"
               :to="`/groups/${entry.groupId}`"
-              class="edu-link"
+              class="app-compact-link"
             >
               {{ entry.groupName }}
             </RouterLink>
@@ -379,16 +398,6 @@ async function reconcileAccount(): Promise<void> {
             </EducationStatusBadge>
           </template>
         </AppDataTable>
-        <AppPagination
-          mode="offset"
-          :offset="resultsOffset"
-          :limit="50"
-          :has-more="data.results.nextOffset !== null"
-          :label="t('education.resultsHistory')"
-          @update:offset="resultsOffset = $event"
-          @prev="resultsOffset = Math.max(0, resultsOffset - 50)"
-          @next="resultsOffset = data.results.nextOffset ?? resultsOffset"
-        />
       </AppPageSection>
       <StudentCurriculumProgress :student-id="id" />
       <HomeworkSummary

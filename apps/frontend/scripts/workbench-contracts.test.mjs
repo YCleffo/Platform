@@ -37,6 +37,12 @@ test('all migrated Core methods, paths and permissions match actual server middl
   }
 });
 
+test('all Core actions use a Solar icon from the local sprite', () => {
+  const sprite = readFileSync('src/shared/ui/icons/sprite.svg', 'utf8');
+  const ids = new Set([...sprite.matchAll(/<symbol id="([^"]+)"/g)].map((match) => match[1]));
+  for (const action of coreOperations) assert.ok(ids.has(action.icon), action.key);
+});
+
 test('dynamic workflow action, field and choice labels exist in English and Russian', async () => {
   async function load(path, transform = (source) => source) {
     const source = transform(readFileSync(path, 'utf8'));

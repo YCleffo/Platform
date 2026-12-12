@@ -1,9 +1,13 @@
-import { computed, ref } from 'vue';
+import { computed, getCurrentScope, onScopeDispose, ref } from 'vue';
 import { commercialInvitation } from '@/core/api';
 import { getSessionEpoch } from '@/core/auth/session';
 import { RequestAbortedError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import { captureInvitationTokenFromLocation, clearInvitationToken } from './invitationSession';
+import {
+  captureInvitationTokenFromLocation,
+  clearInvitationToken,
+  getInvitationToken,
+} from './invitationSession';
 import type { InvitationAcceptResult, InvitationPreview } from '@/shared/types';
 
 export function useInvitationAcceptance() {
@@ -21,49 +25,71 @@ export function useInvitationAcceptance() {
   );
   const declined = ref(false);
   const hasToken = computed(() => token.value !== null);
+  let disposed = false;
+  let previewRequest: AbortController | null = null;
 
-  function capture(): void {
-    token.value = captureInvitationTokenFromLocation();
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      disposed = true;
+      previewRequest?.abort();
+    });
   }
 
   async function load(): Promise<void> {
-    capture();
-    if (token.value === null) {
+    if (disposed) return;
+    previewRequest?.abort();
+    const target = captureInvitationTokenFromLocation();
+    if (target !== null && target !== token.value) {
+      declined.value = false;
+      actionError.value = null;
+    }
+    token.value = target;
+    preview.value = null;
+    error.value = null;
+    if (target === null) {
       loading.value = false;
       return;
     }
-    const epoch = getSessionEpoch();
+    const request = new AbortController();
+    previewRequest = request;
+    // Preview is public and belongs to this token. Browser-session restoration can finish later.
+    const current = () => !request.signal.aborted && getInvitationToken() === target;
     loading.value = true;
-    error.value = null;
     try {
-      const result = await commercialInvitation.preview(token.value);
-      if (epoch !== getSessionEpoch()) {
-        return;
-      }
-      preview.value = result;
+      const result = await commercialInvitation.preview(target, request.signal);
+      if (current()) preview.value = result;
     } catch (failure) {
-      if (epoch !== getSessionEpoch() || failure instanceof RequestAbortedError) {
-        return;
+      if (current() && !(failure instanceof RequestAbortedError)) {
+        error.value = failure;
       }
-      error.value = failure;
     } finally {
-      loading.value = false;
+      if (previewRequest === request) {
+        previewRequest = null;
+        loading.value = false;
+      }
     }
   }
 
+  function actionIsCurrent(target: string, epoch: number): boolean {
+    return !disposed && getSessionEpoch() === epoch && getInvitationToken() === target;
+  }
+
   async function accept(): Promise<InvitationAcceptResult | null> {
-    if (token.value === null || acting.value) {
+    const target = token.value;
+    if (!target || acting.value) {
       return null;
     }
+    const epoch = getSessionEpoch();
     acting.value = true;
     actionError.value = null;
     try {
-      const result = await commercialInvitation.accept(token.value);
+      const result = await commercialInvitation.accept(target);
+      if (!actionIsCurrent(target, epoch)) return null;
       clearInvitationToken();
       token.value = null;
       return result;
     } catch (failure) {
-      actionError.value = failure;
+      if (actionIsCurrent(target, epoch)) actionError.value = failure;
       return null;
     } finally {
       acting.value = false;
@@ -71,19 +97,22 @@ export function useInvitationAcceptance() {
   }
 
   async function decline(): Promise<boolean> {
-    if (token.value === null || acting.value) {
+    const target = token.value;
+    if (!target || acting.value) {
       return false;
     }
+    const epoch = getSessionEpoch();
     acting.value = true;
     actionError.value = null;
     try {
-      await commercialInvitation.decline(token.value);
+      await commercialInvitation.decline(target);
+      if (!actionIsCurrent(target, epoch)) return false;
       clearInvitationToken();
       token.value = null;
       declined.value = true;
       return true;
     } catch (failure) {
-      actionError.value = failure;
+      if (actionIsCurrent(target, epoch)) actionError.value = failure;
       return false;
     } finally {
       acting.value = false;

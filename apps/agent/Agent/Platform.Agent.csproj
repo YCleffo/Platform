@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>WinExe</OutputType>
+        <TargetFramework>net10.0-windows</TargetFramework>
+        <UseWindowsForms>true</UseWindowsForms>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <RootNamespace>Platform.Agent</RootNamespace>
+        <AssemblyTitle>Platform Agent</AssemblyTitle>
+        <Product>Platform Agent</Product>
+        <Company>Platform</Company>
+        <Description>Platform Windows classroom desktop agent.</Description>
+        <Version>1.1.0</Version>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="..\Service\Protocol\*.cs" Link="Protocol\%(Filename)%(Extension)" />
+        <EmbeddedResource Include="..\..\frontend\design\design-tokens.json"
+                          LogicalName="Platform.Agent.DesignTokens" />
+    </ItemGroup>
+
+</Project>

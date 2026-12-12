@@ -33,14 +33,10 @@ def command(args: Sequence[str], sql: str | None = None) -> str:
 
 
 def container(service: str) -> str:
-    value = command(
-        ["docker", "compose", "--profile", "control", "ps", "-q", service]
-    ).strip()
+    value = command(["docker", "compose", "--profile", "control", "ps", "-q", service]).strip()
     if not value:
         raise RuntimeError("Required runtime service is not running: " + service)
-    objects = cast(
-        list[ContainerInspection], json.loads(command(["docker", "inspect", value]))
-    )
+    objects = cast(list[ContainerInspection], json.loads(command(["docker", "inspect", value])))
     labels = objects[0]["Config"]["Labels"] or {}
     if (
         labels.get("com.docker.compose.project") != "platform"
@@ -71,28 +67,64 @@ def migrate(plane: str) -> None:
     if sql(service, "SELECT current_database();").strip() != expected_database:
         raise RuntimeError("Database identity does not match runtime contract")
     database_config = json.loads(command(["docker", "inspect", container(service)]))[0]
-    database_env = dict(item.split("=", 1) for item in database_config["Config"]["Env"] if "=" in item)
+    database_env = dict(
+        item.split("=", 1) for item in database_config["Config"]["Env"] if "=" in item
+    )
     if plane == "core":
-        print(command([
-            "docker", "compose", "--profile", "control", "run", "--rm", "--no-deps", "-T",
-            "-e", "DB_HOST=" + service,
-            "-e", "DB_PORT=5432",
-            "-e", "DB_NAME=" + expected_database,
-            "-e", "DB_USER=" + database_env["POSTGRES_USER"],
-            "-e", "DB_PASSWORD=" + database_env["POSTGRES_PASSWORD"],
-            "--entrypoint", "php", "backend", "/app/bin/migrate-database.php",
-        ]).strip())
+        print(
+            command(
+                [
+                    "docker",
+                    "compose",
+                    "--profile",
+                    "control",
+                    "run",
+                    "--rm",
+                    "--no-deps",
+                    "-T",
+                    "-e",
+                    "DB_HOST=" + service,
+                    "-e",
+                    "DB_PORT=5432",
+                    "-e",
+                    "DB_NAME=" + expected_database,
+                    "-e",
+                    "DB_USER=" + database_env["POSTGRES_USER"],
+                    "-e",
+                    "DB_PASSWORD=" + database_env["POSTGRES_PASSWORD"],
+                    "--entrypoint",
+                    "php",
+                    "backend",
+                    "/app/bin/migrate-database.php",
+                ]
+            ).strip()
+        )
     else:
         # Use the Commercial image with the database owner's credentials for this process.
-        owner_url = ("postgresql://" + quote(database_env["POSTGRES_USER"], safe="") + ":"
-                     + quote(database_env["POSTGRES_PASSWORD"], safe="") + "@control-postgres:5432/"
-                     + quote(database_env["POSTGRES_DB"], safe="") + "?serverVersion=18&charset=utf8")
+        owner_url = (
+            "postgresql://"
+            + quote(database_env["POSTGRES_USER"], safe="")
+            + ":"
+            + quote(database_env["POSTGRES_PASSWORD"], safe="")
+            + "@control-postgres:5432/"
+            + quote(database_env["POSTGRES_DB"], safe="")
+            + "?serverVersion=18&charset=utf8"
+        )
         output = command(
             [
                 "docker",
-                "compose", "--profile", "control", "run", "--rm", "--no-deps", "-T",
-                "-e", "CONTROL_DATABASE_URL=" + owner_url,
-                "--entrypoint", "php", "control-plane",
+                "compose",
+                "--profile",
+                "control",
+                "run",
+                "--rm",
+                "--no-deps",
+                "-T",
+                "-e",
+                "CONTROL_DATABASE_URL=" + owner_url,
+                "--entrypoint",
+                "php",
+                "control-plane",
                 "bin/console",
                 "doctrine:migrations:migrate",
                 "--no-interaction",
@@ -106,7 +138,7 @@ if __name__ == "__main__":
     parser.add_argument("plane", choices=["core", "commercial", "all"])
     args = parser.parse_args()
     try:
-        for plane in (["core", "commercial"] if args.plane == "all" else [args.plane]):
+        for plane in ["core", "commercial"] if args.plane == "all" else [args.plane]:
             migrate(plane)
     except subprocess.CalledProcessError as error:
         raise SystemExit(

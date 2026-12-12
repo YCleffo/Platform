@@ -21,6 +21,7 @@ export interface Field {
   source?: 'persons' | 'accounts' | 'roles' | 'permissions';
   path?: string;
   permission?: string;
+  valueKey?: string;
   readOnly?: boolean;
   min?: number;
   max?: number;
@@ -179,4 +180,15 @@ export function rowsFrom(value: unknown): { items: Record<string, unknown>[]; to
     items: items as Record<string, unknown>[],
     total: typeof record.total === 'number' ? record.total : (pagination?.total ?? items.length),
   };
+}
+
+export function entityValue(field: Field, row: Record<string, unknown>): string {
+  const value = field.valueKey
+    ? row[field.valueKey]
+    : field.source === 'permissions'
+      ? row.code
+      : field.name === 'personId' && row.personId
+        ? row.personId
+        : row.id;
+  return typeof value === 'string' ? value : '';
 }

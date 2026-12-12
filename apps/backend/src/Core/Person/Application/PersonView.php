@@ -17,6 +17,7 @@ final readonly class PersonView
         public string $createdAt,
         public string $updatedAt,
         public ?string $archivedAt,
+        public ?string $jobTitle = null,
     ) {}
 
     public function toArray(): array
@@ -29,6 +30,7 @@ final readonly class PersonView
             'middleName' => $this->middleName,
             'displayName' => $this->displayName,
             'birthDate' => $this->birthDate,
+            'jobTitle' => $this->jobTitle,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
             'archivedAt' => $this->archivedAt,

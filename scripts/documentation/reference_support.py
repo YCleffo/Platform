@@ -1,10 +1,14 @@
 """Shared Markdown localization and PostgreSQL inventory rendering."""
 
+from __future__ import annotations
+
 from collections.abc import Callable, Iterable, Sequence
 from enum import StrEnum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from scripts.database.catalog_types import TableDefinition
+if TYPE_CHECKING:
+    from scripts.database.catalog_types import TableDefinition
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -17,9 +21,7 @@ class Language(StrEnum):
         return russian if self is Language.RUSSIAN else english
 
 
-def write_reference(
-    primary: Path, render: Callable[[Language], list[str]], *, check: bool
-) -> None:
+def write_reference(primary: Path, render: Callable[[Language], list[str]], *, check: bool) -> None:
     english = primary.with_suffix(".en.md")
     for language, output in (
         (Language.RUSSIAN, primary),
@@ -86,13 +88,10 @@ def coverage_index(
     return {name: (matches(name, source), matches(name, tests)) for name in names}
 
 
-def coverage_rows(
-    language: Language, index: dict[str, tuple[list[Path], list[Path]]]
-) -> list[str]:
+def coverage_rows(language: Language, index: dict[str, tuple[list[Path], list[Path]]]) -> list[str]:
     def links(paths: Sequence[Path]) -> str:
         return ", ".join(
-            f"[{path.stem}](../{path.relative_to(ROOT).as_posix()})"
-            for path in paths
+            f"[{path.stem}](../{path.relative_to(ROOT).as_posix()})" for path in paths
         ) or language.pick(
             "Нет прямой SQL-строки; смотрите прикладные тесты сценариев",
             "No direct SQL reference; see application scenario tests",

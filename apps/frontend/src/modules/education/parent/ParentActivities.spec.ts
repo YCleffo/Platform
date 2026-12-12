@@ -10,7 +10,9 @@ import type { Achievement, ActivityProgress } from '../activityTypes';
 import { activityExerciseGuard } from '../activityApi';
 import { parentApi, type ParentChild, type ParentProgress } from './api';
 import { parentChildKey, useParentWorkspace } from './workspace';
-import ParentSectionView from './ParentSectionView.vue';
+import AppCalendar from '@/shared/ui/calendar/AppCalendar.vue';
+import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
+import PortalSectionView from '../portal/PortalSectionView.vue';
 
 vi.mock('vue-router', () => ({ useRoute: () => ({ meta: { parentSection: 'progress' } }) }));
 vi.mock('../i18n', () => ({
@@ -110,7 +112,7 @@ function deferred<T>() {
 }
 
 function open(): VueWrapper {
-  const wrapper = mount(ParentSectionView, {
+  const wrapper = mount(PortalSectionView, {
     global: { plugins: [i18n], stubs: { RouterLink: { template: '<a><slot /></a>' } } },
   });
   wrappers.push(wrapper);
@@ -183,6 +185,58 @@ describe('parent activity progress integration', () => {
       vi
         .mocked(coreAdminHttp.request)
         .mock.calls.every(([, options]) => options.method === 'GET' && options.body === undefined),
+    ).toBe(true);
+  });
+
+  it('aborts the previous child’s calendar and never merges late or locked awards into the new calendar', async () => {
+    const wrapper = open();
+    await flushPromises();
+    const previous = deferred<ParentProgress>();
+    const currentDay = new Date().toISOString();
+    const awardFor = (name: string) => {
+      const result = progress(name);
+      result.activityProgress.achievements[0]!.unlockedAt = currentDay;
+      return result;
+    };
+    vi.mocked(coreAdminHttp.request).mockImplementation(async (path) => {
+      if (path.includes('/schedule?'))
+        return {
+          items: [],
+          timezone: 'UTC',
+          from: currentDay.slice(0, 10),
+          to: currentDay.slice(0, 10),
+        };
+      if (path.includes('/homework?')) return { items: [], limit: 50, offset: 0, nextOffset: null };
+      if (path.includes('/progress?'))
+        return path.includes(child.id) ? previous.promise : awardFor('Sibling award');
+      throw new Error('Unexpected calendar request');
+    });
+    wrapper.getComponent(AppTabs).vm.$emit('update:modelValue', 'calendar');
+    await flushPromises();
+    const initial = vi.mocked(coreAdminHttp.request).mock.calls.slice(1);
+    expect(initial).toHaveLength(3);
+    expect(initial.every(([path]) => path.includes('/parent/children/' + child.id + '/'))).toBe(
+      true,
+    );
+    useParentWorkspace().chooseChild(parentChildKey(sibling));
+    await flushPromises();
+    expect(initial.every(([, options]) => options.signal?.aborted)).toBe(true);
+    previous.resolve(awardFor('Former child award'));
+    await flushPromises();
+    const calendar = wrapper.getComponent(AppCalendar);
+    expect(
+      calendar
+        .props('items')
+        .filter((item) => item.id.startsWith('award-'))
+        .map((item) => item.title),
+    ).toEqual(['Sibling award']);
+    expect(wrapper.text()).not.toContain('Former child award');
+    expect(wrapper.text()).not.toContain('Accuracy target');
+    expect(
+      vi
+        .mocked(coreAdminHttp.request)
+        .mock.calls.slice(4)
+        .every(([path]) => path.includes('/parent/children/' + sibling.id + '/')),
     ).toBe(true);
   });
 

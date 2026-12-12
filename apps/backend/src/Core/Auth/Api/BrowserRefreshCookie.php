@@ -14,6 +14,11 @@ final class BrowserRefreshCookie
 {
     private const string PATH = '/api/auth/refresh';
 
+    public static function accepts(ServerRequestInterface $request): bool
+    {
+        return self::name($request) !== null;
+    }
+
     private static function name(ServerRequestInterface $request): ?string
     {
         $tab = $request->getHeaderLine('X-Platform-Browser-Tab');

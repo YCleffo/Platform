@@ -17,14 +17,21 @@ import {
   watch,
 } from 'vue';
 import type { Router } from 'vue-router';
-import { Check, ChevronLeft, ChevronRight, X } from '@/shared/ui/icons';
-import { CONTEXT_MENU_MODAL_QUERY, searchMenu, type MenuItem } from './types';
+import { AppIcon, Check, ChevronLeft, ChevronRight, X } from '@/shared/ui/icons';
+import {
+  CONTEXT_MENU_LONG_PRESS_MS,
+  CONTEXT_MENU_MODAL_QUERY,
+  CONTEXT_MENU_PRESS_SLOP,
+  searchMenu,
+  type MenuContext,
+  type MenuItem,
+} from './types';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import { registerOverlay, type ReleaseOverlay } from '@/shared/ui/overlays/overlayStack';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
-import { shortcutAria, shortcutLabel } from '@/shared/navigation/shortcuts';
+import { matchesShortcut, shortcutAria, shortcutLabel } from '@/shared/navigation/shortcuts';
 import { useAppearance } from '@/app/appearance';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 
@@ -35,6 +42,7 @@ const props = withDefaults(
     label: string;
     anchor?: HTMLElement | null;
     anchorBox?: HTMLElement | null;
+    minimumWidth?: number;
     point?: { x: number; y: number } | null;
     id?: string;
     searchable?: boolean;
@@ -46,12 +54,14 @@ const props = withDefaults(
     previewAfterScroll?: boolean;
     closeOnAnchor?: boolean;
     contextMenu?: boolean;
+    menuContext?: MenuContext;
     source?: HTMLElement | null;
   }>(),
   {
     quickActions: () => [],
     anchor: null,
     anchorBox: null,
+    minimumWidth: undefined,
     point: null,
     id: undefined,
     searchable: false,
@@ -63,6 +73,7 @@ const props = withDefaults(
     previewAfterScroll: false,
     closeOnAnchor: false,
     contextMenu: false,
+    menuContext: undefined,
     source: null,
   },
 );
@@ -70,7 +81,10 @@ const router = (getCurrentInstance()?.appContext.config.globalProperties.$router
   null) as Router | null;
 const open = defineModel<boolean>({ default: false });
 const { appearance, reducedMotion } = useAppearance();
-const emit = defineEmits<{ select: [item: MenuItem]; hover: [item: MenuItem | null] }>();
+const emit = defineEmits<{
+  select: [item: MenuItem, context?: MenuContext];
+  hover: [item: MenuItem | null];
+}>();
 const uid = useId();
 const menuId = computed(() => props.id ?? `menu-${uid}`);
 const mobile = useMediaQuery(CONTEXT_MENU_MODAL_QUERY);
@@ -115,6 +129,7 @@ const hostProps = computed(() =>
         centered: true,
         size: 's' as const,
         modelValue: open.value,
+        onContextmenu: keepMenuOpen,
       }
     : { to: teleportTarget.value },
 );
@@ -133,11 +148,19 @@ let historySerial = 0;
 let historyReleaseUntil = 0;
 let pendingSelection: AbortController | undefined;
 let selectionCommitted = false;
-let touchStartX = 0;
-let touchStartY = 0;
-let touchDepth = 0;
+let touchOrigin: { touch: Touch; time: number; depth: number } | undefined;
 let unregisterOverlay: ReleaseOverlay | undefined;
 let branchTimer: ReturnType<typeof setTimeout> | undefined;
+
+function keepMenuOpen(event: MouseEvent): void {
+  event.stopPropagation();
+  if (
+    event.shiftKey ||
+    (event.target instanceof HTMLInputElement && event.target.type === 'search')
+  )
+    return;
+  event.preventDefault();
+}
 
 function panels(): HTMLElement[] {
   return Array.from(layer.value?.querySelectorAll<HTMLElement>('.app-menu__panel') ?? []);
@@ -257,21 +280,37 @@ function closeFromHistory(): void {
   else close();
 }
 function touchStart(event: TouchEvent): void {
-  if (!drill.value || event.touches.length !== 1) return;
-  touchStartX = event.touches[0]?.clientX ?? 0;
-  touchStartY = event.touches[0]?.clientY ?? 0;
-  touchDepth = Number(
-    (event.target instanceof Element
-      ? event.target.closest<HTMLElement>('[data-menu-depth]')?.dataset.menuDepth
-      : undefined) ?? path.value.length,
-  );
+  const touch = event.touches.length === 1 ? event.touches[0] : undefined;
+  touchOrigin = touch
+    ? {
+        touch,
+        time: event.timeStamp,
+        depth: Number(
+          (event.target instanceof Element
+            ? event.target.closest<HTMLElement>('[data-menu-depth]')?.dataset.menuDepth
+            : undefined) ?? path.value.length,
+        ),
+      }
+    : undefined;
 }
 function touchEnd(event: TouchEvent): void {
-  if (!drill.value || event.changedTouches.length !== 1) return;
-  const touch = event.changedTouches[0];
-  if (!touch) return;
-  if (touch.clientX - touchStartX < 60 || Math.abs(touch.clientY - touchStartY) > 40) return;
-  if (touchDepth > 0) void back(touchDepth);
+  const origin = touchOrigin;
+  touchOrigin = undefined;
+  const touch = event.changedTouches.length === 1 ? event.changedTouches[0] : undefined;
+  if (!touch || !origin || touch.identifier !== origin.touch.identifier) return;
+  const deltaX = touch.clientX - origin.touch.clientX;
+  const deltaY = Math.abs(touch.clientY - origin.touch.clientY);
+  if (
+    event.timeStamp - origin.time >= CONTEXT_MENU_LONG_PRESS_MS &&
+    Math.abs(deltaX) <= CONTEXT_MENU_PRESS_SLOP &&
+    deltaY <= CONTEXT_MENU_PRESS_SLOP &&
+    !(event.target instanceof HTMLInputElement)
+  ) {
+    event.preventDefault();
+    return;
+  }
+  if (!drill.value || deltaX < 60 || deltaY > 40) return;
+  if (origin.depth > 0) void back(origin.depth);
   else close();
 }
 async function back(depth: number): Promise<void> {
@@ -307,21 +346,26 @@ function activate(item: MenuItem, depth: number, event: MouseEvent | KeyboardEve
     void enter(item, depth, true);
     return;
   }
+  const context = props.menuContext;
+  const select = () => {
+    if (context) emit('select', item, context);
+    else emit('select', item);
+  };
   if (isLink(item) && item.to !== undefined) {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     selectionCommitted = true;
     const destination = item.to;
     close(true, () => {
-      emit('select', item);
+      select();
       void router?.push(destination);
     });
     return;
   }
   if (props.closeOnSelect) {
     selectionCommitted = true;
-    close(true, () => emit('select', item));
-  } else emit('select', item);
+    close(true, select);
+  } else select();
 }
 function cancelBranchDismiss(): void {
   clearTimeout(branchTimer);
@@ -414,7 +458,11 @@ function layout(): void {
   const anchorWidth = rect?.width ?? 0;
   panelWidth.value = props.point
     ? Math.min(contextPanelWidth, width - 2 * margin)
-    : anchoredPanelWidth(anchorWidth, props.anchorBox ? 0 : contextPanelWidth, width);
+    : anchoredPanelWidth(
+        anchorWidth,
+        props.minimumWidth ?? (props.anchorBox ? 0 : contextPanelWidth),
+        width,
+      );
   const elements = panels();
   const anchorX = props.point?.x ?? rect?.left ?? viewportLeft + margin;
   const viewportRight = viewportLeft + width - margin;
@@ -522,6 +570,14 @@ function onKeydown(event: KeyboardEvent): void {
   if (!open.value || disposed) return;
   const target = event.target instanceof HTMLElement ? event.target : null;
   if (!target || !layer.value?.contains(target)) return;
+  if (
+    !(target instanceof HTMLInputElement) &&
+    (event.key === 'ContextMenu' || matchesShortcut(event, 'contextMenu'))
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
   cancelBranchDismiss();
   keyboardNavigation = true;
   focusedItemId.value = target.dataset.menuId ?? focusedItemId.value;
@@ -635,6 +691,7 @@ function replace(): boolean {
 }
 function cleanup(): void {
   cancelBranchDismiss();
+  touchOrigin = undefined;
   checkAnchorOnLayout = false;
   document.removeEventListener('keydown', onKeydown, true);
   window.removeEventListener('resize', scheduleLayout);
@@ -798,10 +855,12 @@ onBeforeUnmount(() => {
         ref="layer"
         class="app-menu"
         :class="{ 'app-menu--modal': isModal }"
+        @contextmenu="keepMenuOpen"
         @pointerenter="cancelBranchDismiss"
         @pointerleave="leaveBranch"
         @touchstart.passive="touchStart"
         @touchend="touchEnd"
+        @touchcancel="touchOrigin = undefined"
       >
         <section
           v-for="(level, index) in levels"
@@ -839,7 +898,8 @@ onBeforeUnmount(() => {
               @click="activate(action, level.depth, $event)"
             >
               <component
-                :is="action.icon"
+                :is="typeof action.icon === 'string' ? AppIcon : action.icon"
+                v-bind="typeof action.icon === 'string' ? { name: action.icon } : {}"
                 :size="18"
                 aria-hidden="true"
               />
@@ -963,8 +1023,9 @@ onBeforeUnmount(() => {
                     :item="item"
                   >
                     <component
-                      :is="item.icon"
+                      :is="typeof item.icon === 'string' ? AppIcon : item.icon"
                       v-if="item.icon"
+                      v-bind="typeof item.icon === 'string' ? { name: item.icon } : {}"
                       :size="18"
                       aria-hidden="true"
                     />
@@ -1084,9 +1145,6 @@ onBeforeUnmount(() => {
   gap: var(--space-6);
   padding: var(--space-4);
   transition: var(--theme-transition);
-}
-.app-menu__header--nested {
-  border-bottom: 1px solid var(--border);
 }
 .app-menu__back {
   display: flex;
@@ -1211,6 +1269,11 @@ onBeforeUnmount(() => {
 .app-menu__panel--s .app-menu__header {
   padding: var(--space-2);
   gap: var(--space-4);
+}
+.app-menu__surface .app-menu__header--nested {
+  padding-block-end: var(--space-8);
+  margin-block-end: var(--space-8);
+  border-block-end: 1px solid var(--border);
 }
 .app-menu__panel--s .app-menu__item,
 .app-menu__panel--s .app-menu__back {

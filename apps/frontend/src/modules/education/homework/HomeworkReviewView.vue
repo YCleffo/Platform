@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { actT } from '@/modules/activity/activityI18n';
+import { resultStatusKey } from '../journal';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -13,15 +15,16 @@ import EducationStatusBadge from '../EducationStatusBadge.vue';
 import HomeworkFiles from './HomeworkFiles.vue';
 import HomeworkAnswerHistory from './HomeworkAnswerHistory.vue';
 import { homeworkApi } from './api';
-import { useHomeworkMutation, useHomeworkResource } from './resources';
+import { useOrganizationMutation, useOrganizationResource } from '../organizationResource';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 const workspace = useEducationWorkspace(),
   route = useRoute(),
   { t } = useEducationI18n(),
   issue = useEducationError();
 const id = computed(() => String(route.params.id ?? ''));
-const { data, loading, error, refresh } = useHomeworkResource(
+const { data, loading, error, refresh } = useOrganizationResource(
   () => workspace.organizationId,
   (org, signal) => homeworkApi.answer(org, id.value, signal),
   [id],
@@ -31,7 +34,7 @@ const {
   error: actionError,
   uncertain,
   run,
-} = useHomeworkMutation(
+} = useOrganizationMutation(
   () => workspace.organizationId,
   () => id.value,
 );
@@ -56,6 +59,7 @@ watch(
   { flush: 'sync' },
 );
 function propose(value: 'accepted' | 'returned'): void {
+  if (!reviewable.value || busy.value || uncertain.value) return;
   localError.value = '';
   if (value === 'returned' && !comment.value.trim()) {
     localError.value = t('education.homeworkReturnComment');
@@ -120,14 +124,14 @@ async function reconcile(): Promise<void> {
     </template>
     <template v-if="data">
       <AppPageSection :title="data.assignment.title">
-        <p class="edu-homework-prose">{{ data.assignment.instructions }}</p>
+        <p class="app-multiline">{{ data.assignment.instructions }}</p>
         <h3>{{ t('education.homeworkAnswer') }}</h3>
-        <p class="edu-homework-prose">
+        <p class="app-multiline">
           {{ data.submission.currentVersion?.text || t('education.homeworkNoAnswer') }}
         </p>
         <p
           v-if="data.submission.currentVersion?.late"
-          class="edu-error"
+          class="app-feedback-error"
         >
           {{ t('education.homeworkLate') }}
         </p>
@@ -140,16 +144,18 @@ async function reconcile(): Promise<void> {
         <p v-if="data.submission.activityResult">
           <strong>
             {{ t('education.homeworkActivityResult') }}: {{ data.submission.activityResult.wpm }}
-            {{ t('education.wpm') }}
+            {{ actT('typingWpm') }}
           </strong>
           · {{ data.submission.activityResult.accuracy }}% ·
           {{ data.submission.activityResult.errors }} {{ t('education.errors') }}
         </p>
       </AppPageSection>
       <AppPageSection v-if="reviewable">
-        <form
-          class="edu-form"
-          @submit.prevent="propose('accepted')"
+        <AppFormPage
+          width="full"
+          :submitting="busy"
+          :submit-disabled="uncertain"
+          @submit="propose('accepted')"
         >
           <AppInput
             id="homework-review-comment"
@@ -171,12 +177,12 @@ async function reconcile(): Promise<void> {
             :options="
               (['mastered', 'developing', 'needs_support'] as const).map((value) => ({
                 value,
-                label: t(`education.${value === 'needs_support' ? 'needsSupport' : value}`),
+                label: t(`education.${resultStatusKey(value)}`),
               }))
             "
             :disabled="busy || uncertain"
           />
-          <div class="edu-form-actions">
+          <template #actions>
             <AppButton
               leading-icon="check"
               type="submit"
@@ -191,10 +197,11 @@ async function reconcile(): Promise<void> {
             >
               {{ t('education.homeworkReturn') }}
             </AppButton>
-          </div>
-        </form>
+          </template>
+        </AppFormPage>
       </AppPageSection>
       <HomeworkAnswerHistory
+        :timezone="workspace.header?.timezone ?? 'UTC'"
         :submission="data.submission"
         :organization-id="workspace.organizationId"
         :assignment-id="data.assignment.id"

@@ -6,12 +6,14 @@ import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataT
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
-import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
-import { computed, onScopeDispose, ref, watch } from 'vue';
+import type { ContextMenuItem } from '@/shared/ui/menus/types';
+import { isTerminalPageError } from '@/shared/ui/feedback/AppErrorState.vue';
+import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { educationApi, type Group, type Student } from './api';
-import { useEducationResource, useEducationError } from './resources';
+import { educationPageErrorKind, useEducationResource, useEducationError } from './resources';
 import { useEducationI18n } from './i18n';
+import { useEducationCollectionSearch } from './useEducationCollectionSearch';
 
 const route = useRoute();
 const router = useRouter();
@@ -21,14 +23,7 @@ const canManagePeople = computed(() => auth.can('education.people.manage'));
 const issue = useEducationError();
 const groups = computed(() => route.query.tab === 'groups');
 
-function queryString(key: string): string {
-  return typeof route.query[key] === 'string' ? (route.query[key] as string) : '';
-}
-function queryOffset(): number {
-  return Math.max(0, Number(queryString('offset')) || 0);
-}
-const search = ref(queryString('search'));
-const offset = ref(queryOffset());
+const { queryString, search, offset, applySearch } = useEducationCollectionSearch();
 const groupSearch = computed(() => (groups.value ? queryString('search') : ''));
 const pageKey = computed(() => `${groups.value}:${offset.value}:${groupSearch.value}`);
 const {
@@ -37,41 +32,81 @@ const {
   error,
   refresh,
 } = useEducationResource(
-  async (org, signal) => ({
-    key: pageKey.value,
-    students: groups.value ? null : await educationApi.students(org, offset.value, signal),
-    groups: groups.value
-      ? await educationApi.groups(org, offset.value, signal, { q: groupSearch.value })
-      : null,
-  }),
+  async (org, signal) => {
+    const key = pageKey.value;
+    const cursor = offset.value;
+    return groups.value
+      ? {
+          key,
+          students: null,
+          groups: await educationApi.groups(org, cursor, signal, { q: groupSearch.value }),
+        }
+      : { key, groups: null, students: await educationApi.students(org, cursor, signal) };
+  },
   [pageKey],
 );
 const data = computed(() => (response.value?.key === pageKey.value ? response.value : null));
 
-const activeItems = computed(() => data.value?.groups?.items ?? data.value?.students?.items ?? []);
-const groupColumns = computed<AppDataTableColumn<Group>[]>(() => [
-  { key: 'name', label: t('education.groups'), mobile: 'primary' },
-  { key: 'students', label: t('education.students') },
+type PersonRow = Group | Student;
+const singularLabel = computed(() => t(groups.value ? 'education.groups' : 'education.students'));
+const columns = computed<AppDataTableColumn<PersonRow>[]>(() => [
+  {
+    key: 'name',
+    label: singularLabel.value,
+    mobile: 'primary',
+    value: (row) => row.name || row.id,
+  },
+  groups.value
+    ? {
+        key: 'students',
+        label: t('education.students'),
+        value: (row) => students('personId' in row ? 0 : (row.studentCount ?? 0)),
+      }
+    : { key: 'createdAt', label: t('education.date'), format: 'date' },
 ]);
-const studentColumns = computed<AppDataTableColumn<Student>[]>(() => [
-  { key: 'name', label: t('education.students'), mobile: 'primary' },
-  { key: 'createdAt', label: t('education.date'), format: 'date' },
-]);
-const filteredStudents = computed(() => {
-  const term = search.value.toLocaleLowerCase().trim();
+const currentPage = computed(() => data.value?.groups ?? data.value?.students);
+const rows = computed<PersonRow[]>(() => {
+  if (groups.value) return data.value?.groups?.items ?? [];
+  const term = search.value.trim().toLocaleLowerCase();
   return (data.value?.students?.items ?? []).filter(
     (item) => !term || (item.name ?? '').toLocaleLowerCase().includes(term),
   );
 });
-const filteredCount = computed(() =>
-  data.value?.groups ? data.value.groups.items.length : filteredStudents.value.length,
-);
-const noMatches = computed(
-  () => !!data.value && filteredCount.value === 0 && !!search.value.trim(),
-);
-const nextOffset = computed(
-  () => data.value?.groups?.nextOffset ?? data.value?.students?.nextOffset,
-);
+const pagination = computed(() => {
+  const page = currentPage.value;
+  return page
+    ? {
+        offset: page.offset,
+        limit: page.limit,
+        nextOffset: page.nextOffset,
+        total: null,
+        loading: loading.value,
+      }
+    : undefined;
+});
+const errorKind = computed(() => educationPageErrorKind(error.value));
+
+function personActions(row: PersonRow): ContextMenuItem[] {
+  if (!groups.value || 'personId' in row || row.archivedAt || !canManagePeople.value) return [];
+  return [
+    {
+      id: 'enroll',
+      icon: 'plus',
+      label: t('education.addStudent'),
+      to: {
+        path: '/students/new',
+        query: {
+          group: row.id,
+          mode: auth.can('education.students.create') ? undefined : 'existing',
+        },
+      },
+    },
+  ];
+}
+
+function isArchived(row: PersonRow): boolean {
+  return 'archivedAt' in row && Boolean(row.archivedAt);
+}
 const groupTab = computed(() => ({
   path: '/people',
   query: {
@@ -88,50 +123,17 @@ const tabItems = computed<AppTabItem[]>(() => [
   { value: 'groups', label: t('education.groups'), to: groupTab.value },
 ]);
 
-watch(
-  () => route.query.search,
-  (value) => {
-    const next = typeof value === 'string' ? value : '';
-    if (next !== search.value) search.value = next;
-  },
-);
-watch(
-  () => route.query.offset,
-  () => {
-    const next = queryOffset();
-    if (next !== offset.value) offset.value = next;
-  },
-);
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
-watch(search, () => {
-  if (searchTimer) clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => {
-    const next = search.value.trim();
-    if (next === queryString('search') && offset.value === 0) return;
-    if (offset.value !== 0) offset.value = 0;
-    void router.replace({
-      path: '/people',
-      query: {
-        ...(groups.value ? { tab: 'groups' } : {}),
-        ...(next ? { search: next } : {}),
-      },
-    });
-  }, 300);
-});
-onScopeDispose(() => {
-  if (searchTimer) clearTimeout(searchTimer);
-});
 function clearSearch(): void {
   search.value = '';
+  applySearch();
 }
 function page(next: number): void {
-  const target = next || undefined;
-  if (target === (queryString('offset') ? Number(queryString('offset')) : undefined)) return;
+  if (next === offset.value) return;
   void router.replace({
     path: '/people',
     query: {
       ...route.query,
-      ...(target ? { offset: String(target) } : { offset: undefined }),
+      offset: next ? String(next) : undefined,
     },
   });
 }
@@ -141,41 +143,11 @@ function page(next: number): void {
     class="edu-page-title"
     :title="t('education.people')"
     title-visually-hidden
-    :loading="loading && !data"
-    :error="error ? issue(error) : null"
-    :empty="
-      data && !activeItems.length && !noMatches
-        ? t(groups ? 'education.noGroups' : 'education.noPeople')
-        : null
-    "
-    :search-active="noMatches"
-    :search-empty="t('education.noSearchResults')"
-    mode="offset"
-    :offset="offset"
-    :limit="50"
-    :has-more="nextOffset !== null && nextOffset !== undefined"
-    :show-pagination="Boolean(data)"
-    @update:offset="page"
-    @prev="page(Math.max(0, offset - 50))"
-    @next="page(nextOffset ?? offset + 50)"
-    @clear-search="clearSearch"
+    :error-kind="errorKind"
+    :error="isTerminalPageError(errorKind) ? issue(error) : null"
     @retry="refresh"
+    :show-pagination="false"
   >
-    <template #header-actions>
-      <AppButton
-        to="/devices"
-        variant="soft"
-      >
-        {{ t('education.computers') }}
-      </AppButton>
-      <AppButton
-        v-if="canManagePeople"
-        :to="groups ? '/groups/new' : '/students/new'"
-        variant="primary"
-      >
-        {{ t(groups ? 'education.createGroup' : 'education.addStudent') }}
-      </AppButton>
-    </template>
     <template #navigation>
       <AppTabs
         :model-value="groups ? 'groups' : 'students'"
@@ -183,78 +155,74 @@ function page(next: number): void {
         :label="t('education.people')"
       />
     </template>
-    <template #toolbar>
-      <AppToolbar>
-        <template #filters>
-          <AppSearchField
-            id="education-people-search"
-            v-model="search"
-            :label="t('education.search')"
-          />
-        </template>
-      </AppToolbar>
-    </template>
     <AppDataTable
-      v-if="data?.groups"
-      :rows="data.groups.items"
-      :columns="groupColumns"
-      :label="t('education.groups')"
+      :rows="rows"
+      :columns="columns"
+      :pagination="pagination"
+      :loading="loading"
+      :error="error ? issue(error) : null"
+      :empty="t(groups ? 'education.noGroups' : 'education.noPeople')"
+      :search-active="Boolean(search.trim())"
+      :search-empty="t('education.noSearchResults')"
+      :row-menu="groups ? personActions : undefined"
+      @retry="refresh"
+      @clear-search="clearSearch"
+      @update:offset="page"
+      :label="singularLabel"
       row-key="id"
-      mobile-layout="list"
-      framed
+      mobile-layout="accordion"
     >
+      <template #search>
+        <AppSearchField
+          header-search="local"
+          id="education-people-search"
+          v-model="search"
+          :label="t('education.search')"
+          @submit="applySearch"
+          @clear="clearSearch"
+        />
+      </template>
+      <template #toolbar-actions="{ compact }">
+        <AppButton
+          to="/devices"
+          variant="secondary"
+        >
+          {{ t('education.computers') }}
+        </AppButton>
+        <AppButton
+          variant="secondary"
+          :label="t('education.refresh')"
+          :icon="compact ? undefined : 'restart'"
+          :leading-icon="compact ? 'restart' : undefined"
+          :loading="loading"
+          @click="refresh"
+        >
+          <template v-if="compact">{{ t('education.refresh') }}</template>
+        </AppButton>
+        <AppButton
+          v-if="canManagePeople"
+          :to="groups ? '/groups/new' : '/students/new'"
+          leading-icon="plus"
+          variant="primary"
+        >
+          {{ t(groups ? 'education.createGroup' : 'education.addStudent') }}
+        </AppButton>
+      </template>
       <template #cell-name="{ row }">
-        <div class="edu-row-meta">
+        <div class="app-row-meta">
           <RouterLink
-            :to="`/groups/${row.id}`"
-            class="edu-link"
+            :to="`/${groups ? 'groups' : 'students'}/${row.id}`"
+            class="app-compact-link"
           >
-            {{ row.name }}
+            {{ row.name ?? row.id }}
           </RouterLink>
           <EducationStatusBadge
-            v-if="row.archivedAt"
+            v-if="isArchived(row)"
             status="cancelled"
           >
             {{ t('education.archived') }}
           </EducationStatusBadge>
         </div>
-      </template>
-      <template #cell-students="{ row }">{{ students(row.studentCount ?? 0) }}</template>
-      <template
-        v-if="canManagePeople"
-        #actions="{ row }"
-      >
-        <AppButton
-          v-if="!row.archivedAt"
-          icon="plus"
-          :label="t('education.addStudent')"
-          :to="{
-            path: '/students/new',
-            query: {
-              group: row.id,
-              mode: auth.can('education.students.create') ? undefined : 'existing',
-            },
-          }"
-          variant="ghost"
-        />
-      </template>
-    </AppDataTable>
-    <AppDataTable
-      v-else-if="data?.students"
-      :rows="filteredStudents"
-      :columns="studentColumns"
-      :label="t('education.students')"
-      row-key="id"
-      mobile-layout="list"
-      framed
-    >
-      <template #cell-name="{ row }">
-        <RouterLink
-          :to="`/students/${row.id}`"
-          class="edu-link"
-        >
-          {{ row.name ?? row.id }}
-        </RouterLink>
       </template>
     </AppDataTable>
   </AppCollectionPage>

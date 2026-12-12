@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import EducationState from '../EducationState.vue';
 import { useEducationI18n } from '../i18n';
 import type { DeviceDetail } from './api';
@@ -40,10 +40,11 @@ const title = computed(() =>
     @update:model-value="emit('close')"
   >
     <div class="edu-dialog-stack">
-      <AppInput
+      <AppSearchField
         id="roster-search"
         v-model="search"
         :label="t('education.searchStudents')"
+        show-label
         maxlength="80"
       />
       <EducationState
@@ -66,10 +67,10 @@ const title = computed(() =>
           @click="studentId = student.id"
         >
           <strong>{{ student.name || student.id }}</strong>
-          <span class="edu-subtle">{{ student.id.slice(0, 8) }}</span>
+          <span class="app-secondary-text">{{ student.id.slice(0, 8) }}</span>
         </button>
       </div>
-      <div class="edu-form-actions">
+      <div class="app-inline-actions">
         <AppButton
           type="button"
           :disabled="busy || detailLoading || !assignAllowed || !studentId"
@@ -89,7 +90,7 @@ const title = computed(() =>
       </div>
       <p
         v-if="error || (!detailLoading && !assignAllowed)"
-        class="edu-error"
+        class="app-feedback-error"
         role="alert"
       >
         {{ error || t('education.deviceReadinessChanged') }}

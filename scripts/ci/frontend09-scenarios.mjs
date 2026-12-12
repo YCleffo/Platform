@@ -42,7 +42,7 @@ export const publicNavigation = Object.freeze({
   'desktop-primary-settings': ['/plans', '/settings', 1440],
   'mobile-primary-settings': ['/plans', '/settings', 393],
   'mobile-indicator-catalog': ['/settings', '/', 393],
-  'context-menu-settings': ['/plans', '/settings', 1440],
+  'context-menu-catalog': ['/plans', '/', 1440],
   'plan-detail-back-320': ['/plans/business', '/', 320],
   'plan-detail-back-700': ['/plans/business', '/', 700],
   'mobile-menu-catalog': ['/settings', '/', 393],

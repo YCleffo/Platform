@@ -33,6 +33,19 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [vue()],
+    build: {
+      rollupOptions: {
+        output: {
+          onlyExplicitManualChunks: true,
+          manualChunks(id) {
+            if (/\/node_modules\/(?:@intlify\/|@vue\/|pinia\/|vue(?:-i18n|-router)?\/)/.test(id))
+              return 'framework';
+            if (/\/src\/shared\/i18n\/(?:messages\/|operator\.ts$|workbench\.ts$)/.test(id))
+              return 'locale-messages';
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),

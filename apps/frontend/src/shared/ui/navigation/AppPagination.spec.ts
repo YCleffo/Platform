@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import en from '@/shared/i18n/messages/en';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppPagination from './AppPagination.vue';
 
 const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
@@ -9,7 +10,7 @@ const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
 function mountPagination(props: Record<string, unknown>) {
   return mount(AppPagination, {
     props: { label: 'Results', ...props },
-    global: { plugins: [i18n] },
+    global: { plugins: [i18n], stubs: { Teleport: true } },
   });
 }
 
@@ -49,8 +50,138 @@ describe('AppPagination', () => {
       pageSize: 25,
       pageSizeOptions: [15, 25, 50, 100],
     });
-    const pageSize = wrapper.find('.app-pagination__page-size');
-    expect(pageSize.exists()).toBe(true);
+    const pageSize = wrapper.get('button[aria-haspopup="menu"]');
+    expect(pageSize.text()).toBe('25');
+  });
+
+  it('blocks controls while a page request is pending and accepts a changed configured page size', async () => {
+    const wrapper = mountPagination({
+      variant: 'toolbar',
+      offset: 25,
+      limit: 25,
+      total: 100,
+      pageSize: 25,
+      pageSizeOptions: [10, 25, 50],
+      loading: true,
+    });
+    expect(wrapper.get('nav').attributes('aria-busy')).toBe('true');
+    expect(
+      wrapper
+        .findAll('button')
+        .every(
+          (button) => button.element.disabled || button.attributes('aria-disabled') === 'true',
+        ),
+    ).toBe(true);
+    await wrapper.get('button[aria-label="Go to page"]').trigger('click');
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    const sizeSelector = wrapper.getComponent(AppDropdown);
+    sizeSelector.vm.$emit('update:modelValue', '50');
+    expect(wrapper.emitted('update:pageSize')).toBeUndefined();
+    await wrapper.setProps({ loading: false });
+    sizeSelector.vm.$emit('update:modelValue', '18');
+    sizeSelector.vm.$emit('update:modelValue', '25');
+    expect(wrapper.emitted('update:pageSize')).toBeUndefined();
+    sizeSelector.vm.$emit('update:modelValue', '50');
+    expect(wrapper.emitted('update:pageSize')).toEqual([[50]]);
+  });
+
+  it('centers the page number between arrows before the page size in a toolbar', async () => {
+    const wrapper = mountPagination({
+      variant: 'toolbar',
+      offset: 25,
+      limit: 25,
+      total: 111,
+      pageSize: 25,
+      pageSizeOptions: [10, 25, 50],
+    });
+    const buttons = wrapper.findAll('button');
+    expect(buttons.map((button) => button.attributes('aria-label') ?? button.text())).toEqual([
+      'Previous',
+      'Go to page',
+      'Next',
+      '25',
+    ]);
+    expect(wrapper.get('[aria-live]').text()).toBe('2 / 5');
+    expect(wrapper.get('button[aria-label="Go to page"]').attributes('aria-description')).toBe(
+      'Page 2 of 5',
+    );
+    await wrapper.get('button[aria-label="Previous"]').trigger('click');
+    await wrapper.get('button[aria-label="Next"]').trigger('click');
+    expect(wrapper.emitted('update:offset')).toEqual([[0], [50]]);
+    expect(wrapper.emitted('next')).toBeUndefined();
+    await wrapper.setProps({ showNavigation: false });
+    expect(wrapper.find('[aria-live]').exists()).toBe(false);
+    expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['25']);
+  });
+
+  it.each([
+    { mode: 'offset', offset: 25, limit: 25, total: 240, event: 'update:offset', expected: 150 },
+    { mode: 'pages', page: 2, pageCount: 10, event: 'update:page', expected: 7 },
+  ])(
+    'jumps to a valid page in $mode mode and rejects impossible values',
+    async ({ event, expected, ...props }) => {
+      const wrapper = mountPagination(props);
+      await wrapper.get('button[aria-label="Go to page"]').trigger('click');
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+      const field = wrapper.get('input');
+      const form = wrapper.get('form');
+      for (const invalid of ['0', '11', '2.5', '7e0', '']) {
+        await field.setValue(invalid);
+        await form.trigger('submit');
+        expect(field.attributes('aria-invalid')).toBe('true');
+      }
+      expect(wrapper.emitted(event)).toBeUndefined();
+      await field.setValue('7');
+      await form.trigger('submit');
+      expect(wrapper.emitted(event)).toEqual([[expected]]);
+      wrapper.unmount();
+    },
+  );
+
+  it('does not offer an arbitrary jump when only the next offset is known', () => {
+    const wrapper = mountPagination({ offset: 50, limit: 50, hasMore: true });
+    expect(wrapper.find('button[aria-label="Next"]').exists()).toBe(true);
+    expect(wrapper.find('button[aria-label="Go to page"]').exists()).toBe(false);
+  });
+
+  it('stops offset arrows at the bounds of a known total', async () => {
+    const wrapper = mountPagination({ total: 45, offset: 0, limit: 20 });
+    expect(wrapper.get('button[aria-label="Previous"]').attributes('disabled')).toBeDefined();
+    await wrapper.get('button[aria-label="Next"]').trigger('click');
+    expect(wrapper.emitted('update:offset')).toEqual([[20]]);
+    await wrapper.setProps({ offset: 40 });
+    expect(wrapper.get('button[aria-label="Next"]').attributes('disabled')).toBeDefined();
+    await wrapper.get('button[aria-label="Previous"]').trigger('click');
+    expect(wrapper.emitted('update:offset')).toEqual([[20], [20]]);
+  });
+
+  it('uses the server continuation for arrows and stops at an explicit final offset', async () => {
+    const wrapper = mountPagination({ offset: 25, limit: 25, nextOffset: 90 });
+    await wrapper.get('button[aria-label="Next"]').trigger('click');
+    expect(wrapper.emitted('update:offset')).toEqual([[90]]);
+    expect(wrapper.emitted('next')).toBeUndefined();
+
+    await wrapper.setProps({ offset: 90, nextOffset: 90 });
+    expect(wrapper.get('button[aria-label="Next"]').attributes('disabled')).toBeDefined();
+
+    await wrapper.setProps({ nextOffset: null, hasMore: true, total: 150 });
+    expect(wrapper.get('button[aria-label="Next"]').attributes('disabled')).toBeDefined();
+    await wrapper.get('button[aria-label="Previous"]').trigger('click');
+    expect(wrapper.emitted('update:offset')).toEqual([[90], [65]]);
+  });
+
+  it('emits page numbers from both arrow controls in page mode', async () => {
+    const wrapper = mountPagination({
+      mode: 'pages',
+      page: 2,
+      pageCount: 4,
+      hasPrev: true,
+      hasNext: true,
+    });
+    await wrapper.get('button[aria-label="Previous"]').trigger('click');
+    await wrapper.get('button[aria-label="Next"]').trigger('click');
+    expect(wrapper.emitted('update:page')).toEqual([[1], [3]]);
+    expect(wrapper.emitted('update:offset')).toBeUndefined();
   });
 
   it('shows only the continuation action for cursor-backed results', async () => {

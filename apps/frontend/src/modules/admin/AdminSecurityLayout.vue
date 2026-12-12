@@ -152,7 +152,6 @@ const active = computed(() => String(route.name ?? 'admin-security'));
   <AppSettingsPage
     class="core-security"
     :title="$t(unlocked ? 'admin.security' : 'coreSecurity.confirmIdentityTitle')"
-    :title-visually-hidden="unlocked"
     :active="active"
     :items="unlocked ? items : []"
     :label="$t('admin.security')"

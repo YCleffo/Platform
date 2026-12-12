@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/shared/i18n/messages/en';
 import { operatorEn } from '@/shared/i18n/operator';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import OperatorCatalogView from './OperatorCatalogView.vue';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
@@ -22,7 +23,7 @@ function mountCatalog() {
           messages: { en: { ...messages, operator: operatorEn } },
         }),
       ],
-      stubs: { RouterLink: true },
+      stubs: { RouterLink: true, Teleport: true },
     },
   });
   const button = (label: string) =>
@@ -47,6 +48,7 @@ describe('Operator catalog feedback', () => {
       await flushPromises();
       await button('New plan').trigger('click');
       await wrapper.get('input#catalog-code').setValue('plus');
+      expect(wrapper.getComponent(AppDialog).props('confirmClose')).toBe(true);
       await button('Try again').trigger('click');
       await flushPromises();
       expect(get).toHaveBeenCalledTimes(2);
@@ -98,6 +100,8 @@ describe('Operator catalog feedback', () => {
     try {
       await flushPromises();
       await button('Edit draft').trigger('click');
+      expect(wrapper.getComponent(AppDialog).props('modelValue')).toBe(true);
+      expect(wrapper.get('table').text()).toContain('Plus');
       await button('Publish').trigger('click');
       const dialog = wrapper.getComponent(AppConfirmDialog);
       expect(dialog.props('modelValue')).toBe(true);

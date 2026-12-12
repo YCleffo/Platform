@@ -450,8 +450,8 @@ try {
       assert.equal(await hints.isChecked(), false);
       assert.equal(await settings.locator('.app-bottom-nav__label--visible').count(), 0);
       await settings.goto(`${base}/__dev/components`);
-      await settings.locator('[data-row-key="en"] button[aria-haspopup="menu"]').click();
-      const duplicate = settings.locator('[data-menu-id="duplicate"]');
+      await settings.locator('[data-row-key="en"] button[aria-haspopup="dialog"]').click();
+      const duplicate = settings.getByRole('dialog').locator('[data-menu-id="duplicate"]');
       await duplicate.hover();
       await settings.getByRole('tooltip').filter({ hasText: /Shift.*D/ })
         .waitFor({ state: 'visible', timeout: 650 })

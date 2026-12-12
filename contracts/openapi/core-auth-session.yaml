@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Сессия и подтверждение личности Core
-  version: 1.0.0
+  version: 1.1.0
 paths:
   /api/auth/refresh:
     post:
@@ -11,6 +11,8 @@ paths:
         может использовать привязанную к вкладке защищённую HttpOnly cookie.
         Сервер принимает её только при Sec-Fetch-Site со значением same-origin.
         Восстановление не создаёт новую сессию и не меняет абсолютный срок её жизни.
+        Необязательный поиск сессии из той же вкладки может запросить ответ 204,
+        если действующей сессии нет. По умолчанию в этом случае возвращается 401.
       parameters:
         - in: header
           name: X-Platform-Browser-Tab
@@ -31,6 +33,10 @@ paths:
                   required: [browserSession]
                   properties:
                     browserSession: { type: boolean, enum: [true] }
+                    allowMissingSession:
+                      type: boolean
+                      default: false
+                      description: Не считать отсутствие действующей сессии ошибкой при восстановлении из той же вкладки.
                   additionalProperties: false
       responses:
         '200':
@@ -58,6 +64,12 @@ paths:
                       identity:
                         type: object
                         description: Проверенные сервером данные и разрешения текущего аккаунта. Только для browserSession.
+        '204':
+          description: В режиме allowMissingSession действующей сессии нет. Учётные данные не возвращаются.
+          headers:
+            Set-Cookie:
+              description: Удаляет cookie этой вкладки.
+              schema: { type: string }
         '401':
           description: Сессия отсутствует, истекла, отозвана или учётные данные не подходят.
   /api/auth/me/security-confirmation:

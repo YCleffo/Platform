@@ -27,7 +27,9 @@ const { submitting, message, run, clearError } = useAsyncAction(async () => {
     mode.value === 'recovery' ? recovery.value.trim() : undefined,
     controller.signal,
   );
-  if (!controller.signal.aborted) {
+  if (!controller.signal.aborted && auth.isAuthenticated) {
+    await fields.value?.showSuccess();
+    if (controller.signal.aborted || !auth.isAuthenticated) return;
     await router.push(redirectTarget.value ?? { name: 'cabinet' });
   }
 });
@@ -62,7 +64,6 @@ async function onSubmit(): Promise<void> {
 
 onMounted(() => {
   if (auth.mfaChallenge === null) void router.push({ name: 'login' });
-  else fields.value?.focus();
 });
 onBeforeUnmount(() => {
   controller.abort();

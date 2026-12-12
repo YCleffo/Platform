@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import {
   Bell,
@@ -8,28 +8,19 @@ import {
   CircleCheck,
   Home,
   LayoutGrid,
-  LogOut,
   Message,
   TransferHorizontal,
 } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
-import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
 import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-import AppShellPreferences from '@/app/layouts/AppShellPreferences.vue';
-import AppWorkspaceShell from '@/app/layouts/AppWorkspaceShell.vue';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import type { MenuGroup, MenuLink } from '@/app/layouts/appNavigationLinks';
 import { useEducationI18n } from '../i18n';
+import EducationPortalLayout from '../EducationPortalLayout.vue';
 import EducationState from '../EducationState.vue';
 import { parentChildKey, useParentWorkspace } from './workspace';
-import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
-import '../education.css';
-import './parent.css';
 const workspace = useParentWorkspace();
 const operations = useOperationsCenter();
 watch(
@@ -156,87 +147,38 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <AppWorkspaceShell
-    class="education-shell education-parent"
+  <EducationPortalLayout
+    class="education-parent"
     main-id="parent-main"
     :items="navigation"
     :active-route="String(activeSection ?? '')"
     :groups="groups"
-    wrap-actions
+    :tabs="tabItems"
+    :label="t('education.parentCabinet')"
+    :identity="workspace.context?.displayName"
+    :loading="workspace.loading"
+    :error="workspace.error"
+    :selector="{
+      id: 'education-parent-child',
+      value: workspace.selectedKey,
+      label: t('education.selectedChild'),
+      options: choices,
+    }"
+    @select="chooseChild"
+    @retry="refreshContext"
   >
-    <template #header-context="{ desktop }">
-      <AppTabs
-        v-if="desktop && tabItems.length"
-        class="edu-parent-nav"
-        :model-value="String(activeSection)"
-        :items="tabItems"
-        :label="t('education.parentCabinet')"
-        size="s"
-      />
-    </template>
-    <template #header-actions="{ desktop }">
-      <WorkspaceShellControls
-        :show-operations="false"
-        compact
-      />
-      <template v-if="desktop">
-        <AppIconButton
-          :label="t('education.changeContext')"
-          to="/education/contexts"
-        >
-          <TransferHorizontal
-            :size="18"
-            aria-hidden="true"
-          />
-        </AppIconButton>
-        <AppShellPreferences />
-        <AppIconButton
-          :label="t('education.signOut')"
-          variant="soft"
-          @click="auth.logout()"
-        >
-          <LogOut
-            :size="18"
-            aria-hidden="true"
-          />
-        </AppIconButton>
-      </template>
-    </template>
-    <template #menu-footer="{ close }">
-      <AppButton
-        block
-        variant="secondary"
-        leading-icon="logout"
-        @click="
-          close();
-          auth.logout();
-        "
+    <template #actions>
+      <RouterLink
+        to="/parent/activate"
+        class="app-compact-link"
       >
-        {{ t('education.signOut') }}
-      </AppButton>
+        {{ t('education.activateParentInvitation') }}
+      </RouterLink>
     </template>
-    <AppPageHeader
-      class="edu-page-title"
-      :title="t('education.parentCabinet')"
+    <template
+      v-if="workspace.context"
+      #notices
     >
-      <template #meta>
-        <p class="edu-subtle">{{ workspace.context?.displayName }}</p>
-      </template>
-      <template #actions>
-        <RouterLink
-          to="/parent/activate"
-          class="edu-link"
-        >
-          {{ t('education.activateParentInvitation') }}
-        </RouterLink>
-      </template>
-    </AppPageHeader>
-    <EducationState
-      :loading="workspace.loading"
-      :error="workspace.error"
-      @retry="refreshContext"
-    />
-    <template v-if="workspace.context">
       <AppCard
         v-if="workspace.context.notices?.length"
         :aria-label="t('education.familyHistory')"
@@ -244,34 +186,30 @@ onBeforeUnmount(() => {
       >
         <details>
           <summary>{{ t('education.parentAccessNotices') }}</summary>
-          <ul class="edu-list">
+          <AppItemList>
             <li
               v-for="notice in workspace.context.notices"
               :key="notice.id"
             >
               {{ t(`education.parentNotice_${notice.kind}`) }}
             </li>
-          </ul>
+          </AppItemList>
         </details>
       </AppCard>
-      <AppDropdown
-        v-if="choices.length"
-        id="education-parent-child"
-        class="edu-parent-child"
-        :model-value="workspace.selectedKey"
-        :options="choices"
-        :label="t('education.selectedChild')"
-        @update:model-value="(value) => chooseChild(String(value))"
+    </template>
+    <template
+      v-if="workspace.child?.groups.length"
+      #context
+    >
+      <p class="app-secondary-text">
+        {{ workspace.child.groups.map((group) => group.name).join(', ') }}
+      </p>
+    </template>
+    <template v-if="workspace.context">
+      <RouterView
+        v-if="workspace.child"
+        :key="workspace.revision"
       />
-      <template v-if="workspace.child">
-        <p class="edu-subtle">
-          {{ workspace.child.organizationName }}
-          <span v-if="workspace.child.groups.length">
-            · {{ workspace.child.groups.map((group) => group.name).join(', ') }}
-          </span>
-        </p>
-        <RouterView :key="workspace.revision" />
-      </template>
       <EducationState
         v-else
         :empty="
@@ -279,5 +217,5 @@ onBeforeUnmount(() => {
         "
       />
     </template>
-  </AppWorkspaceShell>
+  </EducationPortalLayout>
 </template>

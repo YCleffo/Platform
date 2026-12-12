@@ -49,11 +49,12 @@ final class PersonInput
         );
     }
 
-    public static function updatePerson(string $id, mixed $body): UpdatePersonCommand
+    public static function updatePerson(string $id, mixed $body, bool $selfService = false): UpdatePersonCommand
     {
         $data = self::body($body);
         $result = new Result();
         $allowed = ['givenName', 'familyName', 'middleName', 'displayName', 'birthDate'];
+        $allowed[] = $selfService ? 'avatarBase64' : 'jobTitle';
         self::rejectUnknown($data, $allowed, $result);
 
         $provided = array_filter(
@@ -69,6 +70,8 @@ final class PersonInput
         $middleName = self::personName($data, 'middleName', 120, true, false, $result);
         $displayName = self::displayName($data, 'displayName', 255, true, false, $result);
         $birthDate = self::date($data, 'birthDate', false, $result);
+        $jobTitle = $selfService ? null : self::label($data, 'jobTitle', 120, true, false, $result);
+        $avatar = $selfService ? self::avatar($data['avatarBase64'] ?? null, $result) : null;
 
         self::throwIfInvalid($result);
 
@@ -84,7 +87,30 @@ final class PersonInput
             displayName: $displayName,
             birthDateProvided: array_key_exists('birthDate', $data),
             birthDate: $birthDate,
+            jobTitleProvided: !$selfService && array_key_exists('jobTitle', $data),
+            jobTitle: $jobTitle,
+            avatarProvided: $selfService && array_key_exists('avatarBase64', $data),
+            avatarBase64: $avatar,
+            activeOnly: $selfService,
         );
+    }
+
+    private static function avatar(mixed $value, Result $result): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        $bytes = is_string($value) && strlen($value) <= 174764 ? base64_decode($value, true) : false;
+        if ($bytes !== false && strlen($bytes) <= 131072
+            && str_starts_with($bytes, "\xFF\xD8\xFF") && str_ends_with($bytes, "\xFF\xD9")) {
+            $image = @getimagesizefromstring($bytes);
+            if ($image !== false && $image[2] === IMAGETYPE_JPEG
+                && $image[0] >= 1 && $image[0] <= 256 && $image[1] >= 1 && $image[1] <= 256) {
+                return base64_encode($bytes);
+            }
+        }
+        $result->addError(ApiMessage::VALIDATION_TEXT_INVALID, valuePath: ['avatarBase64']);
+        return null;
     }
 
     public static function createContact(string $personId, mixed $body): CreatePersonContactCommand

@@ -21,9 +21,6 @@ const channel =
 function clearLocalSession(): void {
   tokens = null;
   resetSessionLocales();
-  void import('@/shared/realtime/realtimeClient').then(({ realtimeClient }) =>
-    realtimeClient.disconnect(),
-  );
   runSessionReset();
   epoch.value += 1;
 }

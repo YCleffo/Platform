@@ -2,7 +2,8 @@
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { AppIcon } from '@/shared/ui/icons';
-import { useEducationI18n } from '@/modules/education/i18n';
+import { useI18n } from 'vue-i18n';
+import { actT } from '@/modules/activity/activityI18n';
 import type { AssessmentVersion } from '../composables/useAssessmentPersistence';
 
 defineProps<{
@@ -13,16 +14,16 @@ const emit = defineEmits<{
   close: [];
 }>();
 
-const { t } = useEducationI18n();
+const { t } = useI18n();
 </script>
 
 <template>
   <AppCard
-    class="edu-versions-panel edu-assessment-stack"
     as="section"
+    stacked
   >
     <header class="edu-versions-panel__head">
-      <h2>{{ t('education.versionHistory') }}</h2>
+      <h2>{{ actT('versionHistory') }}</h2>
       <AppButton
         :label="t('common.close')"
         type="button"
@@ -45,10 +46,10 @@ const { t } = useEducationI18n();
       >
         <span>
           <strong>v{{ ver.versionNumber }}</strong>
-          · {{ ver.questionsCount ?? 0 }} {{ t('education.questionsCount') }}
+          · {{ ver.questionsCount ?? 0 }} {{ actT('questionsCount') }}
         </span>
         <span>
-          {{ ver.attemptsCount ?? 0 }} {{ t('education.completedAttempts') }} ·
+          {{ ver.attemptsCount ?? 0 }} {{ actT('completedAttemptCount') }} ·
           {{ ver.createdAt.slice(0, 10) }}
         </span>
       </li>
@@ -57,13 +58,6 @@ const { t } = useEducationI18n();
 </template>
 
 <style scoped>
-.edu-assessment-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  min-width: 0;
-}
-
 .edu-versions-list {
   list-style: none;
   margin: 0;

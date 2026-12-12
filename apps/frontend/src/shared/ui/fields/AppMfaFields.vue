@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId } from 'vue';
+import { computed, nextTick, ref, useId, watch } from 'vue';
 import AppButton from '../actions/AppButton.vue';
 import AppInput from './AppInput.vue';
 
@@ -9,10 +9,11 @@ const props = withDefaults(
     recoveryId: string;
     toggleRecoveryId?: string;
     toggleCodeId?: string;
+    autofocus?: boolean;
     disabled?: boolean;
     invalid?: boolean;
   }>(),
-  { disabled: false, invalid: false },
+  { autofocus: true, disabled: false, invalid: false },
 );
 const emit = defineEmits<{ completed: []; edit: [] }>();
 const code = defineModel<string>('code', { required: true });
@@ -21,15 +22,31 @@ const mode = defineModel<'totp' | 'recovery'>('mode', { required: true });
 const helpId = useId();
 const codeInput = ref<HTMLInputElement | null>(null);
 const recoveryField = ref<InstanceType<typeof AppInput> | null>(null);
+const cells = ref<HTMLElement | null>(null);
+const successMessage = ref<HTMLElement | null>(null);
+const verified = ref(false);
 const digits = computed(() => Array.from({ length: 6 }, (_, index) => code.value[index] ?? ''));
 const activeDigit = computed(() => Math.min(code.value.length, 5));
 
 function focus(): void {
+  if (props.disabled || verified.value) return;
   if (mode.value === 'totp') codeInput.value?.focus();
   else recoveryField.value?.focus();
 }
 
+// The challenge can render before the sign-in request has released the field.
+watch(
+  () =>
+    props.autofocus &&
+    !props.disabled &&
+    !verified.value &&
+    Boolean(mode.value === 'totp' ? codeInput.value : recoveryField.value),
+  focus,
+  { flush: 'post', once: true },
+);
+
 function onCodeInput(event: Event): void {
+  if (props.disabled || verified.value) return;
   const field = event.target as HTMLInputElement;
   const next = field.value.replace(/\D/g, '').slice(0, 6);
   if (field.value !== next) field.value = next;
@@ -40,7 +57,7 @@ function onCodeInput(event: Event): void {
 }
 
 async function switchMode(): Promise<void> {
-  if (props.disabled) return;
+  if (props.disabled || verified.value) return;
   code.value = '';
   recovery.value = '';
   mode.value = mode.value === 'totp' ? 'recovery' : 'totp';
@@ -49,11 +66,22 @@ async function switchMode(): Promise<void> {
   focus();
 }
 
-defineExpose({ focus });
+async function showSuccess(): Promise<void> {
+  verified.value = true;
+  await nextTick();
+  const target = mode.value === 'totp' ? cells.value : successMessage.value;
+  const animations = target?.getAnimations?.() ?? [];
+  await Promise.allSettled(animations.map((animation) => animation.finished));
+}
+
+defineExpose({ focus, showSuccess });
 </script>
 
 <template>
-  <div class="app-mfa-fields">
+  <div
+    class="app-mfa-fields"
+    data-route-focus-preserve
+  >
     <template v-if="mode === 'totp'">
       <label
         class="app-mfa-fields__label"
@@ -63,7 +91,7 @@ defineExpose({ focus });
       </label>
       <div
         class="mfa-pin"
-        :class="{ 'mfa-pin--error': invalid }"
+        :class="{ 'mfa-pin--error': invalid && !verified, 'mfa-pin--success': verified }"
       >
         <input
           :id="totpId"
@@ -74,11 +102,12 @@ defineExpose({ focus });
           autocomplete="one-time-code"
           class="mfa-pin__input"
           :aria-describedby="helpId"
-          :aria-invalid="invalid || undefined"
-          :disabled="disabled"
+          :aria-invalid="(invalid && !verified) || undefined"
+          :disabled="disabled || verified"
           @input="onCodeInput"
         />
         <div
+          ref="cells"
           class="mfa-pin__cells"
           aria-hidden="true"
         >
@@ -98,6 +127,7 @@ defineExpose({ focus });
       <p
         :id="helpId"
         class="app-mfa-fields__hint"
+        v-if="!verified"
       >
         {{ $t('auth.mfaCodeIntro') }}
       </p>
@@ -111,16 +141,25 @@ defineExpose({ focus });
       :hint="$t('auth.mfaRecoveryIntro')"
       autocomplete="off"
       :maxlength="128"
-      :disabled="disabled"
+      :disabled="disabled || verified"
       @update:model-value="emit('edit')"
     />
+    <p
+      v-if="verified"
+      :id="mode === 'totp' ? helpId : undefined"
+      ref="successMessage"
+      class="app-mfa-fields__hint app-mfa-fields__success"
+      role="status"
+    >
+      {{ $t('auth.mfaVerified') }}
+    </p>
     <AppButton
       :id="mode === 'totp' ? toggleRecoveryId : toggleCodeId"
       class="app-mfa-fields__mode"
       type="button"
       size="s"
       variant="ghost"
-      :disabled="disabled"
+      :disabled="disabled || verified"
       @click="switchMode"
     >
       {{ $t(mode === 'totp' ? 'auth.mfaUseRecovery' : 'auth.mfaUseCode') }}
@@ -148,6 +187,9 @@ defineExpose({ focus });
   font-weight: var(--type-body-small-weight);
   line-height: var(--type-body-small-line);
 }
+.app-mfa-fields__success {
+  color: var(--success-text);
+}
 .app-mfa-fields__mode {
   justify-self: center;
   max-inline-size: 100%;
@@ -172,11 +214,12 @@ defineExpose({ focus });
 .mfa-pin__cell {
   display: grid;
   place-items: center;
-  min-block-size: var(--control-size-l);
+  aspect-ratio: 1;
+  min-block-size: 0;
   min-inline-size: 0;
   background: var(--surface);
   border: var(--control-stroke) solid var(--border);
-  border-radius: var(--radius-control-m);
+  border-radius: var(--radius-control-s);
   color: var(--text-1);
   transition: var(--theme-transition);
 }
@@ -190,11 +233,48 @@ defineExpose({ focus });
 }
 .mfa-pin--error .mfa-pin__cell {
   border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+.mfa-pin--success .mfa-pin__cell {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success-text);
+}
+.mfa-pin--error .mfa-pin__cells {
+  animation: mfa-rejected var(--motion-control-duration) var(--motion-ease);
+}
+.mfa-pin--success .mfa-pin__cells,
+.app-mfa-fields__success {
+  animation: mfa-verified var(--motion-control-duration) var(--motion-ease);
 }
 .mfa-pin__digit {
   font-size: var(--type-h2-size);
   font-weight: var(--type-h2-weight);
   line-height: var(--type-h2-line);
   font-variant-numeric: tabular-nums;
+}
+@keyframes mfa-rejected {
+  25% {
+    transform: translateX(calc(-1 * var(--space-4)));
+  }
+  50% {
+    transform: translateX(var(--space-4));
+  }
+  75% {
+    transform: translateX(calc(-1 * var(--space-2)));
+  }
+}
+@keyframes mfa-verified {
+  40% {
+    transform: scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mfa-pin--error .mfa-pin__cells,
+  .mfa-pin--success .mfa-pin__cells,
+  .app-mfa-fields__success {
+    animation: none;
+  }
 }
 </style>

@@ -6,7 +6,7 @@
 
 ## Служба и поставщик учётных данных
 
-`Platform.Agent.Service` работает как LocalSystem через SCM или в явно включённом режиме разработки `--console`. `Platform.Agent.Ui` — Windows Forms с необязательным консольным JSON-клиентом. Канал `platform-agent` обслуживает запросы статуса, регистрации и завершения сеанса. Доступ проверяется через SID и членство в администраторах средствами ОС. Канал не отдаёт пароли Windows. Запрос о завершении получает аутентифицированный сервер до локального выхода.
+`Service` работает как LocalSystem через SCM или в явно включённом режиме разработки `--console`. `Agent` — Windows Forms с необязательным консольным JSON-клиентом. Канал `platform-agent` обслуживает запросы статуса, регистрации и завершения сеанса. Доступ проверяется через SID и членство в администраторах средствами ОС. Канал не отдаёт пароли Windows. Запрос о завершении получает аутентифицированный сервер до локального выхода.
 
 `Platform.CredentialProvider` — отдельная x64 COM DLL для `CPUS_LOGON` с одной плиткой класса. Она не отключает, не фильтрует, не заменяет и автоматически не выбирает системные плитки. Название видно при любом состоянии выбора. Используются CLSID `{A14BF3C8-E945-47C4-83AB-38CF95BB7F02}` и экспорты `DllGetClassObject`/`DllCanUnloadNow`. Контракта `DllRegisterServer` и `regsvr32` нет.
 
@@ -29,10 +29,10 @@
 ## Сборка и установка
 
 ```powershell
-dotnet build .\apps\agent\Platform.Agent.Service\Platform.Agent.Service.csproj
-dotnet build .\apps\agent\Platform.Agent.Ui\Platform.Agent.Ui.csproj
+dotnet build .\apps\agent\Service\Platform.Service.csproj
+dotnet build .\apps\agent\Agent\Platform.Agent.csproj
 # C++ requires VS C++ v143 x64 tools plus Windows SDK:
-msbuild .\apps\agent\Platform.CredentialProvider\Platform.CredentialProvider.vcxproj /p:Configuration=Release /p:Platform=x64
+msbuild .\apps\agent\Service\Native\CredentialProvider\Platform.CredentialProvider.vcxproj /p:Configuration=Release /p:Platform=x64
 ```
 
 `Install-Service.ps1` копирует опубликованную службу в Program Files, ограничивает ACL в ProgramData, создаёт или обновляет только `PlatformAgent`, задаёт окружение LocalSystem и при необходимости регистрирует поставщик x64. `Test-Service.ps1` проверяет IPC и конфигурацию. `Uninstall-Service.ps1` удаляет собственные регистрации SCM/COM, сохраняя файлы, аккаунты, профили, Documents и журналы. Аварийное снятие регистрации может использовать просроченное разрешение, но только для той же ВМ с совпадающими MachineGuid и виртуальной прошивкой.

@@ -1,5 +1,20 @@
 import type { Component } from 'vue';
-import { Building2, Eye, Layers, LayoutGrid, Settings, ShieldCheck, Tag } from '@/shared/ui/icons';
+import {
+  Blocks,
+  Building2,
+  ClipboardList,
+  FolderSecurity,
+  History,
+  LayoutGrid,
+  Lock,
+  People,
+  Settings,
+  ShieldCheck,
+  ShieldStar,
+  User,
+  UserId,
+  Wallet,
+} from '@/shared/ui/icons';
 
 export interface AdminNavItem {
   label: string;
@@ -36,13 +51,13 @@ export function createAdminSections(t: AdminTranslate): AdminSection[] {
         {
           label: t('admin.persons'),
           name: 'admin-persons',
-          icon: Layers,
+          icon: People,
           permission: 'core.persons.read',
         },
         {
           label: t('admin.accounts'),
           name: 'admin-accounts',
-          icon: Tag,
+          icon: UserId,
           permission: 'core.accounts.read',
         },
         {
@@ -54,13 +69,13 @@ export function createAdminSections(t: AdminTranslate): AdminSection[] {
         {
           label: t('platformAdmin.superadmin'),
           name: 'admin-superadmin',
-          icon: ShieldCheck,
+          icon: ShieldStar,
           permission: 'core.superadmin',
         },
         {
           label: t('admin.modules'),
           name: 'admin-modules',
-          icon: Settings,
+          icon: Blocks,
           permission: 'core.modules.read',
         },
         {
@@ -78,19 +93,19 @@ export function createAdminSections(t: AdminTranslate): AdminSection[] {
         {
           label: t('admin.privacy'),
           name: 'admin-privacy',
-          icon: Eye,
+          icon: ClipboardList,
           permission: 'core.privacy.requests.read',
         },
         {
           label: t('admin.privacyRegistry'),
           name: 'admin-privacy-registry',
-          icon: Eye,
+          icon: FolderSecurity,
           permission: 'core.privacy.read',
         },
-        { label: t('admin.audit'), name: 'admin-audit', icon: Eye, permission: 'core.superadmin' },
-        { label: t('admin.security'), name: 'admin-security', icon: ShieldCheck },
-        { label: t('coreProfile.title'), name: 'admin-profile', icon: Settings },
-        { label: t('admin.finance'), name: 'admin-finance', icon: Tag },
+        { label: t('admin.audit'), name: 'admin-audit', icon: History, permission: 'core.superadmin' },
+        { label: t('admin.security'), name: 'admin-security', icon: Lock },
+        { label: t('coreProfile.title'), name: 'admin-profile', icon: User },
+        { label: t('admin.finance'), name: 'admin-finance', icon: Wallet },
       ],
     },
   ];

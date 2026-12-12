@@ -7,6 +7,7 @@ import { ApiError, NetworkError } from '@/shared/api/errors';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { studentSession } from './session';
 import { storageApi, type StorageDirectory } from './storage';
+import StudentDocumentsToolbar from './StudentDocumentsToolbar.vue';
 import StudentDocumentsView from './StudentDocumentsView.vue';
 vi.mock('../i18n', () => ({
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
@@ -41,7 +42,7 @@ const file = {
   id,
   path: 'projects/week1/code.txt',
   version: 2,
-  sizeBytes: 3,
+  sizeBytes: 1536,
   sha256: 'a'.repeat(64),
   createdAt: '2026-03-08T10:00:00Z',
 };
@@ -69,9 +70,9 @@ beforeEach(() => {
     id,
     studentId: id,
     maxFiles: 10,
-    maxBytes: 1000,
+    maxBytes: 10_240,
     fileCount: 1,
-    totalBytes: 3,
+    totalBytes: 1536,
     createdAt: file.createdAt,
   });
   vi.mocked(storageApi.directory).mockImplementation(async (_, path) => {
@@ -95,6 +96,32 @@ afterEach(() => {
   studentSession.personId = '';
 });
 describe('student documents', () => {
+  it('shows accessible byte progress while downloading and supports cancellation', async () => {
+    const toolbar = mount(StudentDocumentsToolbar, {
+      props: {
+        folders: [],
+        folder: '',
+        uploadFolder: '',
+        uploadBusy: false,
+        uploadPreview: null,
+        transferProgress: null,
+        downloading: true,
+        downloadProgress: { loaded: 512, total: 1024, phase: 'downloading' },
+      },
+      global: { plugins: [i18n], stubs },
+    });
+    wrapper = toolbar;
+    const progress = toolbar.get('#document-download-progress[role="progressbar"]');
+    expect(progress.attributes('aria-valuenow')).toBe('512');
+    expect(progress.attributes('aria-valuemax')).toBe('1024');
+    const labelId = progress.attributes('aria-labelledby');
+    expect(toolbar.get(`[id="${labelId}"]`).text()).toBe('education.transfer_downloading');
+    await toolbar.get('button[aria-label="education.cancelTransfer"]').trigger('click');
+    expect(toolbar.emitted('cancelDownload')).toEqual([[]]);
+    await toolbar.setProps({ downloading: false });
+    expect(toolbar.find('#document-download-progress').exists()).toBe(false);
+  });
+
   it('opens without a teacher workspace and browses actual nested paths', async () => {
     wrapper = mount(StudentDocumentsView, { global: { plugins: [i18n], stubs } });
     await flushPromises();
@@ -109,6 +136,7 @@ describe('student documents', () => {
     await child!.trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('code.txt');
+    expect(wrapper.text()).toContain('1.5 KB');
   });
   it('clears loaded documents and ignores a pending response after logout', async () => {
     let finish: (value: StorageDirectory) => void = () => undefined;
@@ -171,7 +199,7 @@ describe('student documents', () => {
       0,
       expect.any(AbortSignal),
     );
-    expect(wrapper.findAll('.edu-list__main')).toHaveLength(50);
+    expect(wrapper.findAll('.app-item-list__main')).toHaveLength(50);
     const button = wrapper.get<HTMLButtonElement>('button[aria-label="media.preview"]').element;
     button.focus();
     let finish: (value: StorageDirectory) => void = () => undefined;

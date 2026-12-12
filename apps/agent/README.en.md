@@ -2,9 +2,9 @@
 
 [Русский](README.md) · English
 
-`Platform.Agent.sln` builds the privileged service, unprivileged UI, protocol and recovery tests, S3 storage tests, and isolated HTTP scenario. Build the native Credential Provider separately with MSVC. The old KiberOne Agent projects were removed. Their identifiers remain only in the upgrade files (`Platform.Agent/LegacyInstallation.cs`, `Platform.CredentialProvider/LegacyInstallation.h`, `LegacyInstallation.ps1`) that read earlier installations.
+`Platform.Agent.sln` builds two .NET applications, Service and Agent. The Windows logon library under `Service/Native/CredentialProvider` is built separately with MSVC and does not run as an application.
 
-An existing installation upgrades through `Install-Service.ps1 -MigrateLegacyState`. The installer stops and disables the earlier owned service, moves a matching machine-bound test VM permit to the canonical `Platform\Agent\TestVm` key, invokes the published service's `--migrate-legacy-state` operation, and retires an earlier or currently registered classroom Credential Provider when native mode is not requested. The operation verifies a retained backup and a staged copy before publishing `ProgramData\Platform\Agent`. It preserves unfinished sessions, Documents, managed account SIDs and protected credentials. Conflicting journals and orphaned account records stop the migration for recovery. Service startup checks the migration receipt before using the default state location. The old ProgramData tree, account profiles and binaries are retained after migration for recovery; they are never a fallback runtime.
+The installer upgrades an existing `PlatformAgent` service to `Platform.Service.exe` without changing the registered service name, pipe or state. To import data from the earlier agent, use `Install-Service.ps1 -MigrateLegacyState`. The installer disables the earlier service, transfers the matching test VM permit to `Platform\Agent\TestVm` and invokes `--migrate-legacy-state`. It verifies the backup and staged copy, preserving unfinished sessions, Documents, managed account SIDs and protected credentials. Conflicts stop the migration. Earlier files, profiles and binaries are retained for recovery.
 
 The device credential is stored with machine-scope DPAPI and the state directory is restricted to SYSTEM/administrators. Journals written by earlier agent versions are upgraded on load and the plaintext credential property is removed on the next save. A credential rejected by the backend is marked revoked and is not polled again; an administrator may enroll a replacement device credential over the authenticated UI IPC.
 
@@ -22,33 +22,38 @@ The existing durable journal stores transfer IDs, expected object identity and c
 
 Download partials live in an ACL-protected `.platform-transfer-staging` directory beside Documents. Their location keeps the final rename on the same filesystem and excludes partial files from the Documents manifest. The agent verifies the whole size and SHA-256 before placing a document. Unique existing local bytes receive a verified conflict copy before replacement. SyncIn remains required before ACTIVE. Pending uploads block confirmation, profile cleanup and adoption of another session.
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `PLATFORM_AGENT_TRANSFER_MAX_BYTES` | 10 GiB | Configured file bound. Server quotas and limits also apply |
-| `PLATFORM_AGENT_TRANSFER_CONCURRENCY` | 3 | Maximum parallel multipart requests, bounded to 1–16 |
-| `PLATFORM_AGENT_TRANSFER_BYTES_PER_SECOND` | 0 | Shared upload/download bandwidth limit. Zero disables rate limiting |
-| `PLATFORM_AGENT_TRANSFER_RETRY_ATTEMPTS` | 4 | Bounded retry budget with exponential delay and jitter |
-| `PLATFORM_AGENT_TRANSFER_TIMEOUT_SECONDS` | 900 | Deadline for one transfer attempt. Metadata requests use 30 seconds |
+| Variable                                   | Default | Meaning                                                             |
+| ------------------------------------------ | ------- | ------------------------------------------------------------------- |
+| `PLATFORM_AGENT_TRANSFER_MAX_BYTES`        | 10 GiB  | Configured file bound. Server quotas and limits also apply          |
+| `PLATFORM_AGENT_TRANSFER_CONCURRENCY`      | 3       | Maximum parallel multipart requests, bounded to 1–16                |
+| `PLATFORM_AGENT_TRANSFER_BYTES_PER_SECOND` | 0       | Shared upload/download bandwidth limit. Zero disables rate limiting |
+| `PLATFORM_AGENT_TRANSFER_RETRY_ATTEMPTS`   | 4       | Bounded retry budget with exponential delay and jitter              |
+| `PLATFORM_AGENT_TRANSFER_TIMEOUT_SECONDS`  | 900     | Deadline for one transfer attempt. Metadata requests use 30 seconds |
 
 The targeted lifecycle and IPC regressions use a controlled HTTP implementation. Native Windows service restart, reboot, logon, real S3 multipart and large-file fault acceptance require their corresponding isolated integration scenarios. Existing confirmed file hashes avoid repeated downloads. Full manifest scans still re-hash local content, so timestamp-only matching does not establish integrity.
 
-- `Platform.Agent`: session state machine, durable journal, manifests, HTTP/IPC contracts, native/test session adapters.
-- `Platform.Agent.Service`: LocalSystem SCM host and OS-authenticated named-pipe IPC; `--console` is available for safe development.
-- `Platform.Agent.Ui`: unprivileged Windows Forms UI and optional JSON `--console` status client. Both use the same named-pipe client for service identity and response validation. Enrollment requires an administrator; a managed student can request the end of their own session.
-- `Platform.CredentialProvider`: separate VM-only x64 COM logon tile. C++ v143/Windows SDK build and native VM validation are still required.
-- `Platform.Agent.Tests`, `Platform.Agent.RegressionTests`: targeted autonomous tests using isolated temporary Documents and a controlled HTTP double. The regression suite also rejects a second agent family or legacy solution/project files.
-- `Platform.Agent.StorageTests`: 260 MiB direct-stream upload, multipart/range resume, restart, expired-transfer and cross-tenant secret-leak checks against a controlled S3 HTTP double.
-- `Platform.Agent.HttpScenario`: opt-in integration against production HTTP Device/Storage actions in the separate classroom test database. It uses the test profile adapter and does not verify native Windows logon.
+- `Service` → `Platform.Service.exe`. LocalSystem host, session state and journal, synchronization, OS-authenticated named pipes, and an explicit `--console` development mode.
+- `Agent` → `Platform.Agent.exe`. Unprivileged Windows Forms app with a JSON `--console` mode. Enrollment requires an administrator. A managed student can request the end of their own session.
+
+## Appearance
+
+Choose System, Light, or Dark in the Agent window. The choice is saved for the
+current Windows user. The desktop app uses the same base color tokens as the
+website, and Windows high contrast takes priority. To set the theme for a single
+launch, use `--theme=light`, `--theme=dark`, or `--theme=system`.
 
 ## Targeted local verification
 
 ```powershell
-dotnet build .\apps\agent\Platform.Agent.sln
-dotnet run --project .\apps\agent\Platform.Agent.Tests
-dotnet run --project .\apps\agent\Platform.Agent.RegressionTests
-dotnet run --project .\apps\agent\Platform.Agent.StorageTests
-python .\apps\agent\tests\ipc_smoke.py
+dotnet build .\apps\agent\Platform.Agent.sln -c Release
+dotnet build .\apps\agent\Service -c Verification
+dotnet run --project .\apps\agent\Service -c Verification --no-build -- protocol
+dotnet run --project .\apps\agent\Service -c Verification --no-build -- recovery
+dotnet run --project .\apps\agent\Service -c Verification --no-build -- storage
+python .\apps\agent\Service\Tests\ipc_smoke.py
 ```
+
+The checks in `Service/Tests` cover protocol, recovery and S3, including a 260 MiB streaming upload. Only the `Verification` configuration compiles them. That build cannot run as a service or be installed. `Release` excludes them.
 
 The IPC smoke explicitly disables both native-mode switches. It starts a disposable console process, checks the actual named pipe, then removes only its own temporary test directory. It never registers a service or COM provider and never changes Windows accounts/profiles.
 
@@ -61,22 +66,22 @@ $project = 'platform21-r2-core-test'  # Use your running disposable Compose proj
 $fixture = python apps/backend/tests/Classroom/http-launch.py `
   --source-container "${project}-backend-test" `
   --postgres-container "${project}-postgres-test" | ConvertFrom-Json
-dotnet run --project apps/agent/Platform.Agent.HttpScenario -- $fixture.fixturePath
+dotnet run --project apps/agent/Service -c Verification -- http $fixture.fixturePath
 ```
 
 The scenario verifies student switching, Storage confirmation before cleanup, conflict recovery from a reloaded Agent journal and revocation of the device credential. It drops a successful Storage confirmation response on the first session's sync-out and verifies that the Agent keeps the local bytes, reloads its journal and recovers the receipt before cleaning up. Keep the fixture JSON private because it contains synthetic device enrollment material.
 
 ## Configuration
 
-| Variable | Meaning |
-| --- | --- |
-| `PLATFORM_AGENT_BASE_URL` | HTTPS Platform URL; default local development URL `http://127.0.0.1:8080` requires explicit insecure-local opt-in |
-| `PLATFORM_AGENT_STATE_DIR` | Private journal/credential directory; default actual ProgramData `Platform\Agent` |
-| `PLATFORM_AGENT_DOCUMENTS_ROOT` | Development test Documents root |
-| `PLATFORM_AGENT_ALLOW_INSECURE_HTTP=1` | Allows HTTP only for loopback; remote addresses always require HTTPS |
-| `PLATFORM_AGENT_DANGEROUS_WINDOWS_MODE=1` | Selects the native profile adapter; additionally requires the next guard and an expiring authorized VM permit |
-| `PLATFORM_AGENT_DANGEROUS_MODE=true` | Separate native-operation guard; insufficient without virtual firmware and matching MachineGuid permit |
-| `PLATFORM_AGENT_ALLOW_CONSOLE_IPC=1` | Allows the UI to verify a same-user console pipe for local development; leave disabled for installed service |
+| Variable                                  | Meaning                                                                                                           |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `PLATFORM_AGENT_BASE_URL`                 | HTTPS Platform URL; default local development URL `http://127.0.0.1:8080` requires explicit insecure-local opt-in |
+| `PLATFORM_AGENT_STATE_DIR`                | Private journal/credential directory; default actual ProgramData `Platform\Agent`                                 |
+| `PLATFORM_AGENT_DOCUMENTS_ROOT`           | Development test Documents root                                                                                   |
+| `PLATFORM_AGENT_ALLOW_INSECURE_HTTP=1`    | Allows HTTP only for loopback; remote addresses always require HTTPS                                              |
+| `PLATFORM_AGENT_DANGEROUS_WINDOWS_MODE=1` | Selects the native profile adapter; additionally requires the next guard and an expiring authorized VM permit     |
+| `PLATFORM_AGENT_DANGEROUS_MODE=true`      | Separate native-operation guard; insufficient without virtual firmware and matching MachineGuid permit            |
+| `PLATFORM_AGENT_ALLOW_CONSOLE_IPC=1`      | Allows the UI to verify a same-user console pipe for local development; leave disabled for installed service      |
 
 `AUTHORIZED → PREPARING → WINDOWS_PROFILE_READY → SYNCING_IN → ACTIVE → ENDING → SYNCING_OUT → STORAGE_CONFIRMED → CLEANUP → CLOSED`; failures preserve local data in `SYNC_PENDING` or `RECOVERY_REQUIRED`. Native ACTIVE requires independent WTS SID evidence. A reboot/lost token invalidates the durable prior logon flag and requires recovery.
 

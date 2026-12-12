@@ -14,6 +14,7 @@ import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import { operatorHttp, operatorIdentity } from './session';
 
 interface CatalogPrice {
@@ -49,6 +50,8 @@ const periodOptions = computed(() => [
 const plans = ref<CatalogPlan[]>([]);
 const selected = ref<CatalogPlan | null>(null);
 const creating = ref(false);
+const editorOpen = ref(false);
+const savedForm = ref('');
 const busy = ref(false);
 const loading = ref(false);
 const loadError = ref('');
@@ -63,11 +66,12 @@ const form = reactive({
 });
 const canEdit = computed(() => creating.value || selected.value?.status === 'draft');
 const canPublish = computed(() => selected.value?.status === 'draft');
+const dirty = computed(() => canEdit.value && JSON.stringify(form) !== savedForm.value);
 
 const planColumns = computed<AppDataTableColumn<CatalogPlan>[]>(() => [
+  { key: 'name', label: t('operator.catalogEditor.name'), mobile: 'primary' },
   { key: 'code', label: t('operator.catalogEditor.code'), mono: true },
-  { key: 'name', label: t('operator.catalogEditor.name') },
-  { key: 'version', label: 'v', align: 'end' },
+  { key: 'version', label: t('operator.catalogEditor.version'), align: 'end' },
   { key: 'status', label: t('operator.catalogEditor.statusHeading') },
 ]);
 
@@ -151,6 +155,8 @@ function startCreate(): void {
   creating.value = true;
   mutationError.value = '';
   resetForm();
+  savedForm.value = JSON.stringify(form);
+  editorOpen.value = true;
 }
 
 function startEdit(plan: CatalogPlan): void {
@@ -168,6 +174,8 @@ function startEdit(plan: CatalogPlan): void {
     code,
     value: featureText(value),
   }));
+  savedForm.value = JSON.stringify(form);
+  editorOpen.value = true;
 }
 
 async function save(): Promise<void> {
@@ -278,23 +286,7 @@ onMounted(load);
     width="wide"
   >
     <template #header>
-      <AppPageHeader
-        :title="$t('operator.catalogEditor.title')"
-        :back-to="{ name: 'operator-console' }"
-        :back-label="$t('operator.catalogEditor.back')"
-      >
-        <template
-          v-if="operatorIdentity?.catalog"
-          #actions
-        >
-          <AppButton
-            :disabled="busy"
-            @click="startCreate"
-          >
-            {{ $t('operator.catalogEditor.newPlan') }}
-          </AppButton>
-        </template>
-      </AppPageHeader>
+      <AppPageHeader :title="$t('operator.catalogEditor.title')" />
     </template>
 
     <AppPageSection v-if="!operatorIdentity?.catalog">
@@ -312,13 +304,10 @@ onMounted(load);
       </AppEmptyState>
     </AppPageSection>
 
-    <div
-      v-else
-      class="catalog-editor__layout"
-    >
-      <AppPageSection :title="$t('operator.catalogEditor.plans')">
+    <template v-else>
+      <AppPageSection>
         <AppDataTable
-          mobile-layout="list"
+          mobile-layout="accordion"
           :columns="planColumns"
           :rows="plans"
           :row-key="planRowKey"
@@ -326,8 +315,19 @@ onMounted(load);
           :loading="loading"
           :error="loadError"
           :empty="$t('operator.catalogEditor.empty')"
+          local-search
+          :local-pagination="plans.length > 25"
           @retry="load"
         >
+          <template #toolbar-actions>
+            <AppButton
+              leading-icon="plus"
+              :disabled="busy"
+              @click="startCreate"
+            >
+              {{ $t('operator.catalogEditor.newPlan') }}
+            </AppButton>
+          </template>
           <template #cell-code="{ row }">
             <code>{{ row.code }}</code>
           </template>
@@ -357,138 +357,143 @@ onMounted(load);
         </AppDataTable>
       </AppPageSection>
 
-      <AppPageSection
-        v-if="creating || selected"
+      <AppDialog
+        v-model="editorOpen"
+        size="l"
+        :persistent="busy"
+        :confirm-close="dirty"
         :title="
           creating
             ? $t('operator.catalogEditor.createTitle')
             : $t('operator.catalogEditor.editTitle')
         "
       >
-        <AppErrorState
-          v-if="mutationError"
-          :message="mutationError"
-          kind="validation"
-        />
-        <p
-          v-if="selected"
-          class="catalog-editor__muted"
-        >
-          {{ selected.code }} · v{{ selected.version }} · {{ statusLabel(selected.status) }}
-        </p>
-
-        <AppInput
-          id="catalog-code"
-          v-model="form.code"
-          :label="$t('operator.catalogEditor.code')"
-          :disabled="selected !== null && !creating"
-          :hint="$t('operator.catalogEditor.codeHint')"
-        />
-        <AppInput
-          id="catalog-name"
-          v-model="form.name"
-          :label="$t('operator.catalogEditor.name')"
-          :disabled="!canEdit || busy"
-          required
-        />
-
-        <fieldset
-          class="catalog-editor__fieldset"
-          :disabled="!canEdit || busy"
-        >
-          <legend>{{ $t('operator.catalogEditor.prices') }}</legend>
-          <div
-            v-for="(price, index) in form.prices"
-            :key="index"
-            class="catalog-editor__row"
+        <div class="catalog-editor__form">
+          <AppErrorState
+            v-if="mutationError"
+            :message="mutationError"
+            kind="validation"
+          />
+          <p
+            v-if="selected"
+            class="catalog-editor__muted"
           >
-            <AppDropdown
-              :id="`catalog-currency-${index}`"
-              :model-value="price.currency"
-              :label="$t('operator.catalogEditor.currency')"
-              :options="[{ value: 'RUB', label: 'RUB' }]"
-              show-label
-              @update:model-value="price.currency = String($event)"
-            />
-            <AppInput
-              :id="`catalog-amount-${index}`"
-              v-model.number="price.amount_minor"
-              :label="$t('operator.catalogEditor.amount')"
-              inputmode="numeric"
-              min="0"
-              type="number"
-            />
-            <AppDropdown
-              :id="`catalog-period-${index}`"
-              :model-value="price.billing_period"
-              :label="$t('operator.catalogEditor.period')"
-              :options="periodOptions"
-              show-label
-              @update:model-value="price.billing_period = String($event)"
-            />
+            {{ selected.code }} · v{{ selected.version }} · {{ statusLabel(selected.status) }}
+          </p>
+
+          <AppInput
+            id="catalog-code"
+            v-model="form.code"
+            :label="$t('operator.catalogEditor.code')"
+            :disabled="busy || (selected !== null && !creating)"
+            :hint="$t('operator.catalogEditor.codeHint')"
+          />
+          <AppInput
+            id="catalog-name"
+            v-model="form.name"
+            :label="$t('operator.catalogEditor.name')"
+            :disabled="!canEdit || busy"
+            required
+          />
+
+          <fieldset
+            class="catalog-editor__fieldset"
+            :disabled="!canEdit || busy"
+          >
+            <legend>{{ $t('operator.catalogEditor.prices') }}</legend>
+            <div
+              v-for="(price, index) in form.prices"
+              :key="index"
+              class="catalog-editor__row"
+            >
+              <AppDropdown
+                :id="`catalog-currency-${index}`"
+                :model-value="price.currency"
+                :label="$t('operator.catalogEditor.currency')"
+                :options="[{ value: 'RUB', label: 'RUB' }]"
+                show-label
+                @update:model-value="price.currency = String($event)"
+              />
+              <AppInput
+                :id="`catalog-amount-${index}`"
+                v-model.number="price.amount_minor"
+                :label="$t('operator.catalogEditor.amount')"
+                inputmode="numeric"
+                min="0"
+                type="number"
+              />
+              <AppDropdown
+                :id="`catalog-period-${index}`"
+                :model-value="price.billing_period"
+                :label="$t('operator.catalogEditor.period')"
+                :options="periodOptions"
+                show-label
+                @update:model-value="price.billing_period = String($event)"
+              />
+              <AppButton
+                icon="close"
+                :label="$t('operator.catalogEditor.removePrice')"
+                variant="secondary"
+                size="s"
+                :disabled="!canEdit || busy"
+                @click="removePrice(index)"
+              />
+            </div>
+            <p class="catalog-editor__hint">{{ $t('operator.catalogEditor.amountHint') }}</p>
             <AppButton
-              icon="close"
-              :label="$t('operator.catalogEditor.removePrice')"
               variant="secondary"
               size="s"
               :disabled="!canEdit || busy"
-              @click="removePrice(index)"
-            />
-          </div>
-          <p class="catalog-editor__hint">{{ $t('operator.catalogEditor.amountHint') }}</p>
-          <AppButton
-            variant="secondary"
-            size="s"
-            :disabled="!canEdit || busy"
-            @click="addPrice"
-          >
-            {{ $t('operator.catalogEditor.addPrice') }}
-          </AppButton>
-        </fieldset>
+              @click="addPrice"
+            >
+              {{ $t('operator.catalogEditor.addPrice') }}
+            </AppButton>
+          </fieldset>
 
-        <fieldset
-          class="catalog-editor__fieldset"
-          :disabled="!canEdit || busy"
-        >
-          <legend>{{ $t('operator.catalogEditor.features') }}</legend>
-          <div
-            v-for="(feature, index) in form.features"
-            :key="index"
-            class="catalog-editor__row"
+          <fieldset
+            class="catalog-editor__fieldset"
+            :disabled="!canEdit || busy"
           >
-            <AppInput
-              :id="'catalog-feature-code-' + index"
-              v-model="feature.code"
-              :label="$t('operator.catalogEditor.featureCode')"
-              :disabled="!canEdit || busy"
-            />
-            <AppInput
-              :id="'catalog-feature-value-' + index"
-              v-model="feature.value"
-              :label="$t('operator.catalogEditor.featureValue')"
-              :disabled="!canEdit || busy"
-            />
+            <legend>{{ $t('operator.catalogEditor.features') }}</legend>
+            <div
+              v-for="(feature, index) in form.features"
+              :key="index"
+              class="catalog-editor__row"
+            >
+              <AppInput
+                :id="'catalog-feature-code-' + index"
+                v-model="feature.code"
+                :label="$t('operator.catalogEditor.featureCode')"
+                :disabled="!canEdit || busy"
+              />
+              <AppInput
+                :id="'catalog-feature-value-' + index"
+                v-model="feature.value"
+                :label="$t('operator.catalogEditor.featureValue')"
+                :disabled="!canEdit || busy"
+              />
+              <AppButton
+                icon="close"
+                :label="$t('operator.catalogEditor.removeFeature')"
+                variant="secondary"
+                size="s"
+                :disabled="!canEdit || busy"
+                @click="removeFeature(index)"
+              />
+            </div>
+            <p class="catalog-editor__hint">{{ $t('operator.catalogEditor.featuresHint') }}</p>
             <AppButton
-              icon="close"
-              :label="$t('operator.catalogEditor.removeFeature')"
               variant="secondary"
               size="s"
               :disabled="!canEdit || busy"
-              @click="removeFeature(index)"
-            />
-          </div>
-          <p class="catalog-editor__hint">{{ $t('operator.catalogEditor.featuresHint') }}</p>
-          <AppButton
-            variant="secondary"
-            size="s"
-            :disabled="!canEdit || busy"
-            @click="addFeature"
-          >
-            {{ $t('operator.catalogEditor.addFeature') }}
-          </AppButton>
-        </fieldset>
+              @click="addFeature"
+            >
+              {{ $t('operator.catalogEditor.addFeature') }}
+            </AppButton>
+          </fieldset>
+        </div>
 
-        <div class="catalog-editor__form-actions">
+        <template #footer>
           <AppButton
             leading-icon="check"
             v-if="canEdit"
@@ -513,9 +518,9 @@ onMounted(load);
           >
             {{ $t('operator.catalogEditor.newVersion') }}
           </AppButton>
-        </div>
-      </AppPageSection>
-    </div>
+        </template>
+      </AppDialog>
+    </template>
     <AppConfirmDialog
       v-model="publishConfirmation"
       :title="$t('operator.catalogEditor.publish')"
@@ -528,11 +533,9 @@ onMounted(load);
 </template>
 
 <style scoped>
-.catalog-editor__layout {
+.catalog-editor__form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-16);
-  align-items: start;
+  gap: var(--gap-blocks);
 }
 
 .catalog-editor__muted {
@@ -567,17 +570,7 @@ onMounted(load);
   align-items: end;
 }
 
-.catalog-editor__form-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
 @media (max-width: 900px) {
-  .catalog-editor__layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .catalog-editor__row {
     grid-template-columns: 1fr;
   }

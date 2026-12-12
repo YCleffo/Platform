@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { chatApi } from '@/modules/chat/chatApi';
 import { onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -14,6 +15,7 @@ import AssessmentConstructor from './AssessmentConstructor.vue';
 
 const props = defineProps<{ activityId?: string }>();
 const router = useRouter();
+const { t } = useI18n();
 
 const orgId = ref('');
 const plugins = ref<ActivityPluginDescriptor[]>([]);
@@ -162,7 +164,7 @@ onMounted(() => void loadData());
         <AppInput
           id="uact-desc"
           v-model="description"
-          :label="actT('descriptionLabel')"
+          :label="t('common.description')"
         />
         <AppInput
           id="uact-tl"

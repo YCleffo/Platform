@@ -37,8 +37,16 @@ describe('Core account DTO boundary', () => {
   });
   it('preserves explicit null resets and sends a sparse preference update', async () => {
     vi.mocked(coreAdminHttp.patch).mockResolvedValue({ locale: null, timezone: 'UTC' });
-    await coreAccount.patchPreferences({ locale: null });
-    expect(coreAdminHttp.patch).toHaveBeenCalledWith('/auth/me/preferences', { locale: null });
+    const { signal } = new AbortController();
+    await expect(coreAccount.patchPreferences({ locale: null }, signal)).resolves.toEqual({
+      locale: null,
+      timezone: 'UTC',
+    });
+    expect(coreAdminHttp.patch).toHaveBeenCalledExactlyOnceWith(
+      '/auth/me/preferences',
+      { locale: null },
+      signal,
+    );
     vi.mocked(coreAdminHttp.patch).mockResolvedValue(v2);
     await coreAccount.patchSettings({ privacy: { show_online_status: null } });
     expect(coreAdminHttp.patch).toHaveBeenLastCalledWith('/auth/me/settings', {

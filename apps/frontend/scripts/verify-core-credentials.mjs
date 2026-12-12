@@ -91,12 +91,22 @@ async function verifyNarrowNavigation(activeLabel) {
 
 async function inspect(label) {
   const header = page.getByRole('banner');
-  const title = await header.locator('.app-layout__section-title').boundingBox();
   const actions = await header.locator('.app-header__actions').boundingBox();
-  assert.ok(title && title.width > 16, `${label}: section title remains visible`);
-  assertSeparate(title, actions, `${label}: shell section title overlaps shell actions`);
-
   const main = page.getByRole('main');
+  const sectionHeading = main.getByRole('heading', { level: 1, name: /^(Security|Безопасность)$/ });
+  assert.equal(await sectionHeading.count(), 1, `${label}: one named Security heading`);
+  const sectionBox = await sectionHeading.boundingBox();
+  const desktop = (await page.locator('.app-layout--desktop').count()) > 0;
+  if (desktop) {
+    const title = await header.locator('.app-layout__section-title').boundingBox();
+    assert.ok(title && title.width > 16, `${label}: section title remains visible in the desktop header`);
+    assertSeparate(title, actions, `${label}: shell section title overlaps shell actions`);
+    assert.ok(sectionBox && sectionBox.width <= 1, `${label}: desktop heading has no visible duplicate`);
+  } else {
+    assert.equal(await header.locator('.app-layout__section-title').count(), 0, `${label}: mobile header reserves room for its actions`);
+    assert.ok(sectionBox && sectionBox.width > 16, `${label}: section title remains visible in mobile content`);
+    assertSeparate(sectionBox, actions, `${label}: mobile section title overlaps shell actions`);
+  }
   const tabs = main.locator('.core-security .app-tabs');
   const active = tabs.locator('a[aria-current="page"]');
   assert.equal(await active.count(), 1, `${label}: one selected security tab`);
@@ -109,7 +119,12 @@ async function inspect(label) {
   if (await page.getByRole('dialog').count()) {
     await page.waitForFunction(() => { const dialog = document.querySelector('[role="dialog"]'); if (!dialog) return false; const box = dialog.getBoundingClientRect(); return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight + 1 && box.right <= innerWidth + 1; });
   }
-  assert.deepEqual((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map(v => v.id), [], label + ': axe'); states.push(label);
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  assert.deepEqual(violations.map(({ id, nodes }) => ({
+    id,
+    nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
+  })), [], label + ': axe');
+  states.push(label);
 }
 mkdirSync('screenshots', { recursive: true });
 try {
@@ -146,7 +161,7 @@ try {
   await stableScreenshot(page, 'screenshots/core-credentials-identities-desktop-ru.png');
   await page.setViewportSize({ width:393, height:1100 }); await navigateClientSide(page, '/admin/security/passkeys'); await page.getByRole('button', { name: 'Добавить ключ доступа', exact: true }).click(); await inspect('passkey create RU mobile 140%'); await stableScreenshot(page, 'screenshots/core-credentials-passkey-mobile.png'); await page.getByRole('dialog').getByRole('button', { name: 'Отмена', exact: true }).click();
   await page.setViewportSize({ width:1440, height:1100 }); await page.getByTestId('shell-locale-toggle').click(); recent = true; await page.getByRole('button', { name: 'Add a passkey', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Continue on this device', exact: true }).click(); await page.getByRole('button', { name: 'Confirm your identity', exact: true }).click(); await page.getByRole('button', { name: 'Sign out and sign in again', exact: true }).click(); await page.waitForURL(url => url.pathname === '/admin/login'); recent = false;
-  await page.getByRole('button', { name: 'Other sign-in methods', exact: true }).click(); await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click(); await page.locator('#admin-totp').fill('123456'); await page.locator('form button[type=submit]').click(); await page.waitForURL(url => url.pathname.startsWith('/admin') && url.pathname !== '/admin/login'); states.push('recent-auth redirect and passkey sign-in through MFA continuation');
+  await page.getByRole('button', { name: 'Other sign-in methods', exact: true }).click(); await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click(); await page.locator('#admin-totp').fill('123456'); await page.waitForURL(url => url.pathname.startsWith('/admin') && url.pathname !== '/admin/login'); states.push('recent-auth redirect and passkey sign-in through MFA continuation');
   assert.deepEqual(errors, []); writeFileSync('screenshots/core-credentials-ui-results.json', JSON.stringify({ passed:true, fixtureOnly:true, virtualAuthenticator:true, states }, null, 2)); console.log(JSON.stringify({ passed:true, fixtureOnly:true, states }));
 } catch (error) { await page.screenshot({ path:'screenshots/core-credentials-ui-failure.png' }).catch(()=>{}); throw error; }
 finally { await browser.close(); }

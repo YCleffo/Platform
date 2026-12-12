@@ -8,6 +8,7 @@ interface OrganizationRepository
 {
     /** @return list<Organization> */
     public function listFor(?string $personId): array;
+    public function pageFor(?string $personId, OrganizationPageQuery $query): OrganizationPage;
     public function create(string $code, string $name): ?Organization;
     public function activeOrganizationExists(string $id): bool;
     public function activePerson(string $personId): bool;

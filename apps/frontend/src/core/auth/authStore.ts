@@ -3,20 +3,20 @@ import { defineStore } from 'pinia';
 import { commercialAccount, commercialAuth } from '@/core/api';
 import { SupersededOperationError } from '@/shared/api/errors';
 import {
+  isCommercialUnauthorized,
+  type CommercialBrowserChallenge,
+} from '@/shared/api/commercial/auth';
+import {
   beginSession,
   endSession,
-  getAccessToken,
   getSessionEpoch,
+  getSessionPrincipal,
   hasSession,
-  sessionTokens,
 } from './session';
 import type {
   CurrentUser,
-  LoginResult,
-  MfaChallenge,
   RecoveryCodesResult,
   RegisterResult,
-  SessionTokens,
   StatusResult,
 } from '@/shared/types';
 
@@ -32,29 +32,34 @@ export class MfaChallengeMissingError extends Error {
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<CurrentUser | null>(null);
-  const mfaChallenge = ref<MfaChallenge | null>(null);
+  const mfaChallenge = ref<CommercialBrowserChallenge | null>(null);
   const status = ref<AuthStatus>(hasSession() ? 'authenticated' : 'anonymous');
+  const restoreUnavailable = ref(false);
 
   // Monotonic token: a login/MFA/logout that is superseded must never apply its result.
   let operationId = 0;
   let refreshUserId = 0;
+  let restoring: Promise<void> | null = null;
+  let restoreController: AbortController | null = null;
+  let checkedSession = hasSession();
 
-  const isAuthenticated = computed(
-    () => status.value === 'authenticated' && sessionTokens.value !== null,
-  );
+  function cancelRestore(): void {
+    restoreController?.abort();
+    restoreController = null;
+    restoring = null;
+  }
+
+  const isAuthenticated = computed(() => status.value === 'authenticated' && hasSession());
   const currentUser = computed(() => user.value);
 
-  async function establishSession(
-    tokens: SessionTokens,
-    operation: number,
-    signal?: AbortSignal,
-  ): Promise<void> {
-    beginSession(tokens);
+  async function establishSession(operation: number, signal?: AbortSignal): Promise<void> {
     try {
       const me = await commercialAccount.me(signal);
       if (operation !== operationId) {
         return;
       }
+      checkedSession = true;
+      beginSession(me.id);
       user.value = me;
       status.value = 'authenticated';
     } catch (error) {
@@ -67,6 +72,31 @@ export const useAuthStore = defineStore('auth', () => {
       status.value = 'anonymous';
       throw error;
     }
+  }
+
+  function restoreBrowserSession(force = false): Promise<void> {
+    if (restoring !== null) return restoring;
+    if (status.value !== 'anonymous' || (checkedSession && !force)) return Promise.resolve();
+
+    const operation = ++operationId;
+    checkedSession = true;
+    const controller = new AbortController();
+    restoreController = controller;
+    status.value = 'authenticating';
+    const request = (async () => {
+      try {
+        await establishSession(operation, controller.signal);
+        if (operation === operationId) restoreUnavailable.value = false;
+      } catch (error) {
+        if (operation !== operationId) return;
+        restoreUnavailable.value = !isCommercialUnauthorized(error);
+      }
+    })().finally(() => {
+      if (restoring === request) restoring = null;
+      if (restoreController === controller) restoreController = null;
+    });
+    restoring = request;
+    return request;
   }
 
   async function register(email: string, password: string): Promise<RegisterResult> {
@@ -111,6 +141,10 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function login(email: string, password: string, signal?: AbortSignal): Promise<void> {
     const operation = ++operationId;
+    cancelRestore();
+    if (hasSession()) endSession();
+    user.value = null;
+    restoreUnavailable.value = false;
     status.value = 'authenticating';
     mfaChallenge.value = null;
     try {
@@ -118,12 +152,12 @@ export const useAuthStore = defineStore('auth', () => {
       if (operation !== operationId) {
         throw new SupersededOperationError();
       }
-      if (isMfaChallenge(result)) {
+      if (result.status === 'mfa_required') {
         mfaChallenge.value = result;
         status.value = 'mfa_required';
         return;
       }
-      await establishSession(result, operation, signal);
+      await establishSession(operation, signal);
     } catch (error) {
       if (operation !== operationId) {
         throw new SupersededOperationError();
@@ -145,16 +179,12 @@ export const useAuthStore = defineStore('auth', () => {
     const operation = ++operationId;
     status.value = 'authenticating';
     try {
-      const tokens = await commercialAuth.verifyMfaLogin(
-        challenge.challenge_token,
-        { code, recoveryCode },
-        signal,
-      );
+      await commercialAuth.verifyMfaLogin({ code, recoveryCode }, signal);
       if (operation !== operationId) {
         throw new SupersededOperationError();
       }
       mfaChallenge.value = null;
-      await establishSession(tokens, operation, signal);
+      await establishSession(operation, signal);
     } catch (error) {
       if (operation !== operationId) {
         throw new SupersededOperationError();
@@ -191,22 +221,30 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = me;
   }
 
-  /**
-   * Local logout is immediate. The captured token is used only for the revocation request;
-   * a late or failed response can never affect a newer session.
-   */
-  function logout(): void {
-    const accessToken = getAccessToken();
-    operationId += 1;
+  async function logout(): Promise<void> {
+    const principal = getSessionPrincipal();
+    const operation = ++operationId;
+    cancelRestore();
     status.value = 'signing_out';
-    reset();
-    if (accessToken !== null) {
-      void Promise.resolve(commercialAuth.logout(accessToken)).catch(() => undefined);
+    try {
+      await commercialAuth.logout(principal);
+      if (operation === operationId) reset();
+    } catch (error) {
+      if (operation !== operationId) return;
+      if (isCommercialUnauthorized(error)) {
+        reset();
+        return;
+      }
+      status.value = hasSession() ? 'authenticated' : 'anonymous';
+      throw error;
     }
   }
 
   function reset(): void {
     operationId += 1;
+    cancelRestore();
+    checkedSession = true;
+    restoreUnavailable.value = false;
     endSession();
     user.value = null;
     mfaChallenge.value = null;
@@ -218,6 +256,7 @@ export const useAuthStore = defineStore('auth', () => {
     mfaChallenge,
     status,
     isAuthenticated,
+    restoreUnavailable,
     currentUser,
     register,
     resendVerification,
@@ -230,13 +269,10 @@ export const useAuthStore = defineStore('auth', () => {
     revokeSession,
     revokeOtherSessions,
     login,
+    restoreBrowserSession,
     verifyMfa,
     refreshUser,
     logout,
     reset,
   };
 });
-
-function isMfaChallenge(result: LoginResult): result is MfaChallenge {
-  return 'status' in result && result.status === 'mfa_required';
-}

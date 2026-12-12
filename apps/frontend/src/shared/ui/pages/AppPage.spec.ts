@@ -51,6 +51,18 @@ describe('AppPage', () => {
     expect(wrapper.text()).toContain('Custom empty');
     expect(wrapper.text()).not.toContain('Nothing');
   });
+
+  it('mounts an empty-state action after loading completes', async () => {
+    const wrapper = mountPage(
+      { empty: 'No entries', loading: true },
+      { 'empty-action': '<button>Add the first entry</button>' },
+    );
+    expect(wrapper.get('[role="status"]').find('.app-skeleton').exists()).toBe(true);
+    expect(wrapper.find('button').exists()).toBe(false);
+
+    await wrapper.setProps({ loading: false });
+    expect(wrapper.get('.app-empty').get('button').text()).toBe('Add the first entry');
+  });
 });
 
 describe('shared page states', () => {
@@ -98,7 +110,11 @@ describe('shared page states', () => {
   it('updates page content without remounting the header and navigation', async () => {
     const page = mount(AppPage, {
       props: { loading: true },
-      slots: { header: '<span>Always visible</span>', navigation: '<nav>Links</nav>', default: '<article>Data</article>' },
+      slots: {
+        header: '<span>Always visible</span>',
+        navigation: '<nav>Links</nav>',
+        default: '<article>Data</article>',
+      },
       global: { plugins: [i18n] },
     });
     const navigation = page.get('nav').element;
@@ -118,7 +134,12 @@ describe('shared page states', () => {
   it('removes entity data and controls in terminal states', async () => {
     const entity = mount(AppEntityPage, {
       props: { title: 'Organization' },
-      slots: { actions: '<button>Edit</button>', meta: '<span>Private code</span>', default: '<p>Private contact</p>', aside: '<p>Private history</p>' },
+      slots: {
+        actions: '<button>Edit</button>',
+        meta: '<span>Private code</span>',
+        default: '<p>Private contact</p>',
+        aside: '<p>Private history</p>',
+      },
       global: { plugins: [i18n] },
     });
     const heading = entity.get('h1').element;

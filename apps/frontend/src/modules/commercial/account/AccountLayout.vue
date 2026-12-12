@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
-import { RouterView, useRoute, useRouter } from 'vue-router';
+import { RouterView, useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAccountStore } from '@/core/account/accountStore';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -16,7 +16,6 @@ import AccountSwitcher from './AccountSwitcher.vue';
 const store = useAccountStore();
 const adminAuth = useAdminAuthStore();
 const route = useRoute();
-const router = useRouter();
 const { t } = useI18n();
 
 const accountId = computed(() => String(route.params.accountId ?? ''));
@@ -112,10 +111,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   store.invalidateAccount();
 });
-
-function switchAccount(id: string): void {
-  void router.push({ name: 'account-overview', params: { accountId: id } });
-}
 </script>
 
 <template>
@@ -158,7 +153,6 @@ function switchAccount(id: string): void {
         v-if="detail && store.total > 1"
         :current-id="detail.id"
         :current-name="detail.display_name"
-        @select="switchAccount"
       />
       <template v-if="detail && adminAuth.isAuthenticated">
         <AppIconButton

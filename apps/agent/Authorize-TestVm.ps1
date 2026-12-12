@@ -1,6 +1,6 @@
 <# Run manually in the isolated VM after taking a snapshot and proving separate administrator sign-in. #>
 [CmdletBinding()]
-param([Parameter(Mandatory)][switch]$ConfirmIsolatedVm, [Parameter(Mandatory)][string]$RecoveryAdministrator, [ValidateRange(1,24)][int]$Hours = 8)
+param([Parameter(Mandatory)][switch]$ConfirmIsolatedVm, [Parameter(Mandatory)][string]$RecoveryAdministrator, [ValidateRange(1, 24)][int]$Hours = 8)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'LegacyInstallation.ps1')
 if (-not $ConfirmIsolatedVm -or -not [Environment]::Is64BitProcess) { throw 'Explicit isolated VM acknowledgement and x64 PowerShell are required.' }

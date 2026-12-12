@@ -15,6 +15,7 @@ const config = computed(() => configs.value[key.value]);
   <ResourceTable
     v-if="config"
     :config="config"
+    contained
   />
   <AppErrorState
     v-else

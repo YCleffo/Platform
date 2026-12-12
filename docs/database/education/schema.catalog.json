@@ -22674,6 +22674,30 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "job_title",
+          "type": "text",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "text",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "avatar_jpeg",
+          "type": "bytea",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "bytea",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": "Physical individuals separated from accounts. Core v1 base table (1 of 23). Data hygiene constraints applied.",
@@ -22853,6 +22877,21 @@
           "initially_deferred": false
         },
         {
+          "kind": "c",
+          "name": "persons_avatar_jpeg_bounded",
+          "columns": [
+            "avatar_jpeg"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (avatar_jpeg IS NULL OR octet_length(avatar_jpeg) >= 4 AND octet_length(avatar_jpeg) <= 131072 AND SUBSTRING(avatar_jpeg FROM 1 FOR 3) = decode('ffd8ff'::text, 'hex'::text) AND SUBSTRING(avatar_jpeg FROM octet_length(avatar_jpeg) - 1) = decode('ffd9'::text, 'hex'::text))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
           "kind": "n",
           "name": "persons_created_at_not_null",
           "columns": [
@@ -22907,6 +22946,21 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "persons_job_title_nonempty",
+          "columns": [
+            "job_title"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (job_title IS NULL OR char_length(job_title) >= 1 AND char_length(job_title) <= 120 AND job_title = btrim(job_title))",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -22988,12 +23042,15 @@
     "024_homework_activity_consolidation.sql",
     "025a_reconcile_chat_history.sql",
     "025_workspace_and_homework_integrity.sql",
+    "025_zz_preserve_legacy_chat_room_creation.sql",
+    "026_archive_imported_deleted_organization_notices.sql",
     "026_reconcile_notifications.sql",
     "027_activity_result_revision_source.sql",
     "028_drop_reconciled_messaging.sql",
     "029_canonical_messaging_permissions.sql",
     "030_activity_config_canonical.sql",
-    "031_group_links.sql"
+    "031_group_links.sql",
+    "032_legacy_activity_teacher_permissions.sql"
   ],
   "migration_sources": [
     {
@@ -23101,8 +23158,16 @@
       "sha256": "95693e8567e79e79c922ab7797600a6071dd18ee7e75c6aeab8e64bee713f75f"
     },
     {
+      "path": "apps/backend/migrations/education/025_zz_preserve_legacy_chat_room_creation.sql",
+      "sha256": "03dd0a5fd179eccbc5edec65f81bc2d2eb36496b8fd2172100879c12ca904365"
+    },
+    {
       "path": "apps/backend/migrations/education/025a_reconcile_chat_history.sql",
       "sha256": "00306c549d7de02d6dd857bdb035844b02fd502dd254b7345e93c5705f53d5b4"
+    },
+    {
+      "path": "apps/backend/migrations/education/026_archive_imported_deleted_organization_notices.sql",
+      "sha256": "ebc84ca6f062e205511d7f5deab67e009f28450d9414be8810bf34452a93007e"
     },
     {
       "path": "apps/backend/migrations/education/026_reconcile_notifications.sql",
@@ -23127,6 +23192,10 @@
     {
       "path": "apps/backend/migrations/education/031_group_links.sql",
       "sha256": "4f7e7e8d428c4cb1acf66f3cbf8eb91cbba26c9e14d33a51dbf27404f4d31069"
+    },
+    {
+      "path": "apps/backend/migrations/education/032_legacy_activity_teacher_permissions.sql",
+      "sha256": "46a11b0c9ca5ddaebddb89d0f7eb36cfc6653a818716a8e54280b6570f4c36f6"
     }
   ]
 }

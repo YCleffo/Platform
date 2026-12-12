@@ -2,7 +2,7 @@
 
 python tests/Classroom/http-launch.py --source-container platform20-local-test-backend-test \
     --postgres-container platform20-local-test-postgres-test
-Then pass the printed fixturePath to Platform.Agent.HttpScenario.
+Then run the Service Verification target with http and the printed fixturePath.
 Teacher setup/control is CLI-only; the HTTP server exposes production agent
 routes, credential middleware and actions. This is not the full app pipeline.
 """
@@ -10,20 +10,22 @@ routes, credential middleware and actions. This is not the full app pipeline.
 from __future__ import annotations
 
 import argparse
-from http.client import HTTPConnection
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import tempfile
 import time
+from http.client import HTTPConnection
+from pathlib import Path
 
 
 def run(args: list[str]) -> str:
     result = subprocess.run(args, check=False, capture_output=True, text=True)
     if result.returncode != 0:
-        raise RuntimeError(f"{args[0]} {args[1]} exited with {result.returncode}: {result.stderr.strip()}")
+        raise RuntimeError(
+            f"{args[0]} {args[1]} exited with {result.returncode}: {result.stderr.strip()}"
+        )
     return result.stdout.strip()
 
 
@@ -41,7 +43,9 @@ def wait_for_server() -> None:
             time.sleep(0.25)
         else:
             if status != 401:
-                raise RuntimeError(f"Classroom HTTP fixture returned unexpected status {status} before enrollment.")
+                raise RuntimeError(
+                    f"Classroom HTTP fixture returned unexpected status {status} before enrollment."
+                )
             return
         finally:
             connection.close()
@@ -96,46 +100,114 @@ def main() -> None:
         raise RuntimeError("Unsupported test container name.")
 
     runtime = (options.runtime or Path(tempfile.mkdtemp(prefix="classroom02-http-"))).resolve()
-    if runtime.is_relative_to(backend) or runtime.is_relative_to(Path(__file__).resolve().parents[4]):
-        raise RuntimeError("Place the temporary credential/runtime directory outside the repository.")
+    if runtime.is_relative_to(backend) or runtime.is_relative_to(
+        Path(__file__).resolve().parents[4]
+    ):
+        raise RuntimeError(
+            "Place the temporary credential/runtime directory outside the repository."
+        )
     runtime.mkdir(parents=True, exist_ok=True)
     if (runtime / "fixture.json").exists():
-        raise RuntimeError("Choose a fresh runtime directory; an existing fixture must be preserved.")
+        raise RuntimeError(
+            "Choose a fresh runtime directory; an existing fixture must be preserved."
+        )
     postgres_user = postgres_env.get("POSTGRES_USER", "postgres")
     database_owner = env["DB_USER"]
     if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", database_owner) is None:
         raise RuntimeError("Unsupported test database owner identifier.")
-    exists = run(["docker", "exec", options.postgres_container, "psql", "-U", postgres_user,
-                  "-d", "postgres", "-tAc", "SELECT 1 FROM pg_database WHERE datname='classroom02_test'"])
+    exists = run(
+        [
+            "docker",
+            "exec",
+            options.postgres_container,
+            "psql",
+            "-U",
+            postgres_user,
+            "-d",
+            "postgres",
+            "-tAc",
+            "SELECT 1 FROM pg_database WHERE datname='classroom02_test'",
+        ]
+    )
     if exists != "1":
-        run(["docker", "exec", options.postgres_container, "psql", "-U", postgres_user, "-d", "postgres",
-             "-v", "ON_ERROR_STOP=1", "-c", f'CREATE DATABASE classroom02_test OWNER "{database_owner}"'])
-    env.update({"DB_NAME": "classroom02_test", "CLASSROOM_HTTP_TEST": "1",
-                "CLASSROOM_HTTP_CONTAINER": options.name,
-                "CLASSROOM_HTTP_RUNTIME": "/classroom-runtime", "APP_ENV": "test", "APP_DEBUG": "false",
-                "STORAGE_FILE_DIRECTORY": "/classroom-runtime/binaries", "CORE_SCHEDULER_ENABLED": "false",
-                "CORE_EMAIL_WORKER_ENABLED": "false"})
+        run(
+            [
+                "docker",
+                "exec",
+                options.postgres_container,
+                "psql",
+                "-U",
+                postgres_user,
+                "-d",
+                "postgres",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-c",
+                f'CREATE DATABASE classroom02_test OWNER "{database_owner}"',
+            ]
+        )
+    env.update(
+        {
+            "DB_NAME": "classroom02_test",
+            "CLASSROOM_HTTP_TEST": "1",
+            "CLASSROOM_HTTP_CONTAINER": options.name,
+            "CLASSROOM_HTTP_RUNTIME": "/classroom-runtime",
+            "APP_ENV": "test",
+            "APP_DEBUG": "false",
+            "STORAGE_FILE_DIRECTORY": "/classroom-runtime/binaries",
+            "CORE_SCHEDULER_ENABLED": "false",
+            "CORE_EMAIL_WORKER_ENABLED": "false",
+        }
+    )
     # Browser fixtures are bound to platform_test and its nonce. This harness
     # uses a separate database and exposes only agent endpoints.
     env.pop("E2E_ISOLATION_PROOF", None)
-    env = {key: value for key, value in env.items()
-           if not key.startswith(("CORE_AUTH_BROWSER_", "CORE_PRIVACY_BROWSER_"))}
+    env = {
+        key: value
+        for key, value in env.items()
+        if not key.startswith(("CORE_AUTH_BROWSER_", "CORE_PRIVACY_BROWSER_"))
+    }
     env_file = runtime / "docker.env"
     networks = list(service["NetworkSettings"]["Networks"])
     if len(networks) != 1:
         raise RuntimeError("The source backend must have exactly one selected test network.")
-    args = ["docker", "run", "--detach", "--pull=never", "--no-healthcheck", "--name", options.name,
-            "--label", "io.platform.test.classroom-http=1",
-            "--network", networks[0], "--publish", "127.0.0.1:19762:18762", "--env-file", str(env_file),
-            "--workdir", "/classroom",
-            "--mount", f"type=bind,source={runtime},target=/classroom-runtime",
-            "--entrypoint", "sh", service["Config"]["Image"], "-ec",
-            "while [ ! -f /classroom/.http-ready ]; do sleep 0.2; done; "
-            "exec php -S 0.0.0.0:18762 /classroom/tests/Classroom/http-router.php"]
+    args = [
+        "docker",
+        "run",
+        "--detach",
+        "--pull=never",
+        "--no-healthcheck",
+        "--name",
+        options.name,
+        "--label",
+        "io.platform.test.classroom-http=1",
+        "--network",
+        networks[0],
+        "--publish",
+        "127.0.0.1:19762:18762",
+        "--env-file",
+        str(env_file),
+        "--workdir",
+        "/classroom",
+        "--mount",
+        f"type=bind,source={runtime},target=/classroom-runtime",
+        "--entrypoint",
+        "sh",
+        service["Config"]["Image"],
+        "-ec",
+        "while [ ! -f /classroom/.http-ready ]; do sleep 0.2; done; "
+        "exec php -S 0.0.0.0:18762 /classroom/tests/Classroom/http-router.php",
+    ]
     try:
         # Service credentials do not appear in stdout, command arguments or source files.
-        env_file.write_text("".join(key + "=" + value + "\n" for key, value in env.items()
-                                    if "\n" not in value and "\r" not in value), encoding="utf-8")
+        env_file.write_text(
+            "".join(
+                key + "=" + value + "\n"
+                for key, value in env.items()
+                if "\n" not in value and "\r" not in value
+            ),
+            encoding="utf-8",
+        )
         os.chmod(env_file, 0o600)
         container = run(args)
     finally:
@@ -146,22 +218,71 @@ def main() -> None:
         # Yii rebuilds request state and loads PHP classes for each HTTP request.
         # Stage the current source and dependencies once on the container filesystem
         # to avoid repeatedly reading them through a Docker Desktop bind mount.
-        run(["docker", "exec", "--user", "0", container, "mkdir", "-p", "/classroom/tests", "/classroom/runtime"])
+        run(
+            [
+                "docker",
+                "exec",
+                "--user",
+                "0",
+                container,
+                "mkdir",
+                "-p",
+                "/classroom/tests",
+                "/classroom/runtime",
+            ]
+        )
         uid = run(["docker", "exec", container, "id", "-u"])
         gid = run(["docker", "exec", container, "id", "-g"])
-        run(["docker", "exec", "--user", "0", container, "chown", f"{uid}:{gid}", "/classroom/runtime"])
+        run(
+            [
+                "docker",
+                "exec",
+                "--user",
+                "0",
+                container,
+                "chown",
+                f"{uid}:{gid}",
+                "/classroom/runtime",
+            ]
+        )
         for name in ("config", "src", "resources", "migrations", "composer.json", "composer.lock"):
             run(["docker", "cp", str(backend / name), f"{container}:/classroom/{name}"])
         run(["docker", "cp", str(vendor), f"{container}:/classroom/vendor"])
-        run(["docker", "cp", str(backend / "tests" / "Classroom"), f"{container}:/classroom/tests/Classroom"])
-        result = json.loads(run(["docker", "exec", container, "php", "/classroom/tests/Classroom/http-fixture.php", "init"]))
+        run(
+            [
+                "docker",
+                "cp",
+                str(backend / "tests" / "Classroom"),
+                f"{container}:/classroom/tests/Classroom",
+            ]
+        )
+        result = json.loads(
+            run(
+                [
+                    "docker",
+                    "exec",
+                    container,
+                    "php",
+                    "/classroom/tests/Classroom/http-fixture.php",
+                    "init",
+                ]
+            )
+        )
         run(["docker", "exec", "--user", "0", container, "touch", "/classroom/.http-ready"])
         wait_for_server()
     except Exception:
         subprocess.run(["docker", "stop", container], check=False, capture_output=True, text=True)
         raise
-    print(json.dumps({"container": options.name, "baseUrl": "http://127.0.0.1:19762",
-                      "fixturePath": str(runtime / "fixture.json"), "deviceId": result["deviceId"]}))
+    print(
+        json.dumps(
+            {
+                "container": options.name,
+                "baseUrl": "http://127.0.0.1:19762",
+                "fixturePath": str(runtime / "fixture.json"),
+                "deviceId": result["deviceId"],
+            }
+        )
+    )
 
 
 if __name__ == "__main__":

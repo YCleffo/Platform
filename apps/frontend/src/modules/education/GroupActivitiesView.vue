@@ -1,21 +1,24 @@
 <script setup lang="ts">
+import { actT } from '@/modules/activity/activityI18n';
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import { formatDateTime } from '@/shared/formatting/date';
+import { addCalendarDays, zonedDay } from '@/shared/formatting/calendar';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppDateRangeField from '@/shared/ui/fields/AppDateRangeField.vue';
-import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { educationApi, type GroupActivityAttempt, type Student } from './api';
 import { activityApi } from './activityApi';
 import { defaultActivityConfig, type ActivityConfig } from './activityTypes';
 import { useEducationWorkspace } from './workspace';
-import { useHomeworkMutation, useHomeworkResource } from './homework/resources';
+import { useOrganizationMutation, useOrganizationResource } from './organizationResource';
 import { useEducationError } from './resources';
 import { useEducationI18n } from './i18n';
 import EducationState from './EducationState.vue';
@@ -40,8 +43,9 @@ const studentOptions = computed(() => [
   })),
 ]);
 const studentId = ref('');
-const from = ref(new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10));
-const to = ref(new Date().toISOString().slice(0, 10));
+const today = zonedDay(new Date().toISOString(), 'UTC');
+const from = ref(addCalendarDays(today, -29));
+const to = ref(today);
 const period = ref({ from: from.value, to: to.value });
 const assigned = ref(false);
 const periodValid = computed(() => !!from.value && !!to.value && from.value <= to.value);
@@ -72,7 +76,7 @@ async function roster(org: string, signal: AbortSignal): Promise<Student[]> {
   }
   return students;
 }
-const details = useHomeworkResource(
+const details = useOrganizationResource(
   organization,
   async (org, signal) => {
     const [students, assignments, catalog] = await Promise.all([
@@ -92,7 +96,7 @@ const details = useHomeworkResource(
   },
   [id],
 );
-const results = useHomeworkResource(
+const results = useOrganizationResource(
   organization,
   (org, signal) =>
     educationApi.groupActivityResults(
@@ -105,7 +109,7 @@ const results = useHomeworkResource(
     ),
   [id, activity, offset, period],
 );
-const analytics = useHomeworkResource(
+const analytics = useOrganizationResource(
   organization,
   (org, signal) =>
     activityApi.groupProgress(
@@ -134,12 +138,12 @@ const attemptColumns = computed<AppDataTableColumn<GroupActivityAttempt>[]>(() =
   { key: 'startedAt', label: t('education.date') },
   { key: 'status', label: t('education.results') },
 ]);
-const mutation = useHomeworkMutation(
+const mutation = useOrganizationMutation(
   organization,
   () => `${id.value}:${activity.value}:${studentId.value}`,
 );
 const { busy, error: actionError, uncertain } = mutation;
-const revocation = useHomeworkMutation(
+const revocation = useOrganizationMutation(
   organization,
   () => `${id.value}:${activity.value}:${period.value.from}:${period.value.to}`,
 );
@@ -211,11 +215,16 @@ function applyPeriod(): void {
   />
   <template v-if="details.data.value">
     <AppPageSection :title="t('education.assignActivity')">
-      <form
-        class="edu-form"
-        @submit.prevent="assign"
+      <AppFormPage
+        width="full"
+        :submitting="busy"
+        :submit-disabled="uncertain"
+        :submit-label="t('education.assignActivity')"
+        :show-cancel="false"
+        :action-error="actionError ? issue(actionError) : null"
+        @submit="assign"
       >
-        <div class="edu-form-actions">
+        <div class="app-inline-actions">
           <AppDropdown
             id="group-activity"
             v-model="activity"
@@ -233,7 +242,7 @@ function applyPeriod(): void {
             :disabled="busy"
           />
         </div>
-        <p class="edu-subtle">
+        <p class="app-secondary-text">
           {{
             t(
               activity === 'platform-logic'
@@ -248,23 +257,6 @@ function applyPeriod(): void {
           assignment
           :disabled="busy"
         />
-        <div class="edu-form-actions">
-          <AppButton
-            leading-icon="check"
-            type="submit"
-            :disabled="busy || uncertain"
-            variant="primary"
-          >
-            {{ t('education.assignActivity') }}
-          </AppButton>
-        </div>
-        <p
-          v-if="actionError"
-          class="edu-error"
-          role="alert"
-        >
-          {{ issue(actionError) }}
-        </p>
         <p
           v-if="assigned"
           role="status"
@@ -273,18 +265,18 @@ function applyPeriod(): void {
         </p>
         <p
           v-if="uncertain"
-          class="edu-subtle"
+          class="app-secondary-text"
         >
           {{ t('education.assignmentUncertain') }}
         </p>
-      </form>
+      </AppFormPage>
     </AppPageSection>
     <AppDisclosure :label="t('education.activityAssignments')">
-      <ul class="edu-list edu-list--flush">
+      <AppItemList flush>
         <li
           v-for="assignment in details.data.value.assignments"
           :key="assignment.id"
-          class="edu-list__item"
+          class="app-item-list__row"
         >
           <strong>{{ assignment.activityName }}</strong>
           <span>
@@ -303,12 +295,15 @@ function applyPeriod(): void {
             }}
           </span>
         </li>
-      </ul>
+      </AppItemList>
     </AppDisclosure>
     <AppPageSection>
-      <form
-        class="edu-form"
-        @submit.prevent="applyPeriod"
+      <AppFormPage
+        width="full"
+        :submit-disabled="!periodValid"
+        :submit-label="t('education.apply')"
+        :show-cancel="false"
+        @submit="applyPeriod"
       >
         <AppDateRangeField
           id="group-activity-period"
@@ -316,22 +311,13 @@ function applyPeriod(): void {
           v-model:to="to"
           :from-label="t('education.from')"
           :to-label="t('education.to')"
+          :invalid="Boolean(from && to && !periodValid)"
           required
         />
-        <div class="edu-form-actions">
-          <AppButton
-            leading-icon="check"
-            type="submit"
-            :disabled="!periodValid"
-            variant="soft"
-          >
-            {{ t('education.apply') }}
-          </AppButton>
-        </div>
-      </form>
+      </AppFormPage>
     </AppPageSection>
     <AppPageSection :title="t('education.activityAnalytics')">
-      <p class="edu-caption">{{ period.from }} — {{ period.to }}</p>
+      <p class="app-caption">{{ period.from }} — {{ period.to }}</p>
       <EducationState
         :loading="analytics.loading.value"
         :error="analytics.error.value"
@@ -349,7 +335,7 @@ function applyPeriod(): void {
         <p>
           <RouterLink
             :to="`/students/${student.studentId}`"
-            class="edu-link"
+            class="app-compact-link"
           >
             {{ t('education.student') }}
           </RouterLink>
@@ -381,6 +367,18 @@ function applyPeriod(): void {
         v-if="results.data.value"
         :rows="displayedResults"
         :columns="attemptColumns"
+        :pagination="
+          results.data.value
+            ? {
+                offset,
+                limit: 50,
+                total: null,
+                nextOffset: results.data.value.nextOffset,
+                label: t('education.trainingHistory'),
+              }
+            : undefined
+        "
+        @update:offset="offset = $event"
         :label="t('education.trainingHistory')"
         :empty="t('education.noTrainingResults')"
         row-key="id"
@@ -389,7 +387,7 @@ function applyPeriod(): void {
         <template #cell-name="{ row: attempt }">
           <RouterLink
             :to="`/students/${attempt.studentId}`"
-            class="edu-link"
+            class="app-compact-link"
           >
             {{ attempt.name ?? attempt.studentId }}
           </RouterLink>
@@ -399,7 +397,7 @@ function applyPeriod(): void {
         </template>
         <template #cell-status="{ row: attempt }">
           <span v-if="attempt.wpm !== null && attempt.wpm !== undefined">
-            {{ attempt.wpm }} {{ t('education.wpm') }} · {{ attempt.accuracy }}%
+            {{ attempt.wpm }} {{ actT('typingWpm') }} · {{ attempt.accuracy }}%
           </span>
           <span v-else-if="attempt.score !== null && attempt.score !== undefined">
             {{ attempt.correctAnswers }} / {{ attempt.totalRounds }} · {{ attempt.accuracy }}% ·
@@ -418,17 +416,6 @@ function applyPeriod(): void {
           </AppButton>
         </template>
       </AppDataTable>
-      <AppPagination
-        v-if="results.data.value"
-        mode="offset"
-        :offset="offset"
-        :limit="50"
-        :has-more="results.data.value.nextOffset !== null"
-        :label="t('education.trainingHistory')"
-        @update:offset="offset = $event"
-        @prev="offset = Math.max(0, offset - 50)"
-        @next="offset = results.data.value?.nextOffset ?? offset"
-      />
     </AppPageSection>
   </template>
   <AppConfirmDialog
@@ -443,7 +430,7 @@ function applyPeriod(): void {
   >
     <p
       v-if="revocation.error.value"
-      class="edu-error"
+      class="app-feedback-error"
       role="alert"
     >
       {{ revocation.uncertain.value ? t('education.uncertain') : issue(revocation.error.value) }}

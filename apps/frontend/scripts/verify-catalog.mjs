@@ -132,10 +132,11 @@ try {
       assert.deepEqual(await comparedNames(), ['Команда', 'Бизнес']);
       assert.equal(await table.evaluate((element) => {
         const [first, second] = element.querySelectorAll('thead th');
+        const frame = getComputedStyle(element.closest('.app-table-frame'));
         return Math.abs(first.getBoundingClientRect().y - second.getBoundingClientRect().y) < 1
-          && getComputedStyle(element.parentElement).borderWidth === '0px'
+          && parseFloat(frame.borderWidth) > 0 && parseFloat(frame.borderTopLeftRadius) > 0
           && getComputedStyle(second).borderInlineStartWidth === '1px';
-      }), true, 'Comparison stays in two side-by-side columns with internal rules only');
+      }), true, 'Comparison keeps two side-by-side columns with a divider inside the shared frame');
       assert.equal(await table.evaluate((element) => {
         const column = element.querySelector('thead th[scope="col"]');
         const sections = Array.from(element.querySelectorAll('tbody th[scope="rowgroup"]'));

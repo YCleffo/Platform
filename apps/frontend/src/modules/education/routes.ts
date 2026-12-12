@@ -1,6 +1,7 @@
 import type { RouteRecordRaw } from 'vue-router';
 import AuthLayout from '@/app/layouts/AuthLayout.vue';
 
+const portalSection = () => import('./portal/PortalSectionView.vue');
 const create = () => import('./CreateView.vue');
 export const educationRoutes: RouteRecordRaw[] = [
   {
@@ -30,7 +31,7 @@ export const educationRoutes: RouteRecordRaw[] = [
         (section) => ({
           path: section,
           name: `education-parent-${section}`,
-          component: () => import('./parent/ParentSectionView.vue'),
+          component: portalSection,
           meta: { parentSection: section },
         }),
       ),
@@ -268,21 +269,20 @@ export const educationRoutes: RouteRecordRaw[] = [
           {
             path: 'home',
             name: 'education-student-home',
-            component: () => import('./student/StudentHomeView.vue'),
-            meta: { educationTab: 'none' },
+            component: portalSection,
+            meta: { educationTab: 'none', studentSection: 'home' },
           },
           {
             path: 'diary',
             name: 'education-student-diary',
-            component: () => import('./student/StudentDiaryView.vue'),
-            meta: { educationTab: 'none' },
+            component: portalSection,
+            meta: { educationTab: 'none', studentSection: 'diary' },
           },
           {
             path: 'schedule',
             name: 'education-student-schedule',
-            component: () => import('./student/StudentDiaryView.vue'),
-            props: { schedule: true },
-            meta: { educationTab: 'none' },
+            component: portalSection,
+            meta: { educationTab: 'none', studentSection: 'schedule' },
           },
           {
             path: 'diary/:id',
@@ -330,8 +330,8 @@ export const educationRoutes: RouteRecordRaw[] = [
           {
             path: 'progress',
             name: 'education-student-progress',
-            component: () => import('./student/StudentProgressView.vue'),
-            meta: { educationTab: 'none' },
+            component: portalSection,
+            meta: { educationTab: 'none', studentSection: 'progress' },
           },
           {
             path: 'documents',

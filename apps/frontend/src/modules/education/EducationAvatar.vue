@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppAvatar from '@/shared/ui/surfaces/AppAvatar.vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { coreAdminSession } from '@/core/admin/session';
 import { useEducationWorkspace } from './workspace';
@@ -52,17 +53,10 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <span class="edu-avatar">
-    <img
-      v-if="url"
-      :src="url"
-      :alt="t('education.avatar')"
-    />
-    <span
-      v-else
-      aria-hidden="true"
-    >
-      {{ initials }}
-    </span>
-  </span>
+  <AppAvatar
+    :src="url"
+    :initials="initials"
+    :label="t('education.avatar')"
+    large
+  />
 </template>

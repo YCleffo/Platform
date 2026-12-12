@@ -251,6 +251,19 @@ try {
       assert.ok(await tip.textContent(), 'The question mark opens its explanation on touch');
       await help.tap();
       await tip.waitFor({ state: 'hidden' });
+      await help.tap();
+      const dismissal = await tip.evaluate((bubble) => {
+        const content = bubble.querySelector('.app-tooltip__content');
+        const before = getComputedStyle(content).visibility;
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        return {
+          before,
+          after: getComputedStyle(content).visibility,
+          fading: bubble.isConnected && bubble.classList.contains('app-tooltip__bubble--leaving'),
+          ariaHidden: bubble.getAttribute('aria-hidden'),
+        };
+      });
+      assert.deepEqual(dismissal, { before: 'visible', after: 'hidden', fading: true, ariaHidden: 'true' });
     }
     if (width < 768) {
       const sizes = await page.locator('.components-view__temporal').evaluate((card) => {

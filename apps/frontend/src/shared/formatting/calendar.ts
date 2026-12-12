@@ -129,6 +129,16 @@ export function formatZonedTime(instant: string, locale: string, timezone: strin
   }).format(new Date(instant));
 }
 
+export function formatZonedTimeRange(
+  item: { startsAt: string; endsAt: string },
+  locale: string,
+  timezone: string,
+): string {
+  const start = formatZonedTime(item.startsAt, locale, timezone);
+  if (Date.parse(item.startsAt) === Date.parse(item.endsAt)) return start;
+  return `${start}–${formatZonedTime(item.endsAt, locale, timezone)}`;
+}
+
 export function isoToZonedDateTime(instant: string, timezone: string): string {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-CA', {

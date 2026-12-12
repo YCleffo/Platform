@@ -1,23 +1,21 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { computed } from 'vue';
 import type { MediaAsset } from '@/shared/api/mediaApi';
+import { isPlayableMedia } from '@/shared/media/assetPlayback';
 import { formatDateTime } from '@/shared/formatting/date';
 import { formatFileSize } from '@/shared/formatting/fileSize';
 import { AppIcon } from '@/shared/ui/icons';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import {
-  didPreviewFail,
-  isPreviewProcessing,
-  isReady,
-  kindIconName,
-  kindLabelKey,
-} from './driveModel';
+import AppContextMenuTrigger from '@/shared/ui/menus/AppContextMenuTrigger.vue';
+import AppFilePreview from '@/shared/ui/media/AppFilePreview.vue';
+import type { ContextMenuTriggerAttrs } from '@/shared/ui/menus/types';
+import { didPreviewFail, isPreviewProcessing, isReady, kindLabelKey } from './driveModel';
 
-const props = defineProps<{
+defineProps<{
   asset: MediaAsset;
   selected: boolean;
+  menuTriggerAttrs: ContextMenuTriggerAttrs;
 }>();
 
 const emit = defineEmits<{
@@ -25,19 +23,9 @@ const emit = defineEmits<{
   preview: [asset: MediaAsset];
   download: [asset: MediaAsset];
   info: [asset: MediaAsset];
-  menu: [asset: MediaAsset, event: MouseEvent];
 }>();
 
 const { t, locale } = useI18n();
-
-const canShowThumbnail = computed(() =>
-  Boolean(
-    props.asset.thumbnailUrl &&
-    (props.asset.kind === 'image' ||
-      props.asset.kind === 'video' ||
-      props.asset.kind === 'video_note'),
-  ),
-);
 
 function formatBytes(bytes: number): string {
   return formatFileSize(bytes, locale.value);
@@ -48,7 +36,7 @@ function formatBytes(bytes: number): string {
   <article
     class="cloud-drive__grid-card"
     data-testid="drive-file-card"
-    @contextmenu="emit('menu', props.asset, $event)"
+    :data-drive-asset-id="asset.id"
   >
     <div class="cloud-drive__grid-card-top">
       <AppCheckbox
@@ -58,35 +46,24 @@ function formatBytes(bytes: number): string {
         :model-value="selected"
         @update:model-value="emit('toggle', asset.id, $event)"
       />
-      <span class="cloud-drive__grid-icon">
-        <img
-          v-if="canShowThumbnail"
-          :src="asset.thumbnailUrl ?? undefined"
-          :alt="asset.originalName"
-          loading="lazy"
-          decoding="async"
-          class="cloud-drive__grid-thumb"
-        />
-        <AppIcon
-          v-else
-          :name="kindIconName(asset.kind)"
-          :size="28"
-        />
-      </span>
-      <AppIconButton
-        :label="t('admin.actions')"
+      <AppFilePreview
+        class="cloud-drive__grid-icon"
+        :name="asset.originalName"
+        :mime="asset.verifiedMime || asset.originalMime"
+        :kind="asset.kind === 'image' || isPlayableMedia(asset.kind) ? asset.kind : undefined"
+        :thumbnail-url="asset.thumbnailUrl"
+        thumbnail-only
+      />
+      <AppContextMenuTrigger
+        v-bind="menuTriggerAttrs"
+        :label="t('dataTable.rowActions', { row: asset.originalName })"
         size="s"
-        @click.stop="emit('menu', asset, $event)"
-      >
-        <AppIcon
-          name="more-horizontal"
-          :size="18"
-        />
-      </AppIconButton>
+      />
     </div>
     <button
       type="button"
       class="cloud-drive__grid-open"
+      data-context-long-press
       :disabled="!isReady(asset)"
       :aria-label="`${t('media.preview')} ${asset.originalName}`"
       @click="emit('preview', asset)"
@@ -159,21 +136,8 @@ function formatBytes(bytes: number): string {
 }
 
 .cloud-drive__grid-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-control-s);
-  background: var(--surface-2);
-  color: var(--accent-text);
-  overflow: hidden;
-}
-
-.cloud-drive__grid-thumb {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  flex: 0 0 var(--space-48);
+  inline-size: var(--space-48);
 }
 
 .cloud-drive__grid-open {

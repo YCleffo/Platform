@@ -111,6 +111,31 @@ final class PersonInputTest extends Unit
         assertNull($command->middleName);
     }
 
+    public function testSelfServiceRejectsJobTitle(): void
+    {
+        $this->expectException(InputValidationException::class);
+        PersonInput::updatePerson('018f2892-aaaa-7aaa-8aaa-aaaaaaaaaaaa', [
+            'givenName' => 'First', 'jobTitle' => 'Director',
+        ], selfService: true);
+    }
+
+    public function testManagedProfileAllowsJobTitle(): void
+    {
+        $command = PersonInput::updatePerson('018f2892-aaaa-7aaa-8aaa-aaaaaaaaaaaa', [
+            'jobTitle' => '  Department lead  ',
+        ]);
+        assertTrue($command->jobTitleProvided);
+        assertSame('Department lead', $command->jobTitle);
+    }
+
+    public function testSelfServiceRejectsNonImageAvatar(): void
+    {
+        $this->expectException(InputValidationException::class);
+        PersonInput::updatePerson('018f2892-aaaa-7aaa-8aaa-aaaaaaaaaaaa', [
+            'avatarBase64' => base64_encode('not an image'),
+        ], selfService: true);
+    }
+
     public function testValidEmailContact(): void
     {
         $command = PersonInput::createContact('018f2892-aaaa-7aaa-8aaa-aaaaaaaaaaaa', [

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCenteredPage from '@/shared/ui/pages/AppCenteredPage.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppFormShell from '@/shared/ui/surfaces/AppFormShell.vue';
@@ -11,7 +12,6 @@ import type { EducationContext } from './api';
 import { coreAdminSession } from '@/core/admin/session';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import EducationState from './EducationState.vue';
-import './education.css';
 const { t } = useEducationI18n();
 const router = useRouter();
 const auth = useAdminAuthStore();
@@ -48,13 +48,13 @@ onScopeDispose(() => {
 });
 </script>
 <template>
-  <main class="education-login">
+  <AppCenteredPage>
     <AppCard
       as="section"
       class="edu-login-card"
       padding="large"
     >
-      <p class="edu-brand">{{ $t('moduleNames.education') }}</p>
+      <p class="app-brand-title">{{ $t('moduleNames.education') }}</p>
       <AppFormShell :title="t('education.chooseContext')">
         <EducationState
           :loading="loading"
@@ -63,7 +63,7 @@ onScopeDispose(() => {
         />
         <nav
           v-if="data"
-          class="edu-form"
+          class="app-field-stack"
         >
           <AppButton
             v-for="choice in educationContexts(data)"
@@ -75,7 +75,7 @@ onScopeDispose(() => {
           </AppButton>
           <RouterLink
             to="/parent/activate"
-            class="edu-link"
+            class="app-compact-link"
           >
             {{ t('education.activateParentInvitation') }}
           </RouterLink>
@@ -84,12 +84,20 @@ onScopeDispose(() => {
       <p>
         <button
           type="button"
-          class="edu-link"
+          class="app-compact-link"
           @click="auth.logout().then(() => router.replace('/education/login'))"
         >
           {{ t('education.signOut') }}
         </button>
       </p>
     </AppCard>
-  </main>
+  </AppCenteredPage>
 </template>
+
+<style scoped>
+.edu-login-card {
+  width: min(100%, 440px);
+  display: grid;
+  gap: var(--gap-xl);
+}
+</style>

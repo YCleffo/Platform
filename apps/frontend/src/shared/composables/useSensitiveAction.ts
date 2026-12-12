@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { getCurrentScope, onScopeDispose, ref, watch, type WatchSource } from 'vue';
 import {
   ApiError,
   ApiResponseError,
@@ -28,14 +28,25 @@ interface PendingAction {
 /**
  * Runs a sensitive action and transparently requests a recent-auth step-up once.
  * The caller renders <ReauthenticateDialog v-model="reauthOpen" @authenticated="resume" @cancelled="cancel" />.
+ * Scope changes discard a pending step-up. Use the action's assertion after async work
+ * before applying results to the current UI.
  */
-export function useSensitiveAction() {
+export function useSensitiveAction(invalidateOn: WatchSource[] = []) {
   const reauthOpen = ref(false);
   const busy = ref(false);
   const error = ref<unknown>(null);
   const needsMfaEnrollment = ref(false);
   let pending: PendingAction | null = null;
   let generation = 0;
+  let disposed = false;
+
+  if (invalidateOn.length) watch(invalidateOn, reset, { flush: 'sync' });
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      disposed = true;
+      reset();
+    });
+  }
 
   function recordFailure(failure: unknown): void {
     const kind = sensitiveFailure(failure);
@@ -43,23 +54,30 @@ export function useSensitiveAction() {
     error.value = kind === 'cancelled' ? null : failure;
   }
 
-  async function run(action: () => Promise<void>): Promise<boolean> {
-    if (busy.value) {
+  async function run(action: (assertCurrent: () => void) => Promise<void>): Promise<boolean> {
+    if (busy.value || disposed) {
       return false;
     }
     busy.value = true;
     const current = ++generation;
+    function assertCurrent(): void {
+      if (current !== generation) throw new SupersededOperationError();
+    }
+    const execute = () => {
+      assertCurrent();
+      return action(assertCurrent);
+    };
     error.value = null;
     needsMfaEnrollment.value = false;
     try {
       try {
-        await action();
+        await execute();
         return current === generation;
       } catch (failure) {
         if (current !== generation) return false;
         if (sensitiveFailure(failure) === 'step-up') {
           return await new Promise<boolean>((resolve) => {
-            pending = { action, resolve };
+            pending = { action: execute, resolve };
             reauthOpen.value = true;
           });
         }

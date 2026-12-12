@@ -5,9 +5,9 @@ import { createIdempotencyKey } from '@/shared/api/idempotency';
 import { useAsyncAction } from '@/shared/composables/useAsyncAction';
 import { useForm } from '@/shared/composables/useForm';
 import { label, machineCode } from '@/shared/validation/rules';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 
 const open = defineModel<boolean>({ default: false });
 
@@ -69,10 +69,15 @@ async function onSubmit(): Promise<void> {
     :confirm-close="form.isDirty.value"
   >
     <template #default="{ requestClose }">
-      <form
-        class="account-create"
-        novalidate
-        @submit.prevent="onSubmit"
+      <AppFormPage
+        width="full"
+        :native-validation="false"
+        :submitting="submitting"
+        :action-error="message"
+        :submit-label="$t('cabinet.create')"
+        submit-icon="plus"
+        @submit="onSubmit"
+        @cancel="requestClose"
       >
         <AppInput
           id="account-code"
@@ -98,54 +103,7 @@ async function onSubmit(): Promise<void> {
           :error="form.errors.legalName ? $t(form.errors.legalName) : undefined"
           autocomplete="off"
         />
-        <p
-          v-if="message"
-          class="account-create__error"
-          role="alert"
-        >
-          {{ message }}
-        </p>
-        <div class="account-create__actions">
-          <AppButton
-            type="button"
-            variant="secondary"
-            :disabled="submitting"
-            @click="requestClose"
-          >
-            {{ $t('common.cancel') }}
-          </AppButton>
-          <AppButton
-            leading-icon="plus"
-            type="submit"
-            :loading="submitting"
-          >
-            {{ $t('cabinet.create') }}
-          </AppButton>
-        </div>
-      </form>
+      </AppFormPage>
     </template>
   </AppDialog>
 </template>
-
-<style scoped>
-.account-create {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-
-.account-create__error {
-  font-size: var(--type-body-medium-size);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-  color: var(--danger-text);
-  transition: var(--theme-transition);
-}
-
-.account-create__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-12);
-}
-</style>

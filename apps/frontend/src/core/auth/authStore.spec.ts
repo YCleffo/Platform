@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { commercialAccount, commercialAuth } from '@/core/api';
-import { endSession, getAccessToken } from './session';
+import { endSession, getSessionPrincipal } from './session';
 import { MfaChallengeMissingError, useAuthStore } from './authStore';
-import { ApiError } from '@/shared/api/errors';
-import type { CurrentUser, SessionTokens } from '@/shared/types';
+import { ApiError, NetworkError } from '@/shared/api/errors';
+import type { CurrentUser } from '@/shared/types';
 
 vi.mock('@/core/api', () => ({
   commercialAuth: {
@@ -34,14 +34,10 @@ const user = (id: string): CurrentUser => ({
   updated_at: '2026-01-01T00:00:00Z',
 });
 
-const tokens = (suffix: string) => ({
-  access_token: `access-${suffix}`,
-  refresh_token: `refresh-${suffix}`,
-});
+const authenticated = { status: 'authenticated' } as const;
 
 const mfaChallenge = {
   status: 'mfa_required',
-  challenge_token: 'challenge-1',
   expires_in: 300,
 } as const;
 
@@ -52,8 +48,55 @@ describe('authStore', () => {
     vi.resetAllMocks();
   });
 
+  it('loads the existing server session once without reading a browser credential', async () => {
+    vi.mocked(commercialAccount.me).mockResolvedValue(user('restored'));
+    const store = useAuthStore();
+    await Promise.all([store.restoreBrowserSession(), store.restoreBrowserSession()]);
+
+    expect(commercialAccount.me).toHaveBeenCalledOnce();
+    expect(store.currentUser).toEqual(user('restored'));
+    expect(store.isAuthenticated).toBe(true);
+    expect(commercialAuth.login).not.toHaveBeenCalled();
+  });
+
+  it('offers retry on network failure but requires sign-in after the server denies the session', async () => {
+    vi.mocked(commercialAccount.me)
+      .mockRejectedValueOnce(new NetworkError())
+      .mockRejectedValueOnce(new ApiError(401, 'authentication_required', ''));
+    const store = useAuthStore();
+    await store.restoreBrowserSession();
+    expect(store.restoreUnavailable).toBe(true);
+    expect(store.isAuthenticated).toBe(false);
+    await store.restoreBrowserSession();
+    expect(commercialAccount.me).toHaveBeenCalledTimes(1);
+
+    await store.restoreBrowserSession(true);
+    expect(store.restoreUnavailable).toBe(false);
+    expect(store.isAuthenticated).toBe(false);
+    expect(commercialAccount.me).toHaveBeenCalledTimes(2);
+  });
+
+  it('discards a late session check after logout', async () => {
+    let finish!: (value: CurrentUser) => void;
+    vi.mocked(commercialAccount.me).mockReturnValue(
+      new Promise<CurrentUser>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    vi.mocked(commercialAuth.logout).mockResolvedValue(undefined);
+    const store = useAuthStore();
+    const pending = store.restoreBrowserSession();
+    await store.logout();
+    finish(user('previous'));
+    await pending;
+
+    expect(store.isAuthenticated).toBe(false);
+    expect(getSessionPrincipal()).toBeNull();
+    expect(store.currentUser).toBeNull();
+  });
+
   it('authenticates after login and loads the user context', async () => {
-    vi.mocked(commercialAuth.login).mockResolvedValue(tokens('1'));
+    vi.mocked(commercialAuth.login).mockResolvedValue(authenticated);
     vi.mocked(commercialAccount.me).mockResolvedValue(user('a'));
 
     const store = useAuthStore();
@@ -62,7 +105,7 @@ describe('authStore', () => {
     expect(store.status).toBe('authenticated');
     expect(store.isAuthenticated).toBe(true);
     expect(store.currentUser?.id).toBe('a');
-    expect(getAccessToken()).toBe('access-1');
+    expect(getSessionPrincipal()).toBe('a');
   });
 
   it('enters mfa_required without establishing a session', async () => {
@@ -72,14 +115,14 @@ describe('authStore', () => {
     await store.login('a@example.test', 'password12345');
 
     expect(store.status).toBe('mfa_required');
-    expect(store.mfaChallenge?.challenge_token).toBe('challenge-1');
+    expect(store.mfaChallenge).toEqual({ status: 'mfa_required', expires_in: 300 });
     expect(store.isAuthenticated).toBe(false);
-    expect(getAccessToken()).toBeNull();
+    expect(getSessionPrincipal()).toBeNull();
   });
 
   it('completes login after a successful MFA challenge', async () => {
     vi.mocked(commercialAuth.login).mockResolvedValue(mfaChallenge);
-    vi.mocked(commercialAuth.verifyMfaLogin).mockResolvedValue(tokens('2'));
+    vi.mocked(commercialAuth.verifyMfaLogin).mockResolvedValue(authenticated);
     vi.mocked(commercialAccount.me).mockResolvedValue(user('a'));
 
     const store = useAuthStore();
@@ -88,11 +131,11 @@ describe('authStore', () => {
 
     expect(store.status).toBe('authenticated');
     expect(store.mfaChallenge).toBeNull();
-    expect(getAccessToken()).toBe('access-2');
+    expect(getSessionPrincipal()).toBe('a');
   });
 
-  it('rolls back the session when loadMe fails after tokens were issued', async () => {
-    vi.mocked(commercialAuth.login).mockResolvedValue(tokens('1'));
+  it('does not activate the UI session when profile lookup fails', async () => {
+    vi.mocked(commercialAuth.login).mockResolvedValue(authenticated);
     vi.mocked(commercialAccount.me).mockRejectedValue(new ApiError(500, 'server_error', 'boom'));
 
     const store = useAuthStore();
@@ -100,11 +143,11 @@ describe('authStore', () => {
 
     expect(store.status).toBe('anonymous');
     expect(store.isAuthenticated).toBe(false);
-    expect(getAccessToken()).toBeNull();
+    expect(getSessionPrincipal()).toBeNull();
   });
 
   it('clears all authentication state on logout', async () => {
-    vi.mocked(commercialAuth.login).mockResolvedValue(tokens('1'));
+    vi.mocked(commercialAuth.login).mockResolvedValue(authenticated);
     vi.mocked(commercialAccount.me).mockResolvedValue(user('a'));
     vi.mocked(commercialAuth.logout).mockResolvedValue(undefined);
 
@@ -114,11 +157,11 @@ describe('authStore', () => {
 
     expect(store.status).toBe('anonymous');
     expect(store.currentUser).toBeNull();
-    expect(getAccessToken()).toBeNull();
+    expect(getSessionPrincipal()).toBeNull();
   });
 
   it('never exposes the previous user after switching accounts', async () => {
-    vi.mocked(commercialAuth.login).mockResolvedValue(tokens('1'));
+    vi.mocked(commercialAuth.login).mockResolvedValue(authenticated);
     vi.mocked(commercialAccount.me)
       .mockResolvedValueOnce(user('a'))
       .mockResolvedValueOnce(user('b'));
@@ -139,12 +182,12 @@ describe('authStore', () => {
   });
 
   it('ignores a login that resolves after a newer login', async () => {
-    let resolveFirst: (value: SessionTokens) => void = () => {};
-    let resolveSecond: (value: SessionTokens) => void = () => {};
-    const firstAttempt = new Promise<SessionTokens>((resolve) => {
+    let resolveFirst: (value: typeof authenticated) => void = () => {};
+    let resolveSecond: (value: typeof authenticated) => void = () => {};
+    const firstAttempt = new Promise<typeof authenticated>((resolve) => {
       resolveFirst = resolve;
     });
-    const secondAttempt = new Promise<SessionTokens>((resolve) => {
+    const secondAttempt = new Promise<typeof authenticated>((resolve) => {
       resolveSecond = resolve;
     });
     vi.mocked(commercialAuth.login)
@@ -156,19 +199,19 @@ describe('authStore', () => {
     const first = store.login('a@example.test', 'password12345');
     const second = store.login('b@example.test', 'password12345');
 
-    resolveSecond(tokens('b'));
+    resolveSecond(authenticated);
     await second;
-    resolveFirst(tokens('a'));
+    resolveFirst(authenticated);
     await first.catch(() => undefined);
 
     expect(store.status).toBe('authenticated');
-    expect(getAccessToken()).toBe('access-b');
+    expect(getSessionPrincipal()).toBe('b');
     expect(store.currentUser?.id).toBe('b');
   });
 
   it('ignores a login that finishes after logout', async () => {
-    let resolveLogin: (value: SessionTokens) => void = () => {};
-    const pending = new Promise<SessionTokens>((resolve) => {
+    let resolveLogin: (value: typeof authenticated) => void = () => {};
+    const pending = new Promise<typeof authenticated>((resolve) => {
       resolveLogin = resolve;
     });
     vi.mocked(commercialAuth.login).mockReturnValueOnce(pending);
@@ -177,18 +220,18 @@ describe('authStore', () => {
     const store = useAuthStore();
     const login = store.login('a@example.test', 'password12345');
     await store.logout();
-    resolveLogin(tokens('a'));
+    resolveLogin(authenticated);
     await login.catch(() => undefined);
 
     expect(store.status).toBe('anonymous');
-    expect(getAccessToken()).toBeNull();
+    expect(getSessionPrincipal()).toBeNull();
     expect(store.currentUser).toBeNull();
   });
 
   it('ignores an MFA result after the session was reset', async () => {
     vi.mocked(commercialAuth.login).mockResolvedValue(mfaChallenge);
-    let resolveVerify: (value: SessionTokens) => void = () => {};
-    const pending = new Promise<SessionTokens>((resolve) => {
+    let resolveVerify: (value: typeof authenticated) => void = () => {};
+    const pending = new Promise<typeof authenticated>((resolve) => {
       resolveVerify = resolve;
     });
     vi.mocked(commercialAuth.verifyMfaLogin).mockReturnValueOnce(pending);
@@ -199,54 +242,49 @@ describe('authStore', () => {
 
     const verify = store.verifyMfa('123456');
     store.reset();
-    resolveVerify(tokens('mfa'));
+    resolveVerify(authenticated);
     await verify.catch(() => undefined);
 
     expect(store.status).toBe('anonymous');
-    expect(getAccessToken()).toBeNull();
+    expect(getSessionPrincipal()).toBeNull();
   });
 
-  it('clears local state immediately on logout and ignores a late response', async () => {
-    vi.mocked(commercialAuth.login).mockResolvedValue(tokens('1'));
+  it('clears local state only after the server confirms logout', async () => {
+    vi.mocked(commercialAuth.login).mockResolvedValue(authenticated);
     vi.mocked(commercialAccount.me).mockResolvedValue(user('a'));
-    let resolveLogout: () => void = () => {};
-    const pendingLogout = new Promise<void>((resolve) => {
+    let resolveLogout!: () => void;
+    const pending = new Promise<void>((resolve) => {
       resolveLogout = resolve;
     });
-    vi.mocked(commercialAuth.logout).mockReturnValueOnce(pendingLogout);
+    vi.mocked(commercialAuth.logout).mockReturnValueOnce(pending);
 
     const store = useAuthStore();
     await store.login('a@example.test', 'password12345');
-
-    store.logout();
-    expect(store.status).toBe('anonymous');
-    expect(store.currentUser).toBeNull();
-    expect(store.isAuthenticated).toBe(false);
-    expect(getAccessToken()).toBeNull();
-    expect(vi.mocked(commercialAuth.logout)).toHaveBeenCalledWith('access-1');
+    const logout = store.logout();
+    expect(store.status).toBe('signing_out');
+    expect(commercialAuth.logout).toHaveBeenCalledWith('a');
 
     resolveLogout();
-    await pendingLogout;
+    await logout;
     expect(store.status).toBe('anonymous');
     expect(store.currentUser).toBeNull();
-    expect(getAccessToken()).toBeNull();
+    expect(getSessionPrincipal()).toBeNull();
   });
 
-  it('does not block local logout on a network failure', async () => {
-    vi.mocked(commercialAuth.login).mockResolvedValue(tokens('1'));
+  it('does not claim server logout succeeded during a network failure', async () => {
+    vi.mocked(commercialAuth.login).mockResolvedValue(authenticated);
     vi.mocked(commercialAccount.me).mockResolvedValue(user('a'));
-    vi.mocked(commercialAuth.logout).mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(commercialAuth.logout).mockRejectedValueOnce(new NetworkError());
 
     const store = useAuthStore();
     await store.login('a@example.test', 'password12345');
-
-    store.logout();
-    expect(store.status).toBe('anonymous');
-    expect(getAccessToken()).toBeNull();
+    await expect(store.logout()).rejects.toBeInstanceOf(NetworkError);
+    expect(store.status).toBe('authenticated');
+    expect(getSessionPrincipal()).toBe('a');
   });
 
   it('allows a new login while the previous logout request is pending', async () => {
-    vi.mocked(commercialAuth.login).mockResolvedValue(tokens('1'));
+    vi.mocked(commercialAuth.login).mockResolvedValue(authenticated);
     vi.mocked(commercialAccount.me).mockResolvedValue(user('a'));
     let resolveLogout: () => void = () => {};
     const pendingLogout = new Promise<void>((resolve) => {
@@ -256,22 +294,22 @@ describe('authStore', () => {
 
     const store = useAuthStore();
     await store.login('a@example.test', 'password12345');
-    store.logout();
+    const logout = store.logout();
 
-    vi.mocked(commercialAuth.login).mockResolvedValueOnce(tokens('b'));
+    vi.mocked(commercialAuth.login).mockResolvedValueOnce(authenticated);
     vi.mocked(commercialAccount.me).mockResolvedValueOnce(user('b'));
     await store.login('b@example.test', 'password12345');
     expect(store.currentUser?.id).toBe('b');
-    expect(getAccessToken()).toBe('access-b');
+    expect(getSessionPrincipal()).toBe('b');
 
     resolveLogout();
-    await pendingLogout;
+    await logout;
     expect(store.currentUser?.id).toBe('b');
-    expect(getAccessToken()).toBe('access-b');
+    expect(getSessionPrincipal()).toBe('b');
   });
 
   it('ignores refreshUser after logout', async () => {
-    vi.mocked(commercialAuth.login).mockResolvedValue(tokens('1'));
+    vi.mocked(commercialAuth.login).mockResolvedValue(authenticated);
     vi.mocked(commercialAccount.me).mockResolvedValue(user('a'));
     let resolveMe: (value: CurrentUser) => void = () => {};
     const pendingMe = new Promise<CurrentUser>((resolve) => {
@@ -283,7 +321,8 @@ describe('authStore', () => {
     vi.mocked(commercialAccount.me).mockReturnValueOnce(pendingMe);
 
     const refresh = store.refreshUser();
-    store.logout();
+    vi.mocked(commercialAuth.logout).mockResolvedValue(undefined);
+    await store.logout();
     resolveMe(user('stale'));
     await refresh;
 
@@ -292,7 +331,7 @@ describe('authStore', () => {
   });
 
   it('ignores refreshUser after a different user logs in', async () => {
-    vi.mocked(commercialAuth.login).mockResolvedValue(tokens('1'));
+    vi.mocked(commercialAuth.login).mockResolvedValue(authenticated);
     vi.mocked(commercialAccount.me).mockResolvedValue(user('a'));
     let resolveMe: (value: CurrentUser) => void = () => {};
     const pendingMe = new Promise<CurrentUser>((resolve) => {
@@ -305,8 +344,8 @@ describe('authStore', () => {
     const refresh = store.refreshUser();
 
     vi.mocked(commercialAuth.logout).mockResolvedValue(undefined);
-    store.logout();
-    vi.mocked(commercialAuth.login).mockResolvedValueOnce(tokens('b'));
+    await store.logout();
+    vi.mocked(commercialAuth.login).mockResolvedValueOnce(authenticated);
     vi.mocked(commercialAccount.me).mockResolvedValueOnce(user('b'));
     await store.login('b@example.test', 'password12345');
 
@@ -314,11 +353,11 @@ describe('authStore', () => {
     await refresh;
 
     expect(store.currentUser?.id).toBe('b');
-    expect(getAccessToken()).toBe('access-b');
+    expect(getSessionPrincipal()).toBe('b');
   });
 
   it('applies only the newest concurrent refreshUser result', async () => {
-    vi.mocked(commercialAuth.login).mockResolvedValue(tokens('1'));
+    vi.mocked(commercialAuth.login).mockResolvedValue(authenticated);
     vi.mocked(commercialAccount.me).mockResolvedValue(user('a'));
     let resolveFirst: (value: CurrentUser) => void = () => {};
     let resolveSecond: (value: CurrentUser) => void = () => {};
@@ -344,7 +383,7 @@ describe('authStore', () => {
   });
 
   it('rethrows a current refreshUser error without clearing the user', async () => {
-    vi.mocked(commercialAuth.login).mockResolvedValue(tokens('1'));
+    vi.mocked(commercialAuth.login).mockResolvedValue(authenticated);
     vi.mocked(commercialAccount.me).mockResolvedValue(user('a'));
 
     const store = useAuthStore();

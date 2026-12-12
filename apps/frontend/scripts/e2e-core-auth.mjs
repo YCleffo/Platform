@@ -107,9 +107,20 @@ try {
   await page.goto(`${APP}/activate?token=${encodeURIComponent(activation)}`);
   await fillNewPassword(activatedPassword);
   await page.getByRole('alert').filter({ hasText: 'invalid, expired or already used' }).waitFor();
+  const marker = 'platform.core.browser-tab';
+  await page.evaluate(key => sessionStorage.setItem(key, crypto.randomUUID()), marker);
+  const staleRestore = page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/refresh');
+  await page.goto(`${APP}/admin`);
+  assert.equal((await staleRestore).status(), 204);
+  await page.locator('#admin-identifier').waitFor();
+  assert.equal(await page.evaluate(key => sessionStorage.getItem(key), marker), null);
+  states.push('Core browser restore drops a stale marker without a failed HTTP request');
+
   await loginBrowser(accounts.activation, activatedPassword);
   await page.waitForURL(url => url.pathname === '/admin'); states.push('activation: replay denied and fresh login');
+  const activeRestore = page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/refresh');
   await page.reload();
+  assert.equal((await activeRestore).status(), 200);
   await page.waitForURL(url => url.pathname === '/admin');
   await signOutBrowser();
   states.push('Core browser session survives reload and ends on explicit sign-out');

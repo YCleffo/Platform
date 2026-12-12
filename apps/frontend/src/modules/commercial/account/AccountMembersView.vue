@@ -1,25 +1,26 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAccountStore } from '@/core/account/accountStore';
+import { sessionEpoch } from '@/core/auth/session';
+import { SupersededOperationError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
 import type { AccountRole, CommercialMembership } from '@/shared/types';
-import { assignableRoles, canManageMembership } from './accountPresentation';
+import { assignableRoles, canManageMembership, roleVariant } from './accountPresentation';
 import { useAccountMemberships } from './useAccountMemberships';
 import { useMembershipActions } from './useMembershipActions';
-import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
-import MembershipList from './MembershipList.vue';
 import MemberRoleDialog from './MemberRoleDialog.vue';
 import type { RoleOption } from './accountPresentation';
-import MemberRemoveDialog from './MemberRemoveDialog.vue';
+import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import ReauthenticateDialog from '@/modules/commercial/security/ReauthenticateDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -33,22 +34,29 @@ const toast = useToast();
 const { t } = useI18n();
 
 const accountId = computed(() => String(route.params.accountId ?? ''));
-const permissions = computed(() => store.accountDetail?.permissions ?? null);
+const permissions = computed(() =>
+  store.accountDetail?.id === accountId.value ? store.accountDetail.permissions : null,
+);
 const canView = computed(() => permissions.value?.view_members === true);
+const canManageMembers = computed(() => permissions.value?.manage_members === true);
+const canManageOwnership = computed(() => permissions.value?.manage_ownership === true);
+const authority = [canView, canManageMembers, canManageOwnership];
+let active = true;
+onScopeDispose(() => {
+  active = false;
+});
 
 const { memberships, total, limit, offset, loading, errorMessage, loadPage } =
   useAccountMemberships(accountId, canView);
+const columns = computed<AppDataTableColumn<CommercialMembership>[]>(() => [
+  { key: 'email', label: t('auth.email'), mobile: 'primary' },
+  { key: 'role', label: t('invitations.role') },
+  { key: 'created_at', label: t('account.memberSince'), format: 'datetime' },
+]);
 
 function canManageMember(member: CommercialMembership): boolean {
   return permissions.value !== null && canManageMembership(member.role, permissions.value);
 }
-
-const manageableIds = computed(() =>
-  memberships.value.filter(canManageMember).map((member) => member.id),
-);
-const removableIds = computed(() =>
-  memberships.value.filter(canManageMember).map((member) => member.id),
-);
 
 const roleOpen = ref(false);
 const roleTarget = ref<CommercialMembership | null>(null);
@@ -65,25 +73,46 @@ const addRoles = computed(() =>
     : ['admin', 'billing', 'technical']
   ).map((value) => ({ value, label: t('cabinet.role_' + value) })),
 );
-watch(accountId, () => {
-  addOpen.value = false;
-  addUserId.value = '';
-  addAck.value = false;
-});
+watch(
+  [accountId, sessionEpoch, ...authority],
+  () => {
+    addOpen.value = false;
+    addUserId.value = '';
+    addRole.value = 'technical';
+    addAck.value = false;
+    addValidation.value = '';
+    roleOpen.value = false;
+    roleTarget.value = null;
+    removeOpen.value = false;
+    removeTarget.value = null;
+  },
+  { flush: 'sync' },
+);
 
-async function onChanged(): Promise<void> {
+async function onChanged(assertCurrent: () => void): Promise<void> {
+  const account = accountId.value;
+  const epoch = sessionEpoch.value;
   await loadPage(offset.value);
+  assertCurrent();
   if (memberships.value.length === 0 && total.value > 0 && offset.value > 0) {
     await loadPage(Math.max(0, offset.value - limit.value));
+    assertCurrent();
   }
-  await store.loadAccount(accountId.value);
+  try {
+    await store.refreshAccount(account);
+  } catch (failure) {
+    if (store.detailError === null) throw failure;
+  }
+  if (!active || accountId.value !== account || sessionEpoch.value !== epoch) {
+    throw new SupersededOperationError();
+  }
   if (store.detailError !== null) {
     store.clearAccountContext();
     await router.push({ name: 'cabinet' });
     return;
   }
   if (store.accountDetail !== null && !store.accountDetail.permissions.view_members) {
-    await router.push({ name: 'account-overview', params: { accountId: accountId.value } });
+    await router.push({ name: 'account-overview', params: { accountId: account } });
   }
 }
 
@@ -97,8 +126,9 @@ const {
   busy,
   error: actionError,
   needsMfaEnrollment,
-} = useMembershipActions(accountId, onChanged);
+} = useMembershipActions(accountId, onChanged, authority);
 async function confirmAdd(): Promise<void> {
+  if (!canView.value || (!canManageMembers.value && !canManageOwnership.value)) return;
   if (
     !addAck.value ||
     !uuidPattern.test(addUserId.value) ||
@@ -131,17 +161,6 @@ const roleOptions = computed<RoleOption[]>(() => {
   }));
 });
 
-const rangeLabel = computed(() => {
-  if (total.value === 0) {
-    return '';
-  }
-  return t('cabinet.pageRange', {
-    from: offset.value + 1,
-    to: Math.min(offset.value + limit.value, total.value),
-    total: total.value,
-  });
-});
-
 function openRole(member: CommercialMembership): void {
   roleTarget.value = member;
   roleOpen.value = true;
@@ -154,7 +173,11 @@ function openRemove(member: CommercialMembership): void {
 
 async function confirmRole(role: AccountRole): Promise<void> {
   const target = roleTarget.value;
-  if (target === null) {
+  if (
+    !canView.value ||
+    target === null ||
+    !roleOptions.value.some((option) => option.value === role)
+  ) {
     return;
   }
   const completed = await changeRole(target.id, role);
@@ -167,7 +190,7 @@ async function confirmRole(role: AccountRole): Promise<void> {
 
 async function confirmRemove(): Promise<void> {
   const target = removeTarget.value;
-  if (target === null) {
+  if (!canView.value || target === null || !canManageMember(target)) {
     return;
   }
   const completed = await remove(target.id);
@@ -191,67 +214,63 @@ async function confirmRemove(): Promise<void> {
     </div>
 
     <AppPageSection :title="$t('account.membersTitle')">
-      <template
-        v-if="permissions?.manage_members || permissions?.manage_ownership"
-        #actions
-      >
-        <AppButton
-          variant="secondary"
-          @click="
-            addOpen = true;
-            addAck = false;
-            addValidation = '';
-          "
-        >
-          {{ $t('operator.addExisting') }}
-        </AppButton>
-      </template>
-
       <AppErrorState
         v-if="!canView"
         :message="$t('account.accessDenied')"
       />
-      <AppSkeleton
-        v-else-if="loading"
-        variant="list"
-        :lines="4"
-      />
-      <AppErrorState
-        v-else-if="errorMessage"
-        :message="errorMessage"
+      <AppDataTable
+        v-else
+        :columns="columns"
+        :rows="memberships"
+        row-key="id"
+        row-class="member"
+        :label="t('account.membersTitle')"
+        :pagination="
+          total > limit ? { offset, limit, total, label: t('account.members') } : undefined
+        "
+        :loading="loading"
+        :error="errorMessage"
+        :empty="t('account.noMembers')"
+        mobile-layout="accordion"
+        @retry="loadPage(offset)"
+        @update:offset="loadPage"
       >
-        <AppButton
-          leading-icon="restart"
-          variant="secondary"
-          @click="loadPage(offset)"
+        <template
+          v-if="canManageMembers || canManageOwnership"
+          #toolbar-actions
         >
-          {{ $t('common.retry') }}
-        </AppButton>
-      </AppErrorState>
-      <AppEmptyState
-        v-else-if="memberships.length === 0"
-        :title="$t('account.noMembers')"
-      />
-      <template v-else>
-        <MembershipList
-          :memberships="memberships"
-          :manageable-ids="manageableIds"
-          :removable-ids="removableIds"
-          @change-role="openRole"
-          @remove="openRemove"
-        />
-        <AppPagination
-          v-if="total > limit"
-          :offset="offset"
-          :limit="limit"
-          :total="total"
-          :range-label="rangeLabel"
-          :label="t('account.members')"
-          @prev="loadPage(Math.max(0, offset - limit))"
-          @next="loadPage(offset + limit)"
-          @update:offset="loadPage"
-        />
-      </template>
+          <AppButton
+            leading-icon="plus"
+            variant="secondary"
+            @click="
+              addOpen = true;
+              addAck = false;
+              addValidation = '';
+            "
+          >
+            {{ t('operator.addExisting') }}
+          </AppButton>
+        </template>
+        <template #cell-role="{ row }">
+          <AppBadge :variant="roleVariant(row.role)">
+            {{ t(`cabinet.role_${row.role}`) }}
+          </AppBadge>
+        </template>
+        <template #actions="{ row }">
+          <template v-if="canManageMember(row)">
+            <AppButton
+              icon="pencil"
+              :label="t('account.changeRole')"
+              @click="openRole(row)"
+            />
+            <AppButton
+              icon="trash"
+              :label="t('account.removeMember')"
+              @click="openRemove(row)"
+            />
+          </template>
+        </template>
+      </AppDataTable>
     </AppPageSection>
 
     <AppDialog
@@ -259,9 +278,15 @@ async function confirmRemove(): Promise<void> {
       :title="$t('operator.addExisting')"
       :persistent="busy"
     >
-      <form
-        class="members__direct-form"
-        @submit.prevent="confirmAdd"
+      <AppFormPage
+        width="full"
+        :submitting="busy"
+        :submit-disabled="!addAck"
+        :action-error="addValidation || actionErrorText"
+        :submit-label="$t('workbench.add')"
+        :show-cancel="false"
+        submit-icon="plus"
+        @submit="confirmAdd"
       >
         <p>{{ $t('operator.directMembershipHint') }}</p>
         <AppInput
@@ -284,21 +309,7 @@ async function confirmRemove(): Promise<void> {
           :label="$t('workbench.confirmAction')"
           :disabled="busy"
         />
-        <p
-          v-if="addValidation || actionErrorText"
-          role="alert"
-        >
-          {{ addValidation || actionErrorText }}
-        </p>
-        <AppButton
-          leading-icon="plus"
-          type="submit"
-          :loading="busy"
-          :disabled="!addAck"
-        >
-          {{ $t('workbench.add') }}
-        </AppButton>
-      </form>
+      </AppFormPage>
     </AppDialog>
     <MemberRoleDialog
       v-model="roleOpen"
@@ -308,12 +319,19 @@ async function confirmRemove(): Promise<void> {
       :error="roleOpen ? actionErrorText : null"
       @confirm="confirmRole"
     />
-    <MemberRemoveDialog
+    <AppConfirmDialog
       v-model="removeOpen"
-      :email="removeTarget?.email ?? ''"
-      :role-label="removeTarget ? $t(`cabinet.role_${removeTarget.role}`) : ''"
+      :title="$t('account.removeDialogTitle')"
+      :description="
+        $t('account.removeDialogDescription', {
+          email: removeTarget?.email ?? '',
+          role: removeTarget ? $t(`cabinet.role_${removeTarget.role}`) : '',
+        })
+      "
+      :confirm-label="$t('account.confirmRemove')"
       :busy="busy"
-      :error="removeOpen ? actionErrorText : null"
+      :action-error="actionErrorText"
+      danger
       @confirm="confirmRemove"
     />
     <ReauthenticateDialog
@@ -325,10 +343,6 @@ async function confirmRemove(): Promise<void> {
 </template>
 
 <style scoped>
-.members__direct-form {
-  display: grid;
-  gap: var(--space-16);
-}
 .members {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

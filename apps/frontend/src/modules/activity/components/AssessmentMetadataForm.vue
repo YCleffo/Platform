@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import { useEducationI18n } from '@/modules/education/i18n';
+import { useI18n } from 'vue-i18n';
+import { actT } from '@/modules/activity/activityI18n';
 
 defineProps<{
   isReadOnly: boolean;
@@ -11,27 +12,27 @@ const title = defineModel<string>('title', { required: true });
 const description = defineModel<string>('description', { required: true });
 const instructions = defineModel<string>('instructions', { required: true });
 
-const { t } = useEducationI18n();
+const { t } = useI18n();
 </script>
 
 <template>
   <AppCard
-    class="edu-meta-card edu-assessment-stack"
     as="section"
+    stacked
   >
     <AppInput
       id="asm-title"
       v-model="title"
-      :label="t('education.quizTitlePlaceholder')"
+      :label="actT('quizTitlePlaceholder')"
       required
       :disabled="isReadOnly"
-      :placeholder="t('education.quizTitlePlaceholder')"
+      :placeholder="actT('quizTitlePlaceholder')"
     />
 
     <AppInput
       id="asm-desc"
       v-model="description"
-      :label="t('education.description')"
+      :label="t('common.description')"
       multiline
       :rows="2"
       :disabled="isReadOnly"
@@ -40,19 +41,10 @@ const { t } = useEducationI18n();
     <AppInput
       id="asm-inst"
       v-model="instructions"
-      :label="t('education.homeworkInstructions')"
+      :label="t('common.instructions')"
       multiline
       :rows="2"
       :disabled="isReadOnly"
     />
   </AppCard>
 </template>
-
-<style scoped>
-.edu-assessment-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  min-width: 0;
-}
-</style>

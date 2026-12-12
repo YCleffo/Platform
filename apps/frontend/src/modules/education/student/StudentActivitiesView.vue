@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { actT } from '@/modules/activity/activityI18n';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -8,16 +9,16 @@ import { computed } from 'vue';
 import { studentPortalApi } from './api';
 import { studentSession } from './session';
 import { activityApi } from '../activityApi';
-import { useHomeworkResource } from '../homework/resources';
+import { useOrganizationResource } from '../organizationResource';
 import { useEducationI18n } from '../i18n';
 import EducationState from '../EducationState.vue';
 const { t } = useEducationI18n();
 const organization = () => studentSession.organizationId;
-const { data, loading, error, refresh } = useHomeworkResource(
+const { data, loading, error, refresh } = useOrganizationResource(
   organization,
   studentPortalApi.activities,
 );
-const progress = useHomeworkResource(organization, activityApi.progress);
+const progress = useOrganizationResource(organization, activityApi.progress);
 const available = computed(() =>
   (data.value?.items ?? []).filter(
     (activity) => activity.enabled && ['platform-typing', 'platform-logic'].includes(activity.code),
@@ -35,7 +36,7 @@ function latest(code: string): string {
     ?.slice()
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
   return entry
-    ? `${code === 'platform-logic' ? `${entry.correctAnswers} / ${entry.totalRounds}` : `${entry.wpm} ${t('education.wpm')}`} · ${entry.accuracy}%`
+    ? `${code === 'platform-logic' ? `${entry.correctAnswers} / ${entry.totalRounds}` : `${entry.wpm} ${actT('typingWpm')}`} · ${entry.accuracy}%`
     : '—';
 }
 </script>
@@ -45,12 +46,11 @@ function latest(code: string): string {
       <AppPageHeader
         class="edu-page-title"
         :title="t('education.activities')"
-        :heading-level="2"
       >
         <template #actions>
           <RouterLink
             to="/student/achievements"
-            class="edu-link"
+            class="app-compact-link"
           >
             {{ t('education.achievements') }}
           </RouterLink>
@@ -68,7 +68,7 @@ function latest(code: string): string {
     />
     <ul
       v-if="data"
-      class="edu-activity-catalog"
+      class="app-card-grid"
     >
       <AppCard
         v-for="activity in available"
@@ -83,7 +83,7 @@ function latest(code: string): string {
           {{
             t(activity.code === 'platform-logic' ? 'education.logicType' : 'education.typingType')
           }}
-          · {{ t('education.difficulty') }} 1–3
+          · {{ actT('difficulty') }} 1–3
         </AppBadge>
         <h3>{{ activity.name }}</h3>
         <p>
@@ -95,7 +95,7 @@ function latest(code: string): string {
             )
           }}
         </p>
-        <p class="edu-caption">
+        <p class="app-caption">
           RU / EN ·
           {{
             activity.code === 'platform-logic'
@@ -109,7 +109,7 @@ function latest(code: string): string {
           {{
             activity.code === 'platform-logic'
               ? (progress.data.value.logic.bestScore ?? '—')
-              : `${progress.data.value.typing.bestWpm ?? '—'} ${t('education.wpm')}`
+              : `${progress.data.value.typing.bestWpm ?? '—'} ${actT('typingWpm')}`
           }}
         </p>
         <AppButton
@@ -126,3 +126,17 @@ function latest(code: string): string {
     />
   </AppPage>
 </template>
+
+<style scoped>
+.edu-activity-card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-12);
+  margin: 0;
+  min-width: 0;
+}
+.edu-activity-card h3,
+.edu-activity-card p {
+  margin: 0;
+}
+</style>

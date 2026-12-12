@@ -1,0 +1,102 @@
+import { mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
+import { describe, expect, it } from 'vitest';
+import { createI18n } from 'vue-i18n';
+import en from '@/shared/i18n/messages/en';
+import ru from '@/shared/i18n/messages/ru';
+import ConfigValueView from './configuration/ConfigValueView.vue';
+import RecordView from './workbench/RecordView.vue';
+
+function createLocale() {
+  return createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en, ru } });
+}
+
+describe('structured data in configuration and operation details', () => {
+  it('shows configuration keys and literal values with localized empty-value labels', () => {
+    const i18n = createLocale();
+    const wrapper = mount(ConfigValueView, {
+      props: {
+        value: {
+          current_status: 'active',
+          parameters: [false, null, {}, [], '', { raw_name: 'line 1\nline 2' }],
+        },
+      },
+      global: { plugins: [i18n] },
+    });
+    expect(wrapper.findAll('dt').map((node) => node.text())).toEqual([
+      'current_status',
+      'parameters',
+      'raw_name',
+    ]);
+    expect(wrapper.get('dd').text()).toBe('active');
+    expect(
+      wrapper
+        .findAll('li')
+        .slice(0, 5)
+        .map((node) => node.text()),
+    ).toEqual([
+      i18n.global.t('configuration.no'),
+      i18n.global.t('configuration.type_null'),
+      i18n.global.t('configuration.emptyObject'),
+      i18n.global.t('configuration.emptyArray'),
+      i18n.global.t('configuration.emptyText'),
+    ]);
+    expect(wrapper.get('li:last-child dd').element.textContent).toBe('line 1\nline 2');
+    wrapper.unmount();
+  });
+
+  it('localizes Workbench field names, states and field booleans while preserving arrays and raw timestamps', async () => {
+    const i18n = createLocale();
+    const timestamp = '2026-12-12T13:44:08Z';
+    const wrapper = mount(RecordView, {
+      props: {
+        data: {
+          given_name: 'Jane',
+          status: 'completed',
+          enabled: true,
+          timestamp,
+          results: [true, null, []],
+        },
+      },
+      global: { plugins: [i18n] },
+    });
+    const terms = () => wrapper.findAll('dt').map((node) => node.text());
+    const fields = () => wrapper.findAll('dd').map((node) => node.text());
+    expect(terms()[0]).toBe(i18n.global.t('workbench.fields.givenName'));
+    expect(fields().slice(0, 4)).toEqual([
+      'Jane',
+      i18n.global.t('operator.states.completed'),
+      i18n.global.t('configuration.yes'),
+      timestamp,
+    ]);
+    expect(wrapper.findAll('li').map((node) => node.text())).toEqual([
+      'true',
+      '—',
+      i18n.global.t('workbench.noRecords'),
+    ]);
+    const englishLabel = terms()[0];
+    i18n.global.locale.value = 'ru';
+    await nextTick();
+    expect(terms()[0]).toBe(i18n.global.t('workbench.fields.givenName'));
+    expect(terms()[0]).not.toBe(englishLabel);
+    expect(fields()[2]).toBe(i18n.global.t('configuration.yes'));
+    wrapper.unmount();
+  });
+
+  it('keeps Workbench records raw at the existing depth limit and leaves configuration records expanded', () => {
+    const i18n = createLocale();
+    const value = { result: [{ field_under_limit: { raw_nested_key: 'shown' } }] };
+    const globals = { plugins: [i18n] };
+    const workbench = mount(RecordView, { props: { data: value, depth: 7 }, global: globals });
+    const configuration = mount(ConfigValueView, { props: { value }, global: globals });
+    expect(workbench.findAll('dt')).toHaveLength(1);
+    expect(workbench.get('li').text()).toContain('"raw_nested_key": "shown"');
+    expect(configuration.findAll('dt').map((node) => node.text())).toEqual([
+      'result',
+      'field_under_limit',
+      'raw_nested_key',
+    ]);
+    workbench.unmount();
+    configuration.unmount();
+  });
+});

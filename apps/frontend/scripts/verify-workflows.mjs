@@ -67,10 +67,20 @@ const row = {
   createdAt: '2026-10-01T00:00:00Z',
   releasedAt: null,
 };
+const serviceCredential = {
+  id: id(7),
+  credentialId: id(74),
+  accountId: row.id,
+  scopes: ['core.persons.read'],
+  expiresAt: null,
+  revokedAt: null,
+  createdAt: row.createdAt,
+};
 let restricted = false;
 let requireStepUp = true;
 let uncertainPerson = false;
 page.on('pageerror', (e) => errors.push(e.message));
+let cabinetAuthenticated = false;
 await context.route('**/api/**', async (route) => {
   const req = route.request();
   const path = new URL(req.url()).pathname;
@@ -83,6 +93,7 @@ await context.route('**/api/**', async (route) => {
     query: Object.fromEntries(new URL(req.url()).searchParams),
     body,
     authorization: req.headers().authorization ?? null,
+    commercialSession: req.headers()['x-platform-commercial-session'] ?? null,
   });
   const send = (data, status = 200) => route.fulfill({ status, json: data });
   const core = (data) => send({ status: 'success', data });
@@ -104,8 +115,16 @@ await context.route('**/api/**', async (route) => {
       timezone: 'UTC',
       sessionId: id(50),
     });
+  if (path === '/api/control/auth/browser/logout') {
+    cabinetAuthenticated = false;
+    return route.fulfill({ status: 204 });
+  }
   if (path === '/api/auth/logout' || path === '/api/control/auth/logout')
     return route.fulfill({ status: 204 });
+  if (path === '/api/control/auth/browser/login') {
+    cabinetAuthenticated = true;
+    return send({ status: 'authenticated' });
+  }
   if (path === '/api/control/auth/login')
     return send({
       access_token: body.email.startsWith('operator') ? 'operator-fixture' : 'customer-fixture',
@@ -128,6 +147,8 @@ await context.route('**/api/**', async (route) => {
       finance: true,
       catalog: true,
     });
+  if (path === '/api/control/me' && !cabinetAuthenticated)
+    return send({ error: { code: 'authentication_required', message: 'Not signed in' } }, 401);
   if (path === '/api/control/me')
     return send({
       id: id(10),
@@ -157,9 +178,16 @@ await context.route('**/api/**', async (route) => {
       manage_technical: true,
     },
   };
+  const secondAccount = {
+    ...account,
+    id: id(98),
+    code: 'second-fixture',
+    display_name: 'Second fixture account with a longer name',
+  };
   if (path === '/api/control/accounts')
-    return send({ items: [account], total: 1, limit: 25, offset: 0 });
+    return send({ items: [account, secondAccount], total: 2, limit: 25, offset: 0 });
   if (path === '/api/control/accounts/' + id(1)) return send(account);
+  if (path === '/api/control/accounts/' + id(98)) return send(secondAccount);
   if (path === '/api/control/accounts/' + id(1) + '/memberships')
     return method === 'POST'
       ? send({ id: id(2) }, 201)
@@ -234,12 +262,18 @@ await context.route('**/api/**', async (route) => {
       ],
       total: 4,
     });
+  if (path === '/api/core/organizations/page' && method === 'GET') {
+    const params = new URL(req.url()).searchParams;
+    const limit = Number(params.get('limit') ?? 25);
+    const offset = Number(params.get('offset') ?? 0);
+    const rows = [row, { ...row, id: id(2), name: 'Second record' }];
+    return core({ items: rows.slice(offset, offset + limit), pagination: { offset, limit, total: rows.length } });
+  }
   if (
     [
       '/api/core/persons',
       '/api/core/accounts',
       '/api/core/roles',
-      '/api/core/organizations',
       '/api/core/audit-events',
       '/api/core/privacy/legal-holds',
     ].includes(path) &&
@@ -259,10 +293,11 @@ await context.route('**/api/**', async (route) => {
     });
   if (path.endsWith('/permissions') && method === 'GET')
     return core({ permissions: ['core.persons.read'] });
+  if (path === `/api/core/accounts/${row.id}/service-credentials` && method === 'GET')
+    return core([serviceCredential]);
   if (
     (path.endsWith('/members') ||
       path.endsWith('/contacts') ||
-      path.endsWith('/service-credentials') ||
       path.endsWith('/roles')) &&
     method === 'GET'
   )
@@ -364,7 +399,7 @@ async function fill(op) {
     assert.equal(await dialog.locator('form form').count(), 0, 'Step-up must not nest forms');
     await dialog.locator('.operator-security .app-disclosure__trigger').click();
     await dialog.locator('input[type=password]').fill('Fixture-password');
-    await dialog.getByRole('textbox', { name: opEn.mfaCode, exact: true }).fill('123456');
+    await dialog.getByRole('textbox', { name: 'Authentication code', exact: true }).fill('123456');
     const beforeStep = calls.filter(
       (c) =>
         c.method === 'POST' && c.path === '/api/control/finance/plan-change-compensations/' + id(1),
@@ -387,8 +422,15 @@ async function fill(op) {
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     states.push('operator explicit retry after step-up preserves evidence');
   }
-  await page.getByRole('dialog').locator('.wb-record').first().waitFor();
+  await page.getByRole('dialog').locator('.app-structured-data').first().waitFor();
   assert.ok(calls.length > count, op.key + ' sent a request');
+  if (op.key === 'credential.rotate' || op.key === 'credential.revoke') {
+    const action = op.key.split('.')[1];
+    assert.ok(calls.slice(count).some((call) =>
+      call.method === 'POST' &&
+      call.path === `/api/core/accounts/${row.id}/service-credentials/${serviceCredential.credentialId}/${action}`,
+    ), `${op.key} must submit the public credential identifier`);
+  }
   assert.equal(await page.getByRole('dialog').locator('textarea').count(), 0);
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
@@ -457,7 +499,7 @@ try {
     if (resource.create) {
       const op = coreOperations.find((o) => o.key === resource.create);
       await page
-        .locator('.admin-resource .app-page-header__actions')
+        .locator('.admin-resource__controls')
         .getByRole('button', { name: 'Create', exact: true })
         .click();
       await fill(op);
@@ -477,7 +519,7 @@ try {
       await select(filters.locator('[data-field=actorAccountId]'));
       await filters.getByRole('button', { name: 'Apply filters', exact: true }).click();
       await page.waitForFunction(
-        () => !document.querySelector('.admin-resource .app-page-header__actions [aria-busy=true]'),
+        () => !document.querySelector('.admin-resource__controls [aria-busy=true]'),
       );
       const request = calls.filter((c) => c.path === '/api/core/audit-events').at(-1);
       assert.equal(request.query.action, 'auth.');
@@ -523,21 +565,21 @@ try {
   await page.locator('.admin-resource tbody tr').first().waitFor();
   restricted = true;
   await page
-    .locator('.admin-resource .app-page-header__actions')
+    .locator('.admin-resource__controls')
     .getByRole('button', { name: 'Refresh', exact: true })
     .click();
   await page.locator('.admin-resource .app-error').waitFor();
   assert.equal(await page.locator('.admin-resource tbody tr').count(), 0);
   restricted = false;
   await page
-    .locator('.admin-resource .app-page-header__actions')
+    .locator('.admin-resource__controls')
     .getByRole('button', { name: 'Refresh', exact: true })
     .click();
   await page.locator('.admin-resource tbody tr').first().waitFor();
   states.push('403 evicts warmed directory rows');
   uncertainPerson = true;
   await page
-    .locator('.admin-resource .app-page-header__actions')
+    .locator('.admin-resource__controls')
     .getByRole('button', { name: 'Create', exact: true })
     .click();
   let unknownDialog = page.getByRole('dialog');
@@ -560,7 +602,7 @@ try {
   await page.getByRole('dialog', { name: 'Unsaved changes' }).getByRole('button', { name: 'Discard changes' }).click();
   await unknownDialog.waitFor({ state: 'hidden' });
   await page
-    .locator('.admin-resource .app-page-header__actions')
+    .locator('.admin-resource__controls')
     .getByRole('button', { name: 'Create', exact: true })
     .click();
   unknownDialog = page.getByRole('dialog');
@@ -577,6 +619,35 @@ try {
   await page.locator('#login-password').fill('Fixture-password');
   await page.locator('#login-password').press('Enter');
   await page.waitForURL((u) => u.pathname === '/cabinet');
+  await page.getByRole('link', { name: /Fixture account/ }).first().click();
+  const switchAccount = page.getByRole('button', { name: 'Switch account Fixture account', exact: true });
+  const accountPicker = page.getByRole('dialog', { name: 'Switch account', exact: true });
+  const desktopViewport = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 740 });
+  const fontScale = await page.evaluate(() => {
+    const style = document.documentElement.style;
+    const previous = style.getPropertyValue('--ui-font-scale');
+    style.setProperty('--ui-font-scale', '1.4');
+    return previous;
+  });
+  await switchAccount.press('Enter');
+  const currentAccount = accountPicker.locator('a[aria-current="page"]');
+  await currentAccount.waitFor();
+  assert.equal(await currentAccount.getAttribute('href'), '/accounts/' + id(1));
+  assert.equal(await accountPicker.evaluate((dialog) => dialog.scrollWidth > dialog.clientWidth), false);
+  await page.keyboard.press('Escape');
+  await accountPicker.waitFor({ state: 'hidden' });
+  assert.equal(await switchAccount.evaluate((button) => button === document.activeElement), true);
+  await switchAccount.press('Enter');
+  await accountPicker.locator('a[href="/accounts/' + id(98) + '"]').press('Enter');
+  await page.waitForURL((url) => url.pathname === '/accounts/' + id(98));
+  await accountPicker.waitFor({ state: 'hidden' });
+  await page.evaluate((value) => {
+    if (value) document.documentElement.style.setProperty('--ui-font-scale', value);
+    else document.documentElement.style.removeProperty('--ui-font-scale');
+  }, fontScale);
+  await page.setViewportSize(desktopViewport);
+  states.push('commercial.account-picker-shares-cabinet-links');
   await navigateClientSide(page, '/accounts/' + id(1) + '/members');
   await page.getByRole('button', { name: opEn.addExisting, exact: true }).waitFor();
   await page.getByRole('button', { name: opEn.addExisting, exact: true }).click();
@@ -589,7 +660,8 @@ try {
     (c) => c.method === 'POST' && c.path === '/api/control/accounts/' + id(1) + '/memberships',
   );
   assert.deepEqual(membership.body, { user_id: id(2), role: 'technical' });
-  assert.equal(membership.authorization, 'Bearer customer-fixture');
+  assert.equal(membership.authorization, null);
+  assert.equal(membership.commercialSession, '1');
   states.push('commercial.direct-membership');
   const notification = page.locator('.app-toast--success').last();
   const transition = await notification.evaluateHandle((element) => ({
@@ -620,6 +692,16 @@ try {
   await page.locator('#operator-password').fill('Fixture-password');
   await page.locator('.app-sign-in button[type=submit]').click();
   await page.locator('.operator-console__tabs').waitFor();
+  const operatorMain = page.getByRole('main');
+  const operatorCommands = {
+    resolve: [id(1), 'check'],
+    event: [id(1), 'plus'],
+    close: [id(1), 'lock'],
+    current: [id(2), 'info'],
+    propose: [id(1), 'file-text'],
+    approve: [id(2), 'check-circle'],
+    reject: [id(2), 'close'],
+  };
   for (const [tab, keys] of [
     ['requests', ['intake', 'resolve']],
     ['incidents', ['detect', 'event', 'close']],
@@ -631,19 +713,21 @@ try {
       .click();
     for (const key of keys) {
       const op = operatorOperations.find((o) => o.key === 'commercial.' + key);
-      const console = page.locator('.operator-console');
-      if (['close', 'current', 'reject'].includes(key)) {
-        const row = key === 'close' ? id(1) : 'Review company';
-        await console.getByRole('button', { name: `Actions for ${row}`, exact: true }).click();
-        await page.getByRole('menuitem', { name: opEn[key], exact: true }).click();
+      if (operatorCommands[key]) {
+        const [row, icon] = operatorCommands[key];
+        await operatorMain.locator(`[data-row-key="${row}"]`).getByRole('button', { name: /^Actions for / }).click();
+        const command = page.getByRole('menuitem', { name: opEn[key], exact: true });
+        const glyph = await command.locator('svg[aria-hidden="true"] use').getAttribute('href');
+        assert.equal(glyph.split('#').at(-1), icon, key);
+        await command.click();
       } else {
-        await console.getByRole('button', { name: opEn[key], exact: true }).first().click();
+        await operatorMain.getByRole('button', { name: opEn[key], exact: true }).first().click();
       }
       await fill(op);
     }
   }
-  assert.ok((await page.locator('.operator-console').innerText()).includes('$1,250.00'));
-  assert.ok((await page.locator('.operator-console').innerText()).includes('€420.00'));
+  assert.ok((await operatorMain.innerText()).includes('$1,250.00'));
+  assert.ok((await operatorMain.innerText()).includes('€420.00'));
   await stableScreenshot(page, join(artifacts, 'workflows-commercial-desktop.png'));
   const operatorCalls = calls.filter(
     (c) => c.path.includes('/operator/') || c.path.includes('/finance/'),
@@ -671,6 +755,7 @@ try {
   await page.getByRole('dialog', { name: 'Menu', exact: true }).getByRole('button', { name: opEn.signOut, exact: true }).click();
   await page.locator('.app-sign-in').waitFor();
   await navigateClientSide(page, '/accounts/' + id(1) + '/members');
+  await page.getByRole('button', { name: 'More table controls', exact: true }).click();
   await page.getByRole('button', { name: opEn.addExisting, exact: true }).waitFor();
   assert.equal(new URL(page.url()).pathname, '/accounts/' + id(1) + '/members');
   states.push('operator logout preserves customer session');

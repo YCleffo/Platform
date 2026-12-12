@@ -3,7 +3,7 @@ import type {
   AssessmentQuestion,
   AssessmentOption,
   QuestionType,
-} from '@/modules/education/activityTypes';
+} from '@/modules/activity/assessmentTypes';
 
 let uidCounter = 0;
 
@@ -11,17 +11,6 @@ export function nextId(prefix: string): string {
   uidCounter += 1;
   return `${prefix}_${Date.now()}_${uidCounter}_${Math.random().toString(36).slice(2, 6)}`;
 }
-
-export const QUESTION_TYPES: QuestionType[] = [
-  'single_choice',
-  'multi_choice',
-  'true_false',
-  'short_text',
-  'long_text',
-  'numeric',
-  'matching',
-  'ordering',
-];
 
 export interface AssessmentQuestionActions {
   addQuestion(type: QuestionType): void;
@@ -60,7 +49,9 @@ export function syncOrderingAnswerKey(question: AssessmentQuestion): void {
   question.answerKey = [...(question.items ?? [])];
 }
 
-export function cloneAssessmentQuestion(source: Omit<AssessmentQuestion, 'id'>): AssessmentQuestion {
+export function cloneAssessmentQuestion(
+  source: Omit<AssessmentQuestion, 'id'>,
+): AssessmentQuestion {
   const optionIds = new Map<string, string>();
   const options: AssessmentOption[] | undefined = source.options?.map((option) => {
     const id = nextId('opt');

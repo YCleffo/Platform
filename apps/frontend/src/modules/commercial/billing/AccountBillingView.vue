@@ -12,7 +12,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import ReauthenticateDialog from '@/modules/commercial/security/ReauthenticateDialog.vue';
 import { useBillingApi } from './useBillingApi';
 import { useBillingOverview } from './useBillingOverview';
@@ -48,11 +48,7 @@ const canReviewCatalog = computed(
   () => detail.value?.role === 'owner' || detail.value?.role === 'admin',
 );
 
-let applyLoaded: (recovered: BillingState) => void = () => {};
-
-const overview = useBillingOverview(accountId, billingApi, {
-  onLoaded: ({ recovered }) => applyLoaded(recovered),
-});
+const overview = useBillingOverview(accountId, billingApi, applyLoaded);
 const command = useBillingCommand({
   accountId,
   load: overview.load,
@@ -107,12 +103,12 @@ const billingHistory = useBillingHistory({
   translate: (key) => t(key),
 });
 
-applyLoaded = (recovered) => {
+function applyLoaded(recovered: BillingState): void {
   const requestedPlan = typeof route.query.planPrice === 'string' ? route.query.planPrice : '';
   checkout.applyCatalogSelection(requestedPlan);
   billingProfile.resetProfile();
   billingProfile.applySavedProfile(recovered.billing_profile);
-};
+}
 
 const {
   billingState,
@@ -186,7 +182,15 @@ const {
   openRefundDialog,
   submitRefund,
 } = billingDocuments;
-const { historyQuery, historyBusy, historyError, loadHistory, openHistory } = billingHistory;
+const {
+  historyQuery,
+  appliedQuery,
+  historyBusy,
+  historyError,
+  loadHistory,
+  searchHistory,
+  openHistory,
+} = billingHistory;
 
 const showCheckout = computed(() => Boolean(checkoutResult.value?.confirmation));
 const actionBusy = command.actionBusy;
@@ -306,25 +310,13 @@ watch(
       </AppButton>
     </AppErrorState>
 
-    <AppSkeleton
-      v-if="loading"
-      variant="card"
-      :lines="5"
-    />
-    <AppErrorState
-      v-else-if="loadError"
-      :message="loadError"
+    <AppContentState
+      :loading="loading"
+      :error="loadError"
+      :loading-lines="5"
+      retry
+      @retry="load"
     >
-      <AppButton
-        leading-icon="restart"
-        variant="secondary"
-        @click="load"
-      >
-        {{ $t('common.retry') }}
-      </AppButton>
-    </AppErrorState>
-
-    <template v-else>
       <AppPageSection
         v-if="
           billingState?.pending_invoice_id ||
@@ -418,10 +410,11 @@ watch(
       <BillingHistoryCard
         :history="billingState?.history ?? null"
         :query="historyQuery"
+        :applied-query="appliedQuery"
         :busy="historyBusy"
         :error="historyError"
         @update:query="historyQuery = $event"
-        @search="loadHistory(0)"
+        @search="searchHistory"
         @open="openHistory"
         @page="loadHistory"
       />
@@ -471,7 +464,7 @@ watch(
         @continue-payment="continuePayment"
         @refund-payment="openRefundDialog"
       />
-    </template>
+    </AppContentState>
 
     <RefundDialog
       v-model="refundOpen"

@@ -5,8 +5,8 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { AppIcon } from '@/shared/ui/icons';
-import { useEducationI18n } from '@/modules/education/i18n';
-import type { AssessmentQuestion, QuestionType } from '@/modules/education/activityTypes';
+import { actT } from '@/modules/activity/activityI18n';
+import type { AssessmentQuestion, QuestionType } from '@/modules/activity/assessmentTypes';
 import type { AssessmentQuestionActions } from '../composables/useAssessmentQuestions';
 import AssessmentQuestionMediaField from './AssessmentQuestionMediaField.vue';
 import AssessmentAnswerOptionsEditor from './editors/AssessmentAnswerOptionsEditor.vue';
@@ -26,8 +26,6 @@ const props = defineProps<{
   onSaveToBank: (question: AssessmentQuestion) => void;
 }>();
 
-const { t } = useEducationI18n();
-
 const questionEditors: Record<QuestionType, Component> = {
   single_choice: AssessmentAnswerOptionsEditor,
   multi_choice: AssessmentAnswerOptionsEditor,
@@ -44,8 +42,9 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
 
 <template>
   <AppCard
-    class="edu-question-card edu-assessment-stack"
+    class="edu-question-card"
     as="article"
+    stacked
   >
     <header class="edu-question-card__head">
       <div class="edu-question-card__meta">
@@ -54,7 +53,7 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
           variant="neutral"
           size="s"
         >
-          {{ t(`education.questionType_${question.type}`) }}
+          {{ actT(`questionType_${question.type}`) }}
         </AppBadge>
       </div>
 
@@ -64,7 +63,7 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
           :model-value="question.points"
           @update:model-value="actions.updateQuestionPoints(question, $event)"
           class="edu-points-input"
-          :label="t('education.questionPointsLabel')"
+          :label="actT('questionPointsLabel')"
           type="number"
           size="s"
           min="1"
@@ -72,7 +71,7 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
           :disabled="isReadOnly"
         />
         <AppButton
-          :label="t('education.moveUp')"
+          :label="actT('moveUp')"
           v-if="!isReadOnly"
           type="button"
           :disabled="index === 0"
@@ -87,7 +86,7 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
           />
         </AppButton>
         <AppButton
-          :label="t('education.moveDown')"
+          :label="actT('moveDown')"
           v-if="!isReadOnly"
           type="button"
           :disabled="index === total - 1"
@@ -102,7 +101,7 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
           />
         </AppButton>
         <AppButton
-          :label="t('education.duplicateQuestion')"
+          :label="actT('duplicateQuestion')"
           v-if="!isReadOnly"
           type="button"
           @click="actions.duplicateQuestion(index)"
@@ -116,7 +115,7 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
           />
         </AppButton>
         <AppButton
-          :label="t('education.saveToBank')"
+          :label="actT('saveToBank')"
           type="button"
           @click="onSaveToBank(question)"
           variant="secondary"
@@ -129,7 +128,7 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
           />
         </AppButton>
         <AppButton
-          :label="t('education.deleteQuestion')"
+          :label="actT('deleteQuestion')"
           v-if="!isReadOnly"
           type="button"
           @click="actions.removeQuestion(index)"
@@ -149,11 +148,11 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
       :id="`asm-prompt-${question.id}`"
       :model-value="question.prompt"
       @update:model-value="actions.updateQuestionPrompt(question, $event)"
-      :label="t('education.questionPromptLabel')"
+      :label="actT('questionPromptLabel')"
       multiline
       :rows="2"
       :disabled="isReadOnly"
-      :placeholder="t('education.quizPromptPlaceholder')"
+      :placeholder="actT('quizPromptPlaceholder')"
     />
 
     <AssessmentQuestionMediaField
@@ -173,7 +172,7 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
       :id="`asm-explanation-${question.id}`"
       :model-value="question.explanation ?? ''"
       @update:model-value="actions.updateQuestionExplanation(question, $event)"
-      :label="t('education.explanationLabel')"
+      :label="actT('solutionExplanation')"
       :disabled="isReadOnly"
     />
   </AppCard>
@@ -204,12 +203,5 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
 
 .edu-points-input {
   width: 96px;
-}
-
-.edu-assessment-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  min-width: 0;
 }
 </style>

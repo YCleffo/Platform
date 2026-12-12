@@ -50,7 +50,9 @@ final readonly class CorePersonalDataContributor implements PersonalDataContribu
             'core.person' => <<<'SQL'
                 SELECT id::text AS "id", status::text AS "status", given_name AS "givenName",
                        family_name AS "familyName", middle_name AS "middleName", display_name AS "displayName",
-                       birth_date::text AS "birthDate", created_at::text AS "createdAt", updated_at::text AS "updatedAt"
+                       birth_date::text AS "birthDate", job_title AS "jobTitle",
+                       replace(encode(avatar_jpeg, 'base64'), chr(10), '') AS "avatarBase64",
+                       created_at::text AS "createdAt", updated_at::text AS "updatedAt"
                 FROM core.persons WHERE id = CAST(:subject AS uuid)
                 SQL,
             'core.person_contacts' => <<<'SQL'

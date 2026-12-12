@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -7,20 +7,17 @@ import { commercialAudit } from '@/core/api';
 import { sessionEpoch } from '@/core/auth/session';
 import { RequestAbortedError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import { formatDateTime } from '@/shared/formatting/date';
 import type { AuditEvent } from '@/shared/types';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
+import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 
 const route = useRoute();
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const accountId = computed(() => String(route.params.accountId ?? ''));
 const items = ref<AuditEvent[]>([]);
 const nextCursor = ref<string | null>(null);
@@ -43,6 +40,23 @@ const outcomeOptions = computed(() => [
   { value: 'success', label: t('audit.success') },
   { value: 'failure', label: t('audit.failure') },
   { value: 'denied', label: t('audit.denied') },
+]);
+const columns = computed<AppDataTableColumn<AuditEvent>[]>(() => [
+  { key: 'action', label: t('audit.actionFilter'), mobile: 'primary' },
+  { key: 'outcome', label: t('audit.outcome') },
+  { key: 'occurred_at', label: t('picker.dateTime'), format: 'datetime' },
+  {
+    key: 'actor',
+    label: t('audit.actor'),
+    value: ({ actor_type, actor_id }) => [actor_type, actor_id].filter(Boolean).join(' · '),
+  },
+  {
+    key: 'resource',
+    label: t('audit.resource'),
+    value: ({ resource_type, resource_id }) =>
+      [resource_type, resource_id].filter(Boolean).join(' · '),
+  },
+  { key: 'metadata', label: t('audit.metadata') },
 ]);
 
 async function load(reset: boolean): Promise<void> {
@@ -109,10 +123,6 @@ function outcomeVariant(outcome: AuditEvent['outcome']): 'success' | 'danger' | 
   return outcome === 'success' ? 'success' : outcome === 'denied' ? 'warning' : 'danger';
 }
 
-function metadata(event: AuditEvent): string {
-  return Object.keys(event.metadata).length === 0 ? '{}' : JSON.stringify(event.metadata, null, 2);
-}
-
 watch(
   [accountId, sessionEpoch],
   () => {
@@ -123,13 +133,25 @@ watch(
 </script>
 
 <template>
-  <section class="audit">
-    <AppPageSection
-      :title="$t('audit.title')"
-      title-class="audit__title"
-    />
-
-    <AppPageSection>
+  <AppCollectionPage
+    class="audit"
+    :title="$t('audit.title')"
+    title-class="audit__title"
+    :heading-level="2"
+    width="full"
+    :loading="loading"
+    loading-variant="list"
+    :error="errorMessage"
+    :empty="items.length === 0 ? $t('audit.emptyTitle') : null"
+    :empty-description="$t('audit.emptyText')"
+    mode="cursor"
+    :has-more="nextCursor !== null"
+    :pagination-loading="loadingMore"
+    :pagination-next-label="$t(moreError ? 'common.retry' : 'audit.loadMore')"
+    @retry="applyFilters"
+    @next="load(false)"
+  >
+    <template #toolbar>
       <AppToolbar :label="$t('audit.title')">
         <template #filters>
           <AppInput
@@ -162,155 +184,52 @@ watch(
           </div>
         </template>
       </AppToolbar>
-    </AppPageSection>
-
-    <AppSkeleton
-      v-if="loading"
-      variant="card"
-      :lines="6"
-    />
-    <AppErrorState
-      v-else-if="errorMessage"
-      :message="errorMessage"
+    </template>
+    <AppDataTable
+      :label="$t('audit.title')"
+      :columns="columns"
+      :rows="items"
+      row-key="id"
+      mobile-layout="accordion"
+      min-width="46rem"
     >
-      <AppButton
-        leading-icon="restart"
-        variant="secondary"
-        @click="load(true)"
-      >
-        {{ $t('common.retry') }}
-      </AppButton>
-    </AppErrorState>
-
-    <AppPageSection v-else-if="items.length > 0">
-      <ol class="audit__list">
-        <li
-          v-for="event in items"
-          :key="event.id"
-          class="audit__event"
+      <template #cell-outcome="{ row }">
+        <AppBadge
+          :variant="outcomeVariant(row.outcome)"
+          dot
         >
-          <div class="audit__event-head">
-            <div class="audit__event-title">
-              <AppBadge
-                :variant="outcomeVariant(event.outcome)"
-                dot
-              >
-                {{ $t(`audit.${event.outcome}`) }}
-              </AppBadge>
-              <strong>{{ event.action }}</strong>
-            </div>
-            <time
-              class="audit__time"
-              :datetime="event.occurred_at"
-            >
-              {{ formatDateTime(event.occurred_at, locale) }}
-            </time>
-          </div>
-          <p class="audit__meta">
-            {{ event.actor_type }}
-            <span v-if="event.actor_id">В· {{ event.actor_id }}</span>
-            В· {{ event.resource_type }} В· {{ event.resource_id }}
-          </p>
-          <AppDisclosure
-            v-if="Object.keys(event.metadata).length > 0"
-            class="audit__details"
-            :label="$t('audit.metadata')"
-          >
-            <pre>{{ metadata(event) }}</pre>
-          </AppDisclosure>
-        </li>
-      </ol>
-      <div
-        v-if="nextCursor"
-        class="audit__more"
-      >
-        <p
-          v-if="moreError"
-          role="alert"
+          {{ $t(`audit.${row.outcome}`) }}
+        </AppBadge>
+      </template>
+      <template #cell-metadata="{ row }">
+        <AppDisclosure
+          v-if="Object.keys(row.metadata).length > 0"
+          :label="$t('audit.metadata')"
         >
-          {{ moreError }}
-        </p>
-        <AppButton
-          variant="secondary"
-          :loading="loadingMore"
-          @click="load(false)"
-        >
-          {{ $t(moreError ? 'common.retry' : 'audit.loadMore') }}
-        </AppButton>
-      </div>
-    </AppPageSection>
-
-    <AppEmptyState
-      v-else
-      :title="$t('audit.emptyTitle')"
-      :description="$t('audit.emptyText')"
-    />
-  </section>
+          <pre class="audit__metadata">{{ JSON.stringify(row.metadata, null, 2) }}</pre>
+        </AppDisclosure>
+      </template>
+    </AppDataTable>
+    <template
+      v-if="moreError"
+      #pagination-start
+    >
+      <p role="alert">{{ moreError }}</p>
+    </template>
+  </AppCollectionPage>
 </template>
 
 <style scoped>
-.audit {
-  display: grid;
-  gap: var(--space-16);
-  min-width: 0;
-}
 .audit__filter-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
 }
-.audit__list {
-  display: grid;
-  gap: var(--space-8);
-}
-.audit__event {
-  display: grid;
-  gap: var(--space-8);
-  padding: var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
-}
-.audit__event-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
-}
-.audit__event-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  min-width: 0;
-}
-.audit__event-title strong {
-  color: var(--text-1);
-  overflow-wrap: anywhere;
-}
-.audit__time,
-.audit__meta {
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  color: var(--text-2);
-}
-.audit__meta {
-  overflow-wrap: anywhere;
-}
-.audit__details summary {
-  cursor: pointer;
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  color: var(--text-2);
-}
-.audit__details pre {
+.audit__metadata {
   margin-top: var(--space-8);
   padding: var(--space-8);
-  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
   border-radius: var(--radius-control-s);
   background: var(--surface-2);
   color: var(--text-1);
@@ -319,10 +238,5 @@ watch(
   font-weight: var(--type-body-small-weight);
   letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
-}
-.audit__more {
-  display: flex;
-  justify-content: center;
-  padding-top: var(--space-12);
 }
 </style>

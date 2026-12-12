@@ -9,6 +9,7 @@ import {
   SupersededOperationError,
 } from '@/shared/api/errors';
 import { hashBlobSha256, sendBinary } from '@/shared/api/binaryTransfer';
+import { downloadBlob, downloadFromUrl } from '@/shared/browser/download';
 import {
   isSignedObjectRequest,
   type SignedObjectRequest as SignedRequest,
@@ -156,9 +157,7 @@ export async function downloadStorageObject(
     options,
   );
   assertTransferCurrent(epoch, options.signal);
-  const url = URL.createObjectURL(blob);
-  clickDownload(url, name);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(blob, name);
   return 'verified';
 }
 
@@ -233,16 +232,7 @@ export function downloadInBrowser(request: SignedRequest, name: string): void {
   safeRequest(request, 'GET');
   if (Object.keys(request.headers).length !== 0) throw new ApiResponseError('Storage download');
   if (Date.parse(request.expiresAt) <= Date.now()) throw signedResponseError(403);
-  clickDownload(request.url, name);
-}
-
-function clickDownload(url: string, name: string): void {
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = name;
-  anchor.rel = 'noopener noreferrer';
-  anchor.referrerPolicy = 'no-referrer';
-  anchor.click();
+  downloadFromUrl(request.url, name);
 }
 
 interface EducationTransfer {

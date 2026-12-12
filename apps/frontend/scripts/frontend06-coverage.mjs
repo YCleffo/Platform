@@ -528,7 +528,7 @@ const browserScenarios = [
     scope: 'Commercial workspace login, account creation and switching, members, analytics, audit and personal-data export on disposable PostgreSQL',
     result: 'PASS',
     operations: [
-      'POST /api/control/auth/login', 'GET /api/control/auth/sessions',
+      'POST /api/control/auth/browser/login', 'GET /api/control/auth/sessions',
       'GET /api/control/accounts', 'POST /api/control/accounts', 'GET /api/control/accounts/{}',
       'GET /api/control/accounts/{}/memberships', 'GET /api/control/accounts/{}/analytics',
       'GET /api/control/accounts/{}/audit-events', 'GET /api/control/privacy/me/export',

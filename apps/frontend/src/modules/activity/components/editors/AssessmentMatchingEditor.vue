@@ -2,12 +2,10 @@
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { AppIcon } from '@/shared/ui/icons';
-import { useEducationI18n } from '@/modules/education/i18n';
+import { actT } from '@/modules/activity/activityI18n';
 import type { QuestionEditorProps } from './assessmentEditorTypes';
 
 defineProps<QuestionEditorProps>();
-
-const { t } = useEducationI18n();
 </script>
 
 <template>
@@ -20,10 +18,10 @@ const { t } = useEducationI18n();
       <AppInput
         :id="`asm-pair-left-${question.id}-${pi}`"
         v-model="pair.left"
-        :label="t('education.pairLeftPlaceholder')"
+        :label="actT('pairLeftPlaceholder')"
         hide-label
         :disabled="isReadOnly"
-        :placeholder="t('education.pairLeftPlaceholder')"
+        :placeholder="actT('pairLeftPlaceholder')"
         @update:model-value="actions.syncMatchingAnswerKey(question)"
       />
       <AppIcon
@@ -33,14 +31,14 @@ const { t } = useEducationI18n();
       <AppInput
         :id="`asm-pair-right-${question.id}-${pi}`"
         v-model="pair.right"
-        :label="t('education.pairRightPlaceholder')"
+        :label="actT('pairRightPlaceholder')"
         hide-label
         :disabled="isReadOnly"
-        :placeholder="t('education.pairRightPlaceholder')"
+        :placeholder="actT('pairRightPlaceholder')"
         @update:model-value="actions.syncMatchingAnswerKey(question)"
       />
       <AppButton
-        :label="t('education.removePair')"
+        :label="actT('removePair')"
         v-if="!isReadOnly && (question.pairs?.length ?? 0) > 2"
         type="button"
         @click="actions.removePair(question, pi)"
@@ -61,7 +59,7 @@ const { t } = useEducationI18n();
       variant="secondary"
       size="s"
     >
-      + {{ t('education.addPair') }}
+      + {{ actT('addPair') }}
     </AppButton>
   </div>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import EducationState from '../EducationState.vue';
@@ -12,7 +13,8 @@ defineProps<{
   visibleFiles: StorageFile[];
   offset: number;
   limit: number;
-  hasMore: boolean;
+  nextOffset: number | null;
+  loading: boolean;
   uploadBusy: boolean;
   downloadingPath: string | null;
 }>();
@@ -24,8 +26,7 @@ const emit = defineEmits<{
   versions: [file: StorageFile];
   rename: [file: StorageFile];
   delete: [file: StorageFile];
-  previous: [];
-  next: [];
+  'update:offset': [offset: number];
 }>();
 const { t } = useEducationI18n();
 </script>
@@ -39,14 +40,11 @@ const { t } = useEducationI18n();
   >
     {{ t('education.back') }}
   </AppButton>
-  <ul
-    v-if="childFolders.length"
-    class="edu-list"
-  >
+  <AppItemList v-if="childFolders.length">
     <li
       v-for="path in childFolders"
       :key="path"
-      class="edu-list__item"
+      class="app-item-list__row"
     >
       <AppButton
         type="button"
@@ -56,12 +54,12 @@ const { t } = useEducationI18n();
         {{ t('education.folder') }}: {{ path.split('/').pop() }}
       </AppButton>
     </li>
-  </ul>
+  </AppItemList>
   <EducationState
     v-if="!visibleFiles.length && !childFolders.length"
     :empty="t('education.storageEmpty')"
   />
-  <ul class="edu-list">
+  <AppItemList>
     <StudentDocumentRow
       v-for="file in visibleFiles"
       :key="file.id"
@@ -74,13 +72,13 @@ const { t } = useEducationI18n();
       @rename="emit('rename', file)"
       @delete="emit('delete', file)"
     />
-  </ul>
+  </AppItemList>
   <AppPagination
     :label="t('education.documents')"
     :offset="offset"
     :limit="limit"
-    :has-more="hasMore"
-    @prev="emit('previous')"
-    @next="emit('next')"
+    :next-offset="nextOffset"
+    :loading="loading"
+    @update:offset="emit('update:offset', $event)"
   />
 </template>

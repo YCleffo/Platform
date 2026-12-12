@@ -1,7 +1,9 @@
 import { computed, ref } from 'vue';
+import { i18n } from '@/shared/i18n';
+import { actT } from '../activityI18n';
 import { assessmentMedia } from '../assessmentMedia';
 import { activityApi, type ActivityItem } from '../activityApi';
-import type { AssessmentQuestion } from '@/modules/education/activityTypes';
+import type { AssessmentQuestion } from '@/modules/activity/assessmentTypes';
 import type { AssessmentEditorModel } from './useAssessmentEditorModel';
 import type { AssessmentQuestionActions as QuestionActions } from './useAssessmentQuestions';
 
@@ -16,7 +18,6 @@ export interface AssessmentPersistenceOptions {
   model: AssessmentEditorModel;
   questionActions: QuestionActions;
   emit: AssessmentPersistenceEmit;
-  t: (key: string, params?: Record<string, unknown>) => string;
 }
 
 export interface AssessmentVersion {
@@ -28,7 +29,7 @@ export interface AssessmentVersion {
 }
 
 export function useAssessmentPersistence(options: AssessmentPersistenceOptions) {
-  const { model, emit, t } = options;
+  const { model, emit } = options;
 
   const saving = ref(false);
   const publishing = ref(false);
@@ -50,65 +51,64 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
 
   function mapServerError(err: unknown): string {
     const raw = err instanceof Error ? err.message : String(err ?? '');
-    if (raw.includes('published_version_immutable')) return t('education.errorPublishedImmutable');
+    if (raw.includes('published_version_immutable')) return actT('errorPublishedImmutable');
     if (raw.includes('access_denied') || raw.includes('forbidden'))
-      return t('education.errorAccessDenied');
-    if (raw.includes('title_required')) return t('education.validationTitleRequired');
-    if (raw.includes('empty_assessment_questions'))
-      return t('education.validationQuestionsRequired');
+      return actT('errorAccessDenied');
+    if (raw.includes('title_required')) return actT('validationTitleRequired');
+    if (raw.includes('empty_assessment_questions')) return actT('validationQuestionsRequired');
     if (raw.includes('insufficient_matching_pairs') || raw.includes('invalid_matching_pair')) {
-      return t('education.validationPairsRequired', { num: '?' });
+      return actT('validationPairsRequired', { num: '?' });
     }
     if (raw.includes('insufficient_ordering_items') || raw.includes('invalid_ordering_item')) {
-      return t('education.validationOrderingRequired', { num: '?' });
+      return actT('validationOrderingRequired', { num: '?' });
     }
-    return t('education.errorSaveFailed');
+    return actT('errorSaveFailed');
   }
 
   function validateBeforeSave(forPublish: boolean): string | null {
     if (!model.title.value.trim()) {
-      return t('education.validationTitleRequired');
+      return actT('validationTitleRequired');
     }
     if (model.questions.value.some((q) => q.media?.url.trim() && !assessmentMedia(q.media))) {
-      return t('media.invalidLink');
+      return i18n.global.t('media.invalidLink');
     }
     if (!forPublish) {
       return null;
     }
     if (model.questions.value.length === 0) {
-      return t('education.validationQuestionsRequired');
+      return actT('validationQuestionsRequired');
     }
     for (let i = 0; i < model.questions.value.length; i += 1) {
       const q = model.questions.value[i]!;
       const num = i + 1;
       if (!q.prompt.trim()) {
-        return t('education.validationPromptRequired', { num });
+        return actT('validationPromptRequired', { num });
       }
       if (q.type === 'single_choice' || q.type === 'multi_choice') {
         const opts = q.options ?? [];
         if (opts.length < 2 || opts.some((o) => !o.label.trim())) {
-          return t('education.validationOptionsRequired', { num });
+          return actT('validationOptionsRequired', { num });
         }
         if (q.type === 'single_choice') {
           if (!q.answerKey || !opts.some((o) => o.id === q.answerKey)) {
-            return t('education.validationAnswerRequired', { num });
+            return actT('validationAnswerRequired', { num });
           }
         } else {
           if (!Array.isArray(q.answerKey) || q.answerKey.length === 0) {
-            return t('education.validationAnswerRequired', { num });
+            return actT('validationAnswerRequired', { num });
           }
         }
       } else if (q.type === 'true_false') {
         if (typeof q.answerKey !== 'boolean') {
-          return t('education.validationAnswerRequired', { num });
+          return actT('validationAnswerRequired', { num });
         }
       } else if (q.type === 'short_text') {
         if (typeof q.answerKey !== 'string' || !q.answerKey.trim()) {
-          return t('education.validationAnswerRequired', { num });
+          return actT('validationAnswerRequired', { num });
         }
       } else if (q.type === 'numeric') {
         if (q.answerKey === '' || q.answerKey === null || Number.isNaN(Number(q.answerKey))) {
-          return t('education.validationAnswerRequired', { num });
+          return actT('validationAnswerRequired', { num });
         }
       } else if (q.type === 'matching') {
         const pairs = q.pairs ?? [];
@@ -118,13 +118,13 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
           pairs.some((p) => !p.left.trim() || !p.right.trim()) ||
           leftSet.size !== pairs.length
         ) {
-          return t('education.validationPairsRequired', { num });
+          return actT('validationPairsRequired', { num });
         }
         options.questionActions.syncMatchingAnswerKey(q);
       } else if (q.type === 'ordering') {
         const items = q.items ?? [];
         if (items.length < 2 || items.some((it) => !it.trim())) {
-          return t('education.validationOrderingRequired', { num });
+          return actT('validationOrderingRequired', { num });
         }
         options.questionActions.syncOrderingAnswerKey(q);
       }
@@ -256,7 +256,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
       model.status.value = saved.status;
       model.versionNumber.value = saved.versionNumber ?? model.versionNumber.value;
       model.markClean();
-      showToast(t('education.draftNotice'));
+      showToast(actT('draftNotice'));
       emit('saved', saved);
     } catch (err) {
       errorMessage.value = mapServerError(err);
@@ -284,7 +284,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
       model.versionNumber.value = published.versionNumber ?? model.versionNumber.value;
       model.editingNewVersion.value = false;
       model.markClean();
-      showToast(t('education.publishedNotice'));
+      showToast(actT('publishedNotice'));
       emit('published', published);
     } catch (err) {
       errorMessage.value = mapServerError(err);
@@ -308,7 +308,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
         model.editingNewVersion.value = false;
         await loadAssessment();
         emit('duplicated', copy.id);
-        showToast(t('education.draftNotice'));
+        showToast(actT('draftNotice'));
       }
     } catch (err) {
       errorMessage.value = mapServerError(err);
@@ -341,7 +341,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
       questionType: q.type,
       points: q.points,
       content: {
-        prompt: q.prompt || t('education.quizPromptPlaceholder'),
+        prompt: q.prompt || actT('quizPromptPlaceholder'),
         media: assessmentMedia(q.media),
         options: q.options?.map((o) => ({ value: o.id, label: o.label || o.id })),
         pairs: q.pairs,
@@ -354,7 +354,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
     if (model.isReadOnly.value) return;
     model.questions.value.push(q);
     showBankDrawer.value = false;
-    showToast(t('education.importedFromBankNotice'));
+    showToast(actT('importedFromBankNotice'));
   }
 
   async function saveToBank(question: AssessmentQuestion): Promise<void> {
@@ -379,7 +379,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
 
     try {
       await activityApi.createQuestionBankItem(options.organizationId, payload);
-      showToast(t('education.savedToBankNotice'));
+      showToast(actT('savedToBankNotice'));
     } catch (err) {
       errorMessage.value = mapServerError(err);
     }

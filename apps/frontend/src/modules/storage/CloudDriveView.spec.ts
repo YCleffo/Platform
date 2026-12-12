@@ -159,6 +159,33 @@ describe('CloudDriveView (Universal File Manager)', () => {
     }
   });
 
+  it('moves a selected file to the root with the shared single-field dialog', async () => {
+    vi.mocked(mediaApi.moveAsset).mockResolvedValue({ ...assetsData[1]!, metadata: {} });
+    const wrapper = mount(CloudDriveView, {
+      attachTo: document.body,
+      props: { organizationId: 'org-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    try {
+      await flushPromises();
+      await wrapper.get('.cloud-drive__folder-btn').trigger('click');
+      await wrapper.get('[data-testid="drive-file-row"] input[type="checkbox"]').setValue(true);
+      await wrapper.get('[aria-label="Move selected"]').trigger('click');
+      await flushPromises();
+      const path = document.querySelector<HTMLInputElement>('[role="dialog"] input');
+      expect(path?.value).toBe('designs');
+      path!.value = '';
+      path!.dispatchEvent(new Event('input', { bubbles: true }));
+      await flushPromises();
+      path!.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await flushPromises();
+      expect(mediaApi.moveAsset).toHaveBeenCalledExactlyOnceWith('org-1', 'asset-img-2', '');
+      expect(wrapper.text()).not.toContain('diagram.png');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('opens media preview using real playback URL', async () => {
     vi.mocked(mediaApi.getPlaybackUrl).mockResolvedValueOnce({
       url: '/api/media/stream/asset-doc-1?ticket=abc',
@@ -194,7 +221,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
     expect(fileViewerSession.value).toBeNull();
   });
 
-  it('copies a file and moves a file to Trash', async () => {
+  it('opens the shared file actions from a row and a grid card', async () => {
     vi.mocked(mediaApi.copyAsset).mockResolvedValueOnce({
       ...assetsData[0]!,
       id: 'asset-doc-copy',
@@ -203,23 +230,174 @@ describe('CloudDriveView (Universal File Manager)', () => {
     vi.mocked(workspaceApi.moveToTrash).mockResolvedValueOnce({} as never);
 
     const wrapper = mount(CloudDriveView, {
+      attachTo: document.body,
       props: { organizationId: 'org-1' },
       global: { plugins: [i18n], stubs: { RouterLink: true } },
     });
-    await flushPromises();
 
-    const rowButtons = wrapper.findAll('[data-testid="drive-file-row"] button');
-    await rowButtons[2]?.trigger('click');
-    await flushPromises();
-    const copyItem = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
-      (item) => item.textContent?.includes('Make a copy'),
-    );
-    expect(copyItem).toBeDefined();
-    copyItem?.click();
-    await flushPromises();
+    try {
+      await flushPromises();
+      const row = wrapper.get('[data-testid="drive-file-row"]');
+      expect(row.find('.app-data-table__actions-cell [data-context-trigger]').exists()).toBe(true);
+      const copyText = new KeyboardEvent('keydown', {
+        key: 'c',
+        code: 'KeyC',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      row.element.dispatchEvent(copyText);
+      expect(copyText.defaultPrevented).toBe(false);
+      expect(mediaApi.copyAsset).not.toHaveBeenCalled();
 
-    expect(mediaApi.copyAsset).toHaveBeenCalledWith('org-1', 'asset-doc-1', '');
-    expect(wrapper.text()).toContain('financial_summary (copy).pdf');
+      const open = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });
+      row.element.dispatchEvent(open);
+      expect(open.defaultPrevented).toBe(true);
+      await flushPromises();
+
+      const copyItem = document.querySelector<HTMLButtonElement>('[data-menu-id="copy-file"]');
+      expect(copyItem).not.toBeNull();
+      copyItem!.click();
+      await flushPromises();
+
+      expect(mediaApi.copyAsset).toHaveBeenCalledExactlyOnceWith('org-1', 'asset-doc-1', '');
+      expect(wrapper.text()).toContain('financial_summary (copy).pdf');
+
+      await wrapper.get('[data-testid="drive-view-grid"]').trigger('click');
+      const trigger = wrapper.get('[data-drive-asset-id="asset-doc-1"] [data-context-trigger]');
+      await trigger.trigger('keydown', { key: 'ArrowDown' });
+      await flushPromises();
+      expect(trigger.attributes('aria-expanded')).toBe('true');
+      const deleteItem = document.querySelector<HTMLButtonElement>('[data-menu-id="delete"]');
+      expect(deleteItem).not.toBeNull();
+      deleteItem!.click();
+      await flushPromises();
+      expect(workspaceApi.moveToTrash).not.toHaveBeenCalled();
+      const confirm = document.querySelector<HTMLButtonElement>(
+        '[role="dialog"] .confirm__actions button:last-child',
+      );
+      expect(confirm).not.toBeNull();
+      confirm!.click();
+      await flushPromises();
+      expect(workspaceApi.moveToTrash).toHaveBeenCalledExactlyOnceWith({
+        entityType: 'media.asset',
+        entityId: 'asset-doc-1',
+        organizationId: 'org-1',
+      });
+      expect(wrapper.find('[data-drive-asset-id="asset-doc-1"]').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('closes file actions on organization change and keeps an older response out of a new dialog', async () => {
+    const firstAsset = assetsData[0]!;
+    const secondAsset = { ...firstAsset, id: 'second-org-asset', originalName: 'other-report.pdf' };
+    vi.mocked(mediaApi.listAssets).mockImplementation(async (organizationId) => ({
+      items: [organizationId === 'org-1' ? firstAsset : secondAsset],
+      limit: 50,
+      offset: 0,
+    }));
+    function pendingRename() {
+      let resolve!: (value: MediaAsset) => void;
+      const promise = new Promise<MediaAsset>((complete) => {
+        resolve = complete;
+      });
+      return { promise, resolve };
+    }
+    const firstRename = pendingRename();
+    const secondRename = pendingRename();
+    vi.mocked(mediaApi.renameAsset)
+      .mockReturnValueOnce(firstRename.promise)
+      .mockReturnValueOnce(secondRename.promise);
+    const wrapper = mount(CloudDriveView, {
+      attachTo: document.body,
+      props: { organizationId: 'org-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+
+    const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+    async function renameFile(name: string) {
+      const row = wrapper.get('[data-testid="drive-file-row"]');
+      await row.get('[data-context-trigger]').trigger('click');
+      await flushPromises();
+      document.querySelector<HTMLButtonElement>('[data-menu-id="rename"]')!.click();
+      await flushPromises();
+      const field = dialog()!.querySelector('input')!;
+      field.value = name;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      await flushPromises();
+      dialog()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      await flushPromises();
+    }
+
+    try {
+      await flushPromises();
+      await renameFile('old-reply.pdf');
+      expect(mediaApi.renameAsset).toHaveBeenCalledExactlyOnceWith('org-1', firstAsset.id, 'old-reply.pdf');
+      await wrapper.setProps({ organizationId: 'org-2' });
+      await flushPromises();
+      expect(dialog()).toBeNull();
+      await renameFile('new-report.pdf');
+      expect(mediaApi.renameAsset).toHaveBeenLastCalledWith('org-2', secondAsset.id, 'new-report.pdf');
+
+      firstRename.resolve({ ...firstAsset, originalName: 'old-reply.pdf' });
+      await flushPromises();
+      expect(dialog()?.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(
+        true,
+      );
+      expect(wrapper.text()).not.toContain('old-reply.pdf');
+
+      secondRename.resolve({ ...secondAsset, originalName: 'new-report.pdf' });
+      await flushPromises();
+      expect(dialog()).toBeNull();
+      expect(wrapper.text()).toContain('new-report.pdf');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('applies the successful part of a Trash operation and retries only remaining files', async () => {
+    const flatAssets = assetsData.map((asset) => ({ ...asset, metadata: {} }));
+    vi.mocked(mediaApi.listAssets).mockResolvedValueOnce({ items: flatAssets, limit: 50, offset: 0 });
+    vi.mocked(workspaceApi.moveToTrash)
+      .mockResolvedValueOnce({} as never)
+      .mockRejectedValueOnce(new Error('Could not move the second file'))
+      .mockResolvedValueOnce({} as never);
+    const wrapper = mount(CloudDriveView, {
+      attachTo: document.body,
+      props: { organizationId: 'org-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    const confirm = () =>
+      document.querySelector<HTMLButtonElement>('[role="dialog"] .confirm__actions button:last-child');
+    try {
+      await flushPromises();
+      for (const row of wrapper.findAll('[data-testid="drive-file-row"]')) {
+        await row.get('input[type="checkbox"]').setValue(true);
+      }
+      await wrapper
+        .get(`[data-testid="drive-bulk-bar"] button[aria-label="${i18n.global.t('drive.deleteSelected')}"]`)
+        .trigger('click');
+      await flushPromises();
+      confirm()!.click();
+      await flushPromises();
+      expect(wrapper.findAll('[data-testid="drive-file-row"]')).toHaveLength(1);
+      expect(confirm()?.disabled).toBe(false);
+      const calls = vi.mocked(workspaceApi.moveToTrash).mock.calls;
+      expect(calls.map(([request]) => request.entityId)).toHaveLength(2);
+      confirm()!.click();
+      await flushPromises();
+      expect(calls.map(([request]) => request.entityId)).toEqual([
+        calls[0]![0].entityId,
+        calls[1]![0].entityId,
+        calls[1]![0].entityId,
+      ]);
+      expect(wrapper.findAll('[data-testid="drive-file-row"]')).toHaveLength(0);
+      expect(confirm()).toBeNull();
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('retries a failed upload without leaving it stuck', async () => {
@@ -253,8 +431,11 @@ describe('CloudDriveView (Universal File Manager)', () => {
     );
     const retry = wrapper.get('.app-dropzone__retry');
     expect(retry.text()).toContain('Retry upload');
+    expect(wrapper.get('.app-file-preview__name').text()).toBe('notes.txt');
     await retry.trigger('click');
-    await vi.waitFor(() => expect(wrapper.text()).toContain('notes.txt'));
+    await vi.waitFor(() =>
+      expect(wrapper.findAll('[data-testid="drive-file-row"]').some((row) => row.text().includes('notes.txt'))).toBe(true),
+    );
     expect(mediaApi.reserveUpload).toHaveBeenCalledTimes(2);
     expect(wrapper.find('.app-dropzone__retry').exists()).toBe(false);
     wrapper.unmount();

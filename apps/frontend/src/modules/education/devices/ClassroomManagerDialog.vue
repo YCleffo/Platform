@@ -1,9 +1,14 @@
 <script setup lang="ts">
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
-import { AppIcon } from '@/shared/ui/icons';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
+import { formatDateTime } from '@/shared/formatting/date';
 import EducationState from '../EducationState.vue';
 import { useEducationI18n } from '../i18n';
 import type { DeviceClassroom } from './api';
@@ -16,6 +21,7 @@ defineProps<{
   error: string;
   busy: boolean;
   offset: number;
+  limit?: number;
   nextOffset: number | null;
   editingId: string | null;
 }>();
@@ -28,8 +34,7 @@ const emit = defineEmits<{
   restore: [classroom: DeviceClassroom];
   archive: [classroom: DeviceClassroom];
   retry: [];
-  prev: [];
-  next: [];
+  'update:offset': [offset: number];
 }>();
 const { t, locale } = useEducationI18n();
 
@@ -37,20 +42,6 @@ const newName = defineModel<string>('newName', { required: true });
 const search = defineModel<string>('search', { required: true });
 const showArchived = defineModel<boolean>('showArchived', { required: true });
 const editingName = defineModel<string>('editingName', { required: true });
-
-function formatDate(iso: string | null): string {
-  if (!iso) return '—';
-  try {
-    return new Date(iso).toLocaleString(locale.value, {
-      hour: '2-digit',
-      minute: '2-digit',
-      day: '2-digit',
-      month: '2-digit',
-    });
-  } catch {
-    return iso;
-  }
-}
 </script>
 
 <template>
@@ -61,9 +52,12 @@ function formatDate(iso: string | null): string {
     @update:model-value="emit('close')"
   >
     <div class="edu-dialog-stack">
-      <form
-        class="edu-inline-form"
-        @submit.prevent="emit('create')"
+      <AppFormPage
+        width="full"
+        :submit-disabled="busy || !newName.trim()"
+        :submit-label="t('education.createClassroom')"
+        :show-cancel="false"
+        @submit="emit('create')"
       >
         <AppInput
           id="new-classroom-name"
@@ -71,29 +65,23 @@ function formatDate(iso: string | null): string {
           :label="t('education.classroomName')"
           maxlength="160"
           required
-        />
-        <AppButton
-          leading-icon="check"
-          type="submit"
           :disabled="busy"
-          variant="primary"
-        >
-          {{ t('education.createClassroom') }}
-        </AppButton>
-      </form>
+        />
+      </AppFormPage>
 
       <p
         v-if="error"
-        class="edu-error"
+        class="app-feedback-error"
         role="alert"
       >
         {{ error }}
       </p>
 
-      <AppInput
+      <AppSearchField
         id="classroom-search"
         v-model="search"
         :label="t('education.searchClassrooms')"
+        show-label
         maxlength="80"
       />
       <AppCheckbox
@@ -106,15 +94,22 @@ function formatDate(iso: string | null): string {
         :error="listError"
         @retry="emit('retry')"
       />
-      <ul class="edu-list">
+      <AppItemList>
         <li
           v-for="classroom in classrooms"
           :key="classroom.id"
-          class="edu-list__item"
+          class="app-item-list__row"
         >
-          <div
+          <AppFormPage
             v-if="editingId === classroom.id"
-            class="edu-inline-form"
+            class="edu-classroom-name-editor"
+            width="full"
+            :submitting="busy"
+            :submit-disabled="!editingName.trim()"
+            :submit-label="t('education.save')"
+            :cancel-label="t('education.cancel')"
+            @submit="emit('rename', classroom)"
+            @cancel="emit('cancelEdit')"
           >
             <AppInput
               :id="`rename-${classroom.id}`"
@@ -122,50 +117,31 @@ function formatDate(iso: string | null): string {
               :label="t('education.classroomName')"
               maxlength="160"
               required
-            />
-            <AppButton
-              leading-icon="check"
-              type="button"
               :disabled="busy"
-              @click="emit('rename', classroom)"
-              variant="primary"
-            >
-              {{ t('education.save') }}
-            </AppButton>
-            <AppButton
-              type="button"
-              @click="emit('cancelEdit')"
-              variant="soft"
-            >
-              {{ t('education.cancel') }}
-            </AppButton>
-          </div>
+            />
+          </AppFormPage>
           <div
             v-else
-            class="edu-list__main"
+            class="app-item-list__main"
           >
             <strong>{{ classroom.name }}</strong>
-            <span class="edu-subtle">{{ formatDate(classroom.createdAt) }}</span>
+            <span class="app-secondary-text">
+              {{ formatDateTime(classroom.createdAt, locale) }}
+            </span>
           </div>
           <div
             v-if="editingId !== classroom.id"
-            class="edu-form-actions"
+            class="app-inline-actions"
           >
-            <AppButton
-              :label="t('education.edit')"
+            <AppIconButton
               v-if="!classroom.archivedAt"
-              type="button"
+              icon="pencil"
+              :label="t('education.edit')"
               :disabled="busy"
               @click="emit('edit', classroom)"
               variant="soft"
               size="s"
-              tooltip
-            >
-              <AppIcon
-                name="pencil"
-                :size="18"
-              />
-            </AppButton>
+            />
             <AppButton
               type="button"
               :disabled="busy"
@@ -179,27 +155,17 @@ function formatDate(iso: string | null): string {
             </AppButton>
           </div>
         </li>
-      </ul>
-      <div class="edu-form-actions">
-        <AppButton
-          v-if="offset"
-          type="button"
-          @click="emit('prev')"
-          variant="soft"
-        >
-          {{ t('education.back') }}
-        </AppButton>
-        <AppButton
-          v-if="nextOffset != null"
-          type="button"
-          @click="emit('next')"
-          variant="soft"
-        >
-          {{ t('education.loadMore') }}
-        </AppButton>
-      </div>
+      </AppItemList>
+      <AppPagination
+        :label="t('education.manageClassrooms')"
+        :offset="offset"
+        :limit="limit"
+        :next-offset="nextOffset"
+        :loading="loading || busy"
+        @update:offset="emit('update:offset', $event)"
+      />
 
-      <div class="edu-form-actions">
+      <div class="app-inline-actions">
         <AppButton
           type="button"
           @click="emit('close')"
@@ -213,16 +179,9 @@ function formatDate(iso: string | null): string {
 </template>
 
 <style scoped>
-.edu-inline-form {
-  display: flex;
-  gap: var(--space-8);
-  align-items: flex-end;
-}
-
-@media (max-width: 600px) {
-  .edu-inline-form {
-    flex-wrap: wrap;
-  }
+.edu-classroom-name-editor {
+  flex: 1 1 100%;
+  min-inline-size: 0;
 }
 
 .edu-dialog-stack {

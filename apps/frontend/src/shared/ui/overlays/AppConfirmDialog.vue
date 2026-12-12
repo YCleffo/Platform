@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppDialog from './AppDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 
 withDefaults(
   defineProps<{
@@ -9,6 +10,7 @@ withDefaults(
     confirmLabel: string;
     cancelLabel?: string;
     busy?: boolean;
+    actionError?: string | null;
     confirmDisabled?: boolean;
     danger?: boolean;
   }>(),
@@ -16,6 +18,7 @@ withDefaults(
     description: undefined,
     cancelLabel: undefined,
     busy: false,
+    actionError: null,
     confirmDisabled: false,
     danger: false,
   },
@@ -34,9 +37,14 @@ const emit = defineEmits<{ confirm: [] }>();
     size="s"
   >
     <template
-      v-if="$slots.default"
+      v-if="$slots.default || actionError"
       #default
     >
+      <AppErrorState
+        v-if="actionError"
+        :message="actionError"
+        compact
+      />
       <slot />
     </template>
     <template #footer>

@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppErrorState, { isTerminalPageError } from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
-import { useEducationI18n } from './i18n';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { educationPageErrorKind, useEducationError } from './resources';
 const props = withDefaults(
   defineProps<{
@@ -16,31 +13,25 @@ const props = withDefaults(
   }>(),
   { loading: false, error: undefined, empty: undefined, variant: 'card' },
 );
-const { t } = useEducationI18n();
 const issue = useEducationError();
 const kind = computed(() => educationPageErrorKind(props.error));
 </script>
 <template>
-  <div
-    v-if="loading && !isTerminalPageError(kind)"
-    class="education-state"
-    role="status"
-    :aria-label="t('education.loading')"
-  >
-    <AppSkeleton :variant="variant" />
-  </div>
-  <AppErrorState
-    v-else-if="error"
-    class="education-state"
-    :kind="kind"
-    :message="issue(error)"
+  <AppContentState
+    state-class="education-state"
+    :loading="loading"
+    :loading-variant="variant"
+    :error-kind="kind"
+    :error="error ? issue(error) : undefined"
     :retry="Boolean(props.onRetry)"
+    :empty="empty"
+    :compact="compact"
     @retry="props.onRetry?.()"
   />
-  <AppEmptyState
-    v-else-if="empty"
-    class="education-state"
-    :title="empty"
-    :compact="compact"
-  />
 </template>
+
+<style scoped>
+.education-state {
+  margin: var(--space-12) 0;
+}
+</style>

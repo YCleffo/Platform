@@ -1,33 +1,25 @@
-import type { Ref } from 'vue';
+import type { Ref, WatchSource } from 'vue';
 import { commercialInvitation } from '@/core/api';
-import { useSensitiveAction } from '@/shared/composables/useSensitiveAction';
 import type { CreateInvitationPayload } from '@/shared/types';
+import { useAccountAction } from '../account/useAccountAction';
 
-export function useInvitationActions(accountId: Ref<string>, onChanged: () => Promise<void>) {
-  const sensitive = useSensitiveAction();
+export function useInvitationActions(
+  accountId: Ref<string>,
+  onChanged: (assertCurrent: () => void) => Promise<void>,
+  invalidateOn: WatchSource[] = [],
+) {
+  const { perform, ...sensitive } = useAccountAction(accountId, onChanged, invalidateOn);
 
-  async function create(
-    payload: CreateInvitationPayload,
-    idempotencyKey: string,
-  ): Promise<boolean> {
-    return sensitive.run(async () => {
-      await commercialInvitation.create(accountId.value, payload, idempotencyKey);
-      await onChanged();
-    });
+  function create(payload: CreateInvitationPayload, idempotencyKey: string): Promise<boolean> {
+    return perform((account) => commercialInvitation.create(account, payload, idempotencyKey));
   }
 
-  async function resend(invitationId: string): Promise<boolean> {
-    return sensitive.run(async () => {
-      await commercialInvitation.resend(accountId.value, invitationId);
-      await onChanged();
-    });
+  function resend(invitationId: string): Promise<boolean> {
+    return perform((account) => commercialInvitation.resend(account, invitationId));
   }
 
-  async function revoke(invitationId: string): Promise<boolean> {
-    return sensitive.run(async () => {
-      await commercialInvitation.revoke(accountId.value, invitationId);
-      await onChanged();
-    });
+  function revoke(invitationId: string): Promise<boolean> {
+    return perform((account) => commercialInvitation.revoke(account, invitationId));
   }
 
   return { create, resend, revoke, ...sensitive };

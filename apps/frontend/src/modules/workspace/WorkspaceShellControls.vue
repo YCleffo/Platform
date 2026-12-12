@@ -10,6 +10,7 @@ import { useNotifications } from '@/modules/notifications/useNotifications';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useToast } from '@/shared/composables/useToast';
 import { useOperationsCenter } from './useOperationsCenter';
+import { globalSearchLocation, useHeaderSearch } from '@/shared/navigation/headerSearch';
 
 const props = withDefaults(
   defineProps<{
@@ -36,6 +37,9 @@ const vm = getCurrentInstance();
 const operations = useOperationsCenter();
 const notifications = useNotifications();
 const auth = useAdminAuthStore();
+const headerSearch = useHeaderSearch();
+const pageSearch = computed(() => headerSearch?.field.value);
+const hasWorkspaceSearch = computed(() => Boolean(pageSearch.value || auth.isAuthenticated));
 const toast = useToast();
 const notificationsOffline = computed(
   () =>
@@ -73,6 +77,18 @@ function goBack(): void {
     window.history.back();
   }
 }
+
+function startSearch(event: MouseEvent): void {
+  if (pageSearch.value) {
+    headerSearch?.open(
+      event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined,
+    );
+  } else if (auth.isAuthenticated) {
+    void getRouter()?.push(globalSearchLocation(''));
+  } else {
+    operations.commandPaletteOpen = true;
+  }
+}
 </script>
 
 <template>
@@ -100,11 +116,18 @@ function goBack(): void {
       icon="search"
       variant="ghost"
       size="s"
-      aria-haspopup="dialog"
-      :label="`${t('nav.spotlight')} (${shortcutLabel('spotlight')})`"
-      :aria-keyshortcuts="shortcutAria('spotlight')"
-      data-testid="command-palette-trigger"
-      @click="operations.commandPaletteOpen = true"
+      :aria-haspopup="hasWorkspaceSearch ? undefined : 'dialog'"
+      :label="
+        pageSearch?.mode === 'local'
+          ? t('workbench.searchPage')
+          : hasWorkspaceSearch
+            ? t('workspace.searchTitle')
+            : `${t('nav.spotlight')} (${shortcutLabel('spotlight')})`
+      "
+      :aria-keyshortcuts="hasWorkspaceSearch ? undefined : shortcutAria('spotlight')"
+      :data-header-search-trigger="hasWorkspaceSearch ? '' : undefined"
+      :data-testid="hasWorkspaceSearch ? 'header-search-trigger' : 'command-palette-trigger'"
+      @click="startSearch"
     />
 
     <AppIconButton

@@ -22,6 +22,11 @@ final readonly class OrganizationService
         return $this->organizations->listFor($personId);
     }
 
+    public function pageFor(?string $personId, OrganizationPageQuery $query): OrganizationPage
+    {
+        return $this->organizations->pageFor($personId, $query);
+    }
+
     /** @return list<OrganizationMembership> */
     public function members(string $organizationId): array
     {

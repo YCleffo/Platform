@@ -6,8 +6,9 @@ import AppDropdown from '../fields/AppDropdown.vue';
 import AppDialog from '../overlays/AppDialog.vue';
 import AppContextMenu from './AppContextMenu.vue';
 import AppMenu from './AppMenu.vue';
-import { searchMenu, type MenuItem } from './types';
+import { searchMenu, type ContextMenuTriggerAttrs, type MenuItem } from './types';
 import { i18n } from '@/shared/i18n';
+import { Pencil } from '@/shared/ui/icons';
 
 const global = { plugins: [i18n] };
 async function flush() {
@@ -82,7 +83,7 @@ describe('shared menus', () => {
     }
   });
 
-  it('switches dropdowns in the same dialog but blocks a trigger behind it', async () => {
+  it('switches dropdowns and contextual actions in the same dialog but blocks a trigger behind it', async () => {
     const dropdown = (id: string) => h(AppDropdown, { id, label: id, modelValue: 'one', options });
     const wrapper = mount(
       {
@@ -92,7 +93,18 @@ describe('shared menus', () => {
             h(
               AppDialog,
               { modelValue: true, title: 'Dialog' },
-              { default: () => [dropdown('dialog-first'), dropdown('dialog-second')] },
+              {
+                default: () => [
+                  dropdown('dialog-first'),
+                  dropdown('dialog-second'),
+                  h(AppContextMenu, {
+                    id: 'dialog-context',
+                    label: 'Actions',
+                    showTrigger: true,
+                    items: [{ id: 'context-edit', label: 'Edit', icon: Pencil }],
+                  }),
+                ],
+              },
             ),
           ]),
       },
@@ -109,11 +121,16 @@ describe('shared menus', () => {
       expect(document.querySelector('#dialog-first-menu')).toBeNull();
       expect(document.activeElement?.closest('[role="menu"]')?.id).toBe('dialog-second-menu');
 
-      click('#page-field');
+      click('#dialog-context [data-context-trigger]');
       await flush();
       expect(document.querySelector('#dialog-second-menu')).toBeNull();
+      expect(document.activeElement?.getAttribute('data-menu-id')).toBe('context-edit');
+
+      click('#page-field');
+      await flush();
+      expect(document.querySelector('[data-menu-id="context-edit"]')).toBeNull();
       expect(document.querySelector('#page-field-menu')).toBeNull();
-      expect(document.activeElement?.id).toBe('dialog-second');
+      expect(document.activeElement?.closest('#dialog-context')).not.toBeNull();
       expect(wrapper.findComponent(AppDialog).emitted('update:modelValue')).toBeUndefined();
     } finally {
       wrapper.unmount();
@@ -324,7 +341,7 @@ describe('shared menus', () => {
   it('opens the shared menu on a link and preserves native text editing and Shift+right-click', async () => {
     const wrapper = mount(AppContextMenu, {
       attachTo: document.body,
-      props: { items: [{ id: 'act', label: 'Action' }], label: 'Context' },
+      props: { items: [{ id: 'act', label: 'Action', icon: 'pencil' }], label: 'Context' },
       slots: {
         default:
           '<div id="area" tabindex="0">Area<input id="native" /><a id="link" href="/">Link</a></div>',
@@ -352,7 +369,7 @@ describe('shared menus', () => {
         bubbles: true,
         cancelable: true,
       });
-      document.querySelector('#area')!.dispatchEvent(event);
+      document.querySelector('#link')!.dispatchEvent(event);
       await flush();
       expect(event.defaultPrevented).toBe(true);
       expect(document.querySelector('[data-menu-id="act"]')).not.toBeNull();
@@ -370,10 +387,16 @@ describe('shared menus', () => {
       props: {
         showTrigger: true,
         items: [
-          { id: 'edit', label: 'Edit' },
-          { id: 'blocked', label: 'Transfer', disabled: true, description: 'No targets' },
+          { id: 'edit', label: 'Edit', icon: Pencil },
+          {
+            id: 'blocked',
+            label: 'Transfer',
+            icon: 'transfer-horizontal',
+            disabled: true,
+            description: 'No targets',
+          },
           { id: 'line', kind: 'separator', label: '' },
-          { id: 'delete', label: 'Delete', danger: true },
+          { id: 'delete', label: 'Delete', icon: 'trash', danger: true },
         ],
         label: 'Actions for Lynn',
       },
@@ -389,9 +412,13 @@ describe('shared menus', () => {
       const menuId = trigger.getAttribute('aria-controls');
       expect(dialog.querySelector(`[id="${menuId}"]`)).not.toBeNull();
       expect(document.activeElement?.getAttribute('data-menu-id')).toBe('edit');
+      expect(document.activeElement?.querySelector('svg[aria-hidden="true"] use')?.getAttribute('href'))
+        .toMatch(/#pencil$/);
       key('ArrowDown');
       expect(document.activeElement?.getAttribute('aria-disabled')).toBe('true');
       expect(document.activeElement?.textContent).toContain('No targets');
+      expect(document.activeElement?.querySelector('svg[aria-hidden="true"] use')?.getAttribute('href'))
+        .toMatch(/#transfer-horizontal$/);
       key('Escape');
       await flush();
       expect(document.activeElement).toBe(trigger);
@@ -432,8 +459,8 @@ describe('shared menus', () => {
         label: 'Actions',
         showTrigger: true,
         items: [
-          { id: 'allowed', label: 'Edit', to: { name: 'edit', params: { id: 'l-42' } } },
-          { id: 'blocked', label: 'Blocked', disabled: true, to: '/edit/l-43' },
+          { id: 'allowed', label: 'Edit', icon: 'pencil', to: { name: 'edit', params: { id: 'l-42' } } },
+          { id: 'blocked', label: 'Blocked', icon: 'lock', disabled: true, to: '/edit/l-43' },
         ],
       },
       global: { plugins: [router, i18n] },
@@ -564,12 +591,47 @@ describe('shared menus', () => {
     }
   });
 
+  it('delivers a delayed context action to the row where it was selected', async () => {
+    vi.stubGlobal('innerWidth', 393);
+    const previousState = window.history.state;
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    const wrapper = mount(AppContextMenu, {
+      attachTo: document.body,
+      props: { label: 'Row actions', items: [{ id: 'rename', label: 'Rename', icon: 'pencil' }] },
+      slots: {
+        default: ({ triggerAttrs }: { triggerAttrs: (key: string) => ContextMenuTriggerAttrs }) =>
+          ['first', 'second'].map((id) => h('button', { id, ...triggerAttrs(id) }, id)),
+      },
+      global,
+    });
+
+    try {
+      click('#first');
+      await flush();
+      click('[data-menu-id="rename"]');
+      await flush();
+      expect(back).toHaveBeenCalledOnce();
+      expect(wrapper.emitted('select')).toBeUndefined();
+
+      click('#second');
+      await flush();
+      expect(wrapper.get('#second').attributes('aria-expanded')).toBe('true');
+      window.dispatchEvent(new PopStateEvent('popstate', { state: previousState }));
+      expect(wrapper.emitted('select')?.[0]?.[1]).toBe(wrapper.get('#first').element);
+    } finally {
+      wrapper.unmount();
+      back.mockRestore();
+      window.history.replaceState(previousState, '');
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('opens a context menu from a touch long press and suppresses the trailing click', async () => {
     vi.useFakeTimers();
     const wrapper = mount(AppContextMenu, {
       attachTo: document.body,
-      props: { items: [{ id: 'act', label: 'Action' }], label: 'Context' },
-      slots: { default: '<div id="touch-area" tabindex="0">Touch area</div>' },
+      props: { items: [{ id: 'act', label: 'Action', icon: 'pencil' }], label: 'Context' },
+      slots: { default: '<button id="touch-area" data-context-long-press>Touch area</button>' },
       global,
     });
     try {
@@ -601,7 +663,7 @@ describe('shared menus', () => {
     vi.useFakeTimers();
     const wrapper = mount(AppContextMenu, {
       attachTo: document.body,
-      props: { items: [{ id: 'act', label: 'Action' }], label: 'Context' },
+      props: { items: [{ id: 'act', label: 'Action', icon: 'pencil' }], label: 'Context' },
       slots: { default: '<div id="move-area" tabindex="0">Move area</div>' },
       global,
     });

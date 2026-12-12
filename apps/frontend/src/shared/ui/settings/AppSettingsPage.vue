@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, provide, ref, useId, watch } from 'vue';
+import { computed, provide, ref, watch } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import type { AppErrorKind } from '@/shared/ui/feedback/AppErrorState.vue';
@@ -10,7 +10,7 @@ import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import type { AppPageWidth } from '@/shared/ui/pages/AppPage.vue';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 import { appScrollContainer } from '@/shared/navigation/appScroll';
-import AppScrollRail from '@/shared/ui/surfaces/AppScrollRail.vue';
+import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import { flatCardElevation } from '@/shared/ui/surfaces/cardElevation';
 import AppSettingsDirectory from './AppSettingsDirectory.vue';
 
@@ -52,10 +52,6 @@ const directory = computed(() => props.items.filter((item) => item.to && !item.d
 const desktop = useMediaQuery('(min-width: 768px)');
 const split = computed(() => Boolean(props.indexTo && desktop.value && directory.value.length));
 provide(flatCardElevation, split);
-const panelId = useId();
-const viewport = ref<HTMLElement | null>(null);
-const page = ref<InstanceType<typeof AppPage> | null>(null);
-const pageContent = computed<HTMLElement | null>(() => page.value?.$el ?? null);
 const isIndex = computed(
   () => !!props.indexTo && !props.items.some((item) => item.value === props.active),
 );
@@ -140,18 +136,22 @@ const saveText = computed(() => {
   >
     <AppSettingsDirectory
       v-if="split"
-      class="app-settings-page-frame__sidebar"
+      class="app-settings-page-frame__sidebar app-scroll-fade"
       :items="directory"
       :label="props.label"
       :active="activeSection"
       persistent
     />
-    <div class="app-settings-page-frame__workspace">
+    <AppScrollArea
+      v-slot="{ viewport }"
+      class="app-settings-page-frame__workspace"
+      :rail="split"
+      :panel="split"
+      :label="pageTitle"
+    >
       <div
-        :id="split ? panelId : undefined"
-        ref="viewport"
+        v-bind="viewport"
         class="app-settings-page-frame__content"
-        :data-app-scroll-panel="split ? '' : undefined"
         :tabindex="split ? -1 : undefined"
         :role="split ? 'region' : undefined"
         :aria-label="split ? pageTitle : undefined"
@@ -164,7 +164,6 @@ const saveText = computed(() => {
         >
           <AppPage
             :key="transitionKey"
-            ref="page"
             class="app-settings-page"
             :width="split ? 'full' : props.width"
             :header-visually-hidden="
@@ -227,14 +226,7 @@ const saveText = computed(() => {
           </AppPage>
         </Transition>
       </div>
-      <AppScrollRail
-        v-if="split"
-        :viewport="viewport"
-        :content="pageContent"
-        :controls="panelId"
-        :label="pageTitle"
-      />
-    </div>
+    </AppScrollArea>
   </div>
 </template>
 
@@ -243,7 +235,6 @@ const saveText = computed(() => {
   display: contents;
 }
 
-.app-settings-page-frame__workspace,
 .app-settings-page-frame__content {
   display: contents;
 }
@@ -255,10 +246,11 @@ const saveText = computed(() => {
 
 .app-settings-page-frame--split {
   display: grid;
-  grid-template-columns: clamp(11rem, 20%, 20rem) minmax(0, 1fr);
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   column-gap: var(--gap-blocks);
   block-size: max(0px, var(--app-layout-content-block-size));
+  margin-inline: calc(-1 * var(--space-8));
 }
 
 .app-settings-page-frame__sidebar {
@@ -268,19 +260,10 @@ const saveText = computed(() => {
   overflow-y: auto;
 }
 
-.app-settings-page-frame--split .app-settings-page-frame__workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--space-16);
-  gap: var(--space-8);
-  min-inline-size: 0;
-  min-block-size: 0;
-}
-
 .app-settings-page-frame--split .app-settings-page-frame__content {
   display: block;
   min-inline-size: 0;
   min-block-size: 0;
-  scrollbar-width: none;
   outline: none;
 }
 

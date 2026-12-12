@@ -1,7 +1,7 @@
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { workspaceApi } from '@/shared/api/workspaceApi';
 import { ApiResponseError } from '@/shared/api/errors';
-import type { Lesson, Page, ResultStatus } from '../api';
+import { portalLessonGuard, type PortalLesson, type Page, type ResultStatus } from '../api';
 import type { ActivityConfig } from '../activityTypes';
 import { homeworkSummaryGuard, type HomeworkSummaryData } from '../homework/api';
 
@@ -32,15 +32,7 @@ export interface StudentAssignment {
   origin?: 'learning' | 'homework';
   createdAt?: string;
 }
-export interface StudentDiaryLesson {
-  id: string;
-  groupId: string;
-  groupName: string;
-  title: string;
-  startsAt: string;
-  endsAt: string;
-  location: string;
-  status: Lesson['status'];
+export interface StudentDiaryLesson extends PortalLesson {
   attendance: 'pending' | 'present' | 'absent';
   resultStatus: ResultStatus;
   resultComment: string | null;
@@ -115,10 +107,6 @@ const instant = (value: unknown): value is string =>
 const nullableText = (value: unknown): value is string | null => value === null || text(value);
 const nullableInstant = (value: unknown): value is string | null =>
   value === null || instant(value);
-const lessonStatus = (value: unknown): boolean =>
-  ['scheduled', 'completed', 'cancelled'].includes(String(value));
-const resultStatus = (value: unknown): value is ResultStatus =>
-  ['pending', 'mastered', 'developing', 'needs_support'].includes(String(value));
 const pageGuard =
   <T>(item: Guard<T>): Guard<Page<T>> =>
   (v): v is Page<T> =>
@@ -169,18 +157,10 @@ const assignmentGuard: Guard<StudentAssignment> = (v): v is StudentAssignment =>
   (v.origin === undefined || v.origin === 'learning' || v.origin === 'homework') &&
   (v.createdAt === undefined || instant(v.createdAt));
 const diaryLessonGuard: Guard<StudentDiaryLesson> = (v): v is StudentDiaryLesson =>
-  record(v) &&
-  uuid(v.id) &&
-  uuid(v.groupId) &&
-  text(v.groupName) &&
-  text(v.title) &&
-  instant(v.startsAt) &&
-  instant(v.endsAt) &&
-  text(v.location) &&
-  lessonStatus(v.status) &&
-  ['pending', 'present', 'absent'].includes(String(v.attendance)) &&
-  resultStatus(v.resultStatus) &&
-  nullableText(v.resultComment);
+  portalLessonGuard(v, instant) &&
+  v.attendance !== undefined &&
+  v.resultStatus !== undefined &&
+  v.resultComment !== undefined;
 const typingResultGuard: Guard<TypingResult> = (v): v is TypingResult =>
   record(v) &&
   uuid(v.attemptId) &&

@@ -1,4 +1,5 @@
 import { chromium } from 'playwright';
+import { once } from 'node:events';
 import { waitForVerificationToken } from '../../../scripts/test-support/mailpit.mjs';
 
 export { waitForMailToken, waitForVerificationToken } from '../../../scripts/test-support/mailpit.mjs';
@@ -9,6 +10,30 @@ export async function mockDefaultBranding(context) {
   );
 }
 
+export async function mockCommercialGuest(context) {
+  await context.route('**/api/control/me', (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: { code: 'authentication_required', message: 'Authentication required.' } },
+    }),
+  );
+}
+
+export async function mockSignedInCommercialUi(context) {
+  await mockDefaultBranding(context);
+  await context.route('**/api/control/me', (route) => route.fulfill({
+    json: {
+      id: '01900000-0000-7000-8000-000000000001',
+      email: 'controls@example.test',
+      status: 'active',
+      email_verified_at: null,
+      last_login_at: null,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    },
+  }));
+}
+
 /** Exercise the real menu button and option; no DOM assignments or native select shortcuts. */
 export async function selectDropdown(page, id, value) {
   const trigger = page.locator(`[id="${id}"]`);
@@ -16,6 +41,42 @@ export async function selectDropdown(page, id, value) {
   if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
   await page.getByRole('menu').and(page.locator(`[id="${id}-menu"]`))
     .locator(`[data-menu-id="${value}"]`).click();
+}
+
+export function localDateTime(instant, timezone) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(new Date(instant))
+      .map(({ type, value }) => [type, value]),
+  );
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
+export async function holdBrowserResponse(page, pathname, sendRequest) {
+  const cdp = await page.context().newCDPSession(page);
+  // Pause delivery only after the browser has sent the request with its own cookies and headers.
+  await cdp.send('Fetch.enable', {
+    patterns: [{ urlPattern: `*${pathname}`, requestStage: 'Response' }],
+  });
+  const [[response]] = await Promise.all([
+    once(cdp, 'Fetch.requestPaused', { signal: AbortSignal.timeout(15_000) }),
+    sendRequest(),
+  ]);
+  return {
+    status: response.responseStatusCode,
+    async release() {
+      await cdp.send('Fetch.disable');
+      await cdp.detach();
+    },
+  };
 }
 
 export async function stableScreenshot(page, path) {
@@ -116,6 +177,25 @@ export async function navigateClientSide(page, path) {
   }, path);
 }
 
+export async function openTableControls(page) {
+  if (!(await page.evaluate(() => matchMedia('(max-width: 767px)').matches))) return;
+  const more = page.getByRole('main').getByRole('button', {
+    name: /^(More table controls|Ещё действия таблицы)$/,
+  });
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+}
+
+export async function revealTableRow(row) {
+  await row.waitFor({ state: 'attached' });
+  const disclosure = row.locator(':scope > .app-disclosure__trigger[aria-expanded="false"]');
+  if (await disclosure.count()) await disclosure.click();
+}
+
+export async function clickTableRowLink(link) {
+  await revealTableRow(link.locator('xpath=ancestor::*[@data-row-key][1]'));
+  await link.click();
+}
+
 export async function openCommercialBilling(page, account) {
   const path = `/accounts/${account}/billing`;
   const sections = page.getByRole('navigation', { name: 'Account sections' }).getByRole('link');
@@ -153,9 +233,9 @@ export async function assertPrimaryNavigation(page, path) {
 
 export async function verifySecuritySession(page) {
   await navigateClientSide(page, '/settings/security');
-  await page.locator('.security-view__session-list').waitFor({ state: 'visible', timeout: 20_000 });
+  await page.locator('[data-testid="security-session-list"]').waitFor({ state: 'visible', timeout: 20_000 });
   await assertPrimaryNavigation(page, '/settings/security');
-  if ((await page.locator('.security-view__session .app-error-state').count()) !== 0) {
+  if ((await page.locator('#commercial-sessions').getByRole('alert').count()) !== 0) {
     throw new Error('Security Center rejected the session API response.');
   }
 }

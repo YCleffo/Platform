@@ -2,12 +2,11 @@
 import { useI18n } from 'vue-i18n';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppSettingsSwitchRow from '@/shared/ui/settings/AppSettingsSwitchRow.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
-import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
 import { chatT } from '@/modules/chat/chatI18n';
 import { notificationCategoryLabelKey } from './notificationCategories';
 import type {
@@ -36,55 +35,35 @@ const { t } = useI18n();
 
 <template>
   <AppSettingsSection :title="t('nav.settings')">
-    <div
-      v-if="loading"
-      role="status"
-      :aria-label="t('common.loading')"
-    >
-      <AppSkeleton :lines="3" />
-    </div>
-    <AppErrorState
-      v-else-if="errorMessage && preferences.length === 0"
-      :message="errorMessage"
-    >
-      <AppButton
-        leading-icon="restart"
-        variant="secondary"
-        size="s"
-        @click="emit('retry')"
-      >
-        {{ t('common.retry') }}
-      </AppButton>
-    </AppErrorState>
-    <form
+    <AppContentState
+      :loading="loading"
+      :loading-lines="3"
+      :error="preferences.length ? null : errorMessage"
+      retry
+      compact
+      @retry="emit('retry')"
+    />
+    <AppFormPage
       v-if="deliveryDraft"
-      class="notification-preferences__delivery"
-      @submit.prevent="emit('saveDelivery')"
+      width="full"
+      :show-cancel="false"
+      :submitting="saving"
+      @submit="emit('saveDelivery')"
     >
-      <AppSettingsRow
+      <AppSettingsSwitchRow
+        id="notif-show-toasts"
         :label="t('workspace.notificationsShowToasts')"
-        label-for="notif-show-toasts"
-      >
-        <AppSwitch
-          id="notif-show-toasts"
-          :show-label="false"
-          :label="t('workspace.notificationsShowToasts')"
-          :model-value="deliveryDraft.displayToasts"
-          @update:model-value="emit('updateDelivery', { displayToasts: $event })"
-        />
-      </AppSettingsRow>
-      <AppSettingsRow
+        :model-value="deliveryDraft.displayToasts"
+        :disabled="saving"
+        @update:model-value="emit('updateDelivery', { displayToasts: $event })"
+      />
+      <AppSettingsSwitchRow
+        id="notif-vibrate"
         :label="t('workspace.notificationsVibrate')"
-        label-for="notif-vibrate"
-      >
-        <AppSwitch
-          id="notif-vibrate"
-          :show-label="false"
-          :label="t('workspace.notificationsVibrate')"
-          :model-value="deliveryDraft.vibrate"
-          @update:model-value="emit('updateDelivery', { vibrate: $event })"
-        />
-      </AppSettingsRow>
+        :model-value="deliveryDraft.vibrate"
+        :disabled="saving"
+        @update:model-value="emit('updateDelivery', { vibrate: $event })"
+      />
       <AppSettingsRow
         :label="t('workspace.notificationsQuietStart')"
         label-for="notif-quiet-start"
@@ -95,6 +74,7 @@ const { t } = useI18n();
           :model-value="deliveryDraft.quietStart ?? ''"
           type="time"
           hide-label
+          :disabled="saving"
           :label="t('workspace.notificationsQuietStart')"
           size="s"
           @update:model-value="emit('updateDelivery', { quietStart: String($event) })"
@@ -110,21 +90,16 @@ const { t } = useI18n();
           :model-value="deliveryDraft.quietEnd ?? ''"
           type="time"
           hide-label
+          :disabled="saving"
           :label="t('workspace.notificationsQuietEnd')"
           size="s"
           @update:model-value="emit('updateDelivery', { quietEnd: String($event) })"
         />
       </AppSettingsRow>
-      <span>{{ deliveryDraft.timezone }}</span>
-      <AppButton
-        leading-icon="check"
-        type="submit"
-        size="s"
-        :loading="saving"
-      >
-        {{ t('common.save') }}
-      </AppButton>
-    </form>
+      <AppSettingsRow :label="t('coreProfile.timezone')">
+        {{ deliveryDraft.timezone }}
+      </AppSettingsRow>
+    </AppFormPage>
     <p
       v-if="deliveryDraft?.emailAvailable === false"
       class="unotif__muted"
@@ -190,10 +165,6 @@ const { t } = useI18n();
 </template>
 
 <style scoped>
-.notification-preferences__delivery {
-  display: grid;
-}
-
 .notification-preferences__channels {
   display: flex;
   flex-wrap: wrap;

@@ -1,6 +1,6 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
-import { h, ref } from 'vue';
+import { defineComponent, h, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/shared/api/errors';
 import { i18n } from '@/shared/i18n';
@@ -28,6 +28,20 @@ vi.mock('@/core/admin/adminAuthStore', () => ({ useAdminAuthStore: () => mocks.a
 vi.mock('./workspace', () => ({ useEducationWorkspace: () => mocks.workspace }));
 vi.mock('./api', () => ({ educationApi: mocks.api }));
 const fixtureChild = { render: () => h('p', { 'data-group-child': '' }, 'Subpage') };
+const groupPicker = defineComponent({
+  emits: ['update:selection'],
+  setup:
+    (_props, { emit }) =>
+    () =>
+      h(
+        'button',
+        {
+          type: 'button',
+          onClick: () => emit('update:selection', { id: 'other-group', name: 'Other group' }),
+        },
+        'Select fixture group',
+      ),
+});
 const routes = [
   {
     path: '/groups/:id',
@@ -66,7 +80,12 @@ async function open(): Promise<VueWrapper> {
     attachTo: document.body,
     global: {
       plugins: [router, i18n],
-      stubs: { GroupCurriculumPanel: true, GroupTeachersPanel: true, GroupLinksPanel: true },
+      stubs: {
+        GroupCurriculumPanel: true,
+        GroupTeachersPanel: true,
+        GroupLinksPanel: true,
+        EducationGroupPicker: groupPicker,
+      },
     },
   });
   await flushPromises();
@@ -77,10 +96,14 @@ beforeEach(() => {
   i18n.global.locale.value = 'en';
   mocks.auth.can.mockReset().mockReturnValue(true);
   mocks.api.removeGroupStudent.mockReset();
+  mocks.api.transferStudent.mockReset();
   mocks.api.group.mockReset().mockImplementation(async () => group.value);
-  mocks.api.groupStudents
-    .mockReset()
-    .mockImplementation(async () => ({ items: roster.value, nextOffset: null }));
+  mocks.api.groupStudents.mockReset().mockImplementation(async (_org, _group, offset = 0) => ({
+    items: roster.value,
+    offset,
+    limit: 50,
+    nextOffset: null,
+  }));
   mocks.api.updateGroup.mockReset().mockImplementation(async (_org, _id, name) => {
     group.value = { ...group.value, name };
     return group.value;
@@ -142,9 +165,8 @@ describe('group roster commands', () => {
     input.value = 'Renamed eastern class';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await flushPromises();
-    get('#education-rename-group').dispatchEvent(
-      new Event('submit', { bubbles: true, cancelable: true }),
-    );
+    expect(input.form).not.toBeNull();
+    input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await flushPromises();
     expect(mocks.api.updateGroup).toHaveBeenCalledExactlyOnceWith(
       'school',
@@ -160,6 +182,32 @@ describe('group roster commands', () => {
     expect(mounted.find('a[href="/groups/group/journal"]').exists()).toBe(false);
     expect(mounted.find('a[href="/groups/group/activities"]').exists()).toBe(true);
     expect(mounted.find('button[aria-label="Actions for Maria"]').exists()).toBe(false);
+  });
+
+  it('submits the shared transfer form only after selecting a target and preserves the student key', async () => {
+    await open();
+    mocks.api.transferStudent.mockImplementation(async () => {
+      roster.value = [alice];
+    });
+    get('button[aria-label="Actions for Maria"]').click();
+    await flushPromises();
+    get('[data-menu-id="transfer"]').click();
+    await flushPromises();
+    const form = get<HTMLFormElement>('[role="dialog"] form');
+    expect(form.querySelector<HTMLInputElement>('[type="submit"]')?.disabled).toBe(true);
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(mocks.api.transferStudent).not.toHaveBeenCalled();
+    get('#education-transfer-target').click();
+    await flushPromises();
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(mocks.api.transferStudent).toHaveBeenCalledExactlyOnceWith(
+      'school',
+      'group',
+      maria.id,
+      'other-group',
+    );
+    expect(document.activeElement).toBe(get('button[aria-label="Actions for Alice"]'));
   });
 
   it('acts on the keyed student after a different order and a reduced roster, once even after double click', async () => {

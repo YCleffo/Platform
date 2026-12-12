@@ -203,9 +203,6 @@ async function upload(): Promise<void> {
 .branding-settings input[type='file'] {
   max-width: 100%;
 }
-.branding-settings progress {
-  width: 100%;
-}
 .branding-settings .config-actions {
   display: flex;
   flex-wrap: wrap;

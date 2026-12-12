@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, ref, useId } from 'vue';
-import { Book, Upload, X } from '@/shared/ui/icons';
+import { Upload, X } from '@/shared/ui/icons';
 import { i18n } from '@/shared/i18n';
-import { formatFileSize } from '@/shared/formatting/fileSize';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
+import AppFilePreview from '@/shared/ui/media/AppFilePreview.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -23,6 +23,7 @@ const props = withDefaults(
     error?: string;
     retryable?: boolean;
     retryLabel?: string;
+    removable?: boolean;
   }>(),
   {
     modelValue: null,
@@ -40,6 +41,7 @@ const props = withDefaults(
     error: '',
     retryable: false,
     retryLabel: '',
+    removable: true,
   },
 );
 
@@ -55,7 +57,6 @@ function t(key: string, params?: Record<string, unknown>): string {
   return params ? String(i18n.global.t(key, params)) : String(i18n.global.t(key));
 }
 const inputId = useId();
-const locale = i18n.global.locale;
 const inputEl = ref<HTMLInputElement | null>(null);
 const zone = ref<HTMLButtonElement | null>(null);
 const dragging = ref(false);
@@ -123,10 +124,9 @@ function onDragEnter(event: DragEvent): void {
 }
 
 function onDragOver(event: DragEvent): void {
-  if (props.disabled || props.busy) return;
   event.preventDefault();
   if (event.dataTransfer) {
-    event.dataTransfer.dropEffect = 'copy';
+    event.dataTransfer.dropEffect = props.disabled || props.busy ? 'none' : 'copy';
   }
 }
 
@@ -136,18 +136,19 @@ function onDragLeave(): void {
 }
 
 function onDrop(event: DragEvent): void {
+  event.preventDefault();
   dragDepth = 0;
   dragging.value = false;
   if (props.disabled || props.busy) return;
-  event.preventDefault();
   handleFiles(event.dataTransfer?.files ?? null);
 }
 
-function clearSelection(): void {
+function removeFile(index: number): void {
   zone.value?.focus({ preventScroll: true });
   if (inputEl.value) inputEl.value.value = '';
-  emit('update:modelValue', props.multiple ? [] : null);
-  emit('clear');
+  const remaining = selectedFiles.value.filter((_, position) => position !== index);
+  emit('update:modelValue', props.multiple ? remaining : null);
+  if (!remaining.length) emit('clear');
 }
 </script>
 
@@ -209,7 +210,7 @@ function clearSelection(): void {
       </span>
 
       <span
-        v-if="selectedFiles.length > 0 && !busy"
+        v-if="removable && selectedFiles.length > 0 && !busy"
         class="app-dropzone__replace"
       >
         {{ t('fileDropzone.replace') }}
@@ -225,23 +226,25 @@ function clearSelection(): void {
         :key="`${file.name}-${file.size}-${idx}`"
         class="app-dropzone__file"
       >
-        <Book
-          :size="16"
-          class="app-dropzone__file-icon"
-          aria-hidden="true"
-        />
-        <span class="app-dropzone__file-name">{{ file.name }}</span>
-        <span class="app-dropzone__file-size">{{ formatFileSize(file.size, locale) }}</span>
-        <button
-          v-tooltip="true"
-          v-if="!busy && !disabled"
-          type="button"
-          class="app-dropzone__clear"
-          :aria-label="t('fileDropzone.clear')"
-          @click.stop="clearSelection"
+        <AppFilePreview
+          :name="file.name"
+          :file="file"
         >
-          <X :size="14" />
-        </button>
+          <template
+            v-if="removable && !busy && !disabled"
+            #actions
+          >
+            <AppIconButton
+              class="app-dropzone__clear"
+              :label="t('fileDropzone.clearFile', { name: file.name })"
+              size="s"
+              variant="secondary"
+              @click="removeFile(idx)"
+            >
+              <X :size="16" />
+            </AppIconButton>
+          </template>
+        </AppFilePreview>
       </li>
     </ul>
 
@@ -434,68 +437,15 @@ function clearSelection(): void {
 
 .app-dropzone__files {
   display: grid;
-  gap: var(--space-6);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7rem), 1fr));
+  gap: var(--space-8);
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
 .app-dropzone__file {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-s);
-  background: var(--surface);
   min-width: 0;
-}
-
-.app-dropzone__file-icon {
-  color: var(--accent);
-  flex-shrink: 0;
-}
-
-.app-dropzone__file-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-  color: var(--text-1);
-}
-
-.app-dropzone__file-size {
-  flex-shrink: 0;
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-caption-weight);
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.app-dropzone__clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-control-s);
-  background: transparent;
-  color: var(--text-2);
-  cursor: pointer;
-  transition: var(--theme-transition);
-}
-
-.app-dropzone__clear:hover {
-  background: var(--surface-hover);
-  color: var(--danger);
 }
 
 .app-dropzone__progress-wrap {

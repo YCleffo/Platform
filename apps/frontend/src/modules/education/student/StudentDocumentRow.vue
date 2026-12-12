@@ -2,12 +2,13 @@
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatDateTime } from '@/shared/formatting/date';
+import { formatFileSize } from '@/shared/formatting/fileSize';
 import { AppIcon, History, Pencil, Trash2 } from '@/shared/ui/icons';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
-import type { MenuItem } from '@/shared/ui/menus/types';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import { useEducationI18n } from '../i18n';
 import type { StorageFile } from './storage';
-import { formatBytes, formatDate } from './studentDocumentsFormat';
 
 const props = defineProps<{
   file: StorageFile;
@@ -24,7 +25,7 @@ const emit = defineEmits<{
 const { t, locale } = useEducationI18n();
 const { t: sharedText } = useI18n();
 const name = computed(() => props.file.path.split('/').pop() ?? props.file.path);
-const items = computed<MenuItem[]>(() => [
+const items = computed<ContextMenuItem[]>(() => [
   { id: 'versions', label: t('education.fileVersions'), icon: History },
   { id: 'rename', label: t('education.renameFile'), icon: Pencil },
   { id: 'separator', label: '', kind: 'separator' },
@@ -38,15 +39,15 @@ function select(item: MenuItem): void {
 </script>
 
 <template>
-  <li class="edu-list__item">
-    <div class="edu-list__main">
+  <li class="app-item-list__row">
+    <div class="app-item-list__main">
       <strong>{{ name }}</strong>
-      <p class="edu-subtle">
-        v{{ props.file.version ?? 1 }} · {{ formatBytes(props.file.sizeBytes ?? 0) }} ·
-        {{ formatDate(props.file.createdAt, locale) }}
+      <p class="app-secondary-text">
+        v{{ props.file.version ?? 1 }} · {{ formatFileSize(props.file.sizeBytes ?? 0, locale) }} ·
+        {{ formatDateTime(props.file.createdAt, locale) }}
       </p>
     </div>
-    <div class="edu-form-actions">
+    <div class="app-inline-actions">
       <AppButton
         :label="t('media.preview')"
         type="button"

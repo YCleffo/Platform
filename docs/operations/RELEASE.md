@@ -8,7 +8,7 @@
 
 - Product version установки задаётся записью Commercial release и передаётся в Core как `APPLICATION_VERSION`; `PLATFORM_RELEASE_ID` и `PLATFORM_RELEASE_CHANNEL` фиксируют конкретный выпуск. Эти значения попадают в backup manifest и health/deployment metadata.
 - Product version не совпадает с версией схемы БД, версией OpenAPI, wire-версией Agent IPC и версией формата backup. Каждый из этих контрактов версионируется отдельно.
-- Agent package version (`Platform.Agent`, Service, UI) является версией компонента и не подменяет product version. Wire-версия IPC остаётся `1`.
+- Agent package version (`Platform.Service`, `Platform.Agent`) является версией компонента и не подменяет product version. Wire-версия IPC остаётся `1`.
 - Production tag и финальную версию назначает владелец после приёмки. До этого release artifacts собираются из commit SHA и не получают production tag.
 
 ## Порядок выпуска

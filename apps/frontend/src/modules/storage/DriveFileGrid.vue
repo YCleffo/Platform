@@ -1,14 +1,18 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { MediaAsset } from '@/shared/api/mediaApi';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import type { DriveFolder } from './driveModel';
 import DriveFileCard from './DriveFileCard.vue';
 
-defineProps<{
+const props = defineProps<{
   folders: DriveFolder[];
   assets: MediaAsset[];
   currentFolder: string;
   selectedIds: string[];
+  menuItems: (asset: MediaAsset) => readonly ContextMenuItem[];
 }>();
 
 const emit = defineEmits<{
@@ -18,14 +22,41 @@ const emit = defineEmits<{
   preview: [asset: MediaAsset];
   download: [asset: MediaAsset];
   info: [asset: MediaAsset];
-  menu: [asset: MediaAsset, event: MouseEvent];
+  menuSelect: [item: MenuItem, asset: MediaAsset];
 }>();
+
+const assetsById = computed(() => new Map(props.assets.map((asset) => [asset.id, asset])));
+
+function sourceFor(target: HTMLElement): HTMLElement | null {
+  return target.closest<HTMLElement>('[data-drive-asset-id]');
+}
+
+function assetFor(target: HTMLElement | null): MediaAsset | undefined {
+  const id = target && sourceFor(target)?.dataset.driveAssetId;
+  return id ? assetsById.value.get(id) : undefined;
+}
+
+function itemsFor(target: HTMLElement): readonly ContextMenuItem[] | undefined {
+  const asset = assetFor(target);
+  return asset ? props.menuItems(asset) : undefined;
+}
+
+function select(item: MenuItem, target: HTMLElement | null): void {
+  const asset = assetFor(target);
+  if (asset) emit('menuSelect', item, asset);
+}
 </script>
 
 <template>
-  <div
+  <AppContextMenu
+    v-slot="{ triggerAttrs }"
+    as="div"
     class="cloud-drive__grid"
     data-testid="drive-file-grid"
+    :label="$t('common.actions')"
+    :items-for="itemsFor"
+    :source-for="sourceFor"
+    @select="select"
   >
     <AppButton
       v-if="currentFolder"
@@ -51,13 +82,13 @@ const emit = defineEmits<{
       :key="`grid-${asset.id}`"
       :asset="asset"
       :selected="selectedIds.includes(asset.id)"
+      :menu-trigger-attrs="triggerAttrs(asset.id)"
       @toggle="(id, selected) => emit('toggleSelect', id, selected)"
       @preview="(target) => emit('preview', target)"
       @download="(target) => emit('download', target)"
       @info="(target) => emit('info', target)"
-      @menu="(target, event) => emit('menu', target, event)"
     />
-  </div>
+  </AppContextMenu>
 </template>
 
 <style scoped>

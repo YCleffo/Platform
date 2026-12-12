@@ -1,14 +1,11 @@
-import { readonly, ref, shallowRef } from 'vue';
-import type { SessionTokens } from '@/shared/types';
+import { readonly, ref } from 'vue';
 
-// Single in-memory owner of authentication tokens.
-// Tokens never touch localStorage/sessionStorage/IndexedDB.
+// Only UI state lives here. The server owns the session and its credential.
 let epoch = 0;
 const epochRef = ref(0);
-const tokens = shallowRef<SessionTokens | null>(null);
+const principal = ref<string | null>(null);
 
 export const sessionEpoch = readonly(epochRef);
-export const sessionTokens = readonly(tokens);
 
 function bumpEpoch(): void {
   epoch += 1;
@@ -20,39 +17,22 @@ export function getSessionEpoch(): number {
 }
 
 export function hasSession(): boolean {
-  return tokens.value !== null;
+  return principal.value !== null;
 }
 
-export function getAccessToken(): string | null {
-  return tokens.value?.access_token ?? null;
+export function getSessionPrincipal(): string | null {
+  return principal.value;
 }
 
-export function getRefreshToken(): string | null {
-  return tokens.value?.refresh_token ?? null;
-}
-
-/** Starts a brand-new session (login / MFA success). Invalidates any in-flight refresh. */
-export function beginSession(next: SessionTokens): void {
+export function beginSession(userId: string): void {
+  principal.value = userId;
   bumpEpoch();
-  tokens.value = next;
 }
 
-/**
- * Applies refreshed tokens only if the session identity is unchanged since the refresh started.
- * Returns false when the session was replaced or cleared meanwhile (logout / user switch).
- */
-export function rotateSession(next: SessionTokens, expectedEpoch: number): boolean {
-  if (epoch !== expectedEpoch || tokens.value === null) {
-    return false;
-  }
-  tokens.value = next;
-  return true;
-}
-
-/** Ends the session and invalidates every in-flight request/refresh via the epoch. */
+/** Invalidate in-flight UI data from the old authenticated session. */
 export function endSession(): void {
+  principal.value = null;
   bumpEpoch();
-  tokens.value = null;
 }
 
 type UnauthorizedHandler = () => void;

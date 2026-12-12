@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
+import { launchBrowser, navigateClientSide, revealTableRow, stableScreenshot } from './e2e-support.mjs';
 
 const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const base = process.env.BASE_URL ?? 'http://localhost:5173';
@@ -180,6 +180,7 @@ const setting = {
   updatedAt: now,
 };
 let mfa = false;
+let cabinetAuthenticated = false;
 await context.route('**/api/**', async (route) => {
   const req = route.request();
   const url = new URL(req.url());
@@ -347,6 +348,10 @@ await context.route('**/api/**', async (route) => {
       accessExpiresAt: expiry,
       sessionExpiresAt: expiry,
     });
+  if (path === '/api/control/auth/browser/logout') {
+    cabinetAuthenticated = false;
+    return route.fulfill({ status: 204 });
+  }
   if (path === '/api/auth/logout' || path === '/api/control/auth/logout')
     return route.fulfill({ status: 204 });
   if (path === '/api/auth/me')
@@ -357,6 +362,12 @@ await context.route('**/api/**', async (route) => {
       sessionId: 'fixture',
       locale: 'en',
       timezone: 'UTC',
+    });
+  if (path === '/api/auth/me/profile')
+    return core({
+      person: { id: uuid(3), givenName: 'Style', familyName: 'Fixture', middleName: null,
+        displayName: null, birthDate: null, jobTitle: null },
+      avatarBase64: null,
     });
   if (
     path === '/api/auth/providers' ||
@@ -397,12 +408,12 @@ await context.route('**/api/**', async (route) => {
   if (path === '/api/public/config') return core({ settings: {} });
   if (path.startsWith('/api/core/'))
     return core({ items: [], pagination: { total: 0, limit: 25, offset: 0 } });
-  if (path === '/api/control/auth/login')
-    return send(
-      mfa
-        ? { status: 'mfa_required', challenge_token: 'fixture', expires_in: 300 }
-        : { access_token: 'fixture', refresh_token: 'fixture' },
-    );
+  if (path === '/api/control/auth/browser/login') {
+    cabinetAuthenticated = !mfa;
+    return send(mfa ? { status: 'mfa_required', expires_in: 300 } : { status: 'authenticated' });
+  }
+  if (path === '/api/control/me' && !cabinetAuthenticated)
+    return send({ error: { code: 'authentication_required', message: 'Not signed in' } }, 401);
   if (path === '/api/control/me')
     return send({
       id: uuid(7),
@@ -537,7 +548,7 @@ async function inspect(label) {
       ['.config-head h2,.core-preferences h2', '--type-h2'],
       ['.config-card h3', '--type-h3'],
       [
-        '.config-note,.config-value-text,.app-input__control--m .app-input__native',
+        '.config-note,.app-structured-data__text,.app-input__control--m .app-input__native',
         '--type-body-medium',
       ],
       ['.app-input__control--l .app-input__native', '--type-body-large'],
@@ -546,10 +557,10 @@ async function inspect(label) {
         '--type-body-medium-emphasis',
       ],
       ['.edu-page-title h1,.edu-greeting h1', '--type-h1'],
-      ['.edu-section-title h2', '--type-h2'],
+      ['.app-section-heading h2', '--type-h2'],
       ['.edu-next__body h2', '--type-h3'],
-      ['.edu-date,.edu-caption,.edu-status', '--type-body-caption'],
-      ['.edu-subtle', '--type-body-small'],
+      ['.edu-date,.app-caption,.edu-status', '--type-body-caption'],
+      ['.app-secondary-text', '--type-body-small'],
       ['.education-shell .app-button--s', '--type-button-s'],
       ['.edu-journal-matrix thead th,.edu-attendance-matrix thead th', '--type-table-header'],
       ['.uchat__msg-sender', '--type-body-small-emphasis'],
@@ -672,24 +683,30 @@ async function matrix(label) {
     // Desktop exposes the same theme/locale actions directly in all application shells.
     await page.setViewportSize({ width: 1440, height: 1000 });
     const dialogOpen = (await page.getByRole('dialog').count()) > 0;
+    const currentLanguage = await page.locator('html').getAttribute('lang');
+    const currentTheme = await page.locator('html').getAttribute('data-theme');
     const language = dialogOpen
-      ? await page.locator('html').getAttribute('lang')
+      ? currentLanguage
       : width === 393
         ? 'ru'
         : 'en';
-    if ((await page.locator('html').getAttribute('lang')) !== language) {
+    const theme = dialogOpen ? currentTheme : width < 768 ? 'light' : 'dark';
+    const search = header.getByRole('search');
+    const restoreSearch =
+      (currentLanguage !== language || currentTheme !== theme) && (await search.count()) === 1;
+    if (restoreSearch) {
+      const close = currentLanguage === 'ru' ? 'Закрыть' : 'Close';
+      await search.getByRole('button', { name: close, exact: true }).click();
+      await search.waitFor({ state: 'hidden' });
+    }
+    if (currentLanguage !== language) {
       await header.getByTestId('shell-locale-toggle').click();
       await page.waitForFunction(
         (language) => document.documentElement.lang === language,
         language,
       );
     }
-    const theme = dialogOpen
-      ? await page.locator('html').getAttribute('data-theme')
-      : width < 768
-        ? 'light'
-        : 'dark';
-    if ((await page.locator('html').getAttribute('data-theme')) !== theme) {
+    if (currentTheme !== theme) {
       // Both application shells expose the theme action by its current localized title.
       const name =
         language === 'ru'
@@ -706,6 +723,10 @@ async function matrix(label) {
           !document.documentElement.hasAttribute('data-theme-changing'),
         theme,
       );
+    }
+    if (restoreSearch) {
+      await header.getByTestId('header-search-trigger').click();
+      await search.waitFor();
     }
     await page.setViewportSize({ width, height: 1000 });
     for (const scale of [1, 1.4]) {
@@ -857,7 +878,15 @@ async function educationMatrix(label) {
       await (width < 768 ? picker : matrix).waitFor();
       assert.equal(await (width < 768 ? matrix : picker).count(), 0);
       assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1);
-      const filter = page.locator('#attendance-student-search');
+      const header = page.getByRole('banner');
+      await header.getByTestId('header-search-trigger').click();
+      const search = header.getByRole('search');
+      const filter =
+        width < 768
+          ? search.locator('#attendance-student-search')
+          : page.getByRole('main').locator('#attendance-student-search');
+      await filter.waitFor();
+      assert.ok(await filter.evaluate((node) => document.activeElement === node));
       await filter.fill('Константинова');
       if (width < 768) {
         const matching = page.locator(`[data-row-key="${educationGroupRoster[1].id}"]`);
@@ -870,7 +899,13 @@ async function educationMatrix(label) {
         assert.equal(await matrix.locator('tbody tr').count(), 1, 'Desktop attendance searches the loaded roster');
         assert.match(await matrix.locator('tbody tr').first().innerText(), /Константинова/);
       }
-      await filter.fill('');
+      if (width < 768) {
+        await search.getByRole('button', { name: /^(Close|Закрыть)$/ }).click();
+        await search.waitFor({ state: 'hidden' });
+      } else {
+        await filter.fill('');
+        await matrix.locator('tbody tr').nth(1).waitFor();
+      }
     }
     if (label === `${educationGroupPath}/journal?view=table`) {
       const matrix = page.locator('.edu-journal-matrix');
@@ -1099,12 +1134,15 @@ async function verifyNarrowCalendar() {
   await calendarTab.locator('.app-bottom-nav__icon').waitFor();
   assert.equal(await nav.locator('.app-bottom-nav__label--visible').count(), 0);
   await page.getByRole('tab', { name: 'Month', exact: true }).click();
-  const agendaLesson = page.locator(`.edu-agenda a[href="/lessons/${educationLessonId}"]`);
+  const month = page.locator('.app-calendar-month');
+  await month.locator(`[data-day="${educationLesson.startsAt.slice(0, 10)}"]`).click();
+  const agendaLesson = page.locator(`.app-calendar-agenda a[href="/lessons/${educationLessonId}"]`);
   await agendaLesson.waitFor();
-  assert.equal(await page.locator('.edu-month,.edu-time-grid').count(), 0, 'The compact month uses its usable agenda');
+  assert.equal(await month.count(), 1, 'The compact month keeps the grid and its selected-day agenda');
+  assert.equal(await page.locator('.app-calendar-time-grid').count(), 0);
   await page.getByRole('tab', { name: 'Week', exact: true }).click();
   await agendaLesson.waitFor();
-  assert.equal(await page.locator('.edu-time-grid').count(), 0, 'The compact week uses its usable agenda');
+  assert.equal(await page.locator('.app-calendar-time-grid').count(), 0, 'The compact week uses its usable agenda');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1'));
   await page.setViewportSize({ width: 393, height: 900 });
@@ -1118,7 +1156,8 @@ const coreRoutes = [
   ['/admin/rbac', '.admin-tabs'],
   ['/admin/modules', '#config-module-search'],
   ['/admin/settings', '#config-setting-search'],
-  ['/admin/profile', '.core-preferences'],
+  ['/admin/profile', '.core-personal__form'],
+  ['/admin/profile/preferences', '.core-preferences'],
   ['/admin/profile/consents', '.core-consents'],
   ['/admin/profile/privacy', '.core-privacy'],
   [`/admin/profile/privacy/${requestRow.id}`, '.core-privacy'],
@@ -1128,7 +1167,7 @@ const coreRoutes = [
   ['/admin/audit', '.admin-resource'],
   ['/admin/security', '.admin-security'],
   ['/admin/security/mfa', '.core-mfa'],
-  ['/admin/security/sessions', '.core-sessions'],
+  ['/admin/security/sessions', '.app-collection-page'],
   ['/admin/security/passkeys', '.core-credentials'],
   ['/admin/security/identities', '.core-credentials'],
   ['/admin/finance', '.admin-finance'],
@@ -1151,7 +1190,6 @@ const commercialRoutes = [
   ['/cabinet', '.cabinet'],
   ['/settings/security', '.security-view'],
   ['/settings/privacy', '.privacy'],
-  ['/settings/developer', '.dev-settings'],
   [`/accounts/${account.id}`, '.overview'],
   [`/accounts/${account.id}/members`, '.members'],
   [`/accounts/${account.id}/billing`, '.billing'],
@@ -1189,7 +1227,7 @@ const publicRoutes = [
 ];
 const educationRoutes = [
   ['/today', '.edu-next'],
-  ['/calendar', '.edu-time-grid,.edu-agenda'],
+  ['/calendar', '.app-calendar-time-grid,.app-calendar-agenda'],
   ['/people', `main .app-data-table a[href="/students/${educationStudentId}"]`],
   ['/people?tab=groups', `main .app-data-table a[href="${educationGroupPath}"]`],
   [educationGroupPath, '[data-student-id]'],
@@ -1224,6 +1262,12 @@ async function openStyleRoute(path, selector) {
       return app?.config.globalProperties.$router.currentRoute.value.fullPath === target
         && !document.querySelector('.app-layout__page--transitioning');
     }, expected.pathname + expected.search);
+    if (
+      expected.pathname === '/people' &&
+      await page.evaluate(() => matchMedia('(max-width: 767px)').matches)
+    ) {
+      await revealTableRow(page.locator(selector).first().locator('xpath=ancestor::*[@data-row-key][1]'));
+    }
     await page.locator(selector).first().waitFor();
     await page.waitForFunction(
       () => !document.querySelector('main .app-skeleton,main [aria-busy=true]'),
@@ -1253,6 +1297,7 @@ try {
     .map(([path]) => path)
     .concat(
       publicRoutes.map((path) => path.split('?')[0]),
+      '/settings/developer',
       '/mfa',
     );
   const resolved = await page.evaluate((paths) => {
@@ -1281,6 +1326,9 @@ try {
     'Every named route needs a style matrix entry',
   );
   await coreLogin();
+  await navigateClientSide(page, '/settings/developer');
+  await page.waitForURL((url) => url.pathname === '/admin/accounts');
+  await page.locator('.admin-resource').waitFor();
   for (const [path, selector] of coreRoutes) {
     await openStyleRoute(path, selector);
     if (['/workspace', '/modules', '/search', '/trash', '/notifications-center'].includes(path)) {
@@ -1288,7 +1336,8 @@ try {
       const tabs = page.locator('.workspace-navigation');
       assert.equal(await tabs.count(), 1);
       assert.equal(await tabs.locator('a[aria-current="page"]').getAttribute('href'), path);
-      assert.equal(await shell.getByTestId('command-palette-trigger').count(), 1);
+      assert.equal(await shell.getByTestId('header-search-trigger').count(), 1, `${path}: one search button`);
+      assert.equal(await shell.getByTestId('command-palette-trigger').count(), 0, `${path}: no redundant Spotlight button`);
       for (const id of [
         'shell-workspace-link',
         'shell-modules-link',

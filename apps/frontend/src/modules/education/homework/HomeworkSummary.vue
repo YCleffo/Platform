@@ -1,12 +1,15 @@
 <script setup lang="ts">
+import { resultStatusKey } from '../journal';
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import { formatDate } from '@/shared/formatting/date';
 import { computed } from 'vue';
 import { useEducationWorkspace } from '../workspace';
 import { studentSession } from '../student/session';
 import { useEducationI18n } from '../i18n';
 import EducationState from '../EducationState.vue';
 import { homeworkApi, studentAssignment, studentState, type HomeworkSummaryData } from './api';
-import { useHomeworkResource } from './resources';
+import { useOrganizationResource } from '../organizationResource';
 const props = defineProps<{
   student?: boolean;
   studentId?: string;
@@ -14,10 +17,14 @@ const props = defineProps<{
   compact?: boolean;
   dashboard?: { homework: HomeworkSummaryData | null };
 }>();
-const workspace = useEducationWorkspace();
+const workspace = props.student ? null : useEducationWorkspace();
 const { t, locale } = useEducationI18n();
 const org = () =>
-  props.dashboard ? '' : props.student ? studentSession.organizationId : workspace.organizationId;
+  props.dashboard
+    ? ''
+    : props.student
+      ? studentSession.organizationId
+      : (workspace?.organizationId ?? '');
 const filters = computed(() => ({
   ...(props.studentId ? { studentId: props.studentId } : {}),
   ...(props.groupId ? { groupId: props.groupId } : {}),
@@ -28,15 +35,17 @@ const {
   loading,
   error,
   refresh,
-} = useHomeworkResource(
+} = useOrganizationResource(
   org,
   async (organization, signal) => {
     const [progress, tasks, recent] = await Promise.all([
       homeworkApi.progress(organization, filters.value, props.student, signal),
-      props.student
-        ? homeworkApi.studentList(organization, { sort: 'dueAt', offset: 0 }, signal)
-        : homeworkApi.list(organization, { ...filters.value, sort: 'dueAt', offset: 0 }, signal),
-      props.student
+      props.compact
+        ? null
+        : props.student
+          ? homeworkApi.studentList(organization, { sort: 'dueAt', offset: 0 }, signal)
+          : homeworkApi.list(organization, { ...filters.value, sort: 'dueAt', offset: 0 }, signal),
+      props.student && !props.compact
         ? homeworkApi.studentList(
             organization,
             { state: 'REVIEWED', sort: 'reviewedAt', offset: 0 },
@@ -46,30 +55,27 @@ const {
     ]);
     return { progress, tasks, recent };
   },
-  [filters, () => props.student],
+  [filters, () => props.student, () => props.compact],
 );
 const data = computed(() => (props.dashboard ? props.dashboard.homework : loaded.value));
 const link = computed(() => ({
   path: props.student ? '/student/homework' : '/homework',
   query: props.student ? {} : filters.value,
 }));
-function date(value: string): string {
-  return new Intl.DateTimeFormat(locale.value, {
-    dateStyle: 'medium',
-    timeZone: props.student ? studentSession.timezone : (workspace.header?.timezone ?? 'UTC'),
-  }).format(new Date(value));
-}
+const timezone = computed(() =>
+  props.student ? studentSession.timezone : (workspace?.header?.timezone ?? 'UTC'),
+);
 </script>
 <template>
   <AppCard
     class="edu-homework-summary"
     as="section"
   >
-    <header class="edu-section-title">
+    <header class="app-section-heading">
       <h2>{{ t('education.homeworkProgress') }}</h2>
       <RouterLink
         :to="link"
-        class="edu-link"
+        class="app-compact-link"
       >
         {{ t('education.homeworkAll') }}
       </RouterLink>
@@ -91,36 +97,36 @@ function date(value: string): string {
       </dl>
       <nav
         v-if="student"
-        class="edu-form-actions"
+        class="app-inline-actions"
       >
         <RouterLink
           v-for="state in ['NOT_STARTED', 'IN_PROGRESS', 'SUBMITTED', 'RETURNED'] as const"
           :key="state"
           :to="{ path: '/student/homework', query: { state } }"
-          class="edu-link"
+          class="app-compact-link"
         >
           {{ t(`education.homework${state}`) }}
         </RouterLink>
       </nav>
-      <ul
-        v-if="!compact"
-        class="edu-list edu-list--flush"
+      <AppItemList
+        v-if="!compact && data.tasks"
+        flush
       >
         <li
           v-for="row in data.tasks.items.slice(0, 5)"
           :key="studentAssignment(row).id"
-          class="edu-list__item"
+          class="app-item-list__row"
         >
           <RouterLink
             :to="`${student ? '/student' : ''}/homework/${studentAssignment(row).id}`"
-            class="edu-link"
+            class="app-compact-link"
           >
             {{ studentAssignment(row).title }}
           </RouterLink>
           <span>
             {{
               studentAssignment(row).dueAt
-                ? date(studentAssignment(row).dueAt!)
+                ? formatDate(studentAssignment(row).dueAt, locale, timezone)
                 : t('education.homeworkNoDue')
             }}
             ·
@@ -129,39 +135,69 @@ function date(value: string): string {
             }}
           </span>
         </li>
-      </ul>
+      </AppItemList>
       <p
-        v-if="!data.tasks.items.length"
-        class="edu-subtle"
+        v-if="data.tasks ? !data.tasks.items.length : data.progress.assigned === 0"
+        class="app-secondary-text"
       >
         {{ t('education.noHomeworkAtAll') }}
       </p>
       <template v-if="student && data.recent?.items.length && !compact">
         <h3>{{ t('education.homeworkRecentResults') }}</h3>
-        <ul class="edu-list edu-list--flush">
+        <AppItemList flush>
           <li
             v-for="row in data.recent.items.slice(0, 3)"
             :key="studentAssignment(row).id"
-            class="edu-list__item"
+            class="app-item-list__row"
           >
             <RouterLink
               :to="`/student/homework/${studentAssignment(row).id}`"
-              class="edu-link"
+              class="app-compact-link"
             >
               {{ studentAssignment(row).title }}
             </RouterLink>
             <span>
               {{
                 studentAssignment(row).resultStatus
-                  ? t(
-                      `education.${studentAssignment(row).resultStatus === 'needs_support' ? 'needsSupport' : studentAssignment(row).resultStatus}`,
-                    )
+                  ? t(`education.${resultStatusKey(studentAssignment(row).resultStatus!)}`)
                   : t('education.homeworkAccepted')
               }}
             </span>
           </li>
-        </ul>
+        </AppItemList>
       </template>
     </template>
   </AppCard>
 </template>
+
+<style scoped>
+.edu-homework-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
+  gap: var(--space-8);
+  margin: 0;
+}
+.edu-homework-counts > div {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-8) var(--space-10);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control-m);
+  background: var(--surface-2);
+}
+.edu-homework-counts dt {
+  color: var(--text-2);
+  font-size: var(--type-body-caption-size);
+  font-weight: var(--type-body-caption-weight);
+  line-height: var(--type-body-caption-line);
+}
+.edu-homework-counts dd {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--type-h3-size);
+  font-weight: var(--type-h3-weight);
+  line-height: var(--type-h3-line);
+  font-variant-numeric: tabular-nums;
+}
+</style>

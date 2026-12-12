@@ -25,6 +25,7 @@
 
 :root {
   --app-shell-max-width: 2560px;
+  --app-header-desktop-min-height: 68px;
   --app-shell-gutter: var(--pad-page-mobile-horizontal);
   --page-width-narrow: 720px;
   --page-width-standard: 1120px;

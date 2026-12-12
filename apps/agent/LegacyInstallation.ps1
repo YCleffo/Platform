@@ -3,16 +3,16 @@ function Get-PlatformLegacyInstallation {
     $installRoot = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'KiberOne\Agent'
     $clsid = '{A14BF3C8-E945-47C4-83AB-38CF95BB7F02}'
     return @{
-        ServiceName = 'KiberOneAgent'
-        InstallRoot = $installRoot
-        StateRoot = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'KiberOne\Agent'
-        Executable = 'kiberone-agent.exe'
-        AccountPrefix = 'k1_std_'
-        TestVmPermit = 'HKLM:\SOFTWARE\KiberOne\Agent\TestVm'
-        CredentialProviderDll = Join-Path $installRoot 'KiberOne.CredentialProvider.dll'
-        CredentialProviderClsid = $clsid
+        ServiceName              = 'KiberOneAgent'
+        InstallRoot              = $installRoot
+        StateRoot                = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'KiberOne\Agent'
+        Executable               = 'kiberone-agent.exe'
+        AccountPrefix            = 'k1_std_'
+        TestVmPermit             = 'HKLM:\SOFTWARE\KiberOne\Agent\TestVm'
+        CredentialProviderDll    = Join-Path $installRoot 'KiberOne.CredentialProvider.dll'
+        CredentialProviderClsid  = $clsid
         CredentialProviderServer = "HKLM:\SOFTWARE\Classes\CLSID\$clsid\InprocServer32"
-        CredentialProviderTile = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\$clsid"
+        CredentialProviderTile   = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\$clsid"
     }
 }
 

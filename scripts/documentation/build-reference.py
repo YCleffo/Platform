@@ -5,11 +5,12 @@ import json
 import sys
 from pathlib import Path
 
+from reference_support import Language, metrics_header, metrics_row, write_reference
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from reference_support import Language, metrics_header, metrics_row, write_reference
-from scripts.database.catalog_types import Catalog, TableDefinition, decode_catalog
+from scripts.database.catalog_types import Catalog, TableDefinition, decode_catalog  # noqa: E402 - direct script execution needs ROOT
 
 COMMENT_TRANSLATIONS: dict[str, str] = json.loads(
     (ROOT / "docs/database/comment-translations.ru.json").read_text(encoding="utf-8")
@@ -67,13 +68,21 @@ def render_table(language: Language, table: TableDefinition) -> list[str]:
         for constraint in foreign_keys:
             line = f"- `{constraint['name']}`: `{constraint['definition']}`"
             if constraint["deferrable"]:
-                line += t(" — допускает отложенную проверку (DEFERRABLE)", " — deferrable (DEFERRABLE)")
+                line += t(
+                    " — допускает отложенную проверку (DEFERRABLE)", " — deferrable (DEFERRABLE)"
+                )
                 if constraint["initially_deferred"]:
-                    line += t(", изначально отложен (INITIALLY DEFERRED)", ", initially deferred (INITIALLY DEFERRED)")
+                    line += t(
+                        ", изначально отложен (INITIALLY DEFERRED)",
+                        ", initially deferred (INITIALLY DEFERRED)",
+                    )
             lines.append(line + ".")
         lines.append("")
     else:
-        lines += [t("У этой таблицы нет внешних ключей.", "This table has no outgoing foreign keys."), ""]
+        lines += [
+            t("У этой таблицы нет внешних ключей.", "This table has no outgoing foreign keys."),
+            "",
+        ]
     checks = sum(constraint["kind"] == "c" for constraint in table["constraints"])
     indexes = len(table["indexes"])
     triggers = len(table["triggers"])
@@ -160,8 +169,16 @@ def main() -> None:
             (ROOT / "docs/database" / plane / "schema.catalog.json").read_text(encoding="utf-8")
         )
         for plane in (
-            "core", "commercial", "education", "device_management", "storage",
-            "activity", "chat", "realtime", "notifications", "workspace",
+            "core",
+            "commercial",
+            "education",
+            "device_management",
+            "storage",
+            "activity",
+            "chat",
+            "realtime",
+            "notifications",
+            "workspace",
         )
     ]
     write_reference(

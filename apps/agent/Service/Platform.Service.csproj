@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net10.0-windows</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <RootNamespace>Platform.Service</RootNamespace>
+        <AssemblyTitle>Platform Service</AssemblyTitle>
+        <Product>Platform Agent</Product>
+        <Company>Platform</Company>
+        <Description>Platform Windows classroom agent service.</Description>
+        <Version>1.1.0</Version>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <Configurations>Debug;Release;Verification</Configurations>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(Configuration)' == 'Verification'">
+        <DefineConstants>$(DefineConstants);AGENT_VERIFICATION</DefineConstants>
+        <Product>Platform Agent Verification</Product>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(Configuration)' != 'Verification'">
+        <Compile Remove="Tests\**\*.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+    </ItemGroup>
+
+</Project>

@@ -5,8 +5,9 @@ import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
-import type { MenuItem } from '@/shared/ui/menus/types';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
+import AppMetadataList from '@/shared/ui/surfaces/AppMetadataList.vue';
 import { formatDateTime } from '@/shared/formatting/date';
 import { formatMoney } from '@/shared/formatting/money';
 import type { Subscription } from '@/shared/types';
@@ -33,13 +34,34 @@ const emit = defineEmits<{
 }>();
 
 const { t, te, locale } = useI18n();
-const subscriptionActions = computed<MenuItem[]>(() => {
+const facts = computed(() => {
+  const subscription = props.subscription;
+  const items = [
+    {
+      label: t('billing.period'),
+      value: `${formatDateTime(subscription.current_period_start, locale.value)} — ${formatDateTime(subscription.current_period_end, locale.value)}`,
+    },
+    {
+      label: t('billing.autoRenew'),
+      value: t(subscription.auto_renew_enabled ? 'common.enabled' : 'common.disabled'),
+    },
+  ];
+  if (subscription.grace_until) {
+    items.push({
+      label: t('billing.graceUntil'),
+      value: formatDateTime(subscription.grace_until, locale.value),
+    });
+  }
+  return items;
+});
+const subscriptionActions = computed<ContextMenuItem[]>(() => {
   if (!props.canManage) return [];
-  const actions: MenuItem[] = [];
+  const actions: ContextMenuItem[] = [];
   if (props.subscription.auto_renew_enabled)
     actions.push({
       id: 'renewal',
       label: t('billing.cancelAutoRenew'),
+      icon: 'restart',
       disabled: props.actionBusy,
     });
   if (!['cancelled', 'expired'].includes(props.subscription.status)) {
@@ -47,6 +69,7 @@ const subscriptionActions = computed<MenuItem[]>(() => {
     actions.push({
       id: 'subscription',
       label: t('billing.cancelSubscription'),
+      icon: 'close',
       disabled: props.actionBusy,
       danger: true,
     });
@@ -94,25 +117,7 @@ function statusLabel(status: string): string {
         <code>{{ subscription.id }}</code>
       </p>
     </AppDisclosure>
-    <dl class="billing__facts">
-      <div>
-        <dt>{{ $t('billing.period') }}</dt>
-        <dd>
-          {{ formatDateTime(subscription.current_period_start, locale) }} —
-          {{ formatDateTime(subscription.current_period_end, locale) }}
-        </dd>
-      </div>
-      <div>
-        <dt>{{ $t('billing.autoRenew') }}</dt>
-        <dd>
-          {{ subscription.auto_renew_enabled ? $t('common.enabled') : $t('common.disabled') }}
-        </dd>
-      </div>
-      <div v-if="subscription.grace_until">
-        <dt>{{ $t('billing.graceUntil') }}</dt>
-        <dd>{{ formatDateTime(subscription.grace_until, locale) }}</dd>
-      </div>
-    </dl>
+    <AppMetadataList :items="facts" />
     <div class="billing__items">
       <div
         v-for="item in subscription.items"
@@ -202,34 +207,6 @@ function statusLabel(status: string): string {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4);
-}
-
-.billing__facts {
-  display: grid;
-  gap: var(--space-8);
-}
-
-.billing__facts div {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--space-12);
-  padding-bottom: var(--space-8);
-  border-bottom: 1px solid var(--border);
-  font-size: var(--type-body-medium-size);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-}
-
-.billing__facts dt {
-  color: var(--text-2);
-}
-
-.billing__facts dd {
-  margin: 0;
-  color: var(--text-1);
-  text-align: end;
 }
 
 .billing__items {

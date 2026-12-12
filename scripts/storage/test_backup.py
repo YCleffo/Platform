@@ -5,10 +5,21 @@ from backup import EncryptedMetadata, InventoryItem, matches_metadata
 
 class BackupMetadataTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.actual: EncryptedMetadata = {'size': 7, 'sha256': 'a' * 64, 'encryptedSha256': 'b' * 64}
+        self.actual: EncryptedMetadata = {
+            'size': 7,
+            'sha256': 'a' * 64,
+            'encryptedSha256': 'b' * 64,
+        }
 
     def test_original_and_modern_variant_require_the_committed_checksum(self) -> None:
-        for kind in ('media-asset', 'media-variant', 'storage', 'education', 'homework', 'branding'):
+        for kind in (
+            'media-asset',
+            'media-variant',
+            'storage',
+            'education',
+            'homework',
+            'branding',
+        ):
             with self.subTest(kind=kind):
                 item: InventoryItem = {'kind': kind, 'id': 'unused', 'size': 7, 'sha256': 'a' * 64}
                 self.assertTrue(matches_metadata(item, self.actual))

@@ -4,6 +4,53 @@ info:
   version: 2.0.0
   description: Аутентифицированное самообслуживание настроек аккаунта версии 2, предпочтений и согласий.
 paths:
+  /api/auth/me/profile:
+    get:
+      operationId: getOwnPersonProfile
+      summary: Личные данные, должность и аватар текущей учётной записи Core
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/OwnPersonProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Активная карточка человека не привязана.
+    patch:
+      operationId: patchOwnPersonProfile
+      summary: Сохранить личные данные или аватар текущей учётной записи
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                givenName: { type: string, minLength: 1, maxLength: 120 }
+                familyName: { type: string, minLength: 1, maxLength: 120 }
+                middleName: { type: [string, "null"], maxLength: 120 }
+                displayName: { type: [string, "null"], maxLength: 255 }
+                birthDate: { type: [string, "null"], format: date }
+                avatarBase64:
+                  type: [string, "null"]
+                  contentEncoding: base64
+                  contentMediaType: image/jpeg
+                  maxLength: 174764
+                  description: JPEG до 128 КиБ и 256 × 256 px. null удаляет аватар.
+      responses:
+        "200":
+          $ref: "#/components/responses/OwnPersonProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Активная карточка человека не привязана.
+        "422":
+          description: Пустое изменение, неизвестное поле, некорректное значение или попытка добавить должность.
   /api/auth/me/settings:
     get:
       operationId: getOwnAccountSettings
@@ -432,5 +479,30 @@ components:
         current:
           type: boolean
   responses:
+    OwnPersonProfile:
+      description: Профиль связанного активного человека. Должность доступна только для чтения.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status, data]
+            properties:
+              status: { const: success }
+              data:
+                type: object
+                required: [person, avatarBase64]
+                properties:
+                  avatarBase64: { type: [string, "null"], contentEncoding: base64, contentMediaType: image/jpeg }
+                  person:
+                    type: object
+                    required: [id, givenName, familyName, middleName, displayName, birthDate, jobTitle]
+                    properties:
+                      id: { type: string, format: uuid }
+                      givenName: { type: string }
+                      familyName: { type: string }
+                      middleName: { type: [string, "null"] }
+                      displayName: { type: [string, "null"] }
+                      birthDate: { type: [string, "null"], format: date }
+                      jobTitle: { type: [string, "null"], readOnly: true }
     Unauthorized:
       description: Сессия отсутствует, недействительна, истекла или отозвана.

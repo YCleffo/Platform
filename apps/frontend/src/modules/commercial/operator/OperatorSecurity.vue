@@ -1,73 +1,98 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, useId } from 'vue';
+import { onBeforeUnmount, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
-import QrCode from '@/shared/ui/media/QrCode.vue';
+import AppRecoveryCodes from '@/shared/ui/surfaces/AppRecoveryCodes.vue';
+import AppAuthenticatorSetup from '@/shared/ui/settings/AppAuthenticatorSetup.vue';
 import { createCommercialAuthApi } from '@/shared/api/commercial/auth';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import type { TotpSetup } from '@/shared/types';
 import { operatorHttp, operatorEpoch } from './session';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppMfaFields from '@/shared/ui/fields/AppMfaFields.vue';
 import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
-import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
+
 const { t } = useI18n();
 const uid = useId();
 const api = createCommercialAuthApi(operatorHttp);
 const password = ref('');
-const code = ref('');
-const recovery = ref(false);
+const reauthCode = ref('');
+const reauthRecoveryCode = ref('');
+const setupCode = ref('');
+const mode = ref<'totp' | 'recovery'>('totp');
 const busy = ref(false);
 const message = ref('');
 const setup = ref<TotpSetup | null>(null);
 const recoveryCodes = ref<string[]>([]);
 let alive = true;
-async function run(action: () => Promise<void>): Promise<void> {
+async function run(action: (current: () => boolean) => Promise<void>): Promise<void> {
   if (busy.value) return;
   busy.value = true;
   message.value = '';
   const epoch = operatorEpoch.value;
+  const current = () => alive && epoch === operatorEpoch.value;
   try {
-    await action();
-    if (alive && epoch === operatorEpoch.value) message.value = t('workbench.completed');
+    await action(current);
+    if (current()) message.value = t('workbench.completed');
   } catch (e) {
-    if (alive && epoch === operatorEpoch.value) message.value = resolveErrorMessage(e);
+    if (current()) message.value = resolveErrorMessage(e);
   } finally {
-    password.value = '';
-    code.value = '';
-    if (alive) busy.value = false;
+    if (current()) {
+      password.value = '';
+      busy.value = false;
+    }
   }
 }
 async function reauth(): Promise<void> {
   await run(async () => {
+    const currentMode = mode.value;
+    const submittedCode =
+      (currentMode === 'totp' ? reauthCode.value : reauthRecoveryCode.value).trim() || undefined;
+    reauthCode.value = '';
+    reauthRecoveryCode.value = '';
     await api.reauthenticate({
       password: password.value,
-      ...(recovery.value
-        ? { recoveryCode: code.value || undefined }
-        : { code: code.value || undefined }),
+      ...(currentMode === 'recovery' ? { recoveryCode: submittedCode } : { code: submittedCode }),
     });
   });
 }
 async function begin(): Promise<void> {
-  await run(async () => {
-    setup.value = await api.beginTotpSetup();
+  await run(async (current) => {
+    const result = await api.beginTotpSetup();
+    if (!current()) return;
+    setupCode.value = '';
+    setup.value = result;
   });
 }
 async function confirm(): Promise<void> {
   if (!setup.value) return;
   const factor = setup.value.factor_id;
-  await run(async () => {
-    const result = await api.confirmTotpSetup(factor, code.value);
+  await run(async (current) => {
+    const submittedCode = setupCode.value;
+    setupCode.value = '';
+    const result = await api.confirmTotpSetup(factor, submittedCode);
+    if (!current()) return;
     setup.value = null;
     recoveryCodes.value = result.recovery_codes;
   });
 }
-onBeforeUnmount(() => {
-  alive = false;
+function clearEnrollment(): void {
   password.value = '';
-  code.value = '';
+  reauthCode.value = '';
+  reauthRecoveryCode.value = '';
+  mode.value = 'totp';
+  setupCode.value = '';
   setup.value = null;
   recoveryCodes.value = [];
+  busy.value = false;
+  message.value = '';
+}
+watch(operatorEpoch, clearEnrollment, { flush: 'sync' });
+onBeforeUnmount(() => {
+  alive = false;
+  clearEnrollment();
 });
 </script>
 <template>
@@ -77,7 +102,13 @@ onBeforeUnmount(() => {
   >
     <div class="operator-security__body">
       <p>{{ t('operator.securityHint') }}</p>
-      <form @submit.prevent="reauth">
+      <AppFormPage
+        width="full"
+        :submitting="busy"
+        :show-cancel="false"
+        :submit-label="t('operator.reauthenticate')"
+        @submit="reauth"
+      >
         <AppPasswordInput
           :id="uid + 'operator-reauth-password'"
           v-model="password"
@@ -85,26 +116,16 @@ onBeforeUnmount(() => {
           autocomplete="current-password"
           :disabled="busy"
         />
-        <AppInput
-          :id="uid + 'operator-reauth-code'"
-          v-model="code"
-          :label="t('operator.mfaCode')"
+        <AppMfaFields
+          v-model:mode="mode"
+          v-model:code="reauthCode"
+          v-model:recovery="reauthRecoveryCode"
+          :totp-id="uid + 'operator-reauth-code'"
+          :recovery-id="uid + 'operator-reauth-recovery'"
+          :autofocus="false"
           :disabled="busy"
         />
-        <AppCheckbox
-          :id="uid + 'operator-recovery-toggle'"
-          v-model="recovery"
-          :label="t('operator.useRecovery')"
-          :disabled="busy"
-        />
-        <AppButton
-          leading-icon="check"
-          type="submit"
-          :loading="busy"
-        >
-          {{ t('operator.reauthenticate') }}
-        </AppButton>
-      </form>
+      </AppFormPage>
       <AppButton
         variant="secondary"
         :disabled="busy"
@@ -112,47 +133,33 @@ onBeforeUnmount(() => {
       >
         {{ t('operator.enroll') }}
       </AppButton>
-      <form
+      <AppFormPage
         v-if="setup"
-        @submit.prevent="confirm"
+        width="full"
+        :submitting="busy"
+        :show-cancel="false"
+        :submit-label="t('operator.confirmMfa')"
+        @submit="confirm"
       >
-        <QrCode
-          :value="setup.otpauth_uri"
-          :size="180"
-          :label="t('security.qrLabel')"
+        <AppAuthenticatorSetup
+          :uri="setup.otpauth_uri"
+          :secret="setup.secret"
         />
-        <code>{{ setup.secret }}</code>
         <AppInput
           :id="uid + 'operator-setup-code'"
-          v-model="code"
-          :label="t('operator.mfaCode')"
+          v-model="setupCode"
+          :label="t('security.codeLabel')"
+          inputmode="numeric"
+          autocomplete="one-time-code"
           :disabled="busy"
         />
-        <AppButton
-          leading-icon="check"
-          type="submit"
-          :loading="busy"
-        >
-          {{ t('operator.confirmMfa') }}
-        </AppButton>
-      </form>
-      <div v-if="recoveryCodes.length">
-        <p>{{ t('operator.saveRecovery') }}</p>
-        <ul>
-          <li
-            v-for="value in recoveryCodes"
-            :key="value"
-          >
-            <code>{{ value }}</code>
-          </li>
-        </ul>
-        <AppButton
-          variant="secondary"
-          @click="recoveryCodes = []"
-        >
-          {{ t('operator.savedRecovery') }}
-        </AppButton>
-      </div>
+      </AppFormPage>
+      <AppRecoveryCodes
+        v-if="recoveryCodes.length"
+        :codes="recoveryCodes"
+        :disabled="busy"
+        @done="recoveryCodes = []"
+      />
       <p
         v-if="message"
         role="status"
@@ -168,8 +175,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-control-m);
   padding: var(--space-8) var(--space-12);
 }
-.operator-security__body,
-.operator-security form {
+.operator-security__body {
   display: grid;
   gap: var(--space-12);
   min-width: 0;
@@ -184,8 +190,5 @@ onBeforeUnmount(() => {
   .operator-security__body {
     padding-bottom: var(--space-12);
   }
-}
-.operator-security code {
-  overflow-wrap: anywhere;
 }
 </style>

@@ -63,6 +63,7 @@ const password = defineModel<string>('password', { default: '' });
           v-model="password"
           :label="$t('auth.password')"
           :error="passwordError"
+          placeholder="********"
           autocomplete="current-password"
           :disabled="submitting || disabled"
           required

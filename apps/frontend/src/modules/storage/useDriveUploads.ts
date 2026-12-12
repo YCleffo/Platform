@@ -24,6 +24,7 @@ export function useDriveUploads(context: DriveUploadsContext) {
 
   const uploadError = ref('');
   const retryFiles = ref<File[]>([]);
+  const uploadFiles = shallowRef<File[]>([]);
   let retryFolder = '';
   let uploadController: AbortController | null = null;
   const currentUpload = shallowRef<UploadTrackerHandle | null>(null);
@@ -31,6 +32,7 @@ export function useDriveUploads(context: DriveUploadsContext) {
 
   function cancelActiveUpload(): void {
     retryFiles.value = [];
+    uploadFiles.value = [];
     uploadError.value = '';
     if (currentUpload.value) {
       void operations.cancelUpload(currentUpload.value.id);
@@ -54,6 +56,7 @@ export function useDriveUploads(context: DriveUploadsContext) {
 
     uploadError.value = '';
     retryFiles.value = [];
+    uploadFiles.value = selected;
     context.saving.value = true;
     let currentIndex = 0;
     const controller = new AbortController();
@@ -121,6 +124,7 @@ export function useDriveUploads(context: DriveUploadsContext) {
       if (uploadController === controller) {
         uploadController = null;
         currentUpload.value = null;
+        uploadFiles.value = retryFiles.value;
         context.saving.value = false;
       }
     }
@@ -128,6 +132,7 @@ export function useDriveUploads(context: DriveUploadsContext) {
 
   function dispose(): void {
     retryFiles.value = [];
+    uploadFiles.value = [];
     uploadError.value = '';
     if (uploadController) {
       uploadController.abort();
@@ -140,6 +145,7 @@ export function useDriveUploads(context: DriveUploadsContext) {
   return {
     uploadProgress,
     uploadError,
+    uploadFiles,
     retryFiles,
     cancelActiveUpload,
     retryUpload,

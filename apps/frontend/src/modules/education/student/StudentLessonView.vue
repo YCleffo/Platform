@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { resultStatusKey } from '../journal';
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import FileAttachment from '@/shared/ui/media/FileAttachment.vue';
@@ -12,7 +14,7 @@ import {
 import { studentPortalApi } from './api';
 import { studentSession } from './session';
 import { educationPageErrorKind, useEducationError } from '../resources';
-import { useHomeworkResource } from '../homework/resources';
+import { useOrganizationResource } from '../organizationResource';
 import { educationMaterialFile } from '../downloads';
 import { useEducationI18n } from '../i18n';
 import EducationState from '../EducationState.vue';
@@ -21,7 +23,7 @@ const { t, locale } = useEducationI18n();
 const id = computed(() => String(route.params.id ?? ''));
 const org = computed(() => studentSession.organizationId);
 const issue = useEducationError();
-const { data, loading, error, refresh } = useHomeworkResource(
+const { data, loading, error, refresh } = useOrganizationResource(
   () => org.value,
   (organization, signal) => studentPortalApi.lesson(organization, id.value, signal),
   [id],
@@ -44,7 +46,6 @@ function date(value: string): string {
   <AppEntityPage
     class="edu-page-title"
     :title="data?.title ?? t('education.lesson')"
-    :heading-level="2"
     :loading="loading"
     :error="error ? issue(error) : null"
     :error-kind="educationPageErrorKind(error)"
@@ -54,7 +55,7 @@ function date(value: string): string {
       v-if="data"
       #meta
     >
-      <p class="edu-subtle">
+      <p class="app-secondary-text">
         {{ date(data.startsAt) }} · {{ time(data.startsAt) }} – {{ time(data.endsAt) }} ·
         {{ data.groupName }}
       </p>
@@ -62,7 +63,7 @@ function date(value: string): string {
     <template #actions>
       <RouterLink
         to="/student/diary"
-        class="edu-link"
+        class="app-compact-link"
       >
         {{ t('education.myDiary') }}
       </RouterLink>
@@ -76,15 +77,11 @@ function date(value: string): string {
       </AppPageSection>
       <AppPageSection :title="t('education.results')">
         <p v-if="data.resultStatus !== 'pending'">
-          {{
-            t(
-              `education.${data.resultStatus === 'needs_support' ? 'needsSupport' : data.resultStatus}`,
-            )
-          }}
+          {{ t(`education.${resultStatusKey(data.resultStatus)}`) }}
         </p>
         <p
           v-if="data.resultComment"
-          class="edu-subtle"
+          class="app-secondary-text"
         >
           {{ data.resultComment }}
         </p>
@@ -98,10 +95,7 @@ function date(value: string): string {
           v-if="!data.materials.length"
           :empty="t('education.noMaterials')"
         />
-        <ul
-          v-else
-          class="edu-list"
-        >
+        <AppItemList v-else>
           <li
             v-for="file in materials"
             :key="`${org}:${id}:${file.id}`"
@@ -112,7 +106,7 @@ function date(value: string): string {
               full-width
             />
           </li>
-        </ul>
+        </AppItemList>
       </AppPageSection>
     </template>
   </AppEntityPage>

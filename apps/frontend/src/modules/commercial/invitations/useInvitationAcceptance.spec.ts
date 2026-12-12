@@ -43,7 +43,10 @@ describe('useInvitationAcceptance', () => {
     const state = useInvitationAcceptance();
     await state.load();
 
-    expect(commercialInvitation.preview).toHaveBeenCalledWith('fragment-token');
+    expect(commercialInvitation.preview).toHaveBeenCalledWith(
+      'fragment-token',
+      expect.any(AbortSignal),
+    );
     expect(state.preview.value?.organization_name).toBe('Academy');
     expect(window.location.hash).toBe('');
   });
@@ -93,7 +96,7 @@ describe('useInvitationAcceptance', () => {
     expect(state.hasToken.value).toBe(true);
   });
 
-  it('ignores a preview response after the session changed', async () => {
+  it('keeps the public preview when anonymous browser session restoration finishes', async () => {
     setInvitationToken('epoch-token');
     let resolvePreview: (value: InvitationPreview) => void = () => {};
     const pending = new Promise<InvitationPreview>((resolve) => {
@@ -107,6 +110,54 @@ describe('useInvitationAcceptance', () => {
     resolvePreview(preview);
     await load;
 
-    expect(state.preview.value).toBeNull();
+    expect(state.preview.value).toEqual(preview);
+    expect(state.loading.value).toBe(false);
+    expect(commercialInvitation.preview).toHaveBeenCalledTimes(1);
+  });
+
+  it('aborts a replaced invitation preview and ignores its late reply', async () => {
+    let resolveOld!: (value: InvitationPreview) => void;
+    vi.mocked(commercialInvitation.preview)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveOld = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(preview);
+    setInvitationToken('older-link');
+    const state = useInvitationAcceptance();
+    const old = state.load();
+    window.history.replaceState(null, '', '/invitation#token=replacement-link');
+    await state.load();
+    resolveOld({ ...preview, organization_name: 'Previous invitation' });
+    await old;
+    expect(vi.mocked(commercialInvitation.preview).mock.calls[0]?.[1]?.aborted).toBe(true);
+    expect(state.preview.value).toEqual(preview);
+    expect(state.error.value).toBeNull();
+  });
+
+  it('does not clear a new invitation after accepting in the former session', async () => {
+    let resolveAccepted!: (value: Awaited<ReturnType<typeof commercialInvitation.accept>>) => void;
+    vi.mocked(commercialInvitation.preview).mockResolvedValue(preview);
+    vi.mocked(commercialInvitation.accept).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveAccepted = resolve;
+      }),
+    );
+    setInvitationToken('previous-link');
+    const state = useInvitationAcceptance();
+    await state.load();
+    const pending = state.accept();
+    endSession();
+    setInvitationToken('replacement-link');
+    await state.load();
+    resolveAccepted({
+      status: 'accepted',
+      role: 'technical',
+      account_id: '018f0000-0000-7000-8000-000000000001',
+    });
+    await expect(pending).resolves.toBeNull();
+    expect(state.hasToken.value).toBe(true);
+    expect(state.preview.value).toEqual(preview);
   });
 });

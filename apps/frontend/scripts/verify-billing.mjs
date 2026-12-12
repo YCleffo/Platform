@@ -38,11 +38,13 @@ const state = () => ({ billing_profile: profile, subscription_id: subscription.s
     { kind: 'invoice', id: invoice.id, status: invoice.status, created_at: now, currency: 'RUB', amount_minor: 3000 },
     { kind: 'payment', id: payment.id, status: payment.status, created_at: now, currency: 'RUB', amount_minor: 3000 },
   ] } });
+let cabinetAuthenticated = false;
 await context.route('**/api/**', async route => {
   const request = route.request(); const path = new URL(request.url()).pathname;
   if (!path.startsWith('/api/')) return route.continue();
   let data;
-  if (path === '/api/control/auth/login') data = { access_token: 'fixture-only', refresh_token: 'fixture-only' };
+  if (path === '/api/control/auth/browser/login') { cabinetAuthenticated = true; data = { status: 'authenticated' }; }
+  else if (path === '/api/control/me' && !cabinetAuthenticated) return route.fulfill({ status: 401, json: { error: { code: 'authentication_required', message: 'Not signed in' } } });
   else if (path === '/api/control/me') data = { id: id(20), email: 'fixture@example.test', status: 'active', email_verified_at: now, last_login_at: now, created_at: now, updated_at: now };
   else if (path === '/api/control/accounts') data = { items: [account], total: 1, limit: 20, offset: 0 };
   else if (path === `/api/control/accounts/${account.id}`) data = account;
@@ -122,7 +124,7 @@ try {
   await legalName.fill('Unsaved billing draft');
   const country = page.locator('#billing-country');
   await country.fill('R');
-  await page.getByRole('button', { name: 'Save billing profile', exact: true }).click();
+  await country.press('Enter');
   await page.getByRole('alert').filter({ hasText: 'Enter a legal name and a two-letter country code.' }).waitFor();
   const billingPath = new URL(page.url()).pathname;
   await page.getByRole('button', { name: 'EN: Change language' }).click();
@@ -146,15 +148,18 @@ try {
   states.push('billing period and validation follow RU/EN: re-validation speaks the active language and keeps the unfinished draft');
 
   assert.equal(await page.locator('#billing-legal-name').inputValue(), 'Saved company');
-  await page.locator('#billing-legal-name').fill('Edited company'); await page.getByRole('button', { name: 'Save billing profile', exact: true }).click();
+  await legalName.fill('Edited company'); await legalName.press('Enter');
   await page.getByText('Billing profile saved.', { exact: true }).waitFor(); assert.equal(profilePayload.legal_name, 'Edited company');
-  states.push('profile restored; edits survive save and authoritative reload');
+  states.push('profile restored; keyboard submit saves the draft and survives authoritative reload');
   await page.getByRole('button', { name: 'Continue the existing operation', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('[aria-busy=true]'));
   assert.equal(await page.getByRole('button', { name: 'Continue the existing operation', exact: true }).isDisabled(), true);
   checkoutRelease(); await page.getByText('Payment page is ready.', { exact: true }).waitFor();
   assert.equal(checkoutCalls, 1); assert.equal(subscriptionCreates, 0);
-  await signIn(); assert.equal(await page.locator('#billing-legal-name').inputValue(), 'Edited company');
+  await page.reload();
+  assert.equal(new URL(page.url()).pathname, `/accounts/${account.id}/billing`);
+  await page.waitForFunction(() => document.querySelector('#billing-legal-name')?.value === 'Edited company');
+  assert.equal(await page.locator('#billing-legal-name').inputValue(), 'Edited company');
   await page.getByText('An unfinished billing operation', { exact: true }).waitFor();
   assert.equal(subscriptionCreates, 0); states.push('unfinished checkout survives reload; no duplicate subscription; duplicate-submit guard');
   payment.status = 'succeeded'; payment.succeeded_at = now; payment.refundable_minor = 3000; invoice.status = 'paid'; invoice.paid_at = now; subscription.status = 'active';

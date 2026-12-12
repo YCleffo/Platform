@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace ControlPlane\Infrastructure\Http;
 
-use ControlPlane\Identity\Application\AuthService;
+use ControlPlane\Identity\Application\AuthFailure;
 use ControlPlane\Identity\Application\AuthSecurityService;
+use ControlPlane\Identity\Application\AuthService;
 use ControlPlane\Identity\Security\ControlUserPrincipal;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/api/control/auth', name: 'control_auth_')]
@@ -50,12 +52,14 @@ final class AuthController extends AbstractController
     }
 
     #[Route('/login', name: 'login', methods: ['POST'])]
+    #[Route('/browser/login', name: 'browser_login', methods: ['POST'])]
     public function login(Request $request): JsonResponse
     {
         $data = ApiRequest::json($request);
-        $tokens = $this->security->login(ApiRequest::string($data, 'email'), ApiRequest::string($data, 'password'), $this->ip($request), (string) $request->headers->get('User-Agent', ''), ApiRequest::correlationId($request));
+        $browser = $this->useBrowserSession($request);
+        $tokens = $this->security->login(ApiRequest::string($data, 'email'), ApiRequest::string($data, 'password'), $this->ip($request), (string) $request->headers->get('User-Agent', ''), ApiRequest::correlationId($request), $browser);
 
-        return new JsonResponse($tokens);
+        return $browser ? BrowserSession::started($tokens) : new JsonResponse($tokens, headers: ['Cache-Control' => 'no-store']);
     }
 
     #[Route('/refresh', name: 'refresh', methods: ['POST'])]
@@ -64,15 +68,33 @@ final class AuthController extends AbstractController
         $data = ApiRequest::json($request);
         $tokens = $this->auth->refresh(ApiRequest::string($data, 'refresh_token'), $this->ip($request), (string) $request->headers->get('User-Agent', ''), ApiRequest::correlationId($request));
 
-        return new JsonResponse($tokens);
+        return new JsonResponse($tokens, headers: ['Cache-Control' => 'no-store']);
     }
 
     #[Route('/logout', name: 'logout', methods: ['POST'])]
+    #[Route('/browser/logout', name: 'browser_logout', methods: ['POST'])]
     public function logout(Request $request): Response
     {
-        $this->auth->logout(ApiRequest::bearer($request), ApiRequest::correlationId($request));
+        $browser = $this->useBrowserSession($request);
+        $credential = $browser ? BrowserSession::credential($request) : ApiRequest::bearer($request);
+        $expectedUser = $browser ? $request->headers->get(BrowserSession::USER_CONTEXT_HEADER) : null;
+        if ($expectedUser !== null && $expectedUser !== '' && $credential !== '') {
+            try {
+                $principal = $this->auth->authenticateAccessToken($credential, true);
+                if ($principal->id() !== $expectedUser) {
+                    return new JsonResponse(['error' => ['code' => 'authentication_required', 'message' => 'The browser session has changed.']], Response::HTTP_UNAUTHORIZED, ['Cache-Control' => 'no-store']);
+                }
+            } catch (AuthFailure) {
+                // An already invalid session can still be cleared from the browser.
+            }
+        }
+        $this->auth->logout($credential, ApiRequest::correlationId($request), $browser);
+        $response = new Response(status: Response::HTTP_NO_CONTENT);
+        if ($browser) {
+            BrowserSession::clear($response);
+        }
 
-        return new Response(status: Response::HTTP_NO_CONTENT);
+        return $response;
     }
 
     #[Route('/password/reset/request', name: 'password_reset_request', methods: ['POST'])]
@@ -101,11 +123,26 @@ final class AuthController extends AbstractController
     { $data=ApiRequest::json($request); $this->security->reauthenticate($this->user(),ApiRequest::string($data,'password'),ApiRequest::nullableString($data,'code'),ApiRequest::nullableString($data,'recovery_code'),ApiRequest::correlationId($request)); return new JsonResponse(['status'=>'reauthenticated']); }
 
     #[Route('/mfa/login/verify', name: 'mfa_login_verify', methods: ['POST'])]
+    #[Route('/browser/mfa/login/verify', name: 'browser_mfa_login_verify', methods: ['POST'])]
     public function verifyMfaLogin(Request $request): JsonResponse
     {
         $data = ApiRequest::json($request);
-        $result = $this->security->verifyMfaLogin(ApiRequest::string($data, 'challenge_token'), ApiRequest::nullableString($data, 'code'), ApiRequest::nullableString($data, 'recovery_code'), $this->ip($request), (string) $request->headers->get('User-Agent', ''), ApiRequest::correlationId($request));
-        return new JsonResponse($result);
+        $browser = $this->useBrowserSession($request);
+        $challenge = $browser ? BrowserSession::mfaChallenge($request) : ApiRequest::string($data, 'challenge_token');
+        $result = $this->security->verifyMfaLogin($challenge, ApiRequest::nullableString($data, 'code'), ApiRequest::nullableString($data, 'recovery_code'), $this->ip($request), (string) $request->headers->get('User-Agent', ''), ApiRequest::correlationId($request), $browser);
+
+        return $browser ? BrowserSession::started($result) : new JsonResponse($result, headers: ['Cache-Control' => 'no-store']);
+    }
+
+    private function useBrowserSession(Request $request): bool
+    {
+        $route = $request->attributes->get('_route');
+        $browser = is_string($route) && str_starts_with($route, 'control_auth_browser_');
+        if ($browser && !BrowserSession::accepts($request)) {
+            throw new AccessDeniedHttpException();
+        }
+
+        return $browser;
     }
 
     #[Route('/mfa/status', name: 'mfa_status', methods: ['GET'])]

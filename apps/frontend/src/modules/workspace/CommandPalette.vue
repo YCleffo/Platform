@@ -6,18 +6,17 @@ import { ChevronRight, Search } from '@/shared/ui/icons';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useTheme } from '@/app/theme';
-import { coreAdminSessionEpoch } from '@/core/admin/session';
+import { globalSearchLocation } from '@/shared/navigation/headerSearch';
 import { matchesShortcut, shortcutAria } from '@/shared/navigation/shortcuts';
 import { setLocale } from '@/shared/i18n';
-import { useToast } from '@/shared/composables/useToast';
-import { resolveErrorMessage } from '@/shared/errors/humanize';
-import { isConfirmationRequiredError } from '@/shared/api/workspaceApi';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
+import AppSearchOption from '@/shared/ui/fields/AppSearchOption.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { useOperationsCenter } from './useOperationsCenter';
-import { useWorkspaceSearch } from './useWorkspaceSearch';
+import { useSearchOptions } from './useSearchOptions';
+import { useWorkspaceAction } from './useWorkspaceAction';
 import { buildStaticCommands, filterCommands, type CommandEntry } from './commandRegistry';
 
 const router = useRouter();
@@ -26,24 +25,10 @@ const adminAuth = useAdminAuthStore();
 const commercialAuth = useAuthStore();
 const { toggleTheme } = useTheme();
 const operations = useOperationsCenter();
-const toast = useToast();
+const { run, confirmation, confirm, dismiss } = useWorkspaceAction(closePalette);
 
 const paletteId = useId();
 const query = ref('');
-const selectedIndex = ref(0);
-const {
-  response,
-  loading: searchLoading,
-  error: searchError,
-  search,
-  reset,
-} = useWorkspaceSearch();
-const PALETTE_RESULT_LIMIT = 8;
-const entityResults = computed(() => response.value?.items.slice(0, PALETTE_RESULT_LIMIT) ?? []);
-
-const confirmOpen = ref(false);
-const confirmBusy = ref(false);
-const pendingCommand = ref<CommandEntry | null>(null);
 
 const open = computed({
   get: () => operations.commandPaletteOpen,
@@ -67,93 +52,35 @@ const staticCommands = computed(() =>
   }),
 );
 
-const filteredStatic = computed(() => filterCommands(staticCommands.value, query.value));
-
-const entityCommands = computed<CommandEntry[]>(() =>
-  entityResults.value.map((item) => ({
-    id: `entity-${item.entityType}-${item.entityId}`,
-    title: item.title,
-    subtitle: item.subtitle ?? item.snippet ?? undefined,
-    category: 'entity',
-    route: item.route,
-    keywords: [item.category, item.entityType],
-  })),
-);
-
-const combinedCommands = computed<CommandEntry[]>(() => [
-  ...filteredStatic.value,
-  ...entityCommands.value,
-]);
-
-const commandGroups = computed(() =>
-  [
-    {
-      label: t('workspace.paletteStaticGroup'),
-      items: filteredStatic.value,
-      offset: 0,
-      icon: ChevronRight,
-    },
-    {
-      label: t('workspace.paletteEntityGroup'),
-      items: entityCommands.value,
-      offset: filteredStatic.value.length,
-      icon: Search,
-    },
-  ].filter((group) => group.items.length),
-);
-
-watch(combinedCommands, (items) => {
-  if (selectedIndex.value >= items.length) {
-    selectedIndex.value = Math.max(0, items.length - 1);
-  }
+const combinedCommands = computed<CommandEntry[]>(() => {
+  const filtered = filterCommands(staticCommands.value, query.value);
+  const searchCommand = staticCommands.value.find((command) => command.id === 'nav-search');
+  if (!query.value.trim() || !searchCommand) return filtered;
+  return [
+    ...filtered.filter((command) => command.id !== searchCommand.id),
+    { ...searchCommand, route: globalSearchLocation(query.value) },
+  ];
 });
 
-watch(
-  [
-    open,
-    query,
-    () => operations.organizationId,
-    () => adminAuth.isAuthenticated,
-    coreAdminSessionEpoch,
-  ],
-  ([isOpen, val, organizationId, authenticated]) => {
-    selectedIndex.value = 0;
-    const trimmed = val.trim();
-    if (!isOpen || !trimmed || !authenticated || !organizationId) {
-      reset();
-      return;
-    }
-    search({ q: trimmed });
-  },
-);
+const {
+  activeIndex: selectedIndex,
+  activeId: selectedOptionId,
+  highlight: highlightOption,
+  onKeydown: onInputKeydown,
+} = useSearchOptions(() => combinedCommands.value, optionId, runCommand);
 
 function closePalette(): void {
   open.value = false;
 }
 
-async function runCommand(cmd: CommandEntry, confirmed = false): Promise<void> {
-  if (cmd.dangerous && !confirmed) {
-    pendingCommand.value = cmd;
-    confirmOpen.value = true;
-    return;
-  }
-
+async function runCommand(cmd: CommandEntry): Promise<void> {
   if (cmd.actionCode) {
-    try {
-      await operations.executeAction({
-        actionCode: cmd.actionCode,
-        confirmed,
-      });
-      toast.success(t('workspace.cmdExecuted'));
-      closePalette();
-    } catch (caught) {
-      if (!confirmed && isConfirmationRequiredError(caught)) {
-        pendingCommand.value = cmd;
-        confirmOpen.value = true;
-        return;
-      }
-      toast.error(resolveErrorMessage(caught));
-    }
+    await run({
+      payload: { actionCode: cmd.actionCode },
+      title: cmd.confirmTitle,
+      description: cmd.confirmDescription,
+      danger: cmd.dangerous,
+    });
     return;
   }
 
@@ -167,47 +94,12 @@ async function runCommand(cmd: CommandEntry, confirmed = false): Promise<void> {
   }
 }
 
-async function confirmPendingCommand(): Promise<void> {
-  if (!pendingCommand.value) return;
-  confirmBusy.value = true;
-  try {
-    await runCommand(pendingCommand.value, true);
-    confirmOpen.value = false;
-    pendingCommand.value = null;
-  } finally {
-    confirmBusy.value = false;
-  }
-}
-
 function optionId(index: number): string {
   return `${paletteId}-option-${index}`;
 }
 
-function stepSelection(index: number): void {
-  selectedIndex.value = index;
-  document.getElementById(optionId(index))?.scrollIntoView({ block: 'nearest' });
-}
-
-function onInputKeydown(event: KeyboardEvent): void {
-  if (event.isComposing) return;
-  const len = combinedCommands.value.length;
-  if (event.key === 'ArrowDown') {
-    event.preventDefault();
-    if (len > 0) stepSelection((selectedIndex.value + 1) % len);
-  } else if (event.key === 'ArrowUp') {
-    event.preventDefault();
-    if (len > 0) stepSelection((selectedIndex.value - 1 + len) % len);
-  } else if (event.key === 'Enter') {
-    const active = combinedCommands.value[selectedIndex.value];
-    if (active) {
-      event.preventDefault();
-      void runCommand(active);
-    }
-  }
-}
-
 function onGlobalKeydown(event: KeyboardEvent): void {
-  if (!event.repeat && !confirmOpen.value && matchesShortcut(event, 'spotlight')) {
+  if (!event.repeat && !confirmation.value.modelValue && matchesShortcut(event, 'spotlight')) {
     event.preventDefault();
     open.value = !open.value;
     return;
@@ -242,11 +134,10 @@ onBeforeUnmount(() => {
         class="cmd-palette__input"
         :placeholder="$t('workspace.palettePlaceholder')"
         :label="$t('workspace.palettePlaceholder')"
-        :loading="searchLoading"
         role="combobox"
         :aria-controls="`${paletteId}-options`"
-        :aria-activedescendant="combinedCommands.length ? optionId(selectedIndex) : undefined"
-        aria-expanded="true"
+        :aria-activedescendant="selectedOptionId"
+        :aria-expanded="combinedCommands.length > 0"
         aria-autocomplete="list"
         data-testid="command-palette-input"
         @update:model-value="query = $event"
@@ -257,23 +148,7 @@ onBeforeUnmount(() => {
 
     <div class="cmd-palette__body">
       <p
-        v-if="searchLoading"
-        role="status"
-        class="cmd-palette__status"
-      >
-        {{ $t('workspace.paletteLoading') }}
-      </p>
-
-      <p
-        v-else-if="searchError"
-        class="cmd-palette__status"
-        role="alert"
-      >
-        {{ searchError }}
-      </p>
-
-      <p
-        v-if="!searchLoading && !searchError && combinedCommands.length === 0"
+        v-if="combinedCommands.length === 0"
         class="cmd-palette__empty"
         role="status"
         data-testid="command-palette-empty"
@@ -286,69 +161,41 @@ onBeforeUnmount(() => {
         :id="paletteId + '-options'"
         role="listbox"
         :aria-label="$t('workspace.paletteTitle')"
+        class="cmd-palette__options"
       >
-        <div
-          v-for="group in commandGroups"
-          :key="group.label"
-          role="group"
-          :aria-label="group.label"
+        <AppSearchOption
+          v-for="(cmd, index) in combinedCommands"
+          :id="optionId(index)"
+          :key="cmd.id"
+          :title="cmd.title"
+          :description="cmd.subtitle"
+          :query="query"
+          :selected="selectedIndex === index"
+          data-testid="command-palette-item"
+          @highlight="highlightOption(index)"
+          @select="runCommand(cmd)"
         >
-          <p
-            class="cmd-palette__group-label"
-            aria-hidden="true"
-          >
-            {{ group.label }}
-          </p>
-          <button
-            v-for="(cmd, index) in group.items"
-            :id="optionId(group.offset + index)"
-            :key="cmd.id"
-            type="button"
-            role="option"
-            tabindex="-1"
-            class="cmd-palette__item"
-            :class="{ 'cmd-palette__item--active': selectedIndex === group.offset + index }"
-            :aria-selected="selectedIndex === group.offset + index"
-            data-testid="command-palette-item"
-            @mouseenter="selectedIndex = group.offset + index"
-            @mousedown.prevent
-            @click="runCommand(cmd)"
-          >
+          <template #icon>
             <component
-              :is="group.icon"
+              :is="cmd.id === 'nav-search' ? Search : ChevronRight"
               :size="16"
-              class="cmd-palette__item-icon"
-              aria-hidden="true"
             />
-            <span class="cmd-palette__item-copy">
-              <span class="cmd-palette__item-title">{{ cmd.title }}</span>
-              <span
-                v-if="cmd.subtitle"
-                class="cmd-palette__item-sub"
-              >
-                {{ cmd.subtitle }}
-              </span>
-            </span>
-            <AppBadge
-              v-if="cmd.dangerous"
-              variant="danger"
-            >
-              {{ $t('common.confirm') }}
-            </AppBadge>
-          </button>
-        </div>
+          </template>
+          <template
+            v-if="cmd.dangerous"
+            #badges
+          >
+            <AppBadge variant="danger">{{ $t('common.confirm') }}</AppBadge>
+          </template>
+        </AppSearchOption>
       </div>
     </div>
   </AppDialog>
 
   <AppConfirmDialog
-    v-model="confirmOpen"
-    :title="pendingCommand?.confirmTitle ?? $t('workspace.cmdConfirmTitle')"
-    :description="pendingCommand?.confirmDescription ?? $t('workspace.cmdConfirmDesc')"
-    :confirm-label="$t('common.confirm')"
-    :busy="confirmBusy"
-    :danger="Boolean(pendingCommand?.dangerous)"
-    @confirm="confirmPendingCommand"
+    v-bind="confirmation"
+    @update:model-value="dismiss"
+    @confirm="confirm"
   />
 </template>
 
@@ -368,64 +215,11 @@ onBeforeUnmount(() => {
   gap: var(--space-4);
 }
 
-.cmd-palette__group-label {
-  padding: var(--space-6) var(--space-10);
-  color: var(--text-3);
-  font-size: var(--type-overline-label-size);
-  line-height: var(--type-overline-label-line);
-  font-weight: var(--type-overline-label-weight);
-  text-transform: uppercase;
+.cmd-palette__options {
+  display: grid;
+  gap: var(--space-4);
 }
 
-.cmd-palette__item {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: var(--space-10);
-  padding: var(--space-10) var(--space-12);
-  border-radius: var(--radius-control-m);
-  text-align: left;
-  color: var(--text-1);
-  background: transparent;
-  border: 1px solid transparent;
-  transition: var(--theme-transition);
-}
-
-.cmd-palette__item:hover,
-.cmd-palette__item--active {
-  background: var(--selected-surface);
-  border-color: var(--selected-accent);
-}
-
-.cmd-palette__item-icon {
-  color: var(--accent-text);
-  flex: 0 0 auto;
-}
-
-.cmd-palette__item-copy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.cmd-palette__item-title {
-  font-size: var(--type-body-medium-size);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  overflow-wrap: anywhere;
-}
-
-.cmd-palette__item-sub {
-  color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
-  overflow-wrap: anywhere;
-}
-
-.cmd-palette__status,
 .cmd-palette__empty {
   padding: var(--space-16);
   text-align: center;

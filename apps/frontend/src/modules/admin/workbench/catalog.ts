@@ -13,17 +13,72 @@ const codes = (name: string, extra: Partial<Field> = {}): Field =>
   text(name, { kind: 'codes', initial: [], ...extra });
 const date = (name: string, extra: Partial<Field> = {}): Field =>
   optional(name, { kind: 'datetime', ...extra });
+const machineAccount = (row: Record<string, unknown>): boolean =>
+  row.accountType === 'service' || row.accountType === 'system';
+const credentialPicker = text('credentialId', {
+  kind: 'entity',
+  rule: 'uuid',
+  param: true,
+  path: '/core/accounts/{id}/service-credentials',
+  permission: 'core.service_credentials.read',
+  valueKey: 'credentialId',
+});
+
+const operationIcons = {
+  'admin.accountRoles': 'shield-check',
+  'admin.addContact': 'plus',
+  'admin.addMember': 'user-plus',
+  'admin.approve': 'check-circle',
+  'admin.archive': 'archive',
+  'admin.assignRole': 'shield-star',
+  'admin.attestErasure': 'clipboard-list',
+  'admin.contacts': 'user-id',
+  'admin.create': 'plus',
+  'admin.createCredential': 'plus',
+  'admin.createErasureCase': 'plus',
+  'admin.declareRepresentation': 'user-plus',
+  'admin.delete': 'trash',
+  'admin.details': 'info',
+  'admin.detectIncident': 'alert-triangle',
+  'admin.disable': 'lock',
+  'admin.enable': 'check-circle',
+  'admin.erasureEvidence': 'file-text',
+  'admin.executeErasureCase': 'trash',
+  'admin.getErasureCase': 'info',
+  'admin.getIncident': 'info',
+  'admin.grantDistributionConsent': 'shield-check',
+  'admin.invite': 'mail',
+  'admin.members': 'people',
+  'admin.permissions': 'shield-check',
+  'admin.recordIncidentNotification': 'bell',
+  'admin.release': 'undo',
+  'admin.removeMember': 'user-minus',
+  'admin.replacePermissions': 'pencil',
+  'admin.revokeCredential': 'lock',
+  'admin.revokeRepresentation': 'user-minus',
+  'admin.revokeRole': 'close',
+  'admin.rotateCredential': 'restart',
+  'admin.serviceCredentials': 'lock',
+  'admin.transitionIncident': 'transfer-horizontal',
+  'admin.update': 'pencil',
+  'admin.verifyRepresentation': 'shield-check',
+  'admin.withdrawDistributionConsent': 'undo',
+} as const;
+
+export type CoreOperation = Operation & { icon: string };
+
 const op = (
   key: string,
-  label: string,
+  label: keyof typeof operationIcons,
   method: Operation['method'],
   path: string,
   permission: string,
   fields: Field[] = [],
   extra: Partial<Operation> = {},
-): Operation => ({
+): CoreOperation => ({
   key,
   label,
+  icon: operationIcons[label],
   method,
   path,
   permission,
@@ -58,7 +113,7 @@ const roleFields = [
   optional('description', { nullable: true, max: 1000 }),
 ];
 const roleProtected = (r: Record<string, unknown>) => r.isSystem === true || r.isProtected === true;
-export const coreOperations: Operation[] = [
+export const coreOperations: CoreOperation[] = [
   op(
     'organization.create',
     'admin.create',
@@ -105,7 +160,7 @@ export const coreOperations: Operation[] = [
     'PATCH',
     '/core/persons/{id}',
     'core.persons.manage',
-    personFields,
+    [...personFields, optional('jobTitle', { nullable: true, max: 120 })],
     { prepare: '/core/persons/{id}' },
   ),
   op(
@@ -146,7 +201,7 @@ export const coreOperations: Operation[] = [
   ...(['approve', 'disable', 'enable', 'archive'] as const).map((action) =>
     op(
       'account.' + action,
-      'admin.' + action,
+      `admin.${action}`,
       'POST',
       `/core/accounts/{id}/${action}`,
       'core.accounts.manage',
@@ -179,7 +234,7 @@ export const coreOperations: Operation[] = [
     '/core/accounts/{id}/service-credentials',
     'core.service_credentials.read',
     [],
-    { blocked: (r) => r.accountType === 'human' },
+    { blocked: (r) => !machineAccount(r) },
   ),
   op(
     'credential.create',
@@ -188,7 +243,7 @@ export const coreOperations: Operation[] = [
     '/core/accounts/{id}/service-credentials',
     'core.service_credentials.manage',
     [codes('scopes'), date('expiresAt', { nullable: true })],
-    { blocked: (r) => r.accountType === 'human' },
+    { blocked: (r) => !machineAccount(r) || r.status !== 'active' },
   ),
   op(
     'credential.rotate',
@@ -196,16 +251,8 @@ export const coreOperations: Operation[] = [
     'POST',
     '/core/accounts/{id}/service-credentials/{credentialId}/rotate',
     'core.service_credentials.manage',
-    [
-      text('credentialId', {
-        kind: 'entity',
-        rule: 'uuid',
-        param: true,
-        path: '/core/accounts/{id}/service-credentials',
-        permission: 'core.service_credentials.read',
-      }),
-    ],
-    { danger: true, blocked: (r) => r.accountType === 'human' },
+    [credentialPicker],
+    { danger: true, blocked: (r) => !machineAccount(r) || r.status !== 'active' },
   ),
   op(
     'credential.revoke',
@@ -213,16 +260,8 @@ export const coreOperations: Operation[] = [
     'POST',
     '/core/accounts/{id}/service-credentials/{credentialId}/revoke',
     'core.service_credentials.manage',
-    [
-      text('credentialId', {
-        kind: 'entity',
-        rule: 'uuid',
-        param: true,
-        path: '/core/accounts/{id}/service-credentials',
-        permission: 'core.service_credentials.read',
-      }),
-    ],
-    { danger: true, blocked: (r) => r.accountType === 'human' },
+    [credentialPicker],
+    { danger: true, blocked: (r) => !machineAccount(r) },
   ),
   op(
     'account.roles',
@@ -487,21 +526,24 @@ export interface Resource {
   permission: string;
   columns: string[];
   paginated: boolean;
+  serverSortAndSearch?: boolean;
   create?: string;
   actions: string[];
   global?: string[];
 }
+export const organizationResource: Resource = {
+  key: 'organizations',
+  title: 'admin.organizations',
+  path: '/core/organizations/page',
+  permission: 'core.organizations.read',
+  columns: ['name', 'code', 'createdAt'],
+  paginated: true,
+  serverSortAndSearch: true,
+  create: 'organization.create',
+  actions: ['organization.members', 'organization.add', 'organization.leave'],
+};
 export const coreResources: Resource[] = [
-  {
-    key: 'organizations',
-    title: 'admin.organizations',
-    path: '/core/organizations',
-    permission: 'core.organizations.read',
-    columns: ['name', 'code', 'createdAt'],
-    paginated: false,
-    create: 'organization.create',
-    actions: ['organization.members', 'organization.add', 'organization.leave'],
-  },
+  organizationResource,
   {
     key: 'persons',
     title: 'admin.persons',
@@ -537,8 +579,10 @@ export const coreResources: Resource[] = [
       'credential.create',
       'credential.rotate',
       'credential.revoke',
+      'account.roles',
+      'role.assign',
+      'role.revoke',
     ],
-    global: ['account.roles', 'role.assign', 'role.revoke'],
   },
   {
     key: 'roles',

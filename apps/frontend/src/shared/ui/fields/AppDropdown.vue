@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { ChevronDown, X } from '@/shared/ui/icons';
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import AppMenu from '../menus/AppMenu.vue';
 import type { DropdownOption, MenuItem } from '../menus/types';
 
@@ -10,6 +11,7 @@ const props = withDefaults(
   defineProps<{
     options: readonly DropdownOption<Value>[];
     label: string;
+    tooltip?: string;
     id?: string;
     placeholder?: string;
     disabled?: boolean;
@@ -19,12 +21,14 @@ const props = withDefaults(
     clearable?: boolean;
     invalid?: boolean;
     size?: 's' | 'm' | 'l';
+    fit?: 'full' | 'content';
     showLabel?: boolean;
     visibleRows?: number;
     previewAfterScroll?: boolean;
   }>(),
   {
     id: undefined,
+    tooltip: undefined,
     placeholder: undefined,
     disabled: false,
     searchable: 'auto',
@@ -32,6 +36,7 @@ const props = withDefaults(
     clearable: false,
     invalid: false,
     size: 'm',
+    fit: 'full',
     showLabel: false,
     visibleRows: undefined,
     previewAfterScroll: false,
@@ -44,6 +49,17 @@ const fieldId = computed(() => props.id ?? `dropdown-${uid}`);
 const open = ref(false);
 const trigger = ref<HTMLButtonElement | null>(null);
 const control = ref<HTMLElement | null>(null);
+const compactMenuMinimumWidth = 112;
+const compactDigits = computed(() => {
+  if (
+    props.fit !== 'content' ||
+    props.multiple ||
+    !props.options.length ||
+    !props.options.every((option) => /^\d+$/.test(option.label))
+  )
+    return 0;
+  return Math.max(...props.options.map((option) => option.label.length));
+});
 const initialFocus = ref<'first' | 'last' | 'selected'>('selected');
 const selected = computed(() =>
   Array.isArray(model.value) ? model.value : model.value ? [model.value] : [],
@@ -186,8 +202,11 @@ watch(
       'app-dropdown--s': size === 's',
       'app-dropdown--m': size === 'm',
       'app-dropdown--l': size === 'l',
+      'app-dropdown--fit-content': fit === 'content',
+      'app-dropdown--compact-digits': compactDigits > 0,
       'app-dropdown--with-label': showLabel,
     }"
+    :style="compactDigits ? { '--app-dropdown-digit-width': `${compactDigits}ch` } : undefined"
   >
     <label
       v-if="showLabel"
@@ -210,6 +229,7 @@ watch(
     >
       <button
         :id="fieldId"
+        v-tooltip="open ? undefined : tooltip"
         ref="trigger"
         v-bind="$attrs"
         type="button"
@@ -231,7 +251,7 @@ watch(
             'app-dropdown__value--empty': !text,
             'app-dropdown__value--multiple': multiple,
           }"
-          :title="text || undefined"
+          :title="!tooltip && text ? text : undefined"
         >
           <template v-if="multiple && selected.length > 0">
             <span
@@ -290,6 +310,7 @@ watch(
           </template>
         </span>
         <ChevronDown
+          class="app-dropdown__chevron"
           :size="18"
           aria-hidden="true"
         />
@@ -314,6 +335,7 @@ watch(
       v-model="open"
       :anchor="trigger"
       :anchor-box="control"
+      :minimum-width="fit === 'content' ? compactMenuMinimumWidth : undefined"
       :items="items"
       :label="label"
       :searchable="searchEnabled"
@@ -346,6 +368,7 @@ watch(
   vertical-align: middle;
 }
 .app-dropdown {
+  --app-dropdown-digit-width: 0px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -397,8 +420,28 @@ watch(
   cursor: pointer;
   transition: var(--theme-transition);
 }
+.app-dropdown--fit-content {
+  width: max-content;
+  max-width: 100%;
+}
+.app-dropdown--fit-content .app-dropdown__trigger {
+  flex-basis: auto;
+}
+.app-dropdown--compact-digits .app-dropdown__value {
+  min-inline-size: var(--app-dropdown-digit-width);
+  font-variant-numeric: tabular-nums;
+}
 .app-dropdown__trigger[aria-expanded='true'] {
   border-color: var(--focus-border);
+}
+.app-dropdown__chevron {
+  rotate: 0deg;
+  transition:
+    var(--theme-transition),
+    rotate var(--motion-control-duration) var(--motion-ease);
+}
+.app-dropdown__trigger[aria-expanded='true'] .app-dropdown__chevron {
+  rotate: 180deg;
 }
 .app-dropdown__trigger:hover:not(:disabled) {
   background: var(--surface-hover);

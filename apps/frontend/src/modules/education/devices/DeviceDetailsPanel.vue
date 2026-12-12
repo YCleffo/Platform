@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import { computed } from 'vue';
 import {
   canDevice,
@@ -27,7 +29,7 @@ const date = (value: string | null) => (value ? new Date(value).toLocaleString(l
     <p
       v-if="device.testAdapter"
       role="status"
-      class="edu-subtle"
+      class="app-secondary-text"
     >
       {{ t('education.testSessionMode') }}
     </p>
@@ -70,16 +72,16 @@ const date = (value: string | null) => (value ? new Date(value).toLocaleString(l
           · {{ device.progress.completed }} / {{ device.progress.total }}
         </template>
       </p>
-      <progress
+      <AppProgress
         v-if="device.progress.total > 0"
         :value="device.progress.completed"
         :max="device.progress.total"
-        :aria-label="t('education.syncProgress')"
+        :label="t('education.syncProgress')"
       />
     </div>
     <p
       v-if="device.lastError"
-      class="edu-error"
+      class="app-feedback-error"
       role="alert"
     >
       {{ device.lastError.message }}
@@ -88,7 +90,7 @@ const date = (value: string | null) => (value ? new Date(value).toLocaleString(l
     </p>
     <p
       v-if="device.recovery?.required"
-      class="edu-error"
+      class="app-feedback-error"
     >
       {{ t('education.syncProblem') }}
       <code v-if="device.recovery.reason">{{ device.recovery.reason }}</code>
@@ -101,7 +103,7 @@ const date = (value: string | null) => (value ? new Date(value).toLocaleString(l
       <code>{{ enrollment.code }}</code>
       · {{ date(enrollment.expiresAt) }}
     </p>
-    <div class="edu-form-actions">
+    <div class="app-inline-actions">
       <template
         v-for="action in deviceActions"
         :key="action"
@@ -120,27 +122,27 @@ const date = (value: string | null) => (value ? new Date(value).toLocaleString(l
       </template>
     </div>
     <h4>{{ t('education.commandHistory') }}</h4>
-    <ol
+    <AppItemList
       v-if="device.commands.length"
-      class="edu-list"
+      ordered
     >
       <li
         v-for="command in device.commands"
         :key="command.id"
-        class="edu-list__item"
+        class="app-item-list__row"
       >
         <div>
           <strong>{{ command.kind }}</strong>
-          <p class="edu-subtle">
+          <p class="app-secondary-text">
             {{ t(`education.command_${command.status.toLowerCase()}`) }} ·
             {{ date(command.createdAt) }}
           </p>
         </div>
       </li>
-    </ol>
+    </AppItemList>
     <p
       v-else
-      class="edu-subtle"
+      class="app-secondary-text"
     >
       {{ t('education.noCommands') }}
     </p>
@@ -165,10 +167,6 @@ dt {
 dd {
   margin: 0;
   overflow-wrap: anywhere;
-}
-progress {
-  width: 100%;
-  accent-color: var(--accent);
 }
 @media (max-width: 420px) {
   dl {

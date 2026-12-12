@@ -1,22 +1,5 @@
 import assert from 'node:assert/strict';
-import { navigateClientSide, selectDropdown } from './e2e-support.mjs';
-
-function wallTime(instant, timezone) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone: timezone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    })
-      .formatToParts(new Date(instant))
-      .map(({ type, value }) => [type, value]),
-  );
-  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
-}
+import { localDateTime as wallTime, navigateClientSide, openTableControls, selectDropdown } from './e2e-support.mjs';
 
 function waitForWrite(page, method, path) {
   return page.waitForResponse(
@@ -36,9 +19,19 @@ export async function verifyEnrollmentToJournal({ page, api }, { otherOrganizati
   const givenName = 'Вера';
   const title = 'Практика работы с таблицами';
   const comment = 'Самостоятельно построила таблицу и проверила формулы.';
-  const submit = () => page.locator('form button[type=submit]').click();
+  const submit = async () => {
+    const button = page.locator('main .app-form-page__form button[type=submit]');
+    const invalid = await button.evaluate((control) =>
+      Array.from(control.form.elements)
+        .filter((field) => field.willValidate && !field.validity.valid)
+        .map((field) => ({ id: field.id, message: field.validationMessage })),
+    );
+    assert.deepEqual(invalid, [], 'A valid Education form must allow native submission');
+    await button.click();
+  };
 
   await navigateClientSide(page, '/people?tab=groups');
+  await openTableControls(page);
   await page.locator('main a[href="/groups/new"]').first().click();
   await page.locator('#education-create-title').fill('Группа · зачисление и журнал');
   const [groupResponse] = await Promise.all([waitForWrite(page, 'POST', '/groups'), submit()]);
@@ -58,7 +51,8 @@ export async function verifyEnrollmentToJournal({ page, api }, { otherOrganizati
   const familyField = { name: 'Фамилия', exact: true };
   await newStudentForm.getByRole('textbox', familyField).fill(familyName);
   await newStudentForm.getByRole('textbox', { name: 'Имя', exact: true }).fill(givenName);
-  await page.locator('#student-birth-date').fill('2013-04-12');
+  await page.locator('#student-birth-date').fill('12.04.2013');
+  await page.locator('#student-birth-date').press('Tab');
   const [createdResponse] = await Promise.all([
     waitForWrite(page, 'POST', '/students/new'),
     submit(),
@@ -225,7 +219,7 @@ export async function verifyGroupLifecycle(teacher, first, { personId, openTeach
   }
   async function rosterAction(studentId, action) {
     await page.locator(`[data-row-key="${studentId}"]`)
-      .getByRole('button', { name: /^Действия с учеником / }).click();
+      .getByRole('button', { name: /^Действия для / }).click();
     await page.locator(`[data-menu-id="${action}"]`).click();
   }
   await navigateClientSide(page, sourcePath);
@@ -237,6 +231,7 @@ export async function verifyGroupLifecycle(teacher, first, { personId, openTeach
   assert.equal((await api(sourcePath)).name, renamed);
 
   await navigateClientSide(page, '/people?tab=groups');
+  await openTableControls(page);
   await page.locator('main a[href="/groups/new"]').first().click();
   await page.locator('#education-create-title').fill('Кружок · вторая группа');
   const second = await write('POST', '/groups', submit);

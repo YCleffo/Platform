@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { actT } from '@/modules/activity/activityI18n';
 import { computed, ref, watch } from 'vue';
-import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AssessmentPolicyFields from '@/modules/activity/components/AssessmentPolicyFields.vue';
 import { useEducationI18n } from './i18n';
 import type { ActivityConfig } from './activityTypes';
 import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
@@ -49,28 +50,23 @@ const assessmentOptions = computed(() => [
   { value: '', label: t('education.selectAssessmentPlaceholder') },
   ...publishedAssessments.value.map((item) => ({
     value: item.id,
-    label: `${item.title} (${item.questionsCount} ${t('education.questionsCount')})`,
+    label: `${item.title} (${item.questionsCount} ${actT('questionsCount')})`,
   })),
 ]);
 const timeLimitOptions = computed(() =>
   [300, 600, 900, 1800, 2700, 3600].map((seconds) => ({
     value: String(seconds),
-    label: `${seconds / 60} ${t('education.minutes')}`,
+    label: `${seconds / 60} ${actT('minutes')}`,
   })),
 );
-const revealOptions = computed(() => [
-  { value: 'after_grading', label: t('education.revealAfterGrading') },
-  { value: 'immediate', label: t('education.revealImmediate') },
-  { value: 'never', label: t('education.revealNever') },
-]);
 const languageOptions = computed(() => [
   { value: 'ru', label: 'RU' },
   { value: 'en', label: 'EN' },
 ]);
 const difficultyOptions = computed(() => [
-  { value: '1', label: `1 · ${t('education.difficulty1')}` },
-  { value: '2', label: `2 · ${t('education.difficulty2')}` },
-  { value: '3', label: `3 · ${t('education.difficulty3')}` },
+  { value: '1', label: `1 · ${actT('difficulty1')}` },
+  { value: '2', label: `2 · ${actT('difficulty2')}` },
+  { value: '3', label: `3 · ${actT('difficulty3')}` },
 ]);
 const typingModeOptions = computed(() =>
   ['words', 'sentences', 'numbers', 'code', 'accuracy'].map((mode) => ({
@@ -102,7 +98,7 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
     class="edu-config-fields"
     :disabled="disabled"
   >
-    <legend class="edu-sr-only">{{ t('education.exerciseSettings') }}</legend>
+    <legend class="visually-hidden">{{ actT('exerciseSettings') }}</legend>
 
     <!-- Assessment Specific Settings -->
     <template v-if="assessment">
@@ -117,54 +113,29 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
         @update:model-value="setValue('assessmentId', $event)"
       />
 
-      <AppInput
+      <AssessmentPolicyFields
+        id-prefix="activity-config"
+        :passing-score-percent="modelValue.passingScorePercent ?? 60"
+        :passing-score-step="5"
+        :reveal-answers-policy="modelValue.revealAnswersPolicy ?? 'after_grading'"
+        :shuffle-questions="Boolean(modelValue.shuffleQuestions)"
+        :shuffle-options="Boolean(modelValue.shuffleOptions)"
         :disabled="disabled"
-        id="activity-config-passing-score"
-        :model-value="modelValue.passingScorePercent ?? 60"
-        :label="t('education.assessmentPassingScore')"
-        type="number"
-        stepper
-        min="0"
-        max="100"
-        step="5"
-        @update:model-value="setNumber('passingScorePercent', $event)"
-      />
-
-      <AppDropdown
-        :disabled="disabled"
-        id="activity-config-time-limit"
-        :model-value="String(modelValue.timeLimitSeconds ?? 1800)"
-        :label="t('education.assessmentTimeLimit')"
-        :options="timeLimitOptions"
-        show-label
-        @update:model-value="setNumber('timeLimitSeconds', $event)"
-      />
-
-      <AppCheckbox
-        :disabled="disabled"
-        id="activity-config-shuffle-questions"
-        :model-value="Boolean(modelValue.shuffleQuestions)"
-        :label="t('education.assessmentShuffleQuestions')"
-        @update:model-value="setValue('shuffleQuestions', $event)"
-      />
-
-      <AppCheckbox
-        :disabled="disabled"
-        id="activity-config-shuffle-options"
-        :model-value="Boolean(modelValue.shuffleOptions)"
-        :label="t('education.assessmentShuffleOptions')"
-        @update:model-value="setValue('shuffleOptions', $event)"
-      />
-
-      <AppDropdown
-        :disabled="disabled"
-        id="activity-config-reveal-policy"
-        :model-value="modelValue.revealAnswersPolicy ?? 'after_grading'"
-        :label="t('education.assessmentRevealPolicy')"
-        :options="revealOptions"
-        show-label
-        @update:model-value="setValue('revealAnswersPolicy', $event)"
-      />
+        @update:passing-score-percent="setValue('passingScorePercent', $event)"
+        @update:reveal-answers-policy="setValue('revealAnswersPolicy', $event)"
+        @update:shuffle-questions="setValue('shuffleQuestions', $event)"
+        @update:shuffle-options="setValue('shuffleOptions', $event)"
+      >
+        <AppDropdown
+          :disabled="disabled"
+          id="activity-config-time-limit"
+          :model-value="String(modelValue.timeLimitSeconds ?? 1800)"
+          :label="actT('assessmentTimeLimit')"
+          :options="timeLimitOptions"
+          show-label
+          @update:model-value="setNumber('timeLimitSeconds', $event)"
+        />
+      </AssessmentPolicyFields>
 
       <AppInput
         :disabled="disabled"
@@ -196,7 +167,7 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
         :disabled="disabled"
         id="activity-config-difficulty"
         :model-value="String(modelValue.difficulty ?? 1)"
-        :label="t('education.difficulty')"
+        :label="actT('difficulty')"
         :options="difficultyOptions"
         show-label
         @update:model-value="setNumber('difficulty', $event)"
@@ -276,3 +247,15 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
     </template>
   </fieldset>
 </template>
+
+<style scoped>
+.edu-config-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--space-12);
+  min-width: 0;
+  padding: 0;
+  margin: 0 0 var(--space-12);
+  border: 0;
+}
+</style>

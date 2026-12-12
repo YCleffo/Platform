@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PlatformRealtimeClient,
   REALTIME_BROADCAST_CHANNEL,
+  realtimeClient,
   type RealtimeEventEnvelope,
   type RealtimeTicketResponse,
 } from './realtimeClient';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { runSessionReset } from '@/shared/session/resetHooks';
 
 class FakeBroadcastChannel {
   static instances: FakeBroadcastChannel[] = [];
@@ -122,6 +124,21 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
     expect(coreAdminHttp.request).toHaveBeenCalledTimes(1);
     expect(FakeWebSocket.instances).toHaveLength(1);
     client.disconnect();
+  });
+
+  it('closes the global connection synchronously when the Core session resets', async () => {
+    try {
+      await realtimeClient.connect('org-1');
+      expect(FakeWebSocket.instances).toHaveLength(1);
+      const socket = FakeWebSocket.instances[0]!;
+      socket.triggerOpen();
+
+      runSessionReset();
+
+      expect(socket.readyState).toBe(FakeWebSocket.CLOSED);
+    } finally {
+      realtimeClient.disconnect();
+    }
   });
 
   it('ignores an old ticket and socket callbacks after leaving and returning to an organization', async () => {

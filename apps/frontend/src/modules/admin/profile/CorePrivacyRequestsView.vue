@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { RouterLink, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
@@ -17,14 +17,16 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { formatDateTime } from '@/shared/formatting/date';
 import { useAdminOperation } from '../useAdminOperation';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
-import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import PrivacyRequestCard from '../privacy/PrivacyRequestCard.vue';
+import { usePrivacyRequestLabel } from '../privacy/usePrivacyRequestLabel';
 import './privacy.css';
-const { t, te, locale } = useI18n();
+const { t, locale } = useI18n();
+const label = usePrivacyRequestLabel();
 const auth = useAdminAuthStore();
 const store = useCorePrivacyRequests();
 const router = useRouter();
@@ -39,6 +41,14 @@ const type = ref<PrivacyRequestType>('access');
 const acknowledged = ref(false);
 const submitting = ref(false);
 const actionError = ref<unknown>(null);
+const requestError = computed(() => {
+  if (!actionError.value) return null;
+  if (uncertain.value) return t('corePrivacy.uncertain');
+  if (actionError.value instanceof ApiError && actionError.value.status === 422) {
+    return t('corePrivacy.invalidRequest');
+  }
+  return resolveErrorMessage(actionError.value);
+});
 const uncertain = ref(false);
 const created = ref<string | null>(null);
 const limited = ref(false);
@@ -81,15 +91,11 @@ const subjects = computed(() => [
 const types = computed(() =>
   privacyTypes.map((code) => ({
     value: code,
-    label: t(`corePrivacy.type_${code}`),
+    label: label('type', code),
     disabled:
       subject.value !== 'self' && authority.value?.scopes.includes(requestScope[code]) !== true,
   })),
 );
-function label(group: 'type' | 'status', value: string): string {
-  const key = `corePrivacy.${group}_${value}`;
-  return te(key) ? t(key) : t(`corePrivacy.${group}_unknown`);
-}
 function open(): void {
   if (uncertain.value) {
     createOpen.value = true;
@@ -247,28 +253,12 @@ onMounted(() => {
       v-if="store.items.length"
       class="core-privacy__list"
     >
-      <AppCard
+      <PrivacyRequestCard
         v-for="row in store.items"
         :key="row.id"
+        :request="row"
+        :to="{ name: 'admin-profile-privacy-request', params: { id: row.id } }"
       >
-        <div class="core-privacy__head">
-          <h3>
-            <RouterLink :to="{ name: 'admin-profile-privacy-request', params: { id: row.id } }">
-              {{ label('type', row.requestType) }} · {{ row.id.slice(-8) }}
-            </RouterLink>
-          </h3>
-          <AppBadge
-            :variant="
-              row.status === 'completed'
-                ? 'success'
-                : row.status === 'rejected'
-                  ? 'danger'
-                  : 'neutral'
-            "
-          >
-            {{ label('status', row.status) }}
-          </AppBadge>
-        </div>
         <p>
           {{
             $t(
@@ -278,12 +268,7 @@ onMounted(() => {
             )
           }}
         </p>
-        <p>{{ $t('corePrivacy.submittedAt') }}: {{ formatDateTime(row.submittedAt, locale) }}</p>
-        <p v-if="row.deadlines.some((d) => d.overdue)">{{ $t('corePrivacy.overdue') }}</p>
-        <RouterLink :to="{ name: 'admin-profile-privacy-request', params: { id: row.id } }">
-          {{ $t('corePrivacy.openRequest') }}
-        </RouterLink>
-      </AppCard>
+      </PrivacyRequestCard>
     </div>
     <p
       v-if="store.moreError"
@@ -297,21 +282,26 @@ onMounted(() => {
         :title="$t('corePrivacy.newRequest')"
         :persistent="submitting"
       >
-        <form
+        <AppFormPage
           class="core-privacy"
-          @submit.prevent="submit"
+          width="full"
+          :submitting="submitting"
+          :submit-disabled="uncertain || !allowed || (risky && !acknowledged)"
+          :submit-label="$t('corePrivacy.submit')"
+          :submit-variant="risky ? 'danger' : 'primary'"
+          :action-error="requestError"
+          @submit="submit"
+          @cancel="createOpen = false"
         >
-          <div class="core-privacy__field">
-            <label for="core-privacy-subject">{{ $t('corePrivacy.subject') }}</label>
-            <AppDropdown
-              id="core-privacy-subject"
-              v-model="subjectValue"
-              :label="$t('corePrivacy.subject')"
-              :options="subjects"
-              :disabled="submitting"
-              searchable
-            />
-          </div>
+          <AppDropdown
+            show-label
+            id="core-privacy-subject"
+            v-model="subjectValue"
+            :label="$t('corePrivacy.subject')"
+            :options="subjects"
+            :disabled="submitting"
+            searchable
+          />
           <p
             v-if="discoveryLoading"
             role="status"
@@ -341,16 +331,14 @@ onMounted(() => {
                 : $t('corePrivacy.noExpiry')
             }}
           </p>
-          <div class="core-privacy__field">
-            <label for="core-privacy-type">{{ $t('corePrivacy.requestType') }}</label>
-            <AppDropdown
-              id="core-privacy-type"
-              v-model="typeValue"
-              :label="$t('corePrivacy.requestType')"
-              :options="types"
-              :disabled="submitting"
-            />
-          </div>
+          <AppDropdown
+            show-label
+            id="core-privacy-type"
+            v-model="typeValue"
+            :label="$t('corePrivacy.requestType')"
+            :options="types"
+            :disabled="submitting"
+          />
           <p>{{ $t(`corePrivacy.hint_${type}`) }}</p>
           <p v-if="!allowed">{{ $t('corePrivacy.scopeUnavailable') }}</p>
           <AppCheckbox
@@ -360,18 +348,6 @@ onMounted(() => {
             :label="$t('corePrivacy.riskyAcknowledgement')"
             :disabled="submitting"
           />
-          <p
-            v-if="actionError"
-            role="alert"
-          >
-            {{
-              uncertain
-                ? $t('corePrivacy.uncertain')
-                : actionError instanceof ApiError && actionError.status === 422
-                  ? $t('corePrivacy.invalidRequest')
-                  : resolveErrorMessage(actionError)
-            }}
-          </p>
           <AppButton
             v-if="uncertain"
             variant="secondary"
@@ -381,25 +357,7 @@ onMounted(() => {
           >
             {{ $t('corePrivacy.checkList') }}
           </AppButton>
-          <div class="core-privacy__actions">
-            <AppButton
-              leading-icon="check"
-              type="submit"
-              :variant="risky ? 'danger' : 'primary'"
-              :loading="submitting"
-              :disabled="submitting || uncertain || !allowed || (risky && !acknowledged)"
-            >
-              {{ $t('corePrivacy.submit') }}
-            </AppButton>
-            <AppButton
-              variant="secondary"
-              :disabled="submitting"
-              @click="createOpen = false"
-            >
-              {{ $t('common.cancel') }}
-            </AppButton>
-          </div>
-        </form>
+        </AppFormPage>
       </AppDialog>
     </template>
   </AppCollectionPage>

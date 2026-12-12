@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import AppFileDropzone from './AppFileDropzone.vue';
 import { i18n } from '@/shared/i18n';
@@ -18,7 +18,7 @@ describe('AppFileDropzone', () => {
     i18n.global.locale.value = 'ru';
     const wrapper = mountDropzone({ modelValue: new File([new Uint8Array(12800)], 'notes.txt') });
     try {
-      expect(wrapper.get('.app-dropzone__file-size').text()).toBe('12,5 KB');
+      expect(wrapper.get('.app-file-preview__size').text()).toBe('12,5 KB');
     } finally {
       wrapper.unmount();
       i18n.global.locale.value = locale;
@@ -72,11 +72,65 @@ describe('AppFileDropzone', () => {
     expect(wrapper.emitted('select')?.[0]?.[0]).toEqual([file]);
 
     await wrapper.setProps({ modelValue: file });
-    expect(wrapper.find('.app-dropzone__file-name').text()).toBe('notes.txt');
+    expect(wrapper.find('.app-file-preview__name').text()).toBe('notes.txt');
 
     await wrapper.find('.app-dropzone__clear').trigger('click');
     expect(wrapper.emitted('clear')).toHaveLength(1);
     expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toBeNull();
+  });
+
+  it('shows every photo in a batch and revokes its preview URL on removal', async () => {
+    const files = Array.from(
+      { length: 10 },
+      (_, index) => new File(['image'], `photo-${index}.png`, { type: 'image/png' }),
+    );
+    let sequence = 0;
+    const create = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockImplementation(() => `blob:photo-${sequence++}`);
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const wrapper = mountDropzone({ multiple: true, modelValue: files });
+    try {
+      expect(wrapper.findAll('.app-file-preview')).toHaveLength(10);
+      expect(wrapper.findAll('.app-file-preview img')).toHaveLength(10);
+      expect(create).toHaveBeenCalledTimes(10);
+
+      await wrapper.findAll('.app-dropzone__clear')[9]!.trigger('click');
+      expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual(files.slice(0, 9));
+      expect(wrapper.emitted('clear')).toBeUndefined();
+      await wrapper.setProps({ modelValue: files.slice(0, 9) });
+      expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:photo-9');
+    } finally {
+      wrapper.unmount();
+      expect(revoke).toHaveBeenCalledTimes(10);
+      create.mockRestore();
+      revoke.mockRestore();
+    }
+  });
+
+  it('keeps type-specific placeholders when a file has no preview or its decoder rejects it', async () => {
+    const files = [
+      new File(['broken'], 'bad.png', { type: 'image/png' }),
+      new File(['movie'], 'video.webm', { type: 'video/webm' }),
+      new File(['audio'], 'audio.wav', { type: 'audio/wav' }),
+      new File(['text'], 'document.txt', { type: 'text/plain' }),
+    ];
+    const wrapper = mountDropzone({ multiple: true, modelValue: files });
+    try {
+      const tiles = wrapper.findAll('.app-file-preview');
+      await tiles[0]!.get('img').trigger('error');
+      expect(tiles[0]!.find('img').exists()).toBe(false);
+      expect(tiles.map((tile) => tile.get('use').attributes('href')?.split('#')[1])).toEqual([
+        'image',
+        'video-camera',
+        'volume',
+        'file-text',
+      ]);
+      expect(tiles[1]!.get('video').attributes('preload')).toBe('metadata');
+      expect(tiles[3]!.get('.app-file-preview__name').attributes('title')).toBe('document.txt');
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('shows progress bar and cancel button during upload', async () => {

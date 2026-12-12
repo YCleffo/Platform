@@ -112,7 +112,7 @@ const invalid = computed(
 </script>
 
 <template>
-  <div class="edu-form">
+  <div class="app-field-stack">
     <AppSearchField
       :id="`${id}-search`"
       v-model="input"
@@ -149,14 +149,14 @@ const invalid = computed(
     />
     <p
       v-else-if="invalid"
-      class="edu-subtle"
+      class="app-secondary-text"
       role="status"
     >
       {{ t('education.groupSelectionUnavailable') }}
     </p>
     <p
       v-else-if="pageItems && !pageItems.items.length"
-      class="edu-subtle"
+      class="app-secondary-text"
       role="status"
     >
       {{ t(search ? 'education.noMatchingGroups' : 'education.noGroups') }}
@@ -167,9 +167,9 @@ const invalid = computed(
       :label="label"
       :offset="offset"
       :limit="pageItems.limit"
-      :has-more="pageItems.nextOffset !== null"
-      @prev="offset = Math.max(0, offset - pageItems.limit)"
-      @next="offset = pageItems.nextOffset ?? offset"
+      :next-offset="pageItems.nextOffset"
+      :loading="page.loading.value"
+      @update:offset="offset = $event"
     />
   </div>
 </template>

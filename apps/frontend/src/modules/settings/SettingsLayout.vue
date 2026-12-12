@@ -5,10 +5,12 @@ import { useI18n } from 'vue-i18n';
 import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppSettingsPage from '@/shared/ui/settings/AppSettingsPage.vue';
 import { usePersonalSettingsLinks } from '@/app/layouts/appNavigationLinks';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 
 const route = useRoute();
 const { t } = useI18n();
 const personalLinks = usePersonalSettingsLinks();
+const coreAuth = useAdminAuthStore();
 const settingsIndex = { name: 'settings' };
 
 const items = computed<AppTabItem[]>(() => [
@@ -23,6 +25,15 @@ const items = computed<AppTabItem[]>(() => [
     label: t('navigationPreferences.title'),
     to: { name: 'settings-navigation' },
   },
+  ...(coreAuth.isAuthenticated
+    ? [
+        {
+          value: 'admin-profile-preferences',
+          label: t('coreProfile.preferences'),
+          to: { name: 'admin-profile-preferences' },
+        },
+      ]
+    : []),
   ...personalLinks.value.map(({ routeName, label, to }) => ({ value: routeName, label, to })),
 ]);
 

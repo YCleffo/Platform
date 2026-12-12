@@ -14,15 +14,6 @@ import type {
   Subscription,
 } from '@/shared/types';
 
-export interface BillingOverviewLoadResult {
-  recovered: BillingState;
-  plans: Plan[];
-}
-
-export interface BillingOverviewOptions {
-  onLoaded: (result: BillingOverviewLoadResult) => void;
-}
-
 /**
  * Owns the server snapshot for the billing page. One compound load fetches every card's data;
  * cards must not start their own snapshot reads.
@@ -30,7 +21,7 @@ export interface BillingOverviewOptions {
 export function useBillingOverview(
   accountId: ComputedRef<string>,
   billingApi: CommercialBillingApi,
-  options: BillingOverviewOptions,
+  onLoaded: (recovered: BillingState) => void,
 ) {
   const billingState = ref<BillingState | null>(null);
   const entitlements = ref<EffectiveEntitlements | null>(null);
@@ -84,7 +75,7 @@ export function useBillingOverview(
       entitlements.value = nextEntitlements;
       catalogPlans.value = catalog.plans;
       methods.value = methodList.items;
-      options.onLoaded({ recovered, plans: catalog.plans });
+      onLoaded(recovered);
     } catch (error) {
       if (
         error instanceof RequestAbortedError ||

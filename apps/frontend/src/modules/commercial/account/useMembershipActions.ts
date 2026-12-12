@@ -1,36 +1,27 @@
-import type { Ref } from 'vue';
+import type { Ref, WatchSource } from 'vue';
 import { commercialAccount } from '@/core/api';
-import { useSensitiveAction } from '@/shared/composables/useSensitiveAction';
 import type { AccountRole } from '@/shared/types';
-import { getSessionEpoch } from '@/core/auth/session';
-import { SupersededOperationError } from '@/shared/api/errors';
+import { useAccountAction } from './useAccountAction';
 
-export function useMembershipActions(accountId: Ref<string>, onChanged: () => Promise<void>) {
-  const sensitive = useSensitiveAction();
+export function useMembershipActions(
+  accountId: Ref<string>,
+  onChanged: (assertCurrent: () => void) => Promise<void>,
+  invalidateOn: WatchSource[] = [],
+) {
+  const { perform, ...sensitive } = useAccountAction(accountId, onChanged, invalidateOn);
 
-  async function addMember(userId: string, role: AccountRole): Promise<boolean> {
-    const target = accountId.value;
-    const epoch = getSessionEpoch();
-    return sensitive.run(async () => {
-      await commercialAccount.addMembership(target, userId, role);
-      if (accountId.value !== target || getSessionEpoch() !== epoch)
-        throw new SupersededOperationError();
-      await onChanged();
-    });
+  function addMember(userId: string, role: AccountRole): Promise<boolean> {
+    return perform((account) => commercialAccount.addMembership(account, userId, role));
   }
 
-  async function changeRole(membershipId: string, role: AccountRole): Promise<boolean> {
-    return sensitive.run(async () => {
-      await commercialAccount.changeMembershipRole(accountId.value, membershipId, role);
-      await onChanged();
-    });
+  function changeRole(membershipId: string, role: AccountRole): Promise<boolean> {
+    return perform((account) =>
+      commercialAccount.changeMembershipRole(account, membershipId, role),
+    );
   }
 
-  async function remove(membershipId: string): Promise<boolean> {
-    return sensitive.run(async () => {
-      await commercialAccount.removeMembership(accountId.value, membershipId);
-      await onChanged();
-    });
+  function remove(membershipId: string): Promise<boolean> {
+    return perform((account) => commercialAccount.removeMembership(account, membershipId));
   }
 
   return { changeRole, remove, addMember, ...sensitive };

@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import QrCode from '@/shared/ui/media/QrCode.vue';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { sessionEpoch } from '@/core/auth/session';
 import { useMfaEnrollment } from './useMfaEnrollment';
 import { useSensitiveAction } from '@/shared/composables/useSensitiveAction';
 import ReauthenticateDialog from './ReauthenticateDialog.vue';
-import RecoveryCodesPanel from './RecoveryCodesPanel.vue';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppRecoveryCodes from '@/shared/ui/surfaces/AppRecoveryCodes.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppAuthenticatorSetup from '@/shared/ui/settings/AppAuthenticatorSetup.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 
 const open = defineModel<boolean>({ default: false });
 
@@ -26,7 +28,14 @@ const {
   reset,
 } = useMfaEnrollment();
 
-const { run, resume, cancel, reauthOpen, busy, error: actionError } = useSensitiveAction();
+const {
+  run,
+  resume,
+  cancel,
+  reauthOpen,
+  busy,
+  error: actionError,
+} = useSensitiveAction([open, sessionEpoch]);
 
 const code = ref('');
 
@@ -50,12 +59,14 @@ watch(
 );
 
 async function start(): Promise<void> {
-  const completed = await run(async () => {
+  await run(async () => {
     await begin();
   });
-  if (!completed && setup.value === null && errorText.value === null) {
-    open.value = false;
-  }
+}
+
+function cancelReauthentication(): void {
+  cancel();
+  if (setup.value === null) open.value = false;
 }
 
 async function confirm(): Promise<void> {
@@ -86,89 +97,52 @@ function done(): void {
       class="mfa-setup"
     >
       <h3 class="mfa-setup__title">{{ $t('security.recoveryTitle') }}</h3>
-      <RecoveryCodesPanel :codes="recoveryCodes">
-        <AppButton
-          type="button"
-          @click="done"
-        >
-          {{ $t('security.recoveryDone') }}
-        </AppButton>
-      </RecoveryCodesPanel>
+      <AppRecoveryCodes
+        :codes="recoveryCodes"
+        @done="done"
+      />
     </div>
 
-    <div
+    <AppFormPage
       v-else-if="setup"
-      class="mfa-setup"
+      width="full"
+      :native-validation="false"
+      :submitting="busy"
+      :submit-disabled="!code.trim()"
+      :action-error="errorText"
+      :submit-label="$t('security.confirm')"
+      :show-cancel="false"
+      @submit="confirm"
     >
-      <p class="mfa-setup__intro">{{ $t('security.mfaSetupIntro') }}</p>
-      <div class="mfa-setup__qr">
-        <QrCode
-          :value="setup.otpauth_uri"
-          :size="200"
-          :margin="2"
-          :label="$t('security.qrLabel')"
-        />
-      </div>
-      <div class="mfa-setup__manual">
-        <span class="mfa-setup__manual-label">{{ $t('security.manualSecret') }}</span>
-        <code class="mfa-setup__secret">{{ setup.secret }}</code>
-      </div>
+      <AppAuthenticatorSetup
+        :uri="setup.otpauth_uri"
+        :secret="setup.secret"
+      />
       <AppInput
         id="totp-code"
         v-model="code"
         :label="$t('security.codeLabel')"
         inputmode="numeric"
         autocomplete="one-time-code"
+        :disabled="busy"
       />
-      <p
-        v-if="errorText"
-        class="mfa-setup__error"
-        role="alert"
-      >
-        {{ errorText }}
-      </p>
-      <AppButton
-        leading-icon="check"
-        type="button"
-        :loading="busy"
-        @click="confirm"
-      >
-        {{ $t('security.confirm') }}
-      </AppButton>
-    </div>
+    </AppFormPage>
 
-    <div
+    <AppContentState
       v-else
-      class="mfa-setup"
-    >
-      <p
-        v-if="errorText"
-        class="mfa-setup__error"
-        role="alert"
-      >
-        {{ errorText }}
-      </p>
-      <p
-        v-else
-        class="mfa-setup__intro"
-      >
-        {{ $t('common.loading') }}
-      </p>
-      <AppButton
-        leading-icon="restart"
-        v-if="errorText"
-        type="button"
-        variant="secondary"
-        @click="start"
-      >
-        {{ $t('common.retry') }}
-      </AppButton>
-    </div>
+      :loading="errorText === null"
+      :error="errorText"
+      :loading-lines="3"
+      loading-variant="text"
+      compact
+      retry
+      @retry="start"
+    />
 
     <ReauthenticateDialog
       v-model="reauthOpen"
       @authenticated="resume"
-      @cancelled="cancel"
+      @cancelled="cancelReauthentication"
     />
   </AppDialog>
 </template>
@@ -186,64 +160,6 @@ function done(): void {
   line-height: var(--type-h3-line);
   font-weight: var(--type-h3-weight);
   color: var(--text-1);
-  transition: var(--theme-transition);
-}
-
-.mfa-setup__intro {
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
-}
-
-.mfa-setup__qr {
-  align-self: center;
-  display: inline-flex;
-  padding: var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card-s);
-  background: var(--color-white);
-  transition: var(--theme-transition);
-}
-
-.mfa-setup__manual {
-  display: grid;
-  gap: var(--space-4);
-  padding: var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
-  background: var(--surface-2);
-  transition: var(--theme-transition);
-}
-
-.mfa-setup__manual-label {
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
-}
-
-.mfa-setup__secret {
-  font-family: var(--font-mono);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  color: var(--text-1);
-  overflow-wrap: anywhere;
-  transition: var(--theme-transition);
-}
-
-.mfa-setup__error {
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  color: var(--danger-text);
   transition: var(--theme-transition);
 }
 </style>

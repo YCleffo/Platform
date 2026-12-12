@@ -2,7 +2,6 @@
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { Plus } from '@/shared/ui/icons';
 import { useAccountStore } from '@/core/account/accountStore';
 import { useToast } from '@/shared/composables/useToast';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -20,15 +19,6 @@ const dialogOpen = ref(false);
 const pendingPlanPrice = computed(() =>
   typeof route.query.planPrice === 'string' ? route.query.planPrice : '',
 );
-
-const rangeLabel = computed(() => {
-  if (store.total === 0) {
-    return '';
-  }
-  const from = store.offset + 1;
-  const to = Math.min(store.offset + store.limit, store.total);
-  return t('cabinet.pageRange', { from, to, total: store.total });
-});
 
 onMounted(async () => {
   await store.loadPage(0);
@@ -79,22 +69,16 @@ async function onCreated(accountId: string): Promise<void> {
     :offset="store.offset"
     :limit="store.limit"
     :total="store.total"
-    :range-label="rangeLabel"
     :pagination-label="t('cabinet.title')"
     @retry="store.loadPage(store.offset)"
-    @prev="store.prevPage()"
-    @next="store.nextPage()"
     @update:offset="store.loadPage"
   >
     <template #header-actions>
       <AppButton
+        leading-icon="plus"
         data-testid="cabinet-create-account"
         @click="openCreate"
       >
-        <Plus
-          :size="18"
-          aria-hidden="true"
-        />
         {{ $t('cabinet.create') }}
       </AppButton>
     </template>
@@ -109,19 +93,6 @@ async function onCreated(accountId: string): Promise<void> {
       >
         {{ $t('cabinet.planIntent') }}
       </p>
-    </template>
-
-    <template #empty-action>
-      <AppButton
-        data-testid="cabinet-create-account"
-        @click="openCreate"
-      >
-        <Plus
-          :size="18"
-          aria-hidden="true"
-        />
-        {{ $t('cabinet.create') }}
-      </AppButton>
     </template>
 
     <AccountList :accounts="store.accounts" />

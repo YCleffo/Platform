@@ -225,14 +225,6 @@ function archiveRead(): void {
   void handleBulkArchive(true);
 }
 
-function previousPage(): void {
-  offset.value -= pageSize;
-}
-
-function nextPage(): void {
-  offset.value += pageSize;
-}
-
 watch(
   [
     () => props.organizationId,
@@ -360,8 +352,6 @@ onBeforeUnmount(() => {
           :has-more="hasMore"
           :loading="loading"
           :label="t('common.notifications')"
-          @prev="previousPage"
-          @next="nextPage"
           @update:offset="offset = $event"
         />
         <PushStatusPanel

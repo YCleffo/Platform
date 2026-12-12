@@ -17,10 +17,14 @@ URI_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 
 
 def repository_documents() -> list[Path]:
-    names = subprocess.check_output(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-        cwd=ROOT,
-    ).decode("utf-8").split("\0")
+    names = (
+        subprocess.check_output(
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            cwd=ROOT,
+        )
+        .decode("utf-8")
+        .split("\0")
+    )
     paths = {ROOT / name for name in names if name.endswith(".md")}
     return sorted(path for path in paths if path.is_file())
 

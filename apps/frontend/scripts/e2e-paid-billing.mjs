@@ -8,6 +8,7 @@ import {
   uiLogin,
   fixture,
   api,
+  browserApi,
   sql,
   provider,
   command,
@@ -32,26 +33,25 @@ const browser = await launchBrowser(
     ? { args: ['--host-resolver-rules=MAP e2e.platform.test 127.0.0.1'] }
     : {},
 );
-const context = await browser.newContext({
-  ignoreHTTPSErrors: true,
-  viewport: { width: 1440, height: 1000 },
-});
-await context.addInitScript(() => {
-  localStorage.setItem('platform.locale', 'en');
-  localStorage.setItem('platform.theme', 'dark');
-});
+async function createContext() {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 1440, height: 1000 },
+  });
+  await context.addInitScript(() => {
+    localStorage.setItem('platform.locale', 'en');
+    localStorage.setItem('platform.theme', 'dark');
+  });
+  return context;
+}
+const context = await createContext();
 const page = await context.newPage();
 const errors = [];
 const states = [];
-let access;
 let checkoutRequest;
 page.on('pageerror', (error) => errors.push(error.message));
-page.on('response', async (response) => {
+page.on('response', (response) => {
   const path = new URL(response.url()).pathname;
-  if (/\/api\/control\/auth\/(login|mfa\/login\/verify)$/.test(path) && response.ok()) {
-    const value = await response.json().catch(() => null);
-    if (value?.access_token) access = value.access_token;
-  }
   if (path.endsWith('/checkout') && response.request().method() === 'POST') {
     checkoutRequest = {
       path,
@@ -68,7 +68,7 @@ await context.route('https://provider.e2e.test/**', (route) =>
   }),
 );
 mkdirSync('screenshots', { recursive: true });
-const get = (path) => api(path, { token: access });
+const get = (path) => browserApi(page, owner, path);
 const billing = (account) => openCommercialBilling(page, account);
 async function settle(paymentId) {
   const pair = Object.entries(provider().payments ?? {}).find(
@@ -119,9 +119,8 @@ try {
   assert.equal(payment.amount_minor, 2000);
   assert.equal(payment.status, 'pending');
   assert.equal((await get(`/api/control/accounts/${account}/entitlements`)).subscription, null);
-  const replay = await api(checkoutRequest.path, {
+  const replay = await browserApi(page, owner, checkoutRequest.path, {
     method: 'POST',
-    token: access,
     key: checkoutRequest.key,
     body: checkoutRequest.body,
   });
@@ -135,21 +134,25 @@ try {
     'paid checkout via UI; exact invoice/payment DTO, amount and no entitlement before settlement; same-key replay creates one provider payment',
   );
 
-  const second = await context.newPage();
-  await uiLogin(second, owner);
-  await navigateClientSide(second, `/accounts/${account}/billing`);
-  await second.locator('#billing-legal-name').waitFor();
-  assert.equal(
-    sql(`SELECT count(*) FROM commercial.invoices WHERE commercial_account_id='${account}'`),
-    '1',
-  );
-  await second.close();
+  const secondContext = await createContext();
+  try {
+    const second = await secondContext.newPage();
+    await uiLogin(second, owner);
+    await navigateClientSide(second, `/accounts/${account}/billing`);
+    await second.locator('#billing-legal-name').waitFor();
+    assert.equal(
+      sql(`SELECT count(*) FROM commercial.invoices WHERE commercial_account_id='${account}'`),
+      '1',
+    );
+  } finally {
+    await secondContext.close();
+  }
   await stableScreenshot(page, 'screenshots/billing-paid-pending.png');
   await page.getByRole('button', { name: 'Open payment page', exact: true }).first().click();
   await page.getByRole('heading', { name: 'Synthetic provider confirmation' }).waitFor();
   const providerId = await settle(payment.id);
-  await uiLogin(page, owner);
-  await billing(account);
+  await page.goto(env.APP_URL + `/accounts/${account}/billing`);
+  await page.locator('#billing-legal-name').waitFor();
   await page.locator('.billing__badges').getByText('Active', { exact: true }).waitFor();
   const initial = await get(`/api/control/accounts/${account}/billing-state`);
   assert.ok(initial.subscription_id);
@@ -256,9 +259,8 @@ try {
   const line = invoice.lines.find((item) => item.unit_amount_minor > 0);
   assert.ok(line);
   for (let index = 0; index < 2; index++) {
-    const refund = await api(`/api/control/accounts/${account}/payments/${payment.id}/refunds`, {
+    const refund = await browserApi(page, owner, `/api/control/accounts/${account}/payments/${payment.id}/refunds`, {
       method: 'POST',
-      token: access,
       expected: 201,
       key: randomUUID(),
       body: {
@@ -279,9 +281,8 @@ try {
       .reduce((sum, item) => sum + item.amount_minor, 0),
     2000,
   );
-  await api(`/api/control/accounts/${account}/payments/${payment.id}/refunds`, {
+  await browserApi(page, owner, `/api/control/accounts/${account}/payments/${payment.id}/refunds`, {
     method: 'POST',
-    token: access,
     expected: 409,
     key: randomUUID(),
     body: {
@@ -339,9 +340,8 @@ try {
     // Capture is nonterminal at the local attempt boundary, so it stays pending.
     assert.equal(attempt, mode === 'declined' ? 'cancelled' : 'pending');
     if (mode === 'uncertain') {
-      const recovered = await api(request.path, {
+      const recovered = await browserApi(page, owner, request.path, {
         method: 'POST',
-        token: access,
         key: request.key,
         body: request.body,
       });

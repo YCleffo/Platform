@@ -96,6 +96,29 @@ try {
         kind,media_asset_id,reply_to_id,client_key,metadata)
         VALUES('$room','$org','$teacher','file','$asset','$message','historic-key','[1,2]')
         RETURNING id::text")->fetchColumn();
+    $removedOrganization = $db->query('SELECT uuidv7()::text')->fetchColumn();
+    $orphanNotice = static function (PDO $db, string $event, string $readAt) use (
+        $removedOrganization,
+        $studentPerson,
+        $homework,
+    ): string {
+        return (string) $db->query("INSERT INTO education.notifications (
+            organization_id,person_id,kind,subject,body,resource_id,resource_path,event_key,created_at,read_at
+        ) VALUES (
+            '$removedOrganization','$studentPerson','homework_published','Synthetic homework','Historical notice',
+            '$homework','/homework/fixture','$event','2001-01-01T10:00:00Z','$readAt'
+        ) RETURNING id::text")->fetchColumn();
+    };
+    $alreadyImportedNotice = $orphanNotice($db, 'fixture.orphan.equivalent', '2001-01-01T10:30:00Z');
+    $readStateConflict = $orphanNotice($db, 'fixture.orphan.read-state', '2001-01-01T10:15:00Z');
+    // Core-only setup has already recorded the original notification backfill, as could an
+    // existing installation before the tenant was deleted.
+    $db->exec("INSERT INTO notifications.items (
+        id,organization_id,person_id,category,kind,title,body,resource_type,resource_id,
+        resource_path,event_key,created_at,read_at
+    ) SELECT id,organization_id,person_id,'homework',kind,subject,body,'homework',resource_id,
+        resource_path,event_key,created_at,'2001-01-01T10:20:00Z'
+      FROM education.notifications WHERE id IN ('$alreadyImportedNotice','$readStateConflict')");
     foreach (['threads', 'thread_members', 'messages', 'message_reactions', 'notifications'] as $table) {
         $db->exec("CREATE TEMP TABLE history_$table AS SELECT * FROM education.$table");
     }
@@ -108,8 +131,9 @@ try {
     if ($auditSql === null) throw new RuntimeException('Invalid reconciliation SQL.');
     $audit = static fn (): array => $db->query($auditSql)->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
 
-    $db->exec("INSERT INTO chat.rooms(id,organization_id,title,created_at)
-        SELECT id,organization_id,'Conflicting title',created_at FROM education.threads WHERE id='$room'");
+    $db->exec("INSERT INTO chat.rooms(id,organization_id,title,created_at,last_activity_at,updated_at)
+        SELECT id,organization_id,'Conflicting title',created_at + interval '250 milliseconds',
+            last_activity_at,last_activity_at FROM education.threads WHERE id='$room'");
     $rejected = false;
     try {
         $timeline->apply(true);
@@ -117,14 +141,41 @@ try {
         $rejected = str_contains($error->getPrevious()?->getMessage() ?? '', 'Chat history reconciliation failed');
     }
     $sourceIntact = (int) $db->query("SELECT count(*) FROM education.messages WHERE thread_id='$room'")->fetchColumn() === 2;
-    $db->exec("DELETE FROM chat.rooms WHERE id='$room'");
+
+    $db->exec("UPDATE chat.rooms target SET title=source.subject FROM education.threads source
+        WHERE source.id='$room' AND target.id=source.id");
+    $canonicalOrphanNotices = static fn () => $db->query("SELECT to_jsonb(n)::text
+        FROM notifications.items n WHERE n.id IN ('$alreadyImportedNotice','$readStateConflict')
+        ORDER BY n.id")->fetchAll(PDO::FETCH_COLUMN);
+    $beforeRejection = $canonicalOrphanNotices();
+    $notificationRejected = false;
+    try {
+        $timeline->apply(true);
+    } catch (RuntimeException $error) {
+        $notificationRejected = str_contains(
+            $error->getPrevious()?->getMessage() ?? '',
+            'Notification reconciliation rejected mismatched history',
+        );
+    }
+    $notificationRollback = $beforeRejection === $canonicalOrphanNotices()
+        && (int) $db->query("SELECT count(*) FROM education.notifications
+            WHERE id IN ('$alreadyImportedNotice','$readStateConflict')")->fetchColumn() === 2
+        && $db->query("SELECT target.created_at = source.created_at + interval '250 milliseconds'
+            FROM chat.rooms target JOIN education.threads source USING (id) WHERE target.id='$room'")->fetchColumn() === true;
+
+    $db->exec("UPDATE notifications.items SET read_at='2001-01-01T10:05:00Z' WHERE id='$readStateConflict'");
+    $canonicalNotices = $canonicalOrphanNotices();
     $timeline->apply(true);
     $firstAudit = $audit();
     $timeline->apply(true);
     $secondAudit = $audit();
     $cleanAudit = count($secondAudit) === 11;
     foreach ($secondAudit as $entity => $entry) {
-        $expected = $entity === 'chat_message' ? 2 : 1;
+        $expected = match ($entity) {
+            'chat_message' => 2,
+            'notification' => 3,
+            default => 1,
+        };
         $cleanAudit = $cleanAudit && (int) $entry['source_count'] === $expected && (int) $entry['matched_count'] === $expected
             && (int) $entry['missing_count'] === 0 && (int) $entry['difference_count'] === 0;
     }
@@ -144,6 +195,13 @@ try {
         'historical semantic reconciliation' => $cleanAudit,
         'repeated upgrade does not change reconciliation' => $firstAudit === $secondAudit,
         'conflict aborts cutover and keeps source rows' => $rejected && $sourceIntact,
+        'non-equivalent orphan notice aborts cutover and rolls back repairs' => $notificationRejected && $notificationRollback,
+        'redundant orphan notices retain complete canonical copies and read state' => count($canonicalNotices) === 2
+            && $canonicalNotices === $canonicalOrphanNotices(),
+        'mirrored room retains the legacy creation time' => $db->query("SELECT EXISTS (
+            SELECT 1 FROM chat.rooms target JOIN pg_temp.history_threads source USING (id)
+            WHERE target.id='$room' AND target.created_at=source.created_at
+            AND target.last_activity_at>=source.last_activity_at)")->fetchColumn(),
         'legacy messaging tables physically removed' => $db->query("SELECT
             to_regclass('education.threads') IS NULL AND to_regclass('education.thread_members') IS NULL
             AND to_regclass('education.messages') IS NULL AND to_regclass('education.message_reactions') IS NULL

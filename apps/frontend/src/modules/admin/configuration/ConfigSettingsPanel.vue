@@ -18,15 +18,18 @@ import ConfigValueView from './ConfigValueView.vue';
 import ConfigEntryCard from './ConfigEntryCard.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
+import { matchesTableSearch, tableSearchTerms } from '@/shared/ui/data/tableSearch';
 import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import './configuration.css';
 const props = defineProps<{ moduleCode?: string }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const incentiveKey = 'typing.incentive';
 const hasTypingIncentive = computed(() => props.moduleCode === 'activity');
 const editingIncentive = computed(() => hasTypingIncentive.value && key.value === incentiveKey);
@@ -61,18 +64,20 @@ const { items, loading, ready, error, busy, actionError, uncertain, saved } = co
 const localValidation = computed(() => actionError.value instanceof TypeError);
 const canRead = computed(() => auth.can('core.settings.read'));
 const canManage = computed(() => auth.can('core.settings.manage'));
+const terms = computed(() => tableSearchTerms(search.value, locale.value));
 const filtered = computed(() =>
   items.value.filter((row) =>
-    (
-      row.key +
-      ' ' +
-      (row.description ?? '') +
-      (hasTypingIncentive.value && row.key === incentiveKey
-        ? ' ' + t('configuration.typingIncentive')
-        : '')
-    )
-      .toLocaleLowerCase()
-      .includes(search.value.toLocaleLowerCase()),
+    matchesTableSearch(
+      terms.value,
+      [
+        row.key,
+        row.description ?? '',
+        hasTypingIncentive.value && row.key === incentiveKey
+          ? t('configuration.typingIncentive')
+          : '',
+      ],
+      locale.value,
+    ),
   ),
 );
 const showDefaultIncentive = computed(
@@ -80,9 +85,11 @@ const showDefaultIncentive = computed(
     hasTypingIncentive.value &&
     ready.value &&
     !items.value.some((row) => row.key === incentiveKey) &&
-    `${t('configuration.typingIncentive')} ${incentiveKey}`
-      .toLocaleLowerCase()
-      .includes(search.value.toLocaleLowerCase()),
+    matchesTableSearch(
+      terms.value,
+      [t('configuration.typingIncentive'), incentiveKey],
+      locale.value,
+    ),
 );
 const invalidKey = computed(() => !machineCode(key.value) || !safeKey(key.value));
 function create() {
@@ -255,26 +262,25 @@ watch(
         :message="resolveErrorMessage(error || detailError)"
         @retry="collection.load"
       />
-      <AppInput
+      <AppSearchField
         id="config-setting-search"
         v-model="search"
-        class="config-search"
         :label="$t('configuration.searchSettings')"
-        type="search"
+        header-search="local"
       />
-      <p
-        v-if="loading && !items.length"
-        role="status"
+      <AppContentState
+        v-if="(loading && !items.length) || (!filtered.length && ready && !showDefaultIncentive)"
+        :loading="loading"
+        loading-variant="list"
+        :empty="terms.length ? null : $t('configuration.emptySettings')"
+        :search-empty="terms.length ? $t('workbench.noMatches') : null"
+        allow-global-search
+        @clear-search="search = ''"
+      />
+      <div
+        v-else
+        class="config-grid"
       >
-        {{ $t('common.loading') }}
-      </p>
-      <p
-        v-else-if="!filtered.length && ready && !showDefaultIncentive"
-        class="config-note"
-      >
-        {{ $t('configuration.emptySettings') }}
-      </p>
-      <div class="config-grid">
         <ConfigEntryCard
           v-if="showDefaultIncentive && canManage"
           :title="$t('configuration.typingIncentive')"

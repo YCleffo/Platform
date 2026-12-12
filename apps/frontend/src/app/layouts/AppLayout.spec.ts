@@ -27,7 +27,7 @@ describe('primary navigation', () => {
   it('keeps exactly the current section active when leaving the root catalog', async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
-    beginSession({ access_token: 'access', refresh_token: 'refresh' });
+    beginSession('access-user');
     useAuthStore().status = 'authenticated';
     const router = createAppRouter(createMemoryHistory());
     await router.push('/');
@@ -67,7 +67,7 @@ describe('primary navigation', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
     const pinia = createPinia();
     setActivePinia(pinia);
-    beginSession({ access_token: 'access', refresh_token: 'refresh' });
+    beginSession('access-user');
     useAuthStore().status = 'authenticated';
     const router = createAppRouter(createMemoryHistory());
     await router.push('/');

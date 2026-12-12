@@ -1,102 +1,91 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { ChevronDown } from '@/shared/ui/icons';
-import AccountSwitcherDialog from './AccountSwitcherDialog.vue';
+import { useCommercialAccountList } from '@/core/account/useCommercialAccountList';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppMetadataList from '@/shared/ui/surfaces/AppMetadataList.vue';
+import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
+import AccountList from './AccountList.vue';
 
 defineProps<{
   currentId: string;
   currentName: string;
 }>();
 
-const emit = defineEmits<{
-  select: [accountId: string];
-}>();
-
 const open = ref(false);
+const { accounts, total, limit, offset, loading, errorMessage, loadPage } =
+  useCommercialAccountList(open);
 </script>
 
 <template>
-  <div class="switcher">
-    <button
-      type="button"
-      class="switcher__button"
-      aria-haspopup="dialog"
-      :aria-expanded="open"
-      @click="open = true"
-    >
-      <span class="switcher__text">
-        <span class="switcher__label">{{ $t('account.switchAccount') }}</span>
-        <span class="switcher__value">{{ currentName }}</span>
-      </span>
-      <ChevronDown
-        :size="16"
-        aria-hidden="true"
+  <AppButton
+    leading-icon="chevron-down"
+    variant="secondary"
+    :label="`${$t('account.switchAccount')} ${currentName}`"
+    aria-haspopup="dialog"
+    :aria-expanded="open"
+    @click="open = true"
+  >
+    {{ $t('account.switchAccount') }}
+  </AppButton>
+  <AppDialog
+    v-model="open"
+    :title="$t('account.switchAccount')"
+  >
+    <div class="account-switcher">
+      <AppMetadataList
+        :items="[{ label: $t('account.currentAccount'), value: currentName }]"
+        :columns="1"
       />
-    </button>
-    <AccountSwitcherDialog
-      v-model="open"
-      :current-id="currentId"
-      :current-name="currentName"
-      @select="emit('select', $event)"
-    />
-  </div>
+      <AppContentState
+        :loading="loading"
+        loading-variant="list"
+        :loading-lines="3"
+        :error="errorMessage"
+        :empty="accounts.length === 0 ? $t('cabinet.noAccounts') : null"
+        compact
+        retry
+        @retry="loadPage(offset)"
+      >
+        <AppScrollArea
+          v-slot="{ viewport }"
+          :label="$t('account.switchAccount')"
+          compact
+        >
+          <div
+            v-bind="viewport"
+            class="account-switcher__list"
+          >
+            <AccountList
+              :accounts="accounts"
+              :current-id="currentId"
+              single-column
+              @activate="open = false"
+            />
+          </div>
+        </AppScrollArea>
+        <AppPagination
+          v-if="total > limit"
+          :offset="offset"
+          :limit="limit"
+          :total="total"
+          :label="$t('account.switchAccount')"
+          @update:offset="loadPage"
+        />
+      </AppContentState>
+    </div>
+  </AppDialog>
 </template>
 
 <style scoped>
-.switcher {
-  display: inline-flex;
-  max-width: 100%;
-}
-
-.switcher__button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
-  min-height: var(--control-h-l);
-  max-width: 100%;
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control-m);
-  background: var(--surface);
-  color: var(--text-1);
-  cursor: pointer;
-  transition: var(--theme-transition);
-}
-
-.switcher__button:hover {
-  background: var(--surface-hover);
-  transition: var(--theme-transition);
-}
-
-.switcher__button:focus-visible {
-  border-color: var(--focus-border);
-  box-shadow: none;
-  outline: none;
-  transition: var(--theme-transition);
-}
-
-.switcher__text {
+.account-switcher {
   display: grid;
-  min-width: 0;
-  text-align: left;
+  gap: var(--space-12);
 }
 
-.switcher__label {
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  color: var(--text-3);
-  transition: var(--theme-transition);
-}
-
-.switcher__value {
-  font-size: var(--type-body-medium-emphasis-size);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.account-switcher__list {
+  max-block-size: 50dvh;
 }
 </style>

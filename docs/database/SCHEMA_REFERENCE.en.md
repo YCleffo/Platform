@@ -10,7 +10,7 @@ The JSON catalogs preserve CHECK constraints, partial and expression indexes, tr
 
 | Schema | Tables | Columns | Foreign keys | CHECK constraints | Indexes | User-defined triggers |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `core` | 50 | 561 | 86 | 195 | 165 | 19 |
+| `core` | 50 | 563 | 86 | 197 | 165 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
 | `commercial` | 63 | 628 | 100 | 274 | 181 | 53 |
 | `education` | 55 | 499 | 84 | 124 | 149 | 11 |
@@ -793,12 +793,14 @@ Physical individuals separated from accounts. Core v1 base table (1 of 23). Data
 | `created_at` | `timestamp with time zone` | no | now() | Creation timestamp. |
 | `updated_at` | `timestamp with time zone` | no | now() | Last update timestamp; application-managed for now. |
 | `archived_at` | `timestamp with time zone` | yes | — | Archive timestamp; NULL means not archived. |
+| `job_title` | `text` | yes | — | — |
+| `avatar_jpeg` | `bytea` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
 This table has no outgoing foreign keys.
 
-CHECK constraints: 5, indexes: 7, user-defined triggers: 0.
+CHECK constraints: 7, indexes: 7, user-defined triggers: 0.
 
 ## core.privacy_cleanup_runs
 

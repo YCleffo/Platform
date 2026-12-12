@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { useEducationI18n } from '../i18n';
@@ -29,25 +30,22 @@ function when(value: string): string {
     >
       <RouterLink
         :to="{ query: {} }"
-        class="edu-link"
+        class="app-compact-link"
       >
         {{ t('education.practiceActivity') }}
       </RouterLink>
     </template>
-    <ul
-      v-if="items.length"
-      class="edu-list"
-    >
+    <AppItemList v-if="items.length">
       <li
         v-for="assignment in items"
         :key="assignment.id"
-        class="edu-list__item"
+        class="app-item-list__row"
       >
         <div>
           <strong>{{ assignment.groupName ?? t('education.individualActivityAssignment') }}</strong>
           <p
             v-if="assignment.createdAt"
-            class="edu-subtle"
+            class="app-secondary-text"
           >
             {{ when(assignment.createdAt) }}
           </p>
@@ -64,6 +62,6 @@ function when(value: string): string {
         </AppButton>
         <span v-else>{{ t('education.learningAssignmentUnavailable') }}</span>
       </li>
-    </ul>
+    </AppItemList>
   </AppPageSection>
 </template>

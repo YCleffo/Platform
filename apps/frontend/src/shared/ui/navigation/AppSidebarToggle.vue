@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppIconButton from '../actions/AppIconButton.vue';
-import { ChevronLeft, ChevronRight } from '@/shared/ui/icons';
+import { ChevronLeft } from '@/shared/ui/icons';
 
 defineProps<{ expanded: boolean; controls?: string }>();
 const emit = defineEmits<{ toggle: [] }>();
@@ -8,22 +8,34 @@ const emit = defineEmits<{ toggle: [] }>();
 
 <template>
   <AppIconButton
-    variant="secondary"
-    size="s"
+    class="app-sidebar-toggle"
+    variant="ghost"
+    size="m"
     :label="expanded ? $t('admin.collapseSidebar') : $t('admin.expandSidebar')"
     :aria-expanded="expanded"
     :aria-controls="controls"
     @click="emit('toggle')"
   >
     <ChevronLeft
-      v-if="expanded"
-      :size="18"
-      aria-hidden="true"
-    />
-    <ChevronRight
-      v-else
-      :size="18"
+      class="app-sidebar-toggle__arrow"
+      :size="21"
       aria-hidden="true"
     />
   </AppIconButton>
 </template>
+
+<style scoped>
+.app-sidebar-toggle__arrow {
+  rotate: 0deg;
+  transition:
+    var(--theme-transition),
+    rotate var(--motion-control-duration) var(--motion-ease),
+    scale var(--motion-fast-duration) var(--motion-ease);
+}
+.app-sidebar-toggle[aria-expanded='false'] .app-sidebar-toggle__arrow {
+  rotate: -180deg;
+}
+.app-sidebar-toggle:active .app-sidebar-toggle__arrow {
+  scale: 0.92;
+}
+</style>

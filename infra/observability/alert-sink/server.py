@@ -1,9 +1,8 @@
 """Local Alertmanager webhook sink used to prove delivery in the observability stack."""
 
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import threading
-
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 alerts: list[dict[str, object]] = []
 lock = threading.Lock()

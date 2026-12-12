@@ -1,21 +1,17 @@
-import { computed, type Component } from 'vue';
-import { useRoute, type RouteLocationRaw } from 'vue-router';
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { Building2, Eye, Layers, Message, Settings, ShieldCheck, Tag } from '@/shared/ui/icons';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useAccountStore } from '@/core/account/accountStore';
 import { useAuthStore } from '@/core/auth/authStore';
+import type { NavigationItem } from '@/shared/navigation/activeRoute';
 import {
   isWorkspaceDestination,
   workspaceDestinations,
 } from '@/modules/workspace/workspaceNavigation';
 
-export interface MenuLink {
-  label: string;
-  to?: RouteLocationRaw;
-  routeName: string;
-  icon: Component;
-}
+export type MenuLink = NavigationItem;
 
 export interface MenuGroup {
   key: string;
@@ -26,9 +22,10 @@ export interface MenuGroup {
 
 export function usePersonalSettingsLinks() {
   const auth = useAuthStore();
+  const adminAuth = useAdminAuthStore();
   const { t } = useI18n();
-  return computed<MenuLink[]>(() =>
-    auth.isAuthenticated
+  return computed<MenuLink[]>(() => [
+    ...(auth.isAuthenticated
       ? [
           {
             label: t('nav.security'),
@@ -37,15 +34,22 @@ export function usePersonalSettingsLinks() {
             icon: ShieldCheck,
           },
           { label: t('privacy.title'), to: { name: 'privacy' }, routeName: 'privacy', icon: Eye },
+        ]
+      : []),
+    ...(adminAuth.isAuthenticated &&
+    adminAuth.can('core.accounts.read') &&
+    (adminAuth.can('core.service_credentials.read') ||
+      adminAuth.can('core.service_credentials.manage'))
+      ? [
           {
             label: t('developer.title'),
-            to: { name: 'settings-developer' },
-            routeName: 'settings-developer',
+            to: { name: 'admin-accounts' },
+            routeName: 'admin-accounts',
             icon: Settings,
           },
         ]
-      : [],
-  );
+      : []),
+  ]);
 }
 
 export function useMobileMenuLinks() {

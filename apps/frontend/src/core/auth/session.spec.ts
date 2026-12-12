@@ -2,46 +2,38 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   beginSession,
   endSession,
-  getAccessToken,
-  getRefreshToken,
+  getSessionPrincipal,
+  hasSession,
   getSessionEpoch,
-  rotateSession,
 } from './session';
-
-const tokens = (access: string, refresh: string) => ({
-  access_token: access,
-  refresh_token: refresh,
-});
 
 describe('session', () => {
   beforeEach(() => {
     endSession();
   });
 
-  it('stores tokens on beginSession and starts a new epoch', () => {
+  it('stores only the confirmed user ID and starts a new UI epoch', () => {
     const before = getSessionEpoch();
-    beginSession(tokens('a', 'r'));
-    expect(getAccessToken()).toBe('a');
-    expect(getRefreshToken()).toBe('r');
+    beginSession('a');
+    expect(getSessionPrincipal()).toBe('a');
+    expect(hasSession()).toBe(true);
     expect(getSessionEpoch()).toBeGreaterThan(before);
   });
 
-  it('rotates tokens only for the current epoch', () => {
-    beginSession(tokens('a', 'r'));
+  it('invalidates the previous epoch when the server session changes', () => {
+    beginSession('a');
     const epoch = getSessionEpoch();
-    expect(rotateSession(tokens('a2', 'r2'), epoch)).toBe(true);
-    expect(getAccessToken()).toBe('a2');
-
-    endSession();
-    expect(rotateSession(tokens('a3', 'r3'), epoch)).toBe(false);
-    expect(getAccessToken()).toBeNull();
+    beginSession('b');
+    expect(getSessionPrincipal()).toBe('b');
+    expect(getSessionEpoch()).toBeGreaterThan(epoch);
   });
 
-  it('clears tokens and invalidates the epoch on endSession', () => {
-    beginSession(tokens('a', 'r'));
+  it('clears the user and invalidates the epoch on endSession', () => {
+    beginSession('a');
     const epoch = getSessionEpoch();
     endSession();
-    expect(getAccessToken()).toBeNull();
+    expect(getSessionPrincipal()).toBeNull();
+    expect(hasSession()).toBe(false);
     expect(getSessionEpoch()).not.toBe(epoch);
   });
 });

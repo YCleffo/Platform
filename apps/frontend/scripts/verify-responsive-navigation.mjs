@@ -77,8 +77,13 @@ async function verifyWideCanvas() {
       await header.locator('a[href="/settings"]').click();
       await settings.waitFor();
       const settingsBox = await settings.boundingBox();
-      assert.equal(settingsBox.x, galleryBox.x);
-      assert.equal(settingsBox.width, galleryBox.width, 'Settings and gallery use the same canvas');
+      const extraRoom = await settings.evaluate(el =>
+        -parseFloat(getComputedStyle(el).marginInlineStart));
+      assert.ok(extraRoom > 0 && extraRoom < gutters, 'Settings use part of the shell padding for more room');
+      assert.equal(settingsBox.x, galleryBox.x - extraRoom);
+      assert.equal(settingsBox.width, galleryBox.width + 2 * extraRoom,
+        'The wider settings frame stays centered in the shared canvas');
+      assert.ok(settingsBox.x >= box.x && settingsBox.x + settingsBox.width <= box.x + box.width);
       assert.deepEqual(await headerContent.boundingBox(), box);
     }
     await screen.goto(`${base}/operator`);
@@ -318,6 +323,7 @@ async function verifySignInPresentation() {
       const form = signIn.locator('.app-sign-in form');
       const password = form.locator(`#${id}`);
       await password.waitFor();
+      assert.equal(await password.getAttribute('placeholder'), '********', path);
       assert.equal(await form.count(), 1, path);
       assert.equal(await signIn.locator('html').getAttribute('data-color-mode'), 'custom');
       if (path === '/drive') {
@@ -364,6 +370,11 @@ async function verifySignInPresentation() {
 
 async function verifyOperatorShell() {
   const operator = await context.newPage();
+  await operator.addInitScript(() => {
+    localStorage.setItem('platform.appearance.v1', JSON.stringify({
+      fontScale: 1.4, colorMode: 'custom', accentColor: '#513a2a', backgroundColor: '#d8d2c3',
+    }));
+  });
   const operatorErrors = [];
   operator.on('pageerror', (error) => operatorErrors.push(error.message));
   let revoked = false;
@@ -377,7 +388,9 @@ async function verifyOperatorShell() {
         json: { user: { id: '1', email: 'operator@example.test' }, privacy: false, finance: false, catalog: true },
       });
     }
-    if (path === '/api/control/operator/catalog/plans') return request.fulfill({ json: { plans: [] } });
+    if (path === '/api/control/operator/catalog/plans') return request.fulfill({
+      json: { plans: [{ id: 'preview', name: 'Тестовый тариф', code: 'preview', version: 1, status: 'published', prices: [], features: {} }] },
+    });
     if (path === '/api/control/auth/logout') {
       revoked = request.request().headers().authorization === 'Bearer operator';
       return request.fulfill({ status: 204 });
@@ -402,6 +415,27 @@ async function verifyOperatorShell() {
     assert.equal(await pinnedHeader.evaluate((node) => node === document.querySelector('.app-header')), true);
     assert.equal(await pinnedNav.evaluate((node) => node === document.querySelector('.app-bottom-nav')), true);
 
+    const accordion = operator.locator('[data-row-key="preview"]');
+    await accordion.getByRole('button', { name: 'Тестовый тариф', exact: true }).click();
+    await accordion.getByRole('button', { name: 'Просмотреть', exact: true }).waitFor();
+    assert.ok(await operator.evaluate(() => {
+      const root = document.documentElement;
+      return root.dataset.colorMode === 'custom'
+        && getComputedStyle(root).getPropertyValue('--ui-font-scale').trim() === '1.4'
+        && root.scrollWidth <= window.innerWidth + 1;
+    }), 'The mobile catalog fits at 320px with a custom palette and 140% text');
+    await operator.setViewportSize({ width: 1440, height: 900 });
+    const planTable = operator.getByRole('table');
+    await planTable.getByRole('columnheader', { name: 'Версия', exact: true }).waitFor();
+    const fullWidth = (await planTable.boundingBox()).width;
+    assert.ok(fullWidth > 900, 'The catalog table must not be squeezed into an empty editor column');
+    await planTable.getByRole('button', { name: 'Просмотреть', exact: true }).click();
+    const editor = operator.getByRole('dialog');
+    await editor.waitFor();
+    assert.equal((await planTable.boundingBox()).width, fullWidth);
+    await operator.keyboard.press('Escape');
+    await editor.waitFor({ state: 'hidden' });
+    await operator.setViewportSize({ width: 320, height: 568 });
     await operator.getByRole('button', { name: 'Открыть меню', exact: true }).click();
     const menu = operator.getByRole('dialog', { name: 'Меню', exact: true });
     await menu.locator('.mobile-menu__footer button').click();
@@ -522,13 +556,15 @@ try {
     true,
     'focus did not move into the mobile menu',
   );
-  for (let index = 0; index < 12; index++) {
-    await page.keyboard.press('Tab');
-    assert.equal(
-      await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]'))),
-      true,
-      'focus escaped the mobile menu',
-    );
+  for (const key of ['Tab', 'Shift+Tab']) {
+    for (let index = 0; index < 12; index++) {
+      await page.keyboard.press(key);
+      assert.equal(
+        await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]'))),
+        true,
+        `focus escaped the mobile menu with ${key}`,
+      );
+    }
   }
   await page.keyboard.press('Escape');
   await menu.waitFor({ state: 'detached' });
@@ -572,7 +608,7 @@ try {
   await menu.waitFor();
   assert.equal(await menu.getByRole('link', { name: 'Тарифы', exact: true }).count(), 1);
   assert.equal(await menu.getByRole('link', { name: 'Настройки', exact: true }).getAttribute('aria-current'), 'page');
-  await menu.getByRole('button', { name: 'Войти', exact: true }).click();
+  await menu.getByRole('link', { name: 'Войти', exact: true }).click();
   await page.waitForURL(`${base}/login`);
   await menu.waitFor({ state: 'detached' });
   assert.equal(await page.evaluate(() => getComputedStyle(document.body).overflow), 'visible');

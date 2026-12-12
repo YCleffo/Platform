@@ -4,19 +4,18 @@ import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { computed } from 'vue';
-import { useEducationI18n } from '@/modules/education/i18n';
+import { actT } from '@/modules/activity/activityI18n';
 import type { QuestionEditorProps } from './assessmentEditorTypes';
 
 const props = defineProps<QuestionEditorProps>();
 
-const { t } = useEducationI18n();
 const selectedOptions = computed(() =>
   Array.isArray(props.question.answerKey) ? props.question.answerKey : [],
 );
 const answerOptions = computed(() =>
   (props.question.options ?? []).map((option, index) => ({
     value: option.id,
-    label: option.label || `${t('education.quizOptionPlaceholder')} ${index + 1}`,
+    label: option.label || `${actT('quizOptionPlaceholder')} ${index + 1}`,
   })),
 );
 </script>
@@ -31,7 +30,7 @@ const answerOptions = computed(() =>
       <AppCheckbox
         v-if="question.type !== 'single_choice'"
         :id="`asm-correct-${question.id}-${opt.id}`"
-        :label="`${t('education.correctOption')} ${oi + 1}`"
+        :label="`${actT('correctAnswerLabel')} ${oi + 1}`"
         :model-value="selectedOptions.includes(opt.id)"
         :disabled="isReadOnly || (selectedOptions.length === 1 && selectedOptions.includes(opt.id))"
         hide-label
@@ -40,14 +39,14 @@ const answerOptions = computed(() =>
       <AppInput
         :id="`asm-option-${question.id}-${opt.id}`"
         v-model="opt.label"
-        :label="t('education.quizOptionPlaceholder')"
+        :label="actT('quizOptionPlaceholder')"
         hide-label
         :disabled="isReadOnly"
-        :placeholder="`${t('education.quizOptionPlaceholder')} ${oi + 1}`"
+        :placeholder="`${actT('quizOptionPlaceholder')} ${oi + 1}`"
       />
       <AppButton
         v-if="!isReadOnly && (question.options?.length ?? 0) > 2"
-        :label="t('education.removeOption')"
+        :label="actT('removeOption')"
         icon="close"
         type="button"
         @click="actions.removeOption(question, oi)"
@@ -62,12 +61,12 @@ const answerOptions = computed(() =>
       variant="secondary"
       size="s"
     >
-      + {{ t('education.addOption') }}
+      + {{ actT('addOption') }}
     </AppButton>
     <AppDropdown
       v-if="question.type === 'single_choice'"
       :id="`asm-correct-${question.id}`"
-      :label="t('education.correctOption')"
+      :label="actT('correctAnswerLabel')"
       :model-value="typeof question.answerKey === 'string' ? question.answerKey : ''"
       :options="answerOptions"
       :disabled="isReadOnly"

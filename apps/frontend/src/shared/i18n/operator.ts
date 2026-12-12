@@ -3,15 +3,33 @@ export const operatorEn = {
   title: 'Commercial operator workspace',
   signIn: 'Operator sign-in',
   signOut: 'Sign out operator',
-  boundary:
-    'This workspace uses a separate session. A customer or Core session grants no operator rights. Operator authorization is checked by the server.',
+  boundary: 'Sign in with a Commercial account that has operator access.',
   openWorkspace: 'Open operator workspace',
   requests: 'Subject requests',
   incidents: 'Incidents',
   compensations: 'External compensation',
   catalog: 'Catalog',
+  registryTitle: 'Operator registers',
+  noRegistries: 'This account has access to the catalog only.',
+  account: 'Account',
+  registryEmpty: {
+    requests: {
+      title: 'No privacy requests',
+      description: 'Register requests to access, correct or erase personal data here.',
+    },
+    incidents: {
+      title: 'No privacy incidents',
+      description: 'Register personal data incidents and track their investigation here.',
+    },
+    compensations: {
+      title: 'No compensation cases',
+      description:
+        'This list shows paid plan changes that require an external refund or have an active refund attestation.',
+    },
+  },
   catalogEditor: {
     statusHeading: 'Status',
+    version: 'Version',
     title: 'Commercial catalog',
     subtitle: 'Create drafts, publish immutable versions and start the next version.',
     back: 'Back to operator workspace',
@@ -66,13 +84,9 @@ export const operatorEn = {
   sessionSecurity: 'Operator session security',
   securityHint:
     'Financial writes require MFA and recent authentication. Refresh your operator authentication here, then explicitly submit the pending form again.',
-  useRecovery: 'Use a recovery code',
   reauthenticate: 'Confirm operator identity',
   enroll: 'Set up operator authenticator',
   confirmMfa: 'Confirm authenticator',
-  saveRecovery: 'Save these recovery codes. They are shown once.',
-  savedRecovery: 'I saved the codes',
-  mfaCode: 'Authenticator or recovery code',
   addExisting: 'Add an existing user',
   directMembershipHint:
     'Use invitations for new people. This advanced action grants immediate membership to an already active Commercial user by exact ID. It requires MFA and server authorization.',
@@ -108,15 +122,35 @@ export const operatorRu = {
   title: 'Операторский раздел Commercial',
   signIn: 'Вход оператора',
   signOut: 'Выйти из операторского раздела',
-  boundary:
-    'Здесь отдельная сессия. Клиентский кабинет и Core не предоставляют операторские права. Полномочия проверяет сервер.',
+  boundary: 'Войдите с учётной записью Commercial, у которой есть операторские права.',
   openWorkspace: 'Открыть операторский раздел',
   requests: 'Обращения субъектов',
   incidents: 'Инциденты',
   compensations: 'Внешние компенсации',
   catalog: 'Каталог',
+  registryTitle: 'Журналы',
+  noRegistries: 'Этой учётной записи доступен только каталог.',
+  account: 'Аккаунт',
+  registryEmpty: {
+    requests: {
+      title: 'Обращений пока нет',
+      description:
+        'Здесь регистрируют запросы на доступ к персональным данным, их исправление или удаление.',
+    },
+    incidents: {
+      title: 'Инцидентов пока нет',
+      description:
+        'Здесь регистрируют инциденты с персональными данными и ведут ход расследования.',
+    },
+    compensations: {
+      title: 'Нет случаев для компенсации',
+      description:
+        'Здесь появляются оплаченные смены тарифа, для которых нужен или уже подтверждается возврат вне Platform.',
+    },
+  },
   catalogEditor: {
     statusHeading: 'Статус',
+    version: 'Версия',
     title: 'Каталог Commercial',
     subtitle: 'Создавайте черновики, публикуйте неизменяемые версии и начинайте следующую версию.',
     back: 'Вернуться в операторский раздел',
@@ -171,13 +205,9 @@ export const operatorRu = {
   sessionSecurity: 'Безопасность операторской сессии',
   securityHint:
     'Финансовые действия требуют MFA и свежей аутентификации. Подтвердите вход здесь, затем явно отправьте сохранённую форму.',
-  useRecovery: 'Использовать резервный код',
   reauthenticate: 'Подтвердить личность оператора',
   enroll: 'Подключить аутентификатор оператора',
   confirmMfa: 'Подтвердить аутентификатор',
-  saveRecovery: 'Сохраните резервные коды. Они показываются один раз.',
-  savedRecovery: 'Коды сохранены',
-  mfaCode: 'Код аутентификатора или резервный код',
   addExisting: 'Добавить существующего пользователя',
   directMembershipHint:
     'Для новых участников используйте приглашения. Это действие немедленно выдаёт доступ существующему активному пользователю Commercial по точному идентификатору. Требуются MFA и полномочия на сервере.',

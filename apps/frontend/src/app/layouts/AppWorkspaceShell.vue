@@ -1,7 +1,25 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, provide, ref, useId, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { useAppearance } from '@/app/appearance';
+import {
+  computed,
+  inject,
+  nextTick,
+  onBeforeUnmount,
+  provide,
+  ref,
+  shallowRef,
+  useId,
+  watch,
+  type Ref,
+} from 'vue';
+import {
+  matchedRouteKey,
+  useRoute,
+  useRouter,
+  type RouteLocationRaw,
+  type RouteRecordNormalized,
+} from 'vue-router';
+import { useI18n } from 'vue-i18n';
+import { setAccountInterfacePolicy, useAppearance } from '@/app/appearance';
 import AppScrollOverflow from '@/shared/ui/surfaces/AppScrollOverflow.vue';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
@@ -11,16 +29,27 @@ import AppHeader from '@/shared/ui/navigation/AppHeader.vue';
 import AppSkipLink from '@/shared/ui/navigation/AppSkipLink.vue';
 import AppBrandLink from './AppBrandLink.vue';
 import AppWorkspaceSidebar, { type WorkspaceSidebar } from './AppWorkspaceSidebar.vue';
-import { shellPageLabel } from '@/shared/ui/pages/pageHeading';
+import { registerPageHeading, shellPageLabel } from '@/shared/ui/pages/pageHeading';
+import { provideHeaderSearch } from '@/shared/navigation/headerSearch';
+import { publishShellPageTitle } from '@/app/pageMetadata';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { useCoreAccountSettings } from '@/core/admin/accountSettingsStore';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
+import AppNavLink from '@/shared/ui/navigation/AppNavLink.vue';
 import AppNavRail from '@/shared/ui/navigation/AppNavRail.vue';
+import { navigationLocation } from '@/shared/navigation/activeRoute';
 import { startsOnPageSurface } from '@/shared/navigation/pageSwipe';
 import AppBottomNav, {
   type BottomNavItem,
   type NavigationScrub,
 } from '@/shared/ui/navigation/AppBottomNav.vue';
 import AppMobileMenu from './AppMobileMenu.vue';
+import AppShellPreferences from './AppShellPreferences.vue';
+import AppShellProfile, { type WorkspaceProfileMenu } from './AppShellProfile.vue';
 import type { MenuGroup, MenuLink } from './appNavigationLinks';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import { AppIcon } from '@/shared/ui/icons';
 import SiteContextMenu from './SiteContextMenu.vue';
 
 const props = withDefaults(
@@ -35,23 +64,94 @@ const props = withDefaults(
     wrapActions?: boolean;
     compactContent?: boolean;
     fillPage?: boolean;
+    sessionAction?: { kind: 'signOut'; label?: string } | { kind: 'signIn'; to: RouteLocationRaw };
+    showCoreProfile?: boolean;
+    profileMenu?: WorkspaceProfileMenu;
   }>(),
   { mainId: 'main-content' },
 );
-const emit = defineEmits<{ command: []; operations: []; prefetch: [link: MenuLink] }>();
+const emit = defineEmits<{
+  command: [];
+  operations: [];
+  prefetch: [link: MenuLink];
+  signOut: [];
+}>();
 const router = useRouter();
 const route = useRoute();
+const { t } = useI18n();
 const { appearance, reducedMotion } = useAppearance();
 const menuOpen = ref(false);
 const menuId = `mobile-navigation-${useId()}`;
 const desktop = useMediaQuery('(min-width: 768px)');
+const adminAuth = useAdminAuthStore();
+const accountSettings = useCoreAccountSettings();
+const hasCoreAccount = computed(() => !!props.showCoreProfile && adminAuth.isAuthenticated);
+watch(
+  [hasCoreAccount, coreAdminSessionEpoch],
+  ([active]) => {
+    if (active) void accountSettings.load().catch(() => undefined);
+  },
+  { immediate: true },
+);
+watch(
+  () => (hasCoreAccount.value ? accountSettings.value?.settings.interface : null),
+  (policy) => setAccountInterfacePolicy(policy ?? null),
+  { immediate: true, flush: 'sync' },
+);
+onBeforeUnmount(() => setAccountInterfacePolicy(null));
+
+const {
+  target: searchTarget,
+  opened: searchOpen,
+  close: closeSearch,
+} = provideHeaderSearch(
+  route,
+  () => adminAuth.isAuthenticated,
+  () => !desktop.value,
+);
+const shellRecord = inject(matchedRouteKey, undefined)?.value;
+type PageHeading = {
+  title: Readonly<Ref<string>>;
+  record?: RouteRecordNormalized;
+  path: string;
+};
+const pageHeadings = shallowRef<readonly PageHeading[]>([]);
+provide(registerPageHeading, (title, record) => {
+  const heading = { title, record, path: route.path };
+  pageHeadings.value = [...pageHeadings.value, heading];
+  return () => {
+    pageHeadings.value = pageHeadings.value.filter((entry) => entry !== heading);
+  };
+});
+const pageTitle = computed(() => {
+  if (shellRecord && !route.matched.some((record) => record === shellRecord)) return '';
+  if (props.pageLabel) return props.pageLabel;
+  const headings = pageHeadings.value.filter(({ title }) => title.value.trim());
+  for (const record of [...route.matched].reverse()) {
+    const heading = headings.filter((entry) => entry.record === record).at(-1);
+    if (heading) return heading.title.value.trim();
+  }
+  return (
+    headings
+      .filter((entry) => !entry.record && entry.path === route.path)
+      .at(-1)
+      ?.title.value.trim() ?? ''
+  );
+});
+watch(
+  [() => route.path, pageTitle],
+  ([path, label], _previous, cleanup) => {
+    if (label) cleanup(publishShellPageTitle(path, label));
+  },
+  { immediate: true },
+);
 const sidebarCollapsed = ref(false);
 const sidebarStorageKey = computed(() =>
   props.sidebar ? `platform.${props.sidebar.id}.sidebar.collapsed` : undefined,
 );
 provide(
   shellPageLabel,
-  computed(() => props.pageLabel ?? ''),
+  computed(() => (desktop.value ? (props.pageLabel ?? '') : '')),
 );
 watch(
   sidebarStorageKey,
@@ -81,6 +181,11 @@ let releaseMenu: ReleaseOverlay | undefined;
 
 function closeMenu(): void {
   menuOpen.value = false;
+}
+
+function signOut(): void {
+  closeMenu();
+  emit('signOut');
 }
 
 function toggleMenu(event: MouseEvent): void {
@@ -150,6 +255,7 @@ const pageTransition = ref<
 const pageTransitioning = ref(false);
 const pageScroll = ref<HTMLElement | null>(null);
 const pageContent = ref<HTMLElement | null>(null);
+const bottomNavigation = shallowRef<InstanceType<typeof AppBottomNav> | null>(null);
 const pageOverflow = ref(false);
 const offset = ref(0);
 const scrubbing = ref(false);
@@ -213,7 +319,7 @@ async function endScrub(item: BottomNavItem | null, done?: () => void): Promise<
   const token = ++operation;
   committing = true;
   try {
-    await router.push(item.to ?? { name: item.routeName });
+    await router.push(navigationLocation(item));
     await nextTick();
   } finally {
     done?.();
@@ -389,19 +495,34 @@ watch(desktop, (value) => {
               />
             </template>
             <template
-              v-if="$slots['menu-footer']"
+              v-if="sessionAction"
               #footer
             >
-              <slot
-                name="menu-footer"
-                :close="closeMenu"
-              />
+              <AppButton
+                v-if="sessionAction.kind === 'signOut'"
+                block
+                variant="secondary"
+                leading-icon="logout"
+                @click="signOut"
+              >
+                {{ sessionAction.label ?? t('nav.logout') }}
+              </AppButton>
+              <AppButton
+                v-else
+                block
+                leading-icon="login"
+                :to="sessionAction.to"
+                @click="closeMenu"
+              >
+                {{ t('nav.login') }}
+              </AppButton>
             </template>
           </AppMobileMenu>
         </div>
         <AppHeader
           ref="shellHeader"
-          :wrap-actions="wrapActions"
+          :wrap-actions="desktop && wrapActions"
+          :panel-open="searchOpen"
         >
           <template
             v-if="!sidebar || !desktop"
@@ -422,32 +543,39 @@ watch(desktop, (value) => {
               name="header-context"
               :desktop="desktop"
             >
-              <span
-                v-if="pageLabel"
-                class="app-layout__section-title"
-                aria-hidden="true"
+              <div
+                v-if="pageLabel && (desktop || $slots['header-meta'])"
+                class="app-layout__title-group"
               >
-                {{ pageLabel }}
-              </span>
+                <span
+                  v-if="desktop"
+                  class="app-layout__section-title"
+                  aria-hidden="true"
+                >
+                  {{ pageLabel }}
+                </span>
+                <slot
+                  name="header-meta"
+                  :desktop="desktop"
+                />
+              </div>
               <AppNavRail
-                v-else
+                v-else-if="!pageLabel"
                 class="app-layout__nav"
                 :label="$t('nav.primary')"
                 :active-key="activeRoute"
                 orientation="horizontal"
               >
-                <RouterLink
+                <AppNavLink
                   v-for="item in items"
                   :key="item.routeName"
                   class="app-layout__nav-link"
                   :class="{ 'app-layout__nav-link--active': activeRoute === item.routeName }"
-                  active-class=""
-                  exact-active-class=""
-                  :to="item.to ?? { name: item.routeName }"
-                  :aria-current="activeRoute === item.routeName ? 'page' : undefined"
+                  :to="navigationLocation(item)"
+                  :current="activeRoute === item.routeName"
                 >
                   {{ item.label }}
-                </RouterLink>
+                </AppNavLink>
               </AppNavRail>
             </slot>
           </template>
@@ -462,6 +590,27 @@ watch(desktop, (value) => {
                 name="header-actions"
                 :desktop="desktop"
               />
+              <AppShellProfile
+                v-if="hasCoreAccount"
+                :menu="profileMenu"
+                :suspended="menuOpen"
+              />
+              <template v-if="desktop">
+                <AppShellPreferences show-appearance />
+                <AppIconButton
+                  v-if="sessionAction?.kind === 'signOut'"
+                  icon="logout"
+                  :label="sessionAction.label ?? t('nav.logout')"
+                  data-testid="logout"
+                  @click="signOut"
+                />
+                <AppIconButton
+                  v-else-if="sessionAction"
+                  icon="login"
+                  :label="t('nav.login')"
+                  :to="sessionAction.to"
+                />
+              </template>
             </div>
             <div class="app-layout__menu-slot">
               <div class="app-layout__menu-toggle">
@@ -488,6 +637,30 @@ watch(desktop, (value) => {
               </div>
             </div>
           </template>
+          <template #panel>
+            <div
+              class="app-layout__header-search"
+              :class="{ 'app-layout__header-search--open': searchOpen }"
+              :inert="!searchOpen || undefined"
+              :aria-hidden="!searchOpen || undefined"
+              role="search"
+              @keydown.esc.stop.prevent="closeSearch"
+            >
+              <div
+                ref="searchTarget"
+                class="app-layout__search-field"
+              />
+              <AppIconButton
+                :label="$t('common.close')"
+                @click="closeSearch"
+              >
+                <AppIcon
+                  name="close"
+                  :size="20"
+                />
+              </AppIconButton>
+            </div>
+          </template>
         </AppHeader>
       </div>
 
@@ -512,6 +685,7 @@ watch(desktop, (value) => {
             v-model="pageOverflow"
             :viewport="pageScroll"
             :content="pageContent"
+            :fixed-end-control="!desktop && items.length ? bottomNavigation?.$el : null"
           />
           <div
             ref="pageContent"
@@ -556,7 +730,7 @@ watch(desktop, (value) => {
                 class="app-layout__route"
                 :class="{ 'app-layout__route--scrubbing': scrubbing }"
               >
-                <slot />
+                <slot :desktop="desktop" />
               </div>
             </Transition>
           </div>
@@ -565,6 +739,7 @@ watch(desktop, (value) => {
 
       <Teleport to="body">
         <AppBottomNav
+          ref="bottomNavigation"
           :items="items"
           :hide-active-label="!appearance.mobileNavLabel"
           :disable-scrub="!appearance.mobilePageSwipe"
@@ -600,9 +775,7 @@ watch(desktop, (value) => {
     minmax(0, 1fr);
 }
 .app-workspace-shell--sidebar-collapsed {
-  --workspace-sidebar-width: calc(
-    var(--action-touch-min) + 2 * var(--space-8) + var(--control-stroke)
-  );
+  --workspace-sidebar-width: var(--app-layout-header-height);
 }
 .app-workspace-shell--has-sidebar::before {
   /* The space to the left of the centered workspace continues the header band. */
@@ -890,6 +1063,45 @@ watch(desktop, (value) => {
   color: var(--accent-text);
   transition: var(--theme-transition);
 }
+.app-layout__title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-12);
+  min-inline-size: 0;
+}
+
+.app-layout--mobile .app-layout__title-group {
+  inline-size: 100%;
+  justify-content: center;
+}
+
+.app-layout__header-search {
+  position: absolute;
+  inset: 0 var(--app-shell-gutter);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  opacity: 0;
+  clip-path: inset(0 0 0 100%);
+  pointer-events: none;
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-control-duration) var(--motion-ease),
+    clip-path var(--motion-control-duration) var(--motion-ease);
+}
+
+.app-layout__header-search--open {
+  opacity: 1;
+  clip-path: inset(0);
+  pointer-events: auto;
+}
+
+.app-layout__search-field {
+  flex: 1;
+  min-inline-size: 0;
+}
+
 .app-layout__section-title {
   display: block;
   min-inline-size: 0;
@@ -903,12 +1115,15 @@ watch(desktop, (value) => {
 .app-layout--desktop .app-layout__main {
   --app-layout-scroll-edge: var(--space-24);
   --app-layout-scroll-start: var(--space-12);
+}
+
+.app-layout--desktop .app-layout__main:not(:has([data-app-contained-body])) {
   scrollbar-gutter: stable both-edges;
 }
 
 .app-layout--compact-content .app-layout__main {
   --app-layout-content-gutter: var(--space-12);
-  --app-layout-scroll-edge: var(--space-12);
-  --app-layout-scroll-start: var(--space-8);
+  --app-layout-scroll-edge: var(--app-layout-content-gutter);
+  --app-layout-scroll-start: var(--app-layout-scroll-edge);
 }
 </style>

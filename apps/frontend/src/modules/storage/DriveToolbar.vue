@@ -4,7 +4,10 @@ import { useI18n } from 'vue-i18n';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
+import AppTableToolbar, {
+  type AppTableSort,
+  type AppTableSortOption,
+} from '@/shared/ui/data/AppTableToolbar.vue';
 import type { DropdownOption } from '@/shared/ui/menus/types';
 import type { DriveBreadcrumb, DriveKindFilter, DriveSortDir, DriveSortField } from './driveModel';
 
@@ -30,102 +33,106 @@ const kindOptions = computed<DropdownOption<DriveKindFilter>[]>(() => [
   { value: 'audio', label: t('drive.filterAudio') },
 ]);
 
-const sortOptions = computed<DropdownOption<DriveSortField>[]>(() => [
-  { value: 'date', label: t('drive.sortDate') },
-  { value: 'name', label: t('drive.sortName') },
-  { value: 'size', label: t('drive.sortSize') },
-]);
+const sortFields = ['date', 'name', 'size'] as const;
+const sortOptions = computed<AppTableSortOption[]>(() =>
+  sortFields.flatMap((key) =>
+    (['asc', 'desc'] as const).map((direction) => ({
+      value: { key, direction },
+      label: t(direction === 'asc' ? 'dataTable.sortAsc' : 'dataTable.sortDesc', {
+        column: t({ date: 'drive.sortDate', name: 'drive.sortName', size: 'drive.sortSize' }[key]),
+      }),
+    })),
+  ),
+);
+const tableSort = computed<AppTableSort>(() => ({ key: sort.value, direction: sortDir.value }));
+
+function selectSort(value: AppTableSort | null): void {
+  sort.value = sortFields.find((key) => key === value?.key) ?? 'date';
+  sortDir.value = value?.direction ?? 'desc';
+}
 </script>
 
 <template>
-  <AppToolbar class="cloud-drive__toolbar">
-    <template #start>
-      <nav
-        class="cloud-drive__breadcrumbs"
-        :aria-label="$t('drive.breadcrumbs')"
+  <div class="cloud-drive__toolbar">
+    <nav
+      class="cloud-drive__breadcrumbs"
+      :aria-label="$t('drive.breadcrumbs')"
+    >
+      <span
+        v-if="!currentFolder"
+        aria-current="location"
+      >
+        {{ $t('drive.rootFolder') }}
+      </span>
+      <AppButton
+        v-else
+        size="s"
+        variant="ghost"
+        @click="emit('openFolder', '')"
+      >
+        {{ $t('drive.rootFolder') }}
+      </AppButton>
+      <template
+        v-for="crumb in breadcrumbs"
+        :key="crumb.path"
       >
         <span
-          v-if="!currentFolder"
+          class="cloud-drive__crumb-sep"
+          aria-hidden="true"
+        >
+          /
+        </span>
+        <span
+          v-if="currentFolder === crumb.path"
           aria-current="location"
         >
-          {{ $t('drive.rootFolder') }}
+          {{ crumb.name }}
         </span>
         <AppButton
           v-else
           size="s"
           variant="ghost"
-          @click="emit('openFolder', '')"
+          @click="emit('openFolder', crumb.path)"
         >
-          {{ $t('drive.rootFolder') }}
+          {{ crumb.name }}
         </AppButton>
-        <template
-          v-for="crumb in breadcrumbs"
-          :key="crumb.path"
-        >
-          <span
-            class="cloud-drive__crumb-sep"
-            aria-hidden="true"
-          >
-            /
-          </span>
-          <span
-            v-if="currentFolder === crumb.path"
-            aria-current="location"
-          >
-            {{ crumb.name }}
-          </span>
-          <AppButton
-            v-else
-            size="s"
-            variant="ghost"
-            @click="emit('openFolder', crumb.path)"
-          >
-            {{ crumb.name }}
-          </AppButton>
-        </template>
-      </nav>
-    </template>
-
-    <template #filters>
-      <div class="cloud-drive__search">
+      </template>
+    </nav>
+    <AppTableToolbar
+      :label="t('drive.title')"
+      :sort="tableSort"
+      :sort-options="sortOptions"
+      @update:sort="selectSort"
+    >
+      <template #search>
         <AppSearchField
+          header-search="local"
           id="drive-search-input"
           v-model="search"
           :label="$t('drive.searchPlaceholder')"
-          :placeholder="$t('drive.searchPlaceholder')"
           size="s"
           data-testid="drive-search-input"
         />
-      </div>
-      <div class="cloud-drive__filter">
+      </template>
+      <template #filters>
         <AppDropdown
           v-model="kind"
           :label="$t('drive.filterAll')"
           :options="kindOptions"
           size="s"
         />
-      </div>
-      <div class="cloud-drive__filter">
-        <AppDropdown
-          v-model="sort"
-          :label="$t('drive.sortBy')"
-          :options="sortOptions"
-          size="s"
-        />
-      </div>
-      <AppButton
-        :icon="sortDir === 'asc' ? 'arrow-up' : 'arrow-down'"
-        :label="$t(sortDir === 'asc' ? 'drive.sortDescending' : 'drive.sortAscending')"
-        class="cloud-drive__sort-dir"
-        variant="secondary"
-        size="s"
-        @click="sortDir = sortDir === 'asc' ? 'desc' : 'asc'"
-      />
-    </template>
-  </AppToolbar>
+      </template>
+    </AppTableToolbar>
+  </div>
 </template>
 
 <style scoped>
+.cloud-drive__toolbar {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
 .cloud-drive__breadcrumbs {
   display: flex;
   align-items: center;
@@ -142,25 +149,5 @@ const sortOptions = computed<DropdownOption<DriveSortField>[]>(() => [
 }
 .cloud-drive__crumb-sep {
   color: var(--text-2);
-}
-
-.cloud-drive__search {
-  flex: 1 1 14rem;
-  min-width: 0;
-}
-
-.cloud-drive__filter {
-  flex: 1 1 6rem;
-  min-width: 0;
-}
-
-.cloud-drive__sort-dir {
-  flex: 0 0 auto;
-}
-
-@media (max-width: 767px) {
-  .cloud-drive__search {
-    flex-basis: 100%;
-  }
 }
 </style>

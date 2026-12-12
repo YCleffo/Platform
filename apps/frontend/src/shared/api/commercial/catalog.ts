@@ -9,6 +9,6 @@ export interface CommercialCatalogApi {
 export function createCommercialCatalogApi(http: HttpClient): CommercialCatalogApi {
   return {
     listPlans: () =>
-      http.get<PlanCatalogResponse>('/catalog/plans', { validate: isPlanCatalogResponse }),
+      http.get<PlanCatalogResponse>('/catalog/plans', { auth: false, validate: isPlanCatalogResponse }),
   };
 }

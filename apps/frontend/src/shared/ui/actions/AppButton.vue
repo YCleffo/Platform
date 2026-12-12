@@ -5,7 +5,7 @@ import { AppIcon, LoaderCircle } from '@/shared/ui/icons';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 
 interface Props {
-  variant?: 'primary' | 'secondary' | 'soft' | 'ghost' | 'danger';
+  variant?: 'primary' | 'secondary' | 'soft' | 'ghost' | 'text' | 'danger';
   size?: 'xs' | 's' | 'm' | 'l';
   /** Compact targets are for closely spaced actions in lists and panels. */
   touchTarget?: 'default' | 'compact';
@@ -46,14 +46,14 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const isDisabled = computed(() => props.disabled || props.loading);
+const isLink = computed(() => props.to !== undefined || props.href !== undefined);
 const iconSize = computed(() => ({ xs: 16, s: 18, m: 20, l: 22 })[props.size]);
 const rootTag = computed(() => {
-  if (props.to !== undefined) return RouterLink;
-  if (props.href !== undefined) return 'a';
-  return 'button';
+  if (!isLink.value) return 'button';
+  return !isDisabled.value && props.to !== undefined ? RouterLink : 'a';
 });
-const isLink = computed(() => rootTag.value !== 'button');
 const rootAttrs = computed(() => {
+  if (isLink.value && isDisabled.value) return { role: 'link' };
   if (props.to !== undefined) return { to: props.to };
   if (props.href !== undefined) {
     return { href: props.href, target: props.target, rel: props.rel };
@@ -93,6 +93,7 @@ function onClick(event: MouseEvent): void {
     :aria-label="label"
     :aria-busy="loading ? 'true' : undefined"
     @click.capture="onClick"
+    @auxclick.capture="onClick"
   >
     <span class="app-button__content">
       <AppIcon
@@ -312,6 +313,16 @@ function onClick(event: MouseEvent): void {
 
 .app-button--ghost:active:not(:disabled, [aria-disabled='true']) {
   background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.app-button--text {
+  background: transparent;
+  color: var(--text-2);
+}
+
+.app-button--text:hover:not(:disabled, [aria-disabled='true']),
+.app-button--text:active:not(:disabled, [aria-disabled='true']) {
   color: var(--text-1);
 }
 

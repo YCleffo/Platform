@@ -34,7 +34,7 @@
 - [Наблюдаемость, метрики и оповещения](../infra/observability/README.md).
 - [Установка Windows Agent в ВМ](../apps/agent/VM_DEPLOYMENT.md).
 - [Поставщик учётных данных Windows](../apps/agent/CREDENTIAL_PROVIDER.md).
-- [Сборка Credential Provider](../apps/agent/Platform.CredentialProvider/README.md).
+- [Сборка Credential Provider](../apps/agent/Service/Native/CredentialProvider/README.md).
 - [Синтетические данные для локального Education](../scripts/dev/education/README.md).
 
 ## Архитектура

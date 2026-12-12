@@ -26,6 +26,9 @@ vi.mock('../i18n', () => ({
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
 }));
 vi.mock('./api', () => ({ parentApi: { context: vi.fn() } }));
+vi.mock('@/modules/workspace/useOperationsCenter', () => ({
+  useOperationsCenter: () => ({ setOrganizationId: vi.fn() }),
+}));
 const first: ParentChild = {
   id: '01900000-0000-7000-8000-000000000001',
   personId: '01900000-0000-7000-8000-000000000002',

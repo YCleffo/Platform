@@ -113,7 +113,8 @@ const change = useForm({
 });
 
 const { submitting, message, error, run, clearError } = useAsyncAction(async () => {
-  if (step.value === 'mfa_required') {
+  const verifyingMfa = step.value === 'mfa_required';
+  if (verifyingMfa) {
     await auth.verifyMfa(
       mode.value === 'totp' ? code.value.trim() : null,
       mode.value === 'recovery' ? recoveryCode.value.trim() : null,
@@ -127,6 +128,8 @@ const { submitting, message, error, run, clearError } = useAsyncAction(async () 
     login.values.password = '';
   }
   if (active && auth.isAuthenticated) {
+    if (verifyingMfa) await mfaFields.value?.showSuccess();
+    if (!active || !auth.isAuthenticated) return;
     if (props.onSignedIn) await props.onSignedIn();
     else await router.replace(destination.value);
   }
@@ -149,7 +152,7 @@ async function retryRestore(): Promise<void> {
 
 const visibleError = computed(() =>
   auth.restoreUnavailable && step.value === 'login'
-    ? i18n.global.t('coreAuth.sessionRestoreFailed')
+    ? i18n.global.t('auth.sessionRestoreFailed')
     : step.value === 'password_change_required' &&
         error.value instanceof ApiError &&
         error.value.code === 'auth.invalid_credentials'
@@ -180,7 +183,6 @@ watch(
         step.value = next;
       }
       editMfa();
-      if (status === 'mfa_required') void nextTick(() => mfaFields.value?.focus());
     }
   },
   { immediate: true },
@@ -235,7 +237,13 @@ async function onSubmit(): Promise<void> {
       return;
     }
   }
-  await run();
+  const verifyingMfa = step.value === 'mfa_required';
+  if (!(await run()) && verifyingMfa && active && step.value === 'mfa_required') {
+    code.value = '';
+    recoveryCode.value = '';
+    await nextTick();
+    mfaFields.value?.focus();
+  }
 }
 async function signInWithPasskey(): Promise<void> {
   if (submitting.value || providerAction.submitting.value || passkeySupport !== 'available') return;
@@ -281,7 +289,7 @@ async function signInWithPasskey(): Promise<void> {
         :loading="retryingRestore"
         @click="retryRestore"
       >
-        {{ $t('coreAuth.retrySessionRestore') }}
+        {{ $t('auth.retrySessionRestore') }}
       </AppButton>
       <AppButton
         v-if="additionalMethods"
@@ -371,6 +379,7 @@ async function signInWithPasskey(): Promise<void> {
         :disabled="submitting"
         :invalid="Boolean(mfaError ?? visibleError)"
         @edit="editMfa"
+        @completed="onSubmit"
       />
     </template>
     <template #footer>

@@ -23,7 +23,7 @@ vi.mock('@/shared/api/core/adminAuth', () => ({
     completePasskeyAuthentication: vi.fn(),
   },
 }));
-vi.mock('@/shared/api/core/adminHttp', () => ({ coreAdminHttp: { get: vi.fn() } }));
+vi.mock('@/shared/api/core/adminHttp', () => ({ coreAdminHttp: { get: vi.fn(), patch: vi.fn() } }));
 vi.mock('@/shared/webauthn', () => ({ authenticatePasskey: vi.fn() }));
 const tokens = (id: string): CoreAdminLoginResult => ({
   status: 'authenticated',
@@ -40,6 +40,18 @@ const me = (id: string, personId: string | null = null): CoreAdminIdentity => ({
   locale: 'en',
   timezone: 'UTC',
   sessionId: `session-${id}`,
+});
+const profile = (personId: string, givenName: string) => ({
+  person: {
+    id: personId,
+    givenName,
+    familyName: 'Fixture',
+    middleName: null,
+    displayName: null,
+    birthDate: null,
+    jobTitle: null,
+  },
+  avatarBase64: null,
 });
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -58,6 +70,51 @@ beforeEach(() => {
 });
 
 describe('Core sign-in lifecycle', () => {
+  it('accepts account preferences in the current identity and prevents a second save while pending', async () => {
+    vi.mocked(coreAdminAuth.login).mockResolvedValue(tokens('a'));
+    vi.mocked(coreAdminAuth.me).mockResolvedValue(me('a'));
+    const response = deferred<{ locale: string; timezone: null; roles: string[] }>();
+    vi.mocked(coreAdminHttp.patch).mockReturnValue(response.promise);
+    const auth = useAdminAuthStore();
+    await auth.login('a@example.test', 'fixture');
+
+    const saving = auth.savePreferences({ timezone: null });
+    expect(auth.preferencesSaving).toBe(true);
+    await expect(auth.savePreferences({ locale: 'ru-RU' })).rejects.toBeInstanceOf(SupersededOperationError);
+    expect(coreAdminHttp.patch).toHaveBeenCalledExactlyOnceWith(
+      '/auth/me/preferences',
+      { timezone: null },
+      expect.any(AbortSignal),
+    );
+    response.resolve({ locale: 'en', timezone: null, roles: ['core.superadmin'] });
+    expect(await saving).toEqual({ locale: 'en', timezone: null });
+    expect(auth.identity).toEqual({ ...me('a'), timezone: null });
+    expect(auth.preferencesSaving).toBe(false);
+    expect(coreAdminAuth.me).toHaveBeenCalledOnce();
+  });
+
+  it('aborts a pending preference save on account change and ignores a late reply', async () => {
+    vi.mocked(coreAdminAuth.login)
+      .mockResolvedValueOnce(tokens('a'))
+      .mockResolvedValueOnce(tokens('b'));
+    vi.mocked(coreAdminAuth.me)
+      .mockResolvedValueOnce(me('a'))
+      .mockResolvedValueOnce(me('b'));
+    const response = deferred<{ locale: string; timezone: string }>();
+    vi.mocked(coreAdminHttp.patch).mockReturnValue(response.promise);
+    const auth = useAdminAuthStore();
+    await auth.login('a@example.test', 'fixture');
+    const saving = auth.savePreferences({ locale: 'ru-RU' });
+    const signal = vi.mocked(coreAdminHttp.patch).mock.calls[0]?.[2];
+
+    await auth.login('b@example.test', 'fixture');
+    expect(signal?.aborted).toBe(true);
+    response.resolve({ locale: 'ru-RU', timezone: 'Asia/Yekaterinburg' });
+    await expect(saving).rejects.toBeInstanceOf(SupersededOperationError);
+    expect(auth.identity).toEqual(me('b'));
+    expect(auth.preferencesSaving).toBe(false);
+  });
+
   it('shares browser recovery and restores the verified identity without another request', async () => {
     sessionStorage.setItem('platform.core.browser-tab', '11111111-1111-4111-8111-111111111111');
     const restored = { ...tokens('a'), identity: me('a') } as Awaited<
@@ -90,6 +147,22 @@ describe('Core sign-in lifecycle', () => {
     expect(sessionStorage.getItem(key)).toBeNull();
     expect(store.isAuthenticated).toBe(false);
   });
+
+  it('clears a stale tab marker when Core reports no active session and does not retry', async () => {
+    const key = 'platform.core.browser-tab';
+    sessionStorage.setItem(key, '11111111-1111-4111-8111-111111111111');
+    vi.mocked(coreAdminAuth.restoreBrowserSession).mockResolvedValue(null);
+    const store = useAdminAuthStore();
+    await store.restoreBrowserSession();
+    await store.restoreBrowserSession();
+
+    expect(store.isAuthenticated).toBe(false);
+    expect(store.restoreUnavailable).toBe(false);
+    expect(coreAdminSession.accessToken()).toBeNull();
+    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(coreAdminAuth.restoreBrowserSession).toHaveBeenCalledOnce();
+  });
+
   it('keeps passkey MFA continuation in the same authentication state machine', async () => {
     vi.mocked(coreAdminAuth.startPasskeyAuthentication).mockResolvedValue({
       challenge: 'AQID',
@@ -262,28 +335,32 @@ describe('Core sign-in lifecycle', () => {
     expect(coreAdminSession.accessToken()).toBeNull();
   });
 
-  it('ignores late person decoration from a previous session', async () => {
-    const person = deferred<Record<string, unknown>>();
-    vi.mocked(coreAdminHttp.get).mockReturnValue(person.promise);
+  it('ignores a late profile after signing back in as the same person', async () => {
+    const person = deferred<ReturnType<typeof profile>>();
+    vi.mocked(coreAdminHttp.get)
+      .mockReturnValueOnce(person.promise)
+      .mockResolvedValueOnce(profile('person-a', 'Current'));
     vi.mocked(coreAdminAuth.login)
       .mockResolvedValueOnce(tokens('a'))
       .mockResolvedValueOnce(tokens('b'));
     vi.mocked(coreAdminAuth.me)
-      .mockResolvedValueOnce({ ...me('a', 'person-a'), permissions: ['core.persons.read'] })
-      .mockResolvedValueOnce(me('b'));
+      .mockResolvedValueOnce(me('a', 'person-a'))
+      .mockResolvedValueOnce(me('b', 'person-a'));
     const auth = useAdminAuthStore();
     await auth.login('a@example.test', 'password');
+    const previous = auth.loadProfile();
     await auth.logout();
     await auth.login('b@example.test', 'password');
-    person.resolve({ displayName: 'Previous user' });
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(coreAdminHttp.get).toHaveBeenCalledTimes(1);
+    await auth.loadProfile();
+    person.resolve(profile('person-a', 'Previous'));
+    await expect(previous).rejects.toMatchObject({ name: 'AbortError' });
+    expect(coreAdminHttp.get).toHaveBeenCalledTimes(2);
     expect(auth.identity?.account.id).toBe('b');
-    expect(auth.displayName).toBeNull();
+    expect(auth.profile?.person.givenName).toBe('Current');
   });
 
   it('does not request the global Person API for an Education teacher without directory permission', async () => {
+    vi.mocked(coreAdminHttp.get).mockResolvedValue(profile('teacher-person', 'Teacher'));
     vi.mocked(coreAdminAuth.login).mockResolvedValue(tokens('teacher'));
     vi.mocked(coreAdminAuth.me).mockResolvedValue({
       ...me('teacher', 'teacher-person'),
@@ -291,8 +368,13 @@ describe('Core sign-in lifecycle', () => {
     });
     const auth = useAdminAuthStore();
     await auth.login('teacher@example.test', 'password');
+    await auth.loadProfile();
     expect(auth.isAuthenticated).toBe(true);
-    expect(coreAdminHttp.get).not.toHaveBeenCalled();
+    expect(coreAdminHttp.get).toHaveBeenCalledExactlyOnceWith(
+      '/auth/me/profile',
+      expect.any(AbortSignal),
+    );
+    expect(auth.profile?.person.givenName).toBe('Teacher');
   });
 
   it('does not remove an established session when its login view unmounts', async () => {

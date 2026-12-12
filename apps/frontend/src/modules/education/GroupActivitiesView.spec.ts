@@ -1,6 +1,7 @@
 import { config, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AssessmentPolicyFields from '@/modules/activity/components/AssessmentPolicyFields.vue';
 import ActivityConfigFields from './ActivityConfigFields.vue';
 import { i18n } from '@/shared/i18n';
 import { ref } from 'vue';
@@ -95,6 +96,28 @@ async function open() {
   return wrapper;
 }
 describe('teacher activity assignment and period integration', () => {
+  it('uses the shared assessment policies with the configured assignment inputs', async () => {
+    const wrapper = mount(ActivityConfigFields, {
+      props: { activityCode: 'platform-assessment', modelValue: { language: 'ru' } },
+    });
+    wrappers.push(wrapper);
+    expect(wrapper.findComponent(AssessmentPolicyFields).exists()).toBe(true);
+    const passing = wrapper.get<HTMLInputElement>('#activity-config-passing-score');
+    expect(passing.element.step).toBe('5');
+    await passing.setValue('85');
+    await wrapper.get<HTMLInputElement>('#activity-config-shuffle-options').setValue(true);
+    expect(wrapper.emitted('update:modelValue')).toEqual([
+      [{ language: 'ru', passingScorePercent: 85 }],
+      [{ language: 'ru', shuffleOptions: true }],
+    ]);
+    await wrapper.get('#activity-config-reveal-policy').trigger('click');
+    const revealMenu = document.getElementById('activity-config-reveal-policy-menu');
+    const policies = revealMenu?.querySelectorAll<HTMLElement>('[data-menu-id]');
+    expect(Array.from(policies ?? [], (option) => option.dataset.menuId)).toEqual([
+      'after_grading', 'immediate', 'never',
+    ]);
+  });
+
   it('assigns a server-catalog Logic activity to one group student using Logic settings', async () => {
     const wrapper = await open();
     const dropdowns = wrapper.findAllComponents(AppDropdown);
@@ -121,6 +144,7 @@ describe('teacher activity assignment and period integration', () => {
   });
   it('applies a valid period to both server analytics and attempt history', async () => {
     const wrapper = await open();
+    const before = vi.mocked(activityApi.groupProgress).mock.calls.length;
     const inputs = wrapper.findAllComponents(AppInput);
     inputs
       .find((input) => input.props('id') === 'group-activity-period-from')!
@@ -129,6 +153,7 @@ describe('teacher activity assignment and period integration', () => {
       .find((input) => input.props('id') === 'group-activity-period-to')!
       .vm.$emit('update:modelValue', '2026-11-14');
     await wrapper.vm.$nextTick();
+    expect(activityApi.groupProgress).toHaveBeenCalledTimes(before);
     await wrapper.findAll('form')[1]!.trigger('submit');
     await flushPromises();
     expect(activityApi.groupProgress).toHaveBeenLastCalledWith(
@@ -139,6 +164,7 @@ describe('teacher activity assignment and period integration', () => {
       'platform-typing',
       expect.any(AbortSignal),
     );
+    expect(activityApi.groupProgress).toHaveBeenCalledTimes(before + 1);
     expect(educationApi.groupActivityResults).toHaveBeenLastCalledWith(
       'school-a',
       'group-a',
@@ -155,5 +181,7 @@ describe('teacher activity assignment and period integration', () => {
     expect(
       wrapper.findAll('form')[1]!.get('button[type="submit"]').attributes('disabled'),
     ).toBeDefined();
+    await wrapper.findAll('form')[1]!.trigger('submit');
+    expect(activityApi.groupProgress).toHaveBeenCalledTimes(before + 1);
   });
 });

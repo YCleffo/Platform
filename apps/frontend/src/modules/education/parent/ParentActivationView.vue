@@ -1,18 +1,20 @@
 <script setup lang="ts">
+import AppCenteredPage from '@/shared/ui/pages/AppCenteredPage.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import { onScopeDispose, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
-import { coreAdminSession } from '@/core/admin/session';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
+import { SupersededOperationError } from '@/shared/api/errors';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
 import { useEducationI18n } from '../i18n';
 import { useEducationError } from '../resources';
 import { parentApi } from './api';
-import '../education.css';
 const auth = useAdminAuthStore();
 const router = useRouter();
 const { t } = useEducationI18n();
@@ -24,64 +26,75 @@ const code = ref(''),
 const registering = ref(false),
   busy = ref(false),
   error = ref('');
-let active = true;
+let signingIn = false;
 let controller: AbortController | null = null;
-watch(
-  () => auth.isAuthenticated,
-  (value) => {
-    if (!value) {
-      controller?.abort();
-      code.value = '';
-      password.value = '';
-      repeated.value = '';
-    }
-  },
-);
-async function activate(): Promise<void> {
-  if (busy.value) return;
+function reset(): void {
+  controller?.abort();
+  controller = null;
+  code.value = '';
+  email.value = '';
+  password.value = '';
+  repeated.value = '';
+  busy.value = false;
   error.value = '';
-  if (registering.value && (password.value.length < 12 || password.value !== repeated.value)) {
+}
+watch(
+  coreAdminSessionEpoch,
+  () => {
+    if (!signingIn) reset();
+  },
+  { flush: 'sync' },
+);
+onScopeDispose(reset);
+
+async function activate(): Promise<void> {
+  if (busy.value || !code.value.trim()) return;
+  error.value = '';
+  const registeringGuest = registering.value && !auth.isAuthenticated;
+  if (registeringGuest && (password.value.length < 12 || password.value !== repeated.value)) {
     error.value = t('education.passwordMismatch');
     return;
   }
   busy.value = true;
   const request = new AbortController();
   controller = request;
-  const epoch = coreAdminSession.epoch();
+  const current = () => controller === request && !request.signal.aborted;
   try {
-    if (registering.value && !auth.isAuthenticated) {
+    if (registeringGuest) {
       await parentApi.register(
         { code: code.value.trim(), email: email.value.trim(), password: password.value },
         request.signal,
       );
-      if (!active || request.signal.aborted || epoch !== coreAdminSession.epoch()) return;
-      await auth.login(email.value, password.value);
+      if (!current()) return;
+      // The login below intentionally establishes a new session for the newly registered parent.
+      signingIn = true;
+      try {
+        await auth.login(email.value, password.value);
+      } finally {
+        signingIn = false;
+      }
     } else await parentApi.activate(code.value.trim(), request.signal);
-    if (active && !request.signal.aborted && auth.isAuthenticated) {
+    if (current() && auth.isAuthenticated) {
       code.value = '';
       await router.replace('/parent/home');
     }
   } catch (failure) {
-    if (active && !request.signal.aborted) error.value = issue(failure);
+    if (current() && !(failure instanceof SupersededOperationError)) error.value = issue(failure);
   } finally {
-    password.value = '';
-    repeated.value = '';
-    if (active) busy.value = false;
+    if (current()) {
+      controller = null;
+      password.value = '';
+      repeated.value = '';
+      busy.value = false;
+    }
   }
 }
-onScopeDispose(() => {
-  active = false;
-  controller?.abort();
-  code.value = '';
-  password.value = '';
-  repeated.value = '';
-});
 </script>
 <template>
-  <main class="education-login">
+  <AppCenteredPage>
     <AppPage width="narrow">
       <template #header>
-        <p class="edu-brand">{{ $t('moduleNames.education') }}</p>
+        <p class="app-brand-title">{{ $t('moduleNames.education') }}</p>
         <AppPageHeader
           class="edu-page-title"
           :title="t('education.activateParentInvitation')"
@@ -97,18 +110,32 @@ onScopeDispose(() => {
               {{ t('education.parentExistingAccount') }}
             </AppButton>
           </p>
-          <button
+          <AppButton
             type="button"
-            class="edu-link"
+            variant="secondary"
             @click="registering = true"
           >
             {{ t('education.parentNewAccount') }}
-          </button>
+          </AppButton>
+          <p>
+            <RouterLink
+              to="/education/login"
+              class="app-compact-link"
+            >
+              {{ t('education.back') }}
+            </RouterLink>
+          </p>
         </template>
-        <form
+        <AppFormPage
           v-else
-          class="edu-form"
-          @submit.prevent="activate"
+          width="full"
+          :action-error="error"
+          :submitting="busy"
+          :submit-disabled="!code.trim()"
+          :submit-label="t('education.activate')"
+          :cancel-to="auth.isAuthenticated ? '/parent/home' : '/education/login'"
+          :cancel-label="t(auth.isAuthenticated ? 'education.parentCabinet' : 'education.back')"
+          @submit="activate"
         >
           <AppInput
             id="parent-invite-code"
@@ -146,41 +173,10 @@ onScopeDispose(() => {
               required
               :disabled="busy"
             />
-            <p class="edu-subtle">{{ t('education.parentNewAccountHint') }}</p>
+            <p class="app-secondary-text">{{ t('education.parentNewAccountHint') }}</p>
           </template>
-          <p
-            v-if="error"
-            class="edu-error"
-            role="alert"
-          >
-            {{ error }}
-          </p>
-          <AppButton
-            leading-icon="check"
-            type="submit"
-            :disabled="busy"
-            variant="primary"
-          >
-            {{ t(busy ? 'education.loading' : 'education.activate') }}
-          </AppButton>
-        </form>
-        <p>
-          <RouterLink
-            v-if="auth.isAuthenticated"
-            to="/parent/home"
-            class="edu-link"
-          >
-            {{ t('education.parentCabinet') }}
-          </RouterLink>
-          <RouterLink
-            v-else
-            to="/education/login"
-            class="edu-link"
-          >
-            {{ t('education.back') }}
-          </RouterLink>
-        </p>
+        </AppFormPage>
       </AppPageSection>
     </AppPage>
-  </main>
+  </AppCenteredPage>
 </template>

@@ -88,6 +88,7 @@ final readonly class PostgresPersonRepository implements PersonRepository
                     middle_name,
                     display_name,
                     birth_date::text AS birth_date,
+                    job_title,
                     to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at,
                     to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS updated_at,
                     to_char(archived_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS archived_at
@@ -118,6 +119,11 @@ final readonly class PostgresPersonRepository implements PersonRepository
         self::addUpdate($assignments, $params, 'family_name', $command->familyNameProvided, $command->familyName);
         self::addUpdate($assignments, $params, 'middle_name', $command->middleNameProvided, $command->middleName);
         self::addUpdate($assignments, $params, 'display_name', $command->displayNameProvided, $command->displayName);
+        self::addUpdate($assignments, $params, 'job_title', $command->jobTitleProvided, $command->jobTitle);
+        if ($command->avatarProvided) {
+            $assignments[] = "avatar_jpeg = decode(:avatar, 'base64')";
+            $params[':avatar'] = $command->avatarBase64;
+        }
         if ($command->birthDateProvided) {
             $assignments[] = 'birth_date = CAST(:birth_date AS date)';
             $params[':birth_date'] = $command->birthDate;
@@ -128,13 +134,26 @@ final readonly class PostgresPersonRepository implements PersonRepository
             ->createCommand(
                 'UPDATE core.persons SET '
                 . implode(', ', $assignments)
-                . ' WHERE id = CAST(:id AS uuid) AND archived_at IS NULL RETURNING '
+                . ' WHERE id = CAST(:id AS uuid) AND archived_at IS NULL'
+                . ($command->activeOnly ? " AND status = 'active'" : '')
+                . ' RETURNING '
                 . self::RETURNING_COLUMNS,
                 $params,
             )
             ->queryOne();
 
         return is_array($row) ? self::map($row) : null;
+    }
+
+    public function avatarBase64(string $id): ?string
+    {
+        $avatar = $this->db->createCommand(
+            "SELECT replace(encode(avatar_jpeg, 'base64'), chr(10), '')
+             FROM core.persons WHERE id = CAST(:id AS uuid) AND archived_at IS NULL",
+            [':id' => $id],
+        )->queryScalar();
+
+        return is_string($avatar) ? $avatar : null;
     }
 
     public function archive(string $id): ?PersonView
@@ -161,6 +180,7 @@ final readonly class PostgresPersonRepository implements PersonRepository
             middle_name,
             display_name,
             birth_date::text AS birth_date,
+            job_title,
             to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at,
             to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS updated_at,
             to_char(archived_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS archived_at
@@ -174,6 +194,7 @@ final readonly class PostgresPersonRepository implements PersonRepository
         middle_name,
         display_name,
         birth_date::text AS birth_date,
+        job_title,
         to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at,
         to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS updated_at,
         to_char(archived_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS archived_at
@@ -195,6 +216,7 @@ final readonly class PostgresPersonRepository implements PersonRepository
             createdAt: (string) $row['created_at'],
             updatedAt: (string) $row['updated_at'],
             archivedAt: self::nullableString($row['archived_at']),
+            jobTitle: self::nullableString($row['job_title']),
         );
     }
 

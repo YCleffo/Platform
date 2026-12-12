@@ -2,13 +2,14 @@
   --app-tooltip-max-width: 60vw;
   --app-tooltip-max-height: 100vh;
   position: fixed;
+  pointer-events: none;
   z-index: var(--z-tooltip);
   box-sizing: border-box;
   width: max-content;
   max-width: var(--app-tooltip-max-width);
   max-height: var(--app-tooltip-max-height, 100vh);
   max-height: var(--app-tooltip-max-height, 100dvh);
-  overflow: auto;
+  overflow: hidden;
   overflow-wrap: anywhere;
   text-wrap: pretty;
   padding: var(--space-6) var(--space-8);
@@ -20,10 +21,22 @@
   font-weight: var(--type-body-small-weight);
   letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
+  opacity: 1;
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-leave-duration) var(--motion-ease);
 }
 
 .app-tooltip__bubble[data-below='true'] {
   animation: app-tooltip-reveal var(--motion-control-duration) var(--motion-ease) both;
+}
+
+.app-tooltip__bubble--leaving {
+  opacity: 0;
+}
+
+.app-tooltip__bubble--leaving .app-tooltip__content {
+  visibility: hidden;
 }
 
 @keyframes app-tooltip-reveal {

@@ -3,12 +3,12 @@ import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { studentSession } from './session';
 import { activityApi } from '../activityApi';
-import { useHomeworkResource } from '../homework/resources';
+import { useOrganizationResource } from '../organizationResource';
 import { useEducationI18n } from '../i18n';
 import EducationState from '../EducationState.vue';
 import AchievementList from '../AchievementList.vue';
 const { t } = useEducationI18n();
-const { data, loading, error, refresh } = useHomeworkResource(
+const { data, loading, error, refresh } = useOrganizationResource(
   () => studentSession.organizationId,
   activityApi.achievements,
 );
@@ -19,12 +19,11 @@ const { data, loading, error, refresh } = useHomeworkResource(
       <AppPageHeader
         class="edu-page-title"
         :title="t('education.achievements')"
-        :heading-level="2"
       >
         <template #actions>
           <RouterLink
             to="/student/progress"
-            class="edu-link"
+            class="app-compact-link"
           >
             {{ t('education.myProgress') }}
           </RouterLink>

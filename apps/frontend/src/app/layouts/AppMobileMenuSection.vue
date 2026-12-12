@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router';
 import { ChevronRight } from '@/shared/ui/icons';
+import { navigationLocation } from '@/shared/navigation/activeRoute';
+import AppNavLink from '@/shared/ui/navigation/AppNavLink.vue';
 import AppNavRail from '@/shared/ui/navigation/AppNavRail.vue';
 import type { MenuLink } from './appNavigationLinks';
 
@@ -21,14 +22,13 @@ const emit = defineEmits<{
     :label="label"
     :active-key="activeRoute"
   >
-    <RouterLink
+    <AppNavLink
       v-for="link in links"
       :key="link.routeName"
       class="mobile-menu__link"
-      :class="{ 'mobile-menu__link--active': activeRoute === link.routeName }"
-      :to="link.to ?? { name: link.routeName }"
-      :aria-current="activeRoute === link.routeName ? 'page' : undefined"
-      @click="emit('select')"
+      :to="navigationLocation(link)"
+      :current="activeRoute === link.routeName"
+      @activate="emit('select')"
     >
       <span
         class="mobile-menu__link-icon"
@@ -45,7 +45,7 @@ const emit = defineEmits<{
         :size="16"
         aria-hidden="true"
       />
-    </RouterLink>
+    </AppNavLink>
   </AppNavRail>
 </template>
 
@@ -89,7 +89,7 @@ const emit = defineEmits<{
   opacity: 0.85;
 }
 
-.mobile-menu__link--active {
+.mobile-menu__link[aria-current='page'] {
   color: var(--accent-text);
   font-weight: var(--type-body-medium-emphasis-weight);
 }
@@ -106,7 +106,7 @@ const emit = defineEmits<{
   transition: var(--theme-transition);
 }
 
-.mobile-menu__link--active .mobile-menu__link-icon {
+.mobile-menu__link[aria-current='page'] .mobile-menu__link-icon {
   color: currentColor;
 }
 

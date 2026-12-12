@@ -2,17 +2,17 @@
 import { computed, ref, watch } from 'vue';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
-import AppTable from '@/shared/ui/data/AppTable.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppTableToolbar from '@/shared/ui/data/AppTableToolbar.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { useRoute, useRouter } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppSearchEmptyAction from '@/shared/ui/feedback/AppSearchEmptyAction.vue';
 import { matchesTableSearch, tableSearchTerms } from '@/shared/ui/data/tableSearch';
-import type { MenuItem } from '@/shared/ui/menus/types';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import {
   addCalendarDays,
@@ -207,13 +207,14 @@ function mark(lessonId: string, studentId: string, value?: string): void {
     else void marking.save(lesson, person, value);
   }
 }
-function attendanceRowMenu(person: Participant): readonly MenuItem[] {
+function attendanceRowMenu(person: Participant): readonly ContextMenuItem[] {
   const lesson = selectedColumn.value?.lesson;
   if (!lesson || !person.status || marking.reason(lesson)) return [];
   const state = marking.cell(lesson.id, person.id);
   return attendanceStatuses.map((status) => ({
     id: status,
     label: t(attendanceStatusKey(status)),
+    icon: { pending: 'clock', present: 'check-circle', absent: 'close' }[status],
     checkType: 'radio',
     checked: (state?.pending ?? person.status) === status,
     disabled: state?.busy || state?.uncertain,
@@ -268,6 +269,7 @@ function markFromRow(item: MenuItem, person: Participant): void {
           @update:model-value="selectLesson"
         />
         <AppSearchField
+          header-search="local"
           id="attendance-student-search"
           v-model="studentSearch"
           :label="t('education.students')"
@@ -294,6 +296,18 @@ function markFromRow(item: MenuItem, person: Participant): void {
       :variant="compact ? 'list' : 'table'"
       @retry="refresh"
     />
+    <AppTableToolbar
+      v-if="data"
+      :pagination="{
+        offset,
+        limit: data.page.limit,
+        total: null,
+        nextOffset: data.page.nextOffset,
+        label: t('education.attendance'),
+        loading,
+      }"
+      @update:offset="offset = $event"
+    />
     <EducationState
       v-if="data && !data.page.items.length"
       :empty="t('education.noAttendanceLessons')"
@@ -316,12 +330,11 @@ function markFromRow(item: MenuItem, person: Participant): void {
         @row-command="markFromRow"
         @clear-search="studentSearch = ''"
         mobile-layout="list"
-        framed
       >
         <template #cell-name="{ row }">
           <RouterLink
             :to="`/students/${row.id}`"
-            class="edu-link"
+            class="app-compact-link"
           >
             {{ row.name }}
           </RouterLink>
@@ -347,89 +360,75 @@ function markFromRow(item: MenuItem, person: Participant): void {
       v-else-if="!compact && data?.page.items.length && roster.length && !matchingRoster.length"
       :title="$t('menus.noResults')"
     >
-      <AppButton
-        variant="secondary"
-        @click="studentSearch = ''"
-      >
-        {{ $t('common.clear') }}
-      </AppButton>
+      <AppSearchEmptyAction @clear="studentSearch = ''" />
     </AppEmptyState>
-    <AppTable
+    <AppDataTable
       v-else-if="!compact && data?.page.items.length && matchingRoster.length"
-      class="edu-attendance-matrix"
+      table-class="edu-attendance-matrix"
       :label="t('education.attendance')"
       max-height="min(65dvh, 42rem)"
       sticky-header
       sticky-first-column
-      framed
     >
-      <caption class="edu-sr-only">{{ t('education.attendance') }} · {{ weekRange }}</caption>
-      <thead>
-        <tr>
-          <th
-            scope="col"
-            class="edu-attendance-matrix__person"
-          >
-            {{ t('education.students') }}
-          </th>
-          <th
-            v-for="column in data.page.items"
-            :key="column.lesson.id"
-            scope="col"
-          >
-            <RouterLink
-              :to="`/lessons/${column.lesson.id}/participants`"
-              class="edu-link"
+      <template #structure>
+        <caption class="visually-hidden">{{ t('education.attendance') }} · {{ weekRange }}</caption>
+        <thead>
+          <tr>
+            <th
+              scope="col"
+              class="edu-attendance-matrix__person"
             >
-              {{ date(column.lesson.startsAt) }} · {{ lessonTime(column.lesson.startsAt) }}
-            </RouterLink>
-            <p>{{ column.lesson.title }}</p>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="student in matchingRoster"
-          :key="student.id"
-        >
-          <th
-            scope="row"
-            class="edu-attendance-matrix__person"
-          >
-            <RouterLink
-              :to="`/students/${student.id}`"
-              class="edu-link"
+              {{ t('education.students') }}
+            </th>
+            <th
+              v-for="column in data.page.items"
+              :key="column.lesson.id"
+              scope="col"
             >
-              {{ student.name }}
-            </RouterLink>
-          </th>
-          <td
-            v-for="column in data.page.items"
-            :key="column.lesson.id"
+              <RouterLink
+                :to="`/lessons/${column.lesson.id}/participants`"
+                class="app-compact-link"
+              >
+                {{ date(column.lesson.startsAt) }} · {{ lessonTime(column.lesson.startsAt) }}
+              </RouterLink>
+              <p>{{ column.lesson.title }}</p>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="student in matchingRoster"
+            :key="student.id"
           >
-            <EducationAttendanceCell
-              :id="`attendance-${column.lesson.id}-${student.id}`"
-              :label="`${student.name} · ${date(column.lesson.startsAt)} · ${lessonTime(column.lesson.startsAt)} · ${column.lesson.title}`"
-              :status="people.get(column.lesson.id)?.get(student.id)?.status"
-              :reason="marking.reason(column.lesson)"
-              :state="marking.cell(column.lesson.id, student.id)"
-              @change="mark(column.lesson.id, student.id, $event)"
-              @reconcile="mark(column.lesson.id, student.id)"
-            />
-          </td>
-        </tr>
-      </tbody>
-    </AppTable>
-    <AppPagination
-      v-if="data"
-      mode="offset"
-      :label="t('education.attendance')"
-      :offset="offset"
-      :limit="data.page.limit"
-      :has-more="data.page.nextOffset !== null"
-      @prev="offset = Math.max(0, offset - data.page.limit)"
-      @next="offset = data.page.nextOffset ?? offset"
-    />
+            <th
+              scope="row"
+              class="edu-attendance-matrix__person"
+            >
+              <RouterLink
+                :to="`/students/${student.id}`"
+                class="app-compact-link"
+              >
+                {{ student.name }}
+              </RouterLink>
+            </th>
+            <td
+              v-for="column in data.page.items"
+              :key="column.lesson.id"
+            >
+              <EducationAttendanceCell
+                :id="`attendance-${column.lesson.id}-${student.id}`"
+                :label="`${student.name} · ${date(column.lesson.startsAt)} · ${lessonTime(column.lesson.startsAt)} · ${column.lesson.title}`"
+                :status="people.get(column.lesson.id)?.get(student.id)?.status"
+                :reason="marking.reason(column.lesson)"
+                :state="marking.cell(column.lesson.id, student.id)"
+                @change="mark(column.lesson.id, student.id, $event)"
+                @reconcile="mark(column.lesson.id, student.id)"
+              />
+            </td>
+          </tr>
+        </tbody>
+      </template>
+    </AppDataTable>
   </AppPageSection>
 </template>
 <style scoped>
@@ -452,5 +451,14 @@ function markFromRow(item: MenuItem, person: Participant): void {
 
 .edu-attendance-matrix p {
   margin: 0;
+}
+
+.edu-week-nav {
+  display: grid;
+  flex: 1 1 280px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-8);
+  min-width: 0;
 }
 </style>

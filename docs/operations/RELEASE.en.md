@@ -8,7 +8,7 @@ The document describes the actual release sequence. It does not replace the owne
 
 - The Product version installation entry is set via Commercial release entry and transmitted to Core as `APPLICATION_VERSION`; `PLATFORM_RELEASE_ID` and `PLATFORM_RELEASE_CHANNEL` indicate a specific release. These values are included in the backup manifest and health/deployment metadata.
 - Product version does not match the database schema version, OpenAPI version, wire-version of Agent IPC, and backup format version. Each of these contracts is versioned separately.
-- Agent package version (`Platform.Agent`, Service, UI) is a component version and does not replace product version. The IPC wire-version remains `1`.
+- Agent package version (`Platform.Service`, `Platform.Agent`) is a component version and does not replace product version. The IPC wire-version remains `1`.
 - The production tag and final version are assigned by the owner after capture. Before that, release artifacts are collected from commit SHA and do not receive a production tag.
 
 ## Release order

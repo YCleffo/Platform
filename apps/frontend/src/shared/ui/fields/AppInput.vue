@@ -481,6 +481,7 @@ onBeforeUnmount(() => {
 .app-input {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: var(--space-6);
   width: 100%;
   min-inline-size: 0;

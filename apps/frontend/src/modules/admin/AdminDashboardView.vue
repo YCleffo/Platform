@@ -10,37 +10,103 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { organizationPagePath } from '@/shared/api/core/organizationPages';
+import { organizationResource } from './workbench/catalog';
+import AdminCountChart from './AdminCountChart.vue';
 
 const auth = useAdminAuthStore();
 const operationGuard = useAdminOperation();
-const { t } = useI18n();
+const { t, n, te } = useI18n();
 const toast = useToast();
 const refreshing = ref(false);
 const counts = ref<Record<string, number>>({});
-const accountStatuses = ref<Array<{ label: string; count: number }>>([]);
+const accountStatuses = ref<Array<{ key: string; value: number }>>([]);
 const failed = ref<string[]>([]);
 
 interface CountResource {
   key: string;
   permission: string;
   path: string;
+  label: string;
+  shortLabel?: string;
+  to: RouteLocationRaw;
 }
 
 const resources: CountResource[] = [
-  { key: 'organizations', permission: 'core.organizations.read', path: '/core/organizations' },
-  { key: 'persons', permission: 'core.persons.read', path: '/core/persons' },
-  { key: 'accounts', permission: 'core.accounts.read', path: '/core/accounts' },
-  { key: 'roles', permission: 'core.rbac.read', path: '/core/roles' },
-  { key: 'modules', permission: 'core.modules.read', path: '/core/modules' },
-  { key: 'flags', permission: 'core.feature_flags.read', path: '/core/feature-flags' },
-  { key: 'privacy', permission: 'core.privacy.requests.read', path: '/core/privacy/requests' },
+  {
+    key: 'organizations',
+    permission: 'core.organizations.read',
+    path: organizationResource.path,
+    label: 'admin.organizations',
+    to: { name: 'admin-organizations' },
+  },
+  {
+    key: 'persons',
+    permission: 'core.persons.read',
+    path: '/core/persons',
+    label: 'admin.persons',
+    shortLabel: 'admin.metricCard.persons',
+    to: { name: 'admin-persons' },
+  },
+  {
+    key: 'accounts',
+    permission: 'core.accounts.read',
+    path: '/core/accounts',
+    label: 'admin.accounts',
+    shortLabel: 'admin.metricCard.accounts',
+    to: { name: 'admin-accounts' },
+  },
+  {
+    key: 'roles',
+    permission: 'core.rbac.read',
+    path: '/core/roles',
+    label: 'admin.rbac',
+    to: { name: 'admin-rbac' },
+  },
+  {
+    key: 'modules',
+    permission: 'core.modules.read',
+    path: '/core/modules',
+    label: 'admin.modules',
+    to: { name: 'admin-modules' },
+  },
+  {
+    key: 'flags',
+    permission: 'core.feature_flags.read',
+    path: '/core/feature-flags',
+    label: 'admin.featureFlags',
+    shortLabel: 'admin.metricCard.flags',
+    to: { name: 'admin-settings', query: { tab: 'flags' } },
+  },
+  {
+    key: 'privacy',
+    permission: 'core.privacy.requests.read',
+    path: '/core/privacy/requests',
+    label: 'admin.privacyRequests',
+    shortLabel: 'admin.metricCard.privacy',
+    to: { name: 'admin-privacy' },
+  },
   {
     key: 'legalHolds',
     permission: 'core.privacy.legal_holds.read',
     path: '/core/privacy/legal-holds',
+    label: 'admin.legalHolds',
+    shortLabel: 'admin.metricCard.legalHolds',
+    to: { name: 'admin-privacy', query: { tab: 'holds' } },
   },
-  { key: 'audit', permission: 'core.superadmin', path: '/core/audit-events' },
+  {
+    key: 'audit',
+    permission: 'core.superadmin',
+    path: '/core/audit-events',
+    label: 'admin.audit',
+    shortLabel: 'admin.metricCard.audit',
+    to: { name: 'admin-audit' },
+  },
 ];
+const accessibleResources = computed(() =>
+  resources.filter((resource) => auth.can(resource.permission)),
+);
 
 function countOf(data: unknown): { count: number; items: Record<string, unknown>[] } {
   if (Array.isArray(data)) {
@@ -75,6 +141,8 @@ function countOf(data: unknown): { count: number; items: Record<string, unknown>
 }
 
 function pathFor(resource: CountResource): string {
+  if (resource.key === 'organizations')
+    return organizationPagePath(resource.path, { limit: 1, offset: 0 });
   return resource.path.includes('/privacy/legal-holds')
     ? resource.path
     : `${resource.path}?limit=100&offset=0`;
@@ -90,14 +158,14 @@ function apply(resource: CountResource, data: unknown): void {
     statusMap.set(status, (statusMap.get(status) ?? 0) + 1);
   }
   accountStatuses.value = [...statusMap.entries()]
-    .map(([label, count]) => ({ label, count }))
-    .sort((a, b) => b.count - a.count);
+    .map(([key, value]) => ({ key, value }))
+    .sort((a, b) => b.value - a.value);
 }
 
 async function load(): Promise<void> {
   const operation = operationGuard.begin();
   failed.value = [];
-  const accessible = resources.filter((resource) => auth.can(resource.permission));
+  const accessible = accessibleResources.value;
   for (const resource of accessible) {
     const cached = peekAdminCache<unknown>(pathFor(resource));
     if (cached !== undefined) apply(resource, cached);
@@ -126,32 +194,28 @@ async function load(): Promise<void> {
   }
 }
 
-const maxCount = computed(() => Math.max(1, ...Object.values(counts.value)));
-const maxStatus = computed(() => Math.max(1, ...accountStatuses.value.map((item) => item.count)));
-const cards = computed(() => {
-  const items: Array<{ key: string; label: string; to: RouteLocationRaw }> = [
-    { key: 'organizations', label: t('admin.organizations'), to: { name: 'admin-organizations' } },
-    { key: 'persons', label: t('admin.persons'), to: { name: 'admin-persons' } },
-    { key: 'accounts', label: t('admin.accounts'), to: { name: 'admin-accounts' } },
-    { key: 'roles', label: t('admin.rbac'), to: { name: 'admin-rbac' } },
-    { key: 'modules', label: t('admin.modules'), to: { name: 'admin-modules' } },
-    {
-      key: 'flags',
-      label: t('admin.featureFlags'),
-      to: { name: 'admin-settings', query: { tab: 'flags' } },
-    },
-    { key: 'privacy', label: t('admin.privacyRequests'), to: { name: 'admin-privacy' } },
-    {
-      key: 'legalHolds',
-      label: t('admin.legalHolds'),
-      to: { name: 'admin-privacy', query: { tab: 'holds' } },
-    },
-    { key: 'audit', label: t('admin.audit'), to: { name: 'admin-audit' } },
-  ];
-  return items.filter(({ key }) =>
-    resources.some((resource) => resource.key === key && auth.can(resource.permission)),
-  );
-});
+const cards = computed(() =>
+  accessibleResources.value.map(({ key, label, shortLabel, to }) => {
+    const fullLabel = t(label);
+    const caption = shortLabel ? t(shortLabel) : fullLabel;
+    const value = counts.value[key];
+    return {
+      key,
+      label: fullLabel,
+      caption,
+      to,
+      value,
+      count: value === undefined ? '…' : n(value),
+      description: caption === fullLabel ? undefined : fullLabel,
+    };
+  }),
+);
+const statusRows = computed(() =>
+  accountStatuses.value.map(({ key, value }) => {
+    const message = `admin.dashboardAccountStatus.${key}`;
+    return { key, value, label: t(te(message) ? message : 'admin.dashboardAccountStatus.unknown') };
+  }),
+);
 
 onMounted(load);
 </script>
@@ -167,59 +231,37 @@ onMounted(load);
     </template>
 
     <template v-if="cards.length">
-      <div class="admin-dashboard__cards">
+      <section
+        class="admin-dashboard__cards"
+        :aria-label="$t('admin.metricCard.title')"
+        :aria-busy="refreshing"
+      >
         <RouterLink
           v-for="card in cards"
           :key="card.key"
+          v-tooltip.delayed="card.description"
           :to="card.to"
+          :aria-description="card.description"
           class="admin-dashboard__card"
         >
-          <span>{{ card.label }}</span>
-          <strong>{{ counts[card.key] ?? '…' }}</strong>
+          <span>{{ card.caption }}</span>
+          <strong>{{ card.count }}</strong>
         </RouterLink>
-      </div>
+      </section>
 
       <div class="admin-dashboard__grid">
-        <AppCard>
-          <h3>{{ $t('admin.platformCounts') }}</h3>
-          <div
-            v-for="card in cards"
-            :key="card.key"
-            class="admin-dashboard__bar-row"
-          >
-            <span>{{ card.label }}</span>
-            <span class="admin-dashboard__bar-track">
-              <span
-                class="admin-dashboard__bar"
-                :style="{ width: `${Math.round(((counts[card.key] ?? 0) / maxCount) * 100)}%` }"
-              />
-            </span>
-            <span class="admin-dashboard__bar-value">{{ counts[card.key] }}</span>
-          </div>
-        </AppCard>
-        <AppCard v-if="auth.can('core.accounts.read')">
-          <h3>{{ $t('admin.accountsByStatus') }}</h3>
-          <p
-            v-if="accountStatuses.length === 0"
-            class="admin-dashboard__muted"
-          >
-            {{ $t('admin.noAccountData') }}
-          </p>
-          <div
-            v-for="item in accountStatuses"
-            :key="item.label"
-            class="admin-dashboard__bar-row"
-          >
-            <span>{{ item.label }}</span>
-            <span class="admin-dashboard__bar-track">
-              <span
-                class="admin-dashboard__bar admin-dashboard__bar--accent"
-                :style="{ width: `${Math.round((item.count / maxStatus) * 100)}%` }"
-              />
-            </span>
-            <span class="admin-dashboard__bar-value">{{ item.count }}</span>
-          </div>
-        </AppCard>
+        <AdminCountChart
+          :title="$t('admin.platformCounts')"
+          :rows="cards"
+          basis="maximum"
+        />
+        <AdminCountChart
+          v-if="auth.can('core.accounts.read')"
+          :title="$t('admin.accountsByStatus')"
+          :rows="statusRows"
+          :empty-message="$t('admin.noAccountData')"
+          basis="total"
+        />
       </div>
 
       <AppCard v-if="failed.length > 0">
@@ -238,90 +280,82 @@ onMounted(load);
 </template>
 
 <style scoped>
+.admin-dashboard {
+  container: admin-overview / inline-size;
+}
 .admin-dashboard__cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
-  gap: var(--space-12);
+  --metric-columns: 2;
+  --metric-gap: var(--space-12);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--metric-gap);
 }
 .admin-dashboard__card {
-  display: grid;
+  flex: 1 1 calc((100% - (var(--metric-columns) - 1) * var(--metric-gap)) / var(--metric-columns));
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-16);
-  border: 1px solid var(--border);
+  padding: var(--space-12) var(--space-16);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-card-m);
   background: var(--card);
   color: var(--text-1);
   text-decoration: none;
-  transition: var(--theme-transition);
+  overflow-wrap: anywhere;
+  transition:
+    var(--theme-transition),
+    translate var(--motion-fast-duration) var(--motion-ease);
 }
-.admin-dashboard__card:hover {
-  border-color: var(--accent);
-  text-decoration: none;
+.admin-dashboard__card:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-inset);
+}
+@media (hover: hover) {
+  .admin-dashboard__card:hover {
+    border-color: var(--accent);
+    text-decoration: none;
+    translate: 0 calc(-1 * var(--space-2));
+  }
+  .admin-dashboard__card:active {
+    translate: none;
+  }
 }
 .admin-dashboard__card span {
-  font-size: var(--type-body-small-emphasis-size);
-  line-height: var(--type-body-small-emphasis-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-  color: var(--text-3);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-.admin-dashboard__card strong {
-  font-size: var(--type-h1-size);
-  letter-spacing: var(--type-h1-tracking);
-  line-height: var(--type-h1-line);
-  font-weight: var(--type-h1-weight);
-}
-.admin-dashboard__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
-  gap: var(--space-16);
-}
-.admin-dashboard__grid h3 {
-  margin-bottom: var(--space-12);
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  color: var(--text-1);
-}
-.admin-dashboard__bar-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 2fr auto;
-  align-items: center;
-  gap: var(--space-8);
-  margin-top: var(--space-8);
   font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
+  font-weight: var(--type-body-small-weight);
   color: var(--text-2);
 }
-.admin-dashboard__bar-track {
-  height: 8px;
-  overflow: hidden;
-  border-radius: var(--radius-badge-pill);
-  background: var(--surface-hover);
-}
-.admin-dashboard__bar {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--accent);
-}
-.admin-dashboard__bar--accent {
-  background: var(--success);
-}
-.admin-dashboard__bar-value {
+.admin-dashboard__card strong {
+  margin-block-start: auto;
+  font-size: var(--type-metric-number-size);
+  letter-spacing: var(--type-metric-number-tracking);
+  line-height: var(--type-metric-number-line);
+  font-weight: var(--type-metric-number-weight);
   font-variant-numeric: tabular-nums;
-  color: var(--text-1);
 }
-.admin-dashboard__muted {
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  color: var(--text-3);
+@container admin-overview (min-width: 30rem) {
+  .admin-dashboard__cards {
+    --metric-columns: 3;
+  }
+}
+@container admin-overview (min-width: 49rem) {
+  .admin-dashboard__cards {
+    --metric-columns: 5;
+  }
+}
+.admin-dashboard__grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-16);
+}
+.admin-dashboard__grid > :first-child {
+  flex: 2 1 min(100%, 24rem);
+}
+.admin-dashboard__grid > :nth-child(2) {
+  flex: 1 1 min(100%, 18rem);
 }
 .admin-dashboard__failed {
   display: grid;

@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { selectDropdown } from './e2e-support.mjs';
+import { mockCommercialGuest, selectDropdown } from './e2e-support.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
 const viewports = [
@@ -12,7 +12,7 @@ const viewports = [
 const routes = [
   { path: '/login', expected: '/login', selector: 'form' },
   { path: '/admin/login', expected: '/admin/login', selector: 'form' },
-  { path: '/admin', expected: '/admin/login', selector: 'form' },
+  { path: '/admin', expected: '/admin/login', selector: 'form', requiresLogin: true },
   { path: '/register', expected: '/register', selector: 'form' },
   { path: '/verify-email', expected: '/verify-email', selector: '.verify-view' },
   { path: '/resend-verification', expected: '/resend-verification', selector: 'form' },
@@ -28,13 +28,13 @@ const routes = [
   { path: '/settings/shortcuts', expected: '/settings/shortcuts', selector: '#shortcut-spotlight' },
   { path: '/settings/navigation', expected: '/settings/navigation', selector: '#settings-mobile-nav-label' },
   { path: '/__dev/components', expected: '/__dev/components', selector: '.components-view' },
-  // Protected / challenge routes must redirect to /login when unauthenticated.
-  { path: '/cabinet', expected: '/login', selector: 'form' },
+  { path: '/cabinet', expected: '/login', selector: 'form', requiresLogin: true },
   { path: '/mfa', expected: '/login', selector: 'form' },
-  { path: '/accounts/018f0000-0000-7000-8000-000000000001', expected: '/login', selector: 'form' },
-  { path: '/accounts/018f0000-0000-7000-8000-000000000001/members', expected: '/login', selector: 'form' },
-  { path: '/settings/security', expected: '/login', selector: 'form' },
-  { path: '/accounts/018f0000-0000-7000-8000-000000000001/invitations', expected: '/login', selector: 'form' },
+  { path: '/accounts/018f0000-0000-7000-8000-000000000001', expected: '/login', selector: 'form', requiresLogin: true },
+  { path: '/accounts/018f0000-0000-7000-8000-000000000001/members', expected: '/login', selector: 'form', requiresLogin: true },
+  { path: '/settings/security', expected: '/login', selector: 'form', requiresLogin: true },
+  { path: '/settings/developer', expected: '/admin/login', selector: 'form', requiresLogin: true, redirect: '/admin/accounts' },
+  { path: '/accounts/018f0000-0000-7000-8000-000000000001/invitations', expected: '/login', selector: 'form', requiresLogin: true },
   { path: '/invitation', expected: '/invitation', selector: '.invitation-accept' },
 
 ];
@@ -55,9 +55,15 @@ async function launch() {
 const browser = await launch();
 const widthConcurrency = Math.max(1, Number.parseInt(process.env.RESPONSIVE_CONCURRENCY ?? '3', 10) || 3);
 
+async function newGuestContext(options) {
+  const context = await browser.newContext(options);
+  await mockCommercialGuest(context);
+  return context;
+}
+
 async function verifyWidth(viewport) {
   const { width, height } = viewport;
-  const context = await browser.newContext({ viewport });
+  const context = await newGuestContext({ viewport });
   await context.addInitScript(() => {
     localStorage.setItem('platform.theme', 'light');
     localStorage.setItem('platform.locale', 'en');
@@ -83,9 +89,12 @@ async function verifyWidth(viewport) {
     try {
       await page.goto(`${BASE}${route.path}`, { waitUntil: 'domcontentloaded', timeout: 15000 });
       await page.locator(route.selector).first().waitFor({ timeout: 5000 });
-      const pathname = new URL(page.url()).pathname;
+      const { pathname, searchParams } = new URL(page.url());
       if (pathname !== route.expected) {
         problems.push(`${label}: resolved to ${pathname}, expected ${route.expected}`);
+      }
+      if (route.requiresLogin && searchParams.get('redirect') !== (route.redirect ?? route.path)) {
+        problems.push(`${label}: sign-in did not keep the requested destination`);
       }
       if ((await page.$(route.selector)) === null) {
         problems.push(`${label}: missing selector ${route.selector}`);
@@ -175,7 +184,7 @@ if (!navigationOnly) await mapLimit(viewports, widthConcurrency, verifyWidth);
 
 // Theme + keyboard + localization checks (mobile reference width).
 if (!navigationOnly) {
-  const context = await browser.newContext({ viewport: { width: 393, height: 852 } });
+  const context = await newGuestContext({ viewport: { width: 393, height: 852 } });
   const page = await context.newPage();
 
   await page.goto(`${BASE}/login`, { waitUntil: 'networkidle' });
@@ -222,7 +231,7 @@ if (!navigationOnly) {
 }
 
 async function verifyNavigation() {
-  const context = await browser.newContext({
+  const context = await newGuestContext({
     viewport: { width: 393, height: 852 },
     isMobile: true,
     hasTouch: true,

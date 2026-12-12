@@ -47,8 +47,14 @@ describe('device history', () => {
       createdAt: device.createdAt,
     };
     vi.mocked(deviceApi.events)
-      .mockResolvedValueOnce({ ...initialPage, items: [event], nextOffset: 50 })
-      .mockResolvedValueOnce({ ...initialPage, items: [{ ...event, kind: 'boot' }], offset: 50 });
+      .mockResolvedValueOnce({ ...initialPage, items: [event], limit: 25, nextOffset: 25 })
+      .mockResolvedValueOnce({
+        ...initialPage,
+        items: [{ ...event, kind: 'boot' }],
+        limit: 25,
+        offset: 25,
+      })
+      .mockResolvedValueOnce({ ...initialPage, items: [event], limit: 25, nextOffset: 25 });
     const wrapper = render();
     await flushPromises();
     await wrapper
@@ -58,13 +64,15 @@ describe('device history', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('Agent error');
     expect(wrapper.text()).not.toContain('private-agent-payload');
-    await wrapper
-      .findAll('button')
-      .find((button) => button.text() === 'Load more')!
-      .trigger('click');
+    await wrapper.get('button[aria-label="Next"]').trigger('click');
     await flushPromises();
-    expect(deviceApi.events).toHaveBeenLastCalledWith(org, device.id, 50, expect.any(AbortSignal));
+    expect(deviceApi.events).toHaveBeenLastCalledWith(org, device.id, 25, expect.any(AbortSignal));
     expect(wrapper.text()).toContain('Agent started');
+    expect(wrapper.get('button[aria-label="Next"]').attributes('disabled')).toBeDefined();
+    await wrapper.get('button[aria-label="Previous"]').trigger('click');
+    await flushPromises();
+    expect(deviceApi.events).toHaveBeenLastCalledWith(org, device.id, 0, expect.any(AbortSignal));
+    expect(wrapper.text()).toContain('Agent error');
     wrapper.unmount();
   });
 

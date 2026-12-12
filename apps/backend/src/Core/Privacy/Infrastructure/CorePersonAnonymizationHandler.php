@@ -39,7 +39,7 @@ final readonly class CorePersonAnonymizationHandler implements PersonalDataErasu
     {
         $row = $this->db->createCommand(<<<'SQL'
             SELECT p.id::text, p.status::text, p.archived_at, p.given_name, p.family_name,
-                p.middle_name, p.display_name, p.birth_date
+                p.middle_name, p.display_name, p.birth_date, p.job_title, p.avatar_jpeg
             FROM core.privacy_erasure_items i JOIN core.persons p ON p.id = i.resource_id
             JOIN core.privacy_erasure_cases c ON c.id = i.case_id
             WHERE i.id = CAST(:item AS uuid) AND i.resource_type = 'core.person'
@@ -56,7 +56,7 @@ final readonly class CorePersonAnonymizationHandler implements PersonalDataErasu
         }
         $current = $this->db->createCommand(<<<'SQL'
             SELECT status::text, archived_at, given_name, family_name, middle_name,
-                display_name, birth_date FROM core.persons WHERE id = CAST(:id AS uuid)
+                display_name, birth_date, job_title, avatar_jpeg FROM core.persons WHERE id = CAST(:id AS uuid)
             SQL, [':id' => $resourceId])->queryOne();
         if (!$this->dependenciesClear($resourceId)) {
             throw new DomainException('Person identity dependencies remain.');
@@ -67,7 +67,7 @@ final readonly class CorePersonAnonymizationHandler implements PersonalDataErasu
         $this->db->createCommand(<<<'SQL'
             UPDATE core.persons SET status = 'archived', archived_at = COALESCE(archived_at, now()),
                 given_name = 'Anonymized', family_name = 'Person', middle_name = NULL,
-                display_name = NULL, birth_date = NULL, updated_at = now()
+                display_name = NULL, birth_date = NULL, job_title = NULL, avatar_jpeg = NULL, updated_at = now()
             WHERE id = CAST(:id AS uuid)
             SQL, [':id' => $resourceId])->execute();
         return 'anonymized';
@@ -102,6 +102,6 @@ final readonly class CorePersonAnonymizationHandler implements PersonalDataErasu
         return $row['status'] === 'archived' && $row['archived_at'] !== null
             && $row['given_name'] === 'Anonymized' && $row['family_name'] === 'Person'
             && $row['middle_name'] === null && $row['display_name'] === null
-            && $row['birth_date'] === null;
+            && $row['birth_date'] === null && $row['job_title'] === null && $row['avatar_jpeg'] === null;
     }
 }

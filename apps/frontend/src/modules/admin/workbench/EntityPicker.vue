@@ -8,7 +8,7 @@ import { coreAdminSession } from '@/core/admin/session';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { rowsFrom, type Field } from './form';
+import { entityValue, rowsFrom, type Field } from './form';
 const props = defineProps<{ field: Field; path?: string; disabled?: boolean }>();
 const model = defineModel<string | string[]>({ required: true });
 const { t } = useI18n();
@@ -42,19 +42,20 @@ const canLoad = computed(() =>
       : true,
 );
 const options = computed(() =>
-  entries.value.map((row) => ({
-    value: String(
-      props.field.source === 'permissions'
-        ? row.code
-        : props.field.name === 'personId' && row.personId
-          ? row.personId
-          : row.id,
-    ),
-    label: String(
-      row.displayName || row.name || row.label || row.code || row.contactType || row.id,
-    ),
-    description: typeof row.id === 'string' ? row.id : undefined,
-  })),
+  entries.value.flatMap((row) => {
+    const value = entityValue(props.field, row);
+    return value
+      ? [
+          {
+            value,
+            label: String(
+              row.displayName || row.name || row.label || row.code || row.contactType || value,
+            ),
+            description: value,
+          },
+        ]
+      : [];
+  }),
 );
 async function load(reset = false): Promise<void> {
   if (!canLoad.value || loading.value) return;

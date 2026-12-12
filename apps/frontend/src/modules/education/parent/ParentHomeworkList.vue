@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { resultStatusKey } from '../journal';
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import { formatDateTime } from '@/shared/formatting/date';
 import { computed } from 'vue';
 import { parentApi, type ParentHomework } from './api';
 import { useParentWorkspace } from './workspace';
@@ -26,74 +29,65 @@ const materialsByAssignment = computed(() => {
     ]),
   );
 });
-
-const when = (value: string) =>
-  new Intl.DateTimeFormat(locale.value, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: props.timezone,
-  }).format(new Date(value));
 </script>
 <template>
   <EducationState
     v-if="!items.length"
     :empty="t('education.noHomework')"
   />
-  <ul
-    v-else
-    class="edu-list"
-  >
+  <AppItemList v-else>
     <li
       v-for="assignment in items"
       :key="assignment.id"
-      class="edu-list__item"
+      class="app-item-list__row"
     >
       <div>
         <strong>{{ assignment.title }}</strong>
-        <p class="edu-subtle">
+        <p class="app-secondary-text">
           {{ t('education.homeworkDue') }}:
-          {{ assignment.dueAt ? when(assignment.dueAt) : t('education.homeworkNoDue') }}
+          {{
+            assignment.dueAt
+              ? formatDateTime(assignment.dueAt, locale, timezone)
+              : t('education.homeworkNoDue')
+          }}
         </p>
         <p
           v-if="!compact"
-          class="edu-message"
+          class="app-multiline"
         >
           {{ assignment.description }}
         </p>
         <p
           v-if="!compact"
-          class="edu-message"
+          class="app-multiline"
         >
           {{ assignment.instructions }}
         </p>
         <p
           v-if="assignment.submittedAt"
-          class="edu-subtle"
+          class="app-secondary-text"
         >
-          {{ t('education.homeworkSubmitted') }}: {{ when(assignment.submittedAt) }}
+          {{ t('education.homeworkSubmitted') }}:
+          {{ formatDateTime(assignment.submittedAt, locale, timezone) }}
         </p>
         <template v-if="assignment.review">
           <p>
             {{ t(`education.homework${assignment.review.decision.toUpperCase()}`) }}
             <span v-if="assignment.review.resultStatus">
               ·
-              {{
-                t(
-                  `education.${assignment.review.resultStatus === 'needs_support' ? 'needsSupport' : assignment.review.resultStatus}`,
-                )
-              }}
+              {{ t(`education.${resultStatusKey(assignment.review.resultStatus)}`) }}
             </span>
           </p>
           <p
             v-if="assignment.review.comment"
-            class="edu-message"
+            class="app-multiline"
           >
             {{ assignment.review.comment }}
           </p>
         </template>
         <template v-if="!compact && materialsByAssignment.get(assignment.id)?.length">
-          <p class="edu-subtle">{{ t('education.parentStudyMaterials') }}:</p>
-          <ul class="edu-list">
+          <p class="app-secondary-text">{{ t('education.parentStudyMaterials') }}:</p>
+          <AppItemList>
             <li
               v-for="file in materialsByAssignment.get(assignment.id)"
               :key="file.trackKey"
@@ -104,12 +98,12 @@ const when = (value: string) =>
                 full-width
               />
             </li>
-          </ul>
+          </AppItemList>
         </template>
       </div>
       <EducationStatusBadge :status="assignment.submissionState">
         {{ t(`education.homework${assignment.submissionState}`) }}
       </EducationStatusBadge>
     </li>
-  </ul>
+  </AppItemList>
 </template>

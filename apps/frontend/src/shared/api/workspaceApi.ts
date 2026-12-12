@@ -192,6 +192,8 @@ export interface TrashItem {
 export interface TrashListResponse {
   items: TrashItem[];
   total: number;
+  hasMore?: boolean;
+  offset?: number;
 }
 
 export interface RestoreConflictDetails {
@@ -671,6 +673,8 @@ export const workspaceApi = {
     return {
       items,
       total: typeof obj.total === 'number' ? obj.total : items.length,
+      ...(typeof obj.hasMore === 'boolean' ? { hasMore: obj.hasMore } : {}),
+      ...(typeof obj.offset === 'number' ? { offset: obj.offset } : {}),
     };
   },
 

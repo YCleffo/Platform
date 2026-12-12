@@ -15,4 +15,19 @@ describe('AppToolbar', () => {
     expect(wrapper.get('button').text()).toBe('Refresh');
     expect(wrapper.text()).toContain('12 results');
   });
+
+  it('moves one navigation region after the action buttons on a narrow layout', async () => {
+    const wrapper = mount(AppToolbar, {
+      props: { inlineFilters: true },
+      slots: {
+        filters: '<input aria-label="Search" />',
+        navigation: '<nav>Pages</nav>',
+        actions: '<button>Refresh</button>',
+      },
+    });
+    expect(wrapper.text()).toBe('PagesRefresh');
+    await wrapper.setProps({ navigationBelow: true });
+    expect(wrapper.text()).toBe('RefreshPages');
+    expect(wrapper.findAll('nav')).toHaveLength(1);
+  });
 });

@@ -64,6 +64,37 @@ final class RuntimeMigrationArtifactTest extends TestCase
         }
     }
 
+    public function testRecoveredActivityAndEducationChecksumsMatchOnlyTheirPublishedSql(): void
+    {
+        $root = dirname(__DIR__, 3) . '/migrations';
+        $activity = '004_activity_final_consolidation.sql';
+        $education = '024_homework_activity_consolidation.sql';
+        $activitySql = (string) file_get_contents("$root/activity/$activity");
+        $educationSql = (string) file_get_contents("$root/education/$education");
+        $historical = static fn (string $sql): string => strstr($sql, "\n-- Ensure Activity Engine permissions", true);
+        $directory = $this->planFixture([
+            'activity' => [$activity => $activitySql],
+            'education' => [$education => $educationSql],
+        ]);
+        $ledgers = [
+            'activity.module_migrations' => [$activity => hash('sha256', $historical($activitySql))],
+            'education.module_migrations' => [$education => hash('sha256', $historical($educationSql))],
+        ];
+        try {
+            $report = (new MigrationTimeline($this->readOnlyPdo($ledgers), $directory))->validateHistory(true);
+            self::assertSame([], $report['problems']);
+            self::assertNotContains("activity/$activity", $report['pending']);
+            self::assertNotContains("education/$education", $report['pending']);
+
+            file_put_contents("$directory/education/$education", $educationSql . "\nSELECT 1;\n");
+            $report = (new MigrationTimeline($this->readOnlyPdo($ledgers), $directory))->validateHistory(true);
+            self::assertCount(1, $report['problems']);
+            self::assertStringStartsWith("education.module_migrations [education/$education]: checksum_mismatch", $report['problems'][0]);
+        } finally {
+            $this->removePlanFixture($directory);
+        }
+    }
+
     public function testEmptyModuleArtifactFailsClosedAndDisabledModulesAreSkipped(): void
     {
         $directory = $this->planFixture();
@@ -214,7 +245,11 @@ final class RuntimeMigrationArtifactTest extends TestCase
     /** @param array<string, array<string, string>> $additionalFiles */
     private function planFixture(array $additionalFiles = []): string
     {
-        $directory = $this->directory([]);
+        $directory = $this->directory([
+            'checksum-compatibility.json' => (string) file_get_contents(
+                dirname(__DIR__, 3) . '/migrations/checksum-compatibility.json',
+            ),
+        ]);
         foreach (['sql', 'education', 'device_management', 'activity', 'chat', 'notifications', 'realtime', 'storage', 'workspace'] as $schema) {
             mkdir($directory . '/' . $schema);
             foreach (['001_initial.sql' => 'SELECT 1'] + ($additionalFiles[$schema] ?? []) as $name => $sql) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { launchBrowser, selectDropdown, navigateClientSide } from '../../apps/frontend/scripts/e2e-support.mjs';
+import { launchBrowser, localDateTime, navigateClientSide, selectDropdown } from '../../apps/frontend/scripts/e2e-support.mjs';
 import AxeBuilder from '../../apps/frontend/node_modules/@axe-core/playwright/dist/index.mjs';
 
 const baseline = process.argv.includes('--baseline');
@@ -72,7 +72,10 @@ try {
     for (const path of ['/calendar', '/today']) {
       const before = educationRequests; const start = performance.now();
       await page.locator(`a[href="${path}"]`).filter({ visible: true }).first().click();
-      if (path === '/calendar') await page.locator('#education-calendar-date').waitFor(); else await readyToday();
+      if (path === '/calendar') {
+        if (baseline) await page.locator('#education-calendar-date').waitFor();
+        else await page.getByRole('button', { name: /^Выбрать период\./ }).waitFor();
+      } else await readyToday();
       // Includes browser action scheduling, route commit, and the first displayed content.
       const ms = +(performance.now() - start).toFixed(1);
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -85,11 +88,18 @@ try {
     assert.ok(progress.programs.some(p => p.completedLessons > 0));
     await api(`/groups/${seed.groups[0].id}`, { org: seed.otherOrganizationId, status: 403 });
     result.scenarios.push('Saved curriculum progress and organization boundary verified through real HTTP.');
+    const header = await api('/today/header');
+    const calendarLesson = await api(`/lessons/${seed.curriculum.scheduled[0].id}`);
+    const calendarPath = `/calendar?view=week&date=${localDateTime(calendarLesson.startsAt, header.timezone).slice(0, 10)}`;
+    async function readyCalendar(width) {
+      const view = page.locator(width < 768 ? '.app-calendar-agenda' : '.app-calendar-time-grid');
+      await view.locator(`a[href="/lessons/${calendarLesson.id}"]`).waitFor();
+    }
     for (const width of [375, 768, 1280, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       for (const theme of ['light', 'dark']) {
         await page.evaluate(async value => { const { useTheme } = await import('/src/app/theme/index.ts'); useTheme().setTheme(value); }, theme);
-        await goto('/calendar?view=week'); await page.locator('.edu-time-grid').waitFor();
+        await goto(calendarPath); await readyCalendar(width);
         await inspect(`calendar-${width}-${theme}`, { axe: true });
         await goto(`/groups/${seed.groups[0].id}`);
         await page.getByRole('heading', { level: 1, name: seed.groups[0].name, exact: true }).waitFor();
@@ -103,7 +113,7 @@ try {
     // Exercise the complete new teacher workflow through forms and the same API.
     const suffix = Date.now().toString(36);
     await goto('/programs');
-    await page.getByRole('button', { name: 'Создать программу', exact: true }).click();
+    await page.getByRole('main').getByRole('button', { name: 'Создать программу', exact: true }).click();
     await page.locator('#program-name').fill('Программа с нуля ' + suffix);
     await page.locator('#program-description').fill('Проверка полного учебного сценария через формы.');
     await page.locator('form').getByRole('button', { name: 'Сохранить', exact: true }).click();
@@ -121,10 +131,10 @@ try {
     const groupName = 'Проверка с нуля ' + suffix;
     await page.locator('#education-create-title').fill(groupName);
     await page.locator('form button[type=submit]').click(); await page.waitForURL(url => /^\/groups\/[a-f0-9-]+$/.test(url.pathname));
-    const group = (await api('/groups')).items.find(g => g.name === groupName); assert.ok(group);
+    const group = await api(new URL(page.url()).pathname); assert.equal(group.name, groupName);
     await goto(`/students/new?group=${group.id}`);
-    await page.locator('#education-create-group').waitFor();
-    if ((await page.locator('#education-create-group').getAttribute('aria-disabled')) !== 'true') await selectDropdown(page, 'education-create-group', group.id);
+    const selectedGroup = page.locator('#education-create-group').filter({ hasText: group.name });
+    await selectedGroup.waitFor();
     await page.locator('#student-given-name').fill('Елена');
     await page.locator('#student-family-name').fill('Проверочная');
     await page.locator('form button[type=submit]').click(); await page.waitForURL(`**/groups/${group.id}`);
@@ -134,19 +144,17 @@ try {
     await page.locator('#group-program').waitFor();
     await selectDropdown(page, 'group-program', flowProgramId);
     await page.getByRole('button', { name: 'Назначить программу', exact: true }).click();
-    await page.locator('.edu-progress').first().waitFor();
-    const start = new Date(Date.now() - 24 * 3600000);
-    const wall = instant => {
-      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Yekaterinburg', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(instant).map(p => [p.type, p.value]));
-      return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
-    };
+    await page.locator('.curriculum-progress__value').first().waitFor();
+    const start = Date.parse(header.now) - 24 * 3600000;
     await goto(`/lessons/new?group=${group.id}`);
     await page.locator('#education-create-title').fill('Проверка результата');
     await selectDropdown(page, 'education-create-group', group.id);
     await page.locator('#education-curriculum-lesson').waitFor();
     await selectDropdown(page, 'education-curriculum-lesson', flowLesson.id);
-    await page.locator('#education-starts-at').fill(wall(start));
-    await page.locator('#education-ends-at').fill(wall(new Date(start.getTime() + 30 * 60000)));
+    await page.locator('#education-starts-at').fill(localDateTime(start, header.timezone));
+    await page.locator('#education-starts-at').press('Tab');
+    await page.locator('#education-ends-at').fill(localDateTime(start + 30 * 60000, header.timezone));
+    await page.locator('#education-ends-at').press('Tab');
     await page.locator('form button[type=submit]').click();
     await page.waitForURL(url => /^\/lessons\/[a-f0-9-]+$/.test(url.pathname));
     const lesson = { id: new URL(page.url()).pathname.split('/').at(-1) };
@@ -192,7 +200,7 @@ try {
     await studentPage.locator('#education-password').fill(seed.curriculum.studentAccount.password);
     await studentPage.locator('#education-password').press('Enter'); await studentPage.waitForURL('**/student/home');
     await studentPage.locator('a[href="/student/progress"]').filter({ visible: true }).first().click();
-    await studentPage.locator('.edu-progress').first().waitFor();
+    await studentPage.locator('.curriculum-progress__value').first().waitFor();
     await studentPage.screenshot({ path: fileURLToPath(new URL('student-progress-375.png', out)), fullPage: true });
     assert.ok(await studentPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     const restricted = await studentContext.request.get(`${origin}/api/education/students/${roster[0].id}/curriculum-progress`, {
@@ -201,24 +209,33 @@ try {
     await studentContext.close();
     result.scenarios.push('Private lesson material downloaded; student-only Core login opens own cabinet/progress; teacher student-ID endpoint denied.');
     await page.setViewportSize({ width: 375, height: 900 });
-    await goto('/calendar'); await page.locator('.edu-time-grid').waitFor();
-    await page.evaluate(() => {
-      document.documentElement.style.setProperty('--color-primary-500', '#7c3aed');
-      document.documentElement.style.setProperty('--color-link', document.documentElement.dataset.theme === 'dark' ? '#c4b5fd' : '#6d28d9');
+    await goto(calendarPath); await readyCalendar(375);
+    const { previousPalette, paletteChanged } = await page.evaluate(async () => {
+      const { useAppearance } = await import('/src/app/appearance/index.ts');
+      const { appearance, updateAppearance } = useAppearance();
+      const { accentColor, colorMode, palettePresetId } = appearance;
+      const accent = () => getComputedStyle(document.documentElement).getPropertyValue('--accent');
+      const before = accent();
+      updateAppearance({ colorMode: 'custom', accentColor: '#7c3aed', palettePresetId: null });
+      return { previousPalette: { accentColor, colorMode, palettePresetId }, paletteChanged: accent() !== before };
     });
+    assert.ok(paletteChanged, 'The custom appearance must update the shared accent token.');
     await inspect('accent-375', { axe: true });
-    await page.evaluate(() => { document.documentElement.style.removeProperty('--color-primary-500'); document.documentElement.style.removeProperty('--color-link'); });
+    await page.evaluate(async palette => { const { useAppearance } = await import('/src/app/appearance/index.ts'); useAppearance().updateAppearance(palette); }, previousPalette);
     await page.locator('.app-skip-link[href="#education-main"]').focus(); await page.keyboard.press('Enter');
     assert.equal(await page.locator('#education-main').evaluate(element => element === document.activeElement), true);
     await goto('/groups/00000000-0000-7000-8000-000000000000');
     await page.getByRole('alert').waitFor(); await inspect('real-not-found-375');
     const emptyContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await emptyContext.addInitScript(() => { localStorage.setItem('platform.locale', 'ru'); });
     const emptyPage = await emptyContext.newPage(); emptyPage.setDefaultTimeout(25000);
     await emptyPage.goto(origin + '/education/login');
     await emptyPage.locator('#education-email').fill(seed.accounts.outsider.email);
     await emptyPage.locator('#education-password').fill(seed.accounts.outsider.password);
     await emptyPage.locator('#education-password').press('Enter');
-    await emptyPage.locator('.edu-onboarding').waitFor();
+    await emptyPage.waitForURL('**/today');
+    await emptyPage.getByText('На этот день ничего не запланировано', { exact: true }).waitFor();
+    await emptyPage.locator('[data-action="createGroup"][href="/groups/new"]').waitFor();
     await emptyPage.screenshot({ path: fileURLToPath(new URL('empty-organization-1280.png', out)), fullPage: true });
     await emptyContext.close();
     result.scenarios.push('Shared accent tokens, keyboard skip-to-content, real 404 error and empty-organization first-run actions verified.');

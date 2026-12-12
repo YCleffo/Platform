@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, useId, watch } from 'vue';
-import { RouterLink, type RouteLocationRaw } from 'vue-router';
+import type { RouteLocationRaw } from 'vue-router';
 import { AppIcon } from '@/shared/ui/icons';
+import AppNavLink from './AppNavLink.vue';
 
 defineOptions({ inheritAttrs: false });
 
@@ -32,7 +33,19 @@ const emit = defineEmits<{
 const listEl = ref<HTMLElement | null>(null);
 const trackEl = ref<HTMLElement | null>(null);
 const indicator = shallowRef<Record<string, string>>();
+const leftOverflow = ref(false);
+const rightOverflow = ref(false);
 const id = useId();
+
+function updateOverflow(): void {
+  const list = listEl.value;
+  const track = trackEl.value;
+  if (!list || !track) return;
+  const viewport = list.getBoundingClientRect();
+  const content = track.getBoundingClientRect();
+  leftOverflow.value = content.left < viewport.left - 1;
+  rightOverflow.value = content.right > viewport.right + 1;
+}
 
 function tabId(value: string): string {
   return `${id}-tab-${encodeURIComponent(value)}`;
@@ -63,7 +76,7 @@ function select(item: AppTabItem): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (isNavigation.value) return;
+  if (isNavigation.value || event.defaultPrevented) return;
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
   const buttons = Array.from(
@@ -83,10 +96,20 @@ function onKeydown(event: KeyboardEvent): void {
   event.preventDefault();
   const button = buttons[target];
   if (button === undefined) return;
-  button.focus();
+  button.focus({ preventScroll: true });
+  revealTab(button.getBoundingClientRect());
+  updateOverflow();
   const value = button.dataset.tabValue;
   const item = props.items.find((candidate) => candidate.value === value);
   if (item) select(item);
+}
+
+function revealTab(tab: DOMRect): void {
+  const list = listEl.value;
+  if (!list || list.scrollWidth <= list.clientWidth) return;
+  const edge = list.getBoundingClientRect();
+  if (tab.left < edge.left) list.scrollLeft += tab.left - edge.left;
+  else if (tab.right > edge.right) list.scrollLeft += tab.right - edge.right;
 }
 
 function positionIndicator(reveal = false): void {
@@ -94,6 +117,7 @@ function positionIndicator(reveal = false): void {
   const active = track?.querySelector<HTMLElement>('.app-tabs__tab--active');
   if (!track || !active) {
     indicator.value = undefined;
+    updateOverflow();
     return;
   }
   const tab = active.getBoundingClientRect();
@@ -104,12 +128,8 @@ function positionIndicator(reveal = false): void {
     '--tab-width': `${tab.width}px`,
     '--tab-height': `${tab.height}px`,
   };
-  const list = listEl.value;
-  if (reveal && list && list.scrollWidth > list.clientWidth) {
-    const edge = list.getBoundingClientRect();
-    if (tab.left < edge.left) list.scrollLeft += tab.left - edge.left;
-    else if (tab.right > edge.right) list.scrollLeft += tab.right - edge.right;
-  }
+  if (reveal) revealTab(tab);
+  updateOverflow();
 }
 
 watch([trackEl, selectedValue, () => props.scrollable], () => positionIndicator(true), {
@@ -122,6 +142,7 @@ watch(
     if (!track || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => positionIndicator());
     observer.observe(track);
+    if (listEl.value) observer.observe(listEl.value);
     track.querySelectorAll('.app-tabs__tab').forEach((tab) => observer.observe(tab));
     onCleanup(() => observer.disconnect());
   },
@@ -132,57 +153,66 @@ watch(
 <template>
   <component
     :is="isNavigation ? 'nav' : 'div'"
-    ref="listEl"
     v-bind="$attrs"
     class="app-segmented-track app-tabs"
     :class="[`app-tabs--${size}`, { 'app-tabs--scrollable': scrollable }]"
+    :data-overflow-left="leftOverflow || undefined"
+    :data-overflow-right="rightOverflow || undefined"
     :role="isNavigation ? undefined : 'tablist'"
     :aria-label="label"
     @keydown="onKeydown"
   >
     <div
-      ref="trackEl"
-      class="app-tabs__track"
-      role="presentation"
+      ref="listEl"
+      class="app-tabs__scroll"
+      @scroll.passive="updateOverflow"
     >
-      <span
-        v-show="indicator"
-        class="app-segmented-indicator app-tabs__indicator"
-        :style="indicator"
-        aria-hidden="true"
-      />
-      <component
-        :is="isNavigation ? (item.disabled ? 'span' : RouterLink) : 'button'"
-        v-for="item in items"
-        :key="item.value"
-        :id="!isNavigation && $slots.panel ? tabId(item.value) : undefined"
-        :to="isNavigation && !item.disabled ? item.to : undefined"
-        :type="!isNavigation ? 'button' : undefined"
-        :role="isNavigation ? (item.disabled ? 'link' : undefined) : 'tab'"
-        class="app-tabs__tab"
-        :class="{ 'app-tabs__tab--active': item.value === selectedValue }"
-        :data-tab-value="item.value"
-        :aria-selected="isNavigation ? undefined : item.value === selectedValue ? 'true' : 'false'"
-        :aria-controls="!isNavigation && $slots.panel ? panelId(item.value) : undefined"
-        :aria-current="isNavigation && item.value === selectedValue ? 'page' : undefined"
-        :disabled="!isNavigation ? item.disabled : undefined"
-        :aria-disabled="isNavigation && item.disabled ? 'true' : undefined"
-        :tabindex="isNavigation ? undefined : tabbable(item) ? 0 : -1"
-        @click="select(item)"
+      <div
+        ref="trackEl"
+        class="app-tabs__track"
+        role="presentation"
       >
-        <AppIcon
-          v-if="item.icon"
-          :name="item.icon"
-          :size="16"
-        />
-        <span class="app-tabs__label">{{ item.label }}</span>
         <span
-          v-if="item.count !== undefined && item.count !== '' && item.count !== 0"
-          class="app-tabs__count"
+          v-show="indicator"
+          class="app-segmented-indicator app-tabs__indicator"
+          :style="indicator"
+          aria-hidden="true"
+        />
+        <component
+          :is="isNavigation ? (item.disabled ? 'span' : AppNavLink) : 'button'"
+          v-for="item in items"
+          :key="item.value"
+          :id="!isNavigation && $slots.panel ? tabId(item.value) : undefined"
+          :to="isNavigation && !item.disabled ? item.to : undefined"
+          :current="isNavigation && !item.disabled ? item.value === selectedValue : undefined"
+          :type="!isNavigation ? 'button' : undefined"
+          :role="isNavigation ? (item.disabled ? 'link' : undefined) : 'tab'"
+          class="app-tabs__tab"
+          :class="{ 'app-tabs__tab--active': item.value === selectedValue }"
+          :data-tab-value="item.value"
+          :aria-selected="
+            isNavigation ? undefined : item.value === selectedValue ? 'true' : 'false'
+          "
+          :aria-controls="!isNavigation && $slots.panel ? panelId(item.value) : undefined"
+          :disabled="!isNavigation ? item.disabled : undefined"
+          :aria-disabled="isNavigation && item.disabled ? 'true' : undefined"
+          :tabindex="isNavigation ? undefined : tabbable(item) ? 0 : -1"
+          @click="select(item)"
         >
-          {{ item.count }}
-        </span>
-      </component>
+          <AppIcon
+            v-if="item.icon"
+            :name="item.icon"
+            :size="16"
+          />
+          <span class="app-tabs__label">{{ item.label }}</span>
+          <span
+            v-if="item.count !== undefined && item.count !== '' && item.count !== 0"
+            class="app-tabs__count"
+          >
+            {{ item.count }}
+          </span>
+        </component>
+      </div>
     </div>
   </component>
   <template v-if="!isNavigation && $slots.panel">
@@ -205,10 +235,39 @@ watch(
 
 <style scoped>
 .app-tabs {
+  position: relative;
   min-width: 0;
   max-width: 100%;
+}
+
+.app-tabs__scroll {
+  min-width: 0;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+
+.app-tabs::before,
+.app-tabs::after {
+  position: absolute;
+  z-index: 1;
+  inset-block: var(--space-4);
+  inline-size: var(--space-12);
+  pointer-events: none;
+  border-radius: var(--radius-control-s);
+}
+
+.app-tabs[data-overflow-left]::before {
+  content: '';
+  left: var(--space-4);
+  box-shadow: inset var(--space-8) 0 var(--space-8) calc(-1 * var(--space-8)) var(--text-1);
+}
+
+.app-tabs[data-overflow-right]::after {
+  content: '';
+  right: var(--space-4);
+  box-shadow: inset calc(-1 * var(--space-8)) 0 var(--space-8) calc(-1 * var(--space-8))
+    var(--text-1);
 }
 
 .app-tabs__track {

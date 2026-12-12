@@ -27,14 +27,16 @@ import AppDataTable, {
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppMediaCarousel from '@/shared/ui/media/AppMediaCarousel.vue';
 import { tableRowCommand } from '@/shared/ui/data/tableCommands';
+import { useCopyTableValues } from '@/shared/ui/data/useCopyTableValues';
 import { useTableRowClipboard } from '@/shared/ui/data/useTableRowClipboard';
 import { shortcutLabel } from '@/shared/navigation/shortcuts';
 import { useToast } from '@/shared/composables/useToast';
-import { AppIcon, LayoutGrid, Pencil, Settings } from '@/shared/ui/icons';
-import type { DropdownOption, MenuItem } from '@/shared/ui/menus/types';
+import { AppIcon, Copy, LayoutGrid, Pencil, Settings } from '@/shared/ui/icons';
+import type { ContextMenuItem, DropdownOption, MenuItem } from '@/shared/ui/menus/types';
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const toast = useToast();
+const copyTableValues = useCopyTableValues();
 const demoGrid = useTemplateRef<HTMLDivElement>('demoGrid');
 const carouselItems = [
   { id: 'icon', src: '/platform-icon-512.png', name: 'Platform', kind: 'image' },
@@ -113,7 +115,10 @@ const languages = [
   { value: 'ja', label: '日本語' },
 ];
 const tableSort = ref<AppDataTableSort | null>(null);
+const tableQuery = ref('');
 const tableFilter = ref('all');
+const tableSelecting = ref(false);
+const tableSelected = ref<Array<string | number>>([]);
 const tableLanguages = ref(languages.slice(0, 3).map((row) => ({ ...row, id: row.value })));
 type TableLanguage = (typeof tableLanguages.value)[number];
 const tableEditOpen = ref(false);
@@ -133,16 +138,22 @@ const tableFilters = computed(() => [
 ]);
 const tableColumns = computed<AppDataTableColumn<TableLanguage>[]>(() => [
   { key: 'label', label: t('menus.language'), sortable: true, mobile: 'primary' },
-  { key: 'value', label: t('configuration.code'), mobile: 'secondary' },
+  { key: 'value', label: t('configuration.code'), sortable: true, mobile: 'secondary' },
 ]);
-const tableRows = computed(() => {
-  const rows = tableLanguages.value.filter(
-    (row) => tableFilter.value === 'all' || row.id === tableFilter.value,
+const tableRows = computed(() =>
+  tableLanguages.value.filter((row) => tableFilter.value === 'all' || row.id === tableFilter.value),
+);
+function setTableSelection(active: boolean): void {
+  tableSelecting.value = active;
+  tableSelected.value = [];
+}
+
+async function copyTableCodes(): Promise<void> {
+  const selected = new Set(tableSelected.value);
+  await copyTableValues(
+    tableRows.value.filter((row) => selected.has(row.id)).map((row) => row.value),
   );
-  if (!tableSort.value) return rows;
-  const direction = tableSort.value.direction === 'asc' ? 1 : -1;
-  return rows.sort((a, b) => a.label.localeCompare(b.label, locale.value) * direction);
-});
+}
 const canSaveTableRow = computed(() =>
   Boolean(tableDraft.value.label.trim() && tableDraft.value.value.trim()),
 );
@@ -152,12 +163,26 @@ function editTableRow(row: TableLanguage): void {
   tableEditOpen.value = true;
 }
 
+function createTableRow(): void {
+  tableDraft.value = { id: '', label: '', value: '' };
+  tableEditOpen.value = true;
+}
+
 function saveTableRow(): void {
   if (!canSaveTableRow.value) return;
   const { id, label, value } = tableDraft.value;
-  tableLanguages.value = tableLanguages.value.map((row) =>
-    row.id === id ? { id, label: label.trim(), value: value.trim() } : row,
-  );
+  const row = {
+    id: id || `new-language-${++nextDemoRow}`,
+    label: label.trim(),
+    value: value.trim(),
+  };
+  if (id) {
+    tableLanguages.value = tableLanguages.value.map((item) => (item.id === id ? row : item));
+  } else {
+    tableLanguages.value = [...tableLanguages.value, row];
+    tableFilter.value = 'all';
+    tableQuery.value = '';
+  }
   tableEditOpen.value = false;
   toast.success(t('dataTable.rowSaved'));
 }
@@ -167,7 +192,7 @@ function askToDeleteTableRow(row: TableLanguage): void {
   tableDeleteOpen.value = true;
 }
 
-function demoTableMenu(row: TableLanguage): readonly MenuItem[] {
+function demoTableMenu(row: TableLanguage): readonly ContextMenuItem[] {
   return [
     tableRowCommand('edit', t),
     tableRowCommand('duplicate', t),
@@ -238,16 +263,17 @@ const tree = computed<DropdownOption[]>(() => [
   },
   { value: 'languages', label: t('menus.language'), icon: LayoutGrid, children: languages },
 ]);
-const contextItems = computed<MenuItem[]>(() => [
+const contextItems = computed<ContextMenuItem[]>(() => [
   { id: 'group', kind: 'group', label: t('menus.context') },
   { id: 'message', label: t('menus.contextAction'), icon: Pencil },
   { id: 'separator', kind: 'separator', label: '' },
   {
     id: 'nested',
     label: t('menus.tools'),
-    children: [{ id: 'nested-message', label: t('menus.contextAction') }],
+    icon: 'settings',
+    children: [{ id: 'nested-message', label: t('menus.contextAction'), icon: Pencil }],
   },
-  { id: 'disabled', label: t('menus.unavailable'), disabled: true },
+  { id: 'disabled', label: t('menus.unavailable'), icon: 'lock', disabled: true },
 ]);
 </script>
 
@@ -264,6 +290,7 @@ const contextItems = computed<MenuItem[]>(() => [
     >
       <AppDataTable
         id="demo-adaptive-list"
+        v-model:query="tableQuery"
         v-model:sort="tableSort"
         :columns="tableColumns"
         :rows="tableRows"
@@ -271,11 +298,24 @@ const contextItems = computed<MenuItem[]>(() => [
         :empty="$t('controls.adaptiveTableEmpty')"
         :row-menu="demoTableMenu"
         local-search
+        local-sort
+        local-pagination
+        animated-selection
+        :selectable="tableSelecting"
+        :selected="tableSelected"
+        :row-selection-label="(row) => t('dataTable.selectRow', { row: row.label })"
+        :toolbar-selection="{
+          active: tableSelecting,
+          count: tableSelected.length,
+          options: [{ value: 'copy.codes', label: t('dataTable.copyCodes'), icon: Copy }],
+        }"
+        @update:selection="setTableSelection"
+        @update:selected="tableSelected = $event"
+        @exit-selection="setTableSelection(false)"
+        @bulk-action="copyTableCodes"
         @row-command="runDemoTableCommand"
         row-key="id"
         mobile-layout="accordion"
-        compact
-        framed
       >
         <template #filters>
           <AppDropdown
@@ -283,14 +323,23 @@ const contextItems = computed<MenuItem[]>(() => [
             v-model="tableFilter"
             :options="tableFilters"
             :label="$t('menus.language')"
-            show-label
           />
+        </template>
+        <template #toolbar-actions="{ compact }">
+          <AppButton
+            :icon="compact ? undefined : 'plus'"
+            :leading-icon="compact ? 'plus' : undefined"
+            :label="compact ? undefined : $t('admin.create')"
+            @click="createTableRow"
+          >
+            <template v-if="compact">{{ $t('admin.create') }}</template>
+          </AppButton>
         </template>
       </AppDataTable>
     </AppPageSection>
     <AppDialog
       v-model="tableEditOpen"
-      :title="$t('controls.adaptiveTableEditTitle')"
+      :title="$t(tableDraft.id ? 'controls.adaptiveTableEditTitle' : 'admin.create')"
       size="s"
     >
       <form

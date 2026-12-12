@@ -1,17 +1,18 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { evaluateMutationGate } from './e2e-guard.mjs';
+import { guard } from './acceptance-support.mjs';
 import {
+  holdBrowserResponse,
   launchBrowser,
   registerAndVerify,
+  submitLogin,
   waitForMailToken,
   waitForVerificationToken,
 } from './e2e-support.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const outDir = join(root, 'screenshots');
-mkdirSync(outDir, { recursive: true });
+const outDir = process.env.PLATFORM_VERIFY_OUTPUT ?? join(root, 'screenshots');
 
 const APP = process.env.APP_URL ?? '';
 const API = process.env.CONTROL_API_URL ?? '';
@@ -57,18 +58,18 @@ async function fillResetForm(page, password) {
 }
 
 async function main() {
-  const gate = await evaluateMutationGate(process.env);
-  if (!gate.allowed) {
-    console.error('NOT_VERIFIED: account recovery browser E2E refused (no approved isolated runtime).');
-    for (const reason of gate.reasons) console.error(`  - ${reason}`);
-    process.exit(2);
-  }
+  await guard();
+  mkdirSync(outDir, { recursive: true });
 
   const runId = `${Date.now().toString(36)}-${process.pid}`;
   const resendEmail = `e2e-resend-${runId}@example.test`;
   const resetEmail = `e2e-reset-${runId}@example.test`;
   const oldPassword = `${PASSWORD}-old`;
-  const browser = await launchBrowser();
+  const browser = await launchBrowser(
+    process.env.E2E_LOOPBACK_ALIAS === '1'
+      ? { args: ['--host-resolver-rules=MAP e2e.platform.test 127.0.0.1'] }
+      : {},
+  );
   const pageErrors = [];
   const context = await browser.newContext({ viewport: { width: 393, height: 852 }, ignoreHTTPSErrors: true });
   await context.addInitScript(() => localStorage.setItem('platform.locale', 'en'));
@@ -160,26 +161,91 @@ async function main() {
     check(await missingPage.getByRole('link', { name: 'Request a new link' }).isVisible(), 'a missing token offers a new reset link');
     await missingPage.close();
 
+    const cabinet = await context.newPage();
+    cabinet.on('pageerror', error => pageErrors.push(String(error)));
+    await cabinet.goto(`${APP}/login?redirect=/cabinet`);
+    const browserLogin = cabinet.waitForResponse('**/api/control/auth/browser/login');
+    await submitLogin(cabinet, resetEmail, NEW_PASSWORD);
+    const loginData = await (await browserLogin).json();
+    check(loginData.status === 'authenticated' && Object.keys(loginData).length === 1,
+      'browser login returns no access or refresh credential');
+    await cabinet.waitForURL('**/cabinet');
+    const cabinetHeading = cabinet.getByRole('heading', { name: 'Commercial accounts', exact: true });
+    await cabinetHeading.waitFor();
+    const cookies = await context.cookies(`${APP}/api/control/me`);
+    const sessionCookie = cookies.find(cookie => cookie.name === '__Secure-platform-commercial-session');
+    check(sessionCookie?.secure && sessionCookie?.httpOnly && sessionCookie?.sameSite === 'Strict' &&
+      sessionCookie?.path === '/api/control', 'Commercial browser session cookie is secure, HttpOnly and scoped');
+    check(!(await cabinet.evaluate(() => sessionStorage.getItem('platform.commercial.browser-tab'))),
+      'the cabinet stores no tab selector in Web Storage');
+
+    await cabinet.reload();
+    await cabinetHeading.waitFor();
+    check(new URL(cabinet.url()).pathname === '/cabinet', 'reload keeps the server session');
+
+    const optionalFailure = route => route.abort('internetdisconnected');
+    await cabinet.route('**/api/control/me', optionalFailure);
+    await cabinet.reload();
+    await cabinet.getByRole('heading', { name: 'Session check temporarily unavailable' }).waitFor();
+    check(new URL(cabinet.url()).pathname === '/cabinet' && await cabinet.locator('#login-password').count() === 0,
+      'network failure keeps the original route without asking for the password');
+    await cabinet.unroute('**/api/control/me', optionalFailure);
+    await cabinet.getByRole('button', { name: 'Restore session' }).click();
+    await cabinetHeading.waitFor();
+
+    const otherTab = await context.newPage();
+    await otherTab.goto(`${APP}/cabinet`);
+    await otherTab.getByRole('heading', { name: 'Commercial accounts', exact: true }).waitFor();
+    const originCheck = await otherTab.evaluate(async () => {
+      const headers = { 'X-Platform-Commercial-Session': '1' };
+      const original = await fetch('/api/control/me', { headers });
+      const user = await original.json();
+      return { user, naked: (await fetch('/api/control/me')).status };
+    });
+    check(originCheck.user.email === resetEmail && originCheck.naked === 401, 'tabs share the server session but only its browser transport accepts the cookie');
+
+    const anotherLogin = await otherTab.evaluate(async ({ email, password }) => (await fetch('/api/control/auth/browser/login', {
+      method: 'POST', headers: { 'X-Platform-Commercial-Session': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    })).status, { email: resendEmail, password: PASSWORD });
+    check(anotherLogin === 200, 'a new account can start its own server session');
+    const switched = await otherTab.evaluate(async (previous) => {
+      const headers = { 'X-Platform-Commercial-Session': '1' };
+      const old = { ...headers, 'X-Platform-Expected-Control-User': previous };
+      const stale = await fetch('/api/control/accounts', { headers: old });
+      const staleLogout = await fetch('/api/control/auth/browser/logout', { method: 'POST', headers: old });
+      const current = await fetch('/api/control/me', { headers });
+      const me = await current.json();
+      const logout = await fetch('/api/control/auth/browser/logout', {
+        method: 'POST', headers: { ...headers, 'X-Platform-Expected-Control-User': me.id },
+      });
+      const revoked = await fetch('/api/control/me', { headers });
+      return { stale: stale.status, staleLogout: staleLogout.status, current: me.email, logout: logout.status, revoked: revoked.status };
+    }, originCheck.user.id);
+    check(switched.stale === 401 && switched.staleLogout === 401 && switched.current === resendEmail,
+      'a stale tab cannot use or revoke a different user session');
+    check(switched.logout === 204 && switched.revoked === 401, 'logging out invalidates the server session');
+    await cabinet.reload();
+    await cabinet.waitForURL('**/login?redirect=/cabinet');
+    await otherTab.close();
+    await cabinet.close();
+
     const latePage = await context.newPage();
     latePage.on('pageerror', error => pageErrors.push(String(error)));
-    await latePage.route('**/api/control/auth/login', async route => {
-      try {
-        const response = await route.fetch();
-        await new Promise(resolve => setTimeout(resolve, 1_500));
-        await route.fulfill({ response });
-      } catch {
-        // The abandoned login request was aborted by the page lifecycle.
-      }
-    });
     await latePage.goto(`${APP}/login`, { waitUntil: 'networkidle' });
     await latePage.locator('#login-email').fill(resetEmail);
     await latePage.locator('#login-password').fill(NEW_PASSWORD);
-    const startedLogin = latePage.waitForRequest('**/api/control/auth/login', { timeout: 10_000 });
-    await latePage.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await startedLogin;
+    const delayedLogin = await holdBrowserResponse(
+      latePage,
+      '/api/control/auth/browser/login',
+      () => latePage.getByRole('button', { name: 'Sign in', exact: true }).click(),
+    );
+    check(delayedLogin.status === 200, 'the real backend logged in before the response was released');
     await latePage.getByRole('link', { name: 'Sign up', exact: true }).click();
     await latePage.waitForURL('**/register', { timeout: 20_000 });
-    await latePage.waitForTimeout(2_000);
+    await latePage.locator('#register-email').waitFor({ state: 'visible' });
+    await delayedLogin.release();
+    await latePage.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     check(new URL(latePage.url()).pathname === '/register', 'a late login response does not leave the new page');
     check(await latePage.locator('#register-email').isVisible(), 'the newer registration form remains intact');
     await latePage.close();
@@ -198,16 +264,6 @@ async function main() {
   await browser.close();
 }
 
-if (process.argv.includes('--check-guard')) {
-  const gate = await evaluateMutationGate(process.env, { verifyRuntime: false });
-  if (gate.allowed) {
-    console.error('E2E GUARD FAILED: recovery run would be allowed without explicit isolated markers.');
-    process.exit(1);
-  }
-  console.log('E2E GUARD OK: recovery mutating run is refused without an approved isolated runtime.');
-  process.exit(0);
-}
-
 await main();
 
 if (failures.length > 0) {
@@ -217,5 +273,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  'ACCOUNT RECOVERY E2E PASSED: standalone resend after reload, token rotation, password reset email, new-tab confirm, single-use token, invalid/missing token recovery and token hygiene.',
+  'ACCOUNT RECOVERY E2E PASSED: email recovery, single-use tokens, and server sessions without browser tokens, network recovery, stale-tab isolation and revocation.',
 );

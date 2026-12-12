@@ -34,7 +34,7 @@ Start with the project map if this is your first time here. For an existing inst
 - [Observability, metrics, and alerts](../infra/observability/README.en.md).
 - [Windows Agent VM deployment](../apps/agent/VM_DEPLOYMENT.en.md).
 - [Windows Credential Provider](../apps/agent/CREDENTIAL_PROVIDER.en.md).
-- [Building the Credential Provider](../apps/agent/Platform.CredentialProvider/README.en.md).
+- [Building the Credential Provider](../apps/agent/Service/Native/CredentialProvider/README.en.md).
 - [Synthetic data for local Education](../scripts/dev/education/README.en.md).
 
 ## Architecture

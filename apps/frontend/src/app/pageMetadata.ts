@@ -4,6 +4,15 @@ import { platformBranding } from '@/shared/branding';
 import { i18n } from '@/shared/i18n';
 
 const catalogPlan = shallowRef<{ code: string; name?: string }>();
+const shellPages = shallowRef<readonly { path: string; label: string }[]>([]);
+
+export function publishShellPageTitle(path: string, label: string): () => void {
+  const page = { path, label };
+  shellPages.value = [...shellPages.value, page];
+  return () => {
+    shellPages.value = shellPages.value.filter((entry) => entry !== page);
+  };
+}
 
 export function setPlanMetadata(plan?: { code: string; name?: string }): void {
   catalogPlan.value = plan;
@@ -46,10 +55,20 @@ export function initPageMetadata(route: Ref<RouteLocationNormalizedLoaded>) {
         current.name === 'catalog' ||
         current.name === 'plans' ||
         (current.name === 'plan-detail' && (plan === undefined || Boolean(plan.name)));
+      const shellTitle = shellPages.value
+        .filter((page) => page.path === current.path)
+        .at(-1)?.label;
       const pageTitle =
-        current.name === 'plans'
-          ? t('plans.compareTitle')
-          : (plan?.name ?? (current.name === 'plan-detail' ? t('nav.catalog') : ''));
+        current.name === 'catalog'
+          ? ''
+          : current.name === 'plans'
+            ? t('plans.compareTitle')
+            : (plan?.name ??
+              (current.name === 'plan-detail'
+                ? t('nav.catalog')
+                : current.name === 'search'
+                  ? t('workspace.searchTitle')
+                  : (shellTitle ?? '')));
       const title = pageTitle ? pageTitle + ' · ' + brand : brand;
       const description = plan?.name
         ? t('seo.plan', { plan: plan.name, brand })

@@ -1,9 +1,29 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Component } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useToast } from '@/shared/composables/useToast';
+import { closeFileViewer, fileViewerSession } from './fileViewer';
 import { readMediaPosition } from './mediaElement';
 import { mediaController } from './mediaController';
 import { isVideoKind } from './types';
-import MediaPreviewDialog from '@/shared/ui/media/MediaPreviewDialog.vue';
+
+const { t } = useI18n();
+const toast = useToast();
+const previewDialog = shallowRef<Component>();
+watch(
+  fileViewerSession,
+  async (session) => {
+    if (!session || previewDialog.value) return;
+    try {
+      previewDialog.value = (await import('@/shared/ui/media/MediaPreviewDialog.vue')).default;
+    } catch {
+      if (fileViewerSession.value !== session) return;
+      closeFileViewer();
+      toast.error(t('media.unavailable'));
+    }
+  },
+  { immediate: true },
+);
 
 const audio = ref<HTMLAudioElement | null>(null);
 const video = ref<HTMLVideoElement | null>(null);
@@ -155,7 +175,10 @@ const listeners = Object.fromEntries(
 </script>
 
 <template>
-  <MediaPreviewDialog />
+  <component
+    :is="previewDialog"
+    v-if="previewDialog"
+  />
   <audio
     ref="audio"
     preload="none"

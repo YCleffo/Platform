@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
@@ -7,25 +8,28 @@ import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppNameDialog from '@/shared/ui/overlays/AppNameDialog.vue';
 import { AppIcon } from '@/shared/ui/icons';
+import { formatDateTime } from '@/shared/formatting/date';
+import { formatFileSize } from '@/shared/formatting/fileSize';
 import { computed } from 'vue';
 import EducationState from '../EducationState.vue';
 import { useEducationI18n } from '../i18n';
 import { educationPageErrorKind, useEducationError } from '../resources';
 import type { StorageFile } from './storage';
 import StudentDocumentList from './StudentDocumentList.vue';
-import StudentDocumentRenameDialog from './StudentDocumentRenameDialog.vue';
 import StudentDocumentsToolbar from './StudentDocumentsToolbar.vue';
 import StudentDocumentVersionsDialog from './StudentDocumentVersionsDialog.vue';
 import { useStudentDocuments } from './useStudentDocuments';
 
-const { t } = useEducationI18n();
+const { t, locale } = useEducationI18n();
 const issue = useEducationError();
 const {
   data,
   loading,
   error,
   uploadBusy,
+  uploadPreview,
   uploadError,
   actionMessage,
   transferProgress,
@@ -66,8 +70,6 @@ const {
   abortDownload,
   confirm,
   cancelConfirmation,
-  formatSize,
-  formatWhen,
 } = useStudentDocuments();
 
 function startRename(file: StorageFile): void {
@@ -81,13 +83,6 @@ const downloadBusy = computed(() => downloading.value !== null);
 const renameOpen = computed(() => Boolean(renameTarget.value));
 const versionsOpen = computed(() => Boolean(versionFile.value));
 const errorKind = computed(() => educationPageErrorKind(error.value));
-function previousDirectoryPage(): void {
-  if (directory.value) offset.value = Math.max(0, directory.value.offset - directory.value.limit);
-}
-function nextDirectoryPage(): void {
-  const next = directory.value?.nextOffset;
-  if (next != null) offset.value = next;
-}
 </script>
 
 <template>
@@ -101,7 +96,6 @@ function nextDirectoryPage(): void {
       <AppPageHeader
         class="edu-page-title"
         :title="t('education.documents')"
-        :heading-level="2"
       >
         <template
           v-if="!blocked"
@@ -129,7 +123,7 @@ function nextDirectoryPage(): void {
     </template>
     <p
       v-if="uploadError"
-      class="edu-error"
+      class="app-feedback-error"
       role="alert"
     >
       {{ uploadError }}
@@ -162,8 +156,8 @@ function nextDirectoryPage(): void {
           <span>
             {{
               t('education.storageUsed', {
-                used: formatSize(data.space.totalBytes),
-                total: formatSize(data.space.maxBytes),
+                used: formatFileSize(data.space.totalBytes, locale),
+                total: formatFileSize(data.space.maxBytes, locale),
               })
             }}
           </span>
@@ -174,12 +168,12 @@ function nextDirectoryPage(): void {
           :label="t('education.documents')"
           :variant="quotaPercent >= 85 ? 'warning' : 'accent'"
         />
-        <p class="edu-subtle">
+        <p class="app-secondary-text">
           {{ t('education.fileCount', { used: data.space.fileCount, total: data.space.maxFiles }) }}
         </p>
         <p
           v-if="quotaPercent >= 85"
-          class="edu-error"
+          class="app-feedback-error"
         >
           {{ t('education.quotaWarning') }}
         </p>
@@ -189,6 +183,7 @@ function nextDirectoryPage(): void {
         v-model:upload-folder="uploadFolder"
         :folders="folders"
         :upload-busy="uploadBusy"
+        :upload-preview="uploadPreview"
         :downloading="downloadBusy"
         :transfer-progress="transferProgress"
         :download-progress="downloadProgress"
@@ -208,7 +203,8 @@ function nextDirectoryPage(): void {
         :visible-files="visibleFiles"
         :offset="directory.offset"
         :limit="directory.limit"
-        :has-more="directory.nextOffset !== null"
+        :next-offset="directory.nextOffset"
+        :loading="loading"
         :upload-busy="uploadBusy"
         :downloading-path="downloading"
         @navigate="folder = $event"
@@ -218,28 +214,27 @@ function nextDirectoryPage(): void {
         @versions="openVersions"
         @rename="startRename"
         @delete="deleteFile"
-        @previous="previousDirectoryPage"
-        @next="nextDirectoryPage"
+        @update:offset="offset = $event"
       />
       <AppPageSection
         v-if="conflicts.length || conflictOffset || data.conflicts.nextOffset !== null"
         :title="t('education.storageConflicts')"
         :heading-level="3"
       >
-        <p class="edu-notice edu-notice--warning">
+        <p class="app-notice app-notice--warning">
           {{ t('education.conflictHint') }}
         </p>
-        <ul class="edu-list">
+        <AppItemList>
           <li
             v-for="conflict in conflicts"
             :key="conflict.id"
-            class="edu-list__item"
+            class="app-item-list__row"
           >
             <div>
               <strong>{{ conflict.path }}</strong>
-              <p class="edu-subtle">
+              <p class="app-secondary-text">
                 {{ t('education.versionNumber', { version: conflict.serverVersion ?? '—' }) }} ·
-                {{ formatWhen(conflict.createdAt) }}
+                {{ formatDateTime(conflict.createdAt, locale) }}
               </p>
             </div>
             <AppButton
@@ -251,23 +246,25 @@ function nextDirectoryPage(): void {
               {{ t('education.keepServer') }}
             </AppButton>
           </li>
-        </ul>
+        </AppItemList>
         <AppPagination
           :label="t('education.storageConflicts')"
-          :offset="conflictOffset"
-          :limit="50"
-          :has-more="data.conflicts.nextOffset !== null"
-          @prev="conflictOffset = Math.max(0, conflictOffset - 50)"
-          @next="conflictOffset = data.conflicts.nextOffset ?? 0"
+          :offset="data.conflicts.offset"
+          :limit="data.conflicts.limit"
+          :next-offset="data.conflicts.nextOffset"
+          :loading="loading"
+          @update:offset="conflictOffset = $event"
         />
       </AppPageSection>
     </template>
-    <StudentDocumentRenameDialog
+    <AppNameDialog
+      v-model="newPath"
       :open="renameOpen"
-      :path="newPath"
+      :title="t('education.renameFile')"
+      :label="t('education.newFilePath')"
+      :maxlength="500"
       :busy="uploadBusy"
       @update:open="setRenameOpen"
-      @update:path="newPath = $event"
       @submit="renameFile"
     />
     <StudentDocumentVersionsDialog

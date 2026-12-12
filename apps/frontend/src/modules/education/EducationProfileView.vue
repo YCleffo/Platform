@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { AppIcon } from '@/shared/ui/icons';
-import { ref } from 'vue';
-import { coreAccount } from '@/shared/api/core/account';
+import { computed, onScopeDispose, ref, watch } from 'vue';
+import AccountLocaleTimeSettings from '@/modules/admin/profile/AccountLocaleTimeSettings.vue';
+import { coreAdminSession } from '@/core/admin/session';
 import ThemePreferenceField from '@/app/appearance/ThemePreferenceField.vue';
-import { applyAccountLocale, LOCALE_NATIVE_NAMES, setLocale } from '@/shared/i18n';
+import { SupersededOperationError } from '@/shared/api/errors';
+import { useUnsavedChangesGuard } from '@/shared/composables/useUnsavedChangesGuard';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppUnsavedChangesDialog from '@/shared/ui/overlays/AppUnsavedChangesDialog.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
+import AppSettingsPage from '@/shared/ui/settings/AppSettingsPage.vue';
+import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
@@ -24,12 +26,47 @@ const name = ref(workspace.header!.displayName ?? '');
 const avatar = ref(workspace.header!.avatarFileId);
 const removeAvatar = ref(false);
 const file = ref<File | null>(null);
-const locale = ref(workspace.header!.locale.toLowerCase().startsWith('ru') ? 'ru-RU' : 'en-US');
-const timezone = ref(workspace.header!.timezone);
 const localError = ref('');
 const saved = ref(false);
+const reconciling = ref(false);
+const preferencesDirty = ref(false);
 const mutation = useEducationMutation();
 const { busy, error, uncertain } = mutation;
+const disabled = computed(() => busy.value || uncertain.value);
+const profileDirty = computed(
+  () =>
+    name.value.trim() !== (workspace.header?.displayName ?? '') ||
+    !!file.value ||
+    removeAvatar.value,
+);
+const { discardOpen, confirmDiscard } = useUnsavedChangesGuard(
+  computed(() => profileDirty.value || preferencesDirty.value),
+);
+const actionError = computed(() =>
+  uncertain.value
+    ? t('education.uncertain')
+    : localError.value || (error.value ? issue(error.value) : null),
+);
+let active = true;
+onScopeDispose(() => {
+  active = false;
+});
+
+watch(
+  [name, file, removeAvatar],
+  () => {
+    saved.value = false;
+  },
+  { flush: 'sync' },
+);
+
+function resetProfileDraft(): void {
+  name.value = workspace.header!.displayName ?? '';
+  avatar.value = workspace.header!.avatarFileId;
+  removeAvatar.value = false;
+  file.value = null;
+}
+
 async function save(): Promise<void> {
   localError.value = '';
   saved.value = false;
@@ -37,116 +74,88 @@ async function save(): Promise<void> {
     localError.value = t('education.avatarFileHint');
     return;
   }
+  const organization = workspace.organizationId;
+  const revision = workspace.revision;
+  const epoch = coreAdminSession.epoch();
+  const displayName = name.value.trim() || null;
+  const avatarFileId = removeAvatar.value ? null : avatar.value;
+  const selectedFile = file.value;
   await mutation.run(
     async () => {
-      const uploaded = file.value
-        ? await educationApi.upload(workspace.organizationId, file.value, undefined, true)
+      const uploaded = selectedFile
+        ? await educationApi.upload(organization, selectedFile, undefined, true)
         : null;
-      return educationApi.saveProfile(
-        workspace.organizationId,
-        name.value.trim() || null,
-        uploaded?.id ?? (removeAvatar.value ? null : avatar.value),
-      );
+      if (!active || workspace.revision !== revision || coreAdminSession.epoch() !== epoch)
+        throw new SupersededOperationError();
+      return educationApi.saveProfile(organization, displayName, uploaded?.id ?? avatarFileId);
     },
     (result) => {
       workspace.header = result;
-      avatar.value = result.avatarFileId;
-      removeAvatar.value = false;
-      file.value = null;
+      resetProfileDraft();
       saved.value = true;
     },
   );
 }
-async function savePreferences(): Promise<void> {
-  saved.value = false;
-  localError.value = '';
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: timezone.value });
-  } catch {
-    localError.value = t('education.invalid');
-    return;
-  }
-  const requestedLocale = locale.value;
-  const languageChanged =
-    requestedLocale !==
-    (workspace.header!.locale.toLowerCase().startsWith('ru') ? 'ru-RU' : 'en-US');
-  await mutation.run(
-    () => coreAccount.patchPreferences({ locale: requestedLocale, timezone: timezone.value }),
-    async (result) => {
-      applyAccountLocale(result.locale);
-      if (languageChanged) setLocale(requestedLocale === 'ru-RU' ? 'ru' : 'en');
-      await workspace.refreshHeader(true);
-      saved.value = true;
-    },
-  );
-}
+
 async function reconcile(): Promise<void> {
-  await workspace.refreshHeader();
-  if (!workspace.headerError && workspace.header) {
-    uncertain.value = false;
-    error.value = null;
-    name.value = workspace.header.displayName ?? '';
-    avatar.value = workspace.header.avatarFileId;
-    locale.value = workspace.header.locale.toLowerCase().startsWith('ru') ? 'ru-RU' : 'en-US';
-    timezone.value = workspace.header.timezone;
+  if (reconciling.value) return;
+  const revision = workspace.revision;
+  reconciling.value = true;
+  try {
+    await workspace.refreshHeader(true);
+    if (active && revision === workspace.revision && !workspace.headerError && workspace.header) {
+      uncertain.value = false;
+      error.value = null;
+      resetProfileDraft();
+    }
+  } finally {
+    reconciling.value = false;
   }
 }
 </script>
 <template>
-  <AppPage>
-    <template #header>
-      <AppPageHeader
-        class="edu-page-title"
-        :title="t('navigation.profile')"
-      />
-    </template>
-    <p
-      v-if="error || localError"
-      class="edu-error"
-      role="alert"
-    >
-      {{ localError || (uncertain ? t('education.uncertain') : issue(error)) }}
-    </p>
-    <AppButton
-      :label="t('education.refresh')"
-      v-if="uncertain"
-      type="button"
-      @click="reconcile"
-      variant="soft"
-      tooltip
-    >
-      <AppIcon
-        name="restart"
-        :size="18"
-      />
-    </AppButton>
-    <p
-      v-if="saved"
-      class="edu-filter-summary"
-      role="status"
-    >
-      {{ t('education.saved') }}
-    </p>
+  <AppSettingsPage
+    :title="t('navigation.profile')"
+    active="profile"
+    :items="[]"
+    :label="t('navigation.profile')"
+    :save-state="saved ? 'saved' : 'idle'"
+  >
     <AppSettingsSection :title="t('education.profile')">
-      <form
-        class="edu-form"
-        @submit.prevent="save"
+      <AppFormPage
+        width="full"
+        :action-error="actionError"
+        :submitting="busy"
+        :submit-disabled="uncertain"
+        :unsaved="profileDirty && !busy"
+        :show-cancel="false"
+        :submit-label="t('education.save')"
+        @submit="save"
       >
         <EducationAvatar />
-        <AppInput
-          id="education-display-name"
-          v-model="name"
+        <AppSettingsRow
+          v-slot="{ labelId }"
           :label="t('education.displayName')"
-          :maxlength="160"
-          :disabled="busy || uncertain"
-        />
+          label-for="education-display-name"
+          control-width="full"
+        >
+          <AppInput
+            id="education-display-name"
+            v-model="name"
+            :label="t('education.displayName')"
+            :aria-labelledby="labelId"
+            hide-label
+            :maxlength="160"
+            :disabled="disabled"
+          />
+        </AppSettingsRow>
         <AppFileDropzone
           v-model="file"
           compact
           accept="image/png,image/jpeg,image/webp"
           :label="t('education.avatar')"
           :hint="t('education.avatarFileHint')"
-          :disabled="busy || uncertain"
+          :disabled="disabled"
           :busy="busy"
         />
         <AppCheckbox
@@ -154,57 +163,31 @@ async function reconcile(): Promise<void> {
           id="education-remove-avatar"
           v-model="removeAvatar"
           :label="t('education.removeAvatar')"
-          :disabled="busy || uncertain"
+          :disabled="disabled"
         />
-        <div class="edu-form-actions">
-          <AppButton
-            leading-icon="check"
-            type="submit"
-            :disabled="busy || uncertain"
-            variant="primary"
-          >
-            {{ t('education.save') }}
-          </AppButton>
-        </div>
-      </form>
+        <AppButton
+          v-if="uncertain"
+          type="button"
+          leading-icon="restart"
+          :loading="reconciling"
+          @click="reconcile"
+        >
+          {{ t('education.refresh') }}
+        </AppButton>
+      </AppFormPage>
     </AppSettingsSection>
-    <AppSettingsSection :title="t('education.language')">
-      <form
-        class="edu-form"
-        @submit.prevent="savePreferences"
-      >
-        <AppDropdown
-          id="education-language"
-          v-model="locale"
-          :label="t('education.language')"
-          show-label
-          :options="[
-            { value: 'ru-RU', label: LOCALE_NATIVE_NAMES.ru },
-            { value: 'en-US', label: LOCALE_NATIVE_NAMES.en },
-          ]"
-          :disabled="busy || uncertain"
-        />
-        <AppInput
-          id="education-timezone"
-          v-model="timezone"
-          :label="t('education.timezone')"
-          required
-          :disabled="busy || uncertain"
-        />
-        <div class="edu-form-actions">
-          <AppButton
-            leading-icon="check"
-            type="submit"
-            :disabled="busy || uncertain"
-            variant="primary"
-          >
-            {{ t('education.save') }}
-          </AppButton>
-        </div>
-      </form>
-    </AppSettingsSection>
+    <AccountLocaleTimeSettings
+      v-model:dirty="preferencesDirty"
+      locale-id="education-language"
+      timezone-id="education-timezone"
+      @saved="workspace.refreshHeader(true)"
+    />
     <AppSettingsSection :title="t('education.appearance')">
       <ThemePreferenceField />
     </AppSettingsSection>
-  </AppPage>
+  </AppSettingsPage>
+  <AppUnsavedChangesDialog
+    v-model="discardOpen"
+    @discard="confirmDiscard"
+  />
 </template>

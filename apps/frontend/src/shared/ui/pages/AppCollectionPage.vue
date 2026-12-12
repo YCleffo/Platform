@@ -2,7 +2,6 @@
 import type { RouteLocationRaw } from 'vue-router';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import type { AppErrorKind } from '@/shared/ui/feedback/AppErrorState.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
@@ -17,6 +16,7 @@ interface Props {
   headingLevel?: 1 | 2;
   headerSize?: 'm' | 'l';
   headerVisuallyHidden?: boolean;
+  containedBody?: boolean;
   titleVisuallyHidden?: boolean;
   titleClass?: string;
   backTo?: RouteLocationRaw;
@@ -40,13 +40,13 @@ interface Props {
   limit?: number;
   total?: number | null;
   hasMore?: boolean;
+  nextOffset?: number | null;
   page?: number;
   pageCount?: number;
   hasPrev?: boolean;
   hasNext?: boolean;
   pageSize?: number;
   pageSizeOptions?: readonly number[];
-  rangeLabel?: string;
   paginationLabel?: string;
   paginationNextLabel?: string;
   paginationLoading?: boolean;
@@ -59,6 +59,7 @@ const props = withDefaults(defineProps<Props>(), {
   headingLevel: 1,
   headerSize: 'l',
   headerVisuallyHidden: false,
+  containedBody: false,
   titleVisuallyHidden: false,
   titleClass: undefined,
   backTo: undefined,
@@ -88,7 +89,6 @@ const props = withDefaults(defineProps<Props>(), {
   hasNext: false,
   pageSize: undefined,
   pageSizeOptions: undefined,
-  rangeLabel: '',
   paginationLabel: undefined,
   paginationNextLabel: undefined,
   paginationLoading: false,
@@ -98,7 +98,6 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
   retry: [];
   'clear-search': [];
-  prev: [];
   next: [];
   'update:offset': [value: number];
   'update:page': [value: number];
@@ -106,8 +105,6 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const isSearchEmpty = computed(() => props.searchActive && Boolean(props.searchEmpty));
-const emptyTitle = computed(() => (isSearchEmpty.value ? props.searchEmpty : props.empty));
 const errorKind = computed(() => (props.accessDenied ? 'access-denied' : props.errorKind));
 </script>
 
@@ -116,6 +113,7 @@ const errorKind = computed(() => (props.accessDenied ? 'access-denied' : props.e
     class="app-collection-page"
     :width="props.width"
     :header-visually-hidden="props.headerVisuallyHidden"
+    :contained-body="props.containedBody"
     :loading="props.loading"
     :loading-variant="props.loadingVariant"
     :loading-lines="props.loadingLines"
@@ -123,9 +121,11 @@ const errorKind = computed(() => (props.accessDenied ? 'access-denied' : props.e
     :loading-columns="props.loadingColumns"
     :error="props.accessDenied ? props.accessDeniedMessage : props.error"
     :error-kind="errorKind"
-    :empty="emptyTitle"
-    :empty-description="isSearchEmpty ? undefined : props.emptyDescription"
+    :empty="props.empty"
+    :search-empty="props.searchActive ? props.searchEmpty : null"
+    :empty-description="props.emptyDescription"
     @retry="emit('retry')"
+    @clear-search="emit('clear-search')"
   >
     <template #header="{ blocked }">
       <AppPageHeader
@@ -196,22 +196,11 @@ const errorKind = computed(() => (props.accessDenied ? 'access-denied' : props.e
     >
       <slot name="error" />
     </template>
-    <template #empty-action>
-      <slot
-        v-if="isSearchEmpty"
-        name="search-empty-action"
-      >
-        <AppButton
-          variant="soft"
-          @click="emit('clear-search')"
-        >
-          {{ t('common.clear') }}
-        </AppButton>
-      </slot>
-      <slot
-        v-else
-        name="empty-action"
-      />
+    <template
+      v-if="$slots['empty-action']"
+      #empty-action
+    >
+      <slot name="empty-action" />
     </template>
     <div
       v-if="$slots.bulk"
@@ -237,17 +226,16 @@ const errorKind = computed(() => (props.accessDenied ? 'access-denied' : props.e
         :limit="props.limit"
         :total="props.total"
         :has-more="props.hasMore"
+        :next-offset="props.nextOffset"
         :page="props.page"
         :page-count="props.pageCount"
         :has-prev="props.hasPrev"
         :has-next="props.hasNext"
         :page-size="props.pageSize"
         :page-size-options="props.pageSizeOptions"
-        :range-label="props.rangeLabel"
         :loading="props.loading || props.paginationLoading"
         :label="props.paginationLabel ?? t('common.pagination')"
         :next-label="props.paginationNextLabel"
-        @prev="emit('prev')"
         @next="emit('next')"
         @update:offset="emit('update:offset', $event)"
         @update:page="emit('update:page', $event)"

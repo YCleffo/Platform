@@ -21,12 +21,14 @@ import AppShellPreferences from './AppShellPreferences.vue';
       data-route-focus
     >
       <AppAuthFrame class="auth-layout__frame">
-        <RouterView v-slot="{ Component, route }">
-          <component
-            :is="Component"
-            :key="route.name"
-          />
-        </RouterView>
+        <slot>
+          <RouterView v-slot="{ Component, route }">
+            <component
+              :is="Component"
+              :key="route.name"
+            />
+          </RouterView>
+        </slot>
       </AppAuthFrame>
     </main>
   </div>

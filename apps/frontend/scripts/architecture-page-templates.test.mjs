@@ -44,6 +44,10 @@ function imports(code) {
         path: node.moduleSpecifier.text,
         component: node.importClause?.name?.text,
       });
+    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+      references.push({ path: node.moduleSpecifier.text });
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
+      references.push({ path: node.argument.literal.text });
     } else if (
       ts.isCallExpression(node) &&
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
@@ -134,6 +138,13 @@ function standardPageViolations(file, { route = false, specializedTable = false 
         node.children.some((child) => child.type === 1 && /(?:Dialog|Modal)$/.test(child.tag))
       ) violations.add('collection overlay inside the stateful content slot');
       const attr = (name) => node.props.find((prop) => prop.type === 6 && prop.name === name)?.value?.content;
+      const component = bindings.get(componentTag(node.tag)) ?? '';
+      if (/(?:\/|^)App(?:CollectionPage|Pagination)\.vue$/.test(component)) {
+        const cursor = attr('mode') === 'cursor';
+        if (node.props.some((prop) => prop.type === 7 && prop.name === 'on' &&
+          (prop.arg?.content === 'prev' || (!cursor && prop.arg?.content === 'next')),
+        )) violations.add('local pagination direction handler');
+      }
       if ((node.tag === 'nav' || attr('role') === 'navigation') && templateElements(node).some(
         (child) => child.props.some((prop) => prop.type === 6 && prop.name === 'aria-current' && prop.value?.content === 'page') ||
           child.props.some((prop) => prop.type === 7 && prop.arg?.content === 'aria-current' && /['"]page['"]/.test(prop.exp?.content ?? '')),
@@ -183,11 +194,11 @@ function invalidCanonicalSlots(file) {
   });
 }
 
-function rendersAdaptiveList(file) {
+function rendersAdaptiveWorklist(file, layout) {
   const { elements, bindings } = inspectVue(file);
   return elements.some((element) =>
     /\/data\/AppDataTable\.vue$/.test(bindings.get(componentTag(element.tag)) ?? '') &&
-    element.props.some((prop) => prop.type === 6 && prop.name === 'mobile-layout' && prop.value?.content === 'list') &&
+    element.props.some((prop) => prop.type === 6 && prop.name === 'mobile-layout' && prop.value?.content === layout) &&
     element.props.some((prop) => prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'rows'),
   );
 }
@@ -199,6 +210,21 @@ test('page-level h1 headings belong to canonical page headers', () => {
   assert.deepEqual(offenders, [], 'render the page title through AppPageHeader/AppCollectionPage/AppEntityPage/AppFormPage/AppSettingsPage');
 });
 
+test('Activity components and models work without the Education module', () => {
+  const offenders = modules
+    .filter(({ name }) => name.startsWith('modules/activity/') && /\.(ts|vue)$/.test(name))
+    .flatMap((file) => {
+      const references = file.name.endsWith('.vue') ? inspectVue(file).references : imports(file.text);
+      return references.flatMap(({ path }) => {
+        const target = sourcePath(file.path, path);
+        return target && normalized(target).startsWith('modules/education/')
+          ? [`${file.name} imports ${path}`]
+          : [];
+      });
+    });
+  assert.deepEqual(offenders, []);
+});
+
 test('typical pages do not re-implement settings shells', () => {
   const shells = files
     .filter((file) => file.name.startsWith('modules/'))
@@ -208,17 +234,11 @@ test('typical pages do not re-implement settings shells', () => {
   assert.deepEqual(shells, [], 'settings pages must use AppSettingsPage/AppSettingsSection/AppSettingsRow');
 });
 
-test('tables are owned by AppTable/AppDataTable', () => {
-  const allow = new Set([
-    'modules/education/JournalView.vue',
-    'modules/education/AttendanceView.vue',
-    'modules/admin/rbac/RbacMatrixView.vue',
-  ]);
-  const offenders = modules
+test('AppDataTable owns the only native table and frame', () => {
+  const owners = files
     .filter((file) => file.name.endsWith('.vue') && /<table[\s>]/.test(file.text))
-    .filter((file) => !allow.has(file.name))
     .map((file) => file.name);
-  assert.deepEqual(offenders, [], 'use AppDataTable or AppTable; specialized matrices require an explicit allowlist entry');
+  assert.deepEqual(owners, ['shared/ui/data/AppDataTable.vue']);
 });
 
 test('page containers do not redeclare canonical page widths', () => {
@@ -330,6 +350,42 @@ test('canonical page slot names match the declaring template', () => {
   assert.deepEqual(modules.filter(({ name }) => name.endsWith('.vue')).flatMap(invalidCanonicalSlots), []);
 });
 
+test('file and folder name and path actions share the name dialog', () => {
+  const expectedDialogs = [
+    ['modules/storage/CloudDriveView.vue', ['drive.newFolder', 'drive.renameFile', 'drive.moveFile']],
+    ['modules/education/student/StudentDocumentsView.vue', ['education.renameFile']],
+  ];
+  for (const [name, titles] of expectedDialogs) {
+    const file = modules.find((module) => module.name === name);
+    assert.ok(file, name);
+    const { elements, bindings } = inspectVue(file);
+    const dialogs = elements.filter(({ tag }) =>
+      /\/overlays\/AppNameDialog\.vue$/.test(bindings.get(componentTag(tag)) ?? ''),
+    );
+    for (const title of titles) {
+      assert.ok(dialogs.some(({ props }) => props.some((prop) =>
+        prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'title' &&
+        prop.exp?.content.includes(`'${title}'`),
+      )), `${name}: ${title} must use AppNameDialog`);
+    }
+  }
+});
+
+test('search result actions share the same option presentation', () => {
+  for (const name of [
+    'modules/workspace/GlobalSearchView.vue',
+    'modules/workspace/CommandPalette.vue',
+    'modules/chat/ChatMessageSearchResults.vue',
+  ]) {
+    const file = modules.find((module) => module.name === name);
+    assert.ok(file, name);
+    const { elements, bindings } = inspectVue(file);
+    assert.ok(elements.some(({ tag }) =>
+      /\/fields\/AppSearchOption\.vue$/.test(bindings.get(componentTag(tag)) ?? ''),
+    ), name);
+  }
+});
+
 test('modules do not teach users to scroll tables or redefine control tokens', () => {
   assert.deepEqual(modules.filter(({ text }) => forbiddenScrollHelp.test(text)).map(({ name }) => name), []);
   assert.deepEqual(modules.filter(({ name, text }) =>
@@ -337,25 +393,33 @@ test('modules do not teach users to scroll tables or redefine control tokens', (
   ).map(({ name }) => name), []);
 });
 
-test('routes that need student or lesson worklists render an adaptive list with real rows', () => {
-  for (const view of ['AttendanceView', 'JournalView', 'PeopleView', 'GroupView']) {
+test('student and lesson worklists render a canonical responsive table with real rows', () => {
+  for (const [view, layout] of [
+    ['AttendanceView', 'list'],
+    ['JournalView', 'list'],
+    ['PeopleView', 'accordion'],
+    ['GroupView', 'list'],
+  ]) {
     const file = modules.find(({ name }) => name === `modules/education/${view}.vue`);
-    assert.ok(file && rendersAdaptiveList(file), view);
+    assert.ok(file && rendersAdaptiveWorklist(file, layout), view);
   }
   const name = 'modules/example/Fixture.vue';
   const sample = (template) => ({
     name, path: join(source, name),
     text: `<script setup>import Table from '@/shared/ui/data/AppDataTable.vue';</script><template>${template}</template>`,
   });
-  assert.ok(rendersAdaptiveList(sample('<Table :rows="participants" mobile-layout="list" />')));
-  assert.equal(rendersAdaptiveList(sample('<Table :rows="participants" />')), false);
-  assert.equal(rendersAdaptiveList(sample('<div mobile-layout="list" />')), false);
+  assert.ok(rendersAdaptiveWorklist(sample('<Table :rows="participants" mobile-layout="list" />'), 'list'));
+  assert.ok(rendersAdaptiveWorklist(sample('<Table :rows="participants" mobile-layout="accordion" />'), 'accordion'));
+  assert.equal(rendersAdaptiveWorklist(sample('<Table :rows="participants" />'), 'list'), false);
+  assert.equal(rendersAdaptiveWorklist(sample('<Table mobile-layout="accordion" />'), 'accordion'), false);
+  assert.equal(rendersAdaptiveWorklist(sample('<div mobile-layout="list" />'), 'list'), false);
 });
 
 test('architecture checks reject unused imports and structurally duplicated UI', () => {
   const header = "import Heading from '@/shared/ui/pages/AppPageHeader.vue';";
   const settings = "import Settings from '@/shared/ui/settings/AppSettingsSection.vue';";
   const collection = "import Collection from '@/shared/ui/pages/AppCollectionPage.vue';";
+  const pagination = "import Pager from '@/shared/ui/navigation/AppPagination.vue';";
   const errorState = "import ErrorState from '@/shared/ui/feedback/AppErrorState.vue';";
   const fixtures = [
     [header, '<main>Page</main>', '', 'missing rendered page template'],
@@ -363,6 +427,8 @@ test('architecture checks reject unused imports and structurally duplicated UI',
     [header, '<main><Heading title="Page" /><header><h1>Page</h1></header></main>', '', 'native page heading'],
     [settings, '<Settings><div v-for="item in items" :key="item.id" class="whatever"><label :for="item.id">{{ item.title }}</label><input :id="item.id" /></div></Settings>', '', 'repeated local settings row'],
     [collection, '<Collection><nav><button>1</button><button :aria-current="page === 2 ? \'page\' : undefined">2</button></nav></Collection>', '', 'local pagination'],
+    [collection, '<Collection @prev="previousPage" />', '', 'local pagination direction handler'],
+    [pagination, '<Pager @next="nextPage" />', '', 'local pagination direction handler'],
     [collection, '<Collection><table><tbody><tr><td>Item</td></tr></tbody></table></Collection>', '', 'local table'],
     [collection, '<Collection empty="No records"><AddRecordDialog /></Collection>', '', 'collection overlay inside the stateful content slot'],
     [errorState, '<ErrorState :action-label="retryText" @action="reload" />', '', 'outdated error retry contract'],
@@ -385,6 +451,7 @@ test('architecture checks reject unused imports and structurally duplicated UI',
   });
   assert.deepEqual(invalidCanonicalSlots(sample('<Collection><template #toolbar><input type="hidden" /></template></Collection>')), []);
   assert.deepEqual(standardPageViolations(sample('<Collection><input type="file" hidden /></Collection>')), []);
+  assert.deepEqual(standardPageViolations(sample('<Collection mode="cursor" @next="loadMore" />')), []);
   assert.equal(invalidCanonicalSlots(sample('<Collection><template #header-action>Save</template></Collection>')).length, 1);
   assert.equal(forbiddenScrollHelp.test("const value = t('education.tableScrollHint')"), true);
   assert.equal(forbiddenScrollHelp.test('Прокрутите таблицу по горизонтали'), true);

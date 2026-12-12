@@ -5,12 +5,43 @@ declare(strict_types=1);
 namespace App\Core\Organization\Api;
 
 use App\Api\Shared\ApiMessage;
+use App\Api\Shared\OffsetPagination;
 use App\Api\Shared\Uuid;
+use App\Core\Organization\Application\OrganizationPageQuery;
 use Yiisoft\Input\Http\InputValidationException;
 use Yiisoft\Validator\Result;
 
 final class OrganizationInput
 {
+    /** @param array<array-key, mixed> $query */
+    public static function page(array $query): OrganizationPageQuery
+    {
+        $pagination = OffsetPagination::fromQuery($query + ['limit' => 25]);
+        $result = new Result();
+        $search = $query['q'] ?? '';
+        $sort = $query['sort'] ?? 'code';
+        $direction = $query['direction'] ?? 'asc';
+        if (!is_string($search) || !mb_check_encoding($search, 'UTF-8') || mb_strlen($search) > 160
+            || preg_match('/[\x00-\x1F\x7F]/', $search)) {
+            $result->addError(ApiMessage::VALIDATION_STRING, valuePath: ['q']);
+        }
+        if (!in_array($sort, OrganizationPageQuery::SORT_KEYS, true)) {
+            $result->addError(ApiMessage::VALIDATION_STRING, valuePath: ['sort']);
+        }
+        if (!in_array($direction, ['asc', 'desc'], true)) {
+            $result->addError(ApiMessage::VALIDATION_STRING, valuePath: ['direction']);
+        }
+        self::check($result);
+
+        return new OrganizationPageQuery(
+            $pagination->limit,
+            $pagination->offset,
+            trim((string) $search),
+            (string) $sort,
+            $direction === 'desc',
+        );
+    }
+
     /** @return array{code: string, name: string} */
     public static function organization(mixed $body): array
     {

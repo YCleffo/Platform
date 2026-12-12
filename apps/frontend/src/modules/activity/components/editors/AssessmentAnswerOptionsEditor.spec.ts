@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { nextTick, ref } from 'vue';
 import { describe, expect, it } from 'vitest';
-import type { AssessmentQuestion } from '@/modules/education/activityTypes';
+import type { AssessmentQuestion } from '@/modules/activity/assessmentTypes';
 import { i18n } from '@/shared/i18n';
 import { useAssessmentQuestions } from '../../composables/useAssessmentQuestions';
 import AssessmentAnswerOptionsEditor from './AssessmentAnswerOptionsEditor.vue';

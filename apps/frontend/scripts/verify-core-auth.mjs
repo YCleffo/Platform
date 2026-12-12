@@ -22,6 +22,7 @@ try {
     let hold = false;
     let authResult = { status: 'password_change_required', challengeToken: 'fixture-change' };
     let changeRejected = false;
+    let mfaRequests = 0;
     let linkResult = { status: 'completed' };
     await context.route('**/api/**', async route => {
       const path = new URL(route.request().url()).pathname;
@@ -33,7 +34,13 @@ try {
       } else if (path === '/api/auth/password/change-required') {
         if (changeRejected) return route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ status: 'error', error: { code: 'auth.invalid_credentials' } }) });
         data = { status: 'mfa_required', challengeToken: 'fixture-mfa' };
-      } else if (path === '/api/auth/mfa/verify') data = tokens;
+      } else if (path === '/api/auth/mfa/verify') {
+        mfaRequests++;
+        if (route.request().postDataJSON().totpCode !== '123456') {
+          return route.fulfill({ status: 401, json: { status: 'error', error: { code: 'auth.mfa_invalid' } } });
+        }
+        data = tokens;
+      }
       else if (path === '/api/auth/me') data = { account: { id: 'fixture-account', personId: null }, roles: [], permissions: [], sessionId: 'fixture-session' };
       else if (path === '/api/auth/mfa/recovery/confirm') data = linkResult;
       else if (path === '/api/auth/activate') data = { activated: true };
@@ -56,6 +63,7 @@ try {
     await page.setViewportSize({ width: 393, height: 1000 });
     await page.goto(base + '/admin/login');
     await page.locator('#admin-identifier').fill('fixture@example.test'); await page.locator('#admin-password').fill('fixture-only-password');
+    assert.equal(await page.locator('#admin-password').getAttribute('placeholder'), '********');
     await page.locator('form button[type=submit]').click(); await page.locator('#admin-current-password').waitFor();
     await page.locator('#admin-current-password').fill('fixture-only-password');
     await page.locator('#admin-new-password').fill('fixture-only-new-password');
@@ -66,8 +74,18 @@ try {
     assert.equal(await page.locator('#admin-current-password').isVisible(), true);
     await stableScreenshot(page, `screenshots/core-auth-change-${locale}.png`);
     changeRejected = false; await page.locator('form button[type=submit]').click(); await page.locator('#admin-totp').waitFor();
-    await page.locator('#admin-totp').fill('123456'); await page.locator('form button[type=submit]').click();
+    const cells = await page.locator('.mfa-pin__cell').evaluateAll(elements => elements.map(element => {
+      const { width, height } = element.getBoundingClientRect();
+      return Math.abs(width - height);
+    }));
+    assert.ok(cells.length === 6 && cells.every(delta => delta < 1));
+    await page.locator('#admin-totp').fill('654321');
+    await page.locator('.mfa-pin--error').waitFor();
+    await page.waitForFunction(() => document.querySelector('#admin-totp').value === '');
+    assert.equal(mfaRequests, 1, 'The rejected code was sent once, automatically');
+    await page.locator('#admin-totp').fill('123456');
     await page.waitForURL(url => url.pathname === '/admin');
+    assert.equal(mfaRequests, 2, 'The replacement code was sent once, automatically');
     // Leaving a pending login cancels it; a late success must never navigate or install a session.
     await page.goto(base + '/admin/login'); authResult = tokens; hold = true;
     await page.locator('#admin-identifier').fill('fixture@example.test'); await page.locator('#admin-password').fill('fixture-only-password');

@@ -10,10 +10,11 @@ import { formatDateTime } from '@/shared/formatting/date';
 import { useAdminOperation } from './useAdminOperation';
 import { requestSecurityConfirmation } from './securityConfirmation';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppMetadataList, { type AppMetadataItem } from '@/shared/ui/surfaces/AppMetadataList.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
@@ -35,6 +36,7 @@ const label = ref('');
 let controller: AbortController | null = null;
 const support = passkeyAvailability();
 const message = computed(() => (error.value === null ? '' : resolveErrorMessage(error.value)));
+const loadMessage = computed(() => (readError.value ? resolveErrorMessage(readError.value) : ''));
 const recent = computed(
   () => error.value instanceof ApiError && error.value.code === 'auth.recent_required',
 );
@@ -52,6 +54,17 @@ const revokeOpen = computed({
 });
 function name(key: CorePasskey): string {
   return key.label || t('coreCredentials.unnamed');
+}
+function passkeyDates(key: CorePasskey): AppMetadataItem[] {
+  return [
+    { label: t('coreCredentials.createdAt'), value: formatDateTime(key.createdAt, locale.value) },
+    {
+      label: t('coreCredentials.lastUsed'),
+      value: key.lastUsedAt
+        ? formatDateTime(key.lastUsedAt, locale.value)
+        : t('coreCredentials.neverUsed'),
+    },
+  ];
 }
 async function load(): Promise<void> {
   const request = reads.begin();
@@ -194,10 +207,10 @@ onMounted(load);
       {{ $t(success) }}
     </p>
     <p
-      v-if="readError"
+      v-if="items && loadMessage"
       role="alert"
     >
-      {{ resolveErrorMessage(readError) }}
+      {{ loadMessage }}
     </p>
     <p
       v-if="message && !edit && !revoke"
@@ -212,65 +225,57 @@ onMounted(load);
     >
       {{ $t('coreSecurity.confirmIdentityTitle') }}
     </AppButton>
-    <AppSkeleton
-      v-if="items === null && loading"
-      variant="card"
-      :lines="4"
-    />
-    <AppCard v-else-if="items?.length === 0">
-      <h3>{{ $t('coreCredentials.emptyTitle') }}</h3>
-      <p>{{ $t('coreCredentials.emptyHint') }}</p>
-    </AppCard>
-    <div
-      v-else-if="items"
-      class="core-credentials__grid"
+    <AppContentState
+      :loading="items === null && loading"
+      :loading-lines="4"
+      :error="items === null ? loadMessage : undefined"
+      :empty="items?.length === 0 ? t('coreCredentials.emptyTitle') : undefined"
+      :empty-description="t('coreCredentials.emptyHint')"
+      retry
+      @retry="load"
     >
-      <AppCard
-        v-for="key in items"
-        :key="key.id"
+      <div
+        v-if="items"
+        class="core-credentials__grid"
       >
-        <h3>{{ name(key) }}</h3>
-        <AppBadge>
-          {{ $t(key.backupState ? 'coreCredentials.synced' : 'coreCredentials.device') }}
-        </AppBadge>
-        <dl>
-          <div>
-            <dt>{{ $t('coreCredentials.createdAt') }}</dt>
-            <dd>{{ formatDateTime(key.createdAt, locale) }}</dd>
+        <AppSettingsSection
+          v-for="key in items"
+          :key="key.id"
+          :title="name(key)"
+          :heading-level="3"
+        >
+          <div class="core-credentials__card">
+            <AppBadge>
+              {{ $t(key.backupState ? 'coreCredentials.synced' : 'coreCredentials.device') }}
+            </AppBadge>
+            <AppMetadataList
+              :items="passkeyDates(key)"
+              :columns="1"
+            />
+            <div class="core-credentials__actions">
+              <AppButton
+                icon="pencil"
+                :label="$t('coreCredentials.renameNamed', { name: name(key) })"
+                variant="secondary"
+                :disabled="busy"
+                @click="open('rename', key)"
+              />
+              <AppButton
+                icon="trash"
+                :label="$t('coreCredentials.revokeNamed', { name: name(key) })"
+                variant="danger"
+                :disabled="busy"
+                @click="
+                  revoke = key;
+                  error = null;
+                  success = '';
+                "
+              />
+            </div>
           </div>
-          <div>
-            <dt>{{ $t('coreCredentials.lastUsed') }}</dt>
-            <dd>
-              {{
-                key.lastUsedAt
-                  ? formatDateTime(key.lastUsedAt, locale)
-                  : $t('coreCredentials.neverUsed')
-              }}
-            </dd>
-          </div>
-        </dl>
-        <div class="core-credentials__actions">
-          <AppButton
-            icon="pencil"
-            :label="$t('coreCredentials.renameNamed', { name: name(key) })"
-            variant="secondary"
-            :disabled="busy"
-            @click="open('rename', key)"
-          />
-          <AppButton
-            icon="trash"
-            :label="$t('coreCredentials.revokeNamed', { name: name(key) })"
-            variant="danger"
-            :disabled="busy"
-            @click="
-              revoke = key;
-              error = null;
-              success = '';
-            "
-          />
-        </div>
-      </AppCard>
-    </div>
+        </AppSettingsSection>
+      </div>
+    </AppContentState>
     <AppDialog
       v-model="editOpen"
       :title="$t(edit === 'create' ? 'coreCredentials.add' : 'coreCredentials.rename')"

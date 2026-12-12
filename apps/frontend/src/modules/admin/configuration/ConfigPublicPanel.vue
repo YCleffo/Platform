@@ -1,23 +1,26 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { coreConfiguration } from '@/shared/api/core/configuration';
 import { useConfigCollection } from './useConfigCollection';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import ConfigValueView from './ConfigValueView.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
+import { matchesTableSearch, tableSearchTerms } from '@/shared/ui/data/tableSearch';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+const { locale } = useI18n();
 const search = ref('');
+const terms = computed(() => tableSearchTerms(search.value, locale.value));
 const collection = useConfigCollection(async () =>
   Object.entries(await coreConfiguration.publicSettings()).map(([key, value]) => ({ key, value })),
 );
 const { items, loading, ready, error } = collection;
 const filtered = computed(() =>
-  items.value.filter((row) =>
-    row.key.toLocaleLowerCase().includes(search.value.toLocaleLowerCase()),
-  ),
+  items.value.filter((row) => matchesTableSearch(terms.value, [row.key], locale.value)),
 );
 void collection.load();
 </script>
@@ -45,26 +48,25 @@ void collection.load();
       v-if="error"
       :message="resolveErrorMessage(error)"
     />
-    <AppInput
+    <AppSearchField
       id="config-public-search"
       v-model="search"
-      class="config-search"
       :label="$t('configuration.searchSettings')"
-      type="search"
+      header-search="local"
     />
-    <p
-      v-if="loading && !items.length"
-      role="status"
+    <AppContentState
+      v-if="(loading && !items.length) || (!filtered.length && ready)"
+      :loading="loading"
+      loading-variant="list"
+      :empty="terms.length ? null : $t('configuration.emptyPublic')"
+      :search-empty="terms.length ? $t('workbench.noMatches') : null"
+      allow-global-search
+      @clear-search="search = ''"
+    />
+    <div
+      v-else
+      class="config-grid"
     >
-      {{ $t('common.loading') }}
-    </p>
-    <p
-      v-else-if="!filtered.length && ready"
-      class="config-note"
-    >
-      {{ $t('configuration.emptyPublic') }}
-    </p>
-    <div class="config-grid">
       <AppCard
         v-for="row in filtered"
         :key="row.key"
