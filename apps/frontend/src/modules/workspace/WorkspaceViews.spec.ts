@@ -125,6 +125,7 @@ describe('Workspace views and components', () => {
           entityId: 'file-1',
           category: 'files',
           title: 'syllabus.pdf',
+          subtitle: 'syllabus.pdf',
           deletedAt: '2026-11-25T10:00:00Z',
           expiresAt: '2026-12-25T10:00:00Z',
         },
@@ -158,7 +159,12 @@ describe('Workspace views and components', () => {
     });
     await flushPromises();
 
-    expect(wrapper.text()).toContain('syllabus.pdf');
+    expect(
+      wrapper
+        .get('[data-testid="trash-item"]')
+        .text()
+        .match(/syllabus\.pdf/g),
+    ).toHaveLength(1);
     await wrapper.find('[data-testid="trash-restore-btn"]').trigger('click');
     await flushPromises();
 
@@ -244,11 +250,16 @@ describe('Workspace views and components', () => {
       total: 75,
       offset: offset ?? 0,
       hasMore: category === 'all' && offset === 0,
-      items: [{
-        id: 'trash-test', entityType: 'storage.file', entityId: 'file-1', category: 'files',
-        title: `File at offset ${offset}`,
-        deletedAt: '2026-11-25T10:00:00Z',
-      }],
+      items: [
+        {
+          id: 'trash-test',
+          entityType: 'storage.file',
+          entityId: 'file-1',
+          category: 'files',
+          title: `File at offset ${offset}`,
+          deletedAt: '2026-11-25T10:00:00Z',
+        },
+      ],
     }));
     const router = createWorkspaceRouter();
     const wrapper = mount(TrashView, { global: { plugins: [pinia, i18n, router] } });
@@ -261,16 +272,28 @@ describe('Workspace views and components', () => {
       await flushPromises();
       expect(table.text()).toContain('File at offset 25');
 
-      const filter = table.findAllComponents(AppDropdown).find((field) =>
-        (field.props() as { label?: string }).label === i18n.global.t('workspace.trashCategory'),
-      );
+      const filter = table
+        .findAllComponents(AppDropdown)
+        .find(
+          (field) =>
+            (field.props() as { label?: string }).label ===
+            i18n.global.t('workspace.trashCategory'),
+        );
       expect(filter).toBeDefined();
       filter?.vm.$emit('update:modelValue', 'files');
       await flushPromises();
-      expect(workspaceApi.listTrash).toHaveBeenLastCalledWith({
-        category: 'files', limit: 25, offset: 0, organizationId: 'org-1',
-      }, expect.any(AbortSignal));
-      expect(table.props()).toMatchObject({ pagination: { offset: 0, total: null, hasMore: false } });
+      expect(workspaceApi.listTrash).toHaveBeenLastCalledWith(
+        {
+          category: 'files',
+          limit: 25,
+          offset: 0,
+          organizationId: 'org-1',
+        },
+        expect.any(AbortSignal),
+      );
+      expect(table.props()).toMatchObject({
+        pagination: { offset: 0, total: null, hasMore: false },
+      });
     } finally {
       wrapper.unmount();
     }
@@ -518,7 +541,11 @@ describe('Workspace views and components', () => {
         .findAll('button')
         .find((button) => button.text() === 'Refresh registry');
       expect(action).toBeDefined();
-      expect(warn.mock.calls.some(([message]) => String(message).includes('workspace.dashboardLabels.sync'))).toBe(false);
+      expect(
+        warn.mock.calls.some(([message]) =>
+          String(message).includes('workspace.dashboardLabels.sync'),
+        ),
+      ).toBe(false);
       await action?.trigger('click');
       await flushPromises();
       expect(workspaceApi.executeAction).toHaveBeenCalledExactlyOnceWith({

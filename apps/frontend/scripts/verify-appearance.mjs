@@ -50,6 +50,7 @@ async function wholeLabels(page, label) {
 
 async function directoryLayout(page, widths) {
   const directory = page.locator('.app-settings-page-frame__sidebar');
+  await page.evaluate(() => document.fonts.ready);
   let first;
   for (const width of widths) {
     await page.setViewportSize({ width, height: 1000 });
@@ -59,6 +60,7 @@ async function directoryLayout(page, widths) {
       const shell = frame.closest('main').getBoundingClientRect();
       return {
         sidebar: sidebar.getBoundingClientRect().width,
+        clipped: sidebar.scrollWidth > sidebar.clientWidth,
         workspace: frame.querySelector('.app-settings-page-frame__workspace').getBoundingClientRect().width,
         wider: bounds.width > frame.parentElement.getBoundingClientRect().width,
         insideShell: bounds.left >= shell.left && bounds.right <= shell.right,
@@ -69,11 +71,12 @@ async function directoryLayout(page, widths) {
         }).map(span => span.textContent?.trim()),
       };
     });
+    check(!layout.clipped, `${width}px: settings directory must not scroll horizontally`);
     check(layout.broken.length === 0, `${width}px: settings links must fit on one line: ${layout.broken.join(', ')}`);
     check(layout.wider && layout.insideShell, `${width}px: settings must use more of the shell without overflowing`);
     if (first) {
       check(Math.abs(first.sidebar - layout.sidebar) < 1 && first.workspace < layout.workspace,
-        `${width}px: only the settings workspace should absorb the change in width`);
+        `${width}px: only the settings workspace should absorb the change in width: ${JSON.stringify({ first, layout })}`);
     }
     first = layout;
   }
@@ -329,6 +332,9 @@ try {
   await range(page, 'appearance-font-scale', 1.4);
   await page.getByRole('radio', { name: 'Просторная', exact: true }).check();
   await directoryLayout(page, [768, 1034, 1143]);
+  await range(page, 'appearance-spacing-scale', 1.25);
+  await directoryLayout(page, [768, 1034, 1143]);
+  await range(page, 'appearance-spacing-scale', 1);
   for (const width of [320, 393]) {
     await page.setViewportSize({ width, height: 852 });
     await overflow(page, `${width}px Russian spacious + largest font`);

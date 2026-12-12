@@ -1252,7 +1252,7 @@ async function verifyNarrowCalendar() {
   await page.setViewportSize({ width: 393, height: 900 });
 }
 
-const settingsPaths = (base) => ['', '/appearance', '/navigation', '/shortcuts'].map((path) => base + '/interface' + path);
+const settingsPaths = (base) => ['', '/appearance', '/navigation', '/shortcuts', '/bottom-nav'].map((path) => base + '/interface' + path);
 const coreRoutes = [
   ...settingsPaths('/admin').map((path) => [path, '.settings-layout']),
   ['/admin', '.admin-dashboard'],
@@ -1315,6 +1315,7 @@ const publicRoutes = [
   '/settings/appearance',
   '/settings/shortcuts',
   '/settings/navigation',
+  '/settings/bottom-nav',
   '/__dev/components',
   '/does-not-exist',
   '/login',

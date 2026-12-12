@@ -101,15 +101,15 @@ async function verifySettingsNavigation() {
     await context.addInitScript(() => localStorage.setItem('platform.locale', 'en'));
     const page = await context.newPage();
     await page.goto(base + '/settings');
-    const navigation = page.getByRole('navigation', { name: 'Settings', exact: true });
+    const navigation = page.getByRole('main').getByRole('navigation', { name: 'Interface settings', exact: true });
     const heading = page.getByRole('main').getByRole('heading', { level: 1 });
     const link = (path) => navigation.getByRole('link').and(page.locator(`a[href="${path}"]`));
     await navigation.waitFor();
-    const sections = ['/settings/appearance', '/settings/shortcuts', '/settings/navigation'];
+    const sections = ['/settings/appearance', '/settings/shortcuts', '/settings/navigation', '/settings/bottom-nav'];
     assert.deepEqual(await navigation.getByRole('link').evaluateAll(links =>
       links.map(link => new URL(link.href).pathname)), sections, 'guests only see public settings');
     assert.equal(await page.locator('a[href="/__dev/components"]').count(), 0);
-    assert.equal(await page.getByRole('tablist', { name: 'Settings', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('tablist', { name: 'Interface settings', exact: true }).count(), 0);
     assert.equal(await heading.count(), 1);
     await link('/settings/shortcuts').click();
     await page.getByRole('main').locator('a[data-page-back][href="/settings"]').click();
@@ -255,7 +255,7 @@ try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
     await context.addInitScript(theme => { localStorage.setItem('platform.locale', 'en'); localStorage.setItem('platform.theme', theme); }, theme);
     const page = await context.newPage();
-    for (const path of ['/login', '/admin/login', '/register', '/verify-email', '/resend-verification', '/forgot-password', '/reset-password', '/reset-password?token=synthetic', '/invitation', '/does-not-exist', '/settings', '/settings/appearance', '/settings/shortcuts', '/__dev/components']) {
+    for (const path of ['/login', '/admin/login', '/register', '/verify-email', '/resend-verification', '/forgot-password', '/reset-password', '/reset-password?token=synthetic', '/invitation', '/does-not-exist', '/settings', '/settings/appearance', '/settings/shortcuts', '/settings/bottom-nav', '/__dev/components']) {
       await page.goto(base + path, { waitUntil: 'networkidle' });
       await scan(page, `${theme} ${path}`);
     }

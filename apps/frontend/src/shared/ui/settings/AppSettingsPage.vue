@@ -246,7 +246,7 @@ const saveText = computed(() => {
 
 .app-settings-page-frame--split {
   display: grid;
-  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   column-gap: var(--gap-blocks);
   block-size: max(0px, var(--app-layout-content-block-size));

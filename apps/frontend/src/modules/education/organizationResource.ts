@@ -7,16 +7,16 @@ import {
   watch,
   type WatchSource,
 } from 'vue';
-import { matchedRouteKey, routerViewLocationKey } from 'vue-router';
+import { matchedRouteKey } from 'vue-router';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { ApiError, RequestAbortedError, SupersededOperationError } from '@/shared/api/errors';
 
-// While a page leaves, its watchers can see the next page's params before unmount.
-// Keep same-record updates (e.g. a different group) but never read a student's id as a group id.
+// RouterView reuses one component across distinct records, e.g. the lesson tabs.
+// Stop reads only when this outlet switches views, before old watchers see unrelated ids.
 export function useResourceRouteActive() {
-  const record = hasInjectionContext() ? inject(matchedRouteKey, undefined)?.value : undefined;
-  const location = record ? inject(routerViewLocationKey, undefined) : undefined;
-  return () => !record || !location || location.value.matched.includes(record);
+  const matched = hasInjectionContext() ? inject(matchedRouteKey, undefined) : undefined;
+  const view = matched?.value?.components?.default;
+  return () => !view || matched?.value?.components?.default === view;
 }
 
 export function useOrganizationResource<T>(

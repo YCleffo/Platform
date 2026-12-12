@@ -71,7 +71,7 @@ final class RuntimeMigrationArtifactTest extends TestCase
         $education = '024_homework_activity_consolidation.sql';
         $activitySql = (string) file_get_contents("$root/activity/$activity");
         $educationSql = (string) file_get_contents("$root/education/$education");
-        $historical = static fn (string $sql): string => strstr($sql, "\n-- Ensure Activity Engine permissions", true);
+        $historical = static fn(string $sql): string => strstr($sql, "\n-- Ensure Activity Engine permissions", true);
         $directory = $this->planFixture([
             'activity' => [$activity => $activitySql],
             'education' => [$education => $educationSql],

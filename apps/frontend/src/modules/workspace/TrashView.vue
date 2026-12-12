@@ -348,7 +348,7 @@ onBeforeUnmount(() => {
       </template>
       <template #cell-title="{ row }">
         <strong>{{ row.title }}</strong>
-        <div v-if="row.subtitle">{{ row.subtitle }}</div>
+        <div v-if="row.subtitle && row.subtitle !== row.title">{{ row.subtitle }}</div>
       </template>
       <template #cell-category="{ row }">
         <AppBadge variant="neutral">{{ categoryLabel(row.category) }}</AppBadge>

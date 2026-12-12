@@ -1,4 +1,6 @@
-import { effectScope, nextTick, reactive } from 'vue';
+import { mount } from '@vue/test-utils';
+import { defineComponent, effectScope, h, nextTick, reactive } from 'vue';
+import { createMemoryHistory, createRouter, RouterView, useRoute } from 'vue-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { ApiResponseError, RequestAbortedError } from '@/shared/api/errors';
@@ -26,6 +28,40 @@ describe('Education asynchronous scope', () => {
       reset: vi.fn(),
       error: null,
     });
+  });
+  it('loads lesson tabs sharing one view and never requests the id of a different page', async () => {
+    const calls: string[] = [];
+    const lesson = defineComponent({
+      props: { mode: { type: String, default: 'detail' } },
+      setup(props) {
+        const route = useRoute();
+        useEducationResource(
+          async () => calls.push(`${route.params.id}:${props.mode}`),
+          [() => route.params.id, () => props.mode],
+        );
+        return () => h('div');
+      },
+    });
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/lessons/:id', component: lesson },
+        { path: '/lessons/:id/materials', component: lesson, props: { mode: 'materials' } },
+        { path: '/lessons/:id/participants', component: lesson, props: { mode: 'participants' } },
+        { path: '/groups/:id', component: { render: () => h('div') } },
+      ],
+    });
+    await router.push('/lessons/one');
+    const wrapper = mount(RouterView, { global: { plugins: [router] } });
+    try {
+      await router.push('/lessons/one/materials');
+      await router.push('/lessons/one/participants');
+      await router.push('/lessons/one');
+      await router.push('/groups/two');
+      expect(calls).toEqual(['one:detail', 'one:materials', 'one:participants', 'one:detail']);
+    } finally {
+      wrapper.unmount();
+    }
   });
   it('discards a late response from the previous organization even if transport ignores abort', async () => {
     const first = deferred<string>();

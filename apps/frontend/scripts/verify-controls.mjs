@@ -28,10 +28,8 @@ try {
         shade: Number(getComputedStyle(shade).opacity),
       });
     };
-    const captureMidpoint = (event) => {
-      const shade = event.target;
-      if (!shade.matches('.app-dialog__shade') || event.propertyName !== 'opacity') return;
-      const layer = shade.closest('.app-dialog');
+    const captureMidpoint = (layer) => {
+      const shade = layer.querySelector('.app-dialog__shade');
       const animations = layer.getAnimations({ subtree: true });
       const blur = animations.find(animation =>
         animation.transitionProperty === 'backdrop-filter' && animation.effect.pseudoElement === '::before');
@@ -57,10 +55,17 @@ try {
         sampled.forEach((animation, index) => { animation.currentTime = elapsed[index]; });
       }
     };
-    document.addEventListener('transitionrun', captureMidpoint);
+    // Read the transitions in the microtask that applies Vue's target class.
+    // Under load, transitionrun can arrive after the last rendered frame.
+    const observer = new MutationObserver(records => {
+      const layer = records.find(({ target }) =>
+        target.matches('.app-dialog:is(.dialog-enter-to, .dialog-leave-to)'))?.target;
+      if (layer) captureMidpoint(layer);
+    });
+    observer.observe(document.body, { subtree: true, attributeFilter: ['class'] });
     window.__readDialogBackdrop = () => {
       cancelAnimationFrame(frame);
-      document.removeEventListener('transitionrun', captureMidpoint);
+      observer.disconnect();
       return frames;
     };
     const sample = () => {

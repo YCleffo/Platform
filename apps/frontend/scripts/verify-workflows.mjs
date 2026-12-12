@@ -507,8 +507,12 @@ try {
     for (const key of resource.global ?? []) {
       const op = coreOperations.find((o) => o.key === key);
       await page
-        .locator('.admin-resource .app-page-header__actions')
-        .getByRole('button', { name: label(op.label), exact: true })
+        .locator('.admin-resource__controls')
+        .getByRole('button', { name: 'More table controls', exact: true })
+        .click();
+      await page
+        .getByRole('menu', { name: 'Actions', exact: true })
+        .getByRole('menuitem', { name: label(op.label), exact: true })
         .click();
       await fill(op);
     }

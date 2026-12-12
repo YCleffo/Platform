@@ -57,10 +57,16 @@ final class ActivityEngineTest extends ActivityEngineFixture
         $draft = $engine->createActivity($teacher, $organization, ['title' => 'Authoring contract']);
         $id = $draft['id'];
 
-        $this->assertActivityError(422, 'activity_publish_flag_required',
-            fn() => $engine->updateActivity($teacher, $organization, $id, ['status' => 'PUBLISHED']));
-        $this->assertActivityError(422, 'empty_assessment_questions',
-            fn() => $engine->updateActivity($teacher, $organization, $id, ['publish' => true]));
+        $this->assertActivityError(
+            422,
+            'activity_publish_flag_required',
+            fn() => $engine->updateActivity($teacher, $organization, $id, ['status' => 'PUBLISHED']),
+        );
+        $this->assertActivityError(
+            422,
+            'empty_assessment_questions',
+            fn() => $engine->updateActivity($teacher, $organization, $id, ['publish' => true]),
+        );
 
         $questions = [['id' => 'q1', 'type' => 'true_false', 'prompt' => 'The sky can appear blue', 'answerKey' => true, 'points' => 1]];
         $published = $engine->updateActivity($teacher, $organization, $id, [
@@ -71,8 +77,11 @@ final class ActivityEngineTest extends ActivityEngineFixture
         $this->assertActivityError(409, 'activity_changed', fn() => $engine->updateActivity($teacher, $organization, $id, [
             'publish' => true, 'title' => 'Stale edit', 'expectedUpdatedAt' => $draft['updatedAt'],
         ]));
-        $this->assertActivityError(409, 'published_version_immutable',
-            fn() => $engine->updateActivity($teacher, $organization, $id, ['title' => 'Ordinary draft save']));
+        $this->assertActivityError(
+            409,
+            'published_version_immutable',
+            fn() => $engine->updateActivity($teacher, $organization, $id, ['title' => 'Ordinary draft save']),
+        );
 
         $new = $engine->updateActivity($teacher, $organization, $id, [
             'publish' => true, 'title' => 'Second publication', 'expectedUpdatedAt' => $published['updatedAt'],
@@ -102,8 +111,11 @@ final class ActivityEngineTest extends ActivityEngineFixture
         self::assertSame($id, $engine->getActivity($teacher, $organization, $id)['id']);
         $engine->assignActivity($teacher, $organization, $id, ['targetType' => 'group', 'targetId' => $this->group['id']]);
         $engine->updateActivity($teacher, $organization, $id, ['status' => 'CLOSED']);
-        $this->assertActivityError(409, 'activity_active_cannot_trash',
-            fn() => $trash->moveToTrash($teacher, $organization, 'activity.definition', $id));
+        $this->assertActivityError(
+            409,
+            'activity_active_cannot_trash',
+            fn() => $trash->moveToTrash($teacher, $organization, 'activity.definition', $id),
+        );
     }
 
     private function teacherIdentity(): AuthenticatedIdentity

@@ -628,7 +628,6 @@
       "get": {
         "operationId": "education_parent_schedule",
         "summary": "schedule",
-        "description": "Includes authorized lessons that overlap the selected local dates. A lesson ending exactly at the start of the period is excluded.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -759,7 +758,7 @@
             }
           }
         },
-        "description": "Requires education.parent.use and an active confirmed relation, matching active Core account and organization membership of both parent and child, on every request. Never grants student editing, Storage Documents, draft answers, private messages, staff notes or other children."
+        "description": "Requires education.parent.use and an active confirmed relation, matching active Core account and organization membership of both parent and child, on every request. Never grants student editing, Storage Documents, draft answers, private messages, staff notes or other children. Includes authorized lessons that overlap the selected local dates. A lesson ending exactly at the start of the period is excluded."
       }
     },
     "/parent/children/{studentId}/diary": {

@@ -262,14 +262,18 @@ export function dialog(page, title) {
 
 export async function shellAction(page, action, name) {
   const profile = page.locator('header [data-shell-profile]');
-  if (await profile.isVisible()) {
+  const banner = page.getByRole('banner');
+  const direct = name
+    ? banner.getByRole('button', { name, exact: true })
+    : action === 'locale' ? banner.getByTestId('shell-locale-toggle') : null;
+  // A restored session can finish its HTTP request before the router mounts the header.
+  await (direct ? profile.or(direct) : profile).waitFor();
+  if (!direct || await profile.isVisible()) {
     await profile.click();
     const item = page.locator(`[role="menuitem"][data-menu-id="${action}"]`);
     await (name ? item.and(page.getByRole('menuitem', { name, exact: true })) : item).click();
     await item.waitFor({ state: 'hidden' });
     return;
   }
-  const banner = page.getByRole('banner');
-  if (action === 'locale' && !name) await banner.getByTestId('shell-locale-toggle').click();
-  else await banner.getByRole('button', { name, exact: true }).click();
+  await direct.click();
 }
