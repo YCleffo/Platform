@@ -1,4 +1,5 @@
 import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { waitForVerificationToken } from '../../../scripts/test-support/mailpit.mjs';
 
@@ -276,4 +277,15 @@ export async function shellAction(page, action, name) {
     return;
   }
   await direct.click();
+}
+
+// Clearing the local identity may navigate to login before the server commits logout.
+export async function signOutCore(page, name) {
+  const [response] = await Promise.all([
+    page.waitForResponse(result =>
+      result.request().method() === 'POST' && new URL(result.url()).pathname === '/api/auth/logout'),
+    shellAction(page, 'logout', name),
+  ]);
+  assert.equal(response.status(), 204, 'Core must acknowledge logout');
+  await page.waitForURL(url => url.pathname === '/admin/login', { timeout: 15_000 });
 }

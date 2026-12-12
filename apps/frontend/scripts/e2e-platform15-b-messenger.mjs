@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { request as pwRequest } from 'playwright';
-import { shellAction, launchBrowser, navigateClientSide } from './e2e-support.mjs';
+import { signOutCore, launchBrowser, navigateClientSide } from './e2e-support.mjs';
 import { requireCoreE2ERuntime } from './core-e2e-runtime.mjs';
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -717,8 +717,9 @@ async function main() {
 
     // 9. Logout tears down the session and the realtime connection, and Messenger requires a new login.
     await navigateClientSide(teacherCtx.page, '/admin');
-    await shellAction(teacherCtx.page, 'logout');
-    await teacherCtx.page.waitForURL((u) => u.pathname.includes('login'), { timeout: 15_000 });
+    // pushState updates the URL before Vue replaces the Messenger profile menu.
+    await teacherCtx.page.locator('#admin-main .admin-dashboard').waitFor();
+    await signOutCore(teacherCtx.page);
     const postLogoutStatus = await teacherCtx.page.evaluate(async (organization) => {
       const response = await fetch('/api/chat/rooms', {
         headers: { 'X-Platform-Organization': organization },

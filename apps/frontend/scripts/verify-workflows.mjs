@@ -465,6 +465,28 @@ try {
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   states.push('ultrawide Core sidebar and content align under a full-width header band');
+  await page.evaluate(() => document.fonts.ready);
+  const originalScale = await page.evaluate(() => {
+    const style = document.documentElement.style;
+    const scale = style.getPropertyValue('--ui-font-scale');
+    style.setProperty('--ui-font-scale', '1.4');
+    return scale;
+  });
+  const sidebarLabels = page.locator('.app-workspace-sidebar a [data-tooltip-label]');
+  const clipped = await sidebarLabels.evaluateAll(labels =>
+    labels.flatMap((label, index) => label.scrollWidth > label.clientWidth
+      ? [{ index, title: label.textContent.trim() }] : []));
+  assert.ok(clipped.length, 'Exercise truncated links in the expanded Core sidebar');
+  for (const { index, title } of clipped) {
+    await sidebarLabels.nth(index).hover();
+    const tip = page.getByRole('tooltip', { name: title, exact: true });
+    await tip.waitFor();
+    assert.equal(await tip.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+    await page.keyboard.press('Escape');
+    await tip.waitFor({ state: 'hidden' });
+  }
+  await page.evaluate(scale => document.documentElement.style.setProperty('--ui-font-scale', scale), originalScale);
+  states.push('clipped sidebar links reveal the full label and dismiss with Escape at 140% text');
   for (const resource of coreResources) {
     const isRegistry = ['representations', 'erasureCases', 'privacyIncidents', 'distributionConsents'].includes(resource.key);
     const path =

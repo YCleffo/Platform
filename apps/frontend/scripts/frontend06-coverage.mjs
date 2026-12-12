@@ -233,6 +233,7 @@ function caller(node) {
 }
 
 const clients = new Map();
+const indexedCalls = new Map();
 function addClient(key, source, node, action) {
   const matches = clients.get(key) ?? [];
   matches.push({
@@ -256,6 +257,18 @@ for (const source of sources) {
       }
     }
     if (!ts.isCallExpression(node)) return;
+    // Shared command handlers call api[action](...) with a literal or a
+    // typed set of choices. Do not infer consumers for arbitrary string keys.
+    const target = node.expression;
+    if (ts.isElementAccessExpression(target) && ts.isIdentifier(target.expression)) {
+      for (const action of expand(target.argumentExpression)) {
+        if (!/^[A-Za-z_$][\w$]*$/.test(action)) continue;
+        const key = target.expression.text + '.' + action;
+        const calls = indexedCalls.get(key) ?? new Map();
+        calls.set(source.file, source.ast.getLineAndCharacterOfPosition(node.getStart()).line + 1);
+        indexedCalls.set(key, calls);
+      }
+    }
     const call = httpCall(node, source.file);
     if (!call || !call.path || !methods.has(call.verb)) return;
     for (const value of expand(call.path)) {
@@ -275,12 +288,22 @@ function importedFile(from, specifier) {
 
 const vueRoutes = new Map();
 for (const { file, ast } of routeSources) {
+  // Shells such as AppLayout use a static default import. Their actions are
+  // reachable from the layout route even when no child imports them directly.
+  const staticViews = new Map();
+  for (const statement of ast.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    const clause = statement.importClause;
+    if (clause?.name && !clause.isTypeOnly) staticViews.set(clause.name.text, statement.moduleSpecifier.text);
+  }
   walk(ast, node => {
     if (!ts.isObjectLiteralExpression(node)) return;
     const component = property(node, 'component');
     if (!component) return;
     const value = ts.isIdentifier(component) ? declaration(component, component.text) : component;
-    const specifier = /import\(['"]([^'"]+)['"]\)/.exec(value?.getText() ?? '')?.[1];
+    const specifier = ts.isIdentifier(component) && !value
+      ? staticViews.get(component.text)
+      : /import\(['"]([^'"]+)['"]\)/.exec(value?.getText() ?? '')?.[1];
     const route = property(node, 'name')?.getText() ?? property(node, 'path')?.getText();
     const imported = specifier && importedFile(file, specifier);
     if (!imported || !route) return;
@@ -317,6 +340,11 @@ function consumers(client) {
   const origin = join(root, client.file);
   if (vueRoutes.has(origin) || origin.endsWith('.vue')) result.set(origin, client.line);
   if (client.action && /^[A-Za-z_$][\w$]*$/.test(client.action)) {
+    if (client.owner) {
+      for (const [file, line] of indexedCalls.get(client.owner + '.' + client.action) ?? []) {
+        if (file !== origin) result.set(file, line);
+      }
+    }
     const owner = client.owner && /^\w+$/.test(client.owner) ? client.owner + '\\s*\\.\\s*' : '[\\w$]+\\s*\\.\\s*';
     const indirect = /\/(?:core|commercial)\//.test(client.file) || !client.owner;
     const expression = new RegExp(`\\b${owner}${client.action}\\s*\\(`);
@@ -436,6 +464,12 @@ function permissionFor(route, plane) {
   const context = route.middleware.filter(value => typeof value === 'string' && value.includes('Require'))
     .map(value => value.split('\\').at(-1));
   const operation = route.defaults.operation;
+  if (plane === 'Core' && route.path === '/api/core/diagnostics/disk') {
+    const source = readFileSync(join(root, route.source), 'utf8');
+    const role = /!AuthenticatedIdentity::fromRequest\(\$request\)->hasRole\('([\w.]+)'\)/.exec(source);
+    if (!role) throw new Error('Review the Core disk diagnostics role check');
+    context.push('Requires role ' + role[1]);
+  }
   if (plane === 'DeviceManagement' && route.path.startsWith('/api/device-management/')) {
     permissions.push('education.devices.manage');
     context.push('Education organization scope');
