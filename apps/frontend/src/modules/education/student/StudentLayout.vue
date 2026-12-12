@@ -18,6 +18,10 @@ import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import {
   Home,
   Calendar,
+  ClipboardList,
+  Play,
+  Star,
+  FileText,
   LayoutGrid,
   CircleCheck,
   Bell,
@@ -40,22 +44,30 @@ const navigation = computed(() => [
   { label: t('education.myProgress'), icon: CircleCheck, routeName: 'education-student-progress' },
 ]);
 const shortcuts = computed(() => [
-  { label: t('education.parentschedule'), routeName: 'education-student-schedule' },
-  { label: t('education.activities'), routeName: 'education-student-activities' },
-  { label: t('education.achievements'), routeName: 'education-student-achievements' },
-  { label: t('education.documents'), routeName: 'education-student-documents' },
+  {
+    label: t('education.parentschedule'),
+    routeName: 'education-student-schedule',
+    icon: ClipboardList,
+  },
+  { label: t('education.activities'), routeName: 'education-student-activities', icon: Play },
+  { label: t('education.achievements'), routeName: 'education-student-achievements', icon: Star },
+  { label: t('education.documents'), routeName: 'education-student-documents', icon: FileText },
 ]);
 const groups = computed<MenuGroup[]>(() => [
   {
     key: 'student-shortcuts',
     title: t('education.studentCabinet'),
     links: [
-      ...shortcuts.value.map((item) => ({ ...item, icon: LayoutGrid })),
-      {
-        label: t('education.notifications'),
-        routeName: 'education-student-notifications',
-        icon: Bell,
-      },
+      ...(current.value
+        ? [
+            ...shortcuts.value,
+            {
+              label: t('education.notifications'),
+              routeName: 'education-student-notifications',
+              icon: Bell,
+            },
+          ]
+        : []),
       {
         label: t('education.changeContext'),
         routeName: 'education-contexts',
@@ -179,6 +191,7 @@ watch(
   >
     <template #header-actions>
       <AppIconButton
+        v-if="current"
         :label="t('education.notifications')"
         :to="{ name: 'education-student-notifications' }"
         :aria-current="activeSection === 'education-student-notifications' ? 'page' : undefined"
@@ -194,7 +207,7 @@ watch(
     </template>
     <template v-else-if="!loading && !error">
       <EducationState :empty="t('education.noStudentOrganization')" />
-      <p>
+      <div class="app-inline-actions">
         <AppButton
           to="/education/student-activate"
           variant="soft"
@@ -208,7 +221,7 @@ watch(
         >
           {{ t('education.signOut') }}
         </AppButton>
-      </p>
+      </div>
     </template>
   </EducationPortalLayout>
 </template>

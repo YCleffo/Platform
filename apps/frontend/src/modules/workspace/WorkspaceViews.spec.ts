@@ -501,6 +501,7 @@ describe('Workspace views and components', () => {
     vi.mocked(workspaceApi.executeAction)
       .mockRejectedValueOnce(new ApiError(422, 'confirmation_required', 'Confirmation required'))
       .mockRejectedValueOnce(new ApiError(403, 'auth.permission_denied', 'Permission denied'));
+    const warn = vi.spyOn(console, 'warn');
 
     const wrapper = mount(
       {
@@ -517,6 +518,7 @@ describe('Workspace views and components', () => {
         .findAll('button')
         .find((button) => button.text() === 'Refresh registry');
       expect(action).toBeDefined();
+      expect(warn.mock.calls.some(([message]) => String(message).includes('workspace.dashboardLabels.sync'))).toBe(false);
       await action?.trigger('click');
       await flushPromises();
       expect(workspaceApi.executeAction).toHaveBeenCalledExactlyOnceWith({
@@ -560,6 +562,7 @@ describe('Workspace views and components', () => {
     } finally {
       wrapper.unmount();
       clearToasts();
+      warn.mockRestore();
     }
   });
 

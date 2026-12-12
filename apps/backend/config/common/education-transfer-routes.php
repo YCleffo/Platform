@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 use App\Core\Auth\Infrastructure\RequireAuthentication;
-use App\Education\Api\{EducationTransferAction, PrivateResponse};
+use App\Education\Api\EducationTransferAction;
+use App\Shared\Infrastructure\Http\PrivateResponse;
 use Yiisoft\Router\Route;
 
 $routes = [];

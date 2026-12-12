@@ -4,6 +4,8 @@
 
 `/health/live` only checks the process. `/health/ready` checks the database schema, Redis, and the freshness of scheduler/email/media workers with heartbeat enabled; it does not perform S3 requests and should not depend on the availability of the object storage. S3 availability is checked separately via `/health/storage` to prevent degradation of Storage from restarting the backend and blocking authentication, Messenger, and Education.
 
+The admin diagnostics page shows superadministrators the free and total capacity of the filesystem containing the Core `runtime` directory. The restricted `GET /api/core/diagnostics/disk` returns byte counts with `Cache-Control: no-store`. It returns HTTP 503 when the filesystem cannot be measured. Public readiness probes are independent of these values. S3, database, and other mount capacities use their own metrics.
+
 Before production operation on the production line, it is necessary:
 
 1. Obtain a fully successful CI release with the released SHA: Core, Commercial, intersystem checks, documentation, browser scenarios, and images. Confirm the configured isolation of browser test data with a new full deployment.

@@ -10,6 +10,7 @@ import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import { formatDateTime } from '@/shared/formatting/date';
 import { invalidateEducationCache } from '../cache';
 import { homeworkApi } from '../homework/api';
 import { useOrganizationMutation, useOrganizationResource } from '../organizationResource';
@@ -20,7 +21,7 @@ import { useLearningAssignments } from './learningAssignments';
 import { studentPortalApi } from './api';
 import { studentSession } from './session';
 
-const { t } = useEducationI18n();
+const { t, locale } = useEducationI18n();
 const languageOptions = [
   { value: 'ru', label: 'RU' },
   { value: 'en', label: 'EN' },
@@ -238,7 +239,8 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
         :to="{ query: { ...route.query, attempt: attempt.id } }"
         variant="soft"
       >
-        {{ t('education.restoreAttempt') }} · {{ new Date(attempt.startedAt).toLocaleString() }}
+        {{ t('education.restoreAttempt') }} ·
+        {{ formatDateTime(attempt.startedAt, locale, studentSession.timezone) }}
       </AppButton>
     </AppPageSection>
 

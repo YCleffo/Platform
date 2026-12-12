@@ -44,12 +44,12 @@ Table media.assets {
     metadata jsonb [not null, default: `'{}'::jsonb`]
     created_at "timestamp with time zone" [not null, default: `now()`]
     updated_at "timestamp with time zone" [not null, default: `now()`]
-    deleted_at "timestamp with time zone" [null]
     media_state "character varying(16)" [not null, default: `'NONE'::character varying`]
     media_error "character varying(64)" [null]
     processed_at "timestamp with time zone" [null]
     media_profile_version integer [not null, default: `0`]
     probe jsonb [not null, default: `'{}'::jsonb`]
+    deleted_at "timestamp with time zone" [null]
     indexes {
         storage_key [name: 'assets_storage_key_key', type: btree, unique]
         (organization_id, owner_person_id, created_at) [name: 'media_assets_owner', type: btree]

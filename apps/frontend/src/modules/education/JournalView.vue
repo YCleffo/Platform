@@ -20,6 +20,7 @@ import { formatCalendarDate, formatZonedTime, zonedDay } from '@/shared/formatti
 import { downloadBlob } from '@/shared/browser/download';
 import { educationApi, type JournalEntry, type JournalStudentResult } from './api';
 import { useEducationWorkspace } from './workspace';
+import { formatPercent } from '@/shared/formatting/number';
 import { useEducationResource } from './resources';
 import { useEducationI18n } from './i18n';
 import { resultStatusKey, resultStatusTone, summarizeJournal } from './journal';
@@ -214,7 +215,7 @@ function studentStats(id: string) {
   return statsByStudent.value.get(id) ?? summarizeJournal([]);
 }
 function percent(value: number | null): string {
-  return value === null ? '—' : `${value}%`;
+  return formatPercent(value, locale.value);
 }
 function attendanceLabel(status: JournalStudentResult['attendance']): string {
   return status === undefined

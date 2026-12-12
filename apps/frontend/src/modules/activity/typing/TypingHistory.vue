@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppTimeSeries from '@/shared/ui/data/AppTimeSeries.vue';
 import { formatDateTime } from '@/shared/formatting/date';
+import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import { actT, typingSubmodeLabel } from '../activityI18n';
 import type { TypingHistoryRow } from './typingEngine';
 
@@ -32,7 +33,7 @@ const currency = computed(() =>
     ),
 );
 const balance = computed(() => currency.value.at(-1)?.value ?? 0);
-const format = (value: number) => new Intl.NumberFormat(locale.value).format(value);
+const format = (value: number) => formatNumber(value, locale.value);
 </script>
 
 <template>
@@ -62,7 +63,7 @@ const format = (value: number) => new Intl.NumberFormat(locale.value).format(val
         class="uact-arena__history-row"
       >
         <strong>{{ format(row.wpm) }} {{ actT('typingWpm') }}</strong>
-        <span>{{ format(row.accuracy) }}%</span>
+        <span>{{ formatPercent(row.accuracy, locale) }}</span>
         <span v-if="row.cpm !== null">{{ format(row.cpm) }} {{ actT('typingCpm') }}</span>
         <span v-if="row.currency > 0">
           {{ actT('typingCurrency') }} +{{ format(row.currency) }}

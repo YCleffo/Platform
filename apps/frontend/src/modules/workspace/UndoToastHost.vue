@@ -12,10 +12,11 @@ const toast = useToast();
 
 async function handleUndo(operationId: string): Promise<void> {
   const res = await operations.undoOperation(operationId);
+  if (!res) return;
   if (res.ok) {
     toast.success(t('workspace.opsUndoneLabel'));
-  } else {
-    toast.error(res.message ?? t('workspace.opsUndoExpired'));
+  } else if (res.message) {
+    toast.error(res.message);
   }
 }
 </script>
@@ -62,7 +63,7 @@ async function handleUndo(operationId: string): Promise<void> {
           v-if="!entry.expired && entry.remainingSeconds > 0"
           size="s"
           variant="primary"
-          :loading="entry.busy"
+          :loading="operations.isOperationBusy(entry.operationId)"
           data-testid="undo-toast-action"
           @click="handleUndo(entry.operationId)"
         >
@@ -70,7 +71,11 @@ async function handleUndo(operationId: string): Promise<void> {
             :size="14"
             aria-hidden="true"
           />
-          {{ entry.busy ? $t('workspace.opsUndoing') : $t('workspace.opsUndo') }}
+          {{
+            operations.isOperationBusy(entry.operationId)
+              ? $t('workspace.opsUndoing')
+              : $t('workspace.opsUndo')
+          }}
         </AppButton>
         <AppIconButton
           :label="$t('common.close')"
@@ -144,7 +149,7 @@ async function handleUndo(operationId: string): Promise<void> {
 .undo-toast__actions {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-8);
   flex: 0 0 auto;
 }
 </style>

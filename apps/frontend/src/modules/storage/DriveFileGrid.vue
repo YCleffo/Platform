@@ -12,6 +12,8 @@ const props = defineProps<{
   assets: MediaAsset[];
   currentFolder: string;
   selectedIds: string[];
+  selectionActive: boolean;
+  localFiles: ReadonlyMap<string, File>;
   menuItems: (asset: MediaAsset) => readonly ContextMenuItem[];
 }>();
 
@@ -20,8 +22,6 @@ const emit = defineEmits<{
   goUp: [];
   toggleSelect: [id: string, selected: boolean];
   preview: [asset: MediaAsset];
-  download: [asset: MediaAsset];
-  info: [asset: MediaAsset];
   menuSelect: [item: MenuItem, asset: MediaAsset];
 }>();
 
@@ -81,12 +81,13 @@ function select(item: MenuItem, target: HTMLElement | null): void {
       v-for="asset in assets"
       :key="`grid-${asset.id}`"
       :asset="asset"
+      :current-folder="currentFolder"
+      :selection-active="selectionActive"
+      :local-file="localFiles.get(asset.id)"
       :selected="selectedIds.includes(asset.id)"
       :menu-trigger-attrs="triggerAttrs(asset.id)"
       @toggle="(id, selected) => emit('toggleSelect', id, selected)"
       @preview="(target) => emit('preview', target)"
-      @download="(target) => emit('download', target)"
-      @info="(target) => emit('info', target)"
     />
   </AppContextMenu>
 </template>

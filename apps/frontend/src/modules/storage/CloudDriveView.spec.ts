@@ -37,9 +37,10 @@ vi.mock('@/shared/api/workspaceApi', async (importOriginal) => {
   };
 });
 
+const showSuccess = vi.hoisted(() => vi.fn());
 vi.mock('@/shared/composables/useToast', () => ({
   useToast: () => ({
-    success: vi.fn(),
+    success: showSuccess,
     error: vi.fn(),
     info: vi.fn(),
   }),
@@ -75,15 +76,122 @@ describe('CloudDriveView (Universal File Manager)', () => {
     },
   ];
 
+  function listing(items: MediaAsset[], folders: string[] = []) {
+    return {
+      items,
+      folders,
+      total: items.length,
+      fileCount: assetsData.length,
+      totalBytes: assetsData.reduce((sum, asset) => sum + asset.sizeBytes, 0),
+      offset: 0,
+      limit: 25,
+    };
+  }
+  function bulkButton(wrapper: ReturnType<typeof mount>) {
+    const trigger = wrapper
+      .findAll('button[aria-haspopup="menu"]')
+      .find((button) => button.text().includes('Actions ·'));
+    expect(trigger).toBeDefined();
+    return trigger!;
+  }
+  async function bulkAction(wrapper: ReturnType<typeof mount>, label: string) {
+    await bulkButton(wrapper).trigger('click');
+    await flushPromises();
+    const option = Array.from(document.querySelectorAll<HTMLElement>('[data-menu-id]')).find(
+      (item) => item.textContent?.trim() === label,
+    );
+    expect(option).toBeDefined();
+    option!.click();
+    await flushPromises();
+  }
+
   beforeEach(() => {
     vi.clearAllMocks();
     const ops = useOperationsCenter();
     ops.setOrganizationId('org-1');
-    vi.mocked(mediaApi.listAssets).mockResolvedValue({
-      items: [...assetsData],
-      limit: 50,
-      offset: 0,
+    vi.mocked(mediaApi.listAssets)
+      .mockReset()
+      .mockImplementation(async (_, query) =>
+        query?.folder === 'designs' || query?.q === 'diagram'
+          ? listing([assetsData[1]!])
+          : listing([assetsData[0]!], ['designs']),
+      );
+  });
+
+  it('pages the whole drive, resets the offset on column sort and shares the file action menu', async () => {
+    const file = { ...assetsData[1]!, metadata: {}, thumbnailUrl: '/api/media/thumbnail.png' };
+    vi.mocked(mediaApi.listAssets).mockImplementation(async (_, query) => ({
+      ...listing([file]),
+      total: 56,
+      fileCount: 56,
+      offset: query?.offset ?? 0,
+    }));
+    const wrapper = mount(CloudDriveView, {
+      props: { organizationId: 'org-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
     });
+    try {
+      await flushPromises();
+      const row = wrapper.get('[data-testid="drive-file-row"]');
+      expect(row.get('.drive-file-link img').attributes('src')).toBe(file.thumbnailUrl);
+      expect(row.findAll('button')).toHaveLength(2);
+      await wrapper.get('button[aria-label="Next"]').trigger('click');
+      await flushPromises();
+      expect(mediaApi.listAssets).toHaveBeenLastCalledWith(
+        'org-1',
+        expect.objectContaining({ offset: 25, limit: 25 }),
+      );
+      const name = wrapper.get('th[aria-sort]');
+      await name.get('button').trigger('click');
+      await flushPromises();
+      expect(mediaApi.listAssets).toHaveBeenLastCalledWith(
+        'org-1',
+        expect.objectContaining({ sort: 'name', direction: 'asc', offset: 0 }),
+      );
+      expect(name.attributes('aria-sort')).toBe('ascending');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it.each([null, '/api/media/preview.webp'])(
+    'requests a preview variant only when advertised (%s)',
+    async (previewUrl) => {
+      vi.mocked(mediaApi.listAssets).mockResolvedValueOnce(
+        listing([{ ...assetsData[1]!, metadata: {}, previewUrl }]),
+      );
+      const wrapper = mount(CloudDriveView, {
+        props: { organizationId: 'org-1' },
+        global: { plugins: [i18n], stubs: { RouterLink: true } },
+      });
+      try {
+        await flushPromises();
+        await wrapper.get('.drive-file-link').trigger('click');
+        const file = fileViewerSession.value?.files[0];
+        expect(file?.name).toBe('diagram.png');
+        expect(file?.resolveSource).toBeTypeOf('function');
+        expect(Boolean(file?.previewSource)).toBe(Boolean(previewUrl));
+      } finally {
+        wrapper.unmount();
+      }
+    },
+  );
+
+  it('explains missing membership and never accepts files before a workspace is resolved', async () => {
+    const ops = useOperationsCenter();
+    ops.setOrganizationId(null);
+    const wrapper = mount(CloudDriveView, {
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    try {
+      expect(wrapper.find('input[type="file"]').exists()).toBe(false);
+      await flushPromises();
+      expect(wrapper.text()).toContain(i18n.global.t('workspace.noOrganization'));
+      expect(wrapper.find('[data-testid="drive-new-folder-btn"]').exists()).toBe(false);
+      expect(mediaApi.listAssets).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('retries loading files and replaces the error with the file list', async () => {
@@ -96,6 +204,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
 
     const error = wrapper.get('.app-error');
     expect(error.attributes('role')).toBe('alert');
+    expect(wrapper.find('[data-testid="drive-storage-summary"]').exists()).toBe(false);
     expect(mediaApi.listAssets).toHaveBeenCalledTimes(1);
     await error.get('button').trigger('click');
     await flushPromises();
@@ -104,6 +213,54 @@ describe('CloudDriveView (Universal File Manager)', () => {
     expect(wrapper.find('.app-error').exists()).toBe(false);
     expect(wrapper.text()).toContain('financial_summary.pdf');
     wrapper.unmount();
+  });
+
+  it('localizes the size of the listed files and keeps a single page heading', async () => {
+    const wrapper = mount(CloudDriveView, {
+      props: { organizationId: 'org-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    const previousLocale = i18n.global.locale.value;
+    try {
+      const summary = '[data-testid="drive-storage-summary"]';
+      expect(wrapper.find(summary).exists()).toBe(false);
+      await flushPromises();
+      i18n.global.locale.value = 'en';
+      await wrapper.vm.$nextTick();
+      expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual(['Cloud Drive']);
+      expect(wrapper.get(summary).text()).toBe('Listed: 2 · 2.5 MB');
+      i18n.global.locale.value = 'ru';
+      await wrapper.vm.$nextTick();
+      expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual(['Файловый диск']);
+      expect(wrapper.get(summary).text()).toBe('В списке: 2 · 2,5 MB');
+    } finally {
+      i18n.global.locale.value = previousLocale;
+      wrapper.unmount();
+    }
+  });
+
+  it('shows the source folder of a search match outside the current folder', async () => {
+    const wrapper = mount(CloudDriveView, {
+      props: { organizationId: 'org-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    try {
+      await flushPromises();
+      await wrapper.get<HTMLInputElement>('#drive-search-input').setValue('diagram');
+      await vi.waitFor(() =>
+        expect(mediaApi.listAssets).toHaveBeenLastCalledWith(
+          'org-1',
+          expect.objectContaining({ q: 'diagram' }),
+        ),
+      );
+      await flushPromises();
+      const result = wrapper.get('[data-testid="drive-file-row"]');
+      expect(result.text()).toContain('diagram.png');
+      expect(result.text()).toContain('/designs');
+      expect(result.text()).toContain('500 KB');
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('renders files, folders, and navigates into nested folder', async () => {
@@ -122,9 +279,9 @@ describe('CloudDriveView (Universal File Manager)', () => {
     expect(fileRow).toBeDefined();
     const fileIcons = fileRow!.findAll('use').map((icon) => icon.attributes('href') ?? '');
     expect(fileIcons).toContainEqual(expect.stringMatching(/#file-text$/));
-    for (const name of ['eye', 'download', 'more-horizontal']) {
-      expect(fileIcons).toContainEqual(expect.stringMatching(new RegExp(`#${name}$`)));
-    }
+    expect(fileIcons).toContainEqual(expect.stringMatching(/#more-horizontal$/));
+    expect(fileIcons.join(' ')).not.toMatch(/#(eye|download)\b/);
+    expect(fileRow!.findAll('.app-data-table__actions-cell button')).toHaveLength(1);
 
     const folderBtn = wrapper.find('.cloud-drive__folder-btn');
     await folderBtn.trigger('click');
@@ -144,16 +301,17 @@ describe('CloudDriveView (Universal File Manager)', () => {
       const folder = wrapper.get('.cloud-drive__folder-btn');
       expect(folder.element.closest('tr')?.querySelector('input[type="checkbox"]')).toBeNull();
 
+      expect(wrapper.find('tbody input[type="checkbox"]').exists()).toBe(false);
+      await wrapper.get('button[aria-label="Select"]').trigger('click');
       const asset = wrapper.get('[data-testid="drive-file-row"]');
       const checkbox = asset.get<HTMLInputElement>('input[type="checkbox"]');
       const labelId = checkbox.attributes('aria-labelledby');
       expect(asset.get(`[id="${labelId}"]`).text()).toContain('financial_summary.pdf');
       await checkbox.setValue(true);
       await flushPromises();
-      expect(wrapper.text()).toContain('1 selected');
-      expect(
-        wrapper.get('[data-testid="drive-bulk-bar"]').find('[aria-label="Move selected"]').exists(),
-      ).toBe(true);
+      expect(bulkButton(wrapper).text()).toContain('Actions · 1');
+      await bulkAction(wrapper, 'Move selected');
+      expect(document.querySelector('[role="dialog"] input')).not.toBeNull();
     } finally {
       wrapper.unmount();
     }
@@ -169,8 +327,11 @@ describe('CloudDriveView (Universal File Manager)', () => {
     try {
       await flushPromises();
       await wrapper.get('.cloud-drive__folder-btn').trigger('click');
+      await flushPromises();
+      await wrapper.get('button[aria-label="Select"]').trigger('click');
       await wrapper.get('[data-testid="drive-file-row"] input[type="checkbox"]').setValue(true);
-      await wrapper.get('[aria-label="Move selected"]').trigger('click');
+      await bulkAction(wrapper, 'Move selected');
+      vi.mocked(mediaApi.listAssets).mockResolvedValueOnce(listing([]));
       await flushPromises();
       const path = document.querySelector<HTMLInputElement>('[role="dialog"] input');
       expect(path?.value).toBe('designs');
@@ -200,8 +361,9 @@ describe('CloudDriveView (Universal File Manager)', () => {
     });
     await flushPromises();
 
-    const buttons = wrapper.findAll('[data-testid="drive-file-row"] button');
-    await buttons[0]?.trigger('click');
+    const name = wrapper.get('[data-testid="drive-file-row"] .drive-file-link');
+    expect(name.text()).toContain('financial_summary.pdf');
+    await name.trigger('click');
     await flushPromises();
 
     const file = fileViewerSession.value?.files[fileViewerSession.value.index];
@@ -257,6 +419,14 @@ describe('CloudDriveView (Universal File Manager)', () => {
 
       const copyItem = document.querySelector<HTMLButtonElement>('[data-menu-id="copy-file"]');
       expect(copyItem).not.toBeNull();
+      const copied = {
+        ...assetsData[0]!,
+        id: 'asset-doc-copy',
+        originalName: 'financial_summary (copy).pdf',
+      };
+      vi.mocked(mediaApi.listAssets)
+        .mockResolvedValueOnce(listing([assetsData[0]!, copied]))
+        .mockResolvedValueOnce(listing([copied]));
       copyItem!.click();
       await flushPromises();
 
@@ -293,11 +463,9 @@ describe('CloudDriveView (Universal File Manager)', () => {
   it('closes file actions on organization change and keeps an older response out of a new dialog', async () => {
     const firstAsset = assetsData[0]!;
     const secondAsset = { ...firstAsset, id: 'second-org-asset', originalName: 'other-report.pdf' };
-    vi.mocked(mediaApi.listAssets).mockImplementation(async (organizationId) => ({
-      items: [organizationId === 'org-1' ? firstAsset : secondAsset],
-      limit: 50,
-      offset: 0,
-    }));
+    vi.mocked(mediaApi.listAssets).mockImplementation(async (organizationId) =>
+      listing([organizationId === 'org-1' ? firstAsset : secondAsset]),
+    );
     function pendingRename() {
       let resolve!: (value: MediaAsset) => void;
       const promise = new Promise<MediaAsset>((complete) => {
@@ -334,12 +502,20 @@ describe('CloudDriveView (Universal File Manager)', () => {
     try {
       await flushPromises();
       await renameFile('old-reply.pdf');
-      expect(mediaApi.renameAsset).toHaveBeenCalledExactlyOnceWith('org-1', firstAsset.id, 'old-reply.pdf');
+      expect(mediaApi.renameAsset).toHaveBeenCalledExactlyOnceWith(
+        'org-1',
+        firstAsset.id,
+        'old-reply.pdf',
+      );
       await wrapper.setProps({ organizationId: 'org-2' });
       await flushPromises();
       expect(dialog()).toBeNull();
       await renameFile('new-report.pdf');
-      expect(mediaApi.renameAsset).toHaveBeenLastCalledWith('org-2', secondAsset.id, 'new-report.pdf');
+      expect(mediaApi.renameAsset).toHaveBeenLastCalledWith(
+        'org-2',
+        secondAsset.id,
+        'new-report.pdf',
+      );
 
       firstRename.resolve({ ...firstAsset, originalName: 'old-reply.pdf' });
       await flushPromises();
@@ -348,6 +524,9 @@ describe('CloudDriveView (Universal File Manager)', () => {
       );
       expect(wrapper.text()).not.toContain('old-reply.pdf');
 
+      vi.mocked(mediaApi.listAssets).mockResolvedValueOnce(
+        listing([{ ...secondAsset, originalName: 'new-report.pdf' }]),
+      );
       secondRename.resolve({ ...secondAsset, originalName: 'new-report.pdf' });
       await flushPromises();
       expect(dialog()).toBeNull();
@@ -359,7 +538,10 @@ describe('CloudDriveView (Universal File Manager)', () => {
 
   it('applies the successful part of a Trash operation and retries only remaining files', async () => {
     const flatAssets = assetsData.map((asset) => ({ ...asset, metadata: {} }));
-    vi.mocked(mediaApi.listAssets).mockResolvedValueOnce({ items: flatAssets, limit: 50, offset: 0 });
+    vi.mocked(mediaApi.listAssets)
+      .mockResolvedValueOnce(listing(flatAssets))
+      .mockResolvedValueOnce(listing([flatAssets[1]!]))
+      .mockResolvedValueOnce(listing([]));
     vi.mocked(workspaceApi.moveToTrash)
       .mockResolvedValueOnce({} as never)
       .mockRejectedValueOnce(new Error('Could not move the second file'))
@@ -370,15 +552,16 @@ describe('CloudDriveView (Universal File Manager)', () => {
       global: { plugins: [i18n], stubs: { RouterLink: true } },
     });
     const confirm = () =>
-      document.querySelector<HTMLButtonElement>('[role="dialog"] .confirm__actions button:last-child');
+      document.querySelector<HTMLButtonElement>(
+        '[role="dialog"] .confirm__actions button:last-child',
+      );
     try {
       await flushPromises();
+      await wrapper.get('button[aria-label="Select"]').trigger('click');
       for (const row of wrapper.findAll('[data-testid="drive-file-row"]')) {
         await row.get('input[type="checkbox"]').setValue(true);
       }
-      await wrapper
-        .get(`[data-testid="drive-bulk-bar"] button[aria-label="${i18n.global.t('drive.deleteSelected')}"]`)
-        .trigger('click');
+      await bulkAction(wrapper, i18n.global.t('drive.deleteSelected'));
       await flushPromises();
       confirm()!.click();
       await flushPromises();
@@ -395,6 +578,39 @@ describe('CloudDriveView (Universal File Manager)', () => {
       ]);
       expect(wrapper.findAll('[data-testid="drive-file-row"]')).toHaveLength(0);
       expect(confirm()).toBeNull();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('reports one count for a completed multi-file upload', async () => {
+    const files = Array.from({ length: 7 }, (_, index) => {
+      const name = `image-${index}.png`;
+      vi.mocked(mediaApi.reserveUpload).mockResolvedValueOnce({
+        id: name,
+        upload: { url: '/upload', method: 'PUT', headers: {} },
+      } as never);
+      vi.mocked(mediaApi.confirmUpload).mockResolvedValueOnce({
+        ...assetsData[1]!,
+        id: name,
+        originalName: name,
+        metadata: {},
+      });
+      return new File(['image'], name, { type: 'image/png' });
+    });
+    const wrapper = mount(CloudDriveView, {
+      props: { organizationId: 'org-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    try {
+      await flushPromises();
+      const input = wrapper.get('input[type="file"]');
+      Object.defineProperty(input.element, 'files', { configurable: true, value: files });
+      await input.trigger('change');
+      await vi.waitFor(() =>
+        expect(showSuccess).toHaveBeenCalledExactlyOnceWith('Files uploaded to Drive: 7.'),
+      );
+      expect(mediaApi.confirmUpload).toHaveBeenCalledTimes(7);
     } finally {
       wrapper.unmount();
     }
@@ -432,9 +648,16 @@ describe('CloudDriveView (Universal File Manager)', () => {
     const retry = wrapper.get('.app-dropzone__retry');
     expect(retry.text()).toContain('Retry upload');
     expect(wrapper.get('.app-file-preview__name').text()).toBe('notes.txt');
+    vi.mocked(mediaApi.listAssets).mockResolvedValueOnce(
+      listing([{ ...assetsData[0]!, id: 'asset-upload-1', originalName: 'notes.txt' }]),
+    );
     await retry.trigger('click');
     await vi.waitFor(() =>
-      expect(wrapper.findAll('[data-testid="drive-file-row"]').some((row) => row.text().includes('notes.txt'))).toBe(true),
+      expect(
+        wrapper
+          .findAll('[data-testid="drive-file-row"]')
+          .some((row) => row.text().includes('notes.txt')),
+      ).toBe(true),
     );
     expect(mediaApi.reserveUpload).toHaveBeenCalledTimes(2);
     expect(wrapper.find('.app-dropzone__retry').exists()).toBe(false);

@@ -46,7 +46,7 @@ If Vite does not start, check whether port 5173 is free and read `platform-vite-
 | [`docs`](docs/README.en.md) | Guides, architecture, operations, and PostgreSQL schemas |
 | `compose.yaml`, `compose.ci.yaml` | Runtime services and a separate CI overlay |
 
-Core and Commercial have separate databases and credentials. Education uses Core accounts and is disabled by default. File bytes live in object storage, not PostgreSQL. Runtime secrets, caches, and dumps do not belong in Git.
+Core and Commercial have separate databases and credentials. Education uses Core accounts and is disabled by default. Storage and Media keep originals and derivatives in object storage. PostgreSQL stores the profile avatar thumbnail in `core.persons.avatar_jpeg`. Runtime secrets, caches, and dumps do not belong in Git.
 
 ## Frontend
 

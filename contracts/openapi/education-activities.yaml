@@ -965,11 +965,9 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "platform-typing",
-                "platform-logic"
-              ]
-            }
+              "maxLength": 60
+            },
+            "description": "Code of a registered Activity plugin."
           }
         ],
         "responses": {
@@ -1118,11 +1116,9 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "platform-typing",
-                "platform-logic"
-              ]
-            }
+              "maxLength": 60
+            },
+            "description": "Code of a registered Activity plugin."
           },
           {
             "name": "offset",
@@ -1753,10 +1749,8 @@
           },
           "code": {
             "type": "string",
-            "enum": [
-              "platform-typing",
-              "platform-logic"
-            ]
+            "maxLength": 60,
+            "description": "The Education activity code. The catalog includes enabled definitions for assessment, typing, logic, math sprint, and memory."
           },
           "name": {
             "type": "string"
@@ -1765,7 +1759,10 @@
             "type": "string",
             "enum": [
               "typing",
-              "web-game"
+              "web-game",
+              "test",
+              "programming",
+              "native-app"
             ]
           },
           "contractVersion": {

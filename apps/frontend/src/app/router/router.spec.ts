@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory } from 'vue-router';
 import { createAppRouter } from './index';
+import AuthLayout from '@/app/layouts/AuthLayout.vue';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { beginSession, endSession } from '@/core/auth/session';
@@ -37,6 +38,51 @@ describe('router account guard', () => {
     await router.push('/plans');
     expect(commercialAccount.me).toHaveBeenCalledOnce();
     expect(router.currentRoute.value.name).toBe('plans');
+  });
+
+  it.each([true, false])('keeps Core tools in the same workspace as /admin (Education %s)', (education) => {
+    const router = createAppRouter(createMemoryHistory(), education);
+    const shell = router.resolve('/admin').matched[0];
+    expect(shell).toBeDefined();
+    for (const path of [
+      '/drive',
+      '/workspace',
+      '/modules',
+      '/search?q=report',
+      '/trash',
+      '/chat',
+      '/chat/example',
+      '/notifications-center',
+      '/activities',
+      '/activities/studio',
+      '/activities/studio/example',
+      '/activities/example/run',
+      '/activities/attempts/example',
+    ]) {
+      const route = router.resolve(path);
+      expect(route.matched[0], path).toBe(shell);
+      expect(route.meta.requiresAdminAuth, path).toBe(true);
+      expect(route.meta.restoreCommercialSession, path).toBeUndefined();
+    }
+    expect(router.resolve('/cabinet').matched[0]).not.toBe(shell);
+    expect(router.resolve('/admin/login').matched[0]).not.toBe(shell);
+  });
+
+  it('keeps interface preferences in the originating shell and protects Core links', async () => {
+    const router = createAppRouter(createMemoryHistory(), true);
+    for (const [source, base] of [['/drive', '/admin'], ['/today', '/education'], ['/student/home', '/student'], ['/parent/home', '/parent'], ['/operator', '/operator']] as const) {
+      for (const section of ['', '/appearance', '/shortcuts', '/navigation']) {
+        const target = router.resolve(base + '/interface' + section);
+        expect(target.matched[0]).toBe(router.resolve(source).matched[0]);
+        expect(target.meta.interfaceSettings).toBe(true);
+        expect(target.matched.at(-1)?.components?.default).toBeTypeOf('function');
+      }
+    }
+    await router.push('/admin/interface/navigation');
+    expect(router.currentRoute.value.name).toBe('admin-login');
+    expect(router.currentRoute.value.query.redirect).toBe('/admin/interface/navigation');
+    await router.push('/settings/appearance');
+    expect(router.currentRoute.value.name).toBe('settings-appearance');
   });
 
   it('opens a direct account URL when authenticated', async () => {
@@ -176,6 +222,28 @@ describe('router account guard', () => {
 
     await router.push('/does-not-exist');
     expect(router.currentRoute.value.name).toBe('not-found');
+  });
+
+  it.each([true, false])('keeps all entry points under a shared header (Education %s)', (education) => {
+    const router = createAppRouter(createMemoryHistory(), education);
+    for (const entry of router.options.routes) {
+      expect(entry.component === AuthLayout || entry.meta?.workspaceShell === true, entry.path).toBe(true);
+    }
+  });
+
+  it('preserves public parent activation and protected Education entry points in the auth frame', async () => {
+    const router = createAppRouter(createMemoryHistory(), true);
+    await router.push('/parent/activate');
+    expect(router.currentRoute.value.name).toBe('education-parent-activate');
+    expect(router.currentRoute.value.matched[0]?.components?.default).toBe(AuthLayout);
+    for (const path of ['/education/contexts', '/education/student-activate']) {
+      const target = router.resolve(path);
+      expect(target.matched[0]?.components?.default).toBe(AuthLayout);
+      expect(target.meta.requiresEducationAuth).toBe(true);
+      await router.push(path);
+      expect(router.currentRoute.value.name).toBe('education-login');
+      expect(router.currentRoute.value.query.redirect).toBe(path);
+    }
   });
 
   it('keeps Education absent by default and uses Core authentication when enabled', async () => {

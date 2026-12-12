@@ -1,6 +1,8 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { notificationsApi } from '@/shared/api/notificationsApi';
+import { clearToasts, useToast } from '@/shared/composables/useToast';
+import { i18n } from '@/shared/i18n';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { useNotifications } from './useNotifications';
 
@@ -37,7 +39,72 @@ describe('the workspace notification settings owner', () => {
 
   afterEach(() => {
     useNotifications().setScope(null, undefined);
+    clearToasts();
+    vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  async function mediaEvents() {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    vi.spyOn(notificationsApi, 'getPreferences').mockResolvedValue({ items: [] });
+    const store = useNotifications();
+    store.setScope({ organizationId: 'org-1', personId: person }, 'session');
+    await store.readSettings('org-1', person, new AbortController().signal);
+    const receive = vi.mocked(realtimeClient.subscribe).mock.lastCall![1];
+    let seq = 0;
+    return (payload: Record<string, unknown>) =>
+      receive({
+        seq: ++seq,
+        eventId: String(seq),
+        eventType: 'notification.created',
+        organizationId: 'org-1',
+        channel: 'user:' + person,
+        aggregateType: 'notification',
+        aggregateId: String(seq),
+        actorAccountId: null,
+        actorPersonId: null,
+        targetPersonIds: [person],
+        createdAt: new Date().toISOString(),
+        payload: { category: 'media', priority: 'normal', title: 'private.png', ...payload },
+      });
+  }
+
+  it('refreshes the inbox once for seven silent media completions without seven more toasts', async () => {
+    const receive = await mediaEvents();
+    vi.mocked(notificationsApi.summary).mockResolvedValue({ unreadCount: 7 });
+    for (let i = 0; i < 7; i++) receive({ present: false });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(notificationsApi.summary).toHaveBeenCalledTimes(2);
+    expect(useNotifications().unreadCount).toBe(7);
+    expect(useToast().toasts.value).toHaveLength(0);
+  });
+
+  it('groups processing updates, keeps actual failures separate, and clears the old scope', async () => {
+    const receive = await mediaEvents();
+    for (let i = 0; i < 7; i++) receive({});
+    receive({ kind: 'media_processing_failed', priority: 'high' });
+    expect(useToast().toasts.value[1]?.message).toBe(
+      i18n.global.t('workspace.notificationMediaFailed'),
+    );
+    receive({ kind: 'media_processing_failed' });
+    const { toasts } = useToast();
+    expect(toasts.value).toMatchObject([
+      { kind: 'info', message: i18n.global.t('workspace.mediaUpdates', { count: 7 }) },
+      { kind: 'error', message: i18n.global.t('workspace.mediaProcessingFailures', { count: 2 }) },
+    ]);
+    useNotifications().setScope(null, undefined);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(notificationsApi.summary).toHaveBeenCalledOnce();
+    expect(toasts.value).toHaveLength(0);
+  });
+
+  it('ignores media hints on other categories and does not relay private titles', async () => {
+    const receive = await mediaEvents();
+    receive({ category: 'security', kind: 'media_processing_failed', priority: 'high' });
+    expect(useToast().toasts.value).toMatchObject([
+      { kind: 'warning', message: i18n.global.t('workspace.notificationsReceived') },
+    ]);
   });
 
   it('does not request the same scope again on the first connection', () => {

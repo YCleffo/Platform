@@ -35,14 +35,17 @@ function scopeButtons(dialog: boolean): HTMLButtonElement[] {
   return wrapper ? Array.from(wrapper.element.querySelectorAll('button')) : [];
 }
 async function click(name: string, dialog = false) {
-  const b = await vi.waitFor(() => {
-    const target = scopeButtons(dialog).find(
-      (button) => (button.getAttribute('aria-label') ?? button.textContent?.trim()) === name,
-    );
-    if (!target) throw new Error(`Button "${name}" did not render`);
-    if (target.disabled) throw new Error(`Button "${name}" is not enabled yet`);
-    return target;
-  }, { timeout: 3000, interval: 50 });
+  const b = await vi.waitFor(
+    () => {
+      const target = scopeButtons(dialog).find(
+        (button) => (button.getAttribute('aria-label') ?? button.textContent?.trim()) === name,
+      );
+      if (!target) throw new Error(`Button "${name}" did not render`);
+      if (target.disabled) throw new Error(`Button "${name}" is not enabled yet`);
+      return target;
+    },
+    { timeout: 3000, interval: 50 },
+  );
   b.click();
   await flushPromises();
 }
@@ -148,7 +151,7 @@ describe('configuration setting forms', { retry: 5 }, () => {
   it('has no mutation actions for read-only accounts', async () => {
     permissions.manage = false;
     await setup();
-    expect(wrapper!.text()).not.toContain('Add setting');
+    expect(buttons().some((b) => b.getAttribute('aria-label') === 'Add setting')).toBe(false);
     expect(buttons().some((b) => b.getAttribute('aria-label') === 'Delete')).toBe(false);
     await chooseAction('View details');
     expect(buttons().some((b) => b.textContent?.trim() === 'Save changes')).toBe(false);
@@ -160,9 +163,13 @@ describe('configuration setting forms', { retry: 5 }, () => {
     await click('Save changes', true);
     expect(document.body.textContent).toContain('The result could not be confirmed.');
     await click('Cancel', true);
-    expect(buttons().find((b) => b.textContent?.trim() === 'Add setting')?.disabled).toBe(true);
+    expect(buttons().find((b) => b.getAttribute('aria-label') === 'Add setting')?.disabled).toBe(
+      true,
+    );
     await click('Refresh');
-    expect(buttons().find((b) => b.textContent?.trim() === 'Add setting')?.disabled).toBe(false);
+    expect(buttons().find((b) => b.getAttribute('aria-label') === 'Add setting')?.disabled).toBe(
+      false,
+    );
     expect(coreConfiguration.saveSetting).toHaveBeenCalledTimes(1);
   });
   it('clears the form and private values synchronously on session change', async () => {

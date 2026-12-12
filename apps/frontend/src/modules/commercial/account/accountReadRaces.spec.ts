@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia } from 'pinia';
 import { i18n } from '@/shared/i18n';
 import { endSession } from '@/core/auth/session';
+import { formatMoney } from '@/shared/formatting/money';
 import type {
   AccountAnalytics,
   AuditEvent,
@@ -53,6 +54,7 @@ function analytics(days: number, total: number): AccountAnalytics {
       payments_count: 0,
       outstanding_minor: 0,
       invoices_count: 0,
+      by_currency: [],
     },
     audit: { events: 0, by_outcome: {}, by_day: [], by_action: [] },
     usage: { counters: {} } as AccountAnalytics['usage'],
@@ -114,6 +116,34 @@ it('keeps Commercial usage loading when an earlier account response finishes', a
 });
 
 describe('account analytics request scope', () => {
+  it('renders each amount in its own currency without using legacy scalars', async () => {
+    const summary = analytics(30, 25);
+    summary.billing.currency = 'USD';
+    summary.billing.paid_minor = 5555;
+    summary.billing.by_currency = [
+      { currency: 'EUR', mrr_minor: 0, paid_minor: 0, outstanding_minor: 4222 },
+      { currency: 'RUB', mrr_minor: 0, paid_minor: 3333, outstanding_minor: 0 },
+      { currency: 'USD', mrr_minor: 167, paid_minor: 2222, outstanding_minor: 0 },
+    ];
+    api.get.mockResolvedValueOnce(summary);
+    const wrapper = mount(Analytics, options);
+    try {
+      await flushPromises();
+      const paid = wrapper
+        .findAll('.analytics__kpi-label')
+        .find((label) => label.text() === 'Paid in period')?.element.parentElement;
+      const values = [...(paid?.querySelectorAll('.analytics__kpi-value') ?? [])];
+      expect(values.map((value) => value.textContent?.trim())).toEqual([
+        formatMoney(0, 'EUR', 'en'),
+        formatMoney(3333, 'RUB', 'en'),
+        formatMoney(2222, 'USD', 'en'),
+      ]);
+      expect(paid?.textContent).not.toContain(formatMoney(5555, 'USD', 'en'));
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('keeps the latest period when responses arrive backwards', async () => {
     const old = deferred<AccountAnalytics>();
     const latest = deferred<AccountAnalytics>();
@@ -174,7 +204,11 @@ describe('account audit cursor and filter scope', () => {
     await wrapper.get('.app-pagination button').trigger('click');
     await flushPromises();
     await wrapper.find('#audit-action').setValue('filtered');
-    await wrapper.find('.audit__filter-actions button').trigger('click');
+    const apply = wrapper
+      .findAll('button')
+      .find((button) => button.text() === i18n.global.t('audit.apply'));
+    expect(apply).toBeDefined();
+    await apply!.trigger('click');
     await flushPromises();
     more.resolve({ items: [event('old-tail')], next_cursor: null });
     await flushPromises();

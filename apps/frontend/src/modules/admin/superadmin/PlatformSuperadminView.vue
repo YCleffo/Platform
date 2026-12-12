@@ -1,63 +1,49 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
-import SuperadminHealthGrid from './SuperadminHealthGrid.vue';
-import { useSuperadminHealth } from './useSuperadminHealth';
-import './superadmin.css';
+import PlatformHealthSection from './PlatformHealthSection.vue';
+import { usePlatformHealthAccess } from './useSuperadminHealth';
 
 const { t } = useI18n();
-const { healthItems, refreshingHealth, load: loadHealth } = useSuperadminHealth();
-
-onMounted(loadHealth);
+const canViewHealth = usePlatformHealthAccess();
 </script>
 
 <template>
   <AppPage
     class="superadmin"
     width="wide"
+    :error-kind="canViewHealth ? undefined : 'access-denied'"
   >
-    <template #header>
+    <template #header="{ blocked }">
       <AppPageHeader
         :title="t('platformAdmin.title')"
         title-visually-hidden
         inline-actions
       >
-        <template #actions>
+        <template
+          v-if="!blocked"
+          #actions
+        >
           <AppButton
+            icon="building"
             variant="secondary"
-            leading-icon="building"
+            :label="t('admin.organizations')"
             :to="{ name: 'admin-organizations' }"
-          >
-            {{ t('admin.organizations') }}
-          </AppButton>
+            tooltip
+          />
           <AppButton
+            icon="tag"
             variant="secondary"
-            leading-icon="tag"
+            :label="t('admin.accounts')"
             :to="{ name: 'admin-accounts' }"
-          >
-            {{ t('admin.accounts') }}
-          </AppButton>
-          <AppButton
-            variant="secondary"
-            leading-icon="restart"
-            :loading="refreshingHealth"
-            @click="loadHealth"
-          >
-            {{ t('platformAdmin.refreshHealth') }}
-          </AppButton>
+            tooltip
+          />
         </template>
       </AppPageHeader>
     </template>
 
-    <AppPageSection
-      :title="t('platformAdmin.healthStatus')"
-      :aria-busy="refreshingHealth"
-    >
-      <SuperadminHealthGrid :items="healthItems" />
-    </AppPageSection>
+    <PlatformHealthSection />
   </AppPage>
 </template>

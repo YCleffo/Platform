@@ -3,13 +3,17 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { i18n } from '@/shared/i18n';
 import RbacMatrixView from './RbacMatrixView.vue';
 import { coreRbacApi, type CoreRole, type CorePermission } from '@/shared/api/core/rbac';
+import OperationDialog from '../workbench/OperationDialog.vue';
+
+const auth = vi.hoisted(() => ({ can: vi.fn((_permission: string) => true) }));
+vi.mock('@/core/admin/adminAuthStore', () => ({ useAdminAuthStore: () => auth }));
 
 vi.mock('@/shared/api/core/rbac', () => ({
   coreRbacApi: {
     listRoles: vi.fn(),
     listPermissions: vi.fn(),
+    getRolePermissions: vi.fn(),
     setRolePermissions: vi.fn(),
-    createRole: vi.fn(),
   },
 }));
 
@@ -29,7 +33,7 @@ describe('RbacMatrixView', () => {
       name: 'Super Administrator',
       description: 'System superadmin role',
       isSystem: true,
-      permissions: ['core.organizations.manage', 'platform.files.manage'],
+      isProtected: true,
       createdAt: '2026-11-20T00:00:00Z',
       updatedAt: '2026-11-20T00:00:00Z',
     },
@@ -39,7 +43,7 @@ describe('RbacMatrixView', () => {
       name: 'Platform Developer',
       description: 'Platform developer role',
       isSystem: false,
-      permissions: ['platform.files.manage'],
+      isProtected: false,
       createdAt: '2026-11-21T00:00:00Z',
       updatedAt: '2026-11-21T00:00:00Z',
     },
@@ -50,22 +54,34 @@ describe('RbacMatrixView', () => {
       id: 'perm-1',
       code: 'core.organizations.manage',
       name: 'Manage Organizations',
-      module: 'core',
+      moduleId: 'module-core',
       description: 'Create and modify organizations',
+      isSystem: true,
+      createdAt: '2026-11-20T00:00:00Z',
+      updatedAt: '2026-11-20T00:00:00Z',
     },
     {
       id: 'perm-2',
       code: 'platform.files.manage',
       name: 'Manage Cloud Drive Files',
-      module: 'platform',
+      moduleId: null,
       description: 'Upload and delete drive files',
+      isSystem: true,
+      createdAt: '2026-11-20T00:00:00Z',
+      updatedAt: '2026-11-20T00:00:00Z',
     },
   ];
 
   beforeEach(() => {
     vi.clearAllMocks();
+    auth.can.mockReset();
     vi.mocked(coreRbacApi.listRoles).mockResolvedValue(structuredClone(roles));
     vi.mocked(coreRbacApi.listPermissions).mockResolvedValue(structuredClone(permissions));
+    vi.mocked(coreRbacApi.getRolePermissions).mockImplementation(async (roleId) =>
+      roleId === 'role-superadmin'
+        ? ['core.organizations.manage', 'platform.files.manage']
+        : ['platform.files.manage'],
+    );
   });
 
   afterEach(() => {
@@ -79,7 +95,10 @@ describe('RbacMatrixView', () => {
       addEventListener() {},
       removeEventListener() {},
     }));
-    vi.mocked(coreRbacApi.setRolePermissions).mockResolvedValue(structuredClone(roles[1]!));
+    vi.mocked(coreRbacApi.setRolePermissions).mockResolvedValue([
+      'platform.files.manage',
+      'core.organizations.manage',
+    ]);
     const wrapper = mount(RbacMatrixView, {
       attachTo: document.body,
       global: { plugins: [i18n] },
@@ -109,10 +128,11 @@ describe('RbacMatrixView', () => {
       expect(controls[0]?.element.disabled).toBe(false);
       await controls[0]?.setValue(true);
       await flushPromises();
-      expect(coreRbacApi.setRolePermissions).toHaveBeenCalledExactlyOnceWith('role-developer', [
-        'platform.files.manage',
-        'core.organizations.manage',
-      ]);
+      expect(coreRbacApi.setRolePermissions).toHaveBeenCalledExactlyOnceWith(
+        'role-developer',
+        ['platform.files.manage', 'core.organizations.manage'],
+        expect.any(AbortSignal),
+      );
       expect(coreRbacApi.listPermissions).toHaveBeenCalledTimes(1);
     } finally {
       wrapper.unmount();
@@ -165,7 +185,7 @@ describe('RbacMatrixView', () => {
   });
 
   it('toggles permission for custom role and calls setRolePermissions', async () => {
-    vi.mocked(coreRbacApi.setRolePermissions).mockResolvedValueOnce(roles[1]!);
+    vi.mocked(coreRbacApi.setRolePermissions).mockResolvedValueOnce(['platform.files.manage']);
 
     const wrapper = mount(RbacMatrixView, {
       global: { plugins: [i18n] },
@@ -183,6 +203,41 @@ describe('RbacMatrixView', () => {
     expect(coreRbacApi.setRolePermissions).toHaveBeenCalledWith(
       'role-developer',
       expect.arrayContaining(['platform.files.manage', 'core.organizations.manage']),
+      expect.any(AbortSignal),
     );
+    expect(devPerm1Checkbox?.element.checked).toBe(false);
+  });
+
+  it('does not load or edit role permissions without the server management permission', async () => {
+    auth.can.mockImplementation((permission) => permission === 'core.rbac.read');
+    const wrapper = mount(RbacMatrixView, { global: { plugins: [i18n] } });
+    try {
+      await flushPromises();
+      expect(wrapper.get('[role="alert"]').text()).toContain(i18n.global.t('workbench.noAccess'));
+      expect(wrapper.find('table').exists()).toBe(false);
+      expect(wrapper.findComponent(OperationDialog).exists()).toBe(false);
+      expect(coreRbacApi.listRoles).not.toHaveBeenCalled();
+      expect(coreRbacApi.getRolePermissions).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('opens the shared role creation operation and reloads after success', async () => {
+    const wrapper = mount(RbacMatrixView, { global: { plugins: [i18n] } });
+    try {
+      await flushPromises();
+      await wrapper
+        .get(`button[aria-label="${i18n.global.t('admin.createRole')}"]`)
+        .trigger('click');
+      const dialog = wrapper.getComponent(OperationDialog);
+      expect(dialog.props('modelValue')).toBe(true);
+      expect(dialog.props('operation')).toMatchObject({ key: 'role.create', path: '/core/roles' });
+      dialog.vm.$emit('done');
+      await flushPromises();
+      expect(coreRbacApi.listRoles).toHaveBeenCalledTimes(2);
+    } finally {
+      wrapper.unmount();
+    }
   });
 });

@@ -3,7 +3,7 @@ import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { formatMediaTime } from '@/shared/media/mediaElement';
+import { formatClockDuration } from '@/shared/formatting/duration';
 import {
   canDownloadViewerFile,
   useViewerDownload,
@@ -254,7 +254,7 @@ onMounted(() => {
             {{ t('media.loading') }}
           </template>
           <template v-else>
-            {{ formatMediaTime(currentTime) }} / {{ formatMediaTime(duration) }}
+            {{ formatClockDuration(currentTime) }} / {{ formatClockDuration(duration) }}
           </template>
         </span>
         <div class="app-audio-player__actions">

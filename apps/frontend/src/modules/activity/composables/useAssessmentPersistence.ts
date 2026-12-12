@@ -39,6 +39,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
   const versions = ref<AssessmentVersion[]>([]);
   const toastMessage = ref<string | null>(null);
   const errorMessage = ref<string | null>(null);
+  let expectedUpdatedAt: string | undefined;
 
   function showToast(msg: string): void {
     toastMessage.value = msg;
@@ -51,6 +52,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
 
   function mapServerError(err: unknown): string {
     const raw = err instanceof Error ? err.message : String(err ?? '');
+    if (raw.includes('activity_changed')) return actT('errorActivityChanged');
     if (raw.includes('published_version_immutable')) return actT('errorPublishedImmutable');
     if (raw.includes('access_denied') || raw.includes('forbidden'))
       return actT('errorAccessDenied');
@@ -200,6 +202,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
     errorMessage.value = null;
     try {
       const act = await activityApi.getActivity(options.organizationId, model.currentId.value);
+      expectedUpdatedAt = act.updatedAt;
       const cfg = (act.config ?? {}) as Record<string, unknown>;
       model.title.value = act.title;
       model.description.value = act.description ?? '';
@@ -250,8 +253,12 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
     try {
       const payload = buildPayload(false);
       const saved = model.currentId.value
-        ? await activityApi.updateActivity(options.organizationId, model.currentId.value, payload)
+        ? await activityApi.updateActivity(options.organizationId, model.currentId.value, {
+            ...payload,
+            expectedUpdatedAt,
+          })
         : await activityApi.createActivity(options.organizationId, payload);
+      expectedUpdatedAt = saved.updatedAt;
       model.currentId.value = saved.id;
       model.status.value = saved.status;
       model.versionNumber.value = saved.versionNumber ?? model.versionNumber.value;
@@ -277,8 +284,12 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
     try {
       const payload = buildPayload(true);
       const published = model.currentId.value
-        ? await activityApi.updateActivity(options.organizationId, model.currentId.value, payload)
+        ? await activityApi.updateActivity(options.organizationId, model.currentId.value, {
+            ...payload,
+            expectedUpdatedAt,
+          })
         : await activityApi.createActivity(options.organizationId, payload);
+      expectedUpdatedAt = published.updatedAt;
       model.currentId.value = published.id;
       model.status.value = 'PUBLISHED';
       model.versionNumber.value = published.versionNumber ?? model.versionNumber.value;

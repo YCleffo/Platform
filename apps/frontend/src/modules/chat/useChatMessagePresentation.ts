@@ -1,5 +1,6 @@
 import { computed, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { createZonedTimeFormatter } from '@/shared/formatting/calendar';
 import { mediaController } from '@/shared/media/mediaController';
 import { assetImagePreview, isPlayableMedia } from '@/shared/media/assetPlayback';
 import type { MediaQueueItem } from '@/shared/media/types';
@@ -34,14 +35,7 @@ export function useChatMessagePresentation(options: {
         timeZone: timelineZone.value,
       }),
   );
-  const clockFormatter = computed(
-    () =>
-      new Intl.DateTimeFormat(locale.value, {
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: timelineZone.value,
-      }),
-  );
+  const clockFormatter = computed(() => createZonedTimeFormatter(locale.value, timelineZone.value));
   const dayKeyFormatter = computed(
     () =>
       new Intl.DateTimeFormat('en-CA', {

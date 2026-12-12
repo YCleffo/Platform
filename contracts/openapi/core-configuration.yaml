@@ -3,11 +3,61 @@ info:
   title: Конфигурация Platform Core
   version: 1.0.0
   description: >-
-    Жизненный цикл модулей, системные/модульные настройки, флаги и анонимная публикация. Конфигурация не хранит секреты.
+    Жизненный цикл модулей, системные/модульные настройки, флаги, анонимная публикация и диагностика Core. Конфигурация не хранит секреты.
     Интерфейс не обещает вычислять фактическую доступность возможностей.
 security:
   - bearerAuth: {}
 paths:
+  /api/core/diagnostics/disk:
+    get:
+      operationId: getCoreDiskCapacity
+      summary: Свободное и общее место на файловой системе Core
+      description: >-
+        Требуется роль core.superadmin. Измеряется файловая система, содержащая каталог runtime процесса Core.
+        Ответ не содержит путь, сведения о других файловых системах, объём S3 или квоту аккаунта.
+      responses:
+        "200":
+          description: Измерение в байтах
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/DiagnosticNoStore"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  data:
+                    type: object
+                    required: [freeBytes, totalBytes]
+                    properties:
+                      freeBytes:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        description: Байты, доступные процессу Core. Значение не превышает totalBytes.
+                      totalBytes:
+                        type: integer
+                        format: int64
+                        minimum: 1
+        "401":
+          description: Требуется аутентификация Core
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/DiagnosticNoStore"
+        "403":
+          description: У пользователя нет роли core.superadmin
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/DiagnosticNoStore"
+        "503":
+          description: Файловая система недоступна для измерения
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/DiagnosticNoStore"
   /api/public/config:
     get:
       summary: Предпросмотр текущих публичных системных значений без аутентификации
@@ -627,6 +677,11 @@ paths:
           maxLength: 160
           pattern: ^[a-z0-9]+(?:[._-][a-z0-9]+)*$
 components:
+  headers:
+    DiagnosticNoStore:
+      schema:
+        type: string
+        enum: [no-store]
   securitySchemes:
     bearerAuth:
       type: http

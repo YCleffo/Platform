@@ -1,6 +1,6 @@
 // Responsive shell navigation: overflow, active state, menu lifecycle, resize and scroll restoration.
 import assert from 'node:assert/strict';
-import { launchBrowser, mockDefaultBranding } from './e2e-support.mjs';
+import { launchBrowser, mockDefaultBranding, selectDropdown } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
 const browser = await launchBrowser();
@@ -288,6 +288,50 @@ async function verifyBarScrub() {
     await page.waitForURL(`${base}/`);
   } finally {
     await client.detach();
+  }
+}
+
+async function verifyBottomPages() {
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 700 }, hasTouch: true, isMobile: true });
+  try {
+    await mockDefaultBranding(ctx);
+    await ctx.addInitScript(() => {
+      localStorage.setItem('platform.locale', 'ru');
+      localStorage.setItem('platform.appearance.v1', JSON.stringify({ fontScale: 1.4 }));
+    });
+    const screen = await ctx.newPage();
+    screen.on('pageerror', error => errors.push(error.message));
+    await screen.goto(`${base}/settings`);
+    await screen.locator('[data-settings-section-link="settings-bottom-nav"]:visible').tap();
+    const rows = screen.locator('.sortable__item');
+    await rows.first().waitFor();
+    const bar = screen.locator('.app-bottom-nav');
+    const order = () => bar.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href')));
+    const original = ['/', '/cabinet', '/drive', '/settings'];
+    assert.equal(await screen.locator('.app-header').count(), 1);
+    assert.equal(await bar.count(), 1);
+    assert.deepEqual(await order(), original);
+    await rows.nth(1).locator('.app-icon-button').tap();
+    assert.deepEqual(await order(), ['/', '/drive', '/settings']);
+    assert.equal(await rows.nth(1).locator('.sortable__handle').evaluate(el => el === document.activeElement), true);
+    await selectDropdown(screen, 'bottom-navigation-add', 'cabinet');
+    assert.deepEqual(await order(), ['/', '/drive', '/settings', '/cabinet']);
+    assert.equal(await rows.last().locator('.sortable__handle').evaluate(el => el === document.activeElement), true);
+    await rows.first().locator('.sortable__handle').press('Alt+ArrowDown');
+    assert.deepEqual(await order(), ['/drive', '/', '/settings', '/cabinet']);
+    assert.equal(await bar.locator('a[aria-current="page"]').getAttribute('href'), '/settings');
+    assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await screen.reload();
+    await rows.first().waitFor();
+    assert.deepEqual(await order(), ['/drive', '/', '/settings', '/cabinet']);
+    await screen.setViewportSize({ width: 1366, height: 850 });
+    await screen.locator('.app-layout__nav:visible').waitFor();
+    assert.deepEqual(await screen.locator('.app-layout__nav a').evaluateAll(links =>
+      links.map(link => link.getAttribute('href'))), original, 'Customizing the phone leaves desktop links unchanged');
+    await screen.locator('.app-settings-section__actions .app-icon-button').click();
+    assert.deepEqual(await order(), original);
+  } finally {
+    await ctx.close();
   }
 }
 
@@ -709,6 +753,7 @@ try {
     'Finishing the page transition must preserve the first scroll on the incoming page');
 
   await verifyBarScrub();
+  await verifyBottomPages();
   await verifySignInPresentation();
   await verifyOperatorShell();
   assert.deepEqual(errors, [], `page errors: ${errors.join('; ')}`);

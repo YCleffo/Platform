@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { guard } from './acceptance-support.mjs';
-import {
+import { shellAction,
   assertAccountNavigation,
   assertPrimaryNavigation,
   createCommercialAccount,
@@ -58,10 +58,10 @@ async function inspectBillingPreferences(page, billingPath) {
   await page.getByRole('button', { name: 'Save billing profile', exact: true }).press('Enter');
   const englishError = page.getByRole('alert').filter({ hasText: 'Enter a legal name and a two-letter country code.' });
   await englishError.waitFor();
-  await page.getByRole('button', { name: 'EN: Change language' }).click();
+  await shellAction(page, 'locale', 'EN: Change language');
   await page.waitForFunction(() => document.documentElement.lang === 'ru');
   await page.getByRole('alert').filter({ hasText: 'Укажите юридическое название и двухбуквенный код страны.' }).waitFor();
-  await page.getByRole('button', { name: 'RU: Сменить язык' }).click();
+  await shellAction(page, 'locale', 'RU: Сменить язык');
   await page.waitForFunction(() => document.documentElement.lang === 'en');
   await englishError.waitFor();
   assert.equal(await legalName.inputValue(), 'Unsaved QA billing profile');
@@ -70,7 +70,7 @@ async function inspectBillingPreferences(page, billingPath) {
   await assertAccountNavigation(page, billingPath);
 
   for (const [label, theme] of [['Dark theme', 'dark'], ['Light theme', 'light']]) {
-    await page.getByRole('button', { name: label, exact: true }).click();
+    await shellAction(page, 'theme', label);
     await page.waitForFunction((expected) => document.documentElement.dataset.theme === expected, theme);
     assert.equal(await legalName.inputValue(), 'Unsaved QA billing profile');
     await englishError.waitFor();
@@ -337,12 +337,12 @@ async function main() {
     await page.setViewportSize({ width: 1440, height: 900 });
     await stableScreenshot(page, join(outDir, 'frontend04-overview-1440-light.png'));
     await assertNoOverflow(page, 'overview 1440');
-    await page.getByRole('button', { name: 'EN: Change language' }).click();
+    await shellAction(page, 'locale', 'EN: Change language');
     await page.waitForFunction(() => document.documentElement.lang === 'ru');
     await assertAccountNavigation(page, `/accounts/${accountA}`);
     check(await tabs.getByRole('link', { name: 'Выставление счетов', exact: true }).isVisible(), 'account tabs translate while keeping current section');
     await captureAuthenticated(page, { ...accountCapture, screen: 'overview' });
-    await page.getByRole('button', { name: 'RU: Сменить язык' }).click();
+    await shellAction(page, 'locale', 'RU: Сменить язык');
     await page.waitForFunction(() => document.documentElement.lang === 'en');
     const sizes = [[320, 740], [393, 852], [430, 932], [768, 1024], [1024, 768], [1440, 900], [1920, 1080], [844, 390]];
     for (const [width, height] of sizes) {

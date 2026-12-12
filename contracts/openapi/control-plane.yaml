@@ -1327,6 +1327,12 @@ paths:
       operationId: getAccountAnalytics
       description: Участники, расчёты, активность аудита и агрегаты использования аккаунта за выбранный период.
       parameters:
+        - name: currency_breakdown
+          in: query
+          description: При значении 1 добавляет разбивку денежных показателей по валютам.
+          schema:
+            type: string
+            enum: ["1"]
         - name: days
           in: query
           schema:
@@ -3020,6 +3026,26 @@ components:
             invoices_count:
               type: integer
               minimum: 0
+            by_currency:
+              type: array
+              description: Отдельные денежные суммы в минимальных единицах каждой валюты. Возвращается при currency_breakdown=1.
+              items:
+                type: object
+                additionalProperties: false
+                required: [currency, mrr_minor, paid_minor, outstanding_minor]
+                properties:
+                  currency:
+                    type: string
+                    pattern: "^[A-Z]{3}$"
+                  mrr_minor:
+                    type: integer
+                    minimum: 0
+                  paid_minor:
+                    type: integer
+                    minimum: 0
+                  outstanding_minor:
+                    type: integer
+                    minimum: 0
         audit:
           type: object
           additionalProperties: false

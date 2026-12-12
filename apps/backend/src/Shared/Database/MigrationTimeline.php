@@ -343,8 +343,8 @@ SQL);
                 throw new RuntimeException('Cannot read migration checksum compatibility manifest.');
             }
             $entries = json_decode($manifest, true, flags: JSON_THROW_ON_ERROR);
-            $entry = $entries["$schema/$name"] ?? [];
-            if (($entry['recorded'] ?? null) === $applied && ($entry['artifact'] ?? null) === $current) {
+            $entry = is_array($entries) ? ($entries["$schema/$name"] ?? null) : null;
+            if (is_array($entry) && ($entry['recorded'] ?? null) === $applied && ($entry['artifact'] ?? null) === $current) {
                 return null;
             }
         }

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -10,29 +10,24 @@ import {
   type CoreModule,
 } from '@/shared/api/core/configuration';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import { useAdminOperation } from '../useAdminOperation';
-import { useConfigCollection } from './useConfigCollection';
-import { draftValue, readDraft } from './valueDraft';
-import ConfigValueEditor from './ConfigValueEditor.vue';
-import ConfigValueView from './ConfigValueView.vue';
-import ConfigEntryCard from './ConfigEntryCard.vue';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
-import { matchesTableSearch, tableSearchTerms } from '@/shared/ui/data/tableSearch';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppRange from '@/shared/ui/fields/AppRange.vue';
 import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
-import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-const { t, locale } = useI18n();
+import { useAdminOperation } from '../useAdminOperation';
+import ConfigCollectionPanel, { type ConfigCollectionEntry } from './ConfigCollectionPanel.vue';
+import ConfigEditDialog from './ConfigEditDialog.vue';
+import ConfigValueEditor from './ConfigValueEditor.vue';
+import { useConfigCollection } from './useConfigCollection';
+import { draftValue, readObjectDraft } from './valueDraft';
+
+const { t, n } = useI18n();
 const auth = useAdminAuthStore();
+const canRead = computed(() => auth.can('core.feature_flags.read'));
+const canManage = computed(() => auth.can('core.feature_flags.manage'));
 const detailGuard = useAdminOperation();
 const moduleGuard = useAdminOperation();
-const search = ref('');
 const modules = ref<CoreModule[]>([]);
 const moduleError = ref<unknown>(null);
 const detailError = ref<unknown>(null);
@@ -47,7 +42,7 @@ const rollout = ref(0);
 const description = ref('');
 const draft = ref(draftValue({}));
 const ack = ref(false);
-const validation = ref('');
+const validationError = ref(false);
 const collection = useConfigCollection(
   () => coreConfiguration.flags(),
   () => {
@@ -64,36 +59,56 @@ const collection = useConfigCollection(
   },
 );
 const { items, loading, ready, error, busy, actionError, uncertain, saved } = collection;
-const localValidation = computed(() => actionError.value instanceof TypeError);
-const canRead = computed(() => auth.can('core.feature_flags.read'));
-const canManage = computed(() => auth.can('core.feature_flags.manage'));
-const terms = computed(() => tableSearchTerms(search.value, locale.value));
-const filtered = computed(() =>
-  items.value.filter((row) =>
-    matchesTableSearch(terms.value, [row.code, row.description ?? ''], locale.value),
-  ),
+const entries = computed<ConfigCollectionEntry[]>(() =>
+  items.value.map((row) => ({
+    key: row.code,
+    title: row.code,
+    description: row.description,
+    value: row.config,
+    badge: {
+      label: t(row.enabled ? 'configuration.enabled' : 'configuration.disabled'),
+      variant: row.enabled ? 'success' : 'neutral',
+    },
+    metadata:
+      n(row.rolloutPercent / 100, { style: 'percent' }) +
+      ' · ' +
+      (row.moduleCode ?? t('configuration.allModules')),
+    action: canManage.value ? 'edit' : 'details',
+  })),
 );
 const moduleOptions = computed(() => [
   { value: '__unbound__', label: t('configuration.allModules') },
-  ...modules.value.map((m) => ({ value: m.code, label: m.name, description: m.code })),
+  ...modules.value.map((mod) => ({ value: mod.code, label: mod.name, description: mod.code })),
   ...(selected.value?.moduleCode &&
-  !modules.value.some((m) => m.code === selected.value?.moduleCode)
+  !modules.value.some((mod) => mod.code === selected.value?.moduleCode)
     ? [{ value: selected.value.moduleCode, label: selected.value.moduleCode }]
     : []),
 ]);
 const invalidCode = computed(() => !machineCode(code.value) || !safeKey(code.value));
-async function loadModules() {
+const disabled = computed(() => busy.value || !canManage.value || uncertain.value);
+
+async function loadModules(): Promise<void> {
   moduleError.value = null;
   if (!auth.can('core.modules.read')) return;
   const op = moduleGuard.begin();
   try {
     const data = await coreConfiguration.modules();
     if (moduleGuard.current(op)) modules.value = data;
-  } catch (e) {
-    if (moduleGuard.current(op)) moduleError.value = e;
+  } catch (failure) {
+    if (moduleGuard.current(op)) moduleError.value = failure;
   }
 }
-function create() {
+
+function showEditor(remove = false): void {
+  deleting.value = remove;
+  ack.value = false;
+  validationError.value = false;
+  actionError.value = null;
+  open.value = true;
+  if (!remove) void loadModules();
+}
+
+function create(): void {
   selected.value = null;
   code.value = '';
   moduleCode.value = '__unbound__';
@@ -101,21 +116,17 @@ function create() {
   rollout.value = 0;
   description.value = '';
   draft.value = draftValue({});
-  ack.value = false;
-  validation.value = '';
-  deleting.value = false;
-  actionError.value = null;
-  open.value = true;
-  void loadModules();
+  showEditor();
 }
-async function edit(row: CoreFlag, remove = false) {
+
+async function edit(flagCode: string, remove = false): Promise<void> {
   if (detailBusy.value || busy.value) return;
   const op = detailGuard.begin();
   detailBusy.value = true;
   detailError.value = null;
   open.value = false;
   try {
-    const fresh = await coreConfiguration.flag(row.code);
+    const fresh = await coreConfiguration.flag(flagCode);
     if (!detailGuard.current(op)) return;
     selected.value = fresh;
     code.value = fresh.code;
@@ -124,53 +135,63 @@ async function edit(row: CoreFlag, remove = false) {
     rollout.value = fresh.rolloutPercent;
     description.value = fresh.description ?? '';
     draft.value = draftValue(fresh.config);
-    ack.value = false;
-    validation.value = '';
-    deleting.value = remove;
-    actionError.value = null;
-    open.value = true;
-  } catch (e) {
-    if (detailGuard.current(op)) detailError.value = e;
+    showEditor(remove);
+  } catch (failure) {
+    if (detailGuard.current(op)) detailError.value = failure;
   } finally {
     if (detailGuard.current(op)) detailBusy.value = false;
   }
-  if (open.value && !remove) void loadModules();
 }
-async function submit() {
-  validation.value = '';
+
+function finish(): void {
+  open.value = false;
+  selected.value = null;
+  draft.value = draftValue({});
+}
+
+async function submit(): Promise<void> {
+  validationError.value = false;
   if (!canManage.value || !ready.value || !ack.value || invalidCode.value || uncertain.value)
     return;
-  let config: CoreFlag['config'];
-  try {
-    config = readDraft(draft.value) as CoreFlag['config'];
-    if (new TextEncoder().encode(JSON.stringify(config)).length > 16384) throw new TypeError();
-  } catch {
-    validation.value = 'valueInvalid';
+  const flagCode = code.value;
+  if (deleting.value) {
+    await collection.mutate(() => coreConfiguration.removeFlag(flagCode), finish);
     return;
   }
-  await collection.mutate<CoreFlag | void>(
+  let config: CoreFlag['config'];
+  try {
+    config = readObjectDraft(draft.value);
+  } catch {
+    validationError.value = true;
+    return;
+  }
+  await collection.mutate(
     () =>
-      deleting.value
-        ? coreConfiguration.removeFlag(code.value)
-        : coreConfiguration.saveFlag(code.value, {
-            moduleCode: moduleCode.value === '__unbound__' ? null : moduleCode.value,
-            enabled: enabled.value,
-            rolloutPercent: rollout.value,
-            config,
-            description: description.value.trim() || null,
-          }),
-    () => {
-      open.value = false;
-      selected.value = null;
-      draft.value = draftValue({});
-    },
+      coreConfiguration.saveFlag(flagCode, {
+        moduleCode: moduleCode.value === '__unbound__' ? null : moduleCode.value,
+        enabled: enabled.value,
+        rolloutPercent: rollout.value,
+        config,
+        description: description.value.trim() || null,
+      }),
+    finish,
   );
 }
+
+function refresh(): void {
+  if (busy.value || detailBusy.value || loading.value) return;
+  detailError.value = null;
+  void collection.load();
+}
+
 watch(
   canRead,
-  (value) => {
-    if (value) void collection.load();
+  (allowed) => {
+    if (allowed) void collection.load();
     else {
+      detailGuard.begin();
+      moduleGuard.begin();
+      detailBusy.value = false;
       items.value = [];
       ready.value = false;
       open.value = false;
@@ -179,243 +200,117 @@ watch(
   { immediate: true },
 );
 </script>
+
 <template>
-  <section class="config-page">
-    <AppPageHeader
-      class="config-head"
-      :title="$t('admin.featureFlags')"
-      :help="canRead ? $t('configuration.flagHint') : undefined"
-      title-visually-hidden
-      :heading-level="2"
-      size="m"
-    >
-      <template #actions>
-        <div class="config-actions">
-          <AppButton
-            v-if="canManage && canRead"
-            :disabled="!ready || busy || uncertain || detailBusy"
-            @click="create"
-          >
-            {{ $t('configuration.addFlag') }}
-          </AppButton>
-          <AppButton
-            icon="restart"
-            :label="$t('configuration.refresh')"
-            v-if="canRead"
-            variant="secondary"
-            :loading="loading"
-            :disabled="busy || detailBusy"
-            @click="
-              detailError = null;
-              collection.load();
-            "
-          />
-        </div>
-      </template>
-    </AppPageHeader>
-    <p
-      v-if="!canRead"
-      class="config-note"
-    >
-      {{ $t('configuration.noRead') }}
-    </p>
-    <template v-else>
-      <p
-        v-if="saved"
-        role="status"
-        class="config-success"
-      >
-        {{ $t('configuration.saved') }}
-      </p>
-      <p
-        v-if="uncertain"
-        role="alert"
-        class="config-error"
-      >
-        {{ $t('configuration.uncertain') }}
-      </p>
-      <AppErrorState
-        v-if="error || detailError"
-        :message="resolveErrorMessage(error || detailError)"
-      />
-      <AppSearchField
-        id="config-flag-search"
-        v-model="search"
-        :label="$t('configuration.searchFlags')"
-        header-search="local"
-      />
-      <AppContentState
-        v-if="(loading && !items.length) || (!filtered.length && ready)"
-        :loading="loading"
-        loading-variant="list"
-        :empty="terms.length ? null : $t('configuration.emptyFlags')"
-        :search-empty="terms.length ? $t('workbench.noMatches') : null"
-        allow-global-search
-        @clear-search="search = ''"
-      />
-      <div
-        v-else
-        class="config-grid"
-      >
-        <ConfigEntryCard
-          v-for="row in filtered"
-          :key="row.code"
-          :title="row.code"
-          :editable="canManage"
-          :disabled="busy || detailBusy || !ready || uncertain"
-          @details="edit(row)"
-          @remove="edit(row, true)"
-        >
-          <p
-            v-if="row.description"
-            class="config-note"
-          >
-            {{ row.description }}
-          </p>
-          <p>
-            {{ $t(row.enabled ? 'configuration.enabled' : 'configuration.disabled') }} ·
-            {{ row.rolloutPercent }}% · {{ row.moduleCode || $t('configuration.allModules') }}
-          </p>
-          <ConfigValueView :value="row.config" />
-        </ConfigEntryCard>
-      </div>
-    </template>
-    <AppDialog
-      v-model="open"
-      :title="
+  <ConfigCollectionPanel
+    :title="t('admin.featureFlags')"
+    :description="t('configuration.flagHint')"
+    search-id="config-flag-search"
+    :search-label="t('configuration.searchFlags')"
+    :empty-label="t('configuration.emptyFlags')"
+    :entries="entries"
+    :can-read="canRead"
+    :add-label="canManage ? t('configuration.addFlag') : undefined"
+    :loading="loading"
+    :ready="ready"
+    :busy="busy || detailBusy"
+    :error="error || detailError"
+    :uncertain="uncertain"
+    :saved="saved"
+    @add="create"
+    @refresh="refresh"
+    @details="edit"
+    @remove="edit($event, true)"
+  />
+  <ConfigEditDialog
+    v-model="open"
+    v-model:acknowledged="ack"
+    :title="
+      t(
         deleting
-          ? $t('configuration.deleteFlag')
+          ? 'configuration.deleteFlag'
           : selected
-            ? $t('configuration.editFlag')
-            : $t('configuration.addFlag')
-      "
-      :persistent="busy"
-      size="l"
-    >
-      <form
-        class="config-form"
-        @submit.prevent="submit"
+            ? canManage
+              ? 'configuration.editFlag'
+              : 'configuration.details'
+            : 'configuration.addFlag',
+      )
+    "
+    :editable="canManage"
+    :deleting="deleting"
+    :record-key="code"
+    :busy="busy"
+    :disabled="!ready || invalidCode"
+    :uncertain="uncertain"
+    :validation-error="validationError"
+    :action-error="actionError"
+    :confirmation="{
+      id: 'config-flag-ack',
+      label: t(deleting ? 'configuration.deleteAck' : 'configuration.changeAck'),
+    }"
+    @submit="submit"
+  >
+    <AppInput
+      id="config-flag-code"
+      v-model="code"
+      :label="t('configuration.code')"
+      :maxlength="160"
+      required
+      :disabled="disabled || !!selected"
+      :error="code && invalidCode ? t('configuration.keyInvalid') : undefined"
+    />
+    <template v-if="!deleting">
+      <AppDropdown
+        id="config-flag-module"
+        v-model="moduleCode"
+        :label="t('configuration.relatedModule')"
+        :options="moduleOptions"
+        searchable
+        show-label
+        :disabled="disabled"
+      />
+      <AppErrorState
+        v-if="moduleError"
+        :message="resolveErrorMessage(moduleError)"
+        compact
+        :retry="!busy"
+        @retry="loadModules"
+      />
+      <p
+        v-if="!auth.can('core.modules.read')"
+        class="config-note"
       >
-        <p
-          v-if="deleting"
-          class="config-note"
-        >
-          {{ $t('configuration.deleteHint', { key: code }) }}
-        </p>
-        <AppInput
-          id="config-flag-code"
-          v-model="code"
-          :label="$t('configuration.code')"
-          :maxlength="160"
-          required
-          :disabled="busy || !!selected || !canManage || uncertain"
-          :error="code && invalidCode ? $t('configuration.keyInvalid') : undefined"
-        />
-        <template v-if="!deleting">
-          <div>
-            <p class="config-note">{{ $t('configuration.relatedModule') }}</p>
-            <AppDropdown
-              id="config-flag-module"
-              v-model="moduleCode"
-              :label="$t('configuration.relatedModule')"
-              :options="moduleOptions"
-              searchable
-              :disabled="busy || !canManage || uncertain"
-            />
-          </div>
-          <p
-            v-if="moduleError"
-            role="alert"
-            class="config-error"
-          >
-            {{ resolveErrorMessage(moduleError) }}
-          </p>
-          <p
-            v-if="!auth.can('core.modules.read')"
-            class="config-note"
-          >
-            {{ $t('configuration.moduleLookupPermission') }}
-          </p>
-          <AppSwitch
-            id="config-flag-enabled"
-            v-model="enabled"
-            :label="$t('configuration.enabled')"
-            :disabled="busy || !canManage || uncertain"
-          />
-          <AppRange
-            id="config-flag-rollout"
-            v-model="rollout"
-            :label="$t('configuration.rollout')"
-            :min="0"
-            :max="100"
-            :default-value="0"
-            suffix="%"
-            :disabled="busy || !canManage || uncertain"
-            :description="$t('configuration.rolloutHint')"
-          />
-          <ConfigValueEditor
-            v-model="draft"
-            object-only
-            :disabled="busy || !canManage || uncertain"
-          />
-          <AppInput
-            id="config-flag-description"
-            v-model="description"
-            :label="$t('configuration.description')"
-            :maxlength="1000"
-            :disabled="busy || !canManage || uncertain"
-          />
-        </template>
-        <AppCheckbox
-          v-if="canManage"
-          id="config-flag-ack"
-          v-model="ack"
-          :label="$t(deleting ? 'configuration.deleteAck' : 'configuration.changeAck')"
-          :disabled="busy || uncertain"
-        />
-        <p
-          v-if="validation"
-          role="alert"
-          class="config-error"
-        >
-          {{ $t('configuration.' + validation) }}
-        </p>
-        <p
-          v-if="actionError"
-          role="alert"
-          class="config-error"
-        >
-          {{
-            localValidation ? $t('configuration.valueInvalid') : resolveErrorMessage(actionError)
-          }}
-        </p>
-        <p
-          v-if="uncertain"
-          role="alert"
-          class="config-error"
-        >
-          {{ $t('configuration.uncertain') }}
-        </p>
-        <div class="config-actions">
-          <AppButton
-            variant="secondary"
-            :disabled="busy"
-            @click="open = false"
-          >
-            {{ $t('common.cancel') }}
-          </AppButton>
-          <AppButton
-            leading-icon="check"
-            v-if="canManage"
-            type="submit"
-            :variant="deleting ? 'danger' : 'primary'"
-            :loading="busy"
-            :disabled="!ready || !ack || invalidCode || uncertain"
-          >
-            {{ $t(deleting ? 'configuration.delete' : 'configuration.save') }}
-          </AppButton>
-        </div>
-      </form>
-    </AppDialog>
-  </section>
+        {{ t('configuration.moduleLookupPermission') }}
+      </p>
+      <AppSwitch
+        id="config-flag-enabled"
+        v-model="enabled"
+        :label="t('configuration.enabled')"
+        :disabled="disabled"
+      />
+      <AppRange
+        id="config-flag-rollout"
+        v-model="rollout"
+        :label="t('configuration.rollout')"
+        :min="0"
+        :max="100"
+        :default-value="0"
+        suffix="%"
+        :disabled="disabled"
+        :description="t('configuration.rolloutHint')"
+      />
+      <ConfigValueEditor
+        v-model="draft"
+        object-only
+        :disabled="disabled"
+      />
+      <AppInput
+        id="config-flag-description"
+        v-model="description"
+        :label="t('configuration.description')"
+        :maxlength="1000"
+        :disabled="disabled"
+      />
+    </template>
+  </ConfigEditDialog>
 </template>

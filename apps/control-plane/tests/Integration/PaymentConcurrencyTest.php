@@ -6,6 +6,8 @@ namespace ControlPlane\Tests\Integration;
 
 use ControlPlane\Account\Authorization\AccountAuthorization;
 use ControlPlane\Billing\Application\IssueInvoice;
+use ControlPlane\Billing\Application\RenewalCollectionLifecycle;
+use ControlPlane\Billing\Application\RenewalDunningPolicy;
 use ControlPlane\Payment\Application\BeginPaymentAttempt;
 use ControlPlane\Payment\Application\BindPaymentAttemptProviderReference;
 use ControlPlane\Payment\Application\CreatePayment;
@@ -89,7 +91,9 @@ final class PaymentConcurrencyTest extends TestCase
         (new BindPaymentAttemptProviderReference($this->connection))->bind($attempt['attempt_id'], 'receipt-provider-' . $attempt['attempt_id']);
         $settlement = new SettlePayment(new ActivateSubscription($this->connection, new SubscriptionPeriodCalculator()));
         (new \ControlPlane\Payment\Application\CompletePaymentAttempt($this->connection, $settlement,
-            new \ControlPlane\Fiscalization\Application\CreatePaymentReceiptObligation()))->complete($attempt['attempt_id'], 'succeeded', null, new \DateTimeImmutable(), Uuid::v7()->toRfc4122());
+            new \ControlPlane\Fiscalization\Application\CreatePaymentReceiptObligation(),
+            new RenewalCollectionLifecycle($this->connection, new RenewalDunningPolicy(3, '60,300', 3600, 30)),
+        ))->complete($attempt['attempt_id'], 'succeeded', null, new \DateTimeImmutable(), Uuid::v7()->toRfc4122());
         $receipt = $this->connection->fetchOne('SELECT id FROM commercial.receipts WHERE payment_id=?', [$payment['id']]);
         self::assertIsString($receipt);
         $this->connection->executeStatement("SET lock_timeout='500ms'");

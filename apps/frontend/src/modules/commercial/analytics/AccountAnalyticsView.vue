@@ -7,7 +7,9 @@ import { sessionEpoch } from '@/core/auth/session';
 import { RequestAbortedError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { formatDateTime } from '@/shared/formatting/date';
+import { formatCalendarDate } from '@/shared/formatting/calendar';
 import { formatMoney } from '@/shared/formatting/money';
+import { formatNumber } from '@/shared/formatting/number';
 import type { AccountAnalytics, AccountAnalyticsAuditDay, UsageCounter } from '@/shared/types';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -47,7 +49,11 @@ const usageEntries = computed(() => Object.entries(data.value?.usage.counters ??
 const usageMax = computed(() =>
   Math.max(1, ...usageEntries.value.map(([, counter]) => counter.limit)),
 );
-const currency = computed(() => data.value?.billing.currency ?? 'RUB');
+const billingMetrics = [
+  { field: 'mrr_minor', label: 'analytics.mrr' },
+  { field: 'paid_minor', label: 'analytics.paid' },
+  { field: 'outstanding_minor', label: 'analytics.outstanding' },
+] as const;
 
 function barHeight(count: number): string {
   return `${Math.max(2, Math.round((count / maxDaily.value) * 100))}%`;
@@ -63,17 +69,10 @@ function usageWidth(counter: UsageCounter): string {
 
 function shortDate(item: AccountAnalyticsAuditDay | undefined): string {
   if (item === undefined) return '';
-  return new Intl.DateTimeFormat(locale.value, {
+  return formatCalendarDate(item.date, locale.value, {
     day: '2-digit',
     month: 'short',
-    timeZone: 'UTC',
-  }).format(new Date(`${item.date}T00:00:00Z`));
-}
-
-function money(value: number): string {
-  return data.value?.billing.currency === null
-    ? '—'
-    : formatMoney(value, currency.value, locale.value);
+  });
 }
 
 function onDaysChange(value: string | number | string[]): void {
@@ -154,31 +153,50 @@ watch(
 
     <template v-else-if="data">
       <div class="analytics__kpis">
-        <AppCard>
+        <AppCard stacked>
           <p class="analytics__kpi-label">{{ $t('analytics.members') }}</p>
-          <strong class="analytics__kpi-value">{{ data.members.total }}</strong>
+          <strong class="analytics__kpi-value">
+            {{ formatNumber(data.members.total, locale) }}
+          </strong>
           <p class="analytics__muted">
             {{ $t('analytics.pendingInvitations', { count: data.members.pending_invitations }) }}
           </p>
         </AppCard>
-        <AppCard>
-          <p class="analytics__kpi-label">{{ $t('analytics.mrr') }}</p>
-          <strong class="analytics__kpi-value">{{ money(data.billing.mrr_minor) }}</strong>
-          <p class="analytics__muted">
+        <AppCard
+          v-for="metric in billingMetrics"
+          :key="metric.field"
+          stacked
+        >
+          <p class="analytics__kpi-label">{{ $t(metric.label) }}</p>
+          <strong
+            v-if="!data.billing.by_currency.length"
+            class="analytics__kpi-value"
+          >
+            —
+          </strong>
+          <strong
+            v-for="row in data.billing.by_currency"
+            :key="row.currency"
+            class="analytics__kpi-value"
+          >
+            {{ formatMoney(row[metric.field], row.currency, locale) }}
+          </strong>
+          <p
+            v-if="metric.field === 'mrr_minor'"
+            class="analytics__muted"
+          >
             {{ data.billing.subscription_status ?? $t('analytics.noSubscription') }}
           </p>
-        </AppCard>
-        <AppCard>
-          <p class="analytics__kpi-label">{{ $t('analytics.paid') }}</p>
-          <strong class="analytics__kpi-value">{{ money(data.billing.paid_minor) }}</strong>
-          <p class="analytics__muted">
+          <p
+            v-else-if="metric.field === 'paid_minor'"
+            class="analytics__muted"
+          >
             {{ $t('analytics.paymentsCount', { count: data.billing.payments_count }) }}
           </p>
-        </AppCard>
-        <AppCard>
-          <p class="analytics__kpi-label">{{ $t('analytics.outstanding') }}</p>
-          <strong class="analytics__kpi-value">{{ money(data.billing.outstanding_minor) }}</strong>
-          <p class="analytics__muted">
+          <p
+            v-else
+            class="analytics__muted"
+          >
             {{ $t('analytics.invoicesCount', { count: data.billing.invoices_count }) }}
           </p>
         </AppCard>
@@ -332,8 +350,7 @@ watch(
   letter-spacing: 0.04em;
 }
 .analytics__kpi-value {
-  display: block;
-  margin-top: var(--space-4);
+  overflow-wrap: anywhere;
   font-size: var(--type-h2-size);
   letter-spacing: var(--type-h2-tracking);
   line-height: var(--type-h2-line);
@@ -345,7 +362,6 @@ watch(
   align-items: flex-end;
   gap: var(--space-2);
   height: 140px;
-  margin-top: var(--space-16);
   padding: var(--space-4);
   border-bottom: 1px solid var(--border);
 }
@@ -362,7 +378,6 @@ watch(
 .analytics__axis {
   display: flex;
   justify-content: space-between;
-  margin-top: var(--space-4);
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);
   letter-spacing: var(--type-body-small-tracking);
@@ -378,7 +393,6 @@ watch(
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-8);
-  margin-top: var(--space-12);
   font-size: var(--type-body-medium-size);
   font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);

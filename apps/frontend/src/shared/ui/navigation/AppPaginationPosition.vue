@@ -82,6 +82,21 @@ defineEmits<{ jump: [] }>();
   min-block-size: var(--control-size-s);
 }
 
+.app-pagination-position--numeric .app-pagination-position__text--static {
+  min-block-size: var(--control-size-m);
+  box-sizing: border-box;
+  padding-inline: var(--space-8);
+  border: var(--control-stroke) solid var(--border-strong);
+  border-radius: var(--radius-control-m);
+  background: var(--surface);
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .app-pagination-position--numeric .app-pagination-position__text--static {
+    min-block-size: max(var(--control-size-m), var(--action-touch-min));
+  }
+}
+
 @media (max-width: 520px) {
   .app-pagination-position {
     inline-size: min(14ch, 31vw);

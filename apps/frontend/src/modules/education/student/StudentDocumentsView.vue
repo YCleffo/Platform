@@ -15,6 +15,7 @@ import { formatFileSize } from '@/shared/formatting/fileSize';
 import { computed } from 'vue';
 import EducationState from '../EducationState.vue';
 import { useEducationI18n } from '../i18n';
+import { formatPercent } from '@/shared/formatting/number';
 import { educationPageErrorKind, useEducationError } from '../resources';
 import type { StorageFile } from './storage';
 import StudentDocumentList from './StudentDocumentList.vue';
@@ -161,7 +162,7 @@ const errorKind = computed(() => educationPageErrorKind(error.value));
               })
             }}
           </span>
-          <strong>{{ quotaPercent }}%</strong>
+          <strong>{{ formatPercent(quotaPercent, locale) }}</strong>
         </div>
         <AppProgress
           :value="quotaPercent"

@@ -23,7 +23,12 @@ import {
   isoDay,
   type TemporalMode,
 } from '@/shared/formatting/temporal';
-import { addCalendarMonths, firstWeekday as localeWeekStart } from '@/shared/formatting/calendar';
+import {
+  addCalendarMonths,
+  firstWeekday as localeWeekStart,
+  formatCalendarDate,
+  formatCalendarMonth,
+} from '@/shared/formatting/calendar';
 import AppCalendarGrid from './AppCalendarGrid.vue';
 import AppTimeWheel from './AppTimeWheel.vue';
 import AppButton from '../actions/AppButton.vue';
@@ -74,13 +79,7 @@ const month = ref(new Date().getMonth() + 1);
 const monthKey = computed(
   () => `${String(year.value).padStart(4, '0')}-${String(month.value).padStart(2, '0')}`,
 );
-const monthHeading = computed(() =>
-  new Intl.DateTimeFormat(locale.value, {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${monthKey.value}-01T12:00:00Z`)),
-);
+const monthHeading = computed(() => formatCalendarMonth(monthKey.value, locale.value));
 const firstMonth = computed(() => monthBound(props.min, '0001-01'));
 const lastMonth = computed(() => monthBound(props.max, '9999-12'));
 const hour = ref('12');
@@ -116,9 +115,9 @@ const weekStart = computed(() => localeWeekStart(locale.value));
 const months = computed(() =>
   Array.from({ length: 12 }, (_, index) => ({
     value: String(index + 1),
-    label: new Intl.DateTimeFormat(locale.value, { month: 'short', timeZone: 'UTC' }).format(
-      new Date(Date.UTC(2026, index, 1)),
-    ),
+    label: formatCalendarDate(`2026-${String(index + 1).padStart(2, '0')}-01`, locale.value, {
+      month: 'short',
+    }),
   })).filter(({ value }) => {
     const key = `${String(year.value).padStart(4, '0')}-${value.padStart(2, '0')}`;
     return key >= firstMonth.value && key <= lastMonth.value;

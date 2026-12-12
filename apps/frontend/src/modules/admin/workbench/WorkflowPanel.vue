@@ -28,10 +28,11 @@ const groups = computed(() =>
     <AppCard
       v-for="group in groups"
       :key="group.key"
+      stacked
     >
       <h3>{{ t('workbench.groups.' + group.key) }}</h3>
       <p>{{ t('workbench.hints.' + group.key) }}</p>
-      <div class="wb-workflows__actions">
+      <div class="app-inline-actions">
         <AppButton
           v-for="op in group.operations"
           :key="op.key"
@@ -56,16 +57,7 @@ const groups = computed(() =>
 <style scoped>
 .wb-workflows {
   display: grid;
-  gap: var(--space-16);
+  gap: var(--gap-blocks);
   min-width: 0;
-}
-.wb-workflows h3 {
-  margin-bottom: var(--space-8);
-}
-.wb-workflows__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  margin-top: var(--space-16);
 }
 </style>

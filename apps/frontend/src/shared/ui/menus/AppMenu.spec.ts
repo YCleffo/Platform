@@ -35,6 +35,58 @@ function getNativeContext(selector: string): MouseEvent {
 }
 
 describe('shared menus', () => {
+  it('moves one rail marker across dropdown choices without changing the selected value', async () => {
+    const wrapper = mount(AppDropdown, {
+      attachTo: document.body,
+      props: { id: 'marker-unit', label: 'Choice', modelValue: 'one', options },
+      global,
+    });
+    try {
+      click('#marker-unit');
+      await flush();
+      const menu = document.querySelector<HTMLElement>('#marker-unit-menu')!;
+      const rows = Array.from(menu.querySelectorAll<HTMLElement>('[data-menu-id]'));
+      rows.forEach((item, index) => {
+        Object.defineProperties(item, {
+          offsetTop: { value: index * 48 },
+          offsetHeight: { value: 40 },
+        });
+      });
+      const markers = menu.querySelectorAll<HTMLElement>('.app-nav-rail__marker');
+      expect(markers).toHaveLength(1);
+      const y = () => parseFloat(markers[0]!.style.getPropertyValue('--nav-marker-y'));
+      const hover = async (index: number) => {
+        rows[index]!.dispatchEvent(
+          new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }),
+        );
+        await flush();
+      };
+      await hover(2);
+      expect(y()).toBeCloseTo(103.2);
+      expect(markers[0]!.style.getPropertyValue('--nav-marker-bound')).toBe('136px');
+      await hover(1);
+      expect(y()).toBeCloseTo(7.2);
+      await hover(2);
+      menu.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+      await nextTick();
+      expect(y()).toBeCloseTo(7.2);
+      key('End');
+      await nextTick();
+      expect(document.activeElement).toBe(rows[2]);
+      expect(y()).toBeCloseTo(103.2);
+      key('Home');
+      await nextTick();
+      expect(y()).toBeCloseTo(7.2);
+      expect(rows[0]?.getAttribute('aria-checked')).toBe('true');
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+      key('Escape');
+      await flush();
+      expect(document.activeElement).toBe(wrapper.get('#marker-unit').element);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('returns focus to the dropdown trigger after clearing the selection', async () => {
     const wrapper = mount(AppDropdown, {
       attachTo: document.body,
@@ -412,13 +464,15 @@ describe('shared menus', () => {
       const menuId = trigger.getAttribute('aria-controls');
       expect(dialog.querySelector(`[id="${menuId}"]`)).not.toBeNull();
       expect(document.activeElement?.getAttribute('data-menu-id')).toBe('edit');
-      expect(document.activeElement?.querySelector('svg[aria-hidden="true"] use')?.getAttribute('href'))
-        .toMatch(/#pencil$/);
+      expect(
+        document.activeElement?.querySelector('svg[aria-hidden="true"] use')?.getAttribute('href'),
+      ).toMatch(/#pencil$/);
       key('ArrowDown');
       expect(document.activeElement?.getAttribute('aria-disabled')).toBe('true');
       expect(document.activeElement?.textContent).toContain('No targets');
-      expect(document.activeElement?.querySelector('svg[aria-hidden="true"] use')?.getAttribute('href'))
-        .toMatch(/#transfer-horizontal$/);
+      expect(
+        document.activeElement?.querySelector('svg[aria-hidden="true"] use')?.getAttribute('href'),
+      ).toMatch(/#transfer-horizontal$/);
       key('Escape');
       await flush();
       expect(document.activeElement).toBe(trigger);
@@ -459,7 +513,12 @@ describe('shared menus', () => {
         label: 'Actions',
         showTrigger: true,
         items: [
-          { id: 'allowed', label: 'Edit', icon: 'pencil', to: { name: 'edit', params: { id: 'l-42' } } },
+          {
+            id: 'allowed',
+            label: 'Edit',
+            icon: 'pencil',
+            to: { name: 'edit', params: { id: 'l-42' } },
+          },
           { id: 'blocked', label: 'Blocked', icon: 'lock', disabled: true, to: '/edit/l-43' },
         ],
       },
@@ -606,14 +665,14 @@ describe('shared menus', () => {
     });
 
     try {
-      click('#first');
+      await wrapper.get('#first').trigger('click');
       await flush();
       click('[data-menu-id="rename"]');
       await flush();
       expect(back).toHaveBeenCalledOnce();
       expect(wrapper.emitted('select')).toBeUndefined();
 
-      click('#second');
+      await wrapper.get('#second').trigger('click');
       await flush();
       expect(wrapper.get('#second').attributes('aria-expanded')).toBe('true');
       window.dispatchEvent(new PopStateEvent('popstate', { state: previousState }));

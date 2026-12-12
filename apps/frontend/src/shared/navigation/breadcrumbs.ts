@@ -66,6 +66,8 @@ export function breadcrumbs(
     return [item('app.name', { name: 'catalog' }), item('navigation.operator')];
   if (route === 'catalog') return [item('nav.catalog')];
   if (route === 'workspace') return [item('navigation.workspace')];
+  if (route === 'workspace-modules')
+    return [item('navigation.workspace', { name: 'workspace' }), item('workspace.moduleDirectory')];
   if (route === 'search')
     return [item('navigation.workspace', { name: 'workspace' }), item('navigation.search')];
   if (route === 'trash')
@@ -76,7 +78,7 @@ export function breadcrumbs(
     return [item('navigation.workspace', { name: 'workspace' }), item('navigation.chat')];
   if (route.startsWith('universal-activit'))
     return [item('navigation.workspace', { name: 'workspace' }), item('navigation.activities')];
-  if (route === 'drive') return [item('nav.drive')];
+  if (route === 'drive') return [item('drive.title')];
   if (route === 'plans')
     return [item('nav.catalog', { name: 'catalog' }), item('navigation.comparePlans')];
   if (route === 'plan-detail') {

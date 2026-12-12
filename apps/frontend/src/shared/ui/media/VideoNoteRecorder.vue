@@ -4,6 +4,7 @@ import { AppIcon } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { mediaController } from '@/shared/media/mediaController';
+import { formatClockDuration } from '@/shared/formatting/duration';
 
 const props = withDefaults(
   defineProps<{
@@ -216,12 +217,6 @@ function toggleReviewPlayback(): void {
   }
 }
 
-function formatDuration(s: number): string {
-  const m = Math.floor(s / 60);
-  const sec = s % 60;
-  return `${m}:${sec < 10 ? '0' : ''}${sec}`;
-}
-
 onMounted(() => {
   void initCamera();
 });
@@ -301,7 +296,7 @@ onBeforeUnmount(() => {
         class="app-video-note-recorder__timer-badge"
       >
         <span class="app-video-note-recorder__dot" />
-        {{ formatDuration(recordingSeconds) }}
+        {{ formatClockDuration(recordingSeconds) }}
       </div>
 
       <!-- Play toggle overlay for review -->

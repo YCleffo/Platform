@@ -358,6 +358,13 @@ final class Platform12ChatRealtimeTest extends TestCase
         $this->assertFalse($this->authorizer->canSubscribe($otherStudent['accountId'], $otherStudent['personId'], $orgId, 'activity:' . $activityId));
         $this->assertFalse($this->authorizer->canSubscribe($otherStudent['accountId'], $otherStudent['personId'], $orgId, 'assessment:' . $activityId));
 
+        $this->assertTrue($this->authorizer->canSubscribe($assignedStudent['accountId'], $assignedStudent['personId'], $orgId, 'assessment:' . $activityId));
+        $this->db->createCommand('UPDATE activity.items SET deleted_at = now() WHERE id = CAST(:id AS uuid)', [':id' => $activityId])->execute();
+        foreach (['activity:', 'assessment:'] as $channel) {
+            $this->assertFalse($this->authorizer->canSubscribe($teacher['accountId'], $teacher['personId'], $orgId, $channel . $activityId));
+            $this->assertFalse($this->authorizer->canSubscribe($assignedStudent['accountId'], $assignedStudent['personId'], $orgId, $channel . $activityId));
+        }
+
         // Session revocation check
         $this->assertTrue($this->realtime->isConnectionStillAuthorized($assignedStudent['accountId'], $assignedStudent['personId'], $assignedStudent['sessionId'], $orgId));
         $this->db->createCommand('UPDATE core.auth_sessions SET revoked_at = now() WHERE id = CAST(:s AS uuid)', [':s' => $assignedStudent['sessionId']])->execute();

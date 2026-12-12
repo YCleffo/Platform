@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatPercent } from '@/shared/formatting/number';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
@@ -51,7 +52,7 @@ const props = withDefaults(
 const selection = defineModel<string | undefined>();
 const hostExpanded = defineModel<boolean>('expanded', { default: false });
 const emit = defineEmits<{ change: [item: ViewerFile, index: number] }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const items = computed(() => props.items.filter(isCarouselMedia));
 const index = computed(() =>
@@ -688,7 +689,7 @@ onBeforeUnmount(() => {
               :label="t('media.resetZoom')"
               @click="resetImage"
             >
-              {{ Math.round(scale * 100) }}%
+              {{ formatPercent(Math.round(scale * 100), locale) }}
             </AppButton>
             <AppIconButton
               :label="t('media.zoomIn')"

@@ -2,15 +2,15 @@
 
 Русский · [English](README.en.md)
 
-DBML получен из каталога PostgreSQL после применения миграций. JSON сохраняет точные типы, значения по умолчанию, ограничения, индексы, триггеры и функции. Имена полей не используются для выдумывания связей.
+Диаграммы строятся по PostgreSQL после миграций. JSON-каталоги сохраняют типы, значения по умолчанию, ограничения, индексы, триггеры, представления и функции. Каждая связь в DBML соответствует внешнему ключу SQL. Совпадение имён столбцов в разных базах не устанавливает связь между записями.
 
-| Область | Диаграмма | Полный каталог |
+| Область | Диаграмма | Каталог PostgreSQL |
 | --- | --- | --- |
 | Core | [Core_v2.dbml](core/Core_v2.dbml) | [schema.catalog.json](core/schema.catalog.json) |
 | Runtime | [Platform_Runtime_v1.dbml](runtime/Platform_Runtime_v1.dbml) | Общий с Core |
 | Commercial | [Commercial_ControlPlane_v2.dbml](commercial/Commercial_ControlPlane_v2.dbml) | [schema.catalog.json](commercial/schema.catalog.json) |
-| Education, явно включаемый | [Education_v1.dbml](education/Education_v1.dbml) | [schema.catalog.json](education/schema.catalog.json) |
-| DeviceManagement | [DeviceManagement_v1.dbml](device_management/DeviceManagement_v1.dbml) | [schema.catalog.json](device_management/schema.catalog.json) |
+| Education, опционально | [Education_v1.dbml](education/Education_v1.dbml) | [schema.catalog.json](education/schema.catalog.json) |
+| DeviceManagement, опционально | [DeviceManagement_v1.dbml](device_management/DeviceManagement_v1.dbml) | [schema.catalog.json](device_management/schema.catalog.json) |
 | Storage | [Storage_v1.dbml](storage/Storage_v1.dbml) | [schema.catalog.json](storage/schema.catalog.json) |
 | Media | [Media_v1.dbml](media/Media_v1.dbml) | Общий со Storage |
 | Activity | [Activity_v1.dbml](activity/Activity_v1.dbml) | [schema.catalog.json](activity/schema.catalog.json) |
@@ -19,39 +19,40 @@ DBML получен из каталога PostgreSQL после применен
 | Notifications | [Notifications_v1.dbml](notifications/Notifications_v1.dbml) | [schema.catalog.json](notifications/schema.catalog.json) |
 | Workspace | [Workspace_v1.dbml](workspace/Workspace_v1.dbml) | [schema.catalog.json](workspace/schema.catalog.json) |
 
-Core DBML описывает схему `core`; общий JSON Core содержит также `platform_runtime`. Оба файла генерируются из фактического PostgreSQL после миграций, а не поддерживаются вручную.
+[Инвентарь схем](SCHEMA_REFERENCE.md#инвентарь) показывает число таблиц, столбцов, ключей и ограничений. Два журнала в схеме `public` находятся за пределами диаграмм. Список применённых миграций хранится в каждом каталоге. [Модель данных](../core-data-model.md) · [Покрытие Education](../education-database-coverage.md) · [Бизнес-процессы](../processes/README.md)
 
-Актуальные числа таблиц, колонок и связей приведены в [инвентаре схем](SCHEMA_REFERENCE.md#инвентарь), который генерируется из сохранённых каталогов.
+## Границы экспорта
 
-План миграций создаёт опциональные схемы Education и DeviceManagement при `EDUCATION_ENABLED=1`. Каталог Education фиксирует четыре внешних ключа домашних заданий к каноническим назначениям и попыткам Activity.
-Источник: [миграции Education](../../apps/backend/migrations/education/),
-[инструкция модуля](../architecture/EDUCATION_BACKEND.md),
-[покрытие Education](../education-database-coverage.md).
+- Параметр `--plane core` охватывает `core` и `platform_runtime`, а `--plane storage` охватывает `storage` и `media`. Для остальных областей имя совпадает со схемой. Education и DeviceManagement устанавливаются вместе при `EDUCATION_ENABLED=1`.
+- Если внешний ключ ведёт в другую область той же базы, каталог сохраняет описание целевой таблицы в `external_tables`. Диаграмма показывает только столбцы, нужные для связи. Например, Storage ссылается на `core.persons`, а четыре ключа домашних заданий Education ведут в Activity. При изменении целевой таблицы сверяйте и все ссылающиеся каталоги, даже если сами диаграммы не изменились.
+- При подключении к БД экспортёр сверяет имена миграций Core и версии Doctrine в Commercial. Для `module_migrations` он также сверяет SHA-256 с учётом [допустимых исторических пар](../../apps/backend/migrations/checksum-compatibility.json). В `public.platform_migrations` и `public.doctrine_migration_versions` хешей нет. Поле `migration_sources` во всех JSON содержит хеши файлов репозитория с окончаниями строк LF.
 
-[Справочник таблиц и полей](SCHEMA_REFERENCE.md) · [Модель данных](../core-data-model.md) · [Бизнес-процессы](../processes/README.md)
+## Проверка и обновление
 
-Для обновления по существующим рабочим PostgreSQL-контейнерам:
+Запускайте из корня проекта. Для полного набора нужны отдельные базы Core с Education и Commercial после [применения миграций](../operations/SAFE_DATABASE_UPGRADE.md). Для проверки конкретной установки оставьте в списке только установленные области. По умолчанию используется Compose. Для отдельного стенда передайте `--container`, `--database` и `--user` для соответствующей базы.
 
 ```powershell
-python scripts/database/export_schema.py --plane core
-python scripts/database/export_schema.py --plane commercial
-python scripts/database/export_schema.py --plane education
-python scripts/database/export_schema.py --plane device_management
-python scripts/database/export_schema.py --plane storage
-python scripts/database/export_schema.py --plane activity
-python scripts/database/export_schema.py --plane chat
-python scripts/database/export_schema.py --plane realtime
-python scripts/database/export_schema.py --plane notifications
-python scripts/database/export_schema.py --plane workspace
+$planes = 'core', 'storage', 'activity', 'realtime', 'notifications', 'chat', 'workspace', 'education', 'device_management', 'commercial'
+foreach ($plane in $planes) {
+    python scripts/database/export_schema.py --plane $plane --check
+    if ($LASTEXITCODE -ne 0) { throw $plane }
+}
+```
+
+`--check` сравнивает JSON и DBML без записи файлов. Поле `server_version` в выводе команды показывает версию источника. В `normalized` видны поправки, применённые при сравнении и экспорте.
+
+- Если изменилась только сборка PostgreSQL в пределах одной основной версии, каталог сохраняет версию исходного снимка. Смена основной версии или изменение схемы требуют обновления снимка.
+- В простых телах SQL и PL/pgSQL окончания строк приводятся к LF. Сложные тела, включая многострочные литералы, сравниваются дословно.
+- Если Workspace 001 добавил `media.assets.deleted_at` до Storage 006, столбец занимает позицию 21. Экспортёр проверяет порядок миграций в журналах, их SHA-256 и точную последовательность соседних столбцов. В JSON и DBML он показывает позицию 26, как на чистой установке. Физическая таблица остаётся без изменений. Другие перестановки и изменения определений столбцов фиксируются как расхождения.
+
+Для проверки без БД добавьте `--from-snapshot` к `--check`. Этот режим проверяет миграции репозитория и воспроизводимость диаграмм из сохранённых каталогов, но не обнаруживает расхождения с работающей БД.
+
+При намеренном изменении схемы повторите экспорт затронутых областей без `--check` на чистом стенде целевого выпуска. Просмотрите изменения, затем обновите справочники и проверьте ссылки.
+
+```powershell
 python scripts/documentation/build-reference.py
 python scripts/documentation/build-coverage.py
 python scripts/documentation/build-education-coverage.py
 npm run check:dbml --prefix scripts/documentation
 python scripts/documentation/check-links.py
 ```
-
-Для изолированного стенда укажите контейнер, базу и роль через `--container`, `--database` и `--user`. Срез PLATFORM_19_R получен из отдельных чистых баз Core с Education и Commercial. DBML показывает только те столбцы внешних таблиц, на которые ссылаются FK.
-
-При обновлении каталога проверяются имена применённых файлов и SHA-256 в журналах модулей. `--check` проверяет совпадение файлов, а `--from-snapshot --check` сверяет сохранённые DBML без подключения к PostgreSQL.
-
-Поля `person_id`, `account_id` и `deployment_id` в разных базах не означают один и тот же объект. На диаграммах показаны только реальные внешние ключи SQL. Проверки CHECK, частичные индексы и отложенные ограничения доступны в заметках DBML и полном JSON.

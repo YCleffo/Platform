@@ -81,7 +81,7 @@ const emit = defineEmits<{
   outline-offset: var(--focus-inset);
 }
 
-.mobile-menu__link:hover {
+.mobile-menu__link:is([aria-current='page'], :hover) {
   background: var(--surface-hover);
 }
 

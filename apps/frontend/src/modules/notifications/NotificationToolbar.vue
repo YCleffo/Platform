@@ -141,7 +141,7 @@ const { t } = useI18n();
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-8);
 }
 
 .unotif__selected-count {

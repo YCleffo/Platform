@@ -23050,7 +23050,9 @@
     "029_canonical_messaging_permissions.sql",
     "030_activity_config_canonical.sql",
     "031_group_links.sql",
-    "032_legacy_activity_teacher_permissions.sql"
+    "032_legacy_activity_teacher_permissions.sql",
+    "033_verify_activity_projections.sql",
+    "034_activity_privacy_history.sql"
   ],
   "migration_sources": [
     {
@@ -23196,6 +23198,14 @@
     {
       "path": "apps/backend/migrations/education/032_legacy_activity_teacher_permissions.sql",
       "sha256": "46a11b0c9ca5ddaebddb89d0f7eb36cfc6653a818716a8e54280b6570f4c36f6"
+    },
+    {
+      "path": "apps/backend/migrations/education/033_verify_activity_projections.sql",
+      "sha256": "e9b738165f772898e090a3f5f4340ad85b57b34d4753748178972e4b71176373"
+    },
+    {
+      "path": "apps/backend/migrations/education/034_activity_privacy_history.sql",
+      "sha256": "17ebd2198eaa27a757a3c67653c2dc07102322a2eda12a4446831c493f9798d0"
     }
   ]
 }

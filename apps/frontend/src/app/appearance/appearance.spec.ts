@@ -202,16 +202,18 @@ describe('appearance preferences', () => {
     const prefs = useAppearance();
     const style = document.documentElement.style;
     expect(prefs.appearance.blockGap).toBe(12);
-    expect(style.getPropertyValue('--gap-blocks')).toBe('12px');
+    expect(style.getPropertyValue('--ui-block-gap')).toBe('12px');
     prefs.updateAppearance({ blockGap: 4 });
-    expect(style.getPropertyValue('--gap-blocks')).toBe('4px');
+    expect(style.getPropertyValue('--ui-block-gap')).toBe('4px');
     expect(style.getPropertyValue('--ui-spacing-scale')).toBe('0.75');
     stop = initAppearance();
     expect(prefs.appearance.blockGap).toBe(4);
     prefs.applyPreset('compact');
     expect(prefs.appearance.blockGap).toBe(8);
+    expect(style.getPropertyValue('--ui-block-gap')).toBe('8px');
+    expect(style.getPropertyValue('--ui-density-scale')).toBe('0.85');
     prefs.resetAppearance();
-    expect(style.getPropertyValue('--gap-blocks')).toBe('12px');
+    expect(style.getPropertyValue('--ui-block-gap')).toBe('12px');
   });
 
   it('restores and synchronizes CSS, persists changes and resets defaults', () => {

@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { formatNumber, formatPercent, formatUnit } from '@/shared/formatting/number';
+import { i18n } from '@/shared/i18n';
 import { actT } from '../activityI18n';
 import type { TypingCanonicalResult, WpmChartGeometry } from './typingEngine';
 
@@ -14,6 +16,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   restart: [];
 }>();
+const { locale } = i18n.global;
 
 const hoverSampleIdx = ref<number | null>(null);
 const hoveredSample = computed(() => {
@@ -36,40 +39,48 @@ const hoveredSample = computed(() => {
 
     <div class="uact-arena__result-grid">
       <div class="uact-arena__metric-card uact-arena__metric-card--hero">
-        <span class="uact-arena__metric-val">{{ props.result.wpm }}</span>
+        <span class="uact-arena__metric-val">{{ formatNumber(props.result.wpm, locale) }}</span>
         <span class="uact-arena__metric-lbl">{{ actT('typingWpm') }}</span>
       </div>
       <div class="uact-arena__metric-card">
-        <span class="uact-arena__metric-val">{{ props.result.accuracy }}%</span>
+        <span class="uact-arena__metric-val">
+          {{ formatPercent(props.result.accuracy, locale) }}
+        </span>
         <span class="uact-arena__metric-lbl">{{ actT('typingAccuracy') }}</span>
       </div>
       <div class="uact-arena__metric-card">
-        <span class="uact-arena__metric-val">{{ props.result.rawWpm }}</span>
+        <span class="uact-arena__metric-val">{{ formatNumber(props.result.rawWpm, locale) }}</span>
         <span class="uact-arena__metric-lbl">{{ actT('typingRaw') }}</span>
       </div>
       <div class="uact-arena__metric-card">
-        <span class="uact-arena__metric-val">{{ props.result.cpm }}</span>
+        <span class="uact-arena__metric-val">{{ formatNumber(props.result.cpm, locale) }}</span>
         <span class="uact-arena__metric-lbl">{{ actT('typingCpm') }}</span>
       </div>
       <div class="uact-arena__metric-card">
         <span class="uact-arena__metric-val">
-          {{ props.result.consistency !== null ? `${props.result.consistency}%` : '—' }}
+          {{ formatPercent(props.result.consistency, locale) }}
         </span>
         <span class="uact-arena__metric-lbl">{{ actT('typingConsistency') }}</span>
       </div>
       <div class="uact-arena__metric-card">
-        <span class="uact-arena__metric-val">{{ props.result.errorCount }}</span>
+        <span class="uact-arena__metric-val">
+          {{ formatNumber(props.result.errorCount, locale) }}
+        </span>
         <span class="uact-arena__metric-lbl">{{ actT('typingErrors') }}</span>
       </div>
       <div class="uact-arena__metric-card">
-        <span class="uact-arena__metric-val">{{ props.result.elapsedSeconds }}s</span>
+        <span class="uact-arena__metric-val">
+          {{ formatUnit(props.result.elapsedSeconds, 'second', locale) }}
+        </span>
         <span class="uact-arena__metric-lbl">{{ actT('typingTime') }}</span>
       </div>
       <div
         v-if="props.result.currency > 0"
         class="uact-arena__metric-card"
       >
-        <span class="uact-arena__metric-val">+{{ props.result.currency }}</span>
+        <span class="uact-arena__metric-val">
+          +{{ formatNumber(props.result.currency, locale) }}
+        </span>
         <span class="uact-arena__metric-lbl">{{ actT('typingCurrency') }}</span>
       </div>
     </div>
@@ -84,9 +95,10 @@ const hoveredSample = computed(() => {
           v-if="hoveredSample"
           class="uact-arena__chart-tooltip"
         >
-          {{ hoveredSample.second }} {{ actT('typingSeconds') }} · {{ hoveredSample.wpm }}
-          {{ actT('typingWpm') }} · {{ actT('typingRaw') }} {{ hoveredSample.rawWpm }} ·
-          {{ actT('typingErrors') }} {{ hoveredSample.errors }}
+          {{ formatUnit(hoveredSample.second, 'second', locale) }} ·
+          {{ formatNumber(hoveredSample.wpm, locale) }} {{ actT('typingWpm') }} ·
+          {{ actT('typingRaw') }} {{ formatNumber(hoveredSample.rawWpm, locale) }} ·
+          {{ actT('typingErrors') }} {{ formatNumber(hoveredSample.errors, locale) }}
         </span>
       </div>
       <svg
@@ -227,7 +239,9 @@ const hoveredSample = computed(() => {
 
 .uact-arena__chart-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: var(--space-8) var(--space-12);
   font-size: var(--type-body-medium-size);
   font-weight: var(--type-body-medium-weight);
   line-height: var(--type-body-medium-line);

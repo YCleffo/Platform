@@ -1,9 +1,11 @@
-import { config, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { i18n } from '@/shared/i18n';
 import { ref } from 'vue';
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
 import { actT } from '@/modules/activity/activityI18n';
+import { educationRoutes } from '../routes';
 import AssessmentListView from './AssessmentListView.vue';
 import AssessmentEditorView from './AssessmentEditorView.vue';
 import StudentAssessmentRunner from './StudentAssessmentRunner.vue';
@@ -61,9 +63,21 @@ vi.mock('../i18n', () => ({
   }),
 }));
 
-config.global.plugins = [i18n];
-config.global.mocks = { $t: (key: string) => key };
 const wrappers: VueWrapper[] = [];
+
+async function openRoute(path: string) {
+  const router = createRouter({ history: createMemoryHistory(), routes: educationRoutes });
+  await router.push(path);
+  const outlet = { template: '<RouterView />' };
+  const shell = mount(RouterView, {
+    global: {
+      plugins: [i18n, router],
+      stubs: { EducationLayout: outlet, StudentLayout: outlet },
+    },
+  });
+  wrappers.push(shell);
+  return { router, shell };
+}
 
 afterEach(() => {
   wrappers.splice(0).forEach((w) => w.unmount());
@@ -115,10 +129,15 @@ describe('Assessment Studio Components', () => {
       },
     ];
 
-    vi.mocked(activityApi.listActivities).mockResolvedValue({ items: mockItems });
+    vi.mocked(activityApi.listActivities).mockResolvedValue({
+      items: mockItems,
+      offset: 0,
+      limit: 25,
+      nextOffset: null,
+    });
 
-    const wrapper = mount(AssessmentListView);
-    wrappers.push(wrapper);
+    const { router, shell } = await openRoute('/assessments');
+    const wrapper = shell.getComponent(AssessmentListView);
     await flushPromises();
 
     expect(wrapper.text()).toContain('Python Basics Test');
@@ -134,13 +153,13 @@ describe('Assessment Studio Components', () => {
       .find((button) => button.text().includes(actT('createAssessment')))!;
     await createBtn.trigger('click');
     expect(wrapper.emitted('create')).toBeTruthy();
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe('education-assessment-create');
   });
 
   it('AssessmentEditorView allows adding questions and calculates total points', async () => {
-    const wrapper = mount(AssessmentEditorView, {
-      props: {},
-    });
-    wrappers.push(wrapper);
+    const { shell } = await openRoute('/assessments/new');
+    const wrapper = shell.getComponent(AssessmentEditorView);
     await flushPromises();
 
     expect(wrapper.text()).toContain(actT('createAssessment'));
@@ -202,10 +221,8 @@ describe('Assessment Studio Components', () => {
         ],
       },
     });
-    const wrapper = mount(AssessmentEditorView, {
-      props: { assessmentId: 'asm-pub-1' },
-    });
-    wrappers.push(wrapper);
+    const { shell } = await openRoute('/assessments/asm-pub-1/edit');
+    const wrapper = shell.getComponent(AssessmentEditorView);
     await flushPromises();
 
     // Published test shows immutability banner and locks saveDraft
@@ -317,10 +334,8 @@ describe('Assessment Studio Components', () => {
     vi.mocked(activityApi.startAttempt).mockResolvedValue(mockAttempt);
     vi.mocked(activityApi.saveDraft).mockResolvedValue({ saved: true, revision: 2 });
 
-    const wrapper = mount(StudentAssessmentRunner, {
-      props: { assessmentId: 'asm-100' },
-    });
-    wrappers.push(wrapper);
+    const { shell } = await openRoute('/student/assessments/asm-100');
+    const wrapper = shell.getComponent(StudentAssessmentRunner);
     await flushPromises();
 
     expect(wrapper.text()).toContain('Operating Systems Quiz');

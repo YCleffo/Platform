@@ -33,9 +33,9 @@ When migrating Education messaging, reconciliation preserves the earlier creatio
 ```powershell
 docker compose exec -T backend php yii db:check
 python scripts/database/migrate.py all
-python scripts/database/export_schema.py --plane core --check
-python scripts/database/export_schema.py --plane commercial --check
 ```
+
+Run the [live catalog check](../database/README.en.md#checking-and-refreshing-catalogs) for every installed plane, including Education and DeviceManagement when enabled. The `core` export covers only `core` and `platform_runtime`. Investigate each difference before refreshing the reference files.
 
 The migration rerun must apply nothing. Check HTTP readiness using the actual client addresses. Verify loaded image IDs, mounted code, restart counters, worker heartbeats, constraints, and triggers. Do not send traffic to Commercial until migrations and role provisioning are complete. HTTP availability alone does not establish that financial data is intact.
 

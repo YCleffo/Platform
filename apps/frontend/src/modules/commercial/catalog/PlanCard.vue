@@ -16,6 +16,7 @@ defineProps<{ plan: Plan; target: RouteLocationRaw; comparable: boolean }>();
   <AppCard
     as="article"
     class="plan"
+    stacked
   >
     <header class="plan__header">
       <h2 class="plan__name">{{ plan.name }}</h2>
@@ -61,13 +62,6 @@ defineProps<{ plan: Plan; target: RouteLocationRaw; comparable: boolean }>();
 </template>
 
 <style scoped>
-.plan {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  min-width: 0;
-}
-
 .plan__header {
   display: flex;
   align-items: flex-start;
@@ -86,7 +80,7 @@ defineProps<{ plan: Plan; target: RouteLocationRaw; comparable: boolean }>();
 
 .plan__actions {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-8);
   margin-block-start: auto;
 }
 </style>

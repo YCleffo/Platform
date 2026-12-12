@@ -2,7 +2,11 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppCalendarGrid from '@/shared/ui/fields/AppCalendarGrid.vue';
-import { calendarMonthWeeks, formatZonedTime } from '@/shared/formatting/calendar';
+import {
+  calendarMonthWeeks,
+  formatCalendarMonth,
+  formatZonedTime,
+} from '@/shared/formatting/calendar';
 import { calendarItemsByDay, type AppCalendarItem } from './calendarModel';
 
 const props = defineProps<{
@@ -23,13 +27,7 @@ const days = computed(() =>
   calendarMonthWeeks(Number(props.month.slice(0, 4)), Number(props.month.slice(5, 7))).flat(),
 );
 const byDay = computed(() => calendarItemsByDay(props.items, props.timezone, days.value));
-const label = computed(() =>
-  new Intl.DateTimeFormat(locale.value, {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${props.month}-01T12:00:00Z`)),
-);
+const label = computed(() => formatCalendarMonth(props.month, locale.value));
 const entries = (day: string) => byDay.value.get(day) ?? [];
 </script>
 <template>

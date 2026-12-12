@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { request as playwrightRequest } from 'playwright';
 import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
-import { launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
+import { shellAction, launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
 const env = process.env;
 if (process.argv.includes('--check-guard')) { const gate = await evaluateCoreMutationGate(env); assert.equal(gate.allowed, false); console.log('Core Security mutation guard refuses without a proven disposable runtime.'); process.exit(0); }
 // CI serves the disposable frontend with a self-signed certificate; scope that exception here.
@@ -102,7 +102,7 @@ try {
   const db = fixture('state', actor.email); assert.equal(Number(db.factors), 1); assert.equal(Number(db.codes), savedCodes.length);
   states.push('real TOTP enrollment, replay rejection, recovery-code rotation and persisted factor/code counts');
   const previousAccess = access;
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click(); await page.waitForURL(url => url.pathname === '/admin/login');
+  await shellAction(page, 'logout', 'Sign out'); await page.waitForURL(url => url.pathname === '/admin/login');
   await login(next); await request('/auth/me', { token: previousAccess, status: 401 });
   await confirmIdentity();
   await page.getByRole('button', { name: 'Disable MFA', exact: true }).waitFor();

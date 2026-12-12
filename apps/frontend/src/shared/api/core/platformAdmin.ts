@@ -1,5 +1,6 @@
-import { ApiError } from '../errors';
+import { ApiError, ApiResponseError } from '../errors';
 import { createHttpClient } from '../http';
+import { coreAdminHttp } from './adminHttp';
 
 const healthChecks = ['live', 'ready', 'storage'] as const;
 export interface ServiceHealthItem {
@@ -7,6 +8,11 @@ export interface ServiceHealthItem {
   status: 'healthy' | 'unhealthy' | 'unknown';
   latencyMs: number | null;
   lastCheckedAt: string;
+}
+
+export interface CoreDiskCapacity {
+  freeBytes: number;
+  totalBytes: number;
 }
 
 const object = (v: unknown): v is Record<string, unknown> =>
@@ -21,14 +27,22 @@ const healthHttp = createHttpClient({
   onUnauthorized: () => {},
 });
 
-async function measureHealth(check: ServiceHealthItem['check']): Promise<ServiceHealthItem> {
+function probeSignal(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(5000);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+async function measureHealth(
+  check: ServiceHealthItem['check'],
+  signal?: AbortSignal,
+): Promise<ServiceHealthItem> {
   const start = performance.now();
   let status: ServiceHealthItem['status'];
   try {
     await healthHttp.get(check, {
       // Report this probe's result without hiding a 503 behind a retry.
       retryTransient: false,
-      signal: AbortSignal.timeout(5000),
+      signal: probeSignal(signal),
       validate: (payload) => object(payload) && payload.status === 'ok',
     });
     status = 'healthy';
@@ -44,7 +58,28 @@ async function measureHealth(check: ServiceHealthItem['check']): Promise<Service
 }
 
 export const platformAdminApi = {
-  async getServicesHealth(): Promise<ServiceHealthItem[]> {
-    return Promise.all(healthChecks.map(measureHealth));
+  async getServicesHealth(signal?: AbortSignal): Promise<ServiceHealthItem[]> {
+    return Promise.all(healthChecks.map((check) => measureHealth(check, signal)));
+  },
+  async getCoreDiskCapacity(signal?: AbortSignal): Promise<CoreDiskCapacity> {
+    const path = '/core/diagnostics/disk';
+    const value = await coreAdminHttp.request<unknown>(path, {
+      method: 'GET',
+      retryTransient: false,
+      signal: probeSignal(signal),
+    });
+    if (
+      !object(value) ||
+      typeof value.freeBytes !== 'number' ||
+      typeof value.totalBytes !== 'number' ||
+      !Number.isSafeInteger(value.freeBytes) ||
+      !Number.isSafeInteger(value.totalBytes) ||
+      value.freeBytes < 0 ||
+      value.totalBytes <= 0 ||
+      value.freeBytes > value.totalBytes
+    ) {
+      throw new ApiResponseError(path);
+    }
+    return { freeBytes: value.freeBytes, totalBytes: value.totalBytes };
   },
 };

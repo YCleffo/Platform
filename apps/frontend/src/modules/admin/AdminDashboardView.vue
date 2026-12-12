@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { RouterLink, type RouteLocationRaw } from 'vue-router';
+import type { RouteLocationRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { cachedAdminGet, peekAdminCache } from './adminCache';
 import { useAdminOperation } from './useAdminOperation';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useToast } from '@/shared/composables/useToast';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { ApiResponseError } from '@/shared/api/errors';
+import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
@@ -14,8 +16,11 @@ import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { organizationPagePath } from '@/shared/api/core/organizationPages';
 import { organizationResource } from './workbench/catalog';
 import AdminCountChart from './AdminCountChart.vue';
+import PlatformHealthSection from './superadmin/PlatformHealthSection.vue';
+import { usePlatformHealthAccess } from './superadmin/useSuperadminHealth';
 
 const auth = useAdminAuthStore();
+const canViewHealth = usePlatformHealthAccess();
 const operationGuard = useAdminOperation();
 const { t, n, te } = useI18n();
 const toast = useToast();
@@ -108,7 +113,12 @@ const accessibleResources = computed(() =>
   resources.filter((resource) => auth.can(resource.permission)),
 );
 
-function countOf(data: unknown): { count: number; items: Record<string, unknown>[] } {
+interface CountResult {
+  count: number;
+  items: Record<string, unknown>[];
+}
+
+function countOf(data: unknown): CountResult | null {
   if (Array.isArray(data)) {
     return {
       count: data.length,
@@ -123,21 +133,22 @@ function countOf(data: unknown): { count: number; items: Record<string, unknown>
       typeof record.pagination === 'object' && record.pagination !== null
         ? (record.pagination as Record<string, unknown>)
         : null;
-    const items = Array.isArray(record.items) ? record.items : [];
+    const items = Array.isArray(record.items) ? record.items : null;
     const count =
       typeof record.total === 'number'
         ? record.total
         : typeof pagination?.total === 'number'
           ? pagination.total
-          : items.length;
+          : items?.length;
+    if (count === undefined || !Number.isSafeInteger(count) || count < 0) return null;
     return {
       count,
-      items: items.filter(
+      items: (items ?? []).filter(
         (item): item is Record<string, unknown> => typeof item === 'object' && item !== null,
       ),
     };
   }
-  return { count: 0, items: [] };
+  return null;
 }
 
 function pathFor(resource: CountResource): string {
@@ -148,8 +159,7 @@ function pathFor(resource: CountResource): string {
     : `${resource.path}?limit=100&offset=0`;
 }
 
-function apply(resource: CountResource, data: unknown): void {
-  const result = countOf(data);
+function apply(resource: CountResource, result: CountResult): void {
   counts.value = { ...counts.value, [resource.key]: result.count };
   if (resource.key !== 'accounts') return;
   const statusMap = new Map<string, number>();
@@ -167,16 +177,18 @@ async function load(): Promise<void> {
   failed.value = [];
   const accessible = accessibleResources.value;
   for (const resource of accessible) {
-    const cached = peekAdminCache<unknown>(pathFor(resource));
-    if (cached !== undefined) apply(resource, cached);
+    const cached = countOf(peekAdminCache<unknown>(pathFor(resource)));
+    if (cached) apply(resource, cached);
   }
   refreshing.value = accessible.length > 0;
   for (const resource of accessible) {
     const path = pathFor(resource);
     try {
       if (!operationGuard.current(operation)) return;
-      const result = await cachedAdminGet<unknown>(path, peekAdminCache(path) !== undefined);
+      const data = await cachedAdminGet<unknown>(path, peekAdminCache(path) !== undefined);
       if (!operationGuard.current(operation)) return;
+      const result = countOf(data);
+      if (!result) throw new ApiResponseError(path);
       apply(resource, result);
     } catch (error) {
       if (!operationGuard.current(operation)) return;
@@ -184,7 +196,7 @@ async function load(): Promise<void> {
       delete next[resource.key];
       counts.value = next;
       if (resource.key === 'accounts') accountStatuses.value = [];
-      failed.value.push(`${resource.key}: ${resolveErrorMessage(error)}`);
+      failed.value.push(`${t(resource.label)} · ${resolveErrorMessage(error)}`);
     }
   }
   if (!operationGuard.current(operation)) return;
@@ -205,7 +217,7 @@ const cards = computed(() =>
       caption,
       to,
       value,
-      count: value === undefined ? '…' : n(value),
+      count: value === undefined ? (refreshing.value ? '…' : '—') : n(value),
       description: caption === fullLabel ? undefined : fullLabel,
     };
   }),
@@ -230,23 +242,30 @@ onMounted(load);
       <AppPageHeader :title="$t('admin.dashboardTitle')" />
     </template>
 
+    <PlatformHealthSection v-if="canViewHealth" />
+    <AppEmptyState
+      v-if="!cards.length && !canViewHealth"
+      :title="$t('admin.emptyText')"
+    />
+
     <template v-if="cards.length">
       <section
         class="admin-dashboard__cards"
         :aria-label="$t('admin.metricCard.title')"
         :aria-busy="refreshing"
       >
-        <RouterLink
+        <AppCard
           v-for="card in cards"
           :key="card.key"
           v-tooltip.delayed="card.description"
           :to="card.to"
           :aria-description="card.description"
           class="admin-dashboard__card"
+          padding="compact"
         >
           <span>{{ card.caption }}</span>
           <strong>{{ card.count }}</strong>
-        </RouterLink>
+        </AppCard>
       </section>
 
       <div class="admin-dashboard__grid">
@@ -259,13 +278,14 @@ onMounted(load);
           v-if="auth.can('core.accounts.read')"
           :title="$t('admin.accountsByStatus')"
           :rows="statusRows"
+          :sample-total="counts.accounts"
           :empty-message="$t('admin.noAccountData')"
           basis="total"
         />
       </div>
 
       <AppCard v-if="failed.length > 0">
-        <h3>{{ $t('admin.permissionLimited') }}</h3>
+        <h3>{{ $t('admin.partialDashboard') }}</h3>
         <ul class="admin-dashboard__failed">
           <li
             v-for="item in failed"
@@ -296,30 +316,7 @@ onMounted(load);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-12) var(--space-16);
-  border: var(--control-stroke) solid var(--border);
-  border-radius: var(--radius-card-m);
-  background: var(--card);
-  color: var(--text-1);
-  text-decoration: none;
   overflow-wrap: anywhere;
-  transition:
-    var(--theme-transition),
-    translate var(--motion-fast-duration) var(--motion-ease);
-}
-.admin-dashboard__card:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: var(--focus-inset);
-}
-@media (hover: hover) {
-  .admin-dashboard__card:hover {
-    border-color: var(--accent);
-    text-decoration: none;
-    translate: 0 calc(-1 * var(--space-2));
-  }
-  .admin-dashboard__card:active {
-    translate: none;
-  }
 }
 .admin-dashboard__card span {
   font-size: var(--type-body-small-size);

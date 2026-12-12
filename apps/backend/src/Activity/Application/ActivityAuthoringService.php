@@ -34,7 +34,13 @@ final readonly class ActivityAuthoringService
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
 
-        $where = 'i.organization_id = CAST(:org AS uuid)';
+        $offset = filter_var($query['offset'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => PHP_INT_MAX - 100]]);
+        $limit = filter_var($query['limit'] ?? 100, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]]);
+        if ($offset === false || $limit === false) {
+            throw new HttpError(422, 'invalid_pagination');
+        }
+
+        $where = 'i.organization_id = CAST(:org AS uuid) AND i.deleted_at IS NULL';
         $params = [':org' => $orgId, ':person' => $personId];
 
         $rawStatus = $query['status'] ?? null;
@@ -55,8 +61,7 @@ final readonly class ActivityAuthoringService
             $params[':q'] = '%' . trim($rawSearch) . '%';
         }
 
-        $rows = $this->db->createCommand(
-            "SELECT
+        $select = "SELECT
                 i.id::text, i.plugin_code AS \"pluginCode\", p.title AS \"pluginTitle\", p.category,
                 i.author_person_id::text AS \"authorPersonId\",
                 i.title, i.description, i.status, i.visibility, i.tags::text AS \"tagsJson\",
@@ -69,36 +74,50 @@ final readonly class ActivityAuthoringService
                 i.updated_at::text AS \"updatedAt\",
                 (SELECT count(*)::int FROM activity.attempts at WHERE at.activity_id = i.id AND at.participant_person_id = CAST(:person AS uuid)) AS \"myAttemptsCount\",
                 (SELECT MAX(at.percentage) FROM activity.attempts at WHERE at.activity_id = i.id AND at.participant_person_id = CAST(:person AS uuid) AND at.state IN ('EVALUATED', 'COMPLETED') AND at.results_published_at IS NOT NULL) AS \"myBestPercentage\",
-                (SELECT COALESCE(jsonb_array_length(v.content->'questions'), 0) FROM activity.versions v WHERE v.id = i.active_version_id) AS \"questionsCount\",
+                CASE WHEN jsonb_typeof(v.content->'questions') = 'array' THEN jsonb_array_length(v.content->'questions') ELSE 0 END AS \"questionsCount\",
                 (SELECT count(*)::int FROM activity.attempts at WHERE at.activity_id = i.id AND at.state NOT IN ('CANCELLED', 'INVALIDATED')) AS \"attemptsCount\",
                 (SELECT round(avg(at.percentage), 1) FROM activity.attempts at WHERE at.activity_id = i.id AND at.percentage IS NOT NULL AND at.state IN ('EVALUATED', 'COMPLETED')) AS \"avgScore\"
              FROM activity.items i
              JOIN activity.plugins p ON p.code = i.plugin_code
-             LEFT JOIN activity.versions v ON v.id = i.active_version_id
-             WHERE {$where}
-             ORDER BY i.updated_at DESC, i.id DESC
-             LIMIT 300",
-            $params,
-        )->queryAll();
+             LEFT JOIN activity.versions v ON v.id = i.active_version_id AND v.activity_id = i.id";
 
         $policy = $this->access->policy();
         $visible = [];
-        /** @var array<string, mixed> $r */
-        foreach ($rows as $r) {
-            $r['config'] = ActivityPayload::decodeObject((string) ($r['configJson'] ?? '{}'));
-            if (!$policy->canAccessActivity($identity, $orgId, $r)) {
-                continue;
+        $skip = $offset;
+        $cursor = '';
+        $batchSize = 100;
+        do {
+            $rows = $this->db->createCommand(
+                "{$select} WHERE {$where} {$cursor} ORDER BY i.updated_at DESC, i.id DESC LIMIT {$batchSize}",
+                $params,
+            )->queryAll();
+            /** @var array<string, mixed> $row */
+            foreach ($rows as $row) {
+                $row['config'] = ActivityPayload::decodeObject((string) ($row['configJson'] ?? '{}'));
+                if (!$policy->canAccessActivity($identity, $orgId, $row)) {
+                    continue;
+                }
+                if ($skip > 0) {
+                    --$skip;
+                    continue;
+                }
+                if (count($visible) === $limit) {
+                    return ['items' => $visible, 'offset' => $offset, 'limit' => $limit, 'nextOffset' => $offset + $limit];
+                }
+                $decodedTags = json_decode((string) ($row['tagsJson'] ?? '[]'), true);
+                $row['tags'] = is_array($decodedTags) ? $decodedTags : [];
+                unset($row['tagsJson'], $row['configJson'], $row['config']);
+                $visible[] = $row;
             }
-            $decodedTags = json_decode((string) ($r['tagsJson'] ?? '[]'), true);
-            $r['tags'] = is_array($decodedTags) ? $decodedTags : [];
-            unset($r['tagsJson'], $r['configJson'], $r['config']);
-            $visible[] = $r;
-            if (count($visible) >= 100) {
-                break;
+            if (count($rows) === $batchSize) {
+                $last = $rows[$batchSize - 1];
+                $cursor = 'AND (i.updated_at, i.id) < (CAST(:lastUpdated AS timestamptz), CAST(:lastId AS uuid))';
+                $params[':lastUpdated'] = $last['updatedAt'];
+                $params[':lastId'] = $last['id'];
             }
-        }
+        } while (count($rows) === $batchSize);
 
-        return ['items' => $visible];
+        return ['items' => $visible, 'offset' => $offset, 'limit' => $limit, 'nextOffset' => null];
     }
 
     /** @return array<string, mixed> */
@@ -143,6 +162,7 @@ final readonly class ActivityAuthoringService
     public function createActivity(AuthenticatedIdentity $identity, string $organizationId, array $input): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.create');
+        $this->access->assertAccess($identity, $organizationId, 'activity.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
 
         $rawPlugin = $input['pluginCode'] ?? 'platform-assessment';
@@ -272,6 +292,16 @@ final readonly class ActivityAuthoringService
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.create');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $aid = RealtimeService::assertUuid($activityId, 'activityId');
+        return $this->db->transaction(function () use ($identity, $personId, $orgId, $aid, $input): array {
+            $this->access->lockLiveActivity($orgId, $aid);
+            $this->updateLockedActivity($identity, $personId, $orgId, $aid, $input);
+            return $this->getActivity($identity, $orgId, $aid);
+        });
+    }
+
+    /** @param array<string, mixed> $input */
+    private function updateLockedActivity(AuthenticatedIdentity $identity, string $personId, string $orgId, string $aid, array $input): void
+    {
         $current = $this->getActivity($identity, $orgId, $aid);
         if (((string) ($current['authorPersonId'] ?? '') !== $personId) && !$this->access->isOrgAdmin($identity->accountId)) {
             throw new HttpError(403, 'activity_forbidden');
@@ -279,17 +309,23 @@ final readonly class ActivityAuthoringService
 
         $currentStatus = (string) ($current['status'] ?? 'DRAFT');
         $publishRequested = ($input['publish'] ?? false) === true;
+        if (array_key_exists('expectedUpdatedAt', $input) && $input['expectedUpdatedAt'] !== $current['updatedAt']) {
+            throw new HttpError(409, 'activity_changed');
+        }
+        if (($input['status'] ?? null) === 'PUBLISHED' && !$publishRequested) {
+            throw new HttpError(422, 'activity_publish_flag_required');
+        }
 
         // Published versions are immutable: only lifecycle transitions (CLOSED/ARCHIVED) or publishing a new version are allowed.
         if ($currentStatus === 'PUBLISHED' && !$publishRequested) {
             $requestedStatus = is_string($input['status'] ?? null) ? $input['status'] : $currentStatus;
             if (in_array($requestedStatus, ['CLOSED', 'ARCHIVED'], true)) {
                 $this->db->createCommand(
-                    'UPDATE activity.items SET status = :status, updated_at = now()
+                    'UPDATE activity.items SET status = :status, updated_at = clock_timestamp()
                      WHERE id = CAST(:aid AS uuid) AND organization_id = CAST(:org AS uuid)',
                     [':status' => $requestedStatus, ':aid' => $aid, ':org' => $orgId],
                 )->execute();
-                return $this->getActivity($identity, $orgId, $aid);
+                return;
             }
             throw new HttpError(409, 'published_version_immutable');
         }
@@ -340,7 +376,7 @@ final readonly class ActivityAuthoringService
             ? $input['gradingPolicy'] : (string) $current['gradingPolicy'];
         $newStatus = $publishRequested
             ? 'PUBLISHED'
-            : (is_string($input['status'] ?? null) && in_array($input['status'], ['DRAFT', 'PUBLISHED', 'CLOSED', 'ARCHIVED'], true)
+            : (is_string($input['status'] ?? null) && in_array($input['status'], ['DRAFT', 'CLOSED', 'ARCHIVED'], true)
                 ? $input['status'] : $currentStatus);
 
         if ($newStatus === 'PUBLISHED' && ($current['pluginCode'] ?? '') === 'platform-assessment') {
@@ -350,85 +386,63 @@ final readonly class ActivityAuthoringService
 
         $activeVersionId = is_string($current['activeVersionId'] ?? null) ? $current['activeVersionId'] : null;
 
-        $this->db->transaction(function () use (
-            $orgId,
-            $aid,
-            $personId,
-            $currentStatus,
-            $activeVersionId,
-            $title,
-            $description,
-            $instructions,
-            $visibility,
-            $config,
-            $revealPolicy,
-            $content,
-            $timeLimit,
-            $maxAttempts,
-            $passingPct,
-            $gradingPolicy,
-            $newStatus,
-        ): void {
-            if ($currentStatus === 'DRAFT' && $activeVersionId !== null) {
-                $this->db->createCommand(
-                    'UPDATE activity.versions
-                     SET title = :title, instructions = :inst, config = CAST(:cfg AS jsonb), content = CAST(:cnt AS jsonb),
-                         time_limit_seconds = :tl, max_attempts = :ma, passing_score_percent = :pp, grading_policy = :gp, reveal_answers_policy = :rp
-                     WHERE id = CAST(:vid AS uuid) AND activity_id = CAST(:aid AS uuid)',
-                    [
-                        ':vid' => $activeVersionId,
-                        ':aid' => $aid,
-                        ':title' => mb_substr($title, 0, 200),
-                        ':inst' => $instructions,
-                        ':cfg' => json_encode($config, JSON_THROW_ON_ERROR),
-                        ':cnt' => $content === [] ? '{}' : json_encode($content, JSON_THROW_ON_ERROR),
-                        ':tl' => $timeLimit,
-                        ':ma' => $maxAttempts,
-                        ':pp' => $passingPct,
-                        ':gp' => $gradingPolicy,
-                        ':rp' => $revealPolicy,
-                    ],
-                )->execute();
-                $vid = $activeVersionId;
-            } else {
-                $nextVer = (int) $this->db->createCommand(
-                    'SELECT COALESCE(MAX(version_number), 0) + 1 FROM activity.versions WHERE activity_id = CAST(:aid AS uuid)',
-                    [':aid' => $aid],
-                )->queryScalar();
-
-                $vid = (string) $this->db->createCommand(
-                    'INSERT INTO activity.versions (
-                        activity_id, version_number, title, instructions, config, content,
-                        time_limit_seconds, max_attempts, passing_score_percent, grading_policy, reveal_answers_policy, created_by_person_id
-                     ) VALUES (
-                        CAST(:aid AS uuid), :ver, :title, :inst, CAST(:cfg AS jsonb), CAST(:cnt AS jsonb),
-                        :tl, :ma, :pp, :gp, :rp, CAST(:person AS uuid)
-                     ) RETURNING id::text',
-                    [
-                        ':aid' => $aid,
-                        ':ver' => $nextVer,
-                        ':title' => mb_substr($title, 0, 200),
-                        ':inst' => $instructions,
-                        ':cfg' => json_encode($config, JSON_THROW_ON_ERROR),
-                        ':cnt' => $content === [] ? '{}' : json_encode($content, JSON_THROW_ON_ERROR),
-                        ':tl' => $timeLimit,
-                        ':ma' => $maxAttempts,
-                        ':pp' => $passingPct,
-                        ':gp' => $gradingPolicy,
-                        ':rp' => $revealPolicy,
-                        ':person' => $personId,
-                    ],
-                )->queryScalar();
-            }
-
+        if ($currentStatus === 'DRAFT' && $activeVersionId !== null) {
             $this->db->createCommand(
-                'UPDATE activity.items SET title = :title, description = :desc, status = :status, visibility = :vis, active_version_id = CAST(:vid AS uuid), updated_at = now()
-                 WHERE id = CAST(:aid AS uuid) AND organization_id = CAST(:org AS uuid)',
-                [':title' => mb_substr($title, 0, 200), ':desc' => $description, ':status' => $newStatus, ':vis' => $visibility, ':vid' => $vid, ':aid' => $aid, ':org' => $orgId],
+                'UPDATE activity.versions
+                 SET title = :title, instructions = :inst, config = CAST(:cfg AS jsonb), content = CAST(:cnt AS jsonb),
+                     time_limit_seconds = :tl, max_attempts = :ma, passing_score_percent = :pp, grading_policy = :gp, reveal_answers_policy = :rp
+                 WHERE id = CAST(:vid AS uuid) AND activity_id = CAST(:aid AS uuid)',
+                [
+                    ':vid' => $activeVersionId,
+                    ':aid' => $aid,
+                    ':title' => mb_substr($title, 0, 200),
+                    ':inst' => $instructions,
+                    ':cfg' => json_encode($config, JSON_THROW_ON_ERROR),
+                    ':cnt' => $content === [] ? '{}' : json_encode($content, JSON_THROW_ON_ERROR),
+                    ':tl' => $timeLimit,
+                    ':ma' => $maxAttempts,
+                    ':pp' => $passingPct,
+                    ':gp' => $gradingPolicy,
+                    ':rp' => $revealPolicy,
+                ],
             )->execute();
-        });
+            $vid = $activeVersionId;
+        } else {
+            $nextVer = (int) $this->db->createCommand(
+                'SELECT COALESCE(MAX(version_number), 0) + 1 FROM activity.versions WHERE activity_id = CAST(:aid AS uuid)',
+                [':aid' => $aid],
+            )->queryScalar();
 
-        return $this->getActivity($identity, $orgId, $aid);
+            $vid = (string) $this->db->createCommand(
+                'INSERT INTO activity.versions (
+                    activity_id, version_number, title, instructions, config, content,
+                    time_limit_seconds, max_attempts, passing_score_percent, grading_policy, reveal_answers_policy, created_by_person_id
+                 ) VALUES (
+                    CAST(:aid AS uuid), :ver, :title, :inst, CAST(:cfg AS jsonb), CAST(:cnt AS jsonb),
+                    :tl, :ma, :pp, :gp, :rp, CAST(:person AS uuid)
+                 ) RETURNING id::text',
+                [
+                    ':aid' => $aid,
+                    ':ver' => $nextVer,
+                    ':title' => mb_substr($title, 0, 200),
+                    ':inst' => $instructions,
+                    ':cfg' => json_encode($config, JSON_THROW_ON_ERROR),
+                    ':cnt' => $content === [] ? '{}' : json_encode($content, JSON_THROW_ON_ERROR),
+                    ':tl' => $timeLimit,
+                    ':ma' => $maxAttempts,
+                    ':pp' => $passingPct,
+                    ':gp' => $gradingPolicy,
+                    ':rp' => $revealPolicy,
+                    ':person' => $personId,
+                ],
+            )->queryScalar();
+        }
+
+        $this->db->createCommand(
+            'UPDATE activity.items SET title = :title, description = :desc, status = :status, visibility = :vis, active_version_id = CAST(:vid AS uuid), updated_at = clock_timestamp()
+             WHERE id = CAST(:aid AS uuid) AND organization_id = CAST(:org AS uuid)',
+            [':title' => mb_substr($title, 0, 200), ':desc' => $description, ':status' => $newStatus, ':vis' => $visibility, ':vid' => $vid, ':aid' => $aid, ':org' => $orgId],
+        )->execute();
     }
 
     /** @return array<string, mixed> */
@@ -506,16 +520,6 @@ final readonly class ActivityAuthoringService
         $assignerId = $this->access->assertAccess($identity, $organizationId, 'activity.assign');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $aid = RealtimeService::assertUuid($activityId, 'activityId');
-        $activity = $this->getActivity($identity, $orgId, $aid);
-        if (($activity['status'] ?? '') !== 'PUBLISHED') {
-            throw new HttpError(409, 'activity_not_published');
-        }
-        $rawVid = $activity['activeVersionId'] ?? '';
-        $versionId = is_string($rawVid) ? $rawVid : '';
-        if ($versionId === '') {
-            throw new HttpError(409, 'activity_has_no_version');
-        }
-
         $rawType = $input['targetType'] ?? 'person';
         $targetType = is_string($rawType) ? $rawType : 'person';
         if (!in_array($targetType, ['group', 'person', 'student', 'lesson', 'homework', 'room', 'organization'], true)) {
@@ -532,29 +536,34 @@ final readonly class ActivityAuthoringService
         $dueAt = is_string($input['dueAt'] ?? null) && $input['dueAt'] !== '' ? $input['dueAt'] : null;
         $allowLate = ($input['allowLate'] ?? false) === true;
 
-        $rawPlugin = $activity['pluginCode'] ?? null;
-        $pluginCode = is_string($rawPlugin) && $rawPlugin !== '' ? $rawPlugin : 'platform-assessment';
-        $plugin = $this->plugins->get($pluginCode);
-        $overrideCfg = ActivityPayload::filterAssignmentOverrideConfig($plugin, ActivityPayload::assoc($input['configOverride'] ?? null));
-
-        $assignmentId = $this->db->transaction(function () use (
+        [$assignmentId, $activity, $versionId] = $this->db->transaction(function () use (
             $policy,
             $identity,
             $orgId,
             $targetType,
             $targetId,
             $aid,
-            $versionId,
             $assignerId,
             $opensAt,
             $dueAt,
             $allowLate,
-            $overrideCfg,
-        ): string {
+            $input,
+        ): array {
+            $this->access->lockLiveActivity($orgId, $aid, exclusive: false);
+            $activity = $this->getActivity($identity, $orgId, $aid);
+            if ($activity['status'] !== 'PUBLISHED') {
+                throw new HttpError(409, 'activity_not_published');
+            }
+            $versionId = $activity['activeVersionId'];
+            if (!is_string($versionId) || $versionId === '') {
+                throw new HttpError(409, 'activity_has_no_version');
+            }
             if (!$policy->canAssignTarget($identity, $orgId, $targetType, $targetId, creating: true)) {
                 throw new HttpError(403, 'assignment_target_forbidden');
             }
-            return (string) $this->db->createCommand(
+            $plugin = $this->plugins->get((string) $activity['pluginCode']);
+            $overrideCfg = ActivityPayload::filterAssignmentOverrideConfig($plugin, ActivityPayload::assoc($input['configOverride'] ?? null));
+            $assignmentId = (string) $this->db->createCommand(
                 "INSERT INTO activity.assignments (
                 organization_id, activity_id, version_id, assigned_by_person_id,
                 target_type, target_id, opens_at, due_at, allow_late, config_override, status
@@ -575,6 +584,7 @@ final readonly class ActivityAuthoringService
                     ':cfg' => ActivityPayload::encodeObject($overrideCfg),
                 ],
             )->queryScalar();
+            return [$assignmentId, $activity, $versionId];
         });
 
         $rawActTitle = $activity['title'] ?? null;
@@ -638,7 +648,7 @@ final readonly class ActivityAuthoringService
         $rawActivity = $query['activityId'] ?? null;
         $activityFilter = is_string($rawActivity) && $rawActivity !== '' ? RealtimeService::assertUuid($rawActivity, 'activityId') : null;
 
-        $where = 'a.organization_id = CAST(:org AS uuid) AND a.revoked_at IS NULL';
+        $where = 'a.organization_id = CAST(:org AS uuid) AND a.revoked_at IS NULL AND i.deleted_at IS NULL';
         $params = [':org' => $orgId, ':person' => $personId];
         if ($targetFilter !== null) {
             $where .= ' AND a.target_id = CAST(:tid AS uuid)';

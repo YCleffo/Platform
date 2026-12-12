@@ -52,6 +52,10 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         self::assertIsString($invoiceId);
         self::assertSame($change['amount_due_minor'], (int) $this->connection->fetchOne('SELECT total_minor FROM commercial.invoices WHERE id = ?', [$invoiceId]));
         self::assertSame($newPrice, $this->connection->fetchOne('SELECT plan_price_id FROM commercial.invoice_lines WHERE invoice_id = ?', [$invoiceId]));
+        self::assertSame(1, (int) $this->connection->fetchOne(
+            "SELECT count(*) FROM commercial.outbox_events WHERE event_type='invoice.issued' AND aggregate_type='invoice' AND aggregate_id=?",
+            [$invoiceId],
+        ));
         self::assertSame(1, (int) $this->connection->fetchOne('SELECT count(*) FROM commercial.subscription_plan_changes WHERE source_subscription_id = ?', [$source]));
 
         $payment = $this->paymentCreator()->create($owner, $account, $invoiceId, 'upgrade-payment', $this->uuid());
@@ -823,6 +827,10 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         $invoiceId = $this->connection->fetchOne('SELECT invoice_id FROM commercial.subscription_plan_changes WHERE id = ?', [$change['id']]);
         self::assertIsString($invoiceId);
         self::assertSame(500, (int) $this->connection->fetchOne('SELECT total_minor FROM commercial.invoices WHERE id = ?', [$invoiceId]));
+        self::assertSame(1, (int) $this->connection->fetchOne(
+            "SELECT count(*) FROM commercial.outbox_events WHERE event_type='invoice.issued' AND aggregate_type='invoice' AND aggregate_id=?",
+            [$invoiceId],
+        ));
         self::assertSame('active', $this->subscriptionStatus($source));
         self::assertSame('draft', $this->subscriptionStatus($change['target_subscription_id']));
         $paymentId = $this->connection->fetchOne('SELECT id FROM commercial.payments WHERE invoice_id = ?', [$invoiceId]);

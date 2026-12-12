@@ -138,7 +138,7 @@ final readonly class NotificationDeliveryService
                 organizationId: $organizationId,
                 channel: 'user:' . $personId,
                 eventType: 'notification.created',
-                payload: ['priority' => $prio, 'family' => $parentStudentId !== null, 'category' => $cat, 'present' => $personPref['realtime'], 'targetAccountId' => $accountId],
+                payload: self::createdPayload($cat, $kind, $prio, $personPref['realtime'], $accountId, $parentStudentId),
                 actorAccountId: $accountId,
                 actorPersonId: null,
                 targetPersonIds: [$personId],
@@ -260,7 +260,7 @@ final readonly class NotificationDeliveryService
                 'organizationId' => $organizationId,
                 'channel' => 'user:' . $pid,
                 'eventType' => 'notification.created',
-                'payload' => ['priority' => $prio, 'category' => $cat, 'present' => $prefs[$pid]['realtime'] ?? true, 'targetAccountId' => $accountId],
+                'payload' => self::createdPayload($cat, $kind, $prio, $prefs[$pid]['realtime'] ?? true, $accountId, $parentStudentId),
                 'actorAccountId' => null,
                 'actorPersonId' => null,
                 'targetPersonIds' => [$pid],
@@ -270,6 +270,33 @@ final readonly class NotificationDeliveryService
         }
 
         return $this->realtime->publishBatch($eventSpecs);
+    }
+
+    /** @return array<string, bool|string|null> */
+    private static function createdPayload(
+        string $category,
+        string $kind,
+        string $priority,
+        bool $present,
+        ?string $accountId,
+        ?string $parentStudentId,
+    ): array {
+        $payload = [
+            'priority' => $priority,
+            'category' => $category,
+            'family' => $parentStudentId !== null,
+            'present' => $present,
+            'targetAccountId' => $accountId,
+        ];
+        if ($category === 'media' && $parentStudentId === null) {
+            // Keep the inbox invalidation for every asset. Drive confirms the upload once per batch.
+            if ($kind === 'media_processing_completed') {
+                $payload['present'] = false;
+            } elseif ($kind === 'media_processing_failed') {
+                $payload['kind'] = $kind;
+            }
+        }
+        return $payload;
     }
 
     /**

@@ -7,6 +7,8 @@ import { useAuthStore } from '@/core/auth/authStore';
 import { beginSession, endSession } from '@/core/auth/session';
 import { i18n } from '@/shared/i18n';
 import AppLayout from './AppLayout.vue';
+import AppWorkspaceShell from './AppWorkspaceShell.vue';
+import { LayoutGrid } from '@/shared/ui/icons';
 
 afterEach(() => {
   endSession();
@@ -24,6 +26,39 @@ function touch(target: Element, type: string, x: number, y: number, id = 1): voi
 }
 
 describe('primary navigation', () => {
+  it('keeps the current page and its unsaved data when another tab pins a nested link', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    beginSession('access-user');
+    useAuthStore().status = 'authenticated';
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/settings/shortcuts');
+    const page = (routeName: string) => ({ routeName, icon: LayoutGrid, label: routeName });
+    const wrapper = mount(AppWorkspaceShell, {
+      props: {
+        items: [page('settings')],
+        activeRoute: 'settings',
+        groups: [{ key: 'extra', title: 'Extra', links: [page('settings-shortcuts')] }],
+      },
+      slots: { default: '<input id="unsaved" />' },
+      global: { plugins: [pinia, router, i18n], stubs: { Teleport: true } },
+    });
+    try {
+      const field = wrapper.get<HTMLInputElement>('#unsaved');
+      await field.setValue('work in progress');
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: 'platform.bottomNav.v1.site.guest',
+        newValue: '["settings-shortcuts","settings"]',
+      }));
+      await flushPromises();
+      expect(wrapper.get('.app-bottom-nav [aria-current]').attributes('href')).toBe('/settings/shortcuts');
+      expect(wrapper.get('#unsaved').element).toBe(field.element);
+      expect(field.element.value).toBe('work in progress');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('keeps exactly the current section active when leaving the root catalog', async () => {
     const pinia = createPinia();
     setActivePinia(pinia);

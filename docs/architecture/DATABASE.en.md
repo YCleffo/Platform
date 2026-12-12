@@ -2,24 +2,32 @@
 
 [Русский](DATABASE.md) · English
 
-| Owner | Database | Schemes | Migrations |
+| Migration runner | Database | Schemas | Migrations |
 | --- | --- | --- | --- |
 | Yii Core | `platform` | `core`, `platform_runtime`, `storage`, `media`, `activity`, `realtime`, `notifications`, `chat`, `workspace` | `php yii runtime:migrations:apply` |
-| Yii Education and DeviceManagement | `platform` | `education`, `device_management` | Same launch with `EDUCATION_ENABLED=1` |
+| Yii Education and DeviceManagement | `platform` | `education`, `device_management` | Same command with `EDUCATION_ENABLED=1` |
 | Symfony Commercial | `platform_commercial` | `commercial` | `apps/control-plane/migrations` |
 
-Core stores Person, Account, organizations, permissions, sessions, communications, and personal data. `platform_runtime` stores the installation identity and verified permission documents. Commercial stores its own accounts, commercial accounts, catalog, subscriptions, accounts, payments, refunds, and installation operations.
+These groups describe installation. Each [data owner](../core-data-model.en.md#data-owners) controls its own operations. For example, Chat and Activity ship with Core and run independently of Education. The `platform_runtime` schema holds the installation identity and verified entitlement documents.
 
-Bases have no common transactions, cross-base external keys, or direct requests between each other. Email and UUID match do not link accounts. Inter-service operations use authenticated APIs, versioned events, and signed documents.
+Commercial manages its own users, catalog, subscriptions, invoices, payments, refunds and deployments. There are no cross-database transactions or foreign keys. Services communicate through authenticated APIs, versioned events and signed documents. Matching email addresses or UUIDs alone do not link accounts.
 
-PostgreSQL defines a persistent state. Redis stores temporary counters, locks, and cache. Loss of Redis should not change financial history or signed permissions.
+PostgreSQL holds persistent state. Redis provides temporary counters, locks and caching. File recovery requires consistent backups of database metadata and object storage. The profile avatar is part of the PostgreSQL backup as `core.persons.avatar_jpeg`.
 
-The Core plan starts with `sql`. In the Education mode, after it, Education 001–023a and DeviceManagement are applied to ensure common schemas can transfer the saved history. Then Storage and Media, Activity, Realtime, Notifications, Chat, and Workspace are installed. Migrations for Education starting from 024 are performed after Activity and Workspace. Home assignment links are secured by external keys to Activity.
+## Migration order
 
-`public.platform_migrations` stores the Core history, and `module_migrations` logs save the SHA-256 of each module file. PostgreSQL locks serialize the launch. A failure causes the entire current launch along with log entries to be rolled back. Commercial uses its own Doctrine sequence.
+[MigrationTimeline](../../apps/backend/src/Shared/Database/MigrationTimeline.php) runs the Core plan in one transaction under a PostgreSQL lock.
 
-Closed files Education are stored outside the DB. When restoring, it is necessary to align the metadata images and the object storage. The optional schema `education` has its own directory, DBML, and coverage. [Education](EDUCATION_BACKEND.en.md), [catalogs](../database/README.en.md), [Coverage Education](../education-database-coverage.en.md),
+1. Apply `sql/` first. When Education is enabled, run its migrations before `024_` and then DeviceManagement to prepare the sources for historical imports.
+2. Install Storage with Media, Activity, Realtime, Notifications, Chat and Workspace. Activity supports reconciliation of historical imports before `004_` during recovery.
+3. When Education is enabled, resume its migrations at `024_` after the shared schemas. The plan reconciles historical messages and notifications before dropping their former tables. Foreign keys connect homework to Activity assignments and attempts. Education migration `033` stops the upgrade if an imported assessment, assignment or student attempt is missing from Activity in the same organization, or if the participant does not match.
 
-Uniqueness, CHECK constraints, deferred constraint triggers, and protection of immutable records are part of the model. They are saved in JSON directories; DBML reflects physical tables and external keys, but does not replace migration execution.
+Check the entire plan even when exporting a single schema. For example, [Workspace 001](../../apps/backend/migrations/workspace/001_universal_workspace.sql) adds `deleted_at` to `media.assets` and `activity.items` and conditionally to `education.homework_assignments`. [Education 025](../../apps/backend/migrations/education/025_workspace_and_homework_integrity.sql) covers installations that enable Education later. Column order can therefore differ between an upgraded database and a clean installation. Compare columns by name, type, default and constraints before attributing the difference to missing data.
 
-[DBML and directories](../database/README.en.md) · [Column reference guide](../database/SCHEMA_REFERENCE.en.md) · [Update](../operations/SAFE_DATABASE_UPGRADE.en.md) · [Invariants](CORE_INVARIANTS.en.md)
+The Core ledger `public.platform_migrations` stores filenames. A full installation also has eight `module_migrations` ledgers with SHA-256 hashes. Storage tracks Media migrations. A failure rolls back both changes and ledger entries from the current Core run. Commercial applies Doctrine migrations separately and records versions in `public.doctrine_migration_versions`.
+
+Core `036`, Chat `006` and Storage `007` remove redundant indexes after checking the surviving unique indexes. The constraints stay in place.
+
+DBML shows tables and physical relationships. Consult the catalogs and migrations for complete constraint, trigger and function definitions.
+
+[DBML and catalogs](../database/README.en.md) · [Column reference](../database/SCHEMA_REFERENCE.en.md) · [Upgrades](../operations/SAFE_DATABASE_UPGRADE.en.md) · [Invariants](CORE_INVARIANTS.en.md) · [Education](EDUCATION_BACKEND.en.md)

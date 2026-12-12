@@ -1,14 +1,20 @@
 import type { EducationContext } from './api';
 
 const EDUCATION_REDIRECT_PATTERN =
-  /^\/(parent|education\/(?:parent-activate|contexts|profile)|today|calendar|people|messages|more|lessons|groups|students|student|programs|devices|materials|notifications|attention|homework)(?:[/?#]|$)/;
+  /^\/(parent|education\/(?:parent-activate|contexts|profile|interface)|today|calendar|people|messages|more|lessons|groups|students|student|programs|devices|materials|notifications|attention|homework)(?:[/?#]|$)/;
+const ASSESSMENT_REDIRECT_PATTERN =
+  /^\/assessments(?:\/(?:new|[\w-]+\/(?:edit|results(?:\/[\w-]+)?)))?\/?(?:[?#]|$)/;
 
 export function isEducationActivationTarget(path: string): boolean {
   return /^\/(parent\/activate|education\/student-activate)(?:[?#]|$)/.test(path);
 }
 
 export function safeEducationRedirect(path: string): string | null {
-  return isEducationActivationTarget(path) || EDUCATION_REDIRECT_PATTERN.test(path) ? path : null;
+  return isEducationActivationTarget(path) ||
+    EDUCATION_REDIRECT_PATTERN.test(path) ||
+    ASSESSMENT_REDIRECT_PATTERN.test(path)
+    ? path
+    : null;
 }
 
 export function educationContexts(

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import { Settings } from '@/shared/ui/icons';
+import { Monitor } from '@/shared/ui/icons';
+import { interfaceRouteName } from '@/modules/settings/interfaceRoutes';
 import { useRoute } from 'vue-router';
 import AppMobileMenuSection from './AppMobileMenuSection.vue';
 
@@ -83,10 +84,14 @@ const emit = defineEmits<{
       </AppButton>
 
       <AppMobileMenuSection
-        :label="$t('appearance.appearance')"
+        :label="$t('nav.interfaceSettings')"
         :active-route="String(route.name ?? '')"
         :links="[
-          { label: $t('appearance.appearance'), routeName: 'settings-appearance', icon: Settings },
+          {
+            label: $t('nav.interfaceSettings'),
+            routeName: interfaceRouteName(route.meta.interfaceScope, 'settings-appearance'),
+            icon: Monitor,
+          },
         ]"
         @select="emit('select')"
       />

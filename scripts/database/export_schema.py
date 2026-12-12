@@ -11,7 +11,7 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -339,6 +339,79 @@ def migration_manifest(plane: str) -> list[MigrationSource]:
     ]
 
 
+def normalize_function_lines(definition: str) -> str:
+    """Match LF migration sources without changing the contents of SQL literals."""
+    if "\r\n" not in definition:
+        return definition
+    body = re.search(
+        r"\n LANGUAGE (?:plpgsql|sql)\nAS \$function\$(.*)\$function\$\n\Z", definition, re.S
+    )
+    if not body:
+        return definition
+    source = body[1]
+    # Only simple, line-local single-quoted literals are unambiguous without
+    # a SQL parser. Compare complex bodies verbatim rather than lose a change.
+    if re.search(r'--|/\*|[\\$"]', source) or any(
+        line.count("'") % 2 for line in source.split("\n")
+    ):
+        return definition
+    return definition[: body.start(1)] + source.replace("\r\n", "\n") + definition[body.end(1) :]
+
+
+def normalize_media_order(catalog: Catalog, query: Callable[[str], str]) -> bool:
+    """Recognize only the proven Workspace-before-Storage upgrade sequence."""
+    for table in catalog["tables"]:
+        if (table["schema"], table["name"]) != ("media", "assets"):
+            continue
+        columns = table["columns"]
+        if [column["name"] for column in columns[19:26]] != [
+            "updated_at",
+            "deleted_at",
+            "media_state",
+            "media_error",
+            "processed_at",
+            "media_profile_version",
+            "probe",
+        ]:
+            return False
+        # Storage checksums have already been verified. Check the other
+        # module's migration too, before projecting the fresh-install order.
+        workspace = next(
+            entry
+            for entry in migration_manifest("workspace")
+            if Path(entry["path"]).name == "001_universal_workspace.sql"
+        )
+        verified = query(f"""
+            SELECT EXISTS (
+                SELECT 1 FROM workspace.module_migrations w
+                JOIN storage.module_migrations s ON w.applied_at < s.applied_at
+                WHERE w.name = '001_universal_workspace.sql' AND w.sha256 = '{workspace["sha256"]}'
+                  AND s.name = '006_media_processing.sql'
+            );
+        """)
+        if verified.strip() != "t":
+            return False
+        columns.insert(25, columns.pop(20))
+        return True
+    return False
+
+
+def snapshot_content(catalog: Catalog, reference: str | None) -> tuple[str, str | None]:
+    """Return canonical JSON and any retained build string for the same PostgreSQL major."""
+    content = json.dumps(catalog, ensure_ascii=False, indent=2) + "\n"
+    if not reference or reference == content:
+        return content, None
+    previous = decode_catalog(reference)["server_version"]
+    version = r"([1-9]\d+)\.\d+(?: \(.+\))?"
+    before = re.fullmatch(version, previous)
+    after = re.fullmatch(version, catalog["server_version"])
+    if before and after and before[1] == after[1]:
+        candidate = dict(catalog, server_version=previous)
+        if json.dumps(candidate, ensure_ascii=False, indent=2) + "\n" == reference:
+            return reference, previous
+    return content, None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -374,8 +447,12 @@ def main() -> None:
     args = parser.parse_args()
     plane = args.plane
     snapshot = ROOT / SNAPSHOTS[plane]
+    reference = snapshot.read_text(encoding="utf-8") if snapshot.exists() else None
+    normalized: list[str] = []
     if args.from_snapshot:
-        catalog = restrict_catalog(decode_catalog(snapshot.read_text(encoding="utf-8")), plane)
+        if not reference:
+            raise SystemExit(f"Missing or empty schema snapshot for {plane}.")
+        catalog = restrict_catalog(decode_catalog(reference), plane)
     else:
         database = args.database or ("platform_commercial" if plane == "commercial" else "platform")
         user = args.user or ("platform_control" if plane == "commercial" else "platform_app")
@@ -406,47 +483,36 @@ def main() -> None:
             "-d",
             database,
         ]
-        result = subprocess.run(
-            command,
-            input=(Path(__file__).with_name("schema_catalog.sql")).read_text(encoding="utf-8"),
-            text=True,
-            encoding="utf-8",
-            capture_output=True,
-            timeout=60,
-            check=True,
-        )
-        catalog = restrict_catalog(decode_catalog(result.stdout), plane)
+
+        def query(sql: str) -> str:
+            return subprocess.run(
+                command,
+                input=sql,
+                text=True,
+                encoding="utf-8",
+                capture_output=True,
+                timeout=60,
+                check=True,
+            ).stdout
+
+        sql = Path(__file__).with_name("schema_catalog.sql").read_text(encoding="utf-8")
+        catalog = restrict_catalog(decode_catalog(query(sql)), plane)
         if plane == "core":
             history_sql = "SELECT COALESCE(json_agg(migration_name ORDER BY migration_name),'[]') FROM public.platform_migrations;"
         elif plane == "commercial":
             history_sql = "SELECT COALESCE(json_agg(version ORDER BY version),'[]') FROM public.doctrine_migration_versions;"
         else:
             history_sql = f"SELECT COALESCE(json_agg(name ORDER BY name),'[]') FROM {plane}.module_migrations;"
-        history = subprocess.run(
-            command,
-            input=history_sql,
-            text=True,
-            encoding="utf-8",
-            capture_output=True,
-            timeout=60,
-            check=True,
-        )
-        catalog["applied_migrations"] = decode_migration_history(history.stdout)
+        catalog["applied_migrations"] = decode_migration_history(query(history_sql))
         catalog["migration_sources"] = migration_manifest(plane)
         if plane not in ("core", "commercial"):
-            hashes = subprocess.run(
-                command,
-                input=f"SELECT COALESCE(json_object_agg(name, sha256),'{{}}') FROM {plane}.module_migrations;",
-                text=True,
-                encoding="utf-8",
-                capture_output=True,
-                timeout=60,
-                check=True,
+            hashes = query(
+                f"SELECT COALESCE(json_object_agg(name, sha256),'{{}}') FROM {plane}.module_migrations;"
             )
             expected_hashes = {
                 Path(item["path"]).name: item["sha256"] for item in catalog["migration_sources"]
             }
-            live_hashes = json.loads(hashes.stdout)
+            live_hashes = json.loads(hashes)
             compatibility = json.loads(
                 (ROOT / "apps/backend/migrations/checksum-compatibility.json").read_text(
                     encoding="utf-8"
@@ -454,10 +520,21 @@ def main() -> None:
             )
             for name, artifact_hash in expected_hashes.items():
                 entry = compatibility.get(f"{plane}/{name}")
-                if entry and entry["artifact"] == artifact_hash and entry["recorded"] == live_hashes.get(name):
+                if (
+                    entry
+                    and entry["artifact"] == artifact_hash
+                    and entry["recorded"] == live_hashes.get(name)
+                ):
                     expected_hashes[name] = entry["recorded"]
             if live_hashes != expected_hashes:
                 raise SystemExit("Applied migration checksums do not match the repository.")
+        if plane == "storage" and normalize_media_order(catalog, query):
+            normalized.append("media.assets.deleted_at:21->26")
+    for function in catalog["functions"]:
+        definition = normalize_function_lines(function["definition"])
+        if definition != function["definition"]:
+            normalized.append(f"{function['schema']}.{function['name']}:CRLF->LF")
+            function["definition"] = definition
     if catalog.get("migration_sources") != migration_manifest(plane):
         raise SystemExit(
             "Migration source drift: capture a fresh catalog from a fully migrated database."
@@ -471,7 +548,10 @@ def main() -> None:
         raise SystemExit(
             "Applied migrations do not match the repository. Do not publish a partial schema diagram."
         )
-    outputs = {snapshot: json.dumps(catalog, ensure_ascii=False, indent=2) + "\n"}
+    content, retained_build = snapshot_content(catalog, reference)
+    if retained_build:
+        normalized.append(f"server_version:{retained_build}")
+    outputs = {snapshot: content}
     for target in PLANE_TARGETS[plane]:
         schema, relative = TARGETS[target]
         if not any(table["schema"] == schema for table in catalog["tables"]):
@@ -491,6 +571,8 @@ def main() -> None:
             {
                 "plane": plane,
                 "tables": len(catalog["tables"]),
+                "server_version": catalog["server_version"],
+                "normalized": normalized,
                 "changed": changed,
                 "check": args.check,
             }

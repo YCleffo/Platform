@@ -153,6 +153,39 @@ describe('http client', () => {
     expect(refreshTokens).toHaveBeenCalledTimes(1);
   });
 
+  it('shares an in-flight 401 refresh with a request that sees a known expired token', async () => {
+    let expiresAt = Date.now() + 60_000;
+    let access = 'access-1';
+    let release!: (outcome: RefreshOutcome) => void;
+    const refreshTokens = vi.fn(() => new Promise<RefreshOutcome>((resolve) => (release = resolve)));
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+      new Headers(init?.headers).get('Authorization') === 'Bearer access-1'
+        ? unauthorized()
+        : jsonResponse(200, { ok: true }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const { client } = makeClient({
+      getAccessToken: () => access,
+      getAccessTokenExpiresAt: () => expiresAt,
+      refreshTokens,
+    });
+
+    const rejectedToken = client.get('/first');
+    await vi.waitFor(() => expect(refreshTokens).toHaveBeenCalledTimes(1));
+    expiresAt = Date.now() - 1;
+    const expiredToken = client.post('/realtime/ticket', {});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    access = 'access-2';
+    release(refreshed(access, 'r2'));
+
+    await expect(Promise.all([rejectedToken, expiredToken])).resolves.toEqual([
+      { ok: true },
+      { ok: true },
+    ]);
+    expect(refreshTokens).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it('uses the current access token for a 401 arriving after a completed refresh', async () => {
     let access = 'access-1';
     let releaseLate!: (response: Response) => void;

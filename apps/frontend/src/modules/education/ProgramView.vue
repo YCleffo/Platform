@@ -268,6 +268,7 @@ async function confirmArchive(): Promise<void> {
         :key="m.id"
         class="edu-module"
         as="article"
+        stacked
       >
         <header
           v-if="!activeModule"
@@ -405,12 +406,11 @@ async function confirmArchive(): Promise<void> {
 
 <style scoped>
 .edu-module {
-  scroll-margin-top: 92px;
-  margin-top: var(--space-16);
+  scroll-margin-block-start: var(--space-8);
 }
 .edu-module__lessons {
   list-style: none;
-  margin: var(--space-12) 0;
+  margin: 0;
   padding: 0;
   display: grid;
   gap: var(--space-8);
@@ -425,7 +425,8 @@ async function confirmArchive(): Promise<void> {
 }
 .edu-module__lessons > li > div:first-child {
   flex: 1;
-  min-width: 150px;
+  min-inline-size: min(100%, 10rem);
+  overflow-wrap: anywhere;
 }
 .edu-module__lessons input {
   max-width: 100%;

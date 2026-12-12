@@ -6,7 +6,7 @@ interface Props {
   label?: string;
   align?: 'start' | 'between';
   equalFilters?: boolean;
-  inlineFilters?: boolean;
+  inlineFilters?: boolean | 'grouped';
   navigationBelow?: boolean;
   animateOverflow?: boolean;
 }
@@ -31,6 +31,7 @@ useOverflowMotion(() => (props.animateOverflow ? root.value : null));
       `app-toolbar--${props.align}`,
       {
         'app-toolbar--inline': props.inlineFilters,
+        'app-toolbar--grouped': props.inlineFilters === 'grouped',
         'app-toolbar--overflow-motion': props.animateOverflow,
       },
     ]"
@@ -129,6 +130,22 @@ useOverflowMotion(() => (props.animateOverflow ? root.value : null));
 
 .app-toolbar--inline .app-toolbar__filters {
   flex-basis: var(--space-64);
+}
+
+.app-toolbar--grouped {
+  container-type: inline-size;
+}
+
+@container (max-width: 35rem) {
+  .app-toolbar--grouped .app-toolbar__filters {
+    flex-basis: 100%;
+  }
+}
+
+@container (max-width: 57rem) {
+  .app-toolbar--grouped:has(.app-toolbar__navigation) .app-toolbar__filters {
+    flex-basis: 100%;
+  }
 }
 
 .app-toolbar--inline .app-toolbar__actions {

@@ -2,26 +2,33 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { coreConfiguration, type CoreModule } from '@/shared/api/core/configuration';
+import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { formatDateTime } from '@/shared/formatting/date';
 import { useAdminOperation } from './useAdminOperation';
 import { useConfigCollection } from './configuration/useConfigCollection';
 import ConfigSettingsPanel from './configuration/ConfigSettingsPanel.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
+import AppDataTable, {
+  type AppDataTableColumn,
+  type AppDataTableSort,
+} from '@/shared/ui/data/AppDataTable.vue';
 import { matchesTableSearch, tableSearchTerms } from '@/shared/ui/data/tableSearch';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-import AppMetadataList from '@/shared/ui/surfaces/AppMetadataList.vue';
-import './configuration/configuration.css';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
+import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 const { t, locale } = useI18n();
 const auth = useAdminAuthStore();
 const detailGuard = useAdminOperation();
 const search = ref('');
+const sort = ref<AppDataTableSort | null>(null);
 const code = ref<string | null>(null);
 const selected = ref<CoreModule | null>(null);
 const metadata = computed(() => {
@@ -59,11 +66,38 @@ const collection = useConfigCollection(
 const { items, loading, ready, error, busy, actionError, uncertain, saved } = collection;
 const canRead = computed(() => auth.can('core.modules.read'));
 const canManage = computed(() => auth.can('core.modules.manage'));
+const accessDenied = computed(
+  () =>
+    !canRead.value || (error.value instanceof ApiError && [401, 403].includes(error.value.status)),
+);
+const columns = computed<AppDataTableColumn<CoreModule>[]>(() => [
+  { key: 'name', label: t('workbench.fields.name'), mobile: 'primary', sortable: true },
+  { key: 'code', label: t('configuration.code'), mono: true, sortable: true },
+  { key: 'version', label: t('configuration.version'), sortable: true },
+  {
+    key: 'enabled',
+    label: t('configuration.state'),
+    value: (row) => t(row.enabled ? 'configuration.enabled' : 'configuration.disabled'),
+    sortable: true,
+  },
+]);
 const terms = computed(() => tableSearchTerms(search.value, locale.value));
 const filtered = computed(() =>
   items.value.filter((m) => matchesTableSearch(terms.value, [m.code, m.name], locale.value)),
 );
+
+function rowMenu(): ContextMenuItem[] {
+  return ready.value && !busy.value
+    ? [{ id: 'open', icon: 'info', label: t('configuration.openModule') }]
+    : [];
+}
+
+function choose(item: MenuItem, row: CoreModule): void {
+  if (item.id === 'open') void detail(row.code);
+}
+
 async function detail(value: string) {
+  if (!canRead.value || !ready.value || busy.value) return;
   const op = detailGuard.begin();
   code.value = value;
   selected.value = null;
@@ -91,7 +125,7 @@ async function refresh() {
   if (code.value && ready.value) await detail(code.value);
 }
 async function toggle() {
-  if (!canManage.value || !selected.value || !ack.value) return;
+  if (!canRead.value || !canManage.value || !selected.value || !ack.value) return;
   const row = selected.value;
   await collection.mutate(
     () => coreConfiguration.setModule(row.code, !row.enabled),
@@ -102,9 +136,9 @@ async function toggle() {
   );
 }
 watch(
-  canRead,
-  (value) => {
-    if (value) void collection.load();
+  [canRead, coreAdminSessionEpoch],
+  ([allowed]) => {
+    if (allowed) void collection.load();
     else {
       back();
       items.value = [];
@@ -115,187 +149,163 @@ watch(
 );
 </script>
 <template>
-  <section class="config-page">
-    <AppPageHeader
-      class="config-head"
-      :title="selected?.name || $t('admin.modules')"
-      size="m"
+  <AppCollectionPage
+    v-if="!code"
+    data-testid="admin-modules"
+    width="wide"
+    :title="t('admin.modules')"
+    :access-denied="accessDenied"
+    :access-denied-message="t('configuration.noRead')"
+    :show-pagination="false"
+  >
+    <template
+      v-if="saved"
+      #status
     >
-      <template #actions>
-        <div class="config-actions">
-          <AppButton
-            v-if="code"
-            variant="secondary"
-            :disabled="busy"
-            @click="back"
-          >
-            {{ $t('configuration.backModules') }}
-          </AppButton>
-          <AppButton
-            icon="restart"
-            :label="$t('configuration.refresh')"
-            v-if="canRead"
-            variant="secondary"
-            :loading="loading || detailBusy"
-            :disabled="busy"
-            @click="refresh"
-          />
-        </div>
-      </template>
-    </AppPageHeader>
-    <p
-      v-if="!canRead"
-      class="config-note"
+      <span role="status">{{ t('configuration.saved') }}</span>
+    </template>
+    <AppErrorState
+      v-if="error && filtered.length"
+      :message="resolveErrorMessage(error)"
+      compact
+    />
+    <AppDataTable
+      v-model:query="search"
+      v-model:sort="sort"
+      :label="t('admin.modules')"
+      :columns="columns"
+      :rows="filtered"
+      row-key="code"
+      mobile-layout="accordion"
+      local-sort
+      local-pagination
+      :loading="loading && !items.length"
+      :error="error && !filtered.length ? resolveErrorMessage(error) : null"
+      :empty="t('configuration.emptyModules')"
+      :search-active="Boolean(terms.length)"
+      :search-empty="t('workbench.noMatches')"
+      :row-menu="rowMenu"
+      @clear-search="search = ''"
+      @retry="refresh"
+      @row-command="choose"
     >
-      {{ $t('configuration.noRead') }}
-    </p>
-    <template v-else>
-      <p
-        v-if="saved"
-        role="status"
-        class="config-success"
-      >
-        {{ $t('configuration.saved') }}
-      </p>
-      <p
-        v-if="uncertain"
-        role="alert"
-        class="config-error"
-      >
-        {{ $t('configuration.uncertain') }}
-      </p>
-      <AppErrorState
-        v-if="error || detailError"
-        :message="resolveErrorMessage(error || detailError)"
-      />
-      <template v-if="code">
-        <p
-          v-if="detailBusy"
-          role="status"
-        >
-          {{ $t('common.loading') }}
-        </p>
-        <template v-if="selected">
-          <article class="config-card">
-            <p
-              v-if="selected.description"
-              class="config-note"
-            >
-              {{ selected.description }}
-            </p>
-            <AppMetadataList
-              :items="metadata"
-              :columns="3"
-            />
-            <AppButton
-              v-if="canManage"
-              :variant="selected.enabled ? 'danger' : 'primary'"
-              :disabled="!ready || busy || uncertain"
-              @click="
-                ack = false;
-                actionError = null;
-                confirm = true;
-              "
-            >
-              {{
-                $t(selected.enabled ? 'configuration.disableModule' : 'configuration.enableModule')
-              }}
-            </AppButton>
-          </article>
-          <ConfigSettingsPanel
-            :key="selected.code"
-            :module-code="selected.code"
-          />
-        </template>
-      </template>
-      <template v-else>
+      <template #search>
         <AppSearchField
           id="config-module-search"
           v-model="search"
-          :label="$t('configuration.searchModules')"
+          :label="t('configuration.searchModules')"
           header-search="local"
         />
-        <AppContentState
-          v-if="(loading && !items.length) || (!filtered.length && ready)"
-          :loading="loading"
-          loading-variant="list"
-          :empty="terms.length ? null : $t('configuration.emptyModules')"
-          :search-empty="terms.length ? $t('workbench.noMatches') : null"
-          allow-global-search
-          @clear-search="search = ''"
-        />
-        <div
-          v-else
-          class="config-grid"
-        >
-          <article
-            v-for="row in filtered"
-            :key="row.code"
-            class="config-card"
-          >
-            <h3>{{ row.name }}</h3>
-            <p class="config-note">{{ row.code }} · {{ row.version }}</p>
-            <p>{{ $t(row.enabled ? 'configuration.enabled' : 'configuration.disabled') }}</p>
-            <AppButton
-              icon="external-link"
-              :label="$t('configuration.openModule')"
-              variant="secondary"
-              :disabled="!ready || busy"
-              @click="detail(row.code)"
-            />
-          </article>
-        </div>
       </template>
-    </template>
-    <AppDialog
-      v-model="confirm"
-      :title="$t(selected?.enabled ? 'configuration.disableModule' : 'configuration.enableModule')"
-      :persistent="busy"
+      <template #toolbar-actions="{ compact }">
+        <AppButton
+          :icon="compact ? undefined : 'restart'"
+          :leading-icon="compact ? 'restart' : undefined"
+          :label="compact ? undefined : t('configuration.refresh')"
+          variant="secondary"
+          :loading="loading"
+          :disabled="busy"
+          @click="refresh"
+        >
+          <template v-if="compact">{{ t('configuration.refresh') }}</template>
+        </AppButton>
+      </template>
+      <template #cell-enabled="{ row }">
+        <AppBadge :variant="row.enabled ? 'success' : 'neutral'">
+          {{ t(row.enabled ? 'configuration.enabled' : 'configuration.disabled') }}
+        </AppBadge>
+      </template>
+    </AppDataTable>
+  </AppCollectionPage>
+
+  <AppEntityPage
+    v-else
+    width="wide"
+    :title="selected?.name ?? t('admin.modules')"
+    :loading="detailBusy"
+    :error="detailError ? resolveErrorMessage(detailError) : null"
+    :metadata="metadata"
+    @retry="refresh"
+  >
+    <template
+      v-if="selected?.description"
+      #description
     >
-      <form
-        class="config-form"
-        @submit.prevent="toggle"
+      {{ selected.description }}
+    </template>
+    <template #actions>
+      <AppButton
+        leading-icon="arrow-left"
+        variant="secondary"
+        :disabled="busy"
+        @click="back"
       >
-        <p>{{ $t('configuration.moduleChangeHint', { name: selected?.name }) }}</p>
+        {{ t('configuration.backModules') }}
+      </AppButton>
+      <AppButton
+        icon="restart"
+        :label="t('configuration.refresh')"
+        variant="secondary"
+        :loading="loading || detailBusy"
+        :disabled="busy"
+        @click="refresh"
+      />
+      <AppButton
+        v-if="selected && canManage"
+        :leading-icon="selected.enabled ? 'lock' : 'check-circle'"
+        :variant="selected.enabled ? 'danger' : 'primary'"
+        :disabled="!ready || busy || uncertain"
+        @click="
+          ack = false;
+          actionError = null;
+          confirm = true;
+        "
+      >
+        {{ t(selected.enabled ? 'configuration.disableModule' : 'configuration.enableModule') }}
+      </AppButton>
+    </template>
+    <p
+      v-if="saved"
+      role="status"
+    >
+      {{ t('configuration.saved') }}
+    </p>
+    <AppErrorState
+      v-if="error || uncertain"
+      :message="uncertain ? t('configuration.uncertain') : resolveErrorMessage(error)"
+      compact
+    />
+    <ConfigSettingsPanel
+      v-if="selected"
+      :key="selected.code"
+      :module-code="selected.code"
+    />
+    <template #overlays>
+      <AppConfirmDialog
+        v-if="selected"
+        v-model="confirm"
+        :title="t(selected.enabled ? 'configuration.disableModule' : 'configuration.enableModule')"
+        :description="t('configuration.moduleChangeHint', { name: selected.name })"
+        :confirm-label="t('configuration.confirm')"
+        :danger="selected.enabled"
+        :busy="busy"
+        :confirm-disabled="!canManage || !ack || !ready || uncertain"
+        :action-error="
+          uncertain
+            ? t('configuration.uncertain')
+            : actionError
+              ? resolveErrorMessage(actionError)
+              : null
+        "
+        @confirm="toggle"
+      >
         <AppCheckbox
           id="config-module-ack"
           v-model="ack"
-          :label="$t('configuration.changeAck')"
+          :label="t('configuration.changeAck')"
           :disabled="busy || uncertain"
         />
-        <p
-          v-if="actionError"
-          role="alert"
-          class="config-error"
-        >
-          {{ resolveErrorMessage(actionError) }}
-        </p>
-        <p
-          v-if="uncertain"
-          role="alert"
-          class="config-error"
-        >
-          {{ $t('configuration.uncertain') }}
-        </p>
-        <div class="config-actions">
-          <AppButton
-            variant="secondary"
-            :disabled="busy"
-            @click="confirm = false"
-          >
-            {{ $t('common.cancel') }}
-          </AppButton>
-          <AppButton
-            leading-icon="check"
-            type="submit"
-            :variant="selected?.enabled ? 'danger' : 'primary'"
-            :loading="busy"
-            :disabled="!ack || !ready || uncertain"
-          >
-            {{ $t('configuration.confirm') }}
-          </AppButton>
-        </div>
-      </form>
-    </AppDialog>
-  </section>
+      </AppConfirmDialog>
+    </template>
+  </AppEntityPage>
 </template>

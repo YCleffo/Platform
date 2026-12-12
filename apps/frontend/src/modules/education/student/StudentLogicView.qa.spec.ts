@@ -1,4 +1,4 @@
-﻿// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
@@ -10,7 +10,8 @@ import LogicLabPlugin from '@/modules/activity/plugins/LogicLabPlugin.vue';
 const mockQuery = ref<Record<string, string>>({});
 const replaceMock = vi.fn();
 
-vi.mock('vue-router', () => ({
+vi.mock('vue-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue-router')>()),
   useRoute: () => ({ query: mockQuery.value }),
   useRouter: () => ({ replace: replaceMock }),
 }));

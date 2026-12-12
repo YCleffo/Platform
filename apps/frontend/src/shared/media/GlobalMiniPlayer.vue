@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { formatMediaTime } from './mediaElement';
+import { formatClockDuration } from '@/shared/formatting/duration';
 import { mediaController } from './mediaController';
 import { useVideoPresentation } from './useVideoPresentation';
 
@@ -122,7 +122,7 @@ function inputValue(event: Event): number {
           @input="mediaController.seek(inputValue($event))"
         />
         <span>
-          {{ formatMediaTime(state.currentTime) }} / {{ formatMediaTime(state.duration) }}
+          {{ formatClockDuration(state.currentTime) }} / {{ formatClockDuration(state.duration) }}
         </span>
       </div>
     </div>

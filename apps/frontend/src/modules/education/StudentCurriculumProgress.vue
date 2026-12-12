@@ -22,7 +22,10 @@ const { data, loading, error, refresh } =
       );
 </script>
 <template>
-  <AppCard as="article">
+  <AppCard
+    as="article"
+    stacked
+  >
     <h2>{{ t('education.programs') }}</h2>
     <EducationState
       :loading="loading && !data"
@@ -31,7 +34,7 @@ const { data, loading, error, refresh } =
       @retry="refresh"
     />
     <CurriculumProgressList
-      v-if="data"
+      v-if="data?.programs.length"
       :programs="data.programs"
     />
   </AppCard>

@@ -802,20 +802,85 @@ final readonly class MediaService
     }
 
     /**
-     * Lists assets by kind within scope.
-     *
-     * @return array{items: list<array<string,mixed>>, limit: int, offset: int}
+     * The directory selector is optional. Without it, retain the flat media feed.
+     * @param array<array-key, mixed> $query Raw PSR-7 query parameters.
+     * @return array{items: list<array<string,mixed>>, limit: int, offset: int, total: int, fileCount: int, totalBytes: int, folders: list<string>}
      */
-    public function listAssets(MediaScope $scope, ?string $kind = null, int $offset = 0): array
+    public function listAssets(MediaScope $scope, array $query = []): array
     {
-        $kindFilter = $kind !== null ? 'AND a.kind = :kind' : '';
-        $params = [
-            ':org' => $scope->organizationId,
-            ':person' => $scope->personId,
-            ':offset' => max(0, $offset),
-        ];
+        foreach ($query as $key => $_) {
+            if (!is_string($key)) {
+                throw new MediaError(422, 'invalid_input');
+            }
+        }
+        $search = $query['q'] ?? '';
+        $folder = $query['folder'] ?? null;
+        $kind = $query['kind'] ?? null;
+        if (!is_string($search) || ($folder !== null && !is_string($folder)) || ($kind !== null && !is_string($kind))) {
+            throw new MediaError(422, 'invalid_input');
+        }
+        $limit = filter_var($query['limit'] ?? 50, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]]);
+        $offset = filter_var($query['offset'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 2147483647]]);
+        $search = trim($search);
+        if ($limit === false || $offset === false || mb_strlen($search) > 500) {
+            throw new MediaError(422, 'invalid_input');
+        }
+        $order = match ($query['sort'] ?? 'createdAt') {
+            'createdAt' => 'a.created_at',
+            'date' => 'COALESCE(a.updated_at, a.created_at)',
+            'name' => 'lower(a.original_name)',
+            'size' => 'a.size_bytes',
+            'kind' => 'a.kind',
+            default => throw new MediaError(422, 'invalid_input'),
+        };
+        $direction = match ($query['direction'] ?? 'desc') {
+            'asc' => 'ASC',
+            'desc' => 'DESC',
+            default => throw new MediaError(422, 'invalid_input'),
+        };
+        $owner = 'a.organization_id = CAST(:org AS uuid) AND a.owner_person_id = CAST(:person AS uuid) AND a.deleted_at IS NULL';
+        $scopeParams = [':org' => $scope->organizationId, ':person' => $scope->personId];
+        $path = "trim(BOTH '/' FROM COALESCE(a.metadata->>'folderPath', ''))";
+        $params = $scopeParams;
+        $filters = ['TRUE'];
+        $folders = [];
+        if ($folder !== null) {
+            $folder = self::normalizeFolderPath($folder);
+            $prefix = $folder === '' ? '' : $folder . '/';
+            // Project only immediate child names, including ancestors of deeply nested files.
+            $folders = array_map(static fn(array $row): string => (string) $row['name'], $this->db->createCommand(
+                "SELECT DISTINCT split_part(substr({$path}, char_length(:prefix) + 1), '/', 1) AS name
+                 FROM media.assets a WHERE {$owner} AND starts_with({$path}, :prefix)
+                  AND char_length({$path}) > char_length(:prefix) ORDER BY name",
+                [...$scopeParams, ':prefix' => $prefix],
+            )->queryAll());
+            if ($search === '') {
+                $filters[] = "{$path} = :folder";
+                $params[':folder'] = $folder;
+            }
+        }
+        if ($search !== '') {
+            $filters[] = 'strpos(lower(a.original_name), lower(:needle)) > 0';
+            $params[':needle'] = $search;
+        }
         if ($kind !== null) {
-            $params[':kind'] = $kind;
+            $filters[] = match ($folder !== null ? $kind : null) {
+                'audio' => "a.kind IN ('audio', 'voice')",
+                'video' => "a.kind IN ('video', 'video_note')",
+                default => 'a.kind = :kind',
+            };
+            if ($folder === null || !in_array($kind, ['audio', 'video'], true)) {
+                $params[':kind'] = $kind;
+            }
+        }
+        $match = implode(' AND ', $filters);
+        $counts = $this->db->createCommand(
+            "SELECT count(*) AS files, COALESCE(sum(a.size_bytes), 0) AS bytes, count(*) FILTER (WHERE {$match}) AS matches
+             FROM media.assets a WHERE {$owner}",
+            $params,
+        )->queryOne();
+        if ($counts === null) {
+            throw new MediaError(500, 'database_error');
         }
 
         $rows = $this->db->createCommand(
@@ -826,13 +891,10 @@ final readonly class MediaService
                 a.media_error AS \"mediaError\", a.processed_at::text AS \"processedAt\", a.metadata,
                 a.created_at::text AS \"createdAt\", a.updated_at::text AS \"updatedAt\"
             FROM media.assets a
-            WHERE a.organization_id = CAST(:org AS uuid)
-            AND a.owner_person_id = CAST(:person AS uuid)
-            AND a.deleted_at IS NULL
-            $kindFilter
-            ORDER BY a.created_at DESC
-            LIMIT 50 OFFSET :offset",
-            $params,
+            WHERE {$owner} AND {$match}
+            ORDER BY {$order} {$direction}, a.id {$direction}
+            LIMIT :limit OFFSET :offset",
+            [...$params, ':limit' => $limit, ':offset' => $offset],
         )->queryAll();
 
         /** @var list<array<string, mixed>> $items */
@@ -887,8 +949,12 @@ final readonly class MediaService
 
         return [
             'items' => $items,
-            'limit' => 50,
+            'limit' => $limit,
             'offset' => $offset,
+            'total' => (int) $counts['matches'],
+            'fileCount' => (int) $counts['files'],
+            'totalBytes' => (int) $counts['bytes'],
+            'folders' => $folders,
         ];
     }
 

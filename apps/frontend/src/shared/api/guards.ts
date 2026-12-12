@@ -763,6 +763,16 @@ export function isAccountAnalytics(value: unknown): value is AccountAnalytics {
     isNumber(value.billing.payments_count) &&
     isNumber(value.billing.outstanding_minor) &&
     isNumber(value.billing.invoices_count) &&
+    Array.isArray(value.billing.by_currency) &&
+    value.billing.by_currency.every(
+      (row) =>
+        isRecord(row) &&
+        isString(row.currency) &&
+        /^[A-Z]{3}$/.test(row.currency) &&
+        [row.mrr_minor, row.paid_minor, row.outstanding_minor].every(
+          (amount) => isNumber(amount) && Number.isSafeInteger(amount) && amount >= 0,
+        ),
+    ) &&
     isRecord(value.audit) &&
     isNumber(value.audit.events) &&
     isRecord(value.audit.by_outcome) &&

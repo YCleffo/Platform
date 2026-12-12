@@ -347,8 +347,8 @@
 .uchat__msg-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-4);
-  margin-left: auto;
+  gap: var(--space-8);
+  margin-inline-start: auto;
 }
 
 .uchat__reactions {
@@ -377,7 +377,7 @@
 .uchat__composer-actions {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-8);
   flex: 0 0 auto;
 }
 

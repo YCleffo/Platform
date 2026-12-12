@@ -4,9 +4,13 @@ import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { ApiError } from '@/shared/api/errors';
+import { formatDateTime } from '@/shared/formatting/date';
+import { formatPercent } from '@/shared/formatting/number';
+import { i18n } from '@/shared/i18n';
 import { activityApi, type ActivityAttempt } from '../activityApi';
 import { actT } from '../activityI18n';
 
+const { locale } = i18n.global;
 const props = defineProps<{
   organizationId: string;
   attempt: ActivityAttempt;
@@ -76,16 +80,6 @@ function formatAnswer(val: unknown): string {
   if (typeof val === 'object') return JSON.stringify(val);
   return String(val);
 }
-
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return iso;
-  }
-}
-
 async function submitReview(publish: boolean): Promise<void> {
   if (!props.organizationId) return;
   saving.value = true;
@@ -161,7 +155,7 @@ async function regrade(): Promise<void> {
       <div>
         <h2 class="uact-result-panel__title">{{ attempt.activityTitle }}</h2>
         <p class="uact-result-panel__meta">
-          {{ formatDate(attempt.submittedAt || attempt.startedAt) }}
+          {{ formatDateTime(attempt.submittedAt || attempt.startedAt, locale) }}
         </p>
       </div>
       <div class="uact-result-panel__badges">
@@ -211,10 +205,13 @@ async function regrade(): Promise<void> {
         <span class="uact-stat-card__label">{{ actT('activityPointsLabel') }}</span>
       </div>
       <div class="uact-stat-card">
-        <span class="uact-stat-card__value">{{ attempt.percentage ?? 0 }}%</span>
+        <span class="uact-stat-card__value">
+          {{ formatPercent(attempt.percentage ?? 0, locale) }}
+        </span>
         <span class="uact-stat-card__label">
           {{ actT('completionPercentLabel') }}
-          ({{ actT('passingThresholdLabel') }}: {{ attempt.passingScorePercent ?? 60 }}%)
+          ({{ actT('passingThresholdLabel') }}:
+          {{ formatPercent(attempt.passingScorePercent ?? 60, locale) }})
         </span>
       </div>
     </div>
@@ -397,7 +394,7 @@ async function regrade(): Promise<void> {
           >
             {{ ev.metadata.previousScore ?? '—' }} → {{ ev.metadata.newScore }}
           </span>
-          <span class="uact-muted">{{ formatDate(ev.createdAt) }}</span>
+          <span class="uact-muted">{{ formatDateTime(ev.createdAt, locale) }}</span>
         </li>
       </ul>
     </section>

@@ -11,8 +11,9 @@ import { studentSession } from './session';
 import { activityApi } from '../activityApi';
 import { useOrganizationResource } from '../organizationResource';
 import { useEducationI18n } from '../i18n';
+import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import EducationState from '../EducationState.vue';
-const { t } = useEducationI18n();
+const { t, locale } = useEducationI18n();
 const organization = () => studentSession.organizationId;
 const { data, loading, error, refresh } = useOrganizationResource(
   organization,
@@ -36,7 +37,7 @@ function latest(code: string): string {
     ?.slice()
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
   return entry
-    ? `${code === 'platform-logic' ? `${entry.correctAnswers} / ${entry.totalRounds}` : `${entry.wpm} ${actT('typingWpm')}`} · ${entry.accuracy}%`
+    ? `${code === 'platform-logic' ? `${formatNumber(entry.correctAnswers, locale.value)} / ${formatNumber(entry.totalRounds, locale.value)}` : `${formatNumber(entry.wpm, locale.value)} ${actT('typingWpm')}`} · ${formatPercent(entry.accuracy, locale.value)}`
     : '—';
 }
 </script>

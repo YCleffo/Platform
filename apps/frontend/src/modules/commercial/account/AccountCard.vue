@@ -70,6 +70,9 @@ const { t } = useI18n();
 }
 
 .account__identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
   flex: 1 1 min(8rem, 100%);
   min-width: 0;
 }

@@ -28,8 +28,8 @@ const { isDark, toggleTheme, localeLabel, toggleLocale } = useShellPreferences()
     </AppIconButton>
     <AppIconButton
       v-if="showAppearance"
-      icon="settings"
-      :label="$t('appearance.appearance')"
+      icon="monitor"
+      :label="$t('nav.interfaceSettings')"
       :to="{ name: 'settings-appearance' }"
     />
   </div>

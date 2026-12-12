@@ -2267,20 +2267,6 @@
             "account_id",
             "provider_id"
           ],
-          "name": "uq_auth_external_identities_account_provider",
-          "method": "btree",
-          "unique": true,
-          "primary": false,
-          "key_count": 2,
-          "predicate": null,
-          "definition": "CREATE UNIQUE INDEX uq_auth_external_identities_account_provider ON core.auth_external_identities USING btree (account_id, provider_id)",
-          "attribute_count": 2
-        },
-        {
-          "keys": [
-            "account_id",
-            "provider_id"
-          ],
           "name": "uq_external_identity_account_provider",
           "method": "btree",
           "unique": true,
@@ -22223,7 +22209,8 @@
     "032_external_identity_mini_app_foundation.sql",
     "033_reconcile_legacy_data_hygiene.sql",
     "034_core_audit_identity_immutable.sql",
-    "035_core_person_profile.sql"
+    "035_core_person_profile.sql",
+    "036_remove_duplicate_external_identity_index.sql"
   ],
   "migration_sources": [
     {
@@ -22365,6 +22352,10 @@
     {
       "path": "apps/backend/migrations/sql/035_core_person_profile.sql",
       "sha256": "9599384c26fa8f83498247894ea8c250291e701e783132062bcfbb9a02a00416"
+    },
+    {
+      "path": "apps/backend/migrations/sql/036_remove_duplicate_external_identity_index.sql",
+      "sha256": "11896eaf9269cdd0b8fa7406c5923976d8bec1e48ebd9b3cc3cc0afa390a3909"
     }
   ]
 }

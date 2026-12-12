@@ -34,10 +34,13 @@ paths:
     get:
       operationId: listActivityItems
       summary: List visible Activity items
+      description: Pages are ordered by descending update time and ID. Offsets count only items visible to the authenticated caller and exclude items in trash.
       parameters:
         - { in: query, name: status, schema: { type: string } }
         - { in: query, name: pluginCode, schema: { type: string } }
         - { in: query, name: q, schema: { type: string } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 100 } }
       responses:
         '200':
           description: Authorized Activity result.
@@ -99,6 +102,7 @@ paths:
     put:
       operationId: updateActivityItem
       summary: Update or publish an Activity version
+      description: Send publish=true to publish. Supply the last received updatedAt as expectedUpdatedAt to reject a stale edit with HTTP 409.
       requestBody:
         required: true
         content:
@@ -549,6 +553,11 @@ paths:
                             type: object
                             additionalProperties: true
                             properties:
+                              totalAttempts: { type: integer, minimum: 0 }
+                              completedAttempts: { type: integer, minimum: 0 }
+                              passedAttempts: { type: integer, minimum: 0 }
+                              averagePercentage: { $ref: '#/components/schemas/PublishedPercentage' }
+                              bestPercentage: { $ref: '#/components/schemas/PublishedPercentage' }
                               currencyBalance:
                                 type: integer
                                 minimum: 0
@@ -665,10 +674,18 @@ components:
     Records:
       type: array
       items: { $ref: '#/components/schemas/Record' }
+    PublishedPercentage:
+      description: Percentage points from published results. Null when no result is available.
+      oneOf:
+        - { type: number, nullable: true }
+        - { type: string, pattern: '^[0-9]+([.][0-9]+)?$' }
     ActivityList:
       type: object
-      required: [items]
+      required: [items, offset, limit, nextOffset]
       properties:
+        offset: { type: integer, minimum: 0 }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+        nextOffset: { type: integer, minimum: 0, nullable: true }
         items: { $ref: '#/components/schemas/Records' }
     ActivityItem:
       type: object
@@ -678,6 +695,7 @@ components:
         pluginCode: { type: string }
         title: { type: string }
         status: { type: string, enum: [DRAFT, PUBLISHED, CLOSED, ARCHIVED] }
+        updatedAt: { type: string, description: Server timestamp used verbatim as the edit precondition. }
         activeVersionId: { type: string, format: uuid, nullable: true }
         versionNumber: { type: integer }
         questionsCount: { type: integer }
@@ -697,6 +715,8 @@ components:
         content: { $ref: '#/components/schemas/Record' }
         config: { $ref: '#/components/schemas/Record' }
         publish: { type: boolean }
+        status: { type: string, enum: [DRAFT, CLOSED, ARCHIVED] }
+        expectedUpdatedAt: { type: string, description: Optional precondition for update only. }
         timeLimitSeconds: { type: integer, nullable: true }
         passingScorePercent: { type: integer }
         maxAttempts: { type: integer }

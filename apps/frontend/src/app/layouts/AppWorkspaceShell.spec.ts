@@ -28,6 +28,8 @@ async function render(desktop: boolean) {
       { path: '/admin/profile', name: 'admin-profile', component },
       { path: '/settings/appearance', name: 'settings-appearance', component },
       { path: '/login', name: 'login', component },
+      { path: '/admin/profile/preferences', name: 'admin-profile-preferences', component },
+      { path: '/admin/login', name: 'admin-login', component },
     ],
   });
   await router.push('/');
@@ -48,15 +50,29 @@ describe('AppWorkspaceShell account controls', () => {
     vi.spyOn(useCoreAccountSettings(), 'load').mockRejectedValue(new Error('Unavailable'));
     try {
       await wrapper.setProps({ showCoreProfile: true });
-      const profile = wrapper.get('header a[href="/admin/profile"]');
+      const profile = wrapper.get('header [data-shell-profile]');
       expect(profile.attributes('aria-label')).toContain('Fixture Person');
       expect(profile.get('img').attributes('src')).toBe('data:image/jpeg;base64,YWJj');
-      expect(wrapper.find('header a[href="/settings/appearance"]').exists()).toBe(true);
-      const signOut = wrapper.get('[data-testid="logout"]');
-      await signOut.trigger('click');
+      expect(wrapper.find('header a[href="/settings/appearance"]').exists()).toBe(false);
+      await profile.trigger('click');
+      await flushPromises();
+      expect(profile.attributes('aria-expanded')).toBe('true');
+      const card = document.querySelector('[role="menu"]')!;
+      expect(card.querySelector('a[href="/admin/profile"]')).toBeTruthy();
+      expect(card.querySelector('a[href="/settings/appearance"]')).toBeTruthy();
+      const add = card.querySelector('a[href="/admin/login"]')!;
+      expect(add.getAttribute('target')).toBe('_blank');
+      expect(add.getAttribute('rel')).toContain('noopener');
+      for (const action of ['locale', 'theme', 'switch-account']) {
+        expect(card.querySelector(`[data-menu-id="${action}"]`)).toBeTruthy();
+      }
+      card.querySelector<HTMLElement>('[data-menu-id="logout"]')!.click();
+      await flushPromises();
       expect(wrapper.emitted('signOut')).toHaveLength(1);
-
-      await wrapper.setProps({ sessionAction: { kind: 'signIn', to: { name: 'login' } } });
+      await wrapper.setProps({
+        showCoreProfile: false,
+        sessionAction: { kind: 'signIn', to: { name: 'login' } },
+      });
       expect(wrapper.find('[data-testid="logout"]').exists()).toBe(false);
       expect(wrapper.find('header a[href="/login"]').exists()).toBe(true);
     } finally {
@@ -74,7 +90,7 @@ describe('AppWorkspaceShell account controls', () => {
       expect(toggle.attributes('aria-expanded')).toBe('true');
       const menu = wrapper.get('[role="dialog"]');
       expect(menu.get('a[href="/settings/appearance"]').text()).toBe(
-        i18n.global.t('appearance.appearance'),
+        i18n.global.t('nav.interfaceSettings'),
       );
       const signOut = menu
         .findAll('button')

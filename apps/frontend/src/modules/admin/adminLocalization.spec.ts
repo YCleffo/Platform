@@ -10,14 +10,22 @@ import AdminSettingsView from './AdminSettingsView.vue';
 import AdminPrivacyView from './AdminPrivacyView.vue';
 import AdminResourcePageView from './AdminResourcePageView.vue';
 
+const auth = vi.hoisted(() => ({ can: vi.fn((_permission: string) => true) }));
 vi.mock('./adminCache', () => ({
   peekAdminCache: () => undefined,
   cachedAdminGet: vi.fn(async () => ({ items: [], total: 0 })),
 }));
-vi.mock('@/shared/api/core/adminHttp', () => ({ coreAdminHttp: {
-  get: vi.fn(async () => ({ items: [{ id: '01900000-0000-7000-8000-000000000001', label: 'Fixture account', status: 'active' }], total: 1 })),
-} }));
-vi.mock('@/core/admin/adminAuthStore', () => ({ useAdminAuthStore: () => ({ can: () => true }) }));
+vi.mock('@/shared/api/core/adminHttp', () => ({
+  coreAdminHttp: {
+    get: vi.fn(async () => ({
+      items: [
+        { id: '01900000-0000-7000-8000-000000000001', label: 'Fixture account', status: 'active' },
+      ],
+      total: 1,
+    })),
+  },
+}));
+vi.mock('@/core/admin/adminAuthStore', () => ({ useAdminAuthStore: () => auth }));
 vi.mock('@/shared/api/core/configuration', async (original) => ({
   ...(await original<typeof import('@/shared/api/core/configuration')>()),
   coreConfiguration: {
@@ -31,39 +39,60 @@ const wrappers: VueWrapper[] = [];
 const translations = () => createI18n({ legacy: false, locale: 'en', messages: { en, ru } });
 afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount();
+  auth.can.mockReset();
 });
 
 describe('admin locale changes without remounting', () => {
   it('updates RBAC tabs and toolbar actions in both directions', async () => {
     const i18n = translations();
-    const wrapper = mount(AdminRbacView, { global: { plugins: [i18n] } });
+    const wrapper = mount(AdminRbacView, { attachTo: document.body, global: { plugins: [i18n] } });
     wrappers.push(wrapper);
-    const assign = wrapper.get('.admin-resource .app-page-header__actions').findAll('button')[1]!
-      .element;
-    expect(wrapper.get('[role="tablist"]').text()).toContain(en.admin.permissions);
-    expect(wrapper.get('.admin-resource .app-page-header__actions').text()).toContain(
-      en.admin.assignRole,
+    const more = wrapper.get(
+      `.admin-resource__controls [aria-label="${en.dataTable.moreControls}"]`,
     );
+    expect(wrapper.find('.admin-resource .app-page-header__actions').exists()).toBe(false);
+    expect(more.attributes('aria-haspopup')).toBe('menu');
+    await more.trigger('click');
+    await flushPromises();
+    const command = (id: string) => document.body.querySelector(`[data-menu-id="${id}"]`);
+    const assign = command('role.assign');
+    expect(wrapper.get('[role="tablist"]').text()).toContain(en.admin.permissions);
+    expect(assign?.textContent?.trim()).toBe(en.admin.assignRole);
 
     i18n.global.locale.value = 'ru';
     await nextTick();
     expect(wrapper.get('[role="tablist"]').text()).toContain(ru.admin.permissions);
-    expect(wrapper.get('.admin-resource .app-page-header__actions').text()).toContain(
-      ru.admin.assignRole,
-    );
-    expect(wrapper.get('.admin-resource .app-page-header__actions').text()).not.toContain(
-      en.admin.assignRole,
-    );
-    expect(
-      wrapper.get('.admin-resource .app-page-header__actions').findAll('button')[1]!.element,
-    ).toBe(assign);
-    expect(wrapper.find('.admin-resource .app-page-header__actions p').exists()).toBe(false);
+    expect(more.attributes('aria-label')).toBe(ru.dataTable.moreControls);
+    expect(assign?.textContent?.trim()).toBe(ru.admin.assignRole);
+    expect(command('role.assign')).toBe(assign);
 
     i18n.global.locale.value = 'en';
     await nextTick();
-    expect(wrapper.get('.admin-resource .app-page-header__actions').text()).toContain(
-      en.admin.revokeRole,
+    expect(command('role.revoke')?.textContent?.trim()).toBe(en.admin.revokeRole);
+    (assign as HTMLElement).click();
+    await flushPromises();
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
+      en.admin.assignRole,
     );
+    expect(document.body.querySelector('#wb-ack')).toBeInstanceOf(HTMLInputElement);
+  });
+
+  it('keeps the RBAC collection and row details accessible without management permission', async () => {
+    auth.can.mockImplementation((permission) => permission === 'core.rbac.read');
+    const wrapper = mount(AdminRbacView, {
+      attachTo: document.body,
+      global: { plugins: [translations()] },
+    });
+    wrappers.push(wrapper);
+    await flushPromises();
+    expect(wrapper.find(`[aria-label="${en.dataTable.moreControls}"]`).exists()).toBe(false);
+    expect(wrapper.find(`[aria-label="${en.admin.create}"]`).exists()).toBe(false);
+    expect(wrapper.find(`[aria-label="${en.configuration.refresh}"]`).exists()).toBe(true);
+    await wrapper.get('tbody [aria-haspopup="menu"]').trigger('click');
+    expect(document.body.querySelector('[role="menu"]')?.textContent).toContain(
+      en.admin.viewRecord,
+    );
+    expect(document.body.querySelector('[data-menu-id="role.update"]')).toBeNull();
   });
 
   it('updates settings tab titles and actions', async () => {
@@ -75,10 +104,11 @@ describe('admin locale changes without remounting', () => {
     await router.push('/settings');
     const wrapper = mount(AdminSettingsView, { global: { plugins: [i18n, router] } });
     wrappers.push(wrapper);
-    expect(wrapper.text()).toContain(en.configuration.addSetting);
+    const add = wrapper.get(`button[aria-label="${en.configuration.addSetting}"]`);
+    expect(add.text()).toBe('');
     i18n.global.locale.value = 'ru';
     await nextTick();
-    expect(wrapper.text()).toContain(ru.configuration.addSetting);
+    expect(add.attributes('aria-label')).toBe(ru.configuration.addSetting);
     expect(wrapper.get('[role="tablist"]').text()).toContain(ru.admin.featureFlags);
   });
 
@@ -117,7 +147,10 @@ describe('admin locale changes without remounting', () => {
       ],
     });
     await router.push('/accounts');
-    const wrapper = mount(AdminResourcePageView, { attachTo: document.body, global: { plugins: [i18n, router] } });
+    const wrapper = mount(AdminResourcePageView, {
+      attachTo: document.body,
+      global: { plugins: [i18n, router] },
+    });
     wrappers.push(wrapper);
     await flushPromises();
     expect(wrapper.find('.app-page-header__actions').exists()).toBe(false);

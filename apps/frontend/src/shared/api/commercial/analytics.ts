@@ -10,7 +10,7 @@ export function createCommercialAnalyticsApi(http: HttpClient): CommercialAnalyt
   return {
     get: (accountId, days) =>
       http.get<AccountAnalytics>(
-        `/accounts/${encodeURIComponent(accountId)}/analytics?days=${encodeURIComponent(String(days))}`,
+        `/accounts/${encodeURIComponent(accountId)}/analytics?days=${encodeURIComponent(String(days))}&currency_breakdown=1`,
         { validate: isAccountAnalytics },
       ),
   };

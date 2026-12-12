@@ -112,6 +112,10 @@ const props = withDefaults(defineProps<Props>(), {
   min-width: 0;
 }
 
+.app-settings-section__body:has(> :not(.app-settings-row)) {
+  row-gap: var(--gap-blocks);
+}
+
 .app-settings-section__body :slotted(.app-settings-row) {
   border-top: 1px solid var(--border);
   transition: var(--theme-transition);

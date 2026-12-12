@@ -6,10 +6,7 @@ import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useAccountStore } from '@/core/account/accountStore';
 import { useAuthStore } from '@/core/auth/authStore';
 import type { NavigationItem } from '@/shared/navigation/activeRoute';
-import {
-  isWorkspaceDestination,
-  workspaceDestinations,
-} from '@/modules/workspace/workspaceNavigation';
+import { workspaceDestinations } from '@/modules/workspace/workspaceNavigation';
 
 export type MenuLink = NavigationItem;
 
@@ -78,13 +75,11 @@ export function useMobileMenuLinks() {
   const workspaceLinks = computed<MenuLink[]>(() => {
     if (!adminAuth.isAuthenticated) return [];
     return [
-      ...(isWorkspaceDestination(route.name)
-        ? []
-        : workspaceDestinations.map(({ routeName, labelKey, menuLabelKey, icon }) => ({
-            label: t(menuLabelKey ?? labelKey),
-            routeName,
-            icon,
-          }))),
+      ...workspaceDestinations.map(({ routeName, labelKey, menuLabelKey, icon }) => ({
+        label: t(menuLabelKey ?? labelKey),
+        routeName,
+        icon,
+      })),
       {
         label: t('navigation.chat'),
         to: { name: 'universal-chat' },

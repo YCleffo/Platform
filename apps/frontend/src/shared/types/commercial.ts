@@ -572,6 +572,13 @@ export interface AuditEventPage {
   next_cursor: string | null;
 }
 
+export interface AccountAnalyticsCurrency {
+  currency: string;
+  mrr_minor: number;
+  paid_minor: number;
+  outstanding_minor: number;
+}
+
 export interface AccountAnalyticsBilling {
   subscription_status: string | null;
   billing_status: string | null;
@@ -583,6 +590,7 @@ export interface AccountAnalyticsBilling {
   payments_count: number;
   outstanding_minor: number;
   invoices_count: number;
+  by_currency: AccountAnalyticsCurrency[];
 }
 
 export interface AccountAnalyticsAuditDay {

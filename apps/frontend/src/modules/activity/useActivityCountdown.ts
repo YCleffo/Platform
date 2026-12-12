@@ -1,4 +1,5 @@
 import { computed, ref, type Ref } from 'vue';
+import { formatClockDuration } from '@/shared/formatting/duration';
 import type { ActivityAttempt } from './activityApi';
 
 export function isActiveAttempt({ state }: Pick<ActivityAttempt, 'state'>): boolean {
@@ -21,12 +22,9 @@ export function useActivityCountdown(options: {
 
   const isDeadlineReached = computed(() => secondsLeft.value === 0);
 
-  const formattedTimeLeft = computed(() => {
-    if (secondsLeft.value === null) return null;
-    const mins = Math.floor(secondsLeft.value / 60);
-    const secs = secondsLeft.value % 60;
-    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
-  });
+  const formattedTimeLeft = computed(() =>
+    secondsLeft.value === null ? null : formatClockDuration(secondsLeft.value),
+  );
 
   function syncMonotonicDeadline(snapshot: DeadlineSnapshot): void {
     const { remainingSeconds, expiresAt, serverNow } = snapshot;

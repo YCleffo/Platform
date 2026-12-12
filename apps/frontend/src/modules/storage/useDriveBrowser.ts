@@ -1,27 +1,26 @@
-import { computed, ref, type Ref } from 'vue';
-import type { MediaAsset } from '@/shared/api/mediaApi';
-import {
-  getAssetFolder,
-  type DriveBreadcrumb,
-  type DriveFolder,
-  type DriveKindFilter,
-  type DriveSortDir,
-  type DriveSortField,
-  type DriveViewMode,
-} from './driveModel';
+import { computed, ref } from 'vue';
+import type { MediaSort } from '@/shared/api/mediaApi';
+import type { AppTableSort } from '@/shared/ui/data/AppTableToolbar.vue';
+import type { DriveBreadcrumb, DriveFolder, DriveKindFilter, DriveViewMode } from './driveModel';
 
-export interface DriveBrowserContext {
-  assets: Ref<MediaAsset[]>;
-}
-
-export function useDriveBrowser(context: DriveBrowserContext) {
+export function useDriveBrowser() {
   const currentFolder = ref('');
   const createdFolders = ref<string[]>([]);
+  const folders = ref<string[]>([]);
   const searchQuery = ref('');
   const kindFilter = ref<DriveKindFilter>('all');
-  const sortField = ref<DriveSortField>('date');
-  const sortDir = ref<DriveSortDir>('desc');
+  const sort = ref<{ key: MediaSort; direction: 'asc' | 'desc' }>({
+    key: 'date',
+    direction: 'desc',
+  });
   const viewMode = ref<DriveViewMode>('list');
+
+  function selectSort(value: AppTableSort | null): void {
+    const key = value?.key;
+    if (key === 'name' || key === 'date' || key === 'size' || key === 'kind') {
+      sort.value = { key, direction: value!.direction };
+    }
+  }
 
   const breadcrumbs = computed<DriveBreadcrumb[]>(() => {
     if (!currentFolder.value) return [];
@@ -32,82 +31,22 @@ export function useDriveBrowser(context: DriveBrowserContext) {
     }));
   });
 
-  const allKnownFolders = computed<string[]>(() => {
-    const set = new Set<string>();
-    const addAncestors = (folder: string) => {
-      const parts = folder.split('/').filter(Boolean);
-      for (let i = 1; i <= parts.length; i += 1) {
-        set.add(parts.slice(0, i).join('/'));
-      }
-    };
-    for (const f of createdFolders.value) addAncestors(f);
-    for (const asset of context.assets.value) {
-      const f = getAssetFolder(asset);
-      if (f) addAncestors(f);
-    }
-    return Array.from(set).sort();
-  });
-
   const childFolders = computed<DriveFolder[]>(() => {
-    const prefix = currentFolder.value ? `${currentFolder.value}/` : '';
-    const needle = searchQuery.value.trim().toLowerCase();
-    const seen = new Set<string>();
-    const result: DriveFolder[] = [];
-
-    for (const fullPath of allKnownFolders.value) {
-      if (!fullPath.startsWith(prefix)) continue;
-      const rest = fullPath.slice(prefix.length);
-      if (!rest || rest.includes('/')) continue;
-      if (needle && !rest.toLowerCase().includes(needle)) continue;
-      if (!seen.has(fullPath)) {
-        seen.add(fullPath);
-        result.push({ name: rest, path: fullPath });
+    const prefix = currentFolder.value ? currentFolder.value + '/' : '';
+    const names = new Set(folders.value);
+    for (const fullPath of createdFolders.value) {
+      if (fullPath.startsWith(prefix)) {
+        const child = fullPath.slice(prefix.length).split('/')[0];
+        if (child) names.add(child);
       }
     }
-    return result.sort((a, b) => a.name.localeCompare(b.name));
-  });
-
-  const visibleAssets = computed<MediaAsset[]>(() => {
     const needle = searchQuery.value.trim().toLowerCase();
-    const filtered = context.assets.value.filter((asset) => {
-      if (!needle && getAssetFolder(asset) !== currentFolder.value) {
-        return false;
-      }
-      if (needle && !asset.originalName.toLowerCase().includes(needle)) {
-        return false;
-      }
-      if (kindFilter.value !== 'all') {
-        const k = asset.kind;
-        if (kindFilter.value === 'audio' && k !== 'audio' && k !== 'voice') return false;
-        if (kindFilter.value === 'video' && k !== 'video' && k !== 'video_note') return false;
-        if (
-          kindFilter.value !== 'audio' &&
-          kindFilter.value !== 'video' &&
-          k !== kindFilter.value
-        ) {
-          return false;
-        }
-      }
-      return true;
-    });
-
-    const dir = sortDir.value === 'asc' ? 1 : -1;
-    return [...filtered].sort((a, b) => {
-      if (sortField.value === 'name') {
-        return a.originalName.localeCompare(b.originalName) * dir;
-      }
-      if (sortField.value === 'size') {
-        return (a.sizeBytes - b.sizeBytes) * dir;
-      }
-      const ta = Date.parse(a.updatedAt ?? a.createdAt) || 0;
-      const tb = Date.parse(b.updatedAt ?? b.createdAt) || 0;
-      return (ta - tb) * dir;
-    });
+    const direction = sort.value.key === 'name' && sort.value.direction === 'desc' ? -1 : 1;
+    return Array.from(names)
+      .filter((name) => name.toLowerCase().includes(needle))
+      .sort((a, b) => direction * a.localeCompare(b))
+      .map((name) => ({ name, path: prefix + name }));
   });
-
-  const totalBytes = computed(() =>
-    context.assets.value.reduce((sum, asset) => sum + (asset.sizeBytes || 0), 0),
-  );
 
   function openFolder(path: string): void {
     currentFolder.value = path;
@@ -128,20 +67,20 @@ export function useDriveBrowser(context: DriveBrowserContext) {
 
   function resetFolder(): void {
     currentFolder.value = '';
+    folders.value = [];
+    createdFolders.value = [];
   }
 
   return {
     currentFolder,
-    createdFolders,
+    folders,
     searchQuery,
     kindFilter,
-    sortField,
-    sortDir,
+    sort,
+    selectSort,
     viewMode,
     breadcrumbs,
     childFolders,
-    visibleAssets,
-    totalBytes,
     openFolder,
     goUpFolder,
     addCreatedFolder,

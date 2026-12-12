@@ -600,7 +600,7 @@ export const coreResources: Resource[] = [
     title: 'admin.permissions',
     path: '/core/permissions',
     permission: 'core.rbac.read',
-    columns: ['code', 'module', 'description'],
+    columns: ['name', 'code', 'description'],
     paginated: true,
     actions: [],
   },

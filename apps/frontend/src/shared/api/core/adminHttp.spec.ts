@@ -2,7 +2,12 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { coreAdminAuth } from './adminAuth';
 import { coreAdminHttp } from './adminHttp';
-import { ApiError, NetworkError, SupersededOperationError } from '@/shared/api/errors';
+import {
+  ApiError,
+  NetworkError,
+  RequestAbortedError,
+  SupersededOperationError,
+} from '@/shared/api/errors';
 vi.mock('./adminAuth', () => ({ coreAdminAuth: { refresh: vi.fn() } }));
 const tokens = (id: string) => ({
   accessToken: `access-${id}`,
@@ -11,6 +16,8 @@ const tokens = (id: string) => ({
   sessionExpiresAt: '2099',
   sessionId: id,
 });
+const expiry = (accessExpiresAt: string, id = 'A') => ({ ...tokens(id), accessExpiresAt });
+const expired = () => expiry('2000-01-01T00:00:00Z');
 const reply = (value: unknown, status = 200) =>
   new Response(
     JSON.stringify(
@@ -80,6 +87,95 @@ describe('Core HTTP session ownership', () => {
     expect(coreAdminAuth.refresh).toHaveBeenCalledTimes(1);
     expect(coreAdminSession.epoch()).toBe(epoch);
     expect(fetch).toHaveBeenCalledTimes(4);
+  });
+  it.each(['', 'unrecognized', '0', '2000-02-30T00:00:00Z', '2099-01-01T00:00:00Z'])(
+    'sends the current token for unspecified, malformed or future expiry %j',
+    async (expiresAt) => {
+      coreAdminSession.set(expiry(expiresAt));
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply({ ok: true })));
+
+      await expect(coreAdminHttp.get('/persons')).resolves.toEqual({ ok: true });
+
+      expect(coreAdminAuth.refresh).not.toHaveBeenCalled();
+      expect(new Headers(vi.mocked(fetch).mock.calls[0]?.[1]?.headers).get('Authorization')).toBe(
+        'Bearer access-A',
+      );
+    },
+  );
+  it('does not send a request waiting for the old session refresh after a session switch', async () => {
+    coreAdminSession.set(expired());
+    const pending = deferred<ReturnType<typeof tokens>>();
+    vi.mocked(coreAdminAuth.refresh).mockReturnValue(pending.promise);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(['B'])));
+    const previous = coreAdminHttp.get('/persons');
+    expect(coreAdminAuth.refresh).toHaveBeenCalledExactlyOnceWith('refresh-A');
+    expect(fetch).not.toHaveBeenCalled();
+
+    coreAdminSession.set(tokens('B'));
+    await expect(coreAdminHttp.get('/accounts')).resolves.toEqual(['B']);
+    pending.resolve({ ...tokens('A'), accessToken: 'late-access-A' });
+
+    await expect(previous).rejects.toBeInstanceOf(SupersededOperationError);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(coreAdminSession.accessToken()).toBe('access-B');
+  });
+  it('cancels one request without cancelling another waiter on proactive refresh', async () => {
+    coreAdminSession.set(expired());
+    const pending = deferred<ReturnType<typeof tokens>>();
+    vi.mocked(coreAdminAuth.refresh).mockReturnValue(pending.promise);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply({ ok: true })));
+    const controller = new AbortController();
+    const cancelled = coreAdminHttp.get('/persons', controller.signal);
+    const active = coreAdminHttp.get('/accounts');
+    controller.abort();
+    pending.resolve({ ...tokens('A'), accessToken: 'access-new' });
+
+    await expect(cancelled).rejects.toBeInstanceOf(RequestAbortedError);
+    await expect(active).resolves.toEqual({ ok: true });
+    expect(coreAdminAuth.refresh).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it('does not send an expired access token if the refresh is rejected', async () => {
+    coreAdminSession.set(expired());
+    vi.stubGlobal('fetch', vi.fn());
+    vi.mocked(coreAdminAuth.refresh).mockRejectedValue(
+      new ApiError(401, 'auth.refresh.invalid', 'expired'),
+    );
+
+    await expect(coreAdminHttp.get('/persons')).rejects.toBeInstanceOf(SupersededOperationError);
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(coreAdminAuth.refresh).toHaveBeenCalledTimes(1);
+    expect(coreAdminSession.accessToken()).toBeNull();
+  });
+  it('keeps the session when proactive refresh is unavailable and allows a later request to retry', async () => {
+    coreAdminSession.set(expired());
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply({ ok: true })));
+    vi.mocked(coreAdminAuth.refresh)
+      .mockRejectedValueOnce(new NetworkError())
+      .mockResolvedValueOnce({ ...tokens('A'), accessToken: 'access-new' });
+
+    await expect(coreAdminHttp.get('/persons')).rejects.toBeInstanceOf(NetworkError);
+    expect(coreAdminSession.accessToken()).toBe('access-A');
+    expect(fetch).not.toHaveBeenCalled();
+
+    await expect(coreAdminHttp.get('/persons')).resolves.toEqual({ ok: true });
+    expect(coreAdminAuth.refresh).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it('does not run another refresh when the first request with a renewed token returns 401', async () => {
+    coreAdminSession.set(expired());
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(null, 401)));
+    vi.mocked(coreAdminAuth.refresh).mockResolvedValue({
+      ...tokens('A'),
+      accessToken: 'access-new',
+    });
+
+    await expect(coreAdminHttp.get('/persons')).rejects.toBeInstanceOf(SupersededOperationError);
+
+    expect(coreAdminAuth.refresh).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(coreAdminSession.accessToken()).toBeNull();
   });
   it.each(['success', 'failure'] as const)(
     'does not let a late A refresh %s replace or log out B',

@@ -2,6 +2,7 @@
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import { formatDateTime } from '@/shared/formatting/date';
 import { useEducationI18n } from '../i18n';
 import { isLearningAssignmentOpen } from './learningAssignments';
 import { studentSession } from './session';
@@ -9,13 +10,6 @@ import type { StudentAssignment } from './api';
 
 defineProps<{ items: readonly StudentAssignment[]; selectedId: string }>();
 const { t, locale } = useEducationI18n();
-function when(value: string): string {
-  return new Intl.DateTimeFormat(locale.value, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: studentSession.timezone,
-  }).format(new Date(value));
-}
 </script>
 
 <template>
@@ -47,7 +41,7 @@ function when(value: string): string {
             v-if="assignment.createdAt"
             class="app-secondary-text"
           >
-            {{ when(assignment.createdAt) }}
+            {{ formatDateTime(assignment.createdAt, locale, studentSession.timezone) }}
           </p>
         </div>
         <strong v-if="assignment.id === selectedId">

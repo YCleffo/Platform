@@ -72,15 +72,21 @@ watch(
   },
 );
 const sectionLabel = computed(() => {
+  if (route.meta.interfaceSettings) return translate('nav.interfaceSettings');
   if (route.name === 'education-profile') return translate('navigation.profile');
   if (route.name === 'education-devices') return t('education.computers');
   if (route.path.startsWith('/programs')) return t('education.programs');
   const resource = teacherResourceLinks.find((link) => link.route === route.name);
   return t(resource?.label ?? `education.${String(route.meta.educationTab ?? 'today')}`);
 });
-const mobileSection = computed(() =>
-  route.meta.educationTab === 'homework' ? 'more' : route.meta.educationTab,
+const courseSection = computed(() =>
+  route.meta.educationTab === 'homework'
+    ? teacherCourseLinks[0].route
+    : route.path.startsWith('/programs')
+      ? teacherCourseLinks[1].route
+      : undefined,
 );
+const mobileSection = computed(() => courseSection.value ?? String(route.meta.educationTab ?? ''));
 const bottomNavigation = computed(() =>
   navigation.map((item) => ({
     label: t(`education.${item.key}`),
@@ -91,7 +97,7 @@ const bottomNavigation = computed(() =>
   })),
 );
 const desktopNavigation = computed(() => {
-  const programs = route.path.startsWith('/programs');
+  const programs = courseSection.value === teacherCourseLinks[1].route;
   const primary = navigation.map((item) => ({
     route: item.routeName,
     label: `education.${item.key}`,
@@ -144,7 +150,6 @@ const menuGroups = computed<MenuGroup[]>(() => [
   {
     key: 'education-workspace',
     title: t('education.workspace'),
-    activeRoute: String(route.name ?? ''),
     links: [
       ...teacherCourseLinks.map((link) => ({
         label: t(link.label),
@@ -208,7 +213,8 @@ onBeforeUnmount(() => {
     class="education-shell"
     main-id="education-main"
     :items="bottomNavigation"
-    :active-route="String(mobileSection || 'today')"
+    :active-route="mobileSection"
+    :parent-route="courseSection ? 'more' : undefined"
     :groups="menuGroups"
     :sidebar="sidebar"
     :page-label="sectionLabel"
@@ -246,8 +252,9 @@ onBeforeUnmount(() => {
         compact
       />
     </template>
+    <RouterView v-if="route.meta.interfaceSettings" />
     <EducationState
-      v-if="workspace.loading || workspace.error"
+      v-else-if="workspace.loading || workspace.error"
       :loading="workspace.loading"
       :error="workspace.error"
       @retry="workspace.loadContext"

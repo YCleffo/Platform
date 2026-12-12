@@ -82,10 +82,7 @@ return [
             $container->get(BillingNotificationRecipientPolicy::class),
         );
     },
-    RealtimeChannelAuthorizerInterface::class => [
-        'class' => DefaultRealtimeChannelAuthorizer::class,
-        '__construct()' => ['educationEnabled' => getenv('EDUCATION_ENABLED') === '1'],
-    ],
+    RealtimeChannelAuthorizerInterface::class => DefaultRealtimeChannelAuthorizer::class,
     WebSocketServer::class => [
         '__construct()' => [
             'redisHost' => (string) ($redis['host'] ?? '127.0.0.1'),

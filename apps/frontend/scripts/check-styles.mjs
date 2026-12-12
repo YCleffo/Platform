@@ -12,11 +12,9 @@ const whiteContentSurfaces = new Set([
   'modules/commercial/security/MfaSetupDialog.vue',
   'shared/ui/media/DocumentPreview.vue',
 ]);
-// These dimensions align fixed elements or reserve room for them in the layout.
+// Screen-reader-only clipping offsets are independent of layout density.
 const fixedSpacing = new Set([
-  'modules/workspace/CommandPalette.vue|.cmd-palette__backdrop|padding|88px',
   'shared/styles/base.css|.visually-hidden|margin|-1px',
-  'shared/ui/navigation/AppBottomNav.vue|.app-bottom-nav__pill|margin-top|-21px',
 ]);
 for (const relative of readdirSync(root, { recursive: true })) {
   if (!/\.(css|vue)$/.test(relative)) continue;
@@ -36,9 +34,9 @@ for (const relative of readdirSync(root, { recursive: true })) {
       if (/\b(?:linear|radial|conic)-gradient\s*\(/i.test(decl.value)) {
         problems.push(`${relative}: use flat UI colors instead of gradients: ${decl.toString()}`);
       }
-      if (/^(?:(?:padding|margin)(?:-[\w-]+)?|(?:column-|row-)?gap)$/.test(decl.prop)) {
+      if (/^(?:(?:scroll-)?(?:padding|margin)(?:-[\w-]+)?|(?:column-|row-)?gap)$/.test(decl.prop)) {
         const value = decl.value.replace(/\b(?:var|env)\([^()]*\)/g, '');
-        for (const [length, number] of value.matchAll(/(?<![\w.-])(-?\d*\.?\d+)(?:px|rem)\b/g)) {
+        for (const [length, number] of value.matchAll(/(?<![\w.-])(-?\d*\.?\d+)(?:px|r?em|[sld]?v[hw]|ch|pt|cm|mm|in)\b/g)) {
           if (Number(number) && !fixedSpacing.has(`${filename}|${decl.parent.selector}|${decl.prop}|${length}`)) {
             problems.push(`${relative}: spacing must use a design token: ${decl.toString()}`);
           }

@@ -11,9 +11,9 @@ import { useToast } from '@/shared/composables/useToast';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { AppIcon, Info } from '@/shared/ui/icons';
+import AppMenu from '@/shared/ui/menus/AppMenu.vue';
 import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
-import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
@@ -54,6 +54,9 @@ const { t, te, n, locale } = useI18n();
 const toast = useToast();
 const copyTableValues = useCopyTableValues();
 const toolbar = ref<InstanceType<typeof AppTableToolbar> | null>(null);
+const globalMenuTrigger = ref<InstanceType<typeof AppButton> | null>(null);
+const globalMenuId = `resource-actions-${useId()}`;
+const globalMenuOpen = ref(false);
 const table = useTemplateRef('table');
 const selecting = ref(false);
 const selectedRowKeys = ref<Array<string | number>>([]);
@@ -207,6 +210,18 @@ const globals = computed(() =>
     return op ? [op] : [];
   }),
 );
+const globalCommands = computed(() =>
+  globals.value.map((op) => ({
+    id: op.key,
+    label: t(op.label),
+    icon: op.icon,
+    danger: op.danger,
+    disabled: Boolean(error.value) || refreshing.value,
+  })),
+);
+watch(globalMenuTrigger, (button) => {
+  if (!button) globalMenuOpen.value = false;
+});
 const create = computed(() => (props.config.create ? operation(props.config.create) : undefined));
 function actions(row: Record<string, unknown>): CoreOperation[] {
   return props.config.actions.flatMap((key) => {
@@ -501,6 +516,10 @@ function choose(item: MenuItem, row: Record<string, unknown>): void {
   const op = actions(row).find((o) => o.key === item.id);
   if (op) start(op, row);
 }
+function chooseGlobal(item: MenuItem): void {
+  const op = globals.value.find((operation) => operation.key === item.id);
+  if (op) start(op);
+}
 function goToPage(next: number): void {
   offset.value = Math.max(0, next);
   void load(true);
@@ -576,28 +595,6 @@ onBeforeUnmount(() => {
         {{ t('admin.recordsTotal', { total: n(visibleDirectoryTotal) }) }}
       </span>
     </template>
-    <template
-      v-if="globals.length"
-      #header-actions
-    >
-      <AppToolbar
-        align="start"
-        :label="t('admin.actions')"
-      >
-        <template #start>
-          <AppButton
-            v-for="op in globals"
-            :key="op.key"
-            :variant="op.danger ? 'danger' : 'ghost'"
-            :disabled="!!error || refreshing"
-            @click="start(op)"
-          >
-            {{ t(op.label) }}
-          </AppButton>
-        </template>
-      </AppToolbar>
-    </template>
-
     <template
       v-if="canRead"
       #toolbar
@@ -718,6 +715,38 @@ onBeforeUnmount(() => {
             >
               <template v-if="compact">{{ t('admin.create') }}</template>
             </AppButton>
+            <template v-if="compact">
+              <AppButton
+                v-for="item in globalCommands"
+                :key="item.id"
+                :leading-icon="item.icon"
+                :variant="item.danger ? 'danger' : 'secondary'"
+                :disabled="item.disabled"
+                @click="chooseGlobal(item)"
+              >
+                {{ item.label }}
+              </AppButton>
+            </template>
+            <template v-else-if="globalCommands.length">
+              <AppButton
+                ref="globalMenuTrigger"
+                icon="more-horizontal"
+                variant="secondary"
+                :label="t('dataTable.moreControls')"
+                aria-haspopup="menu"
+                :aria-expanded="globalMenuOpen"
+                :aria-controls="globalMenuOpen ? globalMenuId : undefined"
+                @click="globalMenuOpen = !globalMenuOpen"
+              />
+              <AppMenu
+                :id="globalMenuId"
+                v-model="globalMenuOpen"
+                :anchor="globalMenuTrigger?.$el"
+                :label="t('admin.actions')"
+                :items="globalCommands"
+                @select="chooseGlobal"
+              />
+            </template>
           </template>
         </AppTableToolbar>
         <span

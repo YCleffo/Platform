@@ -121,7 +121,7 @@ const close = () => emit('select');
 .mobile-menu__content {
   display: flex;
   flex-direction: column;
-  gap: clamp(var(--space-12), 3dvh, var(--space-24));
+  gap: var(--space-20);
   min-block-size: 100%;
   max-inline-size: 40rem;
   margin-inline: auto;
@@ -190,5 +190,10 @@ const close = () => emit('select');
 .mobile-menu__actions {
   max-inline-size: 40rem;
   margin-inline: auto;
+}
+@media (max-height: 32rem) {
+  .mobile-menu__content {
+    gap: var(--space-12);
+  }
 }
 </style>

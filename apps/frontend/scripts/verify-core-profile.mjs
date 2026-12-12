@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import {
+import { shellAction,
   launchBrowser,
   navigateClientSide,
   selectDropdown,
@@ -184,7 +184,17 @@ async function inspectAdminDrawer() {
   const toggle = sidebar.getByRole('button', { name: 'Collapse sidebar', exact: true });
   const desktopCurrent = sidebar.locator('a[href="/admin/profile"]');
   await desktopCurrent.waitFor();
-  assert.ok(await page.locator('header a[href="/settings/appearance"]').isVisible());
+  await page.locator('header [data-shell-profile]').click();
+  const preferences = page.locator('[role="menu"] [data-menu-id="interface"]');
+  await preferences.waitFor();
+  const profileSpacing = await page.locator('.app-menu__heading').evaluate(heading => {
+    const first = heading.parentElement.querySelector('[data-menu-id]');
+    return first.getBoundingClientRect().top - heading.getBoundingClientRect().bottom;
+  });
+  assert.ok(profileSpacing > 0, 'Profile heading and first menu item must be separated');
+  assert.equal(await preferences.getAttribute('href'), '/admin/interface/appearance');
+  await page.keyboard.press('Escape');
+  await preferences.waitFor({ state: 'hidden' });
   assert.equal(await desktopCurrent.getAttribute('aria-current'), 'page');
   const marker = sidebar.locator('.app-nav-rail__marker');
   assert.ok(await marker.isVisible());
@@ -200,7 +210,7 @@ async function inspectAdminDrawer() {
   await skip.press('Enter');
   await page.waitForFunction(() => document.activeElement?.id === 'admin-main');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-  assert.ok(await page.locator('header a[href="/admin/profile"]').isVisible());
+  assert.ok(await page.locator('header [data-shell-profile]').isVisible());
   await page.setViewportSize({ width: 393, height: 852 });
   const trigger = page.locator('.app-layout__menu-button');
   const drawer = page.getByRole('dialog', { name: 'Menu', exact: true });
@@ -214,7 +224,7 @@ async function inspectAdminDrawer() {
   assert.deepEqual(await drawer.locator('.mobile-menu__content > nav a, .mobile-menu__section nav a').evaluateAll((links) =>
     links.map((link) => link.getAttribute('href')).sort(),
   ), desktopLinks.sort(), 'the desktop rail and mobile menu use the same destinations');
-  assert.ok(await drawer.locator('.mobile-menu__preferences a[href="/settings/appearance"]').isVisible());
+  assert.ok(await drawer.locator('.mobile-menu__preferences a[href="/admin/interface/appearance"]').isVisible());
   await page.waitForFunction(() => document.querySelector('.app-header').getBoundingClientRect().bottom >= innerHeight - 1);
   assert.ok((await close.boundingBox()).y < 100, 'the same close control stays at the top');
   assert.equal(
@@ -270,11 +280,25 @@ try {
   await page.locator('.core-profile-layout a[href="/admin/profile/consents"]').click();
   await page.waitForURL((url) => url.pathname === '/admin/profile/consents');
   await page.locator('.app-layout__page--transitioning').waitFor({ state: 'detached' });
-  const profileLink = page.locator('header a[href="/admin/profile"]');
+  const profileLink = page.locator('header [data-shell-profile]');
   await profileLink.waitFor();
   assert.equal((await profileLink.innerText()).trim(), '', 'The profile link displays an avatar');
   assert.match(await profileLink.getAttribute('aria-label'), /Fixture Person/);
   await profileLink.press('Enter');
+  const addAccount = page.locator('[role="menu"] [data-menu-id="add-account"]');
+  await addAccount.waitFor();
+  assert.equal(await addAccount.getAttribute('target'), '_blank');
+  assert.match(await addAccount.getAttribute('rel'), /noopener/);
+  assert.match(await addAccount.getAttribute('href'), /login/);
+  await page.keyboard.press('Escape');
+  await addAccount.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => document.activeElement?.hasAttribute('data-shell-profile'));
+  await shellAction(page, 'switch-account', 'Switch account');
+  await page.getByRole('dialog').waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  await profileLink.press('Enter');
+  await page.locator('[role="menu"] a[href="/admin/profile"]').click();
   await page.waitForURL((url) => url.pathname === '/admin/profile');
   await page.locator('#core-profile-givenName').waitFor();
   await page.locator('#core-profile-givenName').fill('Updated');
@@ -312,7 +336,7 @@ try {
   await consentsLink.click();
   await discardDialog.getByRole('button', { name: 'Discard changes' }).click();
   await page.waitForURL((url) => url.pathname === '/admin/profile/consents');
-  await profileLink.click();
+  await shellAction(page, 'profile');
   await page.locator('#core-profile-givenName').waitFor();
   assert.equal(await page.locator('#core-profile-givenName').inputValue(), 'Updated');
   states.push('Personal profile protects unsaved edits on navigation');
@@ -457,8 +481,8 @@ try {
     'consent review/version conflict/review again/grant/withdraw retry and protected definition',
   );
   await page.setViewportSize({ width: 1440, height: 1100 });
-  await page.getByRole('button', { name: 'Light theme', exact: true }).click();
-  await page.getByTestId('shell-locale-toggle').click();
+  await shellAction(page, 'theme', 'Light theme');
+  await shellAction(page, 'locale');
   await page.getByText('Согласие отозвано.', { exact: true }).waitFor();
   assert.equal(await page.getByText('Consent withdrawn.', { exact: true }).count(), 0);
   await page.emulateMedia({ reducedMotion: 'reduce' });

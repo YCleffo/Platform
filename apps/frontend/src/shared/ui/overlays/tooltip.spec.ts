@@ -4,6 +4,60 @@ import { describe, expect, it, vi } from 'vitest';
 import { vTooltip } from './tooltip';
 
 describe('shared tooltip', () => {
+  it('measures the nested label for overflow on hover, keyboard focus and resize', async () => {
+    const boxes = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(8, 80, 200, 44));
+    const name = 'A lengthy destination';
+    const wrapper = mount(
+      {
+        render: () =>
+          withDirectives(
+            h('a', { 'aria-label': name, href: '/test' }, [
+              h('span', { 'data-tooltip-label': '' }, name),
+            ]),
+            [[vTooltip, true, undefined, { right: true, overflow: true }]],
+          ),
+      },
+      { attachTo: document.body },
+    );
+    const link = wrapper.get('a').element;
+    const label = wrapper.get('span').element;
+    const matches = link.matches.bind(link);
+    vi.spyOn(link, 'matches').mockImplementation(
+      (selector) => selector === ':focus-visible' || matches(selector),
+    );
+    let width = 160;
+    Object.defineProperties(label, {
+      clientWidth: { get: () => width },
+      scrollWidth: { value: 160 },
+    });
+    const tooltip = () => document.querySelector('[role="tooltip"]');
+    try {
+      await wrapper.trigger('pointerenter');
+      expect(tooltip()).toBeNull();
+      await wrapper.trigger('pointerleave');
+      width = 110;
+      await wrapper.trigger('pointerenter');
+      expect(tooltip()?.textContent).toBe(name);
+      width = 160;
+      window.dispatchEvent(new Event('resize'));
+      await new Promise(requestAnimationFrame);
+      expect(tooltip()).toBeNull();
+      await wrapper.trigger('pointerleave');
+      width = 0;
+      link.focus();
+      expect(tooltip()?.textContent).toBe(name);
+      expect(link.hasAttribute('aria-describedby')).toBe(false);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(tooltip()).toBeNull();
+      expect(document.activeElement).toBe(link);
+    } finally {
+      wrapper.unmount();
+      boxes.mockRestore();
+    }
+  });
+
   it('places a tooltip beyond sticky navigation and dismisses it when the pointer leaves the trigger', async () => {
     const header = document.createElement('header');
     header.dataset.overlayOccluder = '';

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Activity\Api\ActivityAction;
 use App\Core\Auth\Infrastructure\RequireAuthentication;
-use App\Education\Api\PrivateResponse;
+use App\Shared\Infrastructure\Http\PrivateResponse;
 use Yiisoft\Router\Route;
 
 return [

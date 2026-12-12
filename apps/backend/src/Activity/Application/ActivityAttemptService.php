@@ -35,17 +35,7 @@ final readonly class ActivityAttemptService
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $aid = RealtimeService::assertUuid($activityId, 'activityId');
 
-        $activity = $this->access->loadActivityRow($orgId, $aid);
-        if (!is_array($activity)) {
-            throw new HttpError(404, 'activity_not_found');
-        }
-        $activity['config'] = ActivityPayload::decodeObject((string) ($activity['configJson'] ?? '{}'));
-        if (!$this->access->policy()->canAccessActivity($identity, $orgId, $activity)) {
-            throw new HttpError(403, 'activity_forbidden');
-        }
-        if (($activity['status'] ?? '') !== 'PUBLISHED') {
-            throw new HttpError(409, 'activity_not_published');
-        }
+        $activity = $this->loadStartableActivity($identity, $orgId, $aid);
 
         $rawAssignmentId = $input['assignmentId'] ?? null;
         $assignmentId = is_string($rawAssignmentId) && $rawAssignmentId !== ''
@@ -84,7 +74,6 @@ final readonly class ActivityAttemptService
             $assignmentId,
             $idempotencyKey,
             $resumeActive,
-            $activity,
             $plugin,
             $pluginCode,
             $policy,
@@ -95,6 +84,9 @@ final readonly class ActivityAttemptService
                 "SELECT pg_advisory_xact_lock(('x' || substr(md5(:lk), 1, 16))::bit(64)::bigint)",
                 [':lk' => $orgId . ':' . $personId . ':' . $aid],
             )->execute();
+
+            $this->access->lockLiveActivity($orgId, $aid, exclusive: false);
+            $activity = $this->loadStartableActivity($identity, $orgId, $aid);
 
             if ($idempotencyKey !== null) {
                 $existingId = $this->db->createCommand(
@@ -613,6 +605,23 @@ final readonly class ActivityAttemptService
         );
 
         return $row;
+    }
+
+    /** @return array<string, mixed> */
+    private function loadStartableActivity(AuthenticatedIdentity $identity, string $orgId, string $aid): array
+    {
+        $activity = $this->access->loadActivityRow($orgId, $aid);
+        if ($activity === null) {
+            throw new HttpError(404, 'activity_not_found');
+        }
+        $activity['config'] = ActivityPayload::decodeObject((string) ($activity['configJson'] ?? '{}'));
+        if (!$this->access->policy()->canAccessActivity($identity, $orgId, $activity)) {
+            throw new HttpError(403, 'activity_forbidden');
+        }
+        if ($activity['status'] !== 'PUBLISHED') {
+            throw new HttpError(409, 'activity_not_published');
+        }
+        return $activity;
     }
 
     private function shouldRevealAnswers(

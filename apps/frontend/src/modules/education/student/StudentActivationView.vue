@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import AppCenteredPage from '@/shared/ui/pages/AppCenteredPage.vue';
 import { onScopeDispose, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -51,27 +50,25 @@ async function activate(): Promise<void> {
 }
 </script>
 <template>
-  <AppCenteredPage>
-    <AppFormPage
-      :title="t('education.activateStudentAccount')"
-      :action-error="error"
-      :submitting="busy"
-      :submit-disabled="!code.trim()"
-      :submit-label="t('education.activate')"
-      cancel-to="/student"
-      :cancel-label="t('education.studentCabinet')"
-      @submit="activate"
-    >
-      <AppInput
-        id="education-student-invite"
-        :hint="t('education.studentActivationHint')"
-        v-model="code"
-        :label="t('education.inviteCode')"
-        maxlength="64"
-        autocomplete="off"
-        required
-        :disabled="busy"
-      />
-    </AppFormPage>
-  </AppCenteredPage>
+  <AppFormPage
+    :title="t('education.activateStudentAccount')"
+    :action-error="error"
+    :submitting="busy"
+    :submit-disabled="!code.trim()"
+    :submit-label="t('education.activate')"
+    cancel-to="/student"
+    :cancel-label="t('education.studentCabinet')"
+    @submit="activate"
+  >
+    <AppInput
+      id="education-student-invite"
+      :hint="t('education.studentActivationHint')"
+      v-model="code"
+      :label="t('education.inviteCode')"
+      maxlength="64"
+      autocomplete="off"
+      required
+      :disabled="busy"
+    />
+  </AppFormPage>
 </template>

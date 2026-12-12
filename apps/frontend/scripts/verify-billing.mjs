@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { launchBrowser, openCommercialBilling, stableScreenshot } from './e2e-support.mjs';
+import { shellAction, launchBrowser, openCommercialBilling, stableScreenshot } from './e2e-support.mjs';
 
 const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
@@ -127,7 +127,7 @@ try {
   await country.press('Enter');
   await page.getByRole('alert').filter({ hasText: 'Enter a legal name and a two-letter country code.' }).waitFor();
   const billingPath = new URL(page.url()).pathname;
-  await page.getByRole('button', { name: 'EN: Change language' }).click();
+  await shellAction(page, 'locale', 'EN: Change language');
   await page.waitForFunction(() => document.documentElement.lang === 'ru');
   assert.equal(new URL(page.url()).pathname, billingPath);
   assert.equal(await legalName.inputValue(), 'Unsaved billing draft');
@@ -137,7 +137,7 @@ try {
   await page.getByRole('button', { name: 'Сохранить профиль для счетов', exact: true }).click();
   await page.getByRole('alert').filter({ hasText: 'Укажите юридическое название и двухбуквенный код страны.' }).waitFor();
   await page.getByText('месяц · ×3', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'RU: Сменить язык' }).click();
+  await shellAction(page, 'locale', 'RU: Сменить язык');
   await page.waitForFunction(() => document.documentElement.lang === 'en');
   assert.equal(await legalName.inputValue(), 'Unsaved billing draft');
   await page.getByRole('button', { name: 'Save billing profile', exact: true }).click();
@@ -227,11 +227,11 @@ try {
   assert.equal(renewalKeys.at(-2), renewalKeys.at(-1), 'Step-up keeps the original request idempotency key');
   states.push('distinct domain, lost response, MFA enrollment and recent-auth outcomes; no implicit execution on return');
   states.push('receipt, history search, period-end auto-renew cancellation preserves active access');
-  await page.getByRole('button', { name: 'EN: Change language' }).click();
+  await shellAction(page, 'locale', 'EN: Change language');
   await page.locator('#billing-plan').click();
   await page.getByRole('menuitemradio', { name: /Fixture plan · месяц/u }).waitFor();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'RU: Сменить язык' }).click();
+  await shellAction(page, 'locale', 'RU: Сменить язык');
   await page.locator('#billing-quantity').fill('2');
   await page.getByRole('button', { name: 'Request plan change', exact: true }).click();
   await page.getByText('Plan change requested.', { exact: true }).waitFor();

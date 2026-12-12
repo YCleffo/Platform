@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
 import { checkCoreBrowserFixture } from './core-browser-fixture.mjs';
-import { launchBrowser, stableScreenshot, waitForMailToken } from './e2e-support.mjs';
+import { shellAction, launchBrowser, stableScreenshot, waitForMailToken } from './e2e-support.mjs';
 
 const env = process.env;
 const APP = env.APP_URL;
@@ -47,7 +47,7 @@ async function loginBrowser(account, password = account.password) {
   await submit();
 }
 async function signOutBrowser() {
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await shellAction(page, 'logout', 'Sign out');
   await page.waitForURL(url => url.pathname === '/admin/login');
   await page.locator('#admin-identifier').waitFor();
 }

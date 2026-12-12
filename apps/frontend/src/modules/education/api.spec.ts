@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiResponseError } from '@/shared/api/errors';
+import { activityApi } from './activityApi';
 import { educationApi } from './api';
+import { studentPortalApi } from './student/api';
 
 vi.mock('@/shared/api/core/adminHttp', () => ({
   coreAdminHttp: { request: vi.fn(), binary: vi.fn() },
@@ -21,6 +23,73 @@ const header = {
 
 describe('Education response boundary', () => {
   beforeEach(() => vi.mocked(coreAdminHttp.request).mockReset());
+
+  it('accepts all enabled built-in definition kinds in the teacher and student catalogs', async () => {
+    const items = [
+      ['platform-typing', 'typing'],
+      ['platform-logic', 'web-game'],
+      ['platform-assessment', 'test'],
+      ['platform-math-sprint', 'web-game'],
+      ['platform-memory', 'web-game'],
+    ].map(([code, kind], index) => ({
+      id: id.slice(0, -1) + (index + 1),
+      code,
+      kind,
+      name: code,
+      contractVersion: 1,
+      enabled: true,
+      config: {},
+      metrics: [],
+      requiredPermission: 'education.activities.use',
+    }));
+    vi.mocked(coreAdminHttp.request).mockResolvedValue({ items });
+    await expect(activityApi.catalog(id)).resolves.toEqual({ items });
+    await expect(studentPortalApi.activities(id)).resolves.toEqual({ items });
+  });
+
+  it('sends the student name filter and continuation offset to the scoped roster API', async () => {
+    const page = {
+      items: [{ id, personId: id, name: 'Маяк & дети', createdAt: header.now }],
+      limit: 50,
+      offset: 50,
+      nextOffset: null,
+    };
+    vi.mocked(coreAdminHttp.request).mockResolvedValue(page);
+    const signal = new AbortController().signal;
+    await expect(educationApi.students(id, 50, signal, '  Маяк & дети  ')).resolves.toEqual(page);
+    const request = vi.mocked(coreAdminHttp.request).mock.calls[0]!;
+    const url = new URL(request[0], 'http://localhost');
+    expect(url.pathname).toBe('/education/students');
+    expect(url.searchParams.get('q')).toBe('Маяк & дети');
+    expect(url.searchParams.get('offset')).toBe('50');
+    expect(request[1]).toEqual(
+      expect.objectContaining({ headers: { 'X-Education-Organization': id }, signal }),
+    );
+  });
+
+  it('sends both civil dates for calendar activity progress and retains the default read', async () => {
+    const progress = {
+      typing: { attempts: 0, bestWpm: null, averageAccuracy: null, history: [] },
+      logic: { attempts: 0, bestScore: null, history: [] },
+      achievements: [],
+      completedAssignments: 0,
+    };
+    vi.mocked(coreAdminHttp.request).mockResolvedValue(progress);
+    const signal = new AbortController().signal;
+    await expect(
+      activityApi.progress(id, signal, { from: '2026-03-01', to: '2026-03-31' }),
+    ).resolves.toEqual(progress);
+    expect(coreAdminHttp.request).toHaveBeenLastCalledWith(
+      '/education/student/activity-progress?from=2026-03-01&to=2026-03-31',
+      expect.objectContaining({ headers: { 'X-Education-Organization': id }, signal }),
+    );
+    await activityApi.progress(id, signal);
+    expect(coreAdminHttp.request).toHaveBeenLastCalledWith(
+      '/education/student/activity-progress',
+      expect.any(Object),
+    );
+  });
+
   it('accepts the paginated curriculum catalog and immutable group assignment snapshot', async () => {
     const program = { id, name: 'Program', description: '', version: 1, archivedAt: null };
     const page = { items: [program], limit: 50, offset: 0, nextOffset: null };

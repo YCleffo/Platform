@@ -481,7 +481,7 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
   const trashed = await listTrash;
   assert.ok(trashed.ok(), 'Trash must remain accessible after Undo expires');
   assert.ok((await trashed.json()).data.items.some((item) => item.id === persistentTrashId));
-  await page.locator('.ws-trash__item-title').and(page.getByText(reloadName, { exact: true })).waitFor();
+  await page.getByTestId('trash-item').getByText(reloadName, { exact: true }).waitFor();
   mkdirSync('screenshots/education-real', { recursive: true });
   await page.screenshot({ path: 'screenshots/education-real/storage-recovery.png', animations: 'disabled' });
   console.log('Verified signed S3 bytes, cancellation, retry, quota, ambiguous completion, stale conflict, organization changes and recoverable Workspace Trash with Undo and expiry.');

@@ -21,7 +21,8 @@ export function useDrivePreview(context: DrivePreviewContext) {
       durationHint: asset.durationSeconds ?? undefined,
       kind: isPlayableMedia(asset.kind) ? asset.kind : undefined,
       ...assetPlayback(org, asset.id),
-      previewSource: asset.kind === 'image' ? assetImagePreview(org, asset.id) : undefined,
+      previewSource:
+        asset.kind === 'image' && asset.previewUrl ? assetImagePreview(org, asset.id) : undefined,
       onStart: () => queueFolderMedia(asset.id),
     };
   }

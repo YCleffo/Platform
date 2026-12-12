@@ -25,6 +25,7 @@ import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 import { formatDate, formatDateTime } from '@/shared/formatting/date';
 import { formatFileSize } from '@/shared/formatting/fileSize';
 import { formatMoney } from '@/shared/formatting/money';
+import { formatNumber } from '@/shared/formatting/number';
 import {
   BROWSER_SHORTCUTS,
   isEditingShortcutTarget,
@@ -492,7 +493,7 @@ function displayValue(column: AppDataTableColumn<Row>, row: Row): string {
     return formatMoney(Number(raw), currency, locale.value);
   }
   if (column.format === 'file-size') return formatFileSize(Number(raw), locale.value);
-  if (column.format === 'number') return new Intl.NumberFormat(locale.value).format(Number(raw));
+  if (column.format === 'number') return formatNumber(Number(raw), locale.value);
   return String(raw);
 }
 
@@ -547,6 +548,11 @@ const mobilePrimary = computed(() => mobilePrimaryColumn.value?.key);
 const mobileColumns = computed(() => props.columns.filter((column) => column.mobile !== 'hidden'));
 const mobileIdentityRow = computed(() => mobileColumns.value.length === 1);
 
+// A mobile list can hide the last data column. Keep the menu in a visible cell.
+const separateRowMenu = computed(
+  () => props.mobileLayout === 'list' && props.rowMenu && props.columns.at(-1)?.mobile === 'hidden',
+);
+
 function rowActionsLabel(row: Row): string {
   const column = mobilePrimaryColumn.value;
   return t('dataTable.rowActions', {
@@ -591,7 +597,7 @@ watch([() => props.selectable, () => motion.value.key], () => {
       'app-data-table--selection-active': props.selectable,
       'app-data-table--mobile-list': props.mobileLayout === 'list',
       'app-data-table--mobile-identity':
-        props.mobileLayout === 'list' && mobileIdentityRow && $slots.actions,
+        props.mobileLayout === 'list' && mobileIdentityRow && ($slots.actions || separateRowMenu),
     }"
   >
     <AppTableToolbar
@@ -918,7 +924,7 @@ watch([() => props.selectable, () => motion.value.key], () => {
                   </slot>
                 </th>
                 <th
-                  v-if="$slots.actions"
+                  v-if="$slots.actions || separateRowMenu"
                   scope="col"
                   role="columnheader"
                   class="app-data-table__actions-head"
@@ -998,6 +1004,7 @@ watch([() => props.selectable, () => motion.value.key], () => {
                   <div
                     v-if="
                       !$slots.actions &&
+                      !separateRowMenu &&
                       props.rowMenu?.(row).length &&
                       columnIndex === props.columns.length - 1
                     "
@@ -1030,7 +1037,7 @@ watch([() => props.selectable, () => motion.value.key], () => {
                   </slot>
                 </td>
                 <td
-                  v-if="$slots.actions"
+                  v-if="$slots.actions || separateRowMenu"
                   class="app-data-table__actions-cell"
                   role="cell"
                 >
@@ -1469,7 +1476,7 @@ watch([() => props.selectable, () => motion.value.key], () => {
     white-space: normal;
   }
 
-  .app-data-table--mobile-list tbody .app-data-table__select:not(:empty) {
+  .app-data-table--mobile-list tbody .app-data-table__select:not(:empty):not([aria-hidden='true']) {
     grid-column: 1;
   }
 
@@ -1482,7 +1489,7 @@ watch([() => props.selectable, () => motion.value.key], () => {
   }
 
   .app-data-table--mobile-list
-    .app-data-table__select:not(:empty)
+    .app-data-table__select:not(:empty):not([aria-hidden='true'])
     + .app-data-table__cell--mobile-primary {
     grid-column: 2;
   }
@@ -1509,7 +1516,9 @@ watch([() => props.selectable, () => motion.value.key], () => {
     grid-template-columns: minmax(0, 1fr) fit-content(45%);
   }
 
-  .app-data-table--mobile-identity tbody tr:has(> .app-data-table__select:not(:empty)) {
+  .app-data-table--mobile-identity
+    tbody
+    tr:has(> .app-data-table__select:not(:empty):not([aria-hidden='true'])) {
     grid-template-columns: auto minmax(0, 1fr) fit-content(40%);
   }
 

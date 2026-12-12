@@ -1,3 +1,4 @@
+import { ref } from 'vue';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { closeFileViewer, fileViewerSession } from '@/shared/media/fileViewer';
@@ -18,6 +19,7 @@ vi.mock('vue-i18n', async (importOriginal) => ({
   ...(await importOriginal<typeof import('vue-i18n')>()),
   useI18n: () => ({
     t: (key: string) => key,
+    locale: ref('en'),
   }),
 }));
 

@@ -12,6 +12,7 @@ interface TooltipOptions {
   press: boolean;
   delayed: boolean;
   cursor: boolean;
+  overflow: boolean;
 }
 
 const margin = 8;
@@ -60,6 +61,11 @@ function positionTooltip(
   options: TooltipOptions,
   cursorX?: number,
 ): boolean {
+  if (options.overflow) {
+    // The link owns hover and keyboard focus, but its label may have a smaller grid cell.
+    const label = trigger.querySelector<HTMLElement>('[data-tooltip-label]') ?? trigger;
+    if (label.scrollWidth <= label.clientWidth) return false;
+  }
   const { left, top, right, bottom, width, height } = readOverlayViewport();
   const anchor = trigger.getBoundingClientRect();
 
@@ -394,6 +400,7 @@ function syncTooltip(trigger: HTMLElement, { value, modifiers }: DirectiveBindin
         press: Boolean(modifiers.press),
         delayed: Boolean(modifiers.delayed),
         cursor: Boolean(modifiers.cursor),
+        overflow: Boolean(modifiers.overflow),
       }),
     );
 }

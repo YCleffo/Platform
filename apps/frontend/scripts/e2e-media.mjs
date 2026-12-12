@@ -152,6 +152,7 @@ for (const [id, [bytes, mime, name]] of Object.entries(viewerFixtureData)) {
     kind: mime.startsWith('image/') ? 'image' : 'document',
     originalName: name,
     originalMime: mime,
+    ...(mime.startsWith('image/') ? { thumbnailUrl: `/fixture-thumb/${id}` } : {}),
     status: 'READY',
     createdAt: when,
     sizeBytes: bytes.length,
@@ -209,6 +210,11 @@ try {
   await page.route('https://media-fixture.test/activity.wav', (route) =>
     serveMedia(route, audio, 'audio/wav'),
   );
+  await page.route('**/fixture-thumb/*', (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-1);
+    const [body, contentType] = viewerFixtureData[id];
+    return route.fulfill({ contentType, body });
+  });
   await page.route(
     (url) => url.pathname.startsWith('/api/'),
     async (route) => {
@@ -248,7 +254,25 @@ try {
           items: [noteMessage, ...[...voiceMessages].reverse(), ...fileMessages],
           hasMore: false,
         });
-      if (pathname === '/api/media') return ok(route, { items: assets, offset: 0, limit: 50 });
+      if (pathname === '/api/media') {
+        const offset = Number(searchParams.get('offset') ?? 0);
+        const limit = Number(searchParams.get('limit') ?? 25);
+        const key = searchParams.get('sort') ?? 'date';
+        const field = { date: 'createdAt', name: 'originalName', kind: 'kind', size: 'sizeBytes' }[key];
+        const direction = searchParams.get('direction') === 'asc' ? 1 : -1;
+        const sorted = [...assets].sort((a, b) =>
+          direction * (key === 'size' ? a[field] - b[field] : a[field].localeCompare(b[field], 'en')),
+        );
+        return ok(route, {
+          items: sorted.slice(offset, offset + limit),
+          total: assets.length,
+          fileCount: assets.length,
+          totalBytes: assets.reduce((sum, asset) => sum + asset.sizeBytes, 0),
+          folders: [],
+          offset,
+          limit,
+        });
+      }
       if (pathname.includes('/homework/files/') && pathname.endsWith('/transfer')) {
         return ok(route, {
           sizeBytes: audio.length,
@@ -374,8 +398,52 @@ try {
 
   await page.getByRole('link', { name: 'Storage' }).click();
   await page.getByTestId('drive-view-list').click();
-  const videoRow = page.getByRole('row', { name: /Storage clip/ });
-  await videoRow.getByRole('button', { name: 'Preview' }).click();
+  const driveRows = page.getByTestId('drive-file-row');
+  const driveFile = (name, action = 'Preview') =>
+    driveRows.getByRole('button', { name: `${action} ${name}`, exact: true });
+  const mobileViewport = page.viewportSize();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const thumbnail = driveFile('Picture A.png').locator('img');
+  await thumbnail.waitFor();
+  await thumbnail.evaluate((image) => image.decode());
+  assert.ok(await thumbnail.evaluate((image) => image.naturalWidth > 0));
+  const fileNameHeading = page.getByRole('columnheader', { name: 'File name' });
+  const sortByName = page.waitForResponse((response) => {
+    const { pathname, searchParams } = new URL(response.url());
+    return (
+      pathname === '/api/media' &&
+      searchParams.get('sort') === 'name' &&
+      searchParams.get('direction') === 'asc'
+    );
+  });
+  await fileNameHeading.getByRole('button').click();
+  await sortByName;
+  const names = assets.map(({ originalName }) => originalName).sort((a, b) => a.localeCompare(b, 'en'));
+  await driveRows.first().getByText(names[0], { exact: true }).waitFor();
+  assert.equal(await fileNameHeading.getAttribute('aria-sort'), 'ascending');
+  assert.deepEqual(await driveRows.locator('strong').allTextContents(), names);
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await driveRows.nth(1).getByRole('checkbox').click();
+  await driveRows.nth(4).getByRole('checkbox').click({ modifiers: ['Shift'] });
+  assert.deepEqual(
+    await driveRows.getByRole('checkbox').evaluateAll((boxes) => boxes.map((box) => box.checked)),
+    assets.map((_, index) => index >= 1 && index <= 4),
+  );
+  await page.getByRole('button', { name: 'Exit selection mode', exact: true }).click();
+  await driveRows.getByRole('checkbox').first().waitFor({ state: 'hidden' });
+  const audioRow = driveRows.filter({ hasText: 'Storage track.wav' });
+  assert.equal(await audioRow.getByRole('button').count(), 2);
+  await audioRow.getByRole('button', { name: 'Actions for Storage track.wav', exact: true }).click();
+  const fileMenu = page.getByRole('menu');
+  for (const name of ['Preview', 'Download', 'Rename file', 'Move to trash']) {
+    await fileMenu.getByRole('menuitem', { name, exact: true }).waitFor();
+  }
+  const driveDownload = page.waitForEvent('download');
+  await fileMenu.getByRole('menuitem', { name: 'Download', exact: true }).click();
+  assert.equal((await driveDownload).suggestedFilename(), 'Storage track.wav');
+  await fileMenu.waitFor({ state: 'hidden' });
+  await page.setViewportSize(mobileViewport);
+  await driveFile('Storage clip.webm').click();
   const dialog = page.getByRole('dialog');
   const openActions = async (name = 'File actions') => {
     const trigger = dialog.getByRole('button', { name, exact: true });
@@ -492,11 +560,10 @@ try {
 
   const viewerViewport = page.viewportSize();
   await page.setViewportSize({ width: 320, height: viewerViewport.height });
+  await driveFile('Range document.pdf').waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   const openFile = async (name) => {
-    await page
-      .getByRole('row', { name: new RegExp(name, 'i') })
-      .getByRole('button', { name: 'Preview' })
-      .click();
+    await driveFile(name).click();
     await dialog.getByRole('heading', { name }).waitFor();
   };
   const choose = async (id) => {
@@ -656,16 +723,15 @@ try {
   assert.ok(await page.evaluate(() => document.documentElement.dataset.theme === 'dark'));
   await page.getByRole('link', { name: 'Storage' }).click();
   await page.getByTestId('drive-view-list').click();
-  await page
-    .getByRole('row', { name: /Source.json/ })
-    .getByRole('button', { name: 'Просмотр' })
-    .click();
+  await mini.getByRole('button', { name: 'Свернуть плеер' }).click();
+  await driveFile('Source.json', 'Предпросмотр').click();
   const ruActions = await openActions('Действия с файлом');
   await ruActions.getByRole('menuitem', { name: 'Копировать текст', exact: true }).waitFor();
   await page.keyboard.press('Escape');
   await page.screenshot({ path: 'screenshots/file-viewer-e2e/dark-ru.png' });
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
+  await mini.getByRole('button', { name: 'Развернуть плеер' }).click();
   const box = await mini.boundingBox();
   assert.ok(box && box.x >= 0 && box.x + box.width <= 390 && box.y >= 0);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -690,6 +756,7 @@ try {
           'Inline mixed gallery, playback pause on slide change, fullscreen fallback at 320px',
           'Activity media',
           'Storage PDF/DOCX/XLSX/PPTX/JSON',
+          'Drive thumbnails, server sorting, Shift selection, row menu and filename preview',
           'invalid PDF',
           'unsupported and empty documents',
           'clipboard and download',

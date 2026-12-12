@@ -54,6 +54,9 @@ final class M2mBillingEventsTest extends InvoiceTestCase
         $this->event('invoice.issued', 'invoice', $otherInvoice, $other, ['total_minor' => 5000, 'currency' => 'RUB']);
         // A conflicting account hint must never become authority for an aggregate from another account.
         $this->event('invoice.issued', 'invoice', $otherInvoice, $account, ['total_minor' => 5000, 'currency' => 'RUB']);
+        // Older expiry producers wrote all three facts for one exhausted subscription.
+        $this->event('subscription.dunning_exhausted', 'subscription', $subscription, $account, ['subscription_id' => $subscription]);
+        $this->event('subscription.renewal_failed_or_expired', 'subscription', $subscription, $account, ['subscription_id' => $subscription]);
         $expiredCursor = $this->event('subscription.expired', 'subscription', $subscription, $account, [
             'subscription_id' => $subscription, 'grace_until' => '2026-12-31T23:59:59+00:00',
         ]);
@@ -98,6 +101,33 @@ final class M2mBillingEventsTest extends InvoiceTestCase
         $bindings->revokeOwner($owner, $account, $deployment, $binding);
         self::assertNull($bindings->active($deployment));
         self::assertSame([], (new BillingNotificationFeed($this->connection, $bindings))->page($deployment, 0, 100)['events']);
+    }
+
+    public function testNormalEndIsNotAChargeFailureButActualCollectionFailureIsReported(): void
+    {
+        [$owner, $account, , , , $subscription] = $this->invoiceContext('billing-feed-expiration', currency: 'RUB');
+        $activation = $this->activatePaid($account, $subscription, new \DateTimeImmutable('-1 day'), $this->uuid());
+        $authorization = new AccountAuthorization($this->connection);
+        (new \ControlPlane\Subscription\Application\DisableSubscriptionAutoRenewal($this->connection, $authorization))
+            ->disable($owner, $account, $subscription, 'billing-feed-expiration-disable', $this->uuid());
+        $deployment = $this->deployment($account);
+        $installation = $this->connection->fetchOne('SELECT installation_id FROM commercial.deployments WHERE id = ?', [$deployment]);
+        self::assertIsString($installation);
+        $coreOrg = $this->uuid();
+        $coreAccount = $this->uuid();
+        $bindings = new BillingNotificationRecipient($this->connection, $authorization);
+        $binding = $bindings->grant($owner, $account, $deployment, $coreOrg, $coreAccount);
+        self::assertTrue($bindings->confirm($deployment, $installation, $binding, $coreOrg, $coreAccount));
+        (new \ControlPlane\Subscription\Application\ExpireSubscription($this->connection))
+            ->expire($account, $subscription, new \DateTimeImmutable($activation['current_period_end']), $this->uuid());
+
+        $feed = new BillingNotificationFeed($this->connection, $bindings);
+        $page = $feed->page($deployment, 0, 100);
+        self::assertSame(['subscription.expired'], array_column($page['events'], 'event_type'));
+
+        $this->event('subscription.renewal_collection_failed', 'subscription', $subscription, $account, ['subscription_id' => $subscription]);
+        $page = $feed->page($deployment, (int) $page['next_cursor'], 100);
+        self::assertSame(['payment.failed'], array_column($page['events'], 'event_type'));
     }
 
     public function testCursorBarrierDoesNotPassALowerIdStillBeingWritten(): void

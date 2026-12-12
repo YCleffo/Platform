@@ -33,9 +33,9 @@ docker compose --profile control up -d --wait --wait-timeout 120
 ```powershell
 docker compose exec -T backend php yii db:check
 python scripts/database/migrate.py all
-python scripts/database/export_schema.py --plane core --check
-python scripts/database/export_schema.py --plane commercial --check
 ```
+
+Выполните [сверку с PostgreSQL](../database/README.md#проверка-и-обновление) для всех установленных областей, включая Education и DeviceManagement при их наличии. Экспорт `core` охватывает только `core` и `platform_runtime`. Выясните причину каждого расхождения до обновления эталонных файлов.
 
 Повтор миграций должен быть пустым. Сверьте готовность HTTP на фактических адресах клиента, ID запущенных образов и примонтированный код, счётчики рестартов, сигналы активности фоновых процессов, ограничения и триггеры. Не направляйте трафик на Commercial до окончания миграций и выдачи ролей. Восстановление доступности HTTP само по себе не подтверждает сохранность финансовых данных.
 

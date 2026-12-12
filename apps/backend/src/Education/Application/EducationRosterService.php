@@ -79,10 +79,39 @@ final readonly class EducationRosterService
         return $this->header($scope, $this->clock->now()->setTimezone(new DateTimeZone($scope->timezone)));
     }
 
-    /** @return array<string,mixed> */
-    public function studentsPage(Scope $scope, int $offset): array
+    /**
+     * @param array<array-key,mixed> $query
+     * @return array<string,mixed>
+     */
+    public function studentsPage(Scope $scope, int $offset, array $query = []): array
     {
-        return EducationPage::peoplePage($this->access, $scope, $this->store->students($scope, $offset), $offset);
+        $search = EducationPage::optionalText($query['q'] ?? null, 160);
+        if ($search === null) {
+            return EducationPage::peoplePage($this->access, $scope, $this->store->students($scope, $offset), $offset);
+        }
+
+        // Resolve names and access through the same projection as the directory. Stop at the next visible match.
+        $rows = [];
+        $remaining = $offset;
+        $scan = 0;
+        do {
+            $batch = EducationPage::peoplePage($this->access, $scope, $this->store->students($scope, $scan), $scan);
+            foreach ($batch['items'] as $student) {
+                if (mb_stripos($student['name'], $search) === false) {
+                    continue;
+                }
+                if ($remaining > 0) {
+                    $remaining--;
+                    continue;
+                }
+                $rows[] = $student;
+                if (count($rows) > $batch['limit']) {
+                    break 2;
+                }
+            }
+            $scan = $batch['nextOffset'];
+        } while ($scan !== null);
+        return EducationPage::page($rows, $offset);
     }
 
     /** @return array<string,mixed> */

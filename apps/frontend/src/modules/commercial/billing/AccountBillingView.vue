@@ -467,10 +467,11 @@ watch(
     </AppContentState>
 
     <RefundDialog
+      v-if="paymentDoc"
       v-model="refundOpen"
       :lines="refundLines"
       :quantities="refundQuantities"
-      :currency="paymentDoc?.currency ?? 'RUB'"
+      :currency="paymentDoc.currency"
       :total="refundTotal"
       :error="refundError"
       :busy="actionBusy"

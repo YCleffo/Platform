@@ -4,8 +4,6 @@ import { useI18n } from 'vue-i18n';
 import { useAdminResourceConfigs } from './adminConfigs';
 import ResourceTable from './workbench/ResourceTable.vue';
 import RbacMatrixView from './rbac/RbacMatrixView.vue';
-import AccountRoleAssignmentDialog from './rbac/AccountRoleAssignmentDialog.vue';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 
@@ -14,7 +12,6 @@ const configs = useAdminResourceConfigs();
 const rolesConfig = computed(() => configs.value.roles!);
 const permissionsConfig = computed(() => configs.value.permissions!);
 const tab = ref<'roles' | 'permissions' | 'matrix'>('roles');
-const showAssignDialog = ref(false);
 
 const tabs = computed<AppTabItem[]>(() => [
   { value: 'roles', label: rolesConfig.value.title },
@@ -32,49 +29,19 @@ function selectTab(value: string): void {
     class="admin-tabs"
     width="full"
   >
-    <div class="admin-tabs__header">
-      <AppTabs
-        :model-value="tab"
-        :items="tabs"
-        :label="t('admin.rbac')"
-        @update:model-value="selectTab"
-      />
-      <AppButton
-        variant="secondary"
-        size="m"
-        @click="showAssignDialog = true"
-      >
-        {{ $t('admin.assignRolesToEmployee') }}
-      </AppButton>
-    </div>
-
-    <RbacMatrixView v-if="tab === 'matrix'" />
-    <ResourceTable
-      v-else-if="tab === 'roles'"
-      :config="rolesConfig"
-    />
-    <ResourceTable
-      v-else
-      :config="permissionsConfig"
-    />
-
-    <AccountRoleAssignmentDialog
-      :open="showAssignDialog"
-      @close="showAssignDialog = false"
-    />
+    <AppTabs
+      :model-value="tab"
+      :items="tabs"
+      :label="t('admin.rbac')"
+      @update:model-value="selectTab"
+    >
+      <template #panel="{ value }">
+        <RbacMatrixView v-if="value === 'matrix'" />
+        <ResourceTable
+          v-else
+          :config="value === 'roles' ? rolesConfig : permissionsConfig"
+        />
+      </template>
+    </AppTabs>
   </AppPage>
 </template>
-
-<style scoped>
-.admin-tabs {
-  display: grid;
-  gap: var(--space-16);
-}
-.admin-tabs__header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-12);
-}
-</style>

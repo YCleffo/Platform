@@ -2,9 +2,9 @@
 
 [Русский](ACTIVITY_ENGINE_V3.md) · English
 
-The Activity Engine is the single runtime for typing trainers, math sprints, logic games, memory
-exercises and assessments in Platform. Education and Homework consume it through the canonical
-`/api/activity` contracts instead of maintaining per-module activity implementations.
+The Activity Engine runs typing trainers, math sprints, logic games, memory exercises, and assessments.
+`/api/activity` serves these workflows. The Education and Homework server adapters call
+`ActivityEngineService` in the learning context.
 
 ## Plugin contract
 
@@ -34,20 +34,45 @@ Configuration uses the plugin schema only. For example, typing uses `timeLimitSe
 `mode`, `difficulty` and `maxAttempts`; logic uses `rounds`, `difficulty`, `language` and
 `maxAttempts`. Stored homework and activity configs were normalized by
 `activity/005_activity_config_canonical.sql` and `education/030_activity_config_canonical.sql`.
-Old keys (`durationSeconds`, `roundCount`, `mode: phrases`) are rejected with `422 invalid_input`.
+The Education adapter rejects outdated settings with `422 invalid_input`. Activity's open practice
+applies participant settings allowed by the plugin schema.
 
 ## Runtime model
 
 - `activity.items` stores the authoring descriptor and active version per organization.
-- `activity.versions` stores immutable published config, content and policies.
+- `activity.versions` stores the configuration, content, and policies of a specific version.
 - `activity.assignments` binds group, student or homework targets with an optional config override.
 - `activity.attempts` stores participant state, answers, exercise snapshot, telemetry, evaluation
   and manual review.
+- `activity.attempt_events` stores state transitions and result review events.
 - `activity.question_bank` stores reusable assessment questions per organization.
+
+The [foreign keys](../database/activity/Activity_v1.dbml) verify individual IDs. They do not by themselves ensure that a version belongs to the selected activity or that an assignment, attempt and activity share an organization. Check these relationships when writing or importing records, including the active version on each item. [Homework links](../../apps/backend/migrations/education/025_workspace_and_homework_integrity.sql) also require the recipient and attempt to belong to the same learning context.
 
 Attempt creation, draft saving and submission run through the Activity Engine with server time,
 optimistic revisions, idempotency and assignment limits. Participants never receive answer keys
 before results are published.
+
+Assignments and attempts reference a specific version. New records use the `activity` schema.
+Assignments, attempt history, progress and achievements read from Activity. Both `assessment:` and `activity:` Realtime channels use `ActivityAccess::canSubscribe`, which denies subscriptions to trashed items. Historical Education tables remain for reconciliation and personal-data operations.
+Migrations [002](../../apps/backend/migrations/activity/002_activity_consolidation.sql) and
+[004](../../apps/backend/migrations/activity/004_activity_final_consolidation.sql) import older
+records by identifier. The shared [migration timeline](../../apps/backend/src/Shared/Database/MigrationTimeline.php)
+orders the phases and rechecks selected imports.
+
+[Education migration 034](../../apps/backend/migrations/education/034_activity_privacy_history.sql) verifies the source, participant, organization, version and result ownership. It fills missing typing and logic metrics, corrects revocation timestamps and removes account links that do not belong to the participant. Original snapshots remain available for reconciliation. Inconsistent ownership stops the migration.
+
+[Participant export and erasure](../../apps/backend/src/Activity/Application/ActivityPrivacyService.php) use `participant_person_id`. Exports read attempts and results from Activity and exclude exercise snapshots, answer keys and reviewer notes. Assessment results appear after publication. During erasure Education releases homework references and removes the participant's source records. Removing an assignment preserves other participants' attempts.
+
+`ActivityAuthoringService` locks the item inside the write transaction before reading the current
+version and status. Saving edits updates a draft. First publication requires `publish: true` and
+keeps that version. Republishing creates a new version so the published snapshot remains immutable.
+Editors send the last `updatedAt` as `expectedUpdatedAt`. A mismatch returns HTTP 409
+(`activity_changed`). Attempts use their own optimistic revision.
+
+`GET /api/activity/items` counts only items the caller can access. Use `offset` and `limit`
+(1–100, default 100) and follow `nextOffset` until it is null. Items in the trash are excluded
+from the catalog and cannot be edited, assigned or started until restored.
 
 ## Application services
 
@@ -55,32 +80,29 @@ before results are published.
 assignments) is owned by `ActivityAuthoringService`; attempt start/draft/read by
 `ActivityAttemptService`; evaluation, review, regrade, publication and invalidation by
 `ActivityGradingService`; the question bank, analytics and plugin catalog are separate services.
-`ActivityAccess` holds shared authorization/row access, and `ActivityAttemptRows` holds shared
-expiry/finalization SQL. Transactions, revision checks, idempotency and after-commit events stay in
-the owning service operation.
+`ActivityAccess` checks access to records. `ActivityAttemptRows` holds shared expiry and finalization
+SQL. Attempt grading, event registration, and invocation of the configured learning projection run
+in the operation's transaction. Realtime delivery reads committed events.
 
 The frontend runner (`ActivityRunnerView.vue`) keeps the single authoritative countdown in
 `useActivityCountdown.ts`, renders plugins through `activityRunnerPlugins.ts` and
 `ActivityRunnerStage.vue`, saves drafts through one debounced in-flight queue, and applies only
-responses with a current generation and a non-stale revision. Constructor preview, runner and
-results all mount the same canonical plugin/runner components.
+responses with a current generation and a non-stale revision. Activity owns the constructor,
+question types, editors, and translations. Assessment preview reuses the runner plugin.
+Review of saved attempts uses `UnifiedAttemptResultPanel`.
 
 ## API and permissions
 
-The canonical API is `/api/activity`: plugins, items, versions, assignments, attempts, results,
-analytics, question bank and assignment targets. Permissions are `activity.use`, `activity.create`,
-`activity.assign`, `activity.review` and `activity.manage`.
+`/api/activity` serves plugins, items, versions, assignments, attempts, results, analytics, and the
+question bank. The [permissions migration](../../apps/backend/migrations/activity/001_activity_engine.sql)
+registers `activity.use`, `activity.create`, `activity.assign`, and `activity.review`.
+`X-Education-Organization` selects the organization. The HTTP adapter also accepts
+`X-Platform-Organization` or `organizationId` when the primary header is absent.
 
-When `EDUCATION_ENABLED=1`, `EducationActivityDomainPolicy` is bound, so Activity permissions are
-checked together with Education organization membership and teacher/student roles. Homework links
-attempts to assignments through `HomeworkAttemptLinker` and never duplicates grading logic.
+With `EDUCATION_ENABLED=1`, `EducationActivityDomainPolicy` combines Activity permissions with
+organization membership and the Education role. `HomeworkAttemptLinker` links the stored result to
+the homework assignment. With Education disabled the runtime uses `DefaultActivityDomainPolicy`.
 
 ## Adding a plugin
 
-1. Implement `ActivityPluginInterface` in `App\Activity\Infrastructure\Plugins`.
-2. Register it in `ActivityPluginRegistry`.
-3. Define a canonical config schema and default config; choose a unique stable code.
-4. Add contract tests for deterministic generation, grading, masking and config validation.
-5. Document the activity in `docs/architecture/` and the plugin catalog if it is user-facing.
-
-Do not add per-module handlers, aliases for removed codes, or client-side grading.
+Registration, exercise generation, and grading are described in the [plugin contract](ACTIVITY_PLUGIN_CONTRACT.en.md).

@@ -248,18 +248,6 @@
           "type_schema": "pg_catalog"
         },
         {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": true,
-          "generated": "",
-          "type_name": "timestamptz",
-          "type_schema": "pg_catalog"
-        },
-        {
           "name": "media_state",
           "type": "character varying(16)",
           "comment": null,
@@ -317,6 +305,18 @@
           "nullable": false,
           "generated": "",
           "type_name": "jsonb",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
           "type_schema": "pg_catalog"
         }
       ],
@@ -6777,20 +6777,6 @@
             "file_id",
             "version"
           ],
-          "name": "versions_file",
-          "method": "btree",
-          "unique": false,
-          "primary": false,
-          "key_count": 2,
-          "predicate": null,
-          "definition": "CREATE INDEX versions_file ON storage.versions USING btree (file_id, version)",
-          "attribute_count": 2
-        },
-        {
-          "keys": [
-            "file_id",
-            "version"
-          ],
           "name": "versions_file_id_version_key",
           "method": "btree",
           "unique": true,
@@ -7989,6 +7975,30 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "job_title",
+          "type": "text",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "text",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "avatar_jpeg",
+          "type": "bytea",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "bytea",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": "Physical individuals separated from accounts. Core v1 base table (1 of 23). Data hygiene constraints applied.",
@@ -8168,6 +8178,21 @@
           "initially_deferred": false
         },
         {
+          "kind": "c",
+          "name": "persons_avatar_jpeg_bounded",
+          "columns": [
+            "avatar_jpeg"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (avatar_jpeg IS NULL OR octet_length(avatar_jpeg) >= 4 AND octet_length(avatar_jpeg) <= 131072 AND SUBSTRING(avatar_jpeg FROM 1 FOR 3) = decode('ffd8ff'::text, 'hex'::text) AND SUBSTRING(avatar_jpeg FROM octet_length(avatar_jpeg) - 1) = decode('ffd9'::text, 'hex'::text))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
           "kind": "n",
           "name": "persons_created_at_not_null",
           "columns": [
@@ -8228,6 +8253,21 @@
           "initially_deferred": false
         },
         {
+          "kind": "c",
+          "name": "persons_job_title_nonempty",
+          "columns": [
+            "job_title"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (job_title IS NULL OR char_length(job_title) >= 1 AND char_length(job_title) <= 120 AND job_title = btrim(job_title))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
           "kind": "p",
           "name": "persons_pkey",
           "columns": [
@@ -8281,7 +8321,8 @@
     "003_lifecycle_consistency.sql",
     "004_s3_transfers.sql",
     "005_media_foundation.sql",
-    "006_media_processing.sql"
+    "006_media_processing.sql",
+    "007_remove_duplicate_version_index.sql"
   ],
   "migration_sources": [
     {
@@ -8307,6 +8348,10 @@
     {
       "path": "apps/backend/migrations/storage/006_media_processing.sql",
       "sha256": "d0d562c4a10c94b14d907e00a05e19684972ffd3c9eed953dfec694aa0eb1e16"
+    },
+    {
+      "path": "apps/backend/migrations/storage/007_remove_duplicate_version_index.sql",
+      "sha256": "539c6bb62e855869a80f1a5c7dbe546f7ebb5e66b2111997fa780d5c77b1a6a3"
     }
   ]
 }

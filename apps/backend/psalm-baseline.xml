@@ -266,11 +266,6 @@
     <MixedOperand>
       <code><![CDATA[$key]]></code>
     </MixedOperand>
-  </file>  <file src="src/Education/Infrastructure/HomeworkPrivacy.php">
-    <MixedReturnTypeCoercion>
-      <code><![CDATA[$keys]]></code>
-      <code><![CDATA[list<array{storage_key:string}>]]></code>
-    </MixedReturnTypeCoercion>
   </file>
   <file src="src/Education/Infrastructure/ParentNotifications.php">
     <MixedOperand>

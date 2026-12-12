@@ -21,6 +21,7 @@ import {
   navigateClientSide,
   openCommercialBilling,
   selectDropdown,
+  shellAction,
   stableScreenshot,
 } from './e2e-support.mjs';
 await guard();
@@ -46,18 +47,24 @@ const page = await context.newPage();
 const errors = [];
 const states = [];
 const billingResponses = [];
+const requestPath = (request) => new URL(request.url()).pathname.replace(/\b[0-9a-f-]{36}\b/gi, ':id');
 page.on('console', (msg) => {
   if (msg.type() === 'error') {
     console.error(`[Browser Console Error] ${msg.text()}`);
   }
 });
 page.on('requestfailed', (req) => {
-  console.error(`[Browser Request Failed] ${req.method()} ${req.url()} - ${req.failure()?.errorText}`);
+  console.error(`[Browser Request Failed] ${req.method()} ${requestPath(req)} - ${req.failure()?.errorText}`);
 });
 page.on('pageerror', (error) => errors.push(error.message));
 page.on('response', (r) => {
-  if (r.request().method() === 'POST' && new URL(r.url()).pathname.startsWith('/api/control/')) {
-    const route = new URL(r.url()).pathname.replace(/\b[0-9a-f-]{36}\b/gi, ':id');
+  const route = requestPath(r.request());
+  if (r.status() >= 400) {
+    const failure = `[HTTP ${r.status()}] ${r.request().method()} ${route}`;
+    console.error(failure);
+    if (route.startsWith('/api/control/accounts/')) errors.push(failure);
+  }
+  if (r.request().method() === 'POST' && route.startsWith('/api/control/')) {
     billingResponses.push(`${route} ${r.status()}`);
   }
 });
@@ -76,6 +83,18 @@ async function until(read, expected, message) {
 async function clock(instant) {
   const offset = Math.ceil(new Date(instant).getTime() / 1000 - Date.now() / 1000);
   assert.ok(offset >= lastOffset && offset < 366 * 86400, 'Only forward bounded test time');
+  // Short retries fit within a browser session. End it explicitly so /login
+  // always requires fresh MFA after the jump, including during the grace period.
+  await navigateClientSide(page, '/cabinet');
+  await page.locator('a[href^="/accounts/"]').first().waitFor();
+  const [logout] = await Promise.all([
+    page.waitForResponse((r) =>
+      r.request().method() === 'POST' && requestPath(r.request()) === '/api/control/auth/browser/logout',
+    ),
+    shellAction(page, 'logout', 'Sign out'),
+  ]);
+  assert.equal(logout.status(), 204);
+  await page.waitForURL((url) => url.pathname === '/login');
   setBillingClock(`+${offset}s\n`);
   lastOffset = offset;
   const previous = probe;
@@ -89,7 +108,7 @@ async function clock(instant) {
     probe.monotonic - previous.monotonic < 120,
     'Host/monotonic clock must not jump with billing time',
   );
-  await uiLogin(page, owner); // Clock jumps intentionally expire old real sessions.
+  await uiLogin(page, owner);
 }
 const billing = (account) => openCommercialBilling(page, account);
 function invoiceHash(invoice) {
@@ -370,7 +389,7 @@ try {
     .getByRole('heading', { name: 'Subscription access is inactive', exact: true })
     .waitFor();
   await stableScreenshot(page, 'screenshots/billing-periodic-expired.png');
-  await page.getByRole('button', { name: /^EN:/ }).click();
+  await shellAction(page, 'locale', 'EN: Change language');
   await page.setViewportSize({ width: 393, height: 852 });
   await page.getByRole('heading', { name: 'Доступ по подписке неактивен', exact: true }).waitFor();
   assert.equal(

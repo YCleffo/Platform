@@ -3,6 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { ApiError } from '@/shared/api/errors';
+import { formatPercent } from '@/shared/formatting/number';
+import { i18n } from '@/shared/i18n';
 import {
   activityApi,
   type ActivityAttempt,
@@ -25,6 +27,7 @@ const props = defineProps<{
 const route = useRoute();
 const router = useRouter();
 const workspace = useEducationWorkspace();
+const { locale } = i18n.global;
 
 const resolvedAssessmentId = computed(
   () => props.assessmentId || (typeof route.params.id === 'string' ? route.params.id : ''),
@@ -217,7 +220,7 @@ onMounted(async () => {
                   {{
                     att.state === 'PENDING_REVIEW'
                       ? actT('manualReviewBadge')
-                      : `${att.percentage ?? 0}%`
+                      : formatPercent(att.percentage ?? 0, locale)
                   }}
                 </AppBadge>
               </div>

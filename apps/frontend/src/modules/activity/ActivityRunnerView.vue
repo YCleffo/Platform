@@ -4,6 +4,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
+import { formatNumber, formatPercent } from '@/shared/formatting/number';
+import { i18n } from '@/shared/i18n';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -16,6 +18,7 @@ import { loadLocalDraft, removeLocalDraft, saveLocalDraft } from './draftStorage
 import ActivityRunnerStage from './ActivityRunnerStage.vue';
 import { isActiveAttempt, useActivityCountdown } from './useActivityCountdown';
 
+const { locale } = i18n.global;
 const props = defineProps<{
   activityId?: string;
   attemptId?: string;
@@ -726,8 +729,10 @@ onBeforeUnmount(() => {
       >
         <strong>{{ actT('timeExpiredNote') }}</strong>
         <p v-if="attempt.percentage !== null">
-          {{ actT('scoreSummary') }}: {{ attempt.percentage }}% ({{ attempt.rawScore }} /
-          {{ attempt.maxScore }})
+          {{ actT('scoreSummary') }}: {{ formatPercent(attempt.percentage, locale) }} ({{
+            formatNumber(attempt.rawScore, locale)
+          }}
+          / {{ formatNumber(attempt.maxScore, locale) }})
         </p>
       </div>
 
@@ -740,8 +745,10 @@ onBeforeUnmount(() => {
         class="uact-result"
       >
         <h2>
-          {{ actT('scoreSummary') }}: {{ attempt.percentage }}% ({{ attempt.rawScore }} /
-          {{ attempt.maxScore }})
+          {{ actT('scoreSummary') }}: {{ formatPercent(attempt.percentage, locale) }} ({{
+            formatNumber(attempt.rawScore, locale)
+          }}
+          / {{ formatNumber(attempt.maxScore, locale) }})
         </h2>
         <p v-if="attempt.evaluation?.feedback">{{ attempt.evaluation.feedback }}</p>
       </div>

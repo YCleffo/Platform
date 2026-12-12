@@ -18,6 +18,7 @@ import { educationApi, type GroupActivityAttempt, type Student } from './api';
 import { activityApi } from './activityApi';
 import { defaultActivityConfig, type ActivityConfig } from './activityTypes';
 import { useEducationWorkspace } from './workspace';
+import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import { useOrganizationMutation, useOrganizationResource } from './organizationResource';
 import { useEducationError } from './resources';
 import { useEducationI18n } from './i18n';
@@ -393,14 +394,17 @@ function applyPeriod(): void {
           </RouterLink>
         </template>
         <template #cell-startedAt="{ row: attempt }">
-          {{ formatDateTime(attempt.startedAt, locale) }}
+          {{ formatDateTime(attempt.startedAt, locale, workspace.header?.timezone) }}
         </template>
         <template #cell-status="{ row: attempt }">
           <span v-if="attempt.wpm !== null && attempt.wpm !== undefined">
-            {{ attempt.wpm }} {{ actT('typingWpm') }} · {{ attempt.accuracy }}%
+            {{ formatNumber(attempt.wpm, locale) }} {{ actT('typingWpm') }} ·
+            {{ formatPercent(attempt.accuracy, locale) }}
           </span>
           <span v-else-if="attempt.score !== null && attempt.score !== undefined">
-            {{ attempt.correctAnswers }} / {{ attempt.totalRounds }} · {{ attempt.accuracy }}% ·
+            {{ formatNumber(attempt.correctAnswers, locale) }} /
+            {{ formatNumber(attempt.totalRounds, locale) }} ·
+            {{ formatPercent(attempt.accuracy, locale) }} ·
             {{ attempt.score }}
           </span>
           <span v-else>{{ t(`education.attempt_${attempt.status}`) }}</span>

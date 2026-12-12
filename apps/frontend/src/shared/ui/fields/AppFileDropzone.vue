@@ -2,9 +2,12 @@
 import { computed, ref, useId } from 'vue';
 import { Upload, X } from '@/shared/ui/icons';
 import { i18n } from '@/shared/i18n';
+import { formatPercent } from '@/shared/formatting/number';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import AppFilePreview from '@/shared/ui/media/AppFilePreview.vue';
+
+const { locale } = i18n.global;
 
 const props = withDefaults(
   defineProps<{
@@ -264,7 +267,7 @@ function removeFile(index: number): void {
           v-if="normalizedProgress !== null"
           class="app-dropzone__progress-pct"
         >
-          {{ normalizedProgress }}%
+          {{ formatPercent(normalizedProgress, locale) }}
         </span>
         <button
           v-if="cancellable && busy"

@@ -12,7 +12,10 @@ import HomeworkReviewView from './HomeworkReviewView.vue';
 import HomeworkForm from './HomeworkForm.vue';
 
 const state = vi.hoisted(() => ({ route: undefined as unknown, workspace: undefined as unknown }));
-vi.mock('vue-router', () => ({ useRoute: () => state.route }));
+vi.mock('vue-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue-router')>()),
+  useRoute: () => state.route,
+}));
 vi.mock('../workspace', () => ({ useEducationWorkspace: () => state.workspace }));
 vi.mock('../i18n', () => ({
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en'), students: String }),

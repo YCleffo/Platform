@@ -6,7 +6,7 @@ This document is mandatory when changes to Core, Commercial Control Plane, their
 
 ## Sources of Truth and Compatibility
 
-- The current database structure is defined by `apps/backend/migrations/sql/` and `apps/control-plane/migrations/`; it is verified by schema tests. DBML and explanatory texts are updated when migrations change.
+- [MigrationTimeline](../../apps/backend/src/Shared/Database/MigrationTimeline.php) orders the SQL files under `apps/backend/migrations/` for Core and its modules. Commercial uses Doctrine migrations in `apps/control-plane/migrations/`. After a schema change, verify the affected tables and regenerate the [catalogs and DBML](../database/README.en.md), including catalogs with foreign keys into the changed tables.
 - Keep existing public routes, event schemas, authentication methods, and data connections. Add compatible fields or a new contract version if the previous consumer does not understand the new format. Extensions, data migration, and deletion of the old structure are performed as separate releases; the old application must function during the update.
 - `contracts/openapi/` describes HTTP contracts, `contracts/events/` — inter-process events. Any change to a boundary involves updating the contract and compatibility tests for that change.
 

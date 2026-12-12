@@ -1,23 +1,40 @@
-# Platform development plan
+# Platform roadmap
 
 [Русский](PLATFORM_ROADMAP.md) · English
 
-## Universal Messenger
-
-Eureka Messenger uses `/api/chat`, `chat.*` and general file viewing tools. The feed opens at the current position, retains a anchor when loading history, does not shift the reader when receiving messages, and holds down the bottom when media or composer rises; replies, reactions, attachments, and contextual actions are available from the keyboard. Cloud Drive uses one media/store, general preview/upload, list and grid, retry for failed uploads, and context menu without duplicate players. In the accumulated history before deletion, Education migration compares participants, messages, attachments, reactions, and reading positions. The approval includes updating with historical data, several users in browser, WebSocket restoration, and permission check after access rejection. [Chat architecture](../architecture/CHAT_ARCHITECTURE.en.md) · [Media](../architecture/MEDIA_ARCHITECTURE.en.md)
-
-## Notifications and Realtime
-
-The shell opens a general panel and history. Modules use one API, a common Web Push queue and personal Realtime events. For delivering events of payment and subscriptions, it is necessary to connect the recipients Control Plane and Core with permission check for both accounts. Web Push verification on Android and iOS PWA remains a condition for release. [Notifications](../architecture/NOTIFICATIONS.en.md) · [Realtime](../architecture/REALTIME_ARCHITECTURE.en.md)
+Each section describes the current ownership boundaries and acceptance criteria. The [release criteria](../operations/READINESS.en.md) apply across the platform.
 
 ## Module boundaries
 
-- Core manages identities, organizations, rights, settings, and general user services.
-- Commercial manages subscriptions, payments, deployments, and billing. Educational data belongs to Education. [Commercial](../architecture/COMMERCIAL_CONTROL_PLANE.en.md)
-- Financial notifications in the general inbox are directed only to the confirmed recipient for a specific installation. The source of truth for subscriptions and payments remains in Commercial. [Notifications](../architecture/NOTIFICATIONS.en.md)
-- Education includes educational scenarios, Activities, student files, and class. Module deployment is optional. [Education](../architecture/EDUCATION_BACKEND.en.md)
-- New panels and tables in all modules use common buttons with icons and positioned tooltips for compact actions. Education and Chat have been translated into common external appearance owners: AppButton/AppIconButton/AppCard/AppBadge/AppInput/AppDropdown/AppCheckbox/AppDialog; alternative `.edu-*` controls and patches of internal class shared UI have been removed. [Interface components](../frontend/README.en.md#design-and-local-resources)
+Core manages people, accounts, organizations, permissions and settings. Commercial owns subscriptions, payments, invoices and deployments in a separate database. Education and DeviceManagement are opt-in. Activity, Chat, Notifications, Realtime, Storage, Media and Workspace are installed independently of Education. [Data model](../core-data-model.en.md) · [Schemas and migrations](../architecture/DATABASE.en.md)
 
-## Education calendar
+Verify a clean Core installation, enabling Education later and upgrading with historical data. Repeating a migration run must preserve data and schema structure. After changing a table, also verify catalogs that reference it.
 
-Date, time, and range are selected using common `AppTemporalPicker` and `AppDateRangeField` in a single date-only/timezone-aware calendar engine. The large Education calendar owns the schedule and available operations, while representations of day, week, month, and list use one data source and real categories. The time grid divides short, overlapping, and night events into half-open intervals and preserves the account timezone. [Interface components](../frontend/README.en.md#design-and-local-resources)
+## Payments and notifications
+
+Commercial publishes financial events. Core reads the M2M feed after both sides confirm the recipient. Modules share an inbox, Realtime and a Web Push queue. [Commercial](../architecture/COMMERCIAL_CONTROL_PLANE.en.md) · [Notifications](../architecture/NOTIFICATIONS.en.md) · [Realtime](../architecture/REALTIME_ARCHITECTURE.en.md)
+
+- Exercise concurrent provider responses and reconciliation, event replay and restart after recording a result. A failure must increment the counter only once per renewal attempt.
+- Distinguish normal expiry from a failed payment. One expiration must produce one expiry notice. Keep the original transaction currencies in analytics.
+- Verify consent and membership revocation before delivery, cursor recovery after failure and Web Push delivery on Android and in an installed iOS web app.
+
+## Messenger and files
+
+Messenger uses `/api/chat`, the `chat` schema and shared attachment components. Cloud Drive uses Storage and Media for list and grid views, uploads, previews and playback. [Chat](../architecture/CHAT_ARCHITECTURE.en.md) · [Media](../architecture/MEDIA_ARCHITECTURE.en.md)
+
+- During upgrades with historical data, reconcile participants, messages, attachments, reactions and read positions before dropping the former Education tables.
+- Use multiple sessions to verify WebSocket recovery, access revocation, scroll position during history and media loading, and keyboard access to replies and reactions. Retrying uploads and switching views must preserve a single player.
+
+## Lessons, assignments and calendar
+
+Education owns scheduling, attendance, homework and the journal. Activity owns versions, assignments, attempts and grading. The shared `AppCalendar` provides day, week, month and agenda views for teachers, students and parents. Teachers also have a year view. Date and range selection use `AppTemporalPicker` and `AppDateRangeField`. [Education](../architecture/EDUCATION_BACKEND.en.md) · [Activity](../architecture/ACTIVITY_ENGINE_V3.en.md) · [Assessment](../architecture/ASSESSMENT_ARCHITECTURE.en.md)
+
+- Concurrent draft saves and publication must preserve the published snapshot and existing attempts' version references. Trashed items must be excluded from the catalog and new attempts.
+- Before retiring historical tables, reconcile identifiers, versions, results, homework links and remaining readers, including Realtime and personal data processing.
+- Show every lesson overlapping the selected period in the account time zone, including lessons starting the previous day. Load progress for the visible dates. Check day boundaries and parental access when switching children.
+
+## Shared interface
+
+Collections, forms and settings use [shared components](../frontend/README.en.md#design-and-local-resources). Permissions and context determine the available actions.
+
+Verify search across all accessible records, including those beyond the first page. Preserve the query when opening global search from an empty result. Prevent duplicates while actions on different rows are in flight and discard results from the previous organization when switching context.

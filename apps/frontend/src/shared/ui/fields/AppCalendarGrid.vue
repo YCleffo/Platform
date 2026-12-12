@@ -5,6 +5,8 @@ import {
   calendarMonthWeeks,
   calendarWeekFrom,
   firstWeekday as localeFirstWeekday,
+  formatCalendarDate,
+  formatCalendarMonth,
   monthKey as monthOf,
 } from '@/shared/formatting/calendar';
 import { isoDay, shiftDay, validDate } from '@/shared/formatting/temporal';
@@ -93,16 +95,18 @@ const range = computed(() => {
 });
 const weekdays = computed(() =>
   Array.from({ length: 7 }, (_, index) =>
-    new Intl.DateTimeFormat(props.locale, { weekday: 'short', timeZone: 'UTC' }).format(
-      new Date(Date.UTC(2026, 10, 1 + ((index + firstDay.value) % 7))),
-    ),
+    formatCalendarDate(`2026-11-0${1 + ((index + firstDay.value) % 7)}`, props.locale, {
+      weekday: 'short',
+    }),
   ),
 );
-const monthLabel = computed(() =>
-  new Intl.DateTimeFormat(props.locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
-    new Date(Date.UTC(monthParts.value.year, monthParts.value.month - 1, 1, 12)),
-  ),
-);
+const monthLabel = computed(() => {
+  const { year, month } = monthParts.value;
+  return formatCalendarMonth(
+    `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`,
+    props.locale,
+  );
+});
 const gridLabel = computed(() => props.label ?? monthLabel.value);
 
 function normalize(value?: string | null): string | undefined {
@@ -250,10 +254,7 @@ watch([() => props.min, () => props.max, () => props.isDisabled], () => {
   if (!allowed(focused.value)) focused.value = initialFocus();
 });
 function dayLabel(day: string, visibleWeekday?: string): string {
-  const fullDate = new Intl.DateTimeFormat(props.locale, {
-    dateStyle: 'full',
-    timeZone: 'UTC',
-  }).format(new Date(`${day}T12:00:00Z`));
+  const fullDate = formatCalendarDate(day, props.locale, { dateStyle: 'full' });
   // Voice control matches the text actually shown. Keep the full date available as context.
   return visibleWeekday === undefined
     ? fullDate

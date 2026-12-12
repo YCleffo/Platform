@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { launchBrowser } from './e2e-support.mjs';
+import { shellAction, launchBrowser } from './e2e-support.mjs';
 
 const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
@@ -29,6 +29,7 @@ let releaseRefresh;
 let mfaAttempts = 0;
 const diagnosticApiCalls = [];
 const healthRequests = [];
+const diskRequests = [];
 const commercialSessionRequests = [];
 const organizationRequests = [];
 let organizationCount = 100;
@@ -40,8 +41,7 @@ const organizationRows = Array.from({ length: 100 }, (_, index) => ({
 }));
 const role = {
   id: 'role-a', code: 'core.admin', name: 'Administrator', isSystem: true, isProtected: true,
-  description: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
-  permissions: ['core.organizations.read'],
+  description: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
 };
 const persons = [
   { id: 'person-a', displayName: 'Fixture Person A', givenName: 'Fixture', familyName: 'Person' },
@@ -113,6 +113,15 @@ await context.route('**/api/**', async route => {
   } else if (path.startsWith('/api/core/security/')) {
     diagnosticApiCalls.push(path);
     return route.fulfill({ status: 404, json: { error: { code: 'not_found' } } });
+  } else if (path === '/api/core/diagnostics/disk') {
+    assert.equal(route.request().method(), 'GET');
+    const headers = await route.request().allHeaders();
+    assert.equal(headers.authorization, 'Bearer fixture-access');
+    diskRequests.push(path);
+    return route.fulfill({
+      headers: { 'Cache-Control': 'no-store' },
+      json: { status: 'success', data: { freeBytes: 6442450944, totalBytes: 10737418240 } },
+    });
   } else if (path === '/api/core/organizations') {
     organizationRequests.push({ legacy: true });
     data = organizationRows;
@@ -147,7 +156,7 @@ await context.route('**/api/**', async route => {
     data = { id: 'bulk-settings', key: 'admin.tables.bulk-actions', ...payload,
       createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' };
   } else if (path === `/api/core/accounts/${accounts[50].id}/roles`) {
-    data = { items: [role] };
+    data = [role];
   } else if (path === credentialPath) {
     assert.equal(route.request().method(), 'GET');
     data = [machineCredential];
@@ -175,12 +184,18 @@ await context.route('**/api/**', async route => {
     data = [];
   } else if (path === '/api/core/roles') {
     if (holdRefresh) await new Promise(resolve => { releaseRefresh = resolve; });
-    data = { items: [role], pagination: { total: 1, limit: 25, offset: 0 } };
+    const limit = Number(new URL(route.request().url()).searchParams.get('limit') ?? 25);
+    data = { items: [role], pagination: { total: 1, limit, offset: 0 } };
   } else if (path === '/api/core/permissions') {
+    const limit = Number(new URL(route.request().url()).searchParams.get('limit') ?? 25);
     data = { items: [{
       id: 'permission-a', code: 'core.organizations.read', name: 'Read organizations',
-      description: 'Read the directory', module: 'core',
-    }] };
+      description: 'Read the directory', moduleId: null, isSystem: true,
+      createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+    }], pagination: { total: 1, limit, offset: 0 } };
+  } else if (path === `/api/core/roles/${role.id}/permissions`) {
+    assert.equal(route.request().method(), 'GET');
+    data = { permissions: ['core.organizations.read'] };
   } else if (path === '/api/core/roles/role-a') {
     data = role;
   } else if (path === '/api/core/persons') {
@@ -426,6 +441,7 @@ try {
   const metrics = page.getByRole('region', { name: 'Platform metrics' });
   const auditCard = metrics.getByRole('link', { name: 'Audit log 1,000' });
   await auditCard.waitFor();
+  await statusChart.getByText('Based on the first 4 of 950', { exact: true }).waitFor();
   assert.equal(await auditCard.getAttribute('href'), '/admin/audit');
   assert.equal(await auditCard.getAttribute('aria-description'), 'Core audit log');
   await auditCard.hover();
@@ -673,6 +689,7 @@ try {
   assert.equal(new Set(icons).size, icons.length, 'Icon-only admin navigation uses a distinct symbol for every route');
   const compactLink = sidebar.locator('nav a').first();
   await compactLink.hover();
+  await page.getByRole('tooltip', { name: 'Dashboard', exact: true }).waitFor();
   assert.equal(await compactLink.locator('.app-workspace-sidebar__icon').evaluate(icon =>
     getComputedStyle(icon, '::before').opacity), '1', 'The icon tile is visible with reduced motion');
   await sidebar.locator('a').first().focus();
@@ -688,6 +705,27 @@ try {
   await page.emulateMedia({ reducedMotion: null });
 
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.mouse.move(500, 100);
+  await settled(false);
+  await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
+  const finance = sidebar.locator('a[href="/admin/finance"]');
+  const financeLabel = finance.locator('.app-workspace-sidebar__label');
+  assert.ok(await financeLabel.evaluate(el => el.scrollWidth > el.clientWidth));
+  const financeTooltip = page.getByRole('tooltip', { name: 'Finance compensations', exact: true });
+  await finance.hover();
+  await financeTooltip.waitFor();
+  assert.equal(await financeTooltip.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+  await page.mouse.move(500, 100);
+  await financeTooltip.waitFor({ state: 'detached' });
+  await finance.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await financeTooltip.waitFor();
+  await page.keyboard.press('Escape');
+  await financeTooltip.waitFor({ state: 'hidden' });
+  assert.ok(await finance.evaluate(el => el === document.activeElement));
+  await page.evaluate(() => document.documentElement.style.removeProperty('--ui-font-scale'));
+  await compactLink.hover();
+  assert.equal(await page.getByRole('tooltip', { name: 'Dashboard', exact: true }).count(), 0);
   await page.mouse.move(500, 100);
   const activeMarker = sidebar.locator('.app-nav-rail__marker');
   const markerY = () => activeMarker.evaluate(el => parseFloat(el.style.getPropertyValue('--nav-marker-y')));
@@ -739,6 +777,9 @@ try {
     return marker.getBoundingClientRect().height > size * scale + 2;
   });
   await expectMarkerAt(roleCenter);
+  assert.equal(await currentLink.locator('.app-workspace-sidebar__icon').evaluate(
+    icon => getComputedStyle(icon, '::before').opacity,
+  ), '1', 'The current page keeps its icon tile when hovering another link');
   const expectCapsuleSize = (y, state) => page.waitForFunction(({ y, state }) => {
     const marker = document.querySelector('.app-workspace-sidebar .app-nav-rail__marker');
     const bounds = marker.getBoundingClientRect();
@@ -908,9 +949,9 @@ try {
   assert.equal(await page.locator('.admin-resource [data-app-scroll-panel]').evaluate(el => el.scrollTop), 0);
   await toolbar.getByText('2 / 4', { exact: true }).waitFor();
   await assertPageSizeTooltip('Records per page');
-  await page.getByTestId('shell-locale-toggle').click();
+  await shellAction(page, 'locale');
   await assertPageSizeTooltip('Выводить записей на странице');
-  await page.getByTestId('shell-locale-toggle').click();
+  await shellAction(page, 'locale');
   await assertCompactPageSizeMenu('25');
   await page.screenshot({ path: join(artifacts, 'organizations-page-size.png'), animations: 'disabled' });
   await page.getByRole('menuitemradio', { name: '10', exact: true }).click();
@@ -1113,11 +1154,24 @@ try {
   await page.getByRole('button', { name: 'Open menu', exact: true }).click();
   await page.getByRole('dialog', { name: 'Menu', exact: true }).locator('a[href="/admin/rbac"]').click();
   await page.waitForURL((url) => url.pathname === '/admin/rbac');
+  const rbacControls = page.locator('.admin-resource__controls');
+  const mobileRbacMore = rbacControls.getByRole('button', { name: 'More table controls', exact: true });
+  await mobileRbacMore.waitFor();
+  assert.equal(await rbacControls.getByRole('button', { name: 'Assign role', exact: true }).count(), 0);
+  await mobileRbacMore.click();
+  assert.equal(await mobileRbacMore.count(), 1);
+  await rbacControls.getByText('1 / 1', { exact: true }).waitFor();
+  await rbacControls.getByRole('button', { name: 'Revoke role', exact: true }).click();
+  const mobileRevoke = page.getByRole('dialog', { name: 'Revoke role', exact: true });
+  await mobileRevoke.locator('#wb-ack').waitFor();
+  await page.keyboard.press('Escape');
+  await mobileRevoke.waitFor({ state: 'hidden' });
   await page.getByRole('tab', { name: 'Permission matrix', exact: true }).click();
   const permission = page.getByRole('checkbox', { name: 'Administrator: Read organizations' });
   await permission.waitFor();
   assert.equal(await permission.isVisible(), true);
   assert.equal(await permission.isDisabled(), true);
+  assert.equal(await permission.isChecked(), true);
   const matrix = page.getByRole('heading', { name: 'Role & Permission Matrix', exact: true });
   assert.equal(await matrix.isVisible(), true);
   assert.equal(await page.locator('.rbac-matrix table').count(), 0);
@@ -1165,12 +1219,17 @@ try {
   await superadmin.getByText('Healthy', { exact: true }).waitFor();
   await superadmin.getByText('Unhealthy', { exact: true }).waitFor();
   await superadmin.getByText('Unknown', { exact: true }).waitFor();
+  const disk = superadmin.getByTestId('platform-disk');
+  await disk.getByRole('heading', { name: 'Core filesystem', exact: true }).waitFor();
+  assert.deepEqual(await disk.locator('dd').allTextContents(), ['6 GB', '10 GB']);
   assert.ok(healthRequests.length >= 3);
   assert.ok(healthRequests.every(({ headers }) => !headers.authorization && !headers.cookie));
   const beforeRefresh = healthRequests.length;
+  const beforeDiskRefresh = diskRequests.length;
   await superadmin.getByRole('button', { name: 'Refresh status' }).click();
   await superadmin.locator('section[aria-busy="false"]').waitFor();
-  assert.equal(healthRequests.length, beforeRefresh + 3, 'Refresh only requests the published health probes');
+  assert.equal(healthRequests.length, beforeRefresh + 3, 'Refresh requests all three public checks');
+  assert.equal(diskRequests.length, beforeDiskRefresh + 1, 'Refresh reads private disk capacity once');
   assert.deepEqual(diagnosticApiCalls, []);
   assert.equal(await superadmin.getByRole('tab').count(), 0, 'There is no action for unsupported security APIs');
   await superadmin.locator('a[href="/admin/organizations"]').click();
@@ -1289,16 +1348,68 @@ try {
   await page.keyboard.press('Escape');
 
   await page.setViewportSize({ width: 1440, height: 1000 });
+  const position = page.locator('.app-pagination-position--numeric:visible').first();
+  const readPosition = () => position.evaluate((el) => {
+    const control = el.querySelector('button') ?? el.firstElementChild;
+    const style = getComputedStyle(control);
+    return [control.offsetWidth, control.offsetHeight, style.borderWidth, style.borderRadius,
+      style.borderColor, style.backgroundColor];
+  });
+  await position.locator('button').waitFor();
+  const multiPagePosition = await readPosition();
   await navigate('/admin/rbac');
   await page.getByRole('tab', { name: 'RBAC', exact: true }).click();
   await page.getByRole('row').getByText('Administrator', { exact: true }).waitFor();
-  const actionButtons = page.locator('.admin-resource :is(.app-page-header__actions, .admin-resource__controls) button');
-  const actionLabels = () => actionButtons.evaluateAll((buttons) =>
-    buttons.map((button) => button.getAttribute('aria-label') || button.textContent.trim()));
-  const labels = await actionLabels();
-  await page.getByTestId('shell-locale-toggle').click();
-  const russianLabels = await actionLabels();
-  await page.getByTestId('shell-locale-toggle').click();
+  await position.getByText('1 / 1', { exact: true }).waitFor();
+  assert.equal(await position.getByRole('button').count(), 0, 'there is no page to jump to');
+  assert.deepEqual(await readPosition(), multiPagePosition, 'single and multiple pages use the same pagination frame');
+  assert.equal(await page.locator('.admin-tabs .app-page-header__actions button').count(), 0);
+  const rbacTabs = page.getByRole('tablist', { name: 'RBAC' });
+  assert.ok(await rbacTabs.evaluate(tabs => {
+    const page = tabs.closest('.app-page');
+    const style = getComputedStyle(page);
+    const contentWidth = page.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return Math.abs(tabs.getBoundingClientRect().width - contentWidth) < 2;
+  }), 'RBAC tabs span the page width');
+  const rbacMore = rbacControls.getByRole('button', { name: 'More table controls', exact: true });
+  assert.equal(await rbacMore.count(), 1);
+  const rbacMenu = page.getByRole('menu', { name: 'Actions', exact: true });
+  const assertRbacControls = async (refreshLabel, createLabel, more) => {
+    const icons = [rbacControls.getByRole('button', { name: refreshLabel, exact: true }),
+      rbacControls.getByRole('button', { name: createLabel, exact: true }), more];
+    const boxes = await Promise.all(icons.map(button => button.boundingBox()));
+    assert.ok(boxes.every(box => box && Math.abs(box.y - boxes[0].y) < 2), 'Toolbar actions share one row');
+  };
+  await assertRbacControls('Refresh', 'Create', rbacMore);
+  const actionLabels = async (trigger, menu) => {
+    await trigger.click();
+    await menu.waitFor();
+    const labels = await menu.getByRole('menuitem').allTextContents();
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+    return labels.map(label => label.trim());
+  };
+  const labels = await actionLabels(rbacMore, rbacMenu);
+  await rbacMore.focus();
+  await page.getByRole('tooltip').filter({ hasText: 'More table controls' }).waitFor();
+  await rbacMore.press('Enter');
+  for (const [label, icon] of [['Account roles', 'shield-check'], ['Assign role', 'shield-star'], ['Revoke role', 'close']]) {
+    const action = rbacMenu.getByRole('menuitem', { name: label, exact: true });
+    assert.equal(await action.locator(`use[href$="#${icon}"]`).count(), 1);
+  }
+  await rbacMenu.getByRole('menuitem', { name: 'Assign role', exact: true }).click();
+  const assignDialog = page.getByRole('dialog', { name: 'Assign role', exact: true });
+  await assignDialog.locator('#wb-ack').waitFor();
+  await page.keyboard.press('Escape');
+  await assignDialog.waitFor({ state: 'hidden' });
+  await shellAction(page, 'locale');
+  const russianMore = rbacControls.getByRole('button', { name: 'Ещё действия таблицы', exact: true });
+  await assertRbacControls('Обновить', 'Создать', russianMore);
+  const russianLabels = await actionLabels(
+    russianMore,
+    page.getByRole('menu', { name: 'Действия', exact: true }),
+  );
+  await shellAction(page, 'locale');
 
   const before = await buttonGeometry();
   holdRefresh = true;
@@ -1314,7 +1425,12 @@ try {
   await refresh.and(page.locator('[aria-busy="true"]')).waitFor({ state: 'hidden' });
   await page.screenshot({ path: join(artifacts, 'audit-rbac-desktop.png'), animations: 'disabled' });
 
-  await page.locator('.admin-resource').getByRole('button', { name: /^Actions for / }).first().click();
+  const roleRow = page.getByRole('row').filter({ hasText: 'Administrator' });
+  await roleRow.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'View record', exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('menuitem', { name: 'View record', exact: true }).waitFor({ state: 'hidden' });
+  await roleRow.getByRole('button', { name: /^Actions for / }).click();
   await page.getByRole('menuitem', { name: 'View record', exact: true }).click();
   await page.getByRole('dialog').waitFor();
   await page.waitForFunction(() => {
@@ -1331,20 +1447,29 @@ try {
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
 
   await page.keyboard.press('Escape');
-  await page.setViewportSize({ width: 320, height: 900 });
   await navigate('/admin/modules');
-  await page.getByRole('heading', { name: 'Alpha Tools', exact: true }).waitFor();
+  const modules = page.getByTestId('admin-modules');
+  const moduleRow = name => modules.locator('[data-row-key]').filter({ hasText: name });
+  await moduleRow('Alpha Tools').waitFor();
+  const modulePagination = modules.locator('.app-pagination');
+  const modulePosition = modulePagination.getByText('1 / 1', { exact: true });
+  const moduleFrame = await modulePosition.evaluate(el => ({ border: parseFloat(getComputedStyle(el).borderBlockStartWidth), height: el.getBoundingClientRect().height }));
+  const modulePreviousBox = await modulePagination.getByRole('button', { name: 'Previous', exact: true }).boundingBox();
+  assert.ok(modulePreviousBox && moduleFrame.border > 0 && Math.abs(moduleFrame.height - modulePreviousBox.height) < 1);
+  assert.equal(await modulePagination.getByRole('button', { name: 'Go to page', exact: true }).count(), 0);
+  await page.setViewportSize({ width: 320, height: 900 });
+  await moduleRow('Alpha Tools').waitFor();
   await headerSearch.click();
   const moduleSearch = page.getByRole('searchbox', { name: 'Search modules' });
   await moduleSearch.fill('  TOOLS   fixture-beta  ');
-  await page.getByRole('heading', { name: 'Alpha Tools', exact: true }).waitFor({ state: 'detached' });
-  assert.ok(await page.getByRole('heading', { name: 'Beta Tools', exact: true }).isVisible());
+  await moduleRow('Alpha Tools').waitFor({ state: 'detached' });
+  assert.ok(await moduleRow('Beta Tools').isVisible());
   await moduleSearch.fill('unmatched module');
   const moduleGlobalSearch = page.getByTestId('search-empty-global');
   await moduleGlobalSearch.waitFor();
   assert.equal(new URL(await moduleGlobalSearch.getAttribute('href'), base).searchParams.get('q'), 'unmatched module');
   await moduleSearch.press('Escape');
-  await page.getByRole('heading', { name: 'Alpha Tools', exact: true }).waitFor();
+  await moduleRow('Alpha Tools').waitFor();
 
   await navigate('/admin/profile');
   const profileTabs = page.locator('.core-profile-layout .app-tabs');
@@ -1392,9 +1517,9 @@ try {
   const failures = [];
   if (states.some(state => state.overflow)) failures.push('Horizontal overflow in admin pages');
   if (errors.length) failures.push(...errors);
-  if (!['Account roles', 'Assign role', 'Revoke role', 'Create', 'Refresh']
+  if (!['Account roles', 'Assign role', 'Revoke role']
     .every(label => labels.includes(label))) failures.push('Untranslated EN RBAC actions');
-  if (!['Роли учётной записи', 'Назначить роль', 'Отозвать роль', 'Создать', 'Обновить']
+  if (!['Роли учётной записи', 'Назначить роль', 'Отозвать роль']
     .every(label => russianLabels.includes(label))) failures.push('Untranslated RU RBAC actions');
   if (!result.buttonGeometryStable) failures.push('Refresh changes action button geometry');
   if (modal === null || Math.abs(modal.x) > 1 || Math.abs(modal.y) > 1

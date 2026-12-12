@@ -34,6 +34,14 @@ const studentMode = computed(() => route.path.startsWith('/student/'));
 const isEducation = computed(
   () => studentMode.value || route.matched.some(({ meta }) => meta.requiresEducationAuth),
 );
+// The login form authenticates before routing to the selected school or child.
+const layoutSelectsOrganization = computed(
+  () => isEducation.value || parentMode.value || route.name === 'education-login',
+);
+watch(layoutSelectsOrganization, (active) => operations.setLayoutSelection(active), {
+  immediate: true,
+  flush: 'sync',
+});
 const parentStudentId = computed(() => (parentMode.value ? family.child?.id : undefined));
 const historyPath = computed(() =>
   parentMode.value
@@ -80,8 +88,8 @@ watch(
 );
 
 watch(
-  [() => adminAuth.isAuthenticated, coreAdminSessionEpoch],
-  async ([authed], _previous, onCleanup) => {
+  [() => adminAuth.isAuthenticated, coreAdminSessionEpoch, layoutSelectsOrganization],
+  async ([authed, , layoutSelects], _previous, onCleanup) => {
     if (authed) {
       const unsubscribe = operations.initRealtime();
       let active = true;
@@ -95,7 +103,8 @@ watch(
         // The destination or operations drawer owns the visible retry state.
         return;
       }
-      if (!active) return;
+      // Layout selections already synchronize operations through setOrganizationId.
+      if (!active || layoutSelects) return;
       void operations.syncOperations().catch(() => undefined);
     } else {
       operations.reset();

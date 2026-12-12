@@ -4,7 +4,7 @@ import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { ChevronDown, X } from '@/shared/ui/icons';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import AppMenu from '../menus/AppMenu.vue';
-import type { DropdownOption, MenuItem } from '../menus/types';
+import { MENU_PANEL_WIDTH, type DropdownOption, type MenuItem } from '../menus/types';
 
 defineOptions({ inheritAttrs: false });
 const props = withDefaults(
@@ -49,7 +49,7 @@ const fieldId = computed(() => props.id ?? `dropdown-${uid}`);
 const open = ref(false);
 const trigger = ref<HTMLButtonElement | null>(null);
 const control = ref<HTMLElement | null>(null);
-const compactMenuMinimumWidth = 112;
+const numericMenuMinimumWidth = 112;
 const compactDigits = computed(() => {
   if (
     props.fit !== 'content' ||
@@ -296,6 +296,15 @@ watch(
             </span>
             <span class="visually-hidden">{{ text }}</span>
           </template>
+          <template v-else-if="!multiple && selectedOptions[0] && $slots.value">
+            <span class="visually-hidden">{{ text }}</span>
+            <span aria-hidden="true">
+              <slot
+                name="value"
+                :option="selectedOptions[0]"
+              />
+            </span>
+          </template>
           <template v-else>
             <span
               v-if="selectedOptions[0] && $slots['option-leading']"
@@ -335,7 +344,9 @@ watch(
       v-model="open"
       :anchor="trigger"
       :anchor-box="control"
-      :minimum-width="fit === 'content' ? compactMenuMinimumWidth : undefined"
+      :minimum-width="
+        fit === 'content' ? (compactDigits ? numericMenuMinimumWidth : MENU_PANEL_WIDTH) : undefined
+      "
       :items="items"
       :label="label"
       :searchable="searchEnabled"

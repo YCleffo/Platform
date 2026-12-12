@@ -312,7 +312,7 @@ function apply(): void {
     '--ui-density-scale': String({ compact: 0.85, comfortable: 1, spacious: 1.15 }[state.density]),
     '--ui-font-scale': String(state.fontScale),
     '--ui-spacing-scale': String(state.spacingScale),
-    '--gap-blocks': `${state.blockGap}px`,
+    '--ui-block-gap': `${state.blockGap}px`,
     '--ui-radius-scale': String(state.radiusScale),
     '--ui-button-padding-x': `${state.buttonPaddingX}px`,
     '--ui-button-padding-y': `${state.buttonPaddingY}px`,

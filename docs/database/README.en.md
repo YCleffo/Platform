@@ -2,53 +2,57 @@
 
 [Русский](README.md) · English
 
-DBML is obtained from the PostgreSQL directory after applying migrations. JSON preserves exact types, default values, constraints, indexes, triggers, and functions. Field names are not used for generating relationships.
+Each diagram is generated from PostgreSQL after migrations. The JSON catalogs retain column types, defaults, constraints, indexes, triggers, views and functions. A relationship in DBML represents a SQL foreign key. Identical column names across databases do not establish identity.
 
-| Domain | Diagram | Full directory |
+| Domain | Diagram | PostgreSQL catalog |
 | --- | --- | --- |
 | Core | [Core_v2.dbml](core/Core_v2.dbml) | [schema.catalog.json](core/schema.catalog.json) |
-| Runtime | [Platform_Runtime_v1.dbml](runtime/Platform_Runtime_v1.dbml) | General with Core |
+| Runtime | [Platform_Runtime_v1.dbml](runtime/Platform_Runtime_v1.dbml) | Shared with Core |
 | Commercial | [Commercial_ControlPlane_v2.dbml](commercial/Commercial_ControlPlane_v2.dbml) | [schema.catalog.json](commercial/schema.catalog.json) |
-| Education, explicitly included | [Education_v1.dbml](education/Education_v1.dbml) | [schema.catalog.json](education/schema.catalog.json) |
-| DeviceManagement | [DeviceManagement_v1.dbml](device_management/DeviceManagement_v1.dbml) | [schema.catalog.json](device_management/schema.catalog.json) |
+| Education (opt-in) | [Education_v1.dbml](education/Education_v1.dbml) | [schema.catalog.json](education/schema.catalog.json) |
+| DeviceManagement (opt-in) | [DeviceManagement_v1.dbml](device_management/DeviceManagement_v1.dbml) | [schema.catalog.json](device_management/schema.catalog.json) |
 | Storage | [Storage_v1.dbml](storage/Storage_v1.dbml) | [schema.catalog.json](storage/schema.catalog.json) |
-| Media | [Media_v1.dbml](media/Media_v1.dbml) | General with Storage |
+| Media | [Media_v1.dbml](media/Media_v1.dbml) | Shared with Storage |
 | Activity | [Activity_v1.dbml](activity/Activity_v1.dbml) | [schema.catalog.json](activity/schema.catalog.json) |
 | Chat | [Chat_v1.dbml](chat/Chat_v1.dbml) | [schema.catalog.json](chat/schema.catalog.json) |
 | Realtime | [Realtime_v1.dbml](realtime/Realtime_v1.dbml) | [schema.catalog.json](realtime/schema.catalog.json) |
 | Notifications | [Notifications_v1.dbml](notifications/Notifications_v1.dbml) | [schema.catalog.json](notifications/schema.catalog.json) |
 | Workspace | [Workspace_v1.dbml](workspace/Workspace_v1.dbml) | [schema.catalog.json](workspace/schema.catalog.json) |
 
-Core DBML describes the schema `core`; the general JSON Core also contains `platform_runtime`. Both files are generated from the actual PostgreSQL after migrations, and are not manually supported.
+The [schema inventory](SCHEMA_REFERENCE.en.md#inventory) lists tables, columns, keys and constraints. The two migration ledgers in `public` are outside the diagrams. Each catalog records its applied migrations. [Data model](../core-data-model.en.md) · [Education coverage](../education-database-coverage.en.md) · [Business processes](../processes/README.en.md)
 
-The current numbers of tables, columns, and relationships are provided in [inventory schema](SCHEMA_REFERENCE.en.md#inventory), which is generated from saved catalogs.
+## Export scope
 
-The migration plan creates optional Education and DeviceManagement schemas at `EDUCATION_ENABLED=1`. The Education catalog fixes four external keys of homework assignments to canonical names and attempts to match Activity. Source: [Education migrations](../../apps/backend/migrations/education/), [module instruction](../architecture/EDUCATION_BACKEND.en.md), [Coverage Education](../education-database-coverage.en.md).
+- `--plane core` covers `core` and `platform_runtime`. `--plane storage` covers `storage` and `media`. All other plane names match the schema. Education and DeviceManagement are installed together with `EDUCATION_ENABLED=1`.
+- For foreign keys into another plane in the same database, the catalog stores target table metadata in `external_tables`. DBML shows only the referenced columns. Storage references `core.persons`, for example, and four Education homework foreign keys reference Activity. After changing a target table, check all referencing catalogs even if the diagrams are unchanged.
+- A live export verifies Core migration names and Commercial Doctrine versions. For `module_migrations` it also verifies SHA-256 against the files and [accepted historical pairs](../../apps/backend/migrations/checksum-compatibility.json). Neither `public.platform_migrations` nor `public.doctrine_migration_versions` stores hashes. Every JSON catalog includes `migration_sources` hashes of repository files normalized to LF.
 
-[Table and field reference guide](SCHEMA_REFERENCE.en.md) · [Data model](../core-data-model.en.md) · [business processes](../processes/README.en.md)
+## Checking and refreshing catalogs
 
-For updating via existing working PostgreSQL containers:
+Run from the repository root. For a full comparison, [apply all migrations](../operations/SAFE_DATABASE_UPGRADE.en.md) to two databases, one for Core with Education enabled and one for Commercial. For an individual installation, include only installed planes. The default connection uses Compose. For an isolated stack, specify `--container`, `--database` and `--user` for the relevant database.
 
 ```powershell
-python scripts/database/export_schema.py --plane core
-python scripts/database/export_schema.py --plane commercial
-python scripts/database/export_schema.py --plane education
-python scripts/database/export_schema.py --plane device_management
-python scripts/database/export_schema.py --plane storage
-python scripts/database/export_schema.py --plane activity
-python scripts/database/export_schema.py --plane chat
-python scripts/database/export_schema.py --plane realtime
-python scripts/database/export_schema.py --plane notifications
-python scripts/database/export_schema.py --plane workspace
+$planes = 'core', 'storage', 'activity', 'realtime', 'notifications', 'chat', 'workspace', 'education', 'device_management', 'commercial'
+foreach ($plane in $planes) {
+    python scripts/database/export_schema.py --plane $plane --check
+    if ($LASTEXITCODE -ne 0) { throw $plane }
+}
+```
+
+`--check` compares JSON and DBML without writing files. The command reports the source PostgreSQL build in `server_version` and records adjustments made during comparison or export in `normalized`.
+
+- If only the PostgreSQL build changes within the same major release, the catalog retains the build of the original snapshot. A major upgrade or a schema change requires a new snapshot.
+- Simple SQL and PL/pgSQL function bodies use LF line endings. Complex bodies, including multiline literals, are compared verbatim.
+- If Workspace 001 added `media.assets.deleted_at` before Storage 006, the column occupies position 21. The exporter checks migration order in the ledgers, migration SHA-256 hashes and the exact sequence of neighboring columns. JSON and DBML then show position 26, matching a fresh installation. The physical table stays unchanged. Other column permutations and changes to column definitions still count as drift.
+
+Add `--from-snapshot` to `--check` to verify repository migrations and reproduce DBML from the saved catalogs offline. This mode cannot detect drift in a running database.
+
+For an intentional schema change, export the affected planes without `--check` from a clean instance of the target release. Review the diff, regenerate the references and check links.
+
+```powershell
 python scripts/documentation/build-reference.py
 python scripts/documentation/build-coverage.py
 python scripts/documentation/build-education-coverage.py
 npm run check:dbml --prefix scripts/documentation
 python scripts/documentation/check-links.py
 ```
-
-For a isolated stand, indicate the container, database, and role through `--container`, `--database`, and `--user`. The PLATFORM_19_R slice is obtained from separate clean Core databases of Education and Commercial. DBML shows only those columns of external tables that are referenced by FK.
-
-When updating the catalog, the names of applied files and SHA-256 in module logs are checked. `--check` checks file consistency, and `--from-snapshot --check` compares the saved DBML without connecting to PostgreSQL.
-
-Fields `person_id`, `account_id` and `deployment_id` in different databases do not represent the same object. Only real external SQL keys are shown on the diagrams. CHECK constraints, partial indexes, and deferred restrictions are available in DBML notes and full JSON.

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { launchBrowser, navigateClientSide, revealTableRow, stableScreenshot } from './e2e-support.mjs';
+import { shellAction, launchBrowser, navigateClientSide, revealTableRow, stableScreenshot } from './e2e-support.mjs';
 
 const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const base = process.env.BASE_URL ?? 'http://localhost:5173';
@@ -181,6 +181,10 @@ const setting = {
 };
 let mfa = false;
 let cabinetAuthenticated = false;
+await context.route('**/fixture/drive-thumbnail.png', (route) => route.fulfill({
+  contentType: 'image/png',
+  body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64'),
+}));
 await context.route('**/api/**', async (route) => {
   const req = route.request();
   const url = new URL(req.url());
@@ -325,9 +329,13 @@ await context.route('**/api/**', async (route) => {
       offset: 0,
       nextOffset: null,
     });
-  if (path === '/api/activity/items') return core({ items: [activity] });
+  if (path === '/api/activity/items') return core({ items: [activity], offset: 0, limit: 25, nextOffset: null });
   if (path === `/api/activity/items/${activityId}`) return core(activity);
-  if (path === '/api/activity/analytics') return core({ summary: {}, recentAttempts: [] });
+  if (path === '/api/activity/analytics')
+    return core({
+      summary: { totalAttempts: 2, completedAttempts: 1, passedAttempts: 1, averagePercentage: '72.25', bestPercentage: '72.25' },
+      recentAttempts: [],
+    });
   if (path === '/api/notifications') return core({ items: [], unreadCount: 0, total: 0 });
   if (path === '/api/notifications/summary') return core({ unreadCount: 0 });
   if (path === '/api/notifications/preferences') return core({ items: [] });
@@ -401,10 +409,26 @@ await context.route('**/api/**', async (route) => {
   if (path.endsWith('/blocks')) return core([]);
   if (path === '/api/core/privacy/requests')
     return core({ items: [requestRow], pagination: { total: 1, limit: 25, offset: 0 } });
+  if (path === '/api/media') {
+    const assets = [1, 2, 3, 4].map((n) => ({
+      id: uuid(200 + n),
+      kind: 'image',
+      originalName: 'mountains-on-a-clear-day-landscape-3840x2160-' + n + '.png',
+      originalMime: 'image/png', verifiedMime: 'image/png',
+      sizeBytes: 20480 * n, status: 'READY', metadata: {}, createdAt: now, updatedAt: now,
+      thumbnailUrl: '/fixture/drive-thumbnail.png',
+    }));
+    if (url.searchParams.get('direction') === 'desc') assets.reverse();
+    return core({ items: assets, fileCount: assets.length, total: assets.length, totalBytes: 204800, folders: [], limit: 25, offset: 0 });
+  }
   if (path === '/api/core/modules') return core([module]);
   if (path === '/api/core/modules/education') return core(module);
   if (path === '/api/core/settings/system') return core([setting]);
   if (path === '/api/core/feature-flags') return core([]);
+  if (path === '/api/core/diagnostics/disk') {
+    assert.equal(await route.request().headerValue('authorization'), 'Bearer fixture');
+    return core({ freeBytes: 6442450944, totalBytes: 10737418240 });
+  }
   if (path === '/api/public/config') return core({ settings: {} });
   if (path.startsWith('/api/core/'))
     return core({ items: [], pagination: { total: 0, limit: 25, offset: 0 } });
@@ -677,10 +701,89 @@ async function inspect(label) {
   states.push({ label, checked: result.checked });
 }
 
+async function verifyDriveNavigation() {
+  const sidebar = page.locator('.app-workspace-sidebar');
+  const header = page.locator('.app-header');
+  const originalSidebar = await sidebar.elementHandle();
+  const originalHeader = await header.elementHandle();
+  await sidebar.locator('a[href="/drive"]').click();
+  await page.locator('.cloud-drive').waitFor();
+  await page.waitForFunction(() => !document.querySelector('.app-layout__page--transitioning'));
+  assert.equal(await originalSidebar.evaluate((node) => node.isConnected), true, 'Drive replaced the sidebar');
+  assert.equal(await originalHeader.evaluate((node) => node.isConnected), true, 'Drive replaced the header');
+  assert.equal(await sidebar.locator('a[aria-current="page"]').getAttribute('href'), '/drive');
+  assert.equal(await page.locator('main h1').count(), 1);
+  assert.equal(
+    await header.locator('.app-layout__section-title').innerText(),
+    await page.locator('main h1').textContent(),
+  );
+  const viewport = page.viewportSize();
+  const { theme, language, scale } = await page.evaluate(() => ({
+    theme: document.documentElement.dataset.theme,
+    language: document.documentElement.lang,
+    scale: document.documentElement.style.getPropertyValue('--ui-font-scale'),
+  }));
+  await setAppearance(theme, 'ru');
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
+  const toolbar = page.locator('.cloud-drive .app-toolbar');
+  await toolbar.getByRole('button', { name: /Тип файла/ }).click();
+  await page.locator('[data-menu-id="image"]').click();
+  await toolbar.getByRole('button', { name: /Сортировка/ }).click();
+  const size = page.locator('[data-menu-id="size:asc"]');
+  await size.click();
+  await size.waitFor({ state: 'hidden' });
+  await toolbar.getByRole('button', { name: /Размер · По возрастанию/ }).waitFor();
+  await verifyDriveControls(768);
+  await page.setViewportSize(viewport);
+  await page.evaluate((value) => document.documentElement.style.setProperty('--ui-font-scale', value), scale);
+  await setAppearance(theme, language);
+  await page.locator('.cloud-drive a[href="/trash"]').click();
+  await page.locator('.ws-trash').waitFor();
+  assert.equal(await originalSidebar.evaluate((node) => node.isConnected), true, 'Trash replaced the sidebar');
+  assert.equal(await sidebar.locator('a[aria-current="page"]').getAttribute('href'), '/trash');
+  const avatar = header.locator('[data-shell-profile]');
+  await avatar.press('Enter');
+  await page.locator('[data-menu-id="interface"]').click();
+  await page.locator('.settings-layout .appearance-view').waitFor();
+  assert.equal(new URL(page.url()).pathname, '/admin/interface/appearance');
+  assert.equal(await originalSidebar.evaluate((node) => node.isConnected), true, 'Interface settings replaced the sidebar');
+  assert.equal(await originalHeader.evaluate((node) => node.isConnected), true, 'Interface settings replaced the header');
+  await page.locator('[data-settings-section-link="settings-shortcuts"]').click();
+  await page.waitForURL((url) => url.pathname === '/admin/interface/shortcuts');
+  assert.equal(await originalSidebar.evaluate((node) => node.isConnected), true);
+  await originalHeader.dispose();
+  await originalSidebar.dispose();
+}
+
+async function verifyDriveControls(width) {
+  const drive = page.locator('.cloud-drive');
+  const sizes = await drive.locator('.app-page-header .app-button').evaluateAll((nodes) =>
+    nodes.map((node) => node.getBoundingClientRect().height),
+  );
+  assert.equal(sizes.length, 4);
+  assert.equal(new Set(sizes).size, 1, 'Drive actions must use one control size');
+  const search = drive.locator('#drive-search-input');
+  if (width < 768) {
+    assert.equal(await search.isVisible(), false);
+    assert.equal(await page.getByTestId('header-search-trigger').isVisible(), true);
+    return;
+  }
+  await drive.locator('.app-toolbar .app-pagination .app-dropdown__trigger').waitFor();
+  const fields = await drive.locator('.app-toolbar__filters .app-input__control, .app-toolbar__filters .app-dropdown__trigger')
+    .evaluateAll((nodes) => nodes.map((node) => {
+      const { y, height } = node.getBoundingClientRect();
+      return { y, height };
+    }));
+  assert.equal(fields.length, 3);
+  assert.ok(fields.every(({ y, height }) =>
+    Math.abs(y - fields[0].y) <= 1 && Math.abs(height - fields[0].height) <= 1),
+    'Drive search, file type and sort must align at the same height');
+}
+
 async function matrix(label) {
   const header = page.locator('.app-header');
   for (const width of [320, 393, 768, 1440]) {
-    // Desktop exposes the same theme/locale actions directly in all application shells.
     await page.setViewportSize({ width: 1440, height: 1000 });
     const dialogOpen = (await page.getByRole('dialog').count()) > 0;
     const currentLanguage = await page.locator('html').getAttribute('lang');
@@ -700,7 +803,7 @@ async function matrix(label) {
       await search.waitFor({ state: 'hidden' });
     }
     if (currentLanguage !== language) {
-      await header.getByTestId('shell-locale-toggle').click();
+      await shellAction(page, 'locale');
       await page.waitForFunction(
         (language) => document.documentElement.lang === language,
         language,
@@ -716,7 +819,7 @@ async function matrix(label) {
           : theme === 'light'
             ? 'Light theme'
             : 'Dark theme';
-      await header.getByRole('button', { name, exact: true }).click();
+      await shellAction(page, 'theme', name);
       await page.waitForFunction(
         (theme) =>
           document.documentElement.dataset.theme === theme &&
@@ -735,6 +838,7 @@ async function matrix(label) {
         scale,
       );
       await inspect(`${label} ${language} ${theme} ${width}px ${scale * 100}%`);
+      if (label === '/drive') await verifyDriveControls(width);
       if (
         label.startsWith('/chat/') &&
         width === 393 &&
@@ -1148,7 +1252,9 @@ async function verifyNarrowCalendar() {
   await page.setViewportSize({ width: 393, height: 900 });
 }
 
+const settingsPaths = (base) => ['', '/appearance', '/navigation', '/shortcuts'].map((path) => base + '/interface' + path);
 const coreRoutes = [
+  ...settingsPaths('/admin').map((path) => [path, '.settings-layout']),
   ['/admin', '.admin-dashboard'],
   ['/admin/organizations', '.admin-resource'],
   ['/admin/persons', '.admin-resource'],
@@ -1199,6 +1305,7 @@ const commercialRoutes = [
   [`/accounts/${account.id}/invitations`, '.invitations'],
 ];
 const publicRoutes = [
+  ...settingsPaths('/operator'),
   '/operator',
   '/operator/catalog',
   '/',
@@ -1226,6 +1333,7 @@ const publicRoutes = [
   '/admin/mfa-recovery',
 ];
 const educationRoutes = [
+  ...['/education', '/parent', '/student'].flatMap(settingsPaths).map((path) => [path, '.settings-layout']),
   ['/today', '.edu-next'],
   ['/calendar', '.app-calendar-time-grid,.app-calendar-agenda'],
   ['/people', `main .app-data-table a[href="/students/${educationStudentId}"]`],
@@ -1329,8 +1437,14 @@ try {
   await navigateClientSide(page, '/settings/developer');
   await page.waitForURL((url) => url.pathname === '/admin/accounts');
   await page.locator('.admin-resource').waitFor();
+  await verifyDriveNavigation();
   for (const [path, selector] of coreRoutes) {
     await openStyleRoute(path, selector);
+    if (path === '/admin' || path === '/admin/superadmin') {
+      const capacity = page.getByTestId('platform-disk');
+      await capacity.locator('dd').first().waitFor();
+      assert.deepEqual(await capacity.locator('dd').allTextContents(), ['6 GB', '10 GB']);
+    }
     if (['/workspace', '/modules', '/search', '/trash', '/notifications-center'].includes(path)) {
       const shell = page.locator('.app-layout__controls');
       const tabs = page.locator('.workspace-navigation');
@@ -1406,7 +1520,7 @@ try {
     await openStyleRoute(path, selector);
     await matrix(path);
   }
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await shellAction(page, 'logout', 'Sign out');
   await page.waitForURL((u) => u.pathname === '/login');
   for (const path of publicRoutes) {
     await page.goto(base + path, { waitUntil: 'networkidle' });

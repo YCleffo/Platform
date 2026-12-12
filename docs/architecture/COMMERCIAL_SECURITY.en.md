@@ -8,7 +8,7 @@ Commercial uses its own `control_users`, sessions and memberships. The Core supe
 
 Passwords are hashed by Symfony PasswordHasher. Normalized email is unique; the displayed version is stored separately. Statuses: `pending_verification`, `active`, `suspended`, `disabled`.
 
-One-time email confirmation and reset have a duration and are stored as hashes. Ill-defined access tokens are short-lived; the update token changes every time it is used. Reusing a reused token cancels the session family. Exit is idempotent; overdue data is cleared by a controlled console command.
+One-time email verification and password reset credentials expire and are stored as hashes. Bearer access tokens are short-lived. Each refresh rotates the refresh token, and reuse revokes the session family. Browser tokens last for the session lifetime. Logout is idempotent. A console command cleans up expired records.
 
 User activity, cancellation, and both session durations are checked on each access token request. `last_used_at` is approximate: first entry writes time, subsequent requests — no more than once per minute. Token update writes immediately. This reduces competition for a single line entry; authentication and MFA evidence are not cached.
 
@@ -37,9 +37,11 @@ Sensitive calculations, refunds, signatures, and saved methods require recent pr
 
 Registration, login, re-submission, token update, and account creation are restricted by expiring counters with HMAC keys. The API body is up to 64 KiB. Errors do not reveal SQL, tracing, paths, or secrets.
 
-Bearer tokens are used, no cookie authentication. CORS is disabled by default. Sensitive responses have `no-store, private`; protective headers prohibit embedding, type recognition from content, and limit the source of transition. Audit stores chain ID, identifiers, and permitted typed fields; passwords, original tokens, Authorization, and arbitrary snapshots are excluded.
+The API supports bearer tokens. The browser cabinet receives its own session and, when required, a temporary MFA challenge in cookies with `Secure`, `HttpOnly`, and `SameSite=Strict`. These cookies require `X-Platform-Commercial-Session: 1` and `Sec-Fetch-Site: same-origin`. Protected cabinet requests also check `X-Platform-Expected-Control-User` against the active session. `GET /api/control/me` can establish the user context without that header. Operator, privacy operator, and finance operator routes use bearer authentication. [HTTP contract](../../contracts/openapi/control-plane.yaml)
 
-YooKassa notification does not trust JSON or redirected IP as proof of payment. The result is confirmed by a server request to the provider and a local contract. The public route is limited by IP; in production environments, `CONTROL_YOOKASSA_WEBHOOK_IPS` with a CIDR list and correct trusted proxies are recommended, excluding external parties from entering the incoming event and provider request.
+CORS is disabled by default. Sensitive responses use `no-store`, with `private` where applicable. Security headers prevent embedding and content sniffing and restrict the referrer. Audit records the correlation ID, identifiers, and permitted typed fields. It excludes passwords, raw tokens, Authorization headers, and arbitrary snapshots.
+
+YooKassa outcomes are verified through a server request to the provider and checked against local payment data. The public endpoint is rate-limited by IP. The IP allowlist applies when `CONTROL_YOOKASSA_WEBHOOK_IPS` is nonempty and uses the client address determined by the trusted proxy configuration.
 
 ## Configuration and execution
 
@@ -47,7 +49,7 @@ YooKassa notification does not trust JSON or redirected IP as proof of payment. 
 
 Production model operates as `www-data`, has no development dependencies, `.env`, Git metadata, and tests. Writing is allowed in working directories. Applications have separate database and network secrets; HTTP Commercial does not receive Docker socket, Core — closed commercial signing key.
 
-`/health` checks availability limitedly; `/health/ready` additionally considers dependencies and mandatory activity. Successful HTTP does not prove minimum DB rights or production resilience.
+`/health/live` checks that the application responds. `/health` and `/health/ready` check that required tables exist and that the enabled scheduler and queue worker have fresh heartbeats. Individual job status, queue backlog, and pending financial compensation are checked separately.
 
 [Secrets and replacement](../operations/ENVIRONMENT.en.md) · [Invariants](CORE_INVARIANTS.en.md) · [API contract](COMMERCIAL_CONTROL_PLANE.en.md)
 

@@ -2,6 +2,7 @@
 import { ChevronRight } from '@/shared/ui/icons';
 import AppNavLink from '@/shared/ui/navigation/AppNavLink.vue';
 import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 
 defineProps<{
@@ -27,12 +28,14 @@ defineProps<{
           class="settings-directory__section"
         >
           <AppNavLink
+            v-tooltip.right.overflow="persistent"
+            :aria-label="item.label"
             :to="item.to!"
             :data-settings-section-link="item.value"
             :current="item.value === active"
             class="settings-directory__link"
           >
-            <span>{{ item.label }}</span>
+            <span data-tooltip-label>{{ item.label }}</span>
             <ChevronRight
               :size="16"
               aria-hidden="true"

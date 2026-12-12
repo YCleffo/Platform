@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { actT } from '@/modules/activity/activityI18n';
 import { resultStatusKey } from '../journal';
+import { formatPercent } from '@/shared/formatting/number';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -21,7 +22,7 @@ import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 const workspace = useEducationWorkspace(),
   route = useRoute(),
-  { t } = useEducationI18n(),
+  { t, locale } = useEducationI18n(),
   issue = useEducationError();
 const id = computed(() => String(route.params.id ?? ''));
 const { data, loading, error, refresh } = useOrganizationResource(
@@ -146,7 +147,7 @@ async function reconcile(): Promise<void> {
             {{ t('education.homeworkActivityResult') }}: {{ data.submission.activityResult.wpm }}
             {{ actT('typingWpm') }}
           </strong>
-          · {{ data.submission.activityResult.accuracy }}% ·
+          · {{ formatPercent(data.submission.activityResult.accuracy, locale) }} ·
           {{ data.submission.activityResult.errors }} {{ t('education.errors') }}
         </p>
       </AppPageSection>

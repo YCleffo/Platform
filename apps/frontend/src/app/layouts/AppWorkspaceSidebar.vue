@@ -40,7 +40,9 @@ const navigationId = useId();
         @toggle="emit('toggle')"
       />
       <RouterLink
+        v-tooltip.right.overflow="!collapsed"
         :to="sidebar.home"
+        :aria-label="$t('app.name')"
         class="app-workspace-sidebar__brand"
         :tabindex="collapsed ? -1 : undefined"
         :aria-hidden="collapsed || undefined"
@@ -75,7 +77,7 @@ const navigationId = useId();
             <AppNavLink
               v-for="item in group.links"
               :key="item.routeName"
-              v-tooltip.right="collapsed"
+              v-tooltip.right.overflow="true"
               class="app-workspace-sidebar__link"
               :to="navigationLocation(item)"
               :aria-label="item.label"
@@ -92,7 +94,12 @@ const navigationId = useId();
                   :size="21"
                 />
               </span>
-              <span class="app-workspace-sidebar__label">{{ item.label }}</span>
+              <span
+                class="app-workspace-sidebar__label"
+                data-tooltip-label
+              >
+                {{ item.label }}
+              </span>
             </AppNavLink>
           </div>
         </AppNavRail>
@@ -199,7 +206,7 @@ const navigationId = useId();
   color: var(--accent-text);
   font-weight: var(--type-body-small-emphasis-weight);
 }
-.app-workspace-sidebar__link:is(:hover, :focus-visible, :active)
+.app-workspace-sidebar__link:is([aria-current='page'], :hover, :focus-visible, :active)
   .app-workspace-sidebar__icon::before {
   opacity: 1;
 }

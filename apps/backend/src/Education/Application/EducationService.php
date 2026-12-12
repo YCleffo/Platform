@@ -67,7 +67,7 @@ final readonly class EducationService
             'group_scheduled_lessons' => $this->lessons()->groupScheduledLessons($scope, Input::uuid($id), $offset),
             'group_attendance' => $this->lessons()->groupAttendance($scope, Input::uuid($id), $query, $offset),
             'group_students' => $this->lessons()->groupStudents($scope, Input::uuid($id), $offset),
-            'students' => $this->roster()->studentsPage($scope, $offset),
+            'students' => $this->roster()->studentsPage($scope, $offset, $query),
             'candidates' => $this->roster()->candidatesPage($scope, $offset),
             'schedule' => $this->lessons()->schedule($scope, $query),
             'timeline' => $this->lessons()->timeline($scope, Input::date($query['date'] ?? null)),

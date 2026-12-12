@@ -1,4 +1,6 @@
+import { coreAdminSession } from '@/core/admin/session';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { ApiError } from '@/shared/api/errors';
 import { onSessionReset } from '@/shared/session/resetHooks';
 
 export interface RealtimeTicketResponse {
@@ -175,7 +177,7 @@ export class PlatformRealtimeClient {
   }
 
   async connect(organizationId: string): Promise<void> {
-    if (!organizationId) {
+    if (!organizationId || !coreAdminSession.accessToken()) {
       return;
     }
     this.installNetworkHooks();
@@ -492,6 +494,11 @@ export class PlatformRealtimeClient {
     if (!current()) return;
 
     this.setStatus('connecting');
+    if (!current()) return;
+    if (!coreAdminSession.accessToken()) {
+      this.disconnect();
+      return;
+    }
     try {
       const ticketRes = await coreAdminHttp.request<RealtimeTicketResponse>('/realtime/ticket', {
         method: 'POST',
@@ -603,8 +610,13 @@ export class PlatformRealtimeClient {
       ws.onerror = () => {
         // Error triggers onclose which handles backoff
       };
-    } catch {
+    } catch (error) {
       if (!current()) return;
+      // The HTTP client has already attempted session renewal before returning a 401.
+      if (error instanceof ApiError && error.status === 401) {
+        this.disconnect(false);
+        return;
+      }
       this.setStatus('disconnected');
       this.scheduleReconnect();
     }

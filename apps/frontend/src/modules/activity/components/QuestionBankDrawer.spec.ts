@@ -3,6 +3,8 @@ import { nextTick, ref } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '@/shared/i18n';
 import { ApiError } from '@/shared/api/errors';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import QuestionBankDrawer from './QuestionBankDrawer.vue';
 import { activityApi, type UniversalQuestionBankItem } from '../activityApi';
 import { useAssessmentQuestions } from '../composables/useAssessmentQuestions';
@@ -113,7 +115,7 @@ describe('QuestionBankDrawer', () => {
     const wrapper = mountDrawer();
     try {
       await flush();
-      document.querySelector<HTMLButtonElement>('.app-item-list__row button')!.click();
+      await wrapper.getComponent(AppItemList).get('.app-item-list__row button').trigger('click');
       const imported = wrapper.emitted<[AssessmentQuestion]>('select')?.[0]?.[0];
       expect(imported).toBeDefined();
       const questions = ref([imported!]);
@@ -193,7 +195,7 @@ describe('QuestionBankDrawer', () => {
       expect(error?.textContent).toContain(i18n.global.t('errors.generic'));
       expect(error?.textContent).not.toContain('Internal details');
       expect(document.querySelector('.app-item-list')).toBeNull();
-      error?.querySelector('button')?.click();
+      await wrapper.getComponent(AppErrorState).get('button').trigger('click');
       await flush();
       expect(list).toHaveBeenCalledTimes(2);
       expect(document.querySelector('.app-error')).toBeNull();

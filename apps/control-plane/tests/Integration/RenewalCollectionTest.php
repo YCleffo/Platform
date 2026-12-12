@@ -35,6 +35,10 @@ final class RenewalCollectionTest extends RenewalTestCase
         self::assertSame($providerAccount->id, $this->connection->fetchOne('SELECT provider_account_id FROM commercial.payment_attempts WHERE id=?', [$result['attempt_id']]));
         self::assertSame(1, (int) $this->connection->fetchOne('SELECT count(*) FROM commercial.payments WHERE invoice_id=?', [$renewal]));
         self::assertSame(1, (int) $this->connection->fetchOne('SELECT count(*) FROM commercial.payment_attempts WHERE payment_id=?', [$result['payment_id']]));
+        self::assertSame(1, (int) $this->connection->fetchOne(
+            "SELECT count(*) FROM commercial.outbox_events WHERE event_type='invoice.issued' AND aggregate_type='invoice' AND aggregate_id=?",
+            [$renewal],
+        ));
     }
 
     public function testNoMethodTransitionIsDurableAndDoesNotSpam(): void
@@ -138,6 +142,52 @@ final class RenewalCollectionTest extends RenewalTestCase
         self::assertSame($attempts[0]['payment_id'], $attempts[1]['payment_id']);
         self::assertNotSame($first['attempt_id'], $attempts[1]['id']);
         self::assertNotSame($firstKey, $attempts[1]['provider_request_key']);
+    }
+
+    public function testCancelledProviderAttemptAndDunningCommitTogetherAndReplayOnce(): void
+    {
+        [, , , $renewal] = $this->activeWithSavedCard('renewal-terminal-atomic');
+        $gateway = new FakePaymentProviderGateway();
+        $now = new \DateTimeImmutable('2026-02-15T10:00:00Z');
+        $started = $this->collectionIdentity($this->collector($gateway)->collect($renewal, $this->uuid(), $now));
+        $provider = $gateway->createCalls[0][0];
+        $providerId = (string) $this->connection->fetchOne(
+            'SELECT provider_payment_id FROM commercial.payment_attempts WHERE id=?', [$started['attempt_id']],
+        );
+        $cancelled = new ProviderPayment(
+            $providerId, 'canceled', false, 1000, 'RUB',
+            ['payment_id' => $started['payment_id'], 'attempt_id' => $started['attempt_id'], 'invoice_id' => $renewal],
+            null, null, failure: new ProviderPaymentFailure(ProviderPaymentFailure::RETRYABLE, 'insufficient_funds'),
+        );
+        $processor = $this->authoritativeProcessor();
+        $this->connection->executeStatement(<<<'SQL'
+CREATE FUNCTION pg_temp.fail_renewal_failure_update() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'fixture interruption between attempt and dunning'; END;
+$$
+SQL);
+        $this->connection->executeStatement(<<<'SQL'
+CREATE TRIGGER fixture_fail_renewal_failure_update BEFORE UPDATE ON commercial.renewal_collection_states
+FOR EACH ROW EXECUTE FUNCTION pg_temp.fail_renewal_failure_update()
+SQL);
+        try {
+            $processor->process($provider, $cancelled, $this->uuid(), $now);
+            self::fail('The failed dunning write must abort the terminal attempt.');
+        } catch (\Doctrine\DBAL\Exception\DriverException $error) {
+            self::assertStringContainsString('fixture interruption between attempt and dunning', $error->getMessage());
+        } finally {
+            $this->connection->executeStatement('DROP TRIGGER fixture_fail_renewal_failure_update ON commercial.renewal_collection_states');
+        }
+        self::assertSame('pending', $this->connection->fetchOne('SELECT status FROM commercial.payment_attempts WHERE id=?', [$started['attempt_id']]));
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT attempt_count FROM commercial.renewal_collection_states WHERE invoice_id=?', [$renewal]));
+
+        $processor->process($provider, $cancelled, $this->uuid(), $now);
+        $processor->process($provider, $cancelled, $this->uuid(), $now->modify('+20 seconds'));
+        self::assertSame('cancelled', $this->connection->fetchOne('SELECT status FROM commercial.payment_attempts WHERE id=?', [$started['attempt_id']]));
+        self::assertSame(1, (int) $this->connection->fetchOne('SELECT attempt_count FROM commercial.renewal_collection_states WHERE invoice_id=?', [$renewal]));
+        self::assertSame(1, (int) $this->connection->fetchOne(
+            "SELECT count(*) FROM commercial.outbox_events WHERE event_type='subscription.renewal_collection_failed' AND payload->>'attempt_id'=?",
+            [$started['attempt_id']],
+        ));
     }
 
     public function testPastDueAndAuthoritativeSettlementRecoverBilling(): void

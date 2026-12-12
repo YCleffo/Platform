@@ -365,11 +365,7 @@ final readonly class MediaAction
                     $authorizer,
                     filter_var($query['original'] ?? false, FILTER_VALIDATE_BOOL),
                 ),
-                'list' => $service->listAssets(
-                    $scope,
-                    isset($query['kind']) && is_string($query['kind']) ? $query['kind'] : null,
-                    isset($query['offset']) && is_numeric($query['offset']) ? (int) $query['offset'] : 0,
-                ),
+                'list' => $service->listAssets($scope, $query),
                 default => throw new MediaError(404, 'not_found'),
             };
 

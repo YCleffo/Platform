@@ -68,8 +68,10 @@ final readonly class CollectRenewalInvoice
                 : $this->gateway->createPayment($prepared['account'], $request);
         } catch (PaymentProviderException $exception) {
             if (!$exception->retryable) {
-                $this->completer->complete($attempt['attempt_id'], 'failed', $exception->errorCode, $instant, $correlationId);
-                $this->lifecycle->terminal($invoiceId, new ProviderPaymentFailure($exception->failureClass, $exception->errorCode), $instant, $correlationId);
+                $this->completer->complete(
+                    $attempt['attempt_id'], 'failed', $exception->errorCode, $instant, $correlationId,
+                    new ProviderPaymentFailure($exception->failureClass, $exception->errorCode),
+                );
             } else {
                 $this->lifecycle->uncertain($invoiceId, $instant, $exception->errorCode);
             }

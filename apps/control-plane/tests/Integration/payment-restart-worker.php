@@ -98,7 +98,9 @@ $gateway = new class($statePath, $mode) implements PaymentProviderGateway {
 $binder = new BindPaymentAttemptProviderReference($connection);
 $completer = new CompletePaymentAttempt($connection,
     new SettlePayment(new ActivateSubscription($connection, new SubscriptionPeriodCalculator())),
-    new CreatePaymentReceiptObligation());
+    new CreatePaymentReceiptObligation(),
+    new \ControlPlane\Billing\Application\RenewalCollectionLifecycle($connection,
+        new \ControlPlane\Billing\Application\RenewalDunningPolicy(3, '60,300', 3600, 30)));
 $processor = new ProcessAuthoritativeProviderPayment($connection, $binder, $completer,
     new SubmitYooKassaReceipt($connection, new ReceiptSnapshot(), new FakeFiscalReceiptProviderGateway(),
         new ApplyAuthoritativeReceipt($connection)), new RecordSavedPaymentMethod($connection));

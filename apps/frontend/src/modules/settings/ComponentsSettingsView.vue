@@ -837,6 +837,8 @@ const contextItems = computed<ContextMenuItem[]>(() => [
   transition: var(--theme-transition);
 }
 .components-view__check-children {
+  display: grid;
+  gap: var(--space-8);
   padding-inline-start: var(--space-24);
 }
 .components-view p {

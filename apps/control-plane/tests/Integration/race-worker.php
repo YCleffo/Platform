@@ -225,9 +225,9 @@ try {
             $lifecycle = new RenewalCollectionLifecycle($connection, new RenewalDunningPolicy(3, '60,300', 3600, 30));
             $settlement = new SettlePayment(new ActivateSubscription($connection, new SubscriptionPeriodCalculator()), new AdvanceSubscriptionPeriod($connection), $lifecycle);
             $processor = new ProcessAuthoritativeProviderPayment($connection, new BindPaymentAttemptProviderReference($connection),
-                new CompletePaymentAttempt($connection, $settlement, new CreatePaymentReceiptObligation()),
+                new CompletePaymentAttempt($connection, $settlement, new CreatePaymentReceiptObligation(), $lifecycle),
                 new SubmitYooKassaReceipt($connection, new ReceiptSnapshot(), new FakeFiscalReceiptProviderGateway(), new ApplyAuthoritativeReceipt($connection)),
-                new RecordSavedPaymentMethod($connection), $lifecycle);
+                new RecordSavedPaymentMethod($connection));
             if ($mode === 'webhook_renewal') {
                 $body = json_encode(['type' => 'notification', 'event' => 'payment.succeeded', 'object' => ['id' => $providerPayment->id]], JSON_THROW_ON_ERROR);
                 (new ReceiveYooKassaWebhook($connection, new YooKassaProviderAccountLocator($connection), $gateway, $processor))->receive($body, 'application/json', $correlationId);
@@ -263,8 +263,8 @@ SQL, [$value]);
                     new CompletePaymentAttempt($connection,
                         new SettlePayment(new ActivateSubscription($connection, new SubscriptionPeriodCalculator()),
                             new AdvanceSubscriptionPeriod($connection), $lifecycle),
-                        new CreatePaymentReceiptObligation()), $receiptSubmission,
-                    new RecordSavedPaymentMethod($connection), $lifecycle);
+                        new CreatePaymentReceiptObligation(), $lifecycle), $receiptSubmission,
+                    new RecordSavedPaymentMethod($connection));
                 $body = json_encode(['type' => 'notification', 'event' => 'refund.succeeded',
                     'object' => ['id' => $row['provider_refund_id']]], JSON_THROW_ON_ERROR);
                 (new ReceiveYooKassaWebhook($connection, new YooKassaProviderAccountLocator($connection),
@@ -300,9 +300,9 @@ SQL, [$value]);
                 new CompletePaymentAttempt($connection,
                     new SettlePayment(new ActivateSubscription($connection, new SubscriptionPeriodCalculator()),
                         new AdvanceSubscriptionPeriod($connection), $lifecycle),
-                    new CreatePaymentReceiptObligation()),
+                    new CreatePaymentReceiptObligation(), $lifecycle),
                 new SubmitYooKassaReceipt($connection, new ReceiptSnapshot(), new FakeFiscalReceiptProviderGateway(), new ApplyAuthoritativeReceipt($connection)),
-                new RecordSavedPaymentMethod($connection), $lifecycle);
+                new RecordSavedPaymentMethod($connection));
             $processor->process(YooKassaProviderAccountLocator::fromRow($accountRow), $providerPayment, $correlationId);
             break;
         case 'restore_renewal_method':
@@ -317,7 +317,7 @@ SQL, [$value]);
             break;
         case 'complete_payment_attempt':
             [$outcome, $failureCode, $settlementInstant, $correlationId] = explode('|', $extra);
-            (new CompletePaymentAttempt($connection, paymentSettlement($connection), new CreatePaymentReceiptObligation()))->complete($value, $outcome, $failureCode === '' ? null : $failureCode, new DateTimeImmutable($settlementInstant), $correlationId);
+            (new CompletePaymentAttempt($connection, paymentSettlement($connection), new CreatePaymentReceiptObligation(), testRenewalLifecycle($connection)))->complete($value, $outcome, $failureCode === '' ? null : $failureCode, new DateTimeImmutable($settlementInstant), $correlationId);
             break;
         case 'bind_payment_attempt':
             (new BindPaymentAttemptProviderReference($connection))->bind($value, $extra);
@@ -352,7 +352,7 @@ SQL, [$value]);
             (new ProcessAuthoritativeProviderPayment(
                 $connection,
                 new BindPaymentAttemptProviderReference($connection),
-                new CompletePaymentAttempt($connection, paymentSettlement($connection), new CreatePaymentReceiptObligation()),
+                new CompletePaymentAttempt($connection, paymentSettlement($connection), new CreatePaymentReceiptObligation(), testRenewalLifecycle($connection)),
                 new SubmitYooKassaReceipt($connection, new ReceiptSnapshot(), new FakeFiscalReceiptProviderGateway(), new ApplyAuthoritativeReceipt($connection)),
                 new RecordSavedPaymentMethod($connection),
             ))->process($providerAccount, $providerPayment, $correlationId);
@@ -439,23 +439,26 @@ function paymentCreator(\Doctrine\DBAL\Connection $connection): CreatePayment
     return new CreatePayment($connection, new AccountAuthorization($connection), paymentSettlement($connection));
 }
 
+function testRenewalLifecycle(\Doctrine\DBAL\Connection $connection): RenewalCollectionLifecycle
+{
+    return new RenewalCollectionLifecycle($connection, new RenewalDunningPolicy(3, '60,300', 3600, 30));
+}
+
 function renewalCollector(\Doctrine\DBAL\Connection $connection, ?FakePaymentProviderGateway $gateway = null): CollectRenewalInvoice
 {
-    $policy = new RenewalDunningPolicy(3, '60,300', 3600, 30);
-    $lifecycle = new RenewalCollectionLifecycle($connection, $policy);
+    $lifecycle = testRenewalLifecycle($connection);
     $settlement = new SettlePayment(
         new ActivateSubscription($connection, new SubscriptionPeriodCalculator()),
         new AdvanceSubscriptionPeriod($connection),
         $lifecycle,
     );
-    $completer = new CompletePaymentAttempt($connection, $settlement, new CreatePaymentReceiptObligation());
+    $completer = new CompletePaymentAttempt($connection, $settlement, new CreatePaymentReceiptObligation(), $lifecycle);
     $processor = new ProcessAuthoritativeProviderPayment(
         $connection,
         new BindPaymentAttemptProviderReference($connection),
         $completer,
         new SubmitYooKassaReceipt($connection, new ReceiptSnapshot(), new FakeFiscalReceiptProviderGateway(), new ApplyAuthoritativeReceipt($connection)),
         new RecordSavedPaymentMethod($connection),
-        $lifecycle,
     );
 
     return new CollectRenewalInvoice(

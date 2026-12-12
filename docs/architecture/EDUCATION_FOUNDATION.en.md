@@ -42,7 +42,7 @@ Before starting the target release against an existing installation, follow the 
 | Module lessons and lesson number | Ordered catalog lessons plus actual scheduled sessions |
 | Group/date attendance selection | Group weekly attendance matrix and individual lesson roster |
 | Module/group/student details | Program/module editor, group roster/teachers/program, student card/progress |
-| Calendar week and time cells | Day/week time grid, real lesson/event links and details |
+| Calendar | `AppCalendar` shows lessons and events by day, week, month, or agenda for teachers. The year view opens a selected month. Student and parent calendars use day, week, month, and agenda views |
 | Homework/results and training | Existing activities/attempts and lesson reports/results, preserved independently of attendance |
 
 [Isolated Education setup](../../scripts/dev/education/README.en.md) · [Windows devices](../../apps/agent/VM_DEPLOYMENT.en.md)

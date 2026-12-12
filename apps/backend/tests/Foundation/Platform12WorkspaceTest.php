@@ -21,6 +21,7 @@ use App\Media\Application\MediaService;
 use App\Media\Domain\MediaStatus;
 use App\Notifications\Application\NotificationsService;
 use App\Notifications\Application\WebPushDelivery;
+use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use App\Storage\Application\StorageFileAdapter;
 use App\Storage\Application\StorageScope;
@@ -534,6 +535,77 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertSame(42, $this->preferences->getAll($user['identity'], $orgId)['preferences']['deferredDone']);
     }
 
+    public function testConcurrentActivitySaveAndPublishRejectStaleWriterInBothOrders(): void
+    {
+        $org = $this->createOrg('activity-race');
+        $teacher = $this->createMember($org, 'Activity Author', 'education.teacher');
+        $identity = $teacher['identity'];
+
+        foreach ([true, false] as $publishFirst) {
+            $draft = $this->activity->createActivity($identity, $org, [
+                'pluginCode' => 'platform-typing',
+                'title' => 'Initial draft',
+            ]);
+            $id = (string) $draft['id'];
+            $transaction = $this->db->beginTransaction();
+            $worker = null;
+            try {
+                $winner = $this->activity->updateActivity($identity, $org, $id, [
+                    'title' => 'First edit',
+                    'publish' => $publishFirst,
+                    'expectedUpdatedAt' => $draft['updatedAt'],
+                ]);
+                $worker = proc_open([
+                    PHP_BINARY, dirname(__DIR__) . '/Support/activity-update-race-worker.php',
+                    $org, $teacher['accountId'], $teacher['personId'], $teacher['sessionId'],
+                    $id, (string) $draft['updatedAt'], $publishFirst ? 'save' : 'publish',
+                ], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+                self::assertIsResource($worker);
+                $read = [$pipes[1]];
+                $write = $except = null;
+                self::assertSame(1, stream_select($read, $write, $except, 10), 'Worker did not connect');
+                $pid = (int) fgets($pipes[1]);
+                self::assertGreaterThan(0, $pid);
+
+                // Release the first writer only after PostgreSQL confirms real contention.
+                $deadline = microtime(true) + 10;
+                do {
+                    $blocked = (int) $this->db->createCommand(
+                        'SELECT 1 WHERE pg_backend_pid() = ANY(pg_blocking_pids(CAST(:pid AS integer)))',
+                        [':pid' => $pid],
+                    )->queryScalar();
+                    if ($blocked === 1 || feof($pipes[1])) {
+                        break;
+                    }
+                    usleep(10000);
+                } while (microtime(true) < $deadline);
+                self::assertSame(1, $blocked, 'Second writer did not wait for the first transaction');
+                $transaction->commit();
+
+                $result = stream_get_contents($pipes[1]);
+                $errors = stream_get_contents($pipes[2]);
+                self::assertSame(0, proc_close($worker), (string) $errors);
+                self::assertSame('409 activity_changed', $result);
+            } finally {
+                if ($transaction->isActive()) {
+                    $transaction->rollBack();
+                }
+                if (is_resource($worker)) {
+                    proc_terminate($worker);
+                    proc_close($worker);
+                }
+            }
+
+            $saved = $this->activity->getActivity($identity, $org, $id);
+            self::assertSame($publishFirst ? 'PUBLISHED' : 'DRAFT', $saved['status']);
+            self::assertSame('First edit', $saved['title']);
+            self::assertSame($winner['updatedAt'], $saved['updatedAt']);
+            $versions = $this->activity->listVersions($identity, $org, $id);
+            self::assertSame(['First edit'], array_column($versions, 'title'));
+            self::assertSame($saved['activeVersionId'], $versions[0]['id']);
+        }
+    }
+
     public function testConcurrentCasBetweenUndoAndProcessDueHasExactOneWinner(): void
     {
         $orgId = $this->createOrg('cas');
@@ -729,6 +801,41 @@ final class Platform12WorkspaceTest extends TestCase
         $trashedAct = $this->trash->moveToTrash($teacher['identity'], $orgId, 'activity.definition', (string) $draft['id']);
         self::assertSame(0, $this->search->search($teacher['identity'], $orgId, ['q' => 'Trashable Typing Draft'])['total']);
         $this->trash->deletePermanent($teacher['identity'], $orgId, (string) $trashedAct['id']);
+    }
+
+    public function testDriveListsAllOwnerPagesAndSearchesNestedFilesBeforeSlicing(): void
+    {
+        $org = $this->createOrg('drive-list');
+        $owner = $this->createMember($org, 'File owner', 'education.teacher');
+        $other = $this->createMember($org, 'Other owner', 'education.student');
+        $scope = new MediaScope($org, $owner['accountId'], $owner['personId']);
+        $this->db->createCommand(
+            "INSERT INTO media.assets (organization_id, owner_person_id, owner_account_id, kind, original_name,
+                original_mime, size_bytes, sha256, storage_key, status, metadata, deleted_at)
+             SELECT CAST(:org AS uuid), CAST(:person AS uuid), CAST(:account AS uuid), 'image',
+                'Photo-' || n || '.png', 'image/png', n, repeat('3',64), uuidv7(), 'READY',
+                CASE WHEN n = 56 THEN jsonb_build_object('folderPath','Art/Album') ELSE '{}'::jsonb END,
+                CASE WHEN n = 57 THEN now() END
+             FROM generate_series(1,57) n",
+            [':org' => $org, ':person' => $owner['personId'], ':account' => $owner['accountId']],
+        )->execute();
+        $page = $this->media->listAssets($scope, ['folder' => '/', 'sort' => 'size', 'direction' => 'asc', 'limit' => 25, 'offset' => 50]);
+        self::assertSame(55, $page['total']);
+        self::assertSame(56, $page['fileCount']);
+        self::assertSame(1596, $page['totalBytes']);
+        self::assertSame(['Art'], $page['folders']);
+        self::assertSame([51, 52, 53, 54, 55], array_column($page['items'], 'sizeBytes'));
+        $nested = $this->media->listAssets($scope, ['folder' => '/Art', 'q' => 'PHOTO-56']);
+        self::assertSame(['Album'], $nested['folders']);
+        self::assertSame(['Photo-56.png'], array_column($nested['items'], 'originalName'));
+        self::assertSame(0, $this->media->listAssets($scope, ['q' => '%'])['total']);
+        self::assertSame(50, count($this->media->listAssets($scope)['items']));
+        $empty = $this->media->listAssets(new MediaScope($org, $other['accountId'], $other['personId']), ['folder' => '/']);
+        self::assertSame([], $empty['folders']);
+        self::assertSame([], $empty['items']);
+        self::assertSame(0, $empty['totalBytes']);
+        $this->expectException(MediaError::class);
+        $this->media->listAssets($scope, ['sort' => 'unknown']);
     }
 
     public function testMediaStreamRangesAndRevokedChatAccess(): void
@@ -1106,6 +1213,53 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertSame(0, $opCount);
 
         $this->db->createCommand('DELETE FROM workspace.privacy_receipts WHERE item_id = CAST(:i AS uuid)', [':i' => $itemId])->execute();
+    }
+
+    public function testMediaCompletionsOnlyRefreshTheInboxAndFailuresNeverExposeFileInformation(): void
+    {
+        $org = $this->createOrg('media-notices');
+        $member = $this->createMember($org, 'Media Owner', 'education.student');
+        $account = $member['accountId'];
+        $person = $member['personId'];
+        $notice = $this->notifications->notify(
+            $org,
+            $person,
+            'media',
+            'media_processing_completed',
+            'private.jpg',
+            body: 'Private folder',
+            accountId: $account,
+        );
+        self::assertIsArray($notice);
+        $saved = $this->db->createCommand(
+            "SELECT e.payload::text FROM realtime.outbox_events e
+             JOIN notifications.items i ON i.id::text = e.aggregate_id AND i.organization_id = e.organization_id
+             WHERE i.id = CAST(:id AS uuid) AND e.event_type = 'notification.created'",
+            [':id' => $notice['id']],
+        )->queryScalar();
+        self::assertIsString($saved);
+        $payload = json_decode($saved, true, flags: JSON_THROW_ON_ERROR);
+        self::assertFalse($payload['present']);
+        self::assertSame($account, $payload['targetAccountId']);
+        self::assertArrayNotHasKey('kind', $payload);
+        self::assertStringNotContainsString('private.jpg', $saved);
+
+        $events = $this->notifications->notifyBatch(
+            $org,
+            [$person],
+            'media',
+            'media_processing_failed',
+            'private.jpg',
+            body: 'Private folder',
+            accountId: $account,
+        );
+        self::assertCount(1, $events);
+        $client = RealtimeService::clientEvent($events[0]->toArray());
+        self::assertTrue($client['payload']['present']);
+        self::assertSame('media_processing_failed', $client['payload']['kind']);
+        self::assertArrayNotHasKey('targetAccountId', $client['payload']);
+        self::assertStringNotContainsString('private.jpg', json_encode($client, JSON_THROW_ON_ERROR));
+        self::assertStringNotContainsString('Private folder', json_encode($client, JSON_THROW_ON_ERROR));
     }
 
     public function testNotificationRecipientEligibilityDeduplicationAndProductEmail(): void

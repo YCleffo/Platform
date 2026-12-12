@@ -36,9 +36,11 @@ const pageLabel = computed(() =>
   !operatorIdentity.value
     ? undefined
     : t(
-        route.name === 'operator-catalog'
-          ? 'operator.catalogEditor.title'
-          : 'operator.registryTitle',
+        route.meta.interfaceSettings
+          ? 'nav.interfaceSettings'
+          : route.name === 'operator-catalog'
+            ? 'operator.catalogEditor.title'
+            : 'operator.registryTitle',
       ),
 );
 
@@ -48,7 +50,7 @@ async function signOut(): Promise<void> {
   } catch (error) {
     toast.error(resolveErrorMessage(error));
   } finally {
-    if (route.name === 'operator-catalog') await router.replace({ name: 'operator-console' });
+    if (route.name !== 'operator-console') await router.replace({ name: 'operator-console' });
   }
 }
 </script>
@@ -56,11 +58,28 @@ async function signOut(): Promise<void> {
 <template>
   <AppWorkspaceShell
     :items="items"
+    :navigation-owner="operatorIdentity?.user.id"
     :active-route="active"
     :sidebar="sidebar"
     :page-label="pageLabel"
     :compact-content="!!sidebar"
     :fill-page="!operatorIdentity && route.name === 'operator-console'"
+    :profile-menu="
+      operatorIdentity
+        ? {
+            label: t('operator.title'),
+            identity: operatorIdentity.user.email,
+            items: [
+              {
+                id: 'operator',
+                label: t('operator.registryTitle'),
+                icon: 'user',
+                to: { name: 'operator-console' },
+              },
+            ],
+          }
+        : undefined
+    "
     :session-action="
       operatorIdentity ? { kind: 'signOut', label: $t('operator.signOut') } : undefined
     "

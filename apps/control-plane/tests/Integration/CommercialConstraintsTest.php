@@ -91,12 +91,19 @@ final class CommercialConstraintsTest extends DatabaseTestCase
     {
         $release = $this->connection->fetchOne("INSERT INTO commercial.releases (version, channel) VALUES ('1.2.3', 'stable') RETURNING id");
         self::assertIsString($release);
+        $feature = $this->connection->fetchOne("INSERT INTO commercial.features (code, value_type) VALUES ('release.minimum', 'integer') RETURNING id");
+        self::assertIsString($feature);
+        $this->connection->executeStatement("INSERT INTO commercial.release_entitlements (release_id, feature_id, requirement) VALUES (?, ?, '1'::jsonb)", [$release, $feature]);
+        $this->connection->executeStatement("UPDATE commercial.release_entitlements SET requirement='2'::jsonb WHERE release_id=?", [$release]);
         $this->expectDatabaseRejection(fn () => $this->connection->executeStatement("INSERT INTO commercial.releases (version, channel) VALUES ('1.2.3', 'beta')"));
         $this->expectDatabaseRejection(fn () => $this->connection->executeStatement("UPDATE commercial.releases SET status = 'published', published_at = now() WHERE id = ?", [$release]));
         $this->connection->executeStatement("INSERT INTO commercial.signing_keys (key_id, algorithm, purpose, public_key, private_key_secret_ref, status, valid_from) VALUES ('release-key', 'Ed25519', 'release', decode(repeat('00',32),'hex'), 'vault://keys/release', 'active', now())");
         $this->connection->executeStatement("UPDATE commercial.releases SET oci_reference = 'registry.example/app@sha256:abc', image_digest = 'sha256:' || repeat('a',64), manifest_sha256 = decode(repeat('00',32),'hex'), manifest_signature = decode(repeat('00',64),'hex'), signing_key_id = 'release-key', status = 'published', published_at = now() WHERE id = ?", [$release]);
         $this->expectDatabaseRejection(fn () => $this->connection->executeStatement("UPDATE commercial.releases SET channel = 'beta' WHERE id = ?", [$release]));
+        $this->expectDatabaseRejection(fn () => $this->connection->executeStatement("UPDATE commercial.release_entitlements SET requirement='3'::jsonb WHERE release_id=?", [$release]));
         $this->connection->executeStatement("UPDATE commercial.releases SET status = 'retired', retired_at = now() WHERE id = ?", [$release]);
+        $this->expectDatabaseRejection(fn () => $this->connection->executeStatement('DELETE FROM commercial.release_entitlements WHERE release_id=?', [$release]));
+        self::assertSame('2', $this->connection->fetchOne('SELECT requirement::text FROM commercial.release_entitlements WHERE release_id=?', [$release]));
         self::assertSame('retired', $this->connection->fetchOne('SELECT status FROM commercial.releases WHERE id = ?', [$release]));
     }
 

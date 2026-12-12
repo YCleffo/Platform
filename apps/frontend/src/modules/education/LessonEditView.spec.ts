@@ -7,7 +7,8 @@ import { educationApi, type GroupProgram, type Lesson } from './api';
 import LessonEditView from './LessonEditView.vue';
 
 const refreshHeader = vi.hoisted(() => vi.fn());
-vi.mock('vue-router', () => ({
+vi.mock('vue-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue-router')>()),
   useRoute: () => ({ params: { id: 'lesson' } }),
   useRouter: () => ({ push: vi.fn() }),
   RouterLink: { template: '<a><slot /></a>' },

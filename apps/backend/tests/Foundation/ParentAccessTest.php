@@ -278,6 +278,27 @@ final class ParentAccessTest extends HomeworkFixture
         self::assertStringNotContainsString('teacherComment', $diary);
     }
 
+    public function testParentScheduleIncludesAnOvernightLessonInTheNextLocalDay(): void
+    {
+        $parent = $this->parent();
+        $this->activate($parent);
+        $scope = $this->scopeFor($parent);
+        $midnight = new \DateTimeImmutable('2026-11-12 00:00:00', new \DateTimeZone($scope->timezone));
+        $overlapping = $this->education->write('create_lesson', $this->teacher, [
+            'groupId' => $this->group['id'], 'title' => 'Overnight',
+            'startsAt' => $midnight->modify('-30 minutes')->format(DATE_ATOM),
+            'endsAt' => $midnight->modify('+30 minutes')->format(DATE_ATOM),
+        ]);
+        $this->education->write('create_lesson', $this->teacher, [
+            'groupId' => $this->group['id'], 'title' => 'Before the selected period',
+            'startsAt' => $midnight->modify('-90 minutes')->format(DATE_ATOM),
+            'endsAt' => $midnight->modify('-30 minutes')->format(DATE_ATOM),
+        ]);
+        $dates = ['from' => '2026-11-12', 'to' => '2026-11-12'];
+        self::assertSame([$overlapping['id']], array_column($this->parents->read('schedule', $scope, $dates)['items'], 'id'));
+        self::assertSame([], $this->parents->read('diary', $scope, $dates)['items']);
+    }
+
     public function testFamilyOperationsAreRestrictedToTheTeachersAuthorizedStudent(): void
     {
         $parent = $this->parent();

@@ -8,9 +8,9 @@
 
 ## User and commercial account
 
-`control_users` stores the user of the office; `commercial_accounts` is the customer to whom subscriptions and financial history belong. Access is linked to `commercial_account_memberships`; contact and payment details are in `billing_profiles`.
+`control_users` stores cabinet users. `commercial_accounts` represents customers that own subscriptions and financial history. `commercial_account_memberships` links a user to an account. `billing_profiles` stores contact and billing details. `saved_payment_methods` stores saved payment methods with a reference to the provider.
 
-Registration through one transaction creates a user `pending_verification`, one-time confirmation, audit, and outgoing event. Email confirmation moves the user to `active`. Passwords and access/token updates are stored as hashes. The update changes the token; reusing a used token revokes the session family. MFA and repeated identity confirmation are described in [security](COMMERCIAL_SECURITY.en.md).
+Registration creates the user in `pending_verification`, the one-time verification record, an audit entry, and an outbox event in one transaction. Email verification moves the user to `active`. Passwords and tokens are stored as hashes. For bearer authentication, reuse of a rotated refresh token revokes the session family. The browser cabinet uses a separate cookie session. [Sessions and MFA](COMMERCIAL_SECURITY.en.md)
 
 Account creation atomically records it, owner membership, audit, outgoing event, and result of immutability. Changes to owners are serialized through account blocking; delayed triggers prohibit fixation without an active owner. Roles `owner`, `admin`, `billing`, `technical` are verified by `AccountAuthorization`; they do not match with RBAC Core.
 
@@ -23,25 +23,31 @@ Account creation atomically records it, owner membership, audit, outgoing event,
 ## First purchase
 
 1. `CreateSubscription` creates a draft and lines at the published price.
-2. `IssueInvoice` issues a statement of account with photos of conditions, details, quantity, currency, and amount in minimum units.
-3. `CreatePayment` links the payment to the exact account amount. External attempts are kept separately in `payment_attempts`.
-4. A verifiable payment confirmation atomically completes the attempt and payment, activates the subscription, opens the usage period, records the audit, and generates the outgoing event.
+2. `IssueInvoice` issues an invoice with snapshots of the terms, billing details, quantity, currency, and amount in minor units.
+3. `CreatePayment` ties the payment to the exact invoice amount. External attempts are stored separately in `payment_attempts`.
+4. Authoritative payment confirmation atomically completes the attempt and payment, marks the invoice as paid, activates the subscription, opens the usage period, and records the audit and outbox event.
 
-A zero account statement creates a historical successful payment without a fictive external attempt. The activation of the subscription is not a arbitrary user HTTP command. The start of the paid period is taken from the confirmed payment; the future time is limited by the current DB time.
+A zero-amount invoice creates a successful payment record without an external attempt. The confirmed payment supplies the start of the paid period, capped at the current database time.
+
+The cabinet restores an unfinished purchase and shows history through `GET /api/control/accounts/{accountId}/billing-state`. The history projection includes invoices, payments, and plan changes. Separate routes provide payment, refund, and receipt details. The `account.read` permission covers the summary and billing contact details. Updating billing details and performing financial operations requires `billing.manage`. [HTTP contract](../../contracts/openapi/control-plane.yaml)
+
+`IssuedInvoiceWriter` records billing and line snapshots, the amount due, the audit entry, and `invoice.issued` in one transaction. First purchases, renewals, and plan changes use the same writer with their own pricing and idempotency rules.
+
+Cabinet analytics requests `GET /api/control/accounts/{accountId}/analytics?currency_breakdown=1` and displays `billing.by_currency`. Monthly recurring value, payments, and open invoices are grouped in the minor units of each currency. Annual prices are prorated to a month and the total is rounded after aggregation per currency. The original amount fields still report the active subscription's currency.
 
 ## Provider, notifications, and fiscalization
 
-YooKassa supports payment on its page via CBP/card and allowed saved methods. Provider secrets are resolved through `secret_ref` from external configuration and are not stored in payment statements. Real seller settings are required; the adapter code does not prove integration readiness.
+YooKassa checkout accepts RUB through SBP or card. Automatic collection uses a saved card. The catalog can hold prices in other currencies. Merchant secrets are resolved through `secret_ref` from external configuration. Integration readiness requires verification with the merchant's actual settings.
 
 The provider's incoming notification is just a message. The incoming queue removes duplicates; the application receives a reliable state through the provider's API and checks the amount, currency, and local IDs. The JSON notifications do not prove payment. The request key is saved for repeated attempts; an undefined timeout does not allow new deductions with a new key.
 
-The network call is performed outside of a financial transaction. The reconciliation restores the balance after an uncertain response or delay. A check has a separate life cycle: a non-zero payment successful is created a fiscal obligation, which the processor sends later with a separate stable key. A check error does not cancel the paid account. Zero payments for checks do not create any obligation.
+Network calls run outside financial transactions. Reconciliation recovers the result after an uncertain response or failure. With fiscalization enabled, settlement of a nonzero provider payment creates a fiscal obligation. After commit, the processor can submit the receipt immediately with a separate stable key. The scheduler reconciles and processes remaining obligations. A receipt submission failure leaves the invoice paid.
 
 ## Extension and cancellation
 
 The extension account fixes the next period. An early payment funds it, preserving current limits until transition. Upon transition, the old usage period closes, and a new one starts with zero counters.
 
-Payment collection uses only the active saved method of the account. Management of overdue payments handles limited retries, lack of method, discount period, and exhaustion of attempts. The short payment completion time and client discount period are different policies.
+Collection uses an active saved method belonging to the account. Dunning handles bounded retries, missing payment methods, the grace period, and the exhaustion of attempts. Closing a failed attempt and updating collection commit in one transaction. The counter and event for an attempt are recorded when it leaves `pending`. The payment completion window and the billing grace period are separate policies.
 
 Disabling auto-renewal preserves the paid access, preventing new charges and deductions. Unpaid local operations that are allowed are also canceled. Any attempt by the provider to complete the transaction before cancellation is required to be completed successfully before cancellation. The paid next period remains intact. Immediate cancellation of the subscription is a separate action.
 
@@ -51,7 +57,7 @@ Renewal, payment confirmation, expiration, and tariff change follow the same loc
 
 `subscription_plan_changes` stores the source, replacement, immutable calculation, period boundary, account, and operation status. `ProrationCalculator` calculates shares based on UTC and exact minimal units, rounding up by half. Currency conversion, calculation period change, and transition to equal price do not fall under the current policy.
 
-The increase creates a surcharge, and is applied only after reliable confirmation. The decrease maintains the rights until the end of the paid period. The planner implements the replacement conditions; free access applies at the border, paid access after payment. Late payment of an already issued decrease statement starts a completely new period upon confirmation, it does not open up the old subscription and does not create a second account.
+An upgrade that requires an additional charge takes effect after authoritative payment confirmation. An upgrade with a zero additional charge takes effect immediately. A downgrade preserves access until the end of the paid period. The scheduler prepares the replacement. A free replacement takes effect at the period boundary, and a paid replacement takes effect after payment. Late payment of an issued downgrade invoice starts a full new period at confirmation, keeps the source subscription closed, and uses the issued invoice.
 
 The unpaid replacement can be canceled without an external attempt. An open replacement blocks incompatible cancellation of the original subscription. A similar repeat returns the saved result; the same key with a different request or financial operation is rejected.
 
@@ -59,7 +65,7 @@ If the paid upgrade cannot be applied, it becomes `paid_unapplied`. When YooKass
 
 ## Refunds and external compensation
 
-`refunds` and `refund_items` distribute the refund to original lines. Payment blocking and DB restrictions prohibit exceeding the confirmed amount, including competitive requests. A successful refund creates a separate fiscal obligation.
+`refunds` and `refund_items` allocate a refund to the original lines. Payment locks and database constraints keep concurrent refunds within the confirmed amount. With fiscalization enabled, a successful refund creates a separate fiscal obligation.
 
 External compensation restores the corresponding shift `paid_unapplied`. Two different active financial operators with recent MFA confirm the same evidence and external transfer. The commercial account owner does not become an operator automatically. Approval fixes the certificate and completes compensation, without sending money or creating a fake provider refund. See [operator order](../operations/EXTERNAL_COMPENSATION.en.md).
 
@@ -73,15 +79,35 @@ During initialization, Core verifies the certificate, checks readiness, and repo
 
 The local provider of the dedicated installation supports creation, update, and deletion of infrastructure; the current Compose does not include it. HTTP Commercial has no Docker socket. Update changes `current_release_id` only after verification in the new environment; there is no automatic rollback to the database. See [preparation of installations](../operations/PROVISIONING.en.md).
 
-Commercial financial events remain in the Commercial database and are not written directly to Core. For the Core deployment credential, deployment, and `GET /api/m2m/billing/events?recipient_contract=1`, Core takes the canonical stream. Financial events are limited to the actual owner of the aggregate, the commercial account, and one confirmed binding of the recipient in this installation. The binding requires the consent of the current Commercial owner and the specified Core account. Revocation by the owner, replacement of the recipient, or removal of consent closes access. See [Notifications](NOTIFICATIONS.en.md).
+Core reads a projection of Commercial events for its inbox through `GET /api/m2m/billing/events?recipient_contract=1`. The projection takes allowlisted event types and fields from the Commercial outbox. Requests without the version parameter receive an empty page. Reading requires `entitlements.read`. Confirmation and revocation from Core also require `usage.write`. The credentials identify the deployment. The actual account that owns the financial aggregate and the deployment's single confirmed recipient binding restrict delivery.
+
+The binding requires consent from an active Commercial account owner and the specified Core account. Loss of owner eligibility, recipient replacement, or withdrawal of consent ends access. Confirmation sets the starting cursor for eligible delivery. Confirmation and page reads use a brief outbox lock to wait for writes already in progress. Core stores its own notifications and cursors. Invoices, payments, refunds, and subscriptions remain in Commercial. [Notifications](NOTIFICATIONS.en.md) · [HTTP contract](../../contracts/openapi/control-plane.yaml)
+
+Core presents subscription expiry through `subscription.expired`. The internal dunning exhaustion and former combined expiry events remain in Commercial history. An unsuccessful collection attempt has its own `subscription.renewal_collection_failed` event.
 
 ## Operation and implementation boundaries
 
 `control-scheduler` and `control-outbox-worker` use the image and API settings. The scheduler performs limited tasks and marks activity; the email process captures queue rental and repeats delivery. SMTP allows repetitions: a stable `Message-ID` does not guarantee strictly one-time delivery.
 
-The schema contains licensing and support basics; the table does not prove user scenario readiness. Production infrastructure, DNS/TLS, client activation, automatic rollback, other providers and payment by usage of the current local installation are not confirmed.
+[DeploymentEntitlementIssuer](../../apps/control-plane/src/Entitlement/Application/DeploymentEntitlementIssuer.php) stores signed deployment entitlements in `commercial.deployment_entitlement_documents`. Deployment updates read `commercial.releases`.
+
+Production infrastructure, DNS/TLS, activation at customer sites, automatic rollback, additional providers and usage-based billing require separate verification.
 
 HTTP paths and fields match OpenAPI and contract tests. CI performs modular, integration and intersystem checks independently. Working databases are not used for reset.
+
+### Reserved licensing and release tables
+
+Five tables in the `commercial` schema remain in the migrations for compatibility with existing installations. Commercial application services neither populate them nor use them to grant access. Purchases, renewals and deployment updates should leave these tables untouched.
+
+| Table | Purpose and lifecycle |
+| --- | --- |
+| `licenses` | Subscription or perpetual account license with a validity period and installation limit. The database prevents deletion and records revocation in `revoked_at`. |
+| `maintenance_contracts` | Support periods for a specific license. Each period has a start and an end. The database prevents deletion. |
+| `license_installations` | Installation bindings for a license. Only bindings without a revocation date count toward the limit. |
+| `issued_entitlement_documents` | Immutable history of signed license documents with a unique sequence per installation. |
+| `release_entitlements` | Feature requirements for each release. Only drafts accept changes. Publishing or retiring the release preserves its requirements. |
+
+The [licensing migration](../../apps/control-plane/migrations/Version20260924000400.php) and [release migration](../../apps/control-plane/migrations/Version20260924000500.php) define these constraints. Retirement requires a separate migration that checks data and dependencies on each installation and preserves history. Rolling back the original migrations would also drop `signing_keys` and `releases`, which the application still uses.
 
 ## Invitations for Commercial Account
 

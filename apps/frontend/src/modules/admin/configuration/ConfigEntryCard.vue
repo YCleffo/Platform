@@ -8,28 +8,37 @@ import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { Info, MoreHorizontal, Pencil, Trash2 } from '@/shared/ui/icons';
 
 const props = withDefaults(
-  defineProps<{ title: string; editable: boolean; disabled?: boolean; removable?: boolean }>(),
+  defineProps<{
+    title: string;
+    action?: 'edit' | 'details';
+    disabled?: boolean;
+    removable?: boolean;
+  }>(),
   {
     removable: true,
   },
 );
 const emit = defineEmits<{ details: []; remove: [] }>();
 const { t } = useI18n();
-const actions = computed<ContextMenuItem[]>(() => [
-  {
-    id: 'details',
-    label: t(props.editable ? 'configuration.edit' : 'configuration.details'),
-    icon: props.editable ? Pencil : Info,
-  },
-  ...(props.editable && props.removable
-    ? [{ id: 'delete', label: t('configuration.delete'), icon: Trash2, danger: true }]
-    : []),
-]);
+const actions = computed<ContextMenuItem[]>(() =>
+  props.action
+    ? [
+        {
+          id: 'details',
+          label: t(props.action === 'edit' ? 'configuration.edit' : 'configuration.details'),
+          icon: props.action === 'edit' ? Pencil : Info,
+        },
+        ...(props.action === 'edit' && props.removable
+          ? [{ id: 'delete', label: t('configuration.delete'), icon: Trash2, danger: true }]
+          : []),
+      ]
+    : [],
+);
 
 function select(item: MenuItem) {
-  if (props.disabled) return;
+  if (props.disabled || !props.action) return;
   if (item.id === 'details') emit('details');
-  else if (item.id === 'delete' && props.editable && props.removable) emit('remove');
+  else if (item.id === 'delete' && props.action === 'edit' && props.removable) emit('remove');
 }
 </script>
 
@@ -44,13 +53,14 @@ function select(item: MenuItem) {
       as="div"
       class="config-card__content"
       :items="actions"
-      :disabled="disabled"
+      :disabled="disabled || !action"
       :label="$t('menus.actionsFor', { name: title })"
       @select="select"
     >
       <header class="config-card__head">
         <h3>{{ title }}</h3>
         <AppIconButton
+          v-if="action"
           v-bind="triggerAttrs(title)"
           :disabled="disabled"
           :label="$t('menus.actionsFor', { name: title })"

@@ -141,6 +141,18 @@ try {
   }
   await page.getByRole('button', { name: 'Reset to default: Gap between blocks' }).click();
   check((await blockSpacing()).realGap === 12, 'The independent gap reset restores the default layout');
+  for (const [density, scale] of [['compact', 0.85], ['spacious', 1.15], ['comfortable', 1]]) {
+    const choice = page.locator(`input[name="appearance-density"][value="${density}"]`);
+    await choice.check();
+    const spacing = await blockSpacing();
+    const controlsGap = await choice.evaluate(input => {
+      const group = input.closest('fieldset');
+      return group.getBoundingClientRect().top - group.previousElementSibling.getBoundingClientRect().bottom;
+    });
+    check([spacing.realGap, spacing.sidebarGap, controlsGap].every(gap => Math.abs(gap - 12 * scale) < 0.1),
+      `Density ${density} must scale page, column and settings gaps`);
+    check(Math.abs(spacing.padding - initialSpacing.card * scale) < 0.1, 'Card padding follows density');
+  }
   await page.evaluate(() => {
     window.__viewTransitionDurations = [];
     window.__themeTransitionCalls = 0;
@@ -332,6 +344,7 @@ try {
   await context.close();
 
   const reduced = await browser.newContext({ reducedMotion: 'reduce', colorScheme: 'dark', viewport: { width: 393, height: 852 } });
+  await mockCommercialGuest(reduced);
   await reduced.addInitScript(() => { localStorage.setItem('platform.theme', 'system'); localStorage.setItem('platform.locale', 'en'); });
   const reducedPage = await reduced.newPage(); track(reducedPage);
   await reducedPage.goto(`${base}/settings/appearance`, { waitUntil: 'domcontentloaded' });
@@ -351,6 +364,7 @@ try {
   await reduced.close();
 
   const blocked = await browser.newContext({ colorScheme: 'dark', locale: 'en-US' });
+  await mockCommercialGuest(blocked);
   await blocked.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Blocked', 'SecurityError'); } });
     Object.defineProperty(document, 'startViewTransition', { value: undefined });
@@ -376,6 +390,7 @@ try {
 
   for (const theme of ['light', 'dark']) {
     const tonal = await browser.newContext({ viewport: { width: 320, height: 920 }, reducedMotion: 'reduce' });
+    await mockCommercialGuest(tonal);
     await tonal.addInitScript((theme) => {
       localStorage.setItem('platform.locale', 'en');
       localStorage.setItem('platform.theme', theme);
@@ -413,6 +428,7 @@ try {
 
   for (const theme of ['light', 'dark']) {
     const custom = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    await mockCommercialGuest(custom);
     await custom.addInitScript(
       ({ theme }) => {
         localStorage.setItem('platform.locale', 'en');

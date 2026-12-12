@@ -19,6 +19,7 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
     public function __construct(
         private ConnectionInterface $db,
         private FileStore $files,
+        private ActivityPrivacy $activities,
     ) {}
 
     public function code(): string
@@ -80,39 +81,13 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
             $this->files->remove($transfer['final_key']);
             $this->db->createCommand('DELETE FROM education.file_transfers WHERE id=CAST(:id AS uuid)', [':id' => $transfer['id']])->execute();
         }
-        (new ActivityPrivacy($this->db))->erase($subject);
         (new FamilyPrivacy($this->db))->erase($subject);
-        $homeworkKeys = (new HomeworkPrivacy($this->db))->erase($subject);
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.activity_journal_sync
-            WHERE attempt_id IN (
-                SELECT id FROM activity.attempts
-                WHERE participant_person_id = CAST(:subject AS uuid)
-                   OR participant_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-            )
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM activity.attempt_events
-            WHERE attempt_id IN (
-                SELECT id FROM activity.attempts
-                WHERE participant_person_id = CAST(:subject AS uuid)
-                   OR participant_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-            )
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM activity.attempts
-            WHERE participant_person_id = CAST(:subject AS uuid)
-               OR participant_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM activity.assignments
-            WHERE assigned_by_person_id = CAST(:subject AS uuid)
-               OR (target_type IN ('student', 'homework') AND target_id IN (
-                   SELECT id FROM education.students WHERE person_id = CAST(:subject AS uuid)
-                       OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-               ))
-               OR (target_type = 'person' AND target_id = CAST(:subject AS uuid))
-            SQL, [':subject' => $subject])->execute();
+        $homework = (new HomeworkPrivacy($this->db))->erase($subject);
+        $this->activities->erase($subject, $homework['activityAssignments']);
+        $students = 'SELECT id FROM education.students WHERE person_id=CAST(:subject AS uuid)
+            OR owner_account_id IN (' . $accounts . ')';
+        $this->db->createCommand('DELETE FROM education.student_invites WHERE student_id IN (' . $students . ')', [':subject' => $subject])->execute();
+        $this->db->createCommand('DELETE FROM education.student_accounts WHERE student_id IN (' . $students . ')', [':subject' => $subject])->execute();
         $this->db->createCommand('DELETE FROM education.student_guardians WHERE guardian_person_id=CAST(:subject AS uuid)
             OR student_id IN (SELECT id FROM education.students WHERE person_id=CAST(:subject AS uuid)
                 OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid)))', [':subject' => $subject])->execute();
@@ -253,7 +228,7 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
                 OR account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
             SQL, [':subject' => $subject])->execute();
 
-        foreach ([...$keys, ...$homeworkKeys] as $key) {
+        foreach ([...$keys, ...$homework['files']] as $key) {
             $this->files->remove((string) $key['storage_key']);
         }
 

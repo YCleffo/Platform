@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 
 const hoverPreviewDelayMs = 15;
-const linkSelector = 'a[href]:not([hidden])';
 
 const props = withDefaults(
   defineProps<{
@@ -10,10 +9,15 @@ const props = withDefaults(
     activeKey?: string;
     orientation?: 'vertical' | 'horizontal';
     hoverPreview?: boolean;
+    menu?: boolean;
   }>(),
   { orientation: 'vertical' },
 );
 const nav = ref<HTMLElement | null>(null);
+const linkSelector = props.menu
+  ? '[data-menu-id][aria-checked]:not([hidden])'
+  : 'a[href]:not([hidden])';
+const activeSelector = props.menu ? '[aria-checked="true"]' : '[aria-current="page"]';
 const marker = shallowRef<Record<string, string>>();
 const hovering = shallowRef<HTMLElement | null>(null);
 const focused = shallowRef<HTMLElement | null>(null);
@@ -31,20 +35,22 @@ let pointerSpeed = 0;
 
 function linkAt(target: EventTarget | null): HTMLElement | null {
   const link = target instanceof Element ? target.closest<HTMLElement>(linkSelector) : null;
-  return link && nav.value?.contains(link) ? link : null;
+  return link && nav.value?.contains(link) && link.getAttribute('aria-disabled') !== 'true'
+    ? link
+    : null;
 }
 
 function position(): void {
   const root = nav.value;
   const links = root?.querySelectorAll<HTMLElement>(linkSelector);
-  if (!root || !links || links.length < 2) {
+  if (!root || !links || links.length < (props.menu ? 1 : 2)) {
     marker.value = undefined;
     return;
   }
-  const active = root.querySelector<HTMLElement>('[aria-current="page"]');
+  const active = root.querySelector<HTMLElement>(activeSelector);
   const target = [
     horizontal.value || elasticHover.value ? hovering.value : null,
-    horizontal.value ? focused.value : null,
+    horizontal.value || props.menu ? focused.value : null,
     active,
   ].find((item) => item && !item.hidden && root.contains(item));
   if (!target) {
@@ -54,7 +60,10 @@ function position(): void {
   const length = horizontal.value ? target.offsetWidth : target.offsetHeight;
   const size = length * 0.64;
   const center = (length - size) / 2;
+  // A menu scrolls inside its rail. Its last row can sit below the visible viewport.
+  const last = links[links.length - 1]!;
   marker.value = {
+    ...(props.menu ? { '--nav-marker-bound': `${last.offsetTop + last.offsetHeight}px` } : {}),
     '--nav-marker-x': `${horizontal.value ? target.offsetLeft + center : 0}px`,
     '--nav-marker-y': `${target.offsetTop + (horizontal.value ? target.offsetHeight : center)}px`,
     '--nav-marker-length': `${size}px`,
@@ -75,6 +84,7 @@ function observeLinks(): void {
 
 function trackPointer(event: PointerEvent): void {
   if (!elasticHover.value || event.pointerType === 'touch') return;
+  if (props.menu && focused.value && (event.movementX || event.movementY)) onPointerOver(event);
   const elapsed = event.timeStamp - (lastPointer?.time ?? event.timeStamp);
   if (lastPointer && elapsed > 0 && elapsed < 100) {
     const speed = Math.min(1, Math.abs(event.clientY - lastPointer.y) / (elapsed * 1.5));
@@ -98,9 +108,11 @@ function onPointerOver(event: PointerEvent): void {
     hovering.value = link;
     return;
   }
+  if (props.menu) focused.value = null;
   pointerOnLink.value = Boolean(link);
   if (pendingHover?.link === link) return;
   cancelHoverPreview();
+  if (!link && props.menu) hovering.value = null;
   if (!link || link === hovering.value) return;
 
   const motionScale = Number.parseFloat(
@@ -143,9 +155,10 @@ function onPointerUp(event: PointerEvent): void {
 }
 
 function onFocus(event: FocusEvent): void {
-  if (!horizontal.value) return;
+  if (!horizontal.value && !props.menu) return;
   const link = linkAt(event.target);
-  focused.value = link?.matches(':focus-visible') ? link : null;
+  if (props.menu) resetPointer();
+  focused.value = props.menu || link?.matches(':focus-visible') ? link : null;
 }
 
 function resetPointer(): void {
@@ -177,7 +190,9 @@ onMounted(() => {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ['href', 'aria-current', 'hidden'],
+    attributeFilter: props.menu
+      ? ['aria-checked', 'aria-disabled', 'hidden']
+      : ['href', 'aria-current', 'hidden'],
   });
 });
 onBeforeUnmount(() => {
@@ -189,7 +204,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <nav
+  <component
+    :is="menu ? 'ul' : 'nav'"
     ref="nav"
     class="app-nav-rail"
     :class="{ 'app-nav-rail--horizontal': horizontal, 'app-nav-rail--elastic': elasticHover }"
@@ -203,7 +219,8 @@ onBeforeUnmount(() => {
     @focusin="onFocus"
     @focusout="focused = null"
   >
-    <span
+    <component
+      :is="menu ? 'li' : 'span'"
       class="app-nav-rail__marker"
       :class="{
         'app-nav-rail__marker--preview': horizontal ? hovering || focused : pointerOnLink,
@@ -214,7 +231,7 @@ onBeforeUnmount(() => {
       aria-hidden="true"
     />
     <slot />
-  </nav>
+  </component>
 </template>
 
 <style scoped>
@@ -244,6 +261,7 @@ onBeforeUnmount(() => {
   --nav-marker-x: 0px;
   --nav-marker-y: 0px;
   --nav-marker-length: 0px;
+  --nav-marker-bound: 100%;
   --nav-marker-scale: 1;
   position: absolute;
   z-index: 1;
@@ -295,7 +313,7 @@ onBeforeUnmount(() => {
       var(--nav-marker-leading-y) + min(0px, var(--nav-marker-stretch)) +
         var(--nav-marker-size-offset)
     ),
-    calc(100% - var(--nav-marker-stretched-length))
+    calc(var(--nav-marker-bound) - var(--nav-marker-stretched-length))
   );
   block-size: var(--nav-marker-stretched-length);
   transform: none;
@@ -304,6 +322,18 @@ onBeforeUnmount(() => {
     --nav-marker-leading-y var(--nav-marker-glide-duration) var(--motion-segment-ease),
     --nav-marker-trailing-y var(--nav-marker-trailing-duration) var(--motion-segment-ease),
     --nav-marker-size-factor var(--motion-fast-duration) var(--motion-segment-ease);
+}
+
+[role='menu'] > .app-nav-rail__marker {
+  inset-inline-start: var(--space-4);
+  background: var(--selected-accent);
+}
+
+@media (forced-colors: active) {
+  .app-nav-rail > .app-nav-rail__marker {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
 }
 
 .app-nav-rail--horizontal .app-nav-rail__marker {

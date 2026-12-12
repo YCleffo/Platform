@@ -1,8 +1,6 @@
 import type { MediaAsset } from '@/shared/api/mediaApi';
 import type { MediaKind } from '@/shared/ui/media/types';
 
-export type DriveSortField = 'name' | 'size' | 'date';
-export type DriveSortDir = 'asc' | 'desc';
 export type DriveKindFilter = 'all' | 'image' | 'video' | 'audio' | 'document';
 export type DriveViewMode = 'list' | 'grid';
 
@@ -41,16 +39,9 @@ export function inferMediaKind(file: File): MediaKind {
   return 'document';
 }
 
-export function kindIconName(kind: string): string {
-  if (kind === 'image') return 'image';
-  if (kind === 'video') return 'video-camera';
-  if (kind === 'audio' || kind === 'voice') return 'volume';
-  return 'file-text';
-}
-
 export function kindLabelKey(kind: string): string {
   if (kind === 'image') return 'drive.kindImage';
-  if (kind === 'video') return 'drive.kindVideo';
+  if (kind === 'video' || kind === 'video_note') return 'drive.kindVideo';
   if (kind === 'audio' || kind === 'voice') return 'drive.kindAudio';
   return 'drive.kindDocument';
 }

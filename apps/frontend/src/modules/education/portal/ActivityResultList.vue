@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { actT } from '@/modules/activity/activityI18n';
 import { formatDateTime } from '@/shared/formatting/date';
+import { formatPercent } from '@/shared/formatting/number';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import EducationState from '../EducationState.vue';
 import EducationStatusBadge from '../EducationStatusBadge.vue';
@@ -63,7 +64,7 @@ const { t, locale } = useEducationI18n();
           v-if="item.accuracy != null"
           variant="primary"
         >
-          {{ item.accuracy }}%
+          {{ formatPercent(item.accuracy, locale) }}
         </EducationStatusBadge>
         <EducationStatusBadge
           v-if="item.passed != null"

@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { formatDateTime } from '@/shared/formatting/date';
+import { formatPercent } from '@/shared/formatting/number';
 import { Clock, RotateCw } from '@/shared/ui/icons';
 import { useToast } from '@/shared/composables/useToast';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
@@ -12,11 +15,10 @@ import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import { useOperationsCenter } from './useOperationsCenter';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const operations = useOperationsCenter();
+const auth = useAdminAuthStore();
 const toast = useToast();
-
-const busyId = ref<string | null>(null);
 
 const open = computed({
   get: () => operations.drawerOpen,
@@ -37,54 +39,38 @@ const hasAnyItems = computed(
     operations.finishedUploads.length > 0,
 );
 
-function undoRemainingFor(opId: string, deadlineIso?: string | null): number {
-  const fromQueue = operations.undoQueue.find((u) => u.operationId === opId);
-  if (fromQueue) return fromQueue.remainingSeconds;
-  if (!deadlineIso) return 0;
-  return Math.max(0, Math.ceil((Date.parse(deadlineIso) - Date.now()) / 1000));
-}
-
 async function handleUndo(opId: string): Promise<void> {
-  busyId.value = opId;
-  try {
-    const res = await operations.undoOperation(opId);
-    if (res.ok) {
-      toast.success(t('workspace.opsUndoneLabel'));
-    } else {
-      toast.error(res.message ?? t('workspace.opsUndoExpired'));
-    }
-  } finally {
-    busyId.value = null;
+  const res = await operations.undoOperation(opId);
+  if (!res) return;
+  if (res.ok) {
+    toast.success(t('workspace.opsUndoneLabel'));
+  } else if (res.message) {
+    toast.error(res.message);
   }
 }
 
 async function handleCancelOp(opId: string): Promise<void> {
-  busyId.value = opId;
   try {
-    await operations.cancelOperation(opId);
-    toast.info(t('workspace.opsCancelledLabel'));
+    const op = await operations.cancelOperation(opId);
+    if (op?.status === 'cancelled') toast.info(t('workspace.opsCancelledLabel'));
   } catch (caught) {
-    toast.error(resolveErrorMessage(caught));
-  } finally {
-    busyId.value = null;
+    const message = resolveErrorMessage(caught);
+    if (message) toast.error(message);
   }
 }
 
 async function handleRetryOp(opId: string): Promise<void> {
-  busyId.value = opId;
   try {
-    await operations.retryOperation(opId);
-    toast.info(t('workspace.opsRunning'));
+    const op = await operations.retryOperation(opId);
+    if (op) toast.info(t(`workspace.operationStatus.${op.status}`));
   } catch (caught) {
-    toast.error(resolveErrorMessage(caught));
-  } finally {
-    busyId.value = null;
+    const message = resolveErrorMessage(caught);
+    if (message) toast.error(message);
   }
 }
 
 async function handleCancelUpload(uploadId: string): Promise<void> {
-  await operations.cancelUpload(uploadId);
-  toast.info(t('workspace.uploadCancelled'));
+  if (await operations.cancelUpload(uploadId)) toast.info(t('workspace.uploadCancelled'));
 }
 
 watch(
@@ -155,7 +141,9 @@ watch(
             <strong class="ops-drawer__card-title">{{ upload.label }}</strong>
             <span class="ops-drawer__pct">
               {{
-                upload.percent !== null ? `${upload.percent}%` : $t('workspace.opsIndeterminate')
+                upload.percent !== null
+                  ? formatPercent(upload.percent, locale)
+                  : $t('workspace.opsIndeterminate')
               }}
             </span>
           </div>
@@ -185,7 +173,9 @@ watch(
         >
           <div class="ops-drawer__card-head">
             <strong class="ops-drawer__card-title">{{ op.title }}</strong>
-            <AppBadge variant="primary">{{ op.status }}</AppBadge>
+            <AppBadge variant="primary">
+              {{ $t(`workspace.operationStatus.${op.status}`) }}
+            </AppBadge>
           </div>
           <p
             v-if="op.description"
@@ -208,7 +198,7 @@ watch(
               :label="$t('workspace.opsCancel')"
               size="s"
               variant="secondary"
-              :loading="busyId === op.id"
+              :loading="operations.isOperationBusy(op.id)"
               data-testid="operation-cancel-btn"
               @click="handleCancelOp(op.id)"
             />
@@ -237,7 +227,7 @@ watch(
               />
               {{
                 $t('workspace.opsUndoRemaining', {
-                  seconds: undoRemainingFor(op.id, op.undoDeadline),
+                  seconds: operations.undoRemainingFor(op.id, op.undoDeadline),
                 })
               }}
             </AppBadge>
@@ -254,7 +244,7 @@ watch(
               :label="$t('workspace.opsUndo')"
               size="s"
               variant="primary"
-              :loading="busyId === op.id"
+              :loading="operations.isOperationBusy(op.id)"
               data-testid="operation-undo-btn"
               @click="handleUndo(op.id)"
             />
@@ -276,21 +266,27 @@ watch(
         >
           <div class="ops-drawer__card-head">
             <strong class="ops-drawer__card-title">{{ op.title }}</strong>
-            <AppBadge variant="neutral">{{ op.status }}</AppBadge>
+            <AppBadge variant="neutral">
+              {{ $t(`workspace.operationStatus.${op.status}`) }}
+            </AppBadge>
           </div>
-          <p
+          <time
             v-if="op.scheduledFor"
+            :datetime="op.scheduledFor"
             class="ops-drawer__card-desc"
           >
-            {{ new Date(op.scheduledFor).toLocaleString() }}
-          </p>
-          <div class="ops-drawer__card-actions">
+            {{ formatDateTime(op.scheduledFor, locale, auth.identity?.timezone ?? undefined) }}
+          </time>
+          <div
+            v-if="op.canCancel !== false"
+            class="ops-drawer__card-actions"
+          >
             <AppButton
               icon="close"
               :label="$t('workspace.opsCancel')"
               size="s"
               variant="secondary"
-              :loading="busyId === op.id"
+              :loading="operations.isOperationBusy(op.id)"
               data-testid="operation-cancel-btn"
               @click="handleCancelOp(op.id)"
             />
@@ -328,7 +324,7 @@ watch(
         >
           <div class="ops-drawer__card-head">
             <strong class="ops-drawer__card-title">{{ op.title }}</strong>
-            <AppBadge variant="danger">{{ $t('workspace.opsFailedLabel') }}</AppBadge>
+            <AppBadge variant="danger">{{ $t(`workspace.operationStatus.${op.status}`) }}</AppBadge>
           </div>
           <p
             v-if="op.errorMessage"
@@ -345,7 +341,7 @@ watch(
               :label="$t('workspace.opsRetry')"
               size="s"
               variant="secondary"
-              :loading="busyId === op.id"
+              :loading="operations.isOperationBusy(op.id)"
               data-testid="operation-retry-btn"
               @click="handleRetryOp(op.id)"
             />
@@ -392,13 +388,7 @@ watch(
           <div class="ops-drawer__card-head">
             <strong class="ops-drawer__card-title">{{ op.title }}</strong>
             <AppBadge :variant="op.status === 'completed' ? 'success' : 'neutral'">
-              {{
-                op.status === 'undone'
-                  ? $t('workspace.opsUndoneLabel')
-                  : op.status === 'cancelled'
-                    ? $t('workspace.opsCancelledLabel')
-                    : $t('workspace.opsCompletedLabel')
-              }}
+              {{ $t(`workspace.operationStatus.${op.status}`) }}
             </AppBadge>
           </div>
         </article>

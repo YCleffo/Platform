@@ -12,6 +12,7 @@ use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Privacy\Application\PrivacyResourceUsePolicy;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use DomainException;
+use UnexpectedValueException;
 
 final readonly class PostgresOrganizationRepository implements OrganizationRepository
 {
@@ -41,7 +42,7 @@ final readonly class PostgresOrganizationRepository implements OrganizationRepos
 
         return array_map(self::organization(...), array_values(array_filter(
             $rows,
-            fn(array $row): bool => $this->visibleTo($personId, $row),
+            fn(array $row): bool => $this->visibleTo($personId, $row['membership_id'] ?? null),
         )));
     }
 
@@ -74,7 +75,7 @@ final readonly class PostgresOrganizationRepository implements OrganizationRepos
         $items = [];
         $total = 0;
         foreach ($this->db->createCommand($sql, $parameters)->queryAll() as $row) {
-            if ($this->visibleTo($personId, $row)) {
+            if ($this->visibleTo($personId, $row['membership_id'] ?? null)) {
                 if ($total >= $query->offset && count($items) < $query->limit) {
                     $items[] = self::organization($row);
                 }
@@ -85,13 +86,12 @@ final readonly class PostgresOrganizationRepository implements OrganizationRepos
         return new OrganizationPage($items, $query->limit, $query->offset, $total);
     }
 
-    /** @param array<string, mixed> $row */
-    private function visibleTo(?string $personId, array $row): bool
+    private function visibleTo(?string $personId, mixed $membershipId): bool
     {
-        return $personId === null || (is_string($row['membership_id']) && $this->privacy->allowed(
+        return $personId === null || (is_string($membershipId) && $this->privacy->allowed(
             $personId,
             'core.organization_membership',
-            $row['membership_id'],
+            $membershipId,
             'identity',
         ));
     }
@@ -203,17 +203,25 @@ final readonly class PostgresOrganizationRepository implements OrganizationRepos
         return is_array($row) ? self::membership($row) : null;
     }
 
-    /** @param array<string, mixed> $row */
     private static function organization(array $row): Organization
     {
+        if (!isset($row['id'], $row['code'], $row['name'], $row['status'], $row['created_at'], $row['updated_at'])
+            || !is_string($row['id']) || !is_string($row['code'])
+            || !is_string($row['name']) || !is_string($row['status'])
+            || !is_string($row['created_at']) || !is_string($row['updated_at'])
+            || !array_key_exists('archived_at', $row)
+            || ($row['archived_at'] !== null && !is_string($row['archived_at']))) {
+            throw new UnexpectedValueException('Invalid organization row.');
+        }
+
         return new Organization(
-            (string) $row['id'],
-            (string) $row['code'],
-            (string) $row['name'],
-            (string) $row['status'],
-            (string) $row['created_at'],
-            (string) $row['updated_at'],
-            $row['archived_at'] === null ? null : (string) $row['archived_at'],
+            $row['id'],
+            $row['code'],
+            $row['name'],
+            $row['status'],
+            $row['created_at'],
+            $row['updated_at'],
+            $row['archived_at'],
         );
     }
 

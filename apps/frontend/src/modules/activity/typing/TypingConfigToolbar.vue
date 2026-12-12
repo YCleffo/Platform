@@ -87,7 +87,7 @@ const emit = defineEmits<{
 
     <div
       v-if="props.config.submode === 'time' || props.config.submode === 'words'"
-      class="uact-arena__group"
+      class="app-inline-actions"
     >
       <AppButton
         size="s"
@@ -192,12 +192,6 @@ const emit = defineEmits<{
   transition:
     var(--theme-transition),
     opacity var(--motion-control-duration) var(--motion-ease);
-}
-
-.uact-arena__group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
 }
 
 .uact-arena__modes {

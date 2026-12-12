@@ -234,12 +234,11 @@ Table storage.versions {
     storage_key uuid [not null]
     created_at "timestamp with time zone" [not null, default: `now()`]
     indexes {
-        (file_id, version) [name: 'versions_file', type: btree]
         (file_id, version) [name: 'versions_file_id_version_key', type: btree, unique]
         storage_key [name: 'versions_storage_key_key', type: btree, unique]
     }
 
-    Note: 'versions_created_at_not_null: NOT NULL created_at\nversions_file_id_fkey: FOREIGN KEY (file_id) REFERENCES storage.files(id)\nversions_file_id_not_null: NOT NULL file_id\nversions_file_id_version_key: UNIQUE (file_id, version)\nversions_id_not_null: NOT NULL id\nversions_sha256_not_null: NOT NULL sha256\nversions_size_bytes_check: CHECK (size_bytes >= 0 AND size_bytes <= \'5497558138880\'::bigint)\nversions_size_bytes_not_null: NOT NULL size_bytes\nversions_storage_key_key: UNIQUE (storage_key)\nversions_storage_key_not_null: NOT NULL storage_key\nversions_version_check: CHECK (version > 0)\nversions_version_not_null: NOT NULL version\nCREATE INDEX versions_file ON storage.versions USING btree (file_id, version)\nCREATE UNIQUE INDEX versions_file_id_version_key ON storage.versions USING btree (file_id, version)\nCREATE UNIQUE INDEX versions_storage_key_key ON storage.versions USING btree (storage_key)'
+    Note: 'versions_created_at_not_null: NOT NULL created_at\nversions_file_id_fkey: FOREIGN KEY (file_id) REFERENCES storage.files(id)\nversions_file_id_not_null: NOT NULL file_id\nversions_file_id_version_key: UNIQUE (file_id, version)\nversions_id_not_null: NOT NULL id\nversions_sha256_not_null: NOT NULL sha256\nversions_size_bytes_check: CHECK (size_bytes >= 0 AND size_bytes <= \'5497558138880\'::bigint)\nversions_size_bytes_not_null: NOT NULL size_bytes\nversions_storage_key_key: UNIQUE (storage_key)\nversions_storage_key_not_null: NOT NULL storage_key\nversions_version_check: CHECK (version > 0)\nversions_version_not_null: NOT NULL version\nCREATE UNIQUE INDEX versions_file_id_version_key ON storage.versions USING btree (file_id, version)\nCREATE UNIQUE INDEX versions_storage_key_key ON storage.versions USING btree (storage_key)'
 }
 
 Ref: storage.conflicts.manifest_id > storage.manifests.id [delete: no action, update: no action]

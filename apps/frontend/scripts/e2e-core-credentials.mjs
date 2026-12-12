@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { request as playwrightRequest } from 'playwright';
 import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
 import { checkCoreBrowserFixture } from './core-browser-fixture.mjs';
-import { launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
+import { shellAction, launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
 const env = process.env;
 if (process.argv.includes('--check-guard')) { const gate = await evaluateCoreMutationGate(env); assert.equal(gate.allowed, false); console.log('Core credential mutations refuse without disposable runtime proof.'); process.exit(0); }
 const proof = await playwrightRequest.newContext({ ignoreHTTPSErrors:true }); let gate;
@@ -67,7 +67,7 @@ try {
   await passwordLogin(); await add('Personal laptop');
   let persisted=state(); assert.equal(persisted.passkeys.length,1); assert.equal(persisted.passkeys[0].label,'Personal laptop'); assert.equal(persisted.passkeys[0].revoked_at,null);
   await page.getByRole('button',{name:'Rename Personal laptop',exact:true}).click(); await page.locator('#core-passkey-label').fill('Work laptop'); await page.getByRole('dialog').getByRole('button',{name:'Save',exact:true}).click(); await page.getByText('Passkey renamed.',{exact:true}).waitFor(); assert.equal(state().passkeys[0].label,'Work laptop');
-  await page.getByRole('button',{name:'Sign out',exact:true}).click(); await page.waitForURL(url=>url.pathname==='/admin/login'); await passkeyLogin(); await confirmIdentity(); assert.ok(state().passkeys[0].last_used_at);
+  await shellAction(page, 'logout', 'Sign out'); await page.waitForURL(url=>url.pathname==='/admin/login'); await passkeyLogin(); await confirmIdentity(); assert.ok(state().passkeys[0].last_used_at);
   states.push('native registration and cryptographic passkey login, rename and durable PostgreSQL state');
   fixture('remove-password',actor.email);
   await page.getByRole('button',{name:'Remove passkey Work laptop',exact:true}).click(); const refused=page.waitForResponse(response=>response.request().method()==='DELETE'&&new URL(response.url()).pathname.includes('/auth/me/passkeys/')); await page.getByRole('dialog').getByRole('button',{name:'Remove passkey',exact:true}).click(); assert.equal((await refused).status(),409); await page.getByText('This is your last sign-in method. Add another method before removing it.',{exact:true}).waitFor(); await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click(); assert.equal(state().passkeys[0].revoked_at,null);
@@ -77,7 +77,7 @@ try {
   cancelProvider=false; conflict=true; await page.getByRole('button',{name:'Connect Google',exact:true}).click(); await page.getByText('This provider is already connected here or belongs to another account. Refresh the list or use a different provider account.',{exact:true}).waitFor(); assert.equal(state().identities.length,0);
   conflict=false; await page.getByRole('button',{name:'Connect Google',exact:true}).click(); await page.getByText('Account connected.',{exact:true}).waitFor(); assert.deepEqual(state().identities,[{provider:'google'}]); assert.equal(new URL(page.url()).pathname,'/admin/security/identities');
   await stableScreenshot(page,'screenshots/core-credentials-real-identities.png');
-  await page.getByRole('button',{name:'Sign out',exact:true}).click(); await page.waitForURL(url=>url.pathname==='/admin/login'); await page.getByRole('button',{name:'Other sign-in methods',exact:true}).click(); await page.getByRole('button',{name:'Continue with Google',exact:true}).click(); await page.waitForURL(url=>url.pathname==='/admin');
+  await shellAction(page, 'logout', 'Sign out'); await page.waitForURL(url=>url.pathname==='/admin/login'); await page.getByRole('button',{name:'Other sign-in methods',exact:true}).click(); await page.getByRole('button',{name:'Continue with Google',exact:true}).click(); await page.waitForURL(url=>url.pathname==='/admin');
   await navigateClientSide(page,'/admin/security/identities'); await page.getByRole('button',{name:'Disconnect Google',exact:true}).waitFor();
   states.push('real link callback/PKCE/state/session, provider cancellation and ownership conflict, then fresh external login; OIDC transport explicitly synthetic');
   await navigateClientSide(page,'/admin/security/passkeys'); await page.getByRole('button',{name:'Remove passkey Work laptop',exact:true}).click(); await page.getByRole('dialog').getByRole('button',{name:'Remove passkey',exact:true}).click(); await page.getByText('Passkey removed.',{exact:true}).waitFor(); assert.ok(state().passkeys[0].revoked_at);
@@ -85,7 +85,7 @@ try {
   await navigateClientSide(page,'/admin/security/identities'); await page.getByRole('button',{name:'Disconnect Google',exact:true}).click(); await page.getByRole('dialog').getByRole('button',{name:'Disconnect',exact:true}).click(); await page.getByText('This is your last sign-in method. Add another method before removing it.',{exact:true}).waitFor(); assert.equal(state().identities.length,1); await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
   await navigateClientSide(page,'/admin/security/passkeys'); await add('Replacement key');
   await navigateClientSide(page,'/admin/security/identities'); await page.getByRole('button',{name:'Disconnect Google',exact:true}).click(); await page.getByRole('dialog').getByRole('button',{name:'Disconnect',exact:true}).click(); await page.getByText('Account disconnected.',{exact:true}).waitFor(); assert.equal(state().identities.length,0);
-  await page.getByRole('button',{name:'Sign out',exact:true}).click(); await page.waitForURL(url=>url.pathname==='/admin/login'); await passkeyLogin();
+  await shellAction(page, 'logout', 'Sign out'); await page.waitForURL(url=>url.pathname==='/admin/login'); await passkeyLogin();
   persisted=state(); assert.equal(persisted.passkeys.filter(key=>key.revoked_at===null).length,1); assert.equal(persisted.passkeys.filter(key=>key.revoked_at!==null).length,1);
   await stableScreenshot(page,'screenshots/core-credentials-real-passkeys.png');
   states.push('revoke with alternative provider; last-provider unlink rejected; add replacement key, unlink provider and log in again');

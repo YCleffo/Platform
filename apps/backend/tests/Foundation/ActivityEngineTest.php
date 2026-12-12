@@ -5,14 +5,123 @@ declare(strict_types=1);
 namespace App\Tests\Foundation;
 
 use App\Activity\Application\ActivityEngineService;
+use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Education\Application\Scope;
 use App\Shared\Application\HttpError;
+use App\Workspace\Application\WorkspaceTrashService;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 require_once __DIR__ . '/ActivityEngineFixture.php';
 
 final class ActivityEngineTest extends ActivityEngineFixture
 {
+    public function testCatalogPagesCountOnlyVisibleItems(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $teacher = $this->teacherIdentity();
+        $organization = $this->teacher->organizationId;
+        $older = $engine->createActivity($teacher, $organization, [
+            'pluginCode' => 'platform-typing', 'title' => 'Paged exercise older', 'publish' => true,
+        ]);
+        $newer = $engine->createActivity($teacher, $organization, [
+            'pluginCode' => 'platform-typing', 'title' => 'Paged exercise newer', 'publish' => true,
+        ]);
+        $this->db->createCommand(
+            "UPDATE activity.items SET updated_at = now() - interval '1 minute' WHERE id = CAST(:id AS uuid)",
+            [':id' => $older['id']],
+        )->execute();
+        $this->db->createCommand(
+            "INSERT INTO activity.items (organization_id, plugin_code, author_person_id, author_account_id, title, updated_at)
+             SELECT CAST(:org AS uuid), 'platform-typing', CAST(:person AS uuid), CAST(:account AS uuid),
+                    'Paged exercise draft ' || entry, now() + interval '1 minute'
+             FROM generate_series(1, 335) entry",
+            [':org' => $organization, ':person' => $teacher->personId, ':account' => $teacher->accountId],
+        )->execute();
+
+        $learner = $this->learner['identity'];
+        $first = $engine->listActivities($learner, $organization, ['q' => 'Paged exercise', 'limit' => '1']);
+        self::assertSame([$newer['id']], array_column($first['items'], 'id'));
+        self::assertSame(1, $first['nextOffset']);
+        $last = $engine->listActivities($learner, $organization, ['q' => 'Paged exercise', 'limit' => '1', 'offset' => '1']);
+        self::assertSame([$older['id']], array_column($last['items'], 'id'));
+        self::assertSame(1, $last['offset']);
+        self::assertNull($last['nextOffset']);
+        $this->assertActivityError(422, 'invalid_pagination', fn() => $engine->listActivities($learner, $organization, ['limit' => '0']));
+    }
+
+    public function testPublicationRequiresAValidExplicitWriteAndRejectsStaleChanges(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $teacher = $this->teacherIdentity();
+        $organization = $this->teacher->organizationId;
+        $draft = $engine->createActivity($teacher, $organization, ['title' => 'Authoring contract']);
+        $id = $draft['id'];
+
+        $this->assertActivityError(422, 'activity_publish_flag_required',
+            fn() => $engine->updateActivity($teacher, $organization, $id, ['status' => 'PUBLISHED']));
+        $this->assertActivityError(422, 'empty_assessment_questions',
+            fn() => $engine->updateActivity($teacher, $organization, $id, ['publish' => true]));
+
+        $questions = [['id' => 'q1', 'type' => 'true_false', 'prompt' => 'The sky can appear blue', 'answerKey' => true, 'points' => 1]];
+        $published = $engine->updateActivity($teacher, $organization, $id, [
+            'publish' => true, 'content' => ['questions' => $questions], 'expectedUpdatedAt' => $draft['updatedAt'],
+        ]);
+        self::assertSame('PUBLISHED', $published['status']);
+        self::assertSame($draft['activeVersionId'], $published['activeVersionId']);
+        $this->assertActivityError(409, 'activity_changed', fn() => $engine->updateActivity($teacher, $organization, $id, [
+            'publish' => true, 'title' => 'Stale edit', 'expectedUpdatedAt' => $draft['updatedAt'],
+        ]));
+        $this->assertActivityError(409, 'published_version_immutable',
+            fn() => $engine->updateActivity($teacher, $organization, $id, ['title' => 'Ordinary draft save']));
+
+        $new = $engine->updateActivity($teacher, $organization, $id, [
+            'publish' => true, 'title' => 'Second publication', 'expectedUpdatedAt' => $published['updatedAt'],
+        ]);
+        self::assertNotSame($published['activeVersionId'], $new['activeVersionId']);
+        self::assertSame(['Second publication', 'Authoring contract'], array_column($engine->listVersions($teacher, $organization, $id), 'title'));
+    }
+
+    public function testTrashHidesDefinitionsUntilRestoredAndPreservesActiveAssignments(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $trash = $this->container->get(WorkspaceTrashService::class);
+        $teacher = $this->teacherIdentity();
+        $organization = $this->teacher->organizationId;
+        $activity = $engine->createActivity($teacher, $organization, [
+            'title' => 'Trash lifecycle', 'publish' => true, 'pluginCode' => 'platform-typing',
+        ]);
+        $id = $activity['id'];
+        $entry = $trash->moveToTrash($teacher, $organization, 'activity.definition', $id);
+
+        self::assertSame([], $engine->listActivities($teacher, $organization, ['q' => 'Trash lifecycle'])['items']);
+        $this->assertActivityError(404, 'activity_not_found', fn() => $engine->getActivity($teacher, $organization, $id));
+        $this->assertActivityError(404, 'activity_not_found', fn() => $engine->startAttempt($teacher, $organization, $id));
+        $this->assertActivityError(404, 'activity_not_found', fn() => $engine->updateActivity($teacher, $organization, $id, ['publish' => true]));
+
+        $trash->restore($teacher, $organization, $entry['id']);
+        self::assertSame($id, $engine->getActivity($teacher, $organization, $id)['id']);
+        $engine->assignActivity($teacher, $organization, $id, ['targetType' => 'group', 'targetId' => $this->group['id']]);
+        $engine->updateActivity($teacher, $organization, $id, ['status' => 'CLOSED']);
+        $this->assertActivityError(409, 'activity_active_cannot_trash',
+            fn() => $trash->moveToTrash($teacher, $organization, 'activity.definition', $id));
+    }
+
+    private function teacherIdentity(): AuthenticatedIdentity
+    {
+        return new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, $this->id(), [], [], 'en-US', 'UTC');
+    }
+
+    private function assertActivityError(int $status, string $reason, callable $action): void
+    {
+        try {
+            $action();
+            self::fail('Expected rejection: ' . $reason);
+        } catch (HttpError $error) {
+            self::assertSame($reason, $error->reason);
+            self::assertSame($status, $error->status);
+        }
+    }
+
     public static function deadlineEntries(): iterable
     {
         yield 'attempt read' => ['read'];

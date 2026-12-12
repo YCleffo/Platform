@@ -10,15 +10,15 @@ The JSON catalogs preserve CHECK constraints, partial and expression indexes, tr
 
 | Schema | Tables | Columns | Foreign keys | CHECK constraints | Indexes | User-defined triggers |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `core` | 50 | 563 | 86 | 197 | 165 | 19 |
+| `core` | 50 | 563 | 86 | 197 | 164 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
 | `commercial` | 63 | 628 | 100 | 274 | 181 | 53 |
 | `education` | 55 | 499 | 84 | 124 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 4 | 65 | 6 | 18 | 20 | 0 |
-| `storage` | 15 | 133 | 14 | 34 | 34 | 0 |
+| `storage` | 15 | 133 | 14 | 34 | 33 | 0 |
 | `activity` | 8 | 116 | 9 | 33 | 25 | 0 |
-| `chat` | 8 | 79 | 7 | 7 | 33 | 0 |
+| `chat` | 8 | 79 | 7 | 7 | 32 | 0 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
 | `workspace` | 5 | 47 | 0 | 11 | 16 | 0 |
@@ -196,7 +196,7 @@ Links local Accounts to stable external provider subjects.
 - `fk_external_identities_account`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE CASCADE`.
 - `fk_external_identities_provider`: `FOREIGN KEY (provider_id) REFERENCES core.auth_providers(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 1, indexes: 7, user-defined triggers: 0.
+CHECK constraints: 1, indexes: 6, user-defined triggers: 0.
 
 ## core.auth_identifiers
 
@@ -4336,12 +4336,12 @@ CHECK constraints: 1, indexes: 2, user-defined triggers: 0.
 | `metadata` | `jsonb` | no | '{}'::jsonb | — |
 | `created_at` | `timestamp with time zone` | no | now() | — |
 | `updated_at` | `timestamp with time zone` | no | now() | — |
-| `deleted_at` | `timestamp with time zone` | yes | — | — |
 | `media_state` | `character varying(16)` | no | 'NONE'::character varying | — |
 | `media_error` | `character varying(64)` | yes | — | — |
 | `processed_at` | `timestamp with time zone` | yes | — | — |
 | `media_profile_version` | `integer` | no | 0 | — |
 | `probe` | `jsonb` | no | '{}'::jsonb | — |
+| `deleted_at` | `timestamp with time zone` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -4750,7 +4750,7 @@ CHECK constraints: 12, indexes: 6, user-defined triggers: 0.
 
 - `versions_file_id_fkey`: `FOREIGN KEY (file_id) REFERENCES storage.files(id)`.
 
-CHECK constraints: 2, indexes: 4, user-defined triggers: 0.
+CHECK constraints: 2, indexes: 3, user-defined triggers: 0.
 
 ## activity.assignments
 
@@ -4986,7 +4986,7 @@ CHECK constraints: 9, indexes: 4, user-defined triggers: 0.
 
 - `delivery_receipts_message_id_fkey`: `FOREIGN KEY (message_id) REFERENCES chat.messages(id) ON DELETE CASCADE`.
 
-CHECK constraints: 1, indexes: 3, user-defined triggers: 0.
+CHECK constraints: 1, indexes: 2, user-defined triggers: 0.
 
 ## chat.members
 

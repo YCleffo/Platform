@@ -43,6 +43,7 @@ export interface HttpClientConfig {
   credentials?: RequestCredentials;
   getClientHeaders?: () => Record<string, string>;
   getAccessToken?: () => string | null;
+  getAccessTokenExpiresAt?: () => number | undefined;
   getSessionEpoch: () => number;
   refreshTokens?: (expectedEpoch: number) => Promise<RefreshOutcome>;
   browserSession?: {
@@ -170,9 +171,58 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
   }
 
   async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    const { getAccessToken, refreshTokens } = config;
     const startEpoch = config.getSessionEpoch();
-    const token = options.auth === false ? null : (config.getAccessToken?.() ?? null);
+    const token = options.auth === false ? null : (getAccessToken?.() ?? null);
     const browserSession = options.auth !== false && config.browserSession?.isActive() === true;
+
+    async function retryWith(accessToken: string): Promise<T> {
+      if (options.signal?.aborted) throw new RequestAbortedError();
+      try {
+        return await send<T>(path, options, accessToken);
+      } catch (retryError) {
+        if (
+          isUnauthorized(retryError) &&
+          config.getSessionEpoch() === startEpoch &&
+          getAccessToken?.() === accessToken &&
+          refreshInFlight?.epoch !== startEpoch
+        ) {
+          config.onUnauthorized();
+        }
+        throw retryError;
+      }
+    }
+
+    async function refreshAndSend(
+      refresh: NonNullable<HttpClientConfig['refreshTokens']>,
+      unauthorizedError?: ApiError,
+    ): Promise<T> {
+      const outcome = await refreshOnce(startEpoch, refresh);
+      const currentSession = config.getSessionEpoch() === startEpoch;
+      if (outcome.status === 'stale' || (!currentSession && !unauthorizedError)) {
+        throw unauthorizedError ?? new SupersededOperationError();
+      }
+      if (outcome.status === 'refreshed') {
+        if (!currentSession) throw unauthorizedError ?? new SupersededOperationError();
+        return retryWith(outcome.tokens.access_token);
+      }
+      if (outcome.status === 'expired') {
+        if (currentSession && getAccessToken?.() === token) {
+          config.onUnauthorized();
+        }
+        throw unauthorizedError ?? new ApiError(401, 'auth.required', 'Authentication required.');
+      }
+      throw outcome.error;
+    }
+
+    if (token !== null && !browserSession && refreshTokens) {
+      const expiresAt = config.getAccessTokenExpiresAt?.();
+      if (expiresAt !== undefined && expiresAt <= Date.now()) {
+        if (options.signal?.aborted) throw new RequestAbortedError();
+        return refreshAndSend(refreshTokens);
+      }
+    }
+
     try {
       const result = await send<T>(path, options, token);
       if (browserSession && config.getSessionEpoch() !== startEpoch) {
@@ -192,24 +242,7 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
         config.onUnauthorized();
         throw error;
       }
-      if (token === null || !config.getAccessToken || !config.refreshTokens) throw error;
-      const { getAccessToken, refreshTokens } = config;
-
-      async function retryWith(accessToken: string): Promise<T> {
-        try {
-          return await send<T>(path, options, accessToken);
-        } catch (retryError) {
-          if (
-            isUnauthorized(retryError) &&
-            config.getSessionEpoch() === startEpoch &&
-            getAccessToken() === accessToken &&
-            refreshInFlight?.epoch !== startEpoch
-          ) {
-            config.onUnauthorized();
-          }
-          throw retryError;
-        }
-      }
+      if (token === null || !getAccessToken || !refreshTokens) throw error;
 
       // Another response may already have rotated the credential sent with
       // this request. A late 401 must not rotate that newer token again.
@@ -218,24 +251,7 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
         if (currentToken === null) throw error;
         return retryWith(currentToken);
       }
-      const outcome = await refreshOnce(startEpoch, refreshTokens);
-      if (outcome.status === 'refreshed') {
-        if (config.getSessionEpoch() !== startEpoch) {
-          throw error;
-        }
-        return retryWith(outcome.tokens.access_token);
-      }
-      if (outcome.status === 'expired') {
-        if (config.getSessionEpoch() === startEpoch && getAccessToken() === token) {
-          config.onUnauthorized();
-        }
-        throw error;
-      }
-      if (outcome.status === 'unavailable') {
-        throw outcome.error;
-      }
-      // 'stale': session changed on purpose; do not resurrect it.
-      throw error;
+      return refreshAndSend(refreshTokens, error);
     }
   }
 

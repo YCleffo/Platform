@@ -2,6 +2,7 @@
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
+import { formatDateTime } from '@/shared/formatting/date';
 import { computed } from 'vue';
 import {
   canDevice,
@@ -12,7 +13,12 @@ import {
 } from './api';
 import { deviceActionLabelKeys } from './deviceActionLabels';
 import { useEducationI18n } from '../i18n';
-const props = defineProps<{ device: DeviceDetail; busy: boolean; enrollment?: DeviceEnrollment }>();
+const props = defineProps<{
+  device: DeviceDetail;
+  busy: boolean;
+  enrollment?: DeviceEnrollment;
+  timezone?: string;
+}>();
 const emit = defineEmits<{ action: [action: DeviceAction] }>();
 const { t, locale } = useEducationI18n();
 const session = computed(() => props.device.sessions.find((item) => item.status !== 'CLOSED'));
@@ -20,7 +26,7 @@ const lastSession = computed(() => session.value ?? props.device.sessions[0]);
 const lastConfirmed = computed(() =>
   props.device.commands.find((command) => command.acknowledgedAt),
 );
-const date = (value: string | null) => (value ? new Date(value).toLocaleString(locale.value) : '—');
+const date = (value: string | null) => formatDateTime(value, locale.value, props.timezone);
 </script>
 
 <template>

@@ -2,6 +2,7 @@
 import { matchesShortcut, shortcutAria } from '@/shared/navigation/shortcuts';
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatPercent } from '@/shared/formatting/number';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
@@ -34,7 +35,7 @@ import type { TextRun } from '@/shared/media/textHighlight';
 
 const props = defineProps<{ file: ViewerFile }>();
 const emit = defineEmits<{ focusActions: [] }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const searchId = useId();
 const toolId = `${searchId}-panel`;
 const tool = ref<'find' | 'page' | 'text' | null>(null);
@@ -560,7 +561,7 @@ defineExpose({ actions, action });
         class="document-progress"
       >
         <span aria-live="polite">{{ t('media.pagePosition', { page, total: pdf.numPages }) }}</span>
-        <span>{{ zoom }}%</span>
+        <span>{{ formatPercent(zoom, locale) }}</span>
       </div>
       <section
         v-if="pdf && tool"
@@ -803,17 +804,18 @@ defineExpose({ actions, action });
   overflow-wrap: anywhere;
 }
 .document-code__line {
+  --source-line-number-width: 4ch;
   display: block;
   position: relative;
   min-height: 1lh;
-  padding-inline-start: 5ch;
+  padding-inline-start: calc(var(--source-line-number-width) + var(--space-8));
   counter-increment: source-line;
 }
 .document-code__line::before {
   content: counter(source-line);
   position: absolute;
   inset-inline-start: 0;
-  width: 4ch;
+  width: var(--source-line-number-width);
   padding-inline-end: var(--space-4);
   border-inline-end: 1px solid var(--border);
   color: var(--text-3);

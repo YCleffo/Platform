@@ -38,6 +38,27 @@ export interface MediaVariant {
   metadata?: Record<string, unknown>;
 }
 
+export interface MediaListPage {
+  items: MediaAsset[];
+  total: number;
+  fileCount: number;
+  totalBytes: number;
+  folders: string[];
+  limit: number;
+  offset: number;
+}
+
+export type MediaSort = 'date' | 'name' | 'kind' | 'size';
+export interface MediaListQuery {
+  folder?: string;
+  kind?: string;
+  q?: string;
+  offset?: number;
+  limit?: number;
+  sort?: MediaSort;
+  direction?: 'asc' | 'desc';
+}
+
 export interface MediaAsset {
   id: string;
   kind: string;
@@ -298,16 +319,14 @@ export const mediaApi = {
 
   async listAssets(
     organizationId: string,
-    options?: { kind?: string; offset?: number; signal?: AbortSignal },
-  ): Promise<{ items: MediaAsset[]; limit: number; offset: number }> {
-    return coreAdminHttp.request<{ items: MediaAsset[]; limit: number; offset: number }>('/media', {
+    options: MediaListQuery & { signal?: AbortSignal } = {},
+  ): Promise<MediaListPage> {
+    const { signal, ...query } = options;
+    return coreAdminHttp.request<MediaListPage>('/media', {
       method: 'GET',
-      signal: options?.signal,
+      signal,
       headers: { 'X-Education-Organization': organizationId },
-      query: {
-        ...(options?.kind ? { kind: options.kind } : {}),
-        ...(options?.offset !== undefined ? { offset: String(options.offset) } : {}),
-      },
+      query,
     });
   },
 

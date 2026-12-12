@@ -62,7 +62,6 @@ function chooseTab(key: string): void {
 
 <template>
   <AppSettingsPage
-    class="config-page"
     :title="t('admin.settings')"
     title-visually-hidden
     :active="tab"

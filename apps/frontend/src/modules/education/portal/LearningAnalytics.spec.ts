@@ -1,11 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { ref } from 'vue';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { i18n } from '@/shared/i18n';
 import EducationLessonList from '../EducationLessonList.vue';
 import LearningAnalytics from './LearningAnalytics.vue';
 import type { AttendanceTotals, ParentHomework } from '../parent/api';
 import type { PortalLesson } from '../api';
+import { educationRoutes } from '../routes';
 
 vi.mock('../i18n', () => ({
   useEducationI18n: () => ({
@@ -30,13 +32,13 @@ describe('LearningAnalytics', () => {
       props: { attendance },
     });
 
-    expect(wrapper.find('.learning-analytics__score-pill').text()).toBe('90%');
+    expect(wrapper.find('.learning-analytics__score-pill').text()).toBe('90\u00a0%');
     expect(wrapper.text()).toContain('education.present: 18');
     expect(wrapper.text()).toContain('education.absentStatus: 2');
     expect(wrapper.text()).toContain('education.pending: 4');
   });
 
-  it('shows qualitative lesson results without treating the scale as numeric grades', () => {
+  it('shows qualitative lesson results without treating the scale as numeric grades', async () => {
     const results: PortalLesson[] = [
       {
         id: 'les-1',
@@ -76,9 +78,11 @@ describe('LearningAnalytics', () => {
       },
     ];
 
+    const router = createRouter({ history: createMemoryHistory(), routes: educationRoutes });
+    await router.push({ name: 'education-parent-progress' });
     const wrapper = mount(LearningAnalytics, {
       props: { results },
-      global: { plugins: [i18n] },
+      global: { plugins: [i18n, router] },
     });
 
     expect(wrapper.findAll('.app-item-list li').map((item) => item.text())).toEqual([
@@ -87,6 +91,7 @@ describe('LearningAnalytics', () => {
       'education.needsSupportCount:0',
     ]);
     expect(wrapper.getComponent(EducationLessonList).props('items')).toEqual(results.slice(0, 2));
+    expect(wrapper.getComponent(EducationLessonList).findAll('a')).toHaveLength(0);
     expect(wrapper.text()).not.toContain('/ 5.0');
     expect(wrapper.text()).not.toContain('Урок без результата');
     expect(wrapper.text().match(/Отличная работа на занятии/g)).toHaveLength(1);

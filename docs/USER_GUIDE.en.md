@@ -18,6 +18,8 @@ Palette and appearance settings stay in the current browser. **Reset colors** re
 
 In **Keyboard shortcuts**, select a shortcut and enter a new one. Press `Esc` or click outside the button to cancel. Hover over an icon or reach it with `Tab` to read its tooltip.
 
+Open **Interface settings → Bottom navigation** to choose one to five pages for your phone. Remove a page with the cross, then select **Add a page**. Drag the handle on the left or focus it and press `Alt+↑` or `Alt+↓` to reorder pages. Swipes follow the same order. The circular arrow restores the defaults. This browser saves the selection separately for each user and workspace. The full menu still lists all available pages.
+
 ## Education workspace
 
 Open **Education**, then pick an organization and role. On desktop, select the arrow at the top to collapse the sidebar. Sections are still accessible by icon.

@@ -27,6 +27,7 @@ const client = createHttpClient({
   baseUrl: '/api',
   getClientHeaders: coreClientHeaders,
   getAccessToken: () => coreAdminSession.accessToken(),
+  getAccessTokenExpiresAt: () => coreAdminSession.accessTokenExpiresAt(),
   getSessionEpoch: () => coreAdminSession.epoch(),
   refreshTokens: async (expectedEpoch) => {
     const refreshToken = coreAdminSession.refreshToken();

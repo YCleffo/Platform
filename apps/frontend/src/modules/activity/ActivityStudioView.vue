@@ -26,6 +26,7 @@ const instructions = ref('');
 const timeLimitSeconds = ref('');
 const passingScore = ref('60');
 const statusText = ref('');
+let expectedUpdatedAt: string | undefined;
 
 async function ensureOrgContext(): Promise<string> {
   if (orgId.value) return orgId.value;
@@ -46,6 +47,7 @@ async function loadData(): Promise<void> {
 
     if (props.activityId) {
       const act: ActivityItem = await activityApi.getActivity(oid, props.activityId);
+      expectedUpdatedAt = act.updatedAt;
       selectedPlugin.value = act.pluginCode;
       title.value = act.title;
       description.value = act.description;
@@ -76,9 +78,10 @@ async function saveActivity(publish: boolean): Promise<void> {
       publish,
     };
     const saved = props.activityId
-      ? await activityApi.updateActivity(oid, props.activityId, payload)
+      ? await activityApi.updateActivity(oid, props.activityId, { ...payload, expectedUpdatedAt })
       : await activityApi.createActivity(oid, payload);
 
+    expectedUpdatedAt = saved.updatedAt;
     statusText.value = `${saved.title} (${saved.status})`;
     if (!props.activityId) {
       void router.replace(`/activities/studio/${saved.id}`);

@@ -101,7 +101,6 @@ SQL, [$subscription['id']]);
         }
         $currency = null;
         $billingPeriod = null;
-        $total = 0;
         $lines = [];
         foreach ($items as $item) {
             if (!is_string($item['currency']) || !is_string($item['billing_period']) || !in_array($item['billing_period'], ['month', 'year'], true)) {
@@ -112,11 +111,19 @@ SQL, [$subscription['id']]);
             }
             $quantity = (int) $item['quantity'];
             $unit = Money::nonNegativeBigInt($item['amount_minor']);
-            $lineTotal = Money::multiply($unit, $quantity);
-            $total = Money::add($total, $lineTotal);
             $currency = $item['currency'];
             $billingPeriod = $item['billing_period'];
-            $lines[] = [$item, $quantity, $unit, $lineTotal];
+            $lines[] = [
+                'subscription_item_id' => $item['subscription_item_id'],
+                'plan_price_id' => $item['plan_price_id'],
+                'plan_code' => $item['plan_code'],
+                'plan_version' => (int) $item['plan_version'],
+                'plan_name' => $item['plan_name'],
+                'billing_period' => $item['billing_period'],
+                'description' => sprintf('%s ? %s subscription renewal', $item['plan_name'], $item['billing_period'] === 'month' ? 'monthly' : 'yearly'),
+                'quantity' => $quantity,
+                'unit_amount_minor' => $unit,
+            ];
         }
         $start = (new \DateTimeImmutable($subscription['current_period_end']))->setTimezone(new \DateTimeZone('UTC'));
         $period = $this->periods->calculate($start, (string) $billingPeriod);
@@ -126,33 +133,12 @@ SQL, [$subscription['id']]);
         if ($existing !== false) {
             return $this->normalize($existing);
         }
-        $profile = $connection->fetchAssociative('SELECT id, legal_name, country_code, contact_name, contact_email, tax_identifier, address::text AS address FROM commercial.billing_profiles WHERE id = ? AND commercial_account_id = ? AND archived_at IS NULL FOR UPDATE', [$subscription['billing_profile_id'], $subscription['commercial_account_id']]);
-        if ($profile === false || !is_string($profile['address'])) {
-            throw new \DomainException('Subscription billing profile is not active.');
-        }
-        $invoiceId = $connection->fetchOne(<<<'SQL'
-INSERT INTO commercial.invoices
- (commercial_account_id, subscription_id, billing_profile_id, billing_reason, service_period_start, service_period_end,
-  currency, total_minor, status, bill_to_legal_name, bill_to_country_code, bill_to_contact_name,
-  bill_to_contact_email, bill_to_tax_identifier, bill_to_address)
-VALUES (?, ?, ?, 'subscription_renewal', ?::timestamptz, ?::timestamptz, ?, 0, 'draft', ?, ?, ?, ?, ?, ?::jsonb)
-RETURNING id
-SQL, [$subscription['commercial_account_id'], $subscription['id'], $profile['id'], $startText, $endText, $currency, $profile['legal_name'], $profile['country_code'], $profile['contact_name'], $profile['contact_email'], $profile['tax_identifier'], $profile['address']]);
-        if (!is_string($invoiceId)) {
-            throw new \LogicException('Renewal invoice identity is unavailable.');
-        }
-        foreach ($lines as [$item, $quantity, $unit, $lineTotal]) {
-            $connection->executeStatement(<<<'SQL'
-INSERT INTO commercial.invoice_lines
- (invoice_id, subscription_item_id, plan_price_id, plan_code, plan_version, plan_name, billing_period, description, quantity, unit_amount_minor, total_minor)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-SQL, [$invoiceId, $item['subscription_item_id'], $item['plan_price_id'], $item['plan_code'], $item['plan_version'], $item['plan_name'], $item['billing_period'], sprintf('%s — %s subscription renewal', $item['plan_name'], $item['billing_period'] === 'month' ? 'monthly' : 'yearly'), $quantity, $unit, $lineTotal]);
-        }
-        $issued = $connection->fetchAssociative("UPDATE commercial.invoices SET total_minor = ?, status = 'issued', issued_at = now(), updated_at = now() WHERE id = ? RETURNING id, subscription_id, billing_reason, status, currency, total_minor, service_period_start, service_period_end", [$total, $invoiceId]);
-        if ($issued === false) {
-            throw new \LogicException('Renewal invoice state is unavailable.');
-        }
-        $connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('system', ?, 'invoice.renewal_issued', 'invoice', ?, ?, 'success')", [$subscription['commercial_account_id'], $invoiceId, $correlationId]);
+        $profile = IssuedInvoiceWriter::lockBillingProfile($connection, $subscription['commercial_account_id'], $subscription['billing_profile_id']);
+        $issued = IssuedInvoiceWriter::issueInTransaction(
+            $connection, $subscription['commercial_account_id'], $subscription['id'], $profile, $currency, $lines,
+            'invoice.renewal_issued', $correlationId, period: ['start' => $startText, 'end' => $endText],
+        );
+        $invoiceId = $issued['id'];
         $connection->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES ('subscription.renewal_invoice_issued', 'subscription', ?, jsonb_build_object('subscription_id', ?::text, 'invoice_id', ?::text, 'commercial_account_id', ?::text, 'service_period_start', to_jsonb(?::timestamptz), 'service_period_end', to_jsonb(?::timestamptz)))", [$subscription['id'], $subscription['id'], $invoiceId, $subscription['commercial_account_id'], $startText, $endText]);
 
         return $this->normalize($issued);

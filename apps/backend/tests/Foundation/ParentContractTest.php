@@ -6,7 +6,7 @@ namespace App\Tests\Foundation;
 
 use App\Core\Auth\Infrastructure\RequireAuthentication;
 use App\Education\Api\ParentAction;
-use App\Education\Api\PrivateResponse;
+use App\Shared\Infrastructure\Http\PrivateResponse;
 use App\Education\Api\EducationAction;
 use HttpSoft\Message\ServerRequest;
 use PHPUnit\Framework\TestCase;

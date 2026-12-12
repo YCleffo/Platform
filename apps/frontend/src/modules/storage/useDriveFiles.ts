@@ -1,8 +1,10 @@
-import { ref } from 'vue';
-import { mediaApi, type MediaAsset } from '@/shared/api/mediaApi';
+import { ref, shallowReactive, type Ref } from 'vue';
+import { mediaApi, type MediaAsset, type MediaListQuery } from '@/shared/api/mediaApi';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 
 export interface DriveFilesContext {
+  query: () => MediaListQuery;
+  folders: Ref<string[]>;
   activeOrgId: () => string;
   hasExplicitOrganization: () => boolean;
   ensureOrganization: () => Promise<unknown>;
@@ -10,6 +12,10 @@ export interface DriveFilesContext {
 
 export function useDriveFiles(context: DriveFilesContext) {
   const assets = ref<MediaAsset[]>([]);
+  const localFiles = shallowReactive(new Map<string, File>());
+  const total = ref(0);
+  const fileCount = ref(0);
+  const totalBytes = ref(0);
   const loading = ref(true);
   const error = ref('');
   let listRequest: AbortController | null = null;
@@ -27,12 +33,19 @@ export function useDriveFiles(context: DriveFilesContext) {
       if (request.signal.aborted) return false;
       const orgId = context.activeOrgId();
       if (!orgId) {
-        assets.value = [];
+        clear();
         return false;
       }
-      const res = await mediaApi.listAssets(orgId, { signal: request.signal });
+      const res = await mediaApi.listAssets(orgId, { ...context.query(), signal: request.signal });
       if (request.signal.aborted || orgId !== context.activeOrgId()) return false;
-      assets.value = res.items ?? [];
+      assets.value = res.items;
+      context.folders.value = res.folders;
+      total.value = res.total;
+      fileCount.value = res.fileCount;
+      totalBytes.value = res.totalBytes;
+      for (const asset of res.items) {
+        if (asset.thumbnailUrl || asset.previewUrl) localFiles.delete(asset.id);
+      }
       return true;
     } catch (caught) {
       if (!request.signal.aborted) error.value = resolveErrorMessage(caught);
@@ -45,21 +58,16 @@ export function useDriveFiles(context: DriveFilesContext) {
     }
   }
 
-  function applyAsset(updated: MediaAsset): void {
-    const idx = assets.value.findIndex((asset) => asset.id === updated.id);
-    if (idx !== -1) assets.value[idx] = updated;
-  }
-
-  function prependAsset(asset: MediaAsset): void {
-    assets.value.unshift(asset);
-  }
-
-  function removeAssets(ids: ReadonlySet<string>): void {
-    assets.value = assets.value.filter((asset) => !ids.has(asset.id));
+  function rememberUpload(asset: MediaAsset, file: File): void {
+    if (asset.kind !== 'document' && !asset.thumbnailUrl && !asset.previewUrl)
+      localFiles.set(asset.id, file);
   }
 
   function clear(): void {
+    abort();
     assets.value = [];
+    localFiles.clear();
+    total.value = fileCount.value = totalBytes.value = 0;
   }
 
   function abort(): void {
@@ -71,9 +79,11 @@ export function useDriveFiles(context: DriveFilesContext) {
     loading,
     error,
     loadFiles,
-    applyAsset,
-    prependAsset,
-    removeAssets,
+    total,
+    fileCount,
+    totalBytes,
+    localFiles,
+    rememberUpload,
     clear,
     abort,
   };

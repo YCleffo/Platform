@@ -115,6 +115,17 @@ describe('AppBottomNav', () => {
       await flushPromises();
     };
     try {
+      const pointer = { button: 0, pointerId: 1, isPrimary: true, clientY: 30 };
+      await wrapper
+        .get('[aria-current="page"]')
+        .trigger('pointerdown', { ...pointer, clientX: 150 });
+      await nav.trigger('pointermove', { ...pointer, clientX: 212 });
+      await wrapper.setProps({ items: [items[1]!] });
+      await nav.trigger('pointermove', { ...pointer, clientX: 250 });
+      await nav.trigger('pointerup', { ...pointer, clientX: 250 });
+      expect(wrapper.emitted('scrub-end')?.at(-1)?.[0]).toBeNull();
+      expect(router.currentRoute.value.name).toBe('cabinet');
+      await wrapper.setProps({ items });
       await drag(180);
       expect(router.currentRoute.value.name).toBe('cabinet');
       await drag(207);

@@ -623,7 +623,7 @@ final class WorkspaceTest extends TestCase
         $otherScope = $this->access->scope($other, $this->organization, 'education.access');
         $this->service->write('save_profile', $otherScope, ['displayName' => 'Other private alias', 'avatarFileId' => null]);
         $profile = $this->store->profile($this->scope);
-        $export = new \App\Education\Infrastructure\PersonalDataContributor($this->db);
+        $export = $this->container->get(\App\Education\Infrastructure\PersonalDataContributor::class);
         $section = $export->collect(new \App\Core\Privacy\Application\PersonalDataExportContext(
             $this->scope->personId,
             $this->id(),
@@ -767,7 +767,7 @@ final class WorkspaceTest extends TestCase
         $otherScope = $this->access->scope($other, $this->organization, 'education.access');
         $otherGroup = $this->service->write('create_group', $otherScope, ['name' => 'Keep group']);
 
-        $handler = new WorkspaceErasureHandler($this->db, $this->files);
+        $handler = $this->container->get(WorkspaceErasureHandler::class);
         self::assertTrue($handler->supportsAction('delete'));
         self::assertFalse($handler->supportsAction('anonymize'));
         self::assertTrue($handler->owns($this->scope->personId, $this->scope->personId));

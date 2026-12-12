@@ -5,6 +5,7 @@ import { formatDateTime } from '@/shared/formatting/date';
 import { computed } from 'vue';
 import { resultStatusKey } from '../journal';
 import { useEducationI18n } from '../i18n';
+import { formatPercent } from '@/shared/formatting/number';
 import type { HomeworkSubmission } from './api';
 import HomeworkFiles from './HomeworkFiles.vue';
 const props = defineProps<{
@@ -73,7 +74,8 @@ const versions = computed(() =>
             ? `${version.activityResult.wpm} ${actT('typingWpm')}`
             : `${version.activityResult.score} ${actT('score')}`
         }}
-        · {{ version.activityResult.accuracy }}% · {{ version.activityResult.errors }}
+        · {{ formatPercent(version.activityResult.accuracy, locale) }} ·
+        {{ version.activityResult.errors }}
         {{ t('education.errors') }}
       </p>
       <HomeworkFiles

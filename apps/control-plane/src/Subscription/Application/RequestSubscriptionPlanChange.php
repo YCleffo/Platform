@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ControlPlane\Subscription\Application;
 
 use ControlPlane\Account\Authorization\AccountAuthorization;
+use ControlPlane\Billing\Application\PlanChangeInvoiceIssuer;
 use ControlPlane\Billing\Domain\Money;
 use ControlPlane\Billing\Domain\ProrationCalculator;
 use ControlPlane\Shared\Domain\IdentifierPolicy;
@@ -19,6 +20,7 @@ final readonly class RequestSubscriptionPlanChange
         private AccountAuthorization $authorization,
         private ProrationCalculator $proration,
         private ApplySubscriptionPlanChange $application,
+        private PlanChangeInvoiceIssuer $invoices = new PlanChangeInvoiceIssuer(),
     ) {}
 
     /** @return array{id: string, status: string, change_kind: string, source_subscription_id: string, target_subscription_id: string, invoice_id: ?string, amount_due_minor: int, currency: string} */
@@ -134,8 +136,11 @@ SQL, [$targetPriceId]);
             if (!is_string($targetItemId)) {
                 throw new \LogicException('Replacement subscription item is unavailable.');
             }
-            $invoiceId = $kind === 'upgrade' && $amountDue > 0 ? $this->issueUpgradeInvoice($db, $accountId, $targetSubscriptionId,
-                $targetItemId, $targetPriceId, $source['billing_profile_id'], $new, $amountDue, $correlationId) : null;
+            $invoiceId = $kind === 'upgrade' && $amountDue > 0
+                ? $this->invoices->issueInTransaction(
+                    $db, $accountId, $targetSubscriptionId, $source['billing_profile_id'],
+                    1, $amountDue, $amountDue, 'Prorated subscription upgrade', $correlationId, 'invoice.plan_upgrade_issued',
+                ) : null;
             $status = $invoiceId === null ? 'scheduled' : 'payment_required';
             $changeId = $db->fetchOne(<<<'SQL'
 INSERT INTO commercial.subscription_plan_changes
@@ -163,40 +168,6 @@ SQL, [$accountId, $sourceSubscriptionId, $targetSubscriptionId, $old['plan_price
                 'source_subscription_id' => $sourceSubscriptionId, 'target_subscription_id' => $targetSubscriptionId,
                 'invoice_id' => $invoiceId, 'amount_due_minor' => $amountDue, 'currency' => (string) $old['currency']];
         });
-    }
-
-    /** @param array<string, mixed> $new */
-    private function issueUpgradeInvoice(Connection $db, string $accountId, string $targetSubscriptionId,
-        string $targetItemId, string $targetPriceId, string $profileId, array $new, int $amount,
-        string $correlationId): string
-    {
-        $profile = $db->fetchAssociative('SELECT id, legal_name, country_code, contact_name, contact_email, tax_identifier, address::text AS address FROM commercial.billing_profiles WHERE id = ? AND commercial_account_id = ? AND archived_at IS NULL FOR UPDATE', [$profileId, $accountId]);
-        if ($profile === false || !is_string($profile['address'])) {
-            throw new \DomainException('Subscription billing profile is not active.');
-        }
-        $invoiceId = $db->fetchOne(<<<'SQL'
-INSERT INTO commercial.invoices
- (commercial_account_id, subscription_id, billing_profile_id, billing_reason, currency, total_minor,
-  status, bill_to_legal_name, bill_to_country_code, bill_to_contact_name, bill_to_contact_email,
-  bill_to_tax_identifier, bill_to_address)
-VALUES (?, ?, ?, 'subscription_create', ?, 0, 'draft', ?, ?, ?, ?, ?, ?::jsonb) RETURNING id
-SQL, [$accountId, $targetSubscriptionId, $profileId, $new['currency'], $profile['legal_name'],
-            $profile['country_code'], $profile['contact_name'], $profile['contact_email'],
-            $profile['tax_identifier'], $profile['address']]);
-        if (!is_string($invoiceId)) {
-            throw new \LogicException('Upgrade invoice identity is unavailable.');
-        }
-        $db->executeStatement(<<<'SQL'
-INSERT INTO commercial.invoice_lines
- (invoice_id, subscription_item_id, plan_price_id, plan_code, plan_version, plan_name,
-  billing_period, description, quantity, unit_amount_minor, total_minor)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-SQL, [$invoiceId, $targetItemId, $targetPriceId, $new['code'], $new['version'], $new['name'],
-            $new['billing_period'], 'Prorated subscription upgrade', $amount, $amount]);
-        $db->executeStatement("UPDATE commercial.invoices SET total_minor = ?, status = 'issued', issued_at = now(), updated_at = now() WHERE id = ?", [$amount, $invoiceId]);
-        $db->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('system', ?, 'invoice.plan_upgrade_issued', 'invoice', ?, ?, 'success')", [$accountId, $invoiceId, $correlationId]);
-
-        return $invoiceId;
     }
 
     /** @param array<string, mixed> $row

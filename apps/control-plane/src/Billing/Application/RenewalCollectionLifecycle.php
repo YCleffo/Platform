@@ -22,51 +22,55 @@ WHERE invoice_id=? AND state IN ('ready','collecting')
 SQL, [$this->timestamp($this->policy->uncertainRetryAt($now)), $code, $invoiceId]);
     }
 
-    public function terminal(string $invoiceId, ProviderPaymentFailure $failure, \DateTimeImmutable $now, string $correlationId, ?string $providerAccountId = null, ?string $providerMethodReference = null): void
+    /**
+     * Apply a newly terminal attempt while its payment, invoice and subscription are locked.
+     *
+     * @param array<string,mixed> $invoice
+     */
+    public function terminalInTransaction(
+        Connection $db,
+        array $invoice,
+        string $paymentStatus,
+        string $attemptId,
+        ProviderPaymentFailure $failure,
+        \DateTimeImmutable $now,
+        string $correlationId,
+        ?string $providerAccountId,
+        ?string $providerMethodReference,
+    ): void
     {
-        $subscriptionId = $this->connection->fetchOne('SELECT subscription_id FROM commercial.invoices WHERE id=?', [$invoiceId]);
-        if (!is_string($subscriptionId)) return;
-        RenewalExecutionLock::acquire($this->connection, $subscriptionId);
-        try {
-            $this->connection->transactional(function (Connection $db) use ($invoiceId, $failure, $now, $correlationId, $providerAccountId, $providerMethodReference): void {
-            $identity = $db->fetchAssociative('SELECT subscription_id FROM commercial.invoices WHERE id=?', [$invoiceId]);
-            if ($identity === false) return;
-            $subscription = $db->fetchAssociative('SELECT status, grace_until FROM commercial.subscriptions WHERE id=? FOR UPDATE', [$identity['subscription_id']]);
-            $invoice = $db->fetchAssociative('SELECT status FROM commercial.invoices WHERE id=? FOR UPDATE', [$invoiceId]);
-            $payment = $db->fetchAssociative('SELECT status FROM commercial.payments WHERE invoice_id=? FOR UPDATE', [$invoiceId]);
-            $row = $db->fetchAssociative('SELECT * FROM commercial.renewal_collection_states WHERE invoice_id=? FOR UPDATE', [$invoiceId]);
-            if ($row === false || $subscription === false || $invoice === false || $subscription['status'] !== 'active'
-                || $invoice['status'] !== 'issued' || ($payment !== false && $payment['status'] === 'succeeded')
-                || in_array($row['state'], ['succeeded','exhausted'], true)) return;
-            if ($failure->paymentMethodInvalid && $providerAccountId !== null && $providerMethodReference !== null) {
-                $db->executeStatement("UPDATE commercial.saved_payment_methods SET status='provider_unusable', is_default=false, disabled_at=now(), updated_at=now() WHERE provider_account_id=? AND provider_method_reference=? AND status='active'", [$providerAccountId, $providerMethodReference]);
-            }
-            if (!$this->policy->consumesAttempt($failure->class)) {
-                $db->executeStatement("UPDATE commercial.renewal_collection_states SET state='collecting', next_attempt_at=?::timestamptz, last_failure_class=?, last_failure_code=?, updated_at=now() WHERE invoice_id=?", [$this->timestamp($this->policy->uncertainRetryAt($now)), $failure->class, $failure->code, $invoiceId]);
-                return;
-            }
-            $attempts = (int) $row['attempt_count'] + 1;
-            $retryAt = $this->policy->mayRetry($failure->class) ? $this->policy->retryAt($attempts, $now) : null;
-            $graceExpired = is_string($subscription['grace_until']) && $now >= new \DateTimeImmutable($subscription['grace_until']);
-            $state = $graceExpired ? 'exhausted' : ($failure->paymentMethodInvalid ? 'payment_method_required' : 'retry_wait');
-            if ($state === 'exhausted') {
-                (new ExpireSubscription($db))->expireInTransaction($db, (string) $row['commercial_account_id'], (string) $row['subscription_id'], $now, $correlationId);
-                return;
-            }
-            $db->executeStatement('UPDATE commercial.renewal_collection_states SET state=?, attempt_count=?, last_attempt_at=?::timestamptz, next_attempt_at=?::timestamptz, last_failure_class=?, last_failure_code=?, updated_at=now() WHERE invoice_id=?', [$state, $attempts, $this->timestamp($now), $retryAt === null ? null : $this->timestamp($retryAt), $failure->class, $failure->code, $invoiceId]);
-            $event = $state === 'payment_method_required' ? 'subscription.payment_method_required' : 'subscription.renewal_collection_failed';
-            $action = match ($state) {
-                'payment_method_required' => 'renewal.payment_method_required',
-                default => 'renewal.collection.failed',
-            };
-            $db->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('system', ?, ?, 'invoice', ?, ?, 'failure')", [$row['commercial_account_id'], $action, $invoiceId, $correlationId]);
-            $db->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES (?, 'subscription', ?, jsonb_build_object('subscription_id', ?::text, 'invoice_id', ?::text, 'commercial_account_id', ?::text, 'failure_class', ?::text, 'failure_code', ?::text, 'attempt_count', ?::int))", [$event, $row['subscription_id'], $row['subscription_id'], $invoiceId, $row['commercial_account_id'], $failure->class, $failure->code, $attempts]);
-            if ($state === 'retry_wait' && $retryAt !== null) {
-                $db->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('system', ?, 'renewal.retry_scheduled', 'invoice', ?, ?, 'success')", [$row['commercial_account_id'], $invoiceId, $correlationId]);
-            }
-            });
-        } finally {
-            RenewalExecutionLock::release($this->connection, $subscriptionId);
+        if ($invoice['billing_reason'] !== 'subscription_renewal') return;
+        $invoiceId = (string) $invoice['id'];
+        $subscription = $db->fetchAssociative('SELECT status, grace_until FROM commercial.subscriptions WHERE id=?', [$invoice['subscription_id']]);
+        $row = $db->fetchAssociative('SELECT * FROM commercial.renewal_collection_states WHERE invoice_id=? FOR UPDATE', [$invoiceId]);
+        if ($row === false || $subscription === false || $subscription['status'] !== 'active'
+            || $invoice['status'] !== 'issued' || $paymentStatus === 'succeeded'
+            || in_array($row['state'], ['succeeded','exhausted'], true)) return;
+        if ($failure->paymentMethodInvalid && $providerAccountId !== null && $providerMethodReference !== null) {
+            $db->executeStatement("UPDATE commercial.saved_payment_methods SET status='provider_unusable', is_default=false, disabled_at=now(), updated_at=now() WHERE provider_account_id=? AND provider_method_reference=? AND status='active'", [$providerAccountId, $providerMethodReference]);
+        }
+        if (!$this->policy->consumesAttempt($failure->class)) {
+            $db->executeStatement("UPDATE commercial.renewal_collection_states SET state='collecting', next_attempt_at=?::timestamptz, last_failure_class=?, last_failure_code=?, updated_at=now() WHERE invoice_id=?", [$this->timestamp($this->policy->uncertainRetryAt($now)), $failure->class, $failure->code, $invoiceId]);
+            return;
+        }
+        $attempts = (int) $row['attempt_count'] + 1;
+        $retryAt = $this->policy->mayRetry($failure->class) ? $this->policy->retryAt($attempts, $now) : null;
+        $graceExpired = is_string($subscription['grace_until']) && $now >= new \DateTimeImmutable($subscription['grace_until']);
+        $state = $graceExpired ? 'exhausted' : ($failure->paymentMethodInvalid ? 'payment_method_required' : 'retry_wait');
+        if ($state === 'exhausted') {
+            (new ExpireSubscription($db))->expireInTransaction($db, (string) $row['commercial_account_id'], (string) $row['subscription_id'], $now, $correlationId);
+            return;
+        }
+        $db->executeStatement('UPDATE commercial.renewal_collection_states SET state=?, attempt_count=?, last_attempt_at=?::timestamptz, next_attempt_at=?::timestamptz, last_failure_class=?, last_failure_code=?, updated_at=now() WHERE invoice_id=?', [$state, $attempts, $this->timestamp($now), $retryAt === null ? null : $this->timestamp($retryAt), $failure->class, $failure->code, $invoiceId]);
+        $event = $state === 'payment_method_required' ? 'subscription.payment_method_required' : 'subscription.renewal_collection_failed';
+        $action = match ($state) {
+            'payment_method_required' => 'renewal.payment_method_required',
+            default => 'renewal.collection.failed',
+        };
+        $db->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('system', ?, ?, 'invoice', ?, ?, 'failure')", [$row['commercial_account_id'], $action, $invoiceId, $correlationId]);
+        $db->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES (?, 'subscription', ?, jsonb_build_object('subscription_id', ?::text, 'invoice_id', ?::text, 'attempt_id', ?::text, 'commercial_account_id', ?::text, 'failure_class', ?::text, 'failure_code', ?::text, 'attempt_count', ?::int))", [$event, $row['subscription_id'], $row['subscription_id'], $invoiceId, $attemptId, $row['commercial_account_id'], $failure->class, $failure->code, $attempts]);
+        if ($state === 'retry_wait' && $retryAt !== null) {
+            $db->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('system', ?, 'renewal.retry_scheduled', 'invoice', ?, ?, 'success')", [$row['commercial_account_id'], $invoiceId, $correlationId]);
         }
     }
 

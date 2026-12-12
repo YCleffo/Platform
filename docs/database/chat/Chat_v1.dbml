@@ -13,11 +13,10 @@ Table chat.delivery_receipts {
     read_at "timestamp with time zone" [null]
     indexes {
         (message_id, person_id) [pk]
-        (message_id, person_id) [name: 'chat_delivery_receipts_msg_person_idx', type: btree]
         (person_id, read_at) [name: 'chat_receipts_person_idx', type: btree]
     }
 
-    Note: 'delivery_receipts_message_id_fkey: FOREIGN KEY (message_id) REFERENCES chat.messages(id) ON DELETE CASCADE\ndelivery_receipts_message_id_not_null: NOT NULL message_id\ndelivery_receipts_person_id_not_null: NOT NULL person_id\ndelivery_receipts_status_check: CHECK (status::text = ANY (ARRAY[\'delivered\'::character varying, \'read\'::character varying]::text[]))\ndelivery_receipts_status_not_null: NOT NULL status\nCREATE INDEX chat_delivery_receipts_msg_person_idx ON chat.delivery_receipts USING btree (message_id, person_id)\nCREATE INDEX chat_receipts_person_idx ON chat.delivery_receipts USING btree (person_id, read_at)'
+    Note: 'delivery_receipts_message_id_fkey: FOREIGN KEY (message_id) REFERENCES chat.messages(id) ON DELETE CASCADE\ndelivery_receipts_message_id_not_null: NOT NULL message_id\ndelivery_receipts_person_id_not_null: NOT NULL person_id\ndelivery_receipts_status_check: CHECK (status::text = ANY (ARRAY[\'delivered\'::character varying, \'read\'::character varying]::text[]))\ndelivery_receipts_status_not_null: NOT NULL status\nCREATE INDEX chat_receipts_person_idx ON chat.delivery_receipts USING btree (person_id, read_at)'
 }
 
 Table chat.members {

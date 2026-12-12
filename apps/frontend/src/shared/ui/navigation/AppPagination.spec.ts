@@ -34,6 +34,21 @@ describe('AppPagination', () => {
     expect(wrapper.find('nav').exists()).toBe(false);
   });
 
+  it('keeps a static position between the toolbar arrows on a single page', async () => {
+    const wrapper = mountPagination({ variant: 'toolbar', total: 6, limit: 25 });
+    const position = wrapper.get('.app-pagination-position--numeric [aria-live="polite"]');
+    expect(position.text()).toBe('1 / 1');
+    expect(position.element.tagName).toBe('SPAN');
+    expect(position.attributes('tabindex')).toBeUndefined();
+    const arrows = wrapper.findAll<HTMLButtonElement>('nav button');
+    expect(arrows).toHaveLength(2);
+    expect(arrows.every((button) => button.element.disabled)).toBe(true);
+    expect(wrapper.find('button[aria-label="Go to page"]').exists()).toBe(false);
+
+    await wrapper.setProps({ total: 50 });
+    expect(wrapper.get('button[aria-label="Go to page"]').text()).toBe('1 / 2');
+  });
+
   it('keeps cursor pagination honest: arrows without invented page numbers', () => {
     const wrapper = mountPagination({ offset: 20, limit: 20, hasMore: true });
     expect(wrapper.find('nav').exists()).toBe(true);

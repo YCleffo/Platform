@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { launchBrowser, navigateClientSide, selectDropdown, stableScreenshot } from './e2e-support.mjs';
+import { shellAction, launchBrowser, navigateClientSide, selectDropdown, stableScreenshot } from './e2e-support.mjs';
 const base=process.env.BASE_URL??'http://localhost:5173';const browser=await launchBrowser();const context=await browser.newContext({viewport:{width:1440,height:1100}});await context.addInitScript(()=>{localStorage.setItem('platform.locale','en');localStorage.setItem('platform.theme','dark');});const page=await context.newPage();const errors=[];const states=[];const missing=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',msg=>{if(msg.text().includes('Not found')&&msg.text().includes('key'))missing.push(msg.text());});
 const uuid=n=>`01900000-0000-7000-8000-${String(n).padStart(12,'0')}`;const person=uuid(2);const contact=uuid(3);let serial=1000;let reader=false;let failList=false;let failAction=false;let uncertain=false;let beats=0;let online=false;let actions=0;let lastRaw='';let held;
 const deadline=code=>({code,triggeredAt:'2026-11-04T00:00:00Z',calendarType:'working_days',dueAt:'2026-12-01T00:00:00Z',extendedDueAt:null,effectiveDueAt:'2026-12-01T00:00:00Z',satisfiedAt:null,overdue:false});
@@ -72,7 +72,7 @@ try{
  await page.locator('.core-privacy').waitFor();
  await page.locator('.app-layout__page--transitioning').waitFor({state:'hidden'});
  for(const width of [320,393,768,1440]){await page.setViewportSize({width,height:1100});await inspect('operator list EN dark '+width);}await stableScreenshot(page,'screenshots/core-privacy-operator-list.png');
- await page.getByRole('button',{name:'Light theme',exact:true}).click();await page.getByTestId('shell-locale-toggle').click();await page.emulateMedia({reducedMotion:'reduce'});await page.evaluate(()=>document.documentElement.style.setProperty('--ui-font-scale','1.4'));for(const width of [320,393,1440]){await page.setViewportSize({width,height:1100});await inspect('operator list RU light 140% '+width);}await page.setViewportSize({width:393,height:1100});await open('Зарегистрировать полученный запрос');await inspect('operator intake RU mobile 140%');await stableScreenshot(page,'screenshots/core-privacy-operator-intake-mobile.png');await page.getByRole('dialog').getByRole('button',{name:'Отмена',exact:true}).click();
+ await shellAction(page, 'theme', 'Light theme');await shellAction(page, 'locale');await page.emulateMedia({reducedMotion:'reduce'});await page.evaluate(()=>document.documentElement.style.setProperty('--ui-font-scale','1.4'));for(const width of [320,393,1440]){await page.setViewportSize({width,height:1100});await inspect('operator list RU light 140% '+width);}await page.setViewportSize({width:393,height:1100});await open('Зарегистрировать полученный запрос');await inspect('operator intake RU mobile 140%');await stableScreenshot(page,'screenshots/core-privacy-operator-intake-mobile.png');await page.getByRole('dialog').getByRole('button',{name:'Отмена',exact:true}).click();
  await page.getByRole('button',{name:'Открыть меню',exact:true}).click();
  await page.getByRole('dialog',{name:'Меню',exact:true}).getByRole('button',{name:'Выйти',exact:true}).click();
  await page.waitForURL(url=>url.pathname==='/admin/login');

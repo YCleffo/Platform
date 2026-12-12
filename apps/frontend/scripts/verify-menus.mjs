@@ -529,9 +529,13 @@ try {
       && Math.abs(new DOMMatrixReadOnly(getComputedStyle(bars[2]).transform).b) > 0.5;
   }), 'The same button and three bars should animate into a cross');
   check(await panel.evaluate((el) => {
-    const links = [...el.querySelectorAll('nav:first-of-type .mobile-menu__link')];
+    const links = [...el.querySelectorAll('.mobile-menu__content > nav:first-of-type .mobile-menu__link')];
+    const current = links.find(link => link.getAttribute('aria-current') === 'page');
+    const preferences = el.querySelector('.mobile-menu__preferences a[href="/settings/appearance"]');
     const rows = links.map(link => link.getBoundingClientRect());
     return getComputedStyle(el).backgroundImage === 'none' && rows.length === 4
+      && current && getComputedStyle(current).backgroundColor !== getComputedStyle(links[1]).backgroundColor
+      && preferences && Math.abs(preferences.getBoundingClientRect().width - rows[0].width) < 1
       && rows.every((row, i) => i === 0 || (row.top >= rows[i - 1].bottom && Math.abs(row.width - rows[0].width) < 1));
   }), 'The flat mobile menu uses full-width rows');
   check(
@@ -547,7 +551,9 @@ try {
     'Mobile menu did not restore focus to its trigger',
   );
   await menuButton.click();
-  await mobileMenu.getByRole('button', { name: 'Sign in', exact: true }).click();
+  const signIn = mobileMenu.getByRole('link', { name: 'Sign in', exact: true });
+  check(await signIn.getAttribute('href') === '/login', 'Sign-in links directly to the login page');
+  await signIn.click();
   await page.waitForURL('**/login');
   await mobileMenu.waitFor({ state: 'detached', timeout: 2_000 });
   check((await mobileMenu.count()) === 0, 'Mobile menu did not close after navigation');
@@ -638,7 +644,21 @@ try {
     await neutral.locator('#appearance-language').click();
     const language = neutral.getByRole('menu', { name: 'Language' });
     await language.getByRole('menuitemradio', { name: 'English' }).waitFor();
-    await language.locator('[data-menu-id="ru"]').focus();
+    const marker = language.locator('.app-nav-rail__marker');
+    check(await marker.count() === 1, 'Choices must share one moving marker');
+    const expectMarkerAt = async id => neutral.waitForFunction(target => {
+      const list = document.querySelector('[role="menu"]');
+      const row = list?.querySelector(`[data-menu-id="${target}"]`)?.getBoundingClientRect();
+      const stripe = list?.querySelector('.app-nav-rail__marker')?.getBoundingClientRect();
+      return stripe?.height > 0 && row && Math.abs(stripe.y + stripe.height / 2 - (row.y + row.height / 2)) < 1;
+    }, id);
+    await expectMarkerAt('en');
+    await language.locator('[data-menu-id="ru"]').hover();
+    await expectMarkerAt('ru');
+    await neutral.mouse.move(0, 0);
+    await expectMarkerAt('en');
+    await neutral.keyboard.press('ArrowDown');
+    await expectMarkerAt('ru');
     const contrast = await language.evaluate(menu => {
       const selected = menu.querySelector('[aria-checked="true"]');
       const focused = menu.querySelector(':focus');
@@ -652,17 +672,19 @@ try {
         return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
       };
       const style = getComputedStyle(selected);
-      const stripe = getComputedStyle(selected, '::before');
+      const stripe = getComputedStyle(menu.querySelector('.app-nav-rail__marker'));
       const check = getComputedStyle(selected.querySelector('.app-menu__check'));
       return {
         text: ratio(style.color, style.backgroundColor),
-        stripe: ratio(stripe.backgroundColor, style.backgroundColor),
+        stripe: Math.min(ratio(stripe.backgroundColor, style.backgroundColor),
+          ratio(stripe.backgroundColor, getComputedStyle(focused).backgroundColor)),
+        duplicateStripe: getComputedStyle(selected, '::before').content !== 'none',
         check: ratio(check.color, style.backgroundColor),
         focusedUnselected: focused !== selected,
         stripeWidth: parseFloat(stripe.width),
       };
     });
-    check(contrast.focusedUnselected && contrast.stripeWidth >= 3, `${theme}: selection must stay marked independently of keyboard focus`);
+    check(!contrast.duplicateStripe && contrast.focusedUnselected && contrast.stripeWidth >= 3, `${theme}: selection must stay marked independently of keyboard focus`);
     check(contrast.text >= 4.5 && contrast.stripe >= 3 && contrast.check >= 3, `${theme}: selected row contrast ${JSON.stringify(contrast)}`);
     await neutral.close();
   }

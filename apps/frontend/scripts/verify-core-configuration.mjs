@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import {
+import { shellAction,
   launchBrowser,
   navigateClientSide,
   selectDropdown,
@@ -217,7 +217,8 @@ try {
   await inspect('anonymous public preview contains only published values');
   await stableScreenshot(page, 'screenshots/core-config-public.png');
   await navigateClientSide(page, '/admin/modules');
-  await click('Open module');
+  await page.getByTestId('admin-modules').getByRole('button', { name: 'Actions for Education', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Open module', exact: true }).click();
   await page.getByRole('heading', { name: 'Education', exact: true }).waitFor();
   await click('Enable module');
   await page.locator('#config-module-ack').check();
@@ -282,11 +283,7 @@ try {
   assert.equal(await button('Add setting').isDisabled(), true);
   assert.equal(writes, count + 1);
   await click('Refresh');
-  await page.waitForFunction(() =>
-    [...document.querySelectorAll('button')].some(
-      (b) => b.textContent.trim() === 'Add setting' && !b.disabled,
-    ),
-  );
+  await button('Add setting').and(page.locator(':enabled')).waitFor();
   assert.equal(await button('Add setting').isDisabled(), false);
   await inspect('unknown write is not repeated and requires authoritative list review');
   await cardAction(page
@@ -301,8 +298,8 @@ try {
     false,
   );
   await inspect('delete requires acknowledgement and uses selected key');
-  await page.getByRole('button', { name: 'Light theme', exact: true }).click();
-  await page.getByTestId('shell-locale-toggle').click();
+  await shellAction(page, 'theme', 'Light theme');
+  await shellAction(page, 'locale');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
   for (const width of [320, 393, 768, 1440]) {

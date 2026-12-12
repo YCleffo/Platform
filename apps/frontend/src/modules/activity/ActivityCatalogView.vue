@@ -1,47 +1,55 @@
 <script setup lang="ts">
 import { chatApi } from '@/modules/chat/chatApi';
-import { onMounted, ref } from 'vue';
+import { onMounted, onScopeDispose, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { formatNumber, formatPercent } from '@/shared/formatting/number';
+import { i18n } from '@/shared/i18n';
 import { useToast } from '@/shared/composables/useToast';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
-import { activityApi, type ActivityItem } from './activityApi';
+import { activityApi, type ActivityAnalytics, type ActivityItem } from './activityApi';
 import { actT } from './activityI18n';
 
 const router = useRouter();
+const { locale } = i18n.global;
 const toast = useToast();
 const orgId = ref('');
 const loading = ref(true);
 const loadError = ref('');
 const items = ref<ActivityItem[]>([]);
-const analytics = ref<{
-  summary: Record<string, unknown>;
-  recentAttempts: Array<Record<string, unknown>>;
-} | null>(null);
+const offset = ref(0);
+const limit = 24;
+const nextOffset = ref<number | null>(null);
+let activeRequest: AbortController | undefined;
+const analytics = ref<ActivityAnalytics | null>(null);
 
-async function loadAll(): Promise<void> {
+async function loadAll(targetOffset = offset.value): Promise<void> {
+  activeRequest?.abort();
+  const request = new AbortController();
+  activeRequest = request;
   loading.value = true;
   loadError.value = '';
   try {
-    const ctx = await chatApi.listOrganizations();
-    if (!ctx.items[0]) {
-      items.value = [];
-      analytics.value = null;
-      return;
+    if (!orgId.value) {
+      const ctx = await chatApi.listOrganizations();
+      if (request.signal.aborted || !ctx.items[0]) return;
+      orgId.value = ctx.items[0].id;
     }
-    orgId.value = ctx.items[0].id;
     const [actRes, anaRes] = await Promise.all([
-      activityApi.listActivities(orgId.value),
-      activityApi.analytics(orgId.value),
+      activityApi.listActivities(orgId.value, { offset: targetOffset, limit }, request.signal),
+      analytics.value ?? activityApi.analytics(orgId.value),
     ]);
+    if (request.signal.aborted) return;
     items.value = actRes.items;
+    offset.value = actRes.offset;
+    nextOffset.value = actRes.nextOffset;
     analytics.value = anaRes;
   } catch (caught) {
-    loadError.value = resolveErrorMessage(caught);
+    if (!request.signal.aborted) loadError.value = resolveErrorMessage(caught);
   } finally {
-    loading.value = false;
+    if (!request.signal.aborted) loading.value = false;
   }
 }
 
@@ -52,13 +60,14 @@ async function launchActivity(id: string): Promise<void> {
 async function duplicate(id: string): Promise<void> {
   try {
     await activityApi.duplicateActivity(orgId.value, id);
-    await loadAll();
+    await loadAll(0);
   } catch (caught) {
     toast.error(resolveErrorMessage(caught));
   }
 }
 
 onMounted(() => void loadAll());
+onScopeDispose(() => activeRequest?.abort());
 </script>
 
 <template>
@@ -67,10 +76,14 @@ onMounted(() => void loadAll());
     :title="actT('catalogTitle')"
     :loading="loading"
     :error="loadError || null"
-    :empty="items.length === 0 ? actT('catalogTitle') : null"
-    :show-pagination="false"
+    :empty="offset === 0 && items.length === 0 ? actT('catalogEmpty') : null"
+    :offset="offset"
+    :limit="limit"
+    :next-offset="nextOffset"
+    :show-pagination="offset > 0 || nextOffset !== null"
     width="wide"
     @retry="loadAll"
+    @update:offset="loadAll"
   >
     <template #header-actions>
       <AppButton
@@ -87,19 +100,19 @@ onMounted(() => void loadAll());
     >
       <div class="uact-stat">
         <small>{{ actT('totalAttempts') }}</small>
-        <strong>{{ analytics.summary.totalAttempts ?? 0 }}</strong>
+        <strong>{{ formatNumber(analytics.summary.totalAttempts, locale) }}</strong>
       </div>
       <div class="uact-stat">
         <small>{{ actT('completedAttempts') }}</small>
-        <strong>{{ analytics.summary.completedAttempts ?? 0 }}</strong>
+        <strong>{{ formatNumber(analytics.summary.completedAttempts, locale) }}</strong>
       </div>
       <div class="uact-stat">
         <small>{{ actT('averagePct') }}</small>
-        <strong>{{ analytics.summary.averagePercentage ?? 0 }}%</strong>
+        <strong>{{ formatPercent(analytics.summary.averagePercentage, locale) }}</strong>
       </div>
       <div class="uact-stat">
         <small>{{ actT('bestPct') }}</small>
-        <strong>{{ analytics.summary.bestPercentage ?? 0 }}%</strong>
+        <strong>{{ formatPercent(analytics.summary.bestPercentage, locale) }}</strong>
       </div>
     </div>
 
@@ -169,7 +182,7 @@ onMounted(() => void loadAll());
 }
 .uact-cat__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: var(--space-12);
 }
 </style>

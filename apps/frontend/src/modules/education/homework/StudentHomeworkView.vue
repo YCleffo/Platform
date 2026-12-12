@@ -2,6 +2,7 @@
 import { actT } from '@/modules/activity/activityI18n';
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import { formatDateTime } from '@/shared/formatting/date';
+import { formatPercent } from '@/shared/formatting/number';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
@@ -250,7 +251,7 @@ async function reconcile(): Promise<void> {
                   : `${data.submission.activityResult.score} ${actT('score')}`
               }}
             </strong>
-            · {{ data.submission.activityResult.accuracy }}% ·
+            · {{ formatPercent(data.submission.activityResult.accuracy, locale) }} ·
             {{ data.submission.activityResult.errors }} {{ t('education.errors') }}
           </p>
           <p

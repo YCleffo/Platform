@@ -17,6 +17,23 @@ paths:
           schema:
             type: string
         - in: query
+          name: folder
+          description: Direct directory path. Use / for root. Omit for the flat feed. Directory audio and video filters also include voice and video notes.
+          schema: { type: string, maxLength: 500 }
+        - in: query
+          name: q
+          description: Case-insensitive literal filename substring across the owner's folders.
+          schema: { type: string, maxLength: 500 }
+        - in: query
+          name: sort
+          schema: { type: string, enum: [createdAt, name, date, size, kind], default: createdAt }
+        - in: query
+          name: direction
+          schema: { type: string, enum: [asc, desc], default: desc }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - in: query
           name: offset
           schema:
             type: integer
@@ -36,7 +53,7 @@ paths:
                     enum: [success]
                   data:
                     type: object
-                    required: [items, limit, offset]
+                    required: [items, limit, offset, total, fileCount, totalBytes, folders]
                     properties:
                       items:
                         type: array
@@ -46,6 +63,22 @@ paths:
                         type: integer
                       offset:
                         type: integer
+                      total:
+                        type: integer
+                        description: File count after directory and search filters, before pagination.
+                      fileCount:
+                        type: integer
+                        description: Count of non-deleted files owned by the caller in the selected organization.
+                      totalBytes:
+                        type: integer
+                        format: int64
+                        description: Total size of the same owner's files before filtering.
+                      folders:
+                        type: array
+                        items: { type: string }
+                        description: Immediate child names in the requested folder, independent of file pagination.
+        '422':
+          description: Invalid directory, search, sorting or pagination parameters.
         '401':
           description: Authentication required
   /api/media/{id}:

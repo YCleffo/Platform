@@ -113,6 +113,89 @@ final class StudentPortalTest extends TestCase
         $this->assertError(403, fn() => $this->access->studentScope($identity, $this->organization, 'education.student.use'));
     }
 
+    public function testStudentSearchPagesVisibleMatchesAcrossRosterBatches(): void
+    {
+        $group = $this->service->write('create_group', $this->teacherScope, ['name' => 'Student search']);
+        $visible = [];
+        for ($index = 0; $index < 53; $index++) {
+            $person = $this->person($index === 52 ? 'Маяк Полярная звезда' : 'Маяк ' . $index);
+            $this->member($person);
+            $student = $this->service->write('enroll_student', $this->teacherScope, ['groupId' => $group['id'], 'personId' => $person]);
+            if ($index === 0) {
+                $this->db->createCommand(
+                    "UPDATE core.organization_memberships SET status='left',left_at=now()
+                    WHERE organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid)",
+                    [':org' => $this->organization, ':person' => $person],
+                )->execute();
+                continue;
+            }
+            $visible[] = $student['id'];
+        }
+        $lastStudent = $visible[count($visible) - 1];
+        $this->db->createCommand(
+            "UPDATE education.students SET created_at='2099-01-01T00:00:00Z' WHERE id=CAST(:id AS uuid)",
+            [':id' => $lastStudent],
+        )->execute();
+        $otherOwner = $this->person('Other roster');
+        $this->member($otherOwner);
+        $otherAccount = $this->account($otherOwner, 'Other roster', 'education.teacher');
+        $this->store->grantTeacher($this->organization, $otherAccount, $otherOwner);
+        $other = new AuthenticatedIdentity($otherAccount, $otherOwner, $this->id(), ['education.teacher'], [], 'en-US', 'UTC');
+        $otherScope = $this->access->scope($other, $this->organization, 'education.people.manage');
+        $otherGroup = $this->service->write('create_group', $otherScope, ['name' => 'Different roster']);
+        $otherPerson = $this->person('Маяк другого преподавателя');
+        $this->member($otherPerson);
+        $otherStudent = $this->service->write('enroll_student', $otherScope, ['groupId' => $otherGroup['id'], 'personId' => $otherPerson]);
+
+        $first = $this->service->read('students', $this->teacherScope, ['q' => ' мАяК ']);
+        self::assertCount(50, $first['items']);
+        self::assertSame(50, $first['nextOffset']);
+        $second = $this->service->read('students', $this->teacherScope, ['q' => 'маяк', 'offset' => '50']);
+        self::assertCount(2, $second['items']);
+        self::assertNull($second['nextOffset']);
+        self::assertEqualsCanonicalizing($visible, array_column([...$first['items'], ...$second['items']], 'id'));
+        self::assertSame([$lastStudent], array_column($this->service->read('students', $this->teacherScope, ['q' => 'полярная'])['items'], 'id'));
+        self::assertSame([$otherStudent['id']], array_column($this->service->read('students', $otherScope, ['q' => 'маяк'])['items'], 'id'));
+        $this->assertError(422, fn() => $this->service->read('students', $this->teacherScope, ['q' => ['маяк']]), 'invalid_input');
+    }
+
+    public function testCalendarIncludesIntervalsCrossingLocalMidnightButExcludesTouchingIntervals(): void
+    {
+        $group = $this->service->write('create_group', $this->teacherScope, ['name' => 'Calendar boundaries']);
+        $person = $this->person('Calendar student');
+        $this->member($person);
+        $student = $this->service->write('enroll_student', $this->teacherScope, ['groupId' => $group['id'], 'personId' => $person]);
+        $lesson = $this->service->write('create_lesson', $this->teacherScope, [
+            'groupId' => $group['id'], 'title' => 'Overnight lesson',
+            'startsAt' => '2026-03-08T04:30:00Z', 'endsAt' => '2026-03-08T05:30:00Z',
+        ]);
+        $event = $this->service->write('create_event', $this->teacherScope, [
+            'title' => 'Overnight event', 'kind' => 'meeting',
+            'startsAt' => '2026-03-08T04:45:00Z', 'endsAt' => '2026-03-08T05:15:00Z',
+        ]);
+        $this->service->write('create_event', $this->teacherScope, [
+            'title' => 'Ends at the start', 'kind' => 'meeting',
+            'startsAt' => '2026-03-08T04:15:00Z', 'endsAt' => '2026-03-08T05:00:00Z',
+        ]);
+        $this->service->write('create_event', $this->teacherScope, [
+            'title' => 'Starts at the end', 'kind' => 'meeting',
+            'startsAt' => '2026-03-09T04:00:00Z', 'endsAt' => '2026-03-09T04:30:00Z',
+        ]);
+
+        $dates = ['from' => '2026-03-08', 'to' => '2026-03-08'];
+        $schedule = $this->service->read('schedule', $this->teacherScope, $dates);
+        self::assertSame([$lesson['id']], array_column($schedule['lessons'], 'id'));
+        self::assertSame([$event['id']], array_column($schedule['events'], 'id'));
+        $timeline = $this->service->read('timeline', $this->teacherScope, ['date' => $dates['from']]);
+        self::assertSame([$lesson['id'], $event['id']], array_column($timeline['items'], 'id'));
+        $account = $this->account($person, 'Calendar student');
+        $identity = new AuthenticatedIdentity($account, $person, $this->id(), ['education.student'], [], 'en-US', $this->teacherScope->timezone);
+        $invite = $this->service->write('invite_student', $this->teacherScope, [], $student['id']);
+        $this->service->activateInvite($identity, $person, ['code' => $invite['code']]);
+        $studentScope = $this->access->studentScope($identity, $this->organization, 'education.student.use');
+        self::assertSame([$lesson['id']], array_column($this->service->read('student_schedule', $studentScope, $dates)['items'], 'id'));
+    }
+
     public function testInviteIsPersonBoundSingleUseAndExpiring(): void
     {
         $group = $this->service->write('create_group', $this->teacherScope, ['name' => 'Invite group']);
@@ -203,6 +286,16 @@ final class StudentPortalTest extends TestCase
 
         $catalog = $this->service->read('student_activity_catalog', $scope, []);
         self::assertSame('platform-typing', $catalog['items'][0]['code']);
+        $kinds = array_column($catalog['items'], 'kind', 'code');
+        foreach ([
+            'platform-typing' => 'typing',
+            'platform-logic' => 'web-game',
+            'platform-assessment' => 'test',
+            'platform-math-sprint' => 'web-game',
+            'platform-memory' => 'web-game',
+        ] as $code => $kind) {
+            self::assertSame($kind, $kinds[$code] ?? null, $code);
+        }
         $config = $this->service->read('student_activity_config', $scope, [], 'platform-typing');
         self::assertSame([15, 30, 60], $config['config']['durations']);
 

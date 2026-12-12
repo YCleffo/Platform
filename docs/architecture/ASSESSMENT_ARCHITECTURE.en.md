@@ -36,10 +36,7 @@ Canonical persistence lives in the `activity` schema:
   manual review notes.
 - `activity.assignments` - group, student and homework assignment targets.
 
-The historical `education.assessment_*` tables remain in place only as upgraded installation data.
-Migrations `002_activity_consolidation.sql` and `004_activity_final_consolidation.sql` copy their
-versions, attempts and question-bank rows into the canonical Activity tables, preserving identifiers
-and historical results. No runtime endpoint reads those legacy tables.
+Migrations `002_activity_consolidation.sql` and `004_activity_final_consolidation.sql` copy historical versions, attempts and questions into Activity while preserving their identifiers. The assessment API uses Activity. [Realtime authorization](../../apps/backend/src/Realtime/Infrastructure/DefaultRealtimeChannelAuthorizer.php) uses `ActivityAccess::canSubscribe` for both `assessment:` and `activity:` channels. For historical assessments with two source rows, [Education migration 034](../../apps/backend/migrations/education/034_activity_privacy_history.sql) verifies the participant, organization, assignment, start and submission times and assessment version. A shared attempt ID contributes one attempt record and, after publication, one result to the participant export.
 
 ## Authoring and versions
 
@@ -52,10 +49,7 @@ constructor renders `components/AssessmentEditorHeader.vue`, `AssessmentMetadata
 typed registry (`single_choice` and `multi_choice` share the answer-options editor), so constructor,
 preview, runner and results use the same question model instead of parallel implementations.
 
-The constructor edits the draft through `activityApi`. Publishing creates a new immutable
-version. Existing attempts keep their `versionId`, so editing or republishing never changes historical
-questions, answers or grades. Duplicating an item creates a new draft copy; published versions cannot
-be edited in place.
+The editor saves drafts through `activityApi`. First publication uses the active draft version. Republishing creates a new version. Attempts reference their original `versionId`, and duplicating an item creates a draft. Published snapshots must remain immutable. [The authoring service](../../apps/backend/src/Activity/Application/ActivityAuthoringService.php) locks the item and checks its status inside the write transaction. Editors send `expectedUpdatedAt` from the last read. A concurrent change returns HTTP 409 (`activity_changed`). Read the current version before resubmitting the draft. Publication requires `publish: true`.
 
 Question types are `single_choice`, `multi_choice`, `true_false`, `short_text`, `numeric`, `matching`,
 `ordering` and `long_text`.

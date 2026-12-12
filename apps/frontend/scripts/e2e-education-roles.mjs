@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { request as playwrightRequest } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
-import {
+import { shellAction,
   launchBrowser,
   localDateTime,
   navigateClientSide,
@@ -520,11 +520,19 @@ async function verifyParent(teacher, first) {
   const timeOrigin = await page.evaluate(() => performance.timeOrigin);
   const parentContext = await api('/parent/context');
   assert.equal(parentContext.locale, 'ru-RU');
-  const language = page.getByRole('banner').getByTestId('shell-locale-toggle');
-  assert.equal((await language.textContent())?.trim(), 'RU');
-  await language.click();
+  async function checkLanguage(expected) {
+    const profile = page.locator('header [data-shell-profile]');
+    await profile.click();
+    const language = page.locator('[role="menuitem"][data-menu-id="locale"]');
+    await language.waitFor();
+    assert.equal((await language.textContent())?.trim().split(':')[0], expected);
+    await page.keyboard.press('Escape');
+    await language.waitFor({ state: 'hidden' });
+  }
+  await checkLanguage('RU');
+  await shellAction(page, 'locale');
   await page.getByRole('heading', { name: 'Parent cabinet', exact: true }).waitFor();
-  assert.equal((await language.textContent())?.trim(), 'EN');
+  await checkLanguage('EN');
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   assert.equal(page.url(), parentHome.href);
   await page.getByText(second.title, { exact: true }).waitFor();
@@ -543,10 +551,10 @@ async function verifyParent(teacher, first) {
   await page.getByText(second.title, { exact: true }).waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   assert.equal(await page.evaluate(() => performance.timeOrigin), timeOrigin);
-  assert.equal((await language.textContent())?.trim(), 'EN');
-  await language.click();
+  await checkLanguage('EN');
+  await shellAction(page, 'locale');
   await page.getByRole('heading', { name: 'Кабинет родителя', exact: true }).waitFor();
-  assert.equal((await language.textContent())?.trim(), 'RU');
+  await checkLanguage('RU');
   assert.equal(await page.locator('html').getAttribute('lang'), 'ru');
   assert.equal(page.url(), parentHome.href);
   console.log('Parent RU/EN, selected child and language persistence after context refresh verified.');

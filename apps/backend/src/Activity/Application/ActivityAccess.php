@@ -73,12 +73,27 @@ final readonly class ActivityAccess
                 v.grading_policy AS "gradingPolicy", v.reveal_answers_policy AS "revealAnswersPolicy"
              FROM activity.items i
              JOIN activity.plugins p ON p.code = i.plugin_code
-             LEFT JOIN activity.versions v ON v.id = i.active_version_id
-             WHERE i.id = CAST(:id AS uuid) AND i.organization_id = CAST(:org AS uuid)',
+             LEFT JOIN activity.versions v ON v.id = i.active_version_id AND v.activity_id = i.id
+             WHERE i.id = CAST(:id AS uuid) AND i.organization_id = CAST(:org AS uuid) AND i.deleted_at IS NULL',
             [':id' => $aid, ':org' => $orgId],
         )->queryOne();
 
         return is_array($row) ? $row : null;
+    }
+
+    /** Read the active version after acquiring the item lock, in a separate statement. */
+    public function lockLiveActivity(string $orgId, string $aid, bool $exclusive = true): void
+    {
+        $lock = $exclusive ? 'FOR UPDATE' : 'FOR SHARE';
+        $found = $this->db->createCommand(
+            "SELECT 1 FROM activity.items
+             WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid) AND deleted_at IS NULL
+             {$lock}",
+            [':id' => $aid, ':org' => $orgId],
+        )->queryScalar();
+        if ($found === false) {
+            throw new HttpError(404, 'activity_not_found');
+        }
     }
 
     public function assertAttemptAssignmentAccess(AuthenticatedIdentity $identity, string $orgId, mixed $assignmentId): void
@@ -100,5 +115,56 @@ final readonly class ActivityAccess
         if (!$this->policy()->isAssignmentRecipient($identity, $orgId, ActivityPayload::assoc($assignment))) {
             throw new HttpError(403, 'assignment_forbidden');
         }
+    }
+
+    public function canSubscribe(string $accountId, string $organizationId, string $personId, string $activityId): bool
+    {
+        $activity = $this->loadActivityRow($organizationId, $activityId);
+        if ($activity === null) {
+            return false;
+        }
+        $identity = new AuthenticatedIdentity($accountId, $personId, '', [], [], null, null);
+        $activity['config'] = ActivityPayload::decodeObject((string) ($activity['configJson'] ?? '{}'));
+        if (!$this->permissions->hasPermission($accountId, 'activity.use')
+            || !$this->policy()->canAccessActivity($identity, $organizationId, $activity)) {
+            return false;
+        }
+        if (strcasecmp((string) $activity['authorPersonId'], $personId) === 0) {
+            return true;
+        }
+        if (
+            $this->permissions->hasPermission($accountId, 'activity.review')
+            || $this->permissions->hasPermission($accountId, 'activity.create')
+        ) {
+            return true;
+        }
+
+        $isParticipant = $this->db->createCommand(
+            'SELECT 1 FROM activity.attempts
+             WHERE activity_id = CAST(:id AS uuid)
+               AND organization_id = CAST(:org AS uuid)
+               AND participant_person_id = CAST(:person AS uuid)
+             LIMIT 1',
+            [':id' => $activityId, ':org' => $organizationId, ':person' => $personId],
+        )->queryScalar();
+        if ($isParticipant !== false) {
+            return true;
+        }
+
+        $assignments = $this->db->createCommand(
+            "SELECT a.id::text, a.target_type AS \"targetType\", a.target_id::text AS \"targetId\"
+             FROM activity.assignments a
+             WHERE a.activity_id = CAST(:id AS uuid)
+               AND a.organization_id = CAST(:org AS uuid)
+               AND a.status = 'ACTIVE'
+               AND a.revoked_at IS NULL",
+            [':id' => $activityId, ':org' => $organizationId],
+        )->queryAll();
+        foreach ($assignments as $assignment) {
+            if ($this->policy()->isAssignmentRecipient($identity, $organizationId, ActivityPayload::assoc($assignment))) {
+                return true;
+            }
+        }
+        return false;
     }
 }

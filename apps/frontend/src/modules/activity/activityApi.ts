@@ -10,6 +10,18 @@ export interface ActivityPluginDescriptor {
   defaultConfig: Record<string, unknown>;
 }
 
+export interface ActivityAnalytics {
+  summary: {
+    totalAttempts: number;
+    completedAttempts: number;
+    passedAttempts: number;
+    averagePercentage: number | string | null;
+    bestPercentage: number | string | null;
+    currencyBalance?: number;
+  };
+  recentAttempts: Array<Record<string, unknown>>;
+}
+
 export interface ActivityItem {
   id: string;
   pluginCode: string;
@@ -160,13 +172,15 @@ export const activityApi = {
 
   async listActivities(
     organizationId: string,
-    params?: { status?: string; pluginCode?: string; q?: string },
+    params?: { status?: string; pluginCode?: string; q?: string; offset?: number; limit?: number },
     signal?: AbortSignal,
-  ): Promise<{ items: ActivityItem[] }> {
+  ): Promise<{ items: ActivityItem[]; offset: number; limit: number; nextOffset: number | null }> {
     const q = new URLSearchParams();
     if (params?.status) q.set('status', params.status);
     if (params?.pluginCode) q.set('pluginCode', params.pluginCode);
     if (params?.q) q.set('q', params.q);
+    if (params?.offset !== undefined) q.set('offset', String(params.offset));
+    if (params?.limit !== undefined) q.set('limit', String(params.limit));
     const qs = q.toString();
     return coreAdminHttp.request(`/activity/items${qs ? '?' + qs : ''}`, {
       method: 'GET',
@@ -175,10 +189,15 @@ export const activityApi = {
     });
   },
 
-  async getActivity(organizationId: string, id: string): Promise<ActivityItem> {
+  async getActivity(
+    organizationId: string,
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<ActivityItem> {
     return coreAdminHttp.request(`/activity/items/${encodeURIComponent(id)}`, {
       method: 'GET',
       headers: orgHeaders(organizationId),
+      signal,
     });
   },
 
@@ -437,7 +456,7 @@ export const activityApi = {
   async analytics(
     organizationId: string,
     params?: { pluginCode?: string; personId?: string },
-  ): Promise<{ summary: Record<string, unknown>; recentAttempts: Array<Record<string, unknown>> }> {
+  ): Promise<ActivityAnalytics> {
     const q = new URLSearchParams();
     if (params?.pluginCode) q.set('pluginCode', params.pluginCode);
     if (params?.personId) q.set('personId', params.personId);

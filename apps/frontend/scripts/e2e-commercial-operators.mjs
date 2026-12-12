@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { guard, actor, uiLogin, fixture, api, sql, env, suffix, observations } from './acceptance-support.mjs';
-import { launchBrowser, openTableControls, stableScreenshot } from './e2e-support.mjs';
+import { shellAction, launchBrowser, openTableControls, stableScreenshot } from './e2e-support.mjs';
 import { captureAuthenticated, observeAuthenticated } from './frontend09-authenticated-evidence.mjs';
 await guard();
 const owner = await actor('operator-owner'); const first = await actor('operator-first'); const second = await actor('operator-second');
@@ -94,7 +94,7 @@ try {
   assert.ok(await a.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'Operator workspace overflows at 393px');
   await captureAuthenticated(a, operatorCapture);
   await a.setViewportSize({ width: 1440, height: 1000 });
-  await a.getByRole('button', { name: 'RU: Сменить язык' }).click();
+  await shellAction(a, 'locale', 'RU: Сменить язык');
   await a.waitForFunction(() => document.documentElement.lang === 'en');
   await requests.getByText('Subject requests', { exact: true }).waitFor();
   states.push('operator tabs expose one active section; real authenticated workspace retains it across mobile locale and theme changes');
@@ -133,7 +133,7 @@ try {
   assert.equal(await b.getByRole('tab', { name: 'External compensation', exact: true }).count(), 0);
   assert.equal(sql(`SELECT status FROM commercial.external_compensation_attestations WHERE id='${proposal.id}'`), 'proposed');
   sql(`UPDATE commercial.financial_operators SET revoked_at=NULL WHERE control_user_id='${second.id}'`);
-  await b.getByRole('button', { name: 'Sign out operator', exact: true }).click(); await uiLogin(b, second, true); await tab(b, 'External compensation');
+  await shellAction(b, 'logout', 'Sign out operator'); await uiLogin(b, second, true); await tab(b, 'External compensation');
   await api(`/api/control/finance/plan-change-compensations/attestations/${proposal.id}/approve`, { method: 'POST', token: tokens[1], body: { ...evidence, documentSha256: '0'.repeat(64) }, expected: 409 });
   await selectRowAction(b, 'Reject compensation'); await fill(b, { rejectionReason: 'Document requires correction.' }); await save(b); await dismiss(b);
   assert.equal(sql(`SELECT status FROM commercial.external_compensation_attestations WHERE id='${proposal.id}'`), 'rejected');
@@ -180,7 +180,7 @@ try {
   await selectRowAction(a, 'Close incident', incidentId); await save(a); await dismiss(a);
   assert.equal(sql(`SELECT status FROM commercial.privacy_incidents WHERE id='${incidentId}' AND created_by_user_id='${first.id}'`), 'closed');
   states.push('incident intake, early close rejected, four required evidence events, completed close via UI/HTTP/PG');
-  for (const page of pages) await page.getByRole('button', { name: 'Sign out operator', exact: true }).click();
+  for (const page of pages) await shellAction(page, 'logout', 'Sign out operator');
   assert.deepEqual(errors, []);
   writeFileSync('screenshots/operators-real-results.json', JSON.stringify({ passed: true, states, observations, syntheticSetup: 'Initial paid recovery fixture and external evidence references only; HTTP/DB/MFA/permissions are real.' }, null, 2));
   console.log(JSON.stringify({ passed: true, groups: states.length, realOperators: 2 }));

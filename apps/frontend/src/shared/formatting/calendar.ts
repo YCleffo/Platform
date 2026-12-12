@@ -121,12 +121,20 @@ export function formatCalendarDate(
   );
 }
 
-export function formatZonedTime(instant: string, locale: string, timezone: string): string {
+export function formatCalendarMonth(month: string, locale: string): string {
+  return formatCalendarDate(`${month}-01`, locale, { month: 'long', year: 'numeric' });
+}
+
+export function createZonedTimeFormatter(locale: string, timezone?: string): Intl.DateTimeFormat {
   return new Intl.DateTimeFormat(locale, {
     timeZone: timezone,
     hour: '2-digit',
     minute: '2-digit',
-  }).format(new Date(instant));
+  });
+}
+
+export function formatZonedTime(instant: string, locale: string, timezone: string): string {
+  return createZonedTimeFormatter(locale, timezone).format(new Date(instant));
 }
 
 export function formatZonedTimeRange(

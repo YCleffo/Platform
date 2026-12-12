@@ -1,4 +1,5 @@
 import { readonly, shallowRef } from 'vue';
+import { validDate } from '@/shared/formatting/temporal';
 import { resetSessionLocales } from '@/shared/i18n';
 import { runSessionReset } from '@/shared/session/resetHooks';
 
@@ -39,6 +40,18 @@ channel?.addEventListener('message', (event: MessageEvent<{ type?: string; sessi
 export const coreAdminSession = {
   accessToken(): string | null {
     return tokens?.accessToken ?? null;
+  },
+  accessTokenExpiresAt(): number | undefined {
+    const expiry = tokens?.accessExpiresAt;
+    if (
+      !expiry ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(expiry) ||
+      !validDate(expiry.slice(0, 10))
+    ) {
+      return undefined;
+    }
+    const timestamp = Date.parse(expiry);
+    return Number.isFinite(timestamp) ? timestamp : undefined;
   },
   refreshToken(): string | null {
     return tokens?.refreshToken ?? null;

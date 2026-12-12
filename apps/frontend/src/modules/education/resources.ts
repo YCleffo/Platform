@@ -11,6 +11,7 @@ import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { educationMeasurements } from './cache';
 import { useEducationWorkspace } from './workspace';
 import { useEducationI18n } from './i18n';
+import { useResourceRouteActive } from './organizationResource';
 
 export function educationPageErrorKind(error: unknown): AppErrorKind | undefined {
   if (!error) return undefined;
@@ -90,6 +91,7 @@ export function useEducationResource<T>(
   enabled: () => boolean = () => true,
 ) {
   const workspace = useEducationWorkspace();
+  const active = useResourceRouteActive();
   const data = shallowRef<T | null>(null);
   const loading = ref(false);
   const error = shallowRef<unknown>(null);
@@ -110,7 +112,7 @@ export function useEducationResource<T>(
   );
   async function refresh(): Promise<void> {
     controller?.abort();
-    if (!enabled()) {
+    if (!active() || !enabled()) {
       generation++;
       data.value = null;
       error.value = null;
@@ -161,7 +163,7 @@ export function useEducationResource<T>(
     }
   }
   watch(
-    [() => workspace.organizationId, () => workspace.revision, enabled, ...dependencies],
+    [() => workspace.organizationId, () => workspace.revision, active, enabled, ...dependencies],
     () => {
       void refresh();
     },

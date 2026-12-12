@@ -10,6 +10,7 @@ import {
 } from '@/shared/api/workspaceApi';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
+import { formatRemainingDuration } from '@/shared/formatting/duration';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
@@ -93,21 +94,7 @@ function formatExpiryCountdown(expiresAt?: string | null): string {
   const diffMs = Date.parse(expiresAt) - nowMs.value;
   if (!Number.isFinite(diffMs)) return '';
   if (diffMs <= 0) return t('workspace.trashExpired');
-  const totalSec = Math.floor(diffMs / 1000);
-  const days = Math.floor(totalSec / 86400);
-  const hours = Math.floor((totalSec % 86400) / 3600);
-  const minutes = Math.floor((totalSec % 3600) / 60);
-  const format = (value: number, unit: 'day' | 'hour' | 'minute') =>
-    new Intl.NumberFormat(locale.value, { style: 'unit', unit, unitDisplay: 'short' }).format(
-      value,
-    );
-  const time =
-    days > 0
-      ? `${format(days, 'day')} ${format(hours, 'hour')}`
-      : hours > 0
-        ? `${format(hours, 'hour')} ${format(minutes, 'minute')}`
-        : format(Math.max(1, minutes), 'minute');
-  return t('workspace.trashExpiresIn', { time });
+  return t('workspace.trashExpiresIn', { time: formatRemainingDuration(diffMs, locale.value) });
 }
 
 async function loadTrash(

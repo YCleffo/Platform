@@ -14,11 +14,11 @@ export interface DriveUploadsContext {
   activeOrgId: () => string;
   currentFolder: Ref<string>;
   saving: Ref<boolean>;
-  addAsset: (asset: MediaAsset) => void;
+  addAsset: (asset: MediaAsset, file: File) => void;
 }
 
 export function useDriveUploads(context: DriveUploadsContext) {
-  const { t } = useI18n();
+  const { t, n } = useI18n();
   const toast = useToast();
   const operations = useOperationsCenter();
 
@@ -96,12 +96,16 @@ export function useDriveUploads(context: DriveUploadsContext) {
         controller.signal.throwIfAborted();
         if (context.activeOrgId() !== orgId) throw new SupersededOperationError();
         if (!asset) throw new ApiResponseError('/media/confirm');
-        context.addAsset(asset);
+        context.addAsset(asset, file);
         completedBytes += file.size;
       }
 
       tracker.markCompleted();
-      toast.success(t('drive.uploadSuccess'));
+      toast.success(
+        selected.length === 1
+          ? t('drive.uploadSuccess')
+          : t('drive.uploadBatchSuccess', { count: n(selected.length) }),
+      );
     } catch (caught) {
       if (
         controller.signal.aborted ||

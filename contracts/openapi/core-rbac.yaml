@@ -7,21 +7,30 @@ paths:
   /api/core/roles:
     get:
       operationId: listRoles
-      summary: Список всех ролей
+      summary: Список ролей с пагинацией
+      description: Требуется разрешение `core.rbac.read`.
       security:
         - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       responses:
         "200":
           description: Список ролей платформы
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Role"
+                allOf:
+                  - $ref: "#/components/schemas/Success"
+                  - properties:
+                      data:
+                        allOf:
+                          - $ref: "#/components/schemas/OffsetPage"
+                          - properties:
+                              items:
+                                type: array
+                                items:
+                                  $ref: "#/components/schemas/Role"
         "401":
           description: Требуется аутентификация
         "403":
@@ -29,6 +38,7 @@ paths:
     post:
       operationId: createRole
       summary: Создать новую кастомную роль
+      description: Требуется разрешение `core.rbac.manage`.
       security:
         - BearerAuth: []
       requestBody:
@@ -36,30 +46,19 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [code, name]
-              properties:
-                code:
-                  type: string
-                  pattern: "^[a-z0-9_\\-]+$"
-                name:
-                  type: string
-                description:
-                  type: string
-                  nullable: true
+              allOf:
+                - $ref: "#/components/schemas/RoleDraft"
+                - required: [code, name]
       responses:
-        "201":
-          description: Роль успешно создана
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Role"
+        "200":
+          $ref: "#/components/responses/RoleSaved"
         "409":
           description: Роль с таким кодом уже существует
   /api/core/roles/{id}:
     patch:
       operationId: updateRole
       summary: Обновить кастомную роль
+      description: Требуется разрешение `core.rbac.manage`.
       security:
         - BearerAuth: []
       parameters:
@@ -74,23 +73,14 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                name:
-                  type: string
-                description:
-                  type: string
-                  nullable: true
+              $ref: "#/components/schemas/RoleDraft"
       responses:
         "200":
-          description: Роль обновлена
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Role"
+          $ref: "#/components/responses/RoleSaved"
     delete:
       operationId: deleteRole
       summary: Удалить кастомную роль
+      description: Требуется разрешение `core.rbac.manage`.
       security:
         - BearerAuth: []
       parameters:
@@ -101,14 +91,27 @@ paths:
             type: string
             format: uuid
       responses:
-        "204":
+        "200":
           description: Роль удалена
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Success"
+                  - properties:
+                      data:
+                        type: object
+                        required: [deleted]
+                        properties:
+                          deleted:
+                            const: true
         "409":
           description: Нельзя удалить системную роль или роль с активными назначениями
   /api/core/roles/{id}/permissions:
     get:
       operationId: getRolePermissions
       summary: Получить список разрешений роли
+      description: Требуется разрешение `core.rbac.manage`.
       security:
         - BearerAuth: []
       parameters:
@@ -120,19 +123,13 @@ paths:
             format: uuid
       responses:
         "200":
-          description: Список назначенных разрешений
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  permissions:
-                    type: array
-                    items:
-                      type: string
+          $ref: "#/components/responses/RolePermissions"
+        "403":
+          description: Недостаточно прав
     put:
       operationId: updateRolePermissions
       summary: Переназначить разрешения для роли
+      description: Требуется разрешение `core.rbac.manage`. Системные и защищённые роли недоступны для изменения.
       security:
         - BearerAuth: []
       parameters:
@@ -147,47 +144,46 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [permissions]
-              properties:
-                permissions:
-                  type: array
-                  items:
-                    type: string
+              $ref: "#/components/schemas/RolePermissions"
       responses:
         "200":
-          description: Разрешения успешно обновлены
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  permissions:
-                    type: array
-                    items:
-                      type: string
+          $ref: "#/components/responses/RolePermissions"
+        "403":
+          description: Недостаточно прав
+        "409":
+          description: Роль недоступна для изменения
   /api/core/permissions:
     get:
       operationId: listPermissions
-      summary: Полный реестр доступных системных привилегий
+      summary: Реестр разрешений с пагинацией
+      description: Требуется разрешение `core.rbac.read`.
       security:
         - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       responses:
         "200":
           description: Справочник привилегий
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Permission"
+                allOf:
+                  - $ref: "#/components/schemas/Success"
+                  - properties:
+                      data:
+                        allOf:
+                          - $ref: "#/components/schemas/OffsetPage"
+                          - properties:
+                              items:
+                                type: array
+                                items:
+                                  $ref: "#/components/schemas/Permission"
   /api/core/accounts/{id}/roles:
     get:
       operationId: getAccountRoles
       summary: Список ролей, назначенных аккаунту
+      description: Требуется разрешение `core.rbac.manage`.
       security:
         - BearerAuth: []
       parameters:
@@ -203,16 +199,18 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  roles:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Role"
+                allOf:
+                  - $ref: "#/components/schemas/Success"
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Role"
   /api/core/accounts/{id}/roles/{roleId}:
     post:
       operationId: assignAccountRole
       summary: Назначить роль аккаунту
+      description: Требуется разрешение `core.rbac.manage`. Защищённые роли может назначать только суперадминистратор.
       security:
         - BearerAuth: []
       parameters:
@@ -230,10 +228,11 @@ paths:
             format: uuid
       responses:
         "200":
-          description: Роль успешно назначена
+          $ref: "#/components/responses/RoleAssignmentChanged"
     delete:
       operationId: revokeAccountRole
       summary: Отозвать роль у аккаунта
+      description: Требуется разрешение `core.rbac.manage`. Защищённые роли может отзывать только суперадминистратор.
       security:
         - BearerAuth: []
       parameters:
@@ -250,13 +249,91 @@ paths:
             type: string
             format: uuid
       responses:
-        "204":
-          description: Роль успешно отозвана
+        "200":
+          $ref: "#/components/responses/RoleAssignmentChanged"
 components:
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    Offset:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+  responses:
+    RoleSaved:
+      description: Роль сохранена
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Success"
+              - properties:
+                  data:
+                    $ref: "#/components/schemas/Role"
+    RolePermissions:
+      description: Назначенные роли разрешения
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Success"
+              - properties:
+                  data:
+                    $ref: "#/components/schemas/RolePermissions"
+    RoleAssignmentChanged:
+      description: Ролевое назначение обработано. `changed` указывает, изменился ли набор ролей аккаунта.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Success"
+              - properties:
+                  data:
+                    type: object
+                    required: [changed]
+                    properties:
+                      changed:
+                        type: boolean
   schemas:
-    Role:
+    Success:
       type: object
-      required: [id, code, name, isSystem, createdAt, updatedAt]
+      required: [status, data]
+      properties:
+        status:
+          const: success
+        data: {}
+    OffsetPage:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+        pagination:
+          type: object
+          required: [limit, offset, total]
+          properties:
+            limit:
+              type: integer
+              minimum: 1
+              maximum: 100
+            offset:
+              type: integer
+              minimum: 0
+            total:
+              type: integer
+              minimum: 0
+    RbacEntry:
+      type: object
+      required: [id, code, name, description, isSystem, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -266,30 +343,55 @@ components:
         name:
           type: string
         description:
-          type: string
-          nullable: true
+          type: [string, "null"]
         isSystem:
           type: boolean
-        permissionsCount:
-          type: integer
         createdAt:
           type: string
           format: date-time
         updatedAt:
           type: string
           format: date-time
+    Role:
+      allOf:
+        - $ref: "#/components/schemas/RbacEntry"
+        - required: [isProtected]
+          properties:
+            isProtected:
+              type: boolean
     Permission:
+      allOf:
+        - $ref: "#/components/schemas/RbacEntry"
+        - required: [moduleId]
+          properties:
+            moduleId:
+              type: [string, "null"]
+              format: uuid
+    RoleDraft:
       type: object
-      required: [code, name, category]
+      additionalProperties: false
       properties:
         code:
           type: string
+          pattern: "^[a-z0-9]+([._-][a-z0-9]+)*$"
+          maxLength: 120
+          description: Префикс `core.` зарезервирован.
         name:
           type: string
+          minLength: 1
+          maxLength: 160
         description:
-          type: string
-        category:
-          type: string
+          type: [string, "null"]
+          maxLength: 2000
+    RolePermissions:
+      type: object
+      required: [permissions]
+      additionalProperties: false
+      properties:
+        permissions:
+          type: array
+          items:
+            type: string
   securitySchemes:
     BearerAuth:
       type: http

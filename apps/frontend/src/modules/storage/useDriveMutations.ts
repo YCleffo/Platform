@@ -10,9 +10,7 @@ export interface DriveMutationsContext {
   activeOrgId: () => string;
   currentFolder: Ref<string>;
   saving: Ref<boolean>;
-  applyAsset: (asset: MediaAsset) => void;
-  prependAsset: (asset: MediaAsset) => void;
-  removeAssets: (ids: ReadonlySet<string>) => void;
+  changed: (deletedId?: string) => void;
   addCreatedFolder: (folder: string) => void;
   clearSelection: () => void;
   removeSelection: (ids: ReadonlySet<string>) => void;
@@ -92,9 +90,9 @@ export function useDriveMutations(context: DriveMutationsContext) {
     const asset = renamingAsset.value;
     if (!asset) return;
     await save('drive.fileRenamed', async ({ orgId, current }) => {
-      const updated = await mediaApi.renameAsset(orgId, asset.id, name);
+      await mediaApi.renameAsset(orgId, asset.id, name);
       if (!current()) return;
-      context.applyAsset(updated);
+      context.changed();
       showRenameModal.value = false;
     });
   }
@@ -111,9 +109,9 @@ export function useDriveMutations(context: DriveMutationsContext) {
     const target = targetMoveFolder.value.trim().replace(/^\/+|\/+$/g, '');
     await save('drive.fileMoved', async ({ orgId, current }) => {
       for (const asset of assets) {
-        const updated = await mediaApi.moveAsset(orgId, asset.id, target);
+        await mediaApi.moveAsset(orgId, asset.id, target);
         if (!current()) return;
-        context.applyAsset(updated);
+        context.changed();
         movingAssets.value = movingAssets.value.filter(({ id }) => id !== asset.id);
         context.removeSelection(new Set([asset.id]));
         if (target) context.addCreatedFolder(target);
@@ -125,8 +123,8 @@ export function useDriveMutations(context: DriveMutationsContext) {
 
   async function handleCopyFile(asset: MediaAsset): Promise<void> {
     await save('drive.fileCopied', async ({ orgId, current }) => {
-      const copied = await mediaApi.copyAsset(orgId, asset.id, context.currentFolder.value);
-      if (current()) context.prependAsset(copied);
+      await mediaApi.copyAsset(orgId, asset.id, context.currentFolder.value);
+      if (current()) context.changed();
     });
   }
 
@@ -147,7 +145,7 @@ export function useDriveMutations(context: DriveMutationsContext) {
         });
         if (!current()) return;
         const ids = new Set([asset.id]);
-        context.removeAssets(ids);
+        context.changed(asset.id);
         context.removeSelection(ids);
         deletingAssets.value = deletingAssets.value.filter(({ id }) => id !== asset.id);
       }

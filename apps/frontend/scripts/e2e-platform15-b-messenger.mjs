@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { request as pwRequest } from 'playwright';
-import { launchBrowser, navigateClientSide } from './e2e-support.mjs';
+import { shellAction, launchBrowser, navigateClientSide } from './e2e-support.mjs';
 import { requireCoreE2ERuntime } from './core-e2e-runtime.mjs';
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -434,24 +434,23 @@ async function main() {
     // 2c. Message search loads the target page and highlights the found message.
     const mobileSearch = Number(process.env.E2E_VIEWPORT_WIDTH || 1366) <= 767;
     if (mobileSearch) {
-      await teacherCtx.page.locator('.uchat__header .uchat__mobile-only button').click();
+      await teacherCtx.page.getByTestId('header-search-trigger').click();
     }
     const searchRoot = mobileSearch
       ? teacherCtx.page.locator('.uchat__mobile-search')
       : teacherCtx.page.locator('.uchat__sidebar');
-    const searchInput = teacherCtx.page.locator(
-      mobileSearch ? '#uchat-mobile-search' : '#uchat-search',
-    );
-    await searchInput.fill('History scroll 10');
+    const searchInput = teacherCtx.page.locator('#uchat-search');
+    const query = 'History scroll 10';
+    await searchInput.fill(query);
     const searchHit = searchRoot
-      .locator('button.uchat__room-btn')
-      .filter({ hasText: 'History scroll 10' })
-      .first();
+      .locator('.chat-message-search-results')
+      .getByRole('button')
+      .filter({ hasText: query });
     await searchHit.waitFor({ timeout: 10_000 });
     await searchHit.click();
     await teacherCtx.page
       .locator('.uchat__msg--highlighted .uchat__msg-body')
-      .getByText('History scroll 10', { exact: true })
+      .getByText(query, { exact: true })
       .waitFor({ timeout: 10_000 });
     if (!mobileSearch) {
       await searchInput.fill('');
@@ -718,7 +717,7 @@ async function main() {
 
     // 9. Logout tears down the session and the realtime connection, and Messenger requires a new login.
     await navigateClientSide(teacherCtx.page, '/admin');
-    await teacherCtx.page.locator('[data-testid="logout"]').first().click();
+    await shellAction(teacherCtx.page, 'logout');
     await teacherCtx.page.waitForURL((u) => u.pathname.includes('login'), { timeout: 15_000 });
     const postLogoutStatus = await teacherCtx.page.evaluate(async (organization) => {
       const response = await fetch('/api/chat/rooms', {

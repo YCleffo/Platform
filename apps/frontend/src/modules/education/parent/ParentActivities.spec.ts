@@ -14,7 +14,10 @@ import AppCalendar from '@/shared/ui/calendar/AppCalendar.vue';
 import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
 import PortalSectionView from '../portal/PortalSectionView.vue';
 
-vi.mock('vue-router', () => ({ useRoute: () => ({ meta: { parentSection: 'progress' } }) }));
+vi.mock('vue-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue-router')>()),
+  useRoute: () => ({ meta: { parentSection: 'progress' } }),
+}));
 vi.mock('../i18n', () => ({
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
 }));

@@ -4,6 +4,26 @@ import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, loadEnv, type ProxyOptions } from 'vite';
 import vue from '@vitejs/plugin-vue';
 
+// DevTools Kit 7 reads its timeline while Pinia is imported, before Vue can mount.
+// Scope access to the kit itself. The app must still see the browser's actual policy.
+const devtoolsStorage = `
+  const localStorage = {
+    getItem(key) {
+      try { return globalThis.localStorage?.getItem(key) ?? null; }
+      catch (error) {
+        if (error?.name !== 'SecurityError') throw error;
+        return null;
+      }
+    },
+    setItem(key, value) {
+      try { globalThis.localStorage?.setItem(key, value); }
+      catch (error) {
+        if (error?.name !== 'SecurityError' && error?.name !== 'QuotaExceededError') throw error;
+      }
+    },
+  };
+`;
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const coreTarget = env.VITE_CORE_PROXY_TARGET || 'http://127.0.0.1:8082';
@@ -33,6 +53,19 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [vue()],
+    optimizeDeps: {
+      esbuildOptions: {
+        plugins: [{
+          name: 'vue-devtools-storage',
+          setup(build) {
+            const filter = /[\\/]@vue[\\/]devtools-kit[\\/]dist[\\/]index\.js$/;
+            build.onLoad({ filter }, ({ path }) => ({
+              contents: devtoolsStorage + readFileSync(path, 'utf8'),
+            }));
+          },
+        }],
+      },
+    },
     build: {
       rollupOptions: {
         output: {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { RouterView, useRoute } from 'vue-router';
 import AppWorkspaceShell from '@/app/layouts/AppWorkspaceShell.vue';
 import type { MenuGroup, MenuLink } from '@/app/layouts/appNavigationLinks';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -34,6 +35,7 @@ defineEmits<{ select: [value: string]; retry: [] }>();
 
 const { t } = useEducationI18n();
 const auth = useAdminAuthStore();
+const route = useRoute();
 </script>
 
 <template>
@@ -72,7 +74,9 @@ const auth = useAdminAuthStore();
       />
     </template>
     <template #default="{ desktop }">
+      <RouterView v-if="route.meta.interfaceSettings" />
       <AppPage
+        v-else
         as="div"
         width="full"
       >

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
+import { ApiResponseError } from '../errors';
 import { platformAdminApi } from './platformAdmin';
 
 afterEach(() => {
@@ -72,5 +73,31 @@ describe('platformAdminApi service health', () => {
         lastCheckedAt: expect.any(String),
       },
     ]);
+  });
+
+  it('uses the authenticated Core endpoint for the byte counts', async () => {
+    vi.spyOn(coreAdminSession, 'accessToken').mockReturnValue('fixture-admin-token');
+    const capacity = { freeBytes: 0, totalBytes: 128000 };
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ status: 'success', data: capacity }));
+    vi.stubGlobal('fetch', fetcher);
+
+    await expect(platformAdminApi.getCoreDiskCapacity()).resolves.toEqual(capacity);
+    expect(fetcher).toHaveBeenCalledOnce();
+    const [url, request] = fetcher.mock.calls[0]!;
+    expect(url).toBe(new URL('/api/core/diagnostics/disk', location.origin).href);
+    expect(request).toMatchObject({ method: 'GET', cache: 'no-store' });
+    expect(new Headers(request?.headers).get('Authorization')).toBe('Bearer fixture-admin-token');
+  });
+
+  it.each([
+    { freeBytes: -1, totalBytes: 128000 },
+    { freeBytes: 500, totalBytes: 1 },
+    { freeBytes: 0, totalBytes: 0 },
+    { freeBytes: '500', totalBytes: 128000 },
+  ])('rejects invalid disk counts %o', async (data) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ status: 'success', data })));
+    await expect(platformAdminApi.getCoreDiskCapacity()).rejects.toBeInstanceOf(ApiResponseError);
   });
 });

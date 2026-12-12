@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { request } from 'playwright';
 import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
 import { captureAuthenticated, measureAuthenticatedNavigation, observeAuthenticated } from './frontend09-authenticated-evidence.mjs';
-import {
+import { shellAction,
   launchBrowser,
   navigateClientSide,
   selectDropdown,
@@ -130,6 +130,10 @@ async function auditWorkspace() {
   const banner = page.getByRole('banner');
   const themeName = /^(?:Light theme|Dark theme|Светлая тема|Тёмная тема)$/;
   async function changePreference(preference) {
+    if (await banner.locator('[data-shell-profile]').isVisible()) {
+      await shellAction(page, preference, preference === 'theme' ? themeName : undefined);
+      return;
+    }
     const direct = preference === 'locale'
       ? banner.getByTestId('shell-locale-toggle')
       : banner.getByRole('button', { name: themeName });
@@ -294,7 +298,8 @@ try {
   await page.locator('#config-module-search').waitFor({ state: 'attached' });
   await page.getByTestId('header-search-trigger').click();
   await page.locator('#config-module-search').fill(moduleCode);
-  await button('Open module').click();
+  await page.getByTestId('admin-modules').getByRole('button', { name: /^Actions for / }).click();
+  await page.getByRole('menuitem', { name: 'Open module', exact: true }).click();
   await page.getByRole('heading', { name: 'Configuration browser module', exact: true }).waitFor();
   await button('Enable module').click();
   await page.locator('#config-module-ack').check();
@@ -412,7 +417,8 @@ try {
   await page.locator('#config-module-search').waitFor({ state: 'attached' });
   await page.getByTestId('header-search-trigger').click();
   await page.locator('#config-module-search').fill(moduleCode);
-  await button('Open module').click();
+  await page.getByTestId('admin-modules').getByRole('button', { name: /^Actions for / }).click();
+  await page.getByRole('menuitem', { name: 'Open module', exact: true }).click();
   await page.getByRole('heading', { name: 'Configuration browser module', exact: true }).waitFor();
   await cardAction(page
     .locator('.config-card')
@@ -428,7 +434,7 @@ try {
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   assert.equal(state().module.enabled, false);
   states.push('module setting deletion and confirmed disable complete the configuration lifecycle');
-  await button('Sign out').click();
+  await shellAction(page, 'logout', 'Sign out');
   await page.waitForURL((u) => u.pathname === '/admin/login');
   await page.goto(env.APP_URL + '/admin/security/sessions');
   await assertLoginRedirect('/admin/security/sessions');
@@ -436,7 +442,7 @@ try {
   await page.waitForURL((u) => u.pathname === '/admin/security/sessions');
   await page.locator('#core-security-confirm-password').waitFor();
   assert.equal(await page.locator('main a[href="/admin/security/sessions"]').count(), 0);
-  await button('Sign out').click();
+  await shellAction(page, 'logout', 'Sign out');
   await page.waitForURL((u) => u.pathname === '/admin/login');
   states.push('signed-out deep link requires MFA again; a new session does not inherit password confirmation');
   assert.deepEqual(errors, []);

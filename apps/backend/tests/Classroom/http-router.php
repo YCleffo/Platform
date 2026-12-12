@@ -5,7 +5,7 @@ declare(strict_types=1);
 use App\DeviceManagement\Api\DeviceAction;
 use App\DeviceManagement\Application\DeviceAccess;
 use App\DeviceManagement\Infrastructure\RequireDeviceAuthentication;
-use App\Education\Api\PrivateResponse;
+use App\Shared\Infrastructure\Http\PrivateResponse;
 use App\Storage\Api\StorageAction;
 use App\Storage\Application\StorageAccess;
 use App\Storage\Infrastructure\StorageTransferService;

@@ -21,7 +21,7 @@ final readonly class AchievementService
                         COALESCE(a.evaluated_at, a.submitted_at, a.updated_at)::text AS "finishedAt",
                         i.plugin_code AS code, a.runtime_config AS config
                  FROM activity.attempts a
-                 JOIN activity.items i ON i.id = a.activity_id
+                 JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
                  JOIN education.students s ON s.person_id = a.participant_person_id AND s.organization_id = a.organization_id
                  WHERE a.id = CAST(:id AS uuid)
                    AND a.organization_id = CAST(:org AS uuid)
@@ -29,57 +29,29 @@ final readonly class AchievementService
                 [':id' => $id, ':org' => $scope->organizationId, ':student' => $scope->studentId],
             )->queryOne();
 
-            if (is_array($row)) {
-                $this->lock($scope->organizationId, (string) $row['studentId']);
-                if (in_array((string) $row['state'], ['CANCELLED', 'INVALIDATED'], true)) {
-                    $this->reconcile($scope->organizationId, (string) $row['studentId']);
-                    return;
-                }
-                if (!in_array((string) $row['state'], ['EVALUATED', 'COMPLETED', 'EXPIRED'], true)) {
-                    throw new EducationError(409, 'attempt_not_finished');
-                }
-                $result = $this->results->forAttempt($scope->organizationId, $id, publishedOnly: true);
-                if ($result !== null) {
-                    $this->event(
-                        $scope->organizationId,
-                        (string) $row['studentId'],
-                        'attempt',
-                        $id,
-                        (string) $row['finishedAt'],
-                        ['activityCode' => (string) $row['code'], 'config' => Input::json($row['config']), 'result' => $result],
-                    );
-                }
+            if (!is_array($row)) {
+                throw new EducationError(404, 'not_found');
+            }
+            $this->lock($scope->organizationId, (string) $row['studentId']);
+            if (in_array((string) $row['state'], ['CANCELLED', 'INVALIDATED'], true)) {
                 $this->reconcile($scope->organizationId, (string) $row['studentId']);
                 return;
             }
-
-            // Read-only fallback for unmigrated historical attempts
-            $legacy = $this->db->createCommand(
-                'SELECT a.id::text,a.student_id::text AS "studentId",a.status,a.revoked_at::text AS "revokedAt",
-                a.finished_at::text AS "finishedAt",d.code,a.config FROM education.activity_attempts a
-                JOIN education.activity_definitions d ON d.id=a.activity_id WHERE a.id=CAST(:id AS uuid)
-                AND a.organization_id=CAST(:org AS uuid) AND a.student_id=CAST(:student AS uuid) AND a.account_id=CAST(:account AS uuid)',
-                [':id' => $id, ':org' => $scope->organizationId, ':student' => $scope->studentId, ':account' => $scope->accountId],
-            )->queryOne();
-            if (!is_array($legacy)) {
-                throw new EducationError(404, 'not_found');
-            }
-            $this->lock($scope->organizationId, (string) $legacy['studentId']);
-            if ($legacy['status'] !== 'finished') {
+            if (!in_array((string) $row['state'], ['EVALUATED', 'COMPLETED', 'EXPIRED'], true)) {
                 throw new EducationError(409, 'attempt_not_finished');
             }
-            $result = $this->results->forAttempt($scope->organizationId, $id);
+            $result = $this->results->forAttempt($scope->organizationId, $id, publishedOnly: true);
             if ($result !== null) {
                 $this->event(
                     $scope->organizationId,
-                    (string) $legacy['studentId'],
+                    (string) $row['studentId'],
                     'attempt',
                     $id,
-                    (string) $legacy['finishedAt'],
-                    ['activityCode' => (string) $legacy['code'], 'config' => Input::json($legacy['config']), 'result' => $result],
+                    (string) $row['finishedAt'],
+                    ['activityCode' => (string) $row['code'], 'config' => Input::json($row['config']), 'result' => $result],
                 );
             }
-            $this->reconcile($scope->organizationId, (string) $legacy['studentId']);
+            $this->reconcile($scope->organizationId, (string) $row['studentId']);
         });
     }
 
@@ -160,10 +132,6 @@ final readonly class AchievementService
                     JOIN education.students s ON s.person_id=a.participant_person_id AND s.organization_id=a.organization_id
                     WHERE a.id=e.source_id AND a.organization_id=e.organization_id AND s.id=e.student_id
                       AND a.state IN (\'EVALUATED\',\'COMPLETED\') AND a.results_published_at IS NOT NULL)
-                OR EXISTS(SELECT 1 FROM education.activity_attempts a WHERE a.id=e.source_id
-                    AND a.organization_id=e.organization_id AND a.student_id=e.student_id AND a.status=\'finished\' AND a.revoked_at IS NULL
-                    AND NOT EXISTS(SELECT 1 FROM activity.attempts current_attempt
-                        WHERE current_attempt.id=a.id AND current_attempt.organization_id=a.organization_id))
             )) OR
             (e.source_type=\'homework\' AND EXISTS(SELECT 1 FROM education.homework_submissions s
                 JOIN education.homework_recipients r ON r.id=s.recipient_id WHERE s.id=e.source_id
@@ -381,27 +349,22 @@ final readonly class AchievementService
     public function progressForStudent(string $organizationId, string $studentId, ?string $from = null, ?string $to = null, ?string $activity = null, ?callable $allowed = null): array
     {
         $params = [':org' => $organizationId, ':student' => $studentId];
-        $whereEngine = 'a.organization_id=CAST(:org AS uuid) AND s.id=CAST(:student AS uuid)
+        $where = 'a.organization_id=CAST(:org AS uuid) AND s.id=CAST(:student AS uuid)
             AND a.state IN (\'EVALUATED\',\'COMPLETED\') AND a.results_published_at IS NOT NULL';
-        $whereLegacy = 'a.organization_id=CAST(:org AS uuid) AND a.student_id=CAST(:student AS uuid) AND a.status=\'finished\' AND a.revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM activity.attempts aa WHERE aa.id=a.id)';
         if ($from !== null) {
-            $whereEngine .= ' AND COALESCE(a.evaluated_at,a.submitted_at,a.updated_at)>=CAST(:from AS timestamptz)';
-            $whereLegacy .= ' AND a.finished_at>=CAST(:from AS timestamptz)';
+            $where .= ' AND COALESCE(a.evaluated_at,a.submitted_at,a.updated_at)>=CAST(:from AS timestamptz)';
             $params[':from'] = $from;
         }
         if ($to !== null) {
-            $whereEngine .= ' AND COALESCE(a.evaluated_at,a.submitted_at,a.updated_at)<CAST(:to AS timestamptz)';
-            $whereLegacy .= ' AND a.finished_at<CAST(:to AS timestamptz)';
+            $where .= ' AND COALESCE(a.evaluated_at,a.submitted_at,a.updated_at)<CAST(:to AS timestamptz)';
             $params[':to'] = $to;
         }
         if ($activity !== null) {
-            $whereEngine .= ' AND i.plugin_code=:code';
-            $whereLegacy .= ' AND d.code=:code';
+            $where .= ' AND i.plugin_code=:code';
             $params[':code'] = $activity;
         }
         $rows = $this->db->createCommand(
-            'SELECT * FROM (
-                SELECT a.id::text AS "attemptId",
+            'SELECT a.id::text AS "attemptId",
                        COALESCE(a.evaluated_at,a.submitted_at,a.updated_at)::text AS "createdAt",
                        a.assignment_id::text AS "assignmentId",
                        i.plugin_code AS code,
@@ -409,21 +372,12 @@ final readonly class AchievementService
                        (a.evaluation->\'metrics\') AS metrics,
                        a.raw_score::float AS "rawScore",
                        a.percentage::float AS percentage,
-                       a.passed,
-                       NULL::int AS "durationSeconds", NULL::text AS language, NULL::int AS keystrokes,
-                       NULL::int AS "correctChars", NULL::int AS errors, NULL::float AS wpm, NULL::float AS accuracy
+                       a.passed
                 FROM activity.attempts a
-                JOIN activity.items i ON i.id=a.activity_id
+                JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id
                 JOIN education.students s ON s.person_id=a.participant_person_id AND s.organization_id=a.organization_id
-                WHERE ' . $whereEngine . '
-                UNION ALL
-                SELECT a.id::text AS "attemptId",a.finished_at::text AS "createdAt",a.assignment_id::text AS "assignmentId",d.code,
-                       a.config,r.metrics,NULL::float,NULL::float,r.passed,
-                       t.duration_seconds AS "durationSeconds",t.language,t.keystrokes,t.correct_chars AS "correctChars",t.errors,t.wpm::float,t.accuracy::float
-                FROM education.activity_attempts a JOIN education.activity_definitions d ON d.id=a.activity_id
-                LEFT JOIN education.activity_results r ON r.attempt_id=a.id LEFT JOIN education.typing_results t ON t.attempt_id=a.id
-                WHERE ' . $whereLegacy . '
-            ) u ORDER BY "createdAt" DESC, "attemptId" DESC LIMIT 501',
+                WHERE ' . $where . '
+                ORDER BY "createdAt" DESC, "attemptId" DESC LIMIT 501',
             $params,
         )->queryAll();
 
@@ -444,12 +398,7 @@ final readonly class AchievementService
             }
             $metrics = Input::json($row['metrics']);
             $config = Input::json($row['config']);
-            if ($metrics === [] && $row['code'] === 'platform-typing' && $row['durationSeconds'] !== null) {
-                $metrics = [
-                    'durationSeconds' => (int) $row['durationSeconds'], 'language' => $row['language'], 'wpm' => (float) $row['wpm'],
-                    'accuracy' => (float) $row['accuracy'], 'errors' => (int) $row['errors'], 'typedCharacters' => (int) $row['keystrokes'], 'passed' => (int) $row['keystrokes'] > 0,
-                ];
-            } elseif ($row['code'] === 'platform-typing' && $metrics !== []) {
+            if ($row['code'] === 'platform-typing' && $metrics !== []) {
                 $metrics['typedCharacters'] = (int) ($metrics['typedCharacters'] ?? $metrics['totalTypedChars'] ?? 0);
                 $metrics['durationSeconds'] = (int) ($metrics['durationSeconds'] ?? round((float) ($metrics['elapsedSeconds'] ?? 0)));
                 $metrics['errors'] = (int) ($metrics['errors'] ?? $metrics['errorCount'] ?? 0);

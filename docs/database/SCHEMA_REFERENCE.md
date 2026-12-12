@@ -10,15 +10,15 @@
 
 | Схема | Таблицы | Столбцы | Внешние ключи | Проверки CHECK | Индексы | Пользовательские триггеры |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `core` | 50 | 563 | 86 | 197 | 165 | 19 |
+| `core` | 50 | 563 | 86 | 197 | 164 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
 | `commercial` | 63 | 628 | 100 | 274 | 181 | 53 |
 | `education` | 55 | 499 | 84 | 124 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 4 | 65 | 6 | 18 | 20 | 0 |
-| `storage` | 15 | 133 | 14 | 34 | 34 | 0 |
+| `storage` | 15 | 133 | 14 | 34 | 33 | 0 |
 | `activity` | 8 | 116 | 9 | 33 | 25 | 0 |
-| `chat` | 8 | 79 | 7 | 7 | 33 | 0 |
+| `chat` | 8 | 79 | 7 | 7 | 32 | 0 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
 | `workspace` | 5 | 47 | 0 | 11 | 16 | 0 |
@@ -196,7 +196,7 @@
 - `fk_external_identities_account`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE CASCADE`.
 - `fk_external_identities_provider`: `FOREIGN KEY (provider_id) REFERENCES core.auth_providers(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 1, индексы: 7, пользовательские триггеры: 0.
+Проверки CHECK: 1, индексы: 6, пользовательские триггеры: 0.
 
 ## core.auth_identifiers
 
@@ -4336,12 +4336,12 @@
 | `metadata` | `jsonb` | нет | '{}'::jsonb | — |
 | `created_at` | `timestamp with time zone` | нет | now() | — |
 | `updated_at` | `timestamp with time zone` | нет | now() | — |
-| `deleted_at` | `timestamp with time zone` | да | — | — |
 | `media_state` | `character varying(16)` | нет | 'NONE'::character varying | — |
 | `media_error` | `character varying(64)` | да | — | — |
 | `processed_at` | `timestamp with time zone` | да | — | — |
 | `media_profile_version` | `integer` | нет | 0 | — |
 | `probe` | `jsonb` | нет | '{}'::jsonb | — |
+| `deleted_at` | `timestamp with time zone` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -4750,7 +4750,7 @@
 
 - `versions_file_id_fkey`: `FOREIGN KEY (file_id) REFERENCES storage.files(id)`.
 
-Проверки CHECK: 2, индексы: 4, пользовательские триггеры: 0.
+Проверки CHECK: 2, индексы: 3, пользовательские триггеры: 0.
 
 ## activity.assignments
 
@@ -4986,7 +4986,7 @@
 
 - `delivery_receipts_message_id_fkey`: `FOREIGN KEY (message_id) REFERENCES chat.messages(id) ON DELETE CASCADE`.
 
-Проверки CHECK: 1, индексы: 3, пользовательские триггеры: 0.
+Проверки CHECK: 1, индексы: 2, пользовательские триггеры: 0.
 
 ## chat.members
 

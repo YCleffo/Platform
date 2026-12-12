@@ -6,6 +6,7 @@ import type { RouteLocationRaw } from 'vue-router';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { formatDate } from '@/shared/formatting/date';
+import { formatPercent } from '@/shared/formatting/number';
 import { computed } from 'vue';
 import { useEducationI18n } from '../i18n';
 import type { AttendanceTotals, ParentHomework } from '../parent/api';
@@ -102,7 +103,7 @@ const recentFeedback = computed(() =>
                 attendanceRate !== null && attendanceRate < 85,
             }"
           >
-            {{ attendanceRate !== null ? `${attendanceRate}%` : '—' }}
+            {{ formatPercent(attendanceRate, locale) }}
           </span>
         </div>
 

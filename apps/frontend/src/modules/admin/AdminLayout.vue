@@ -10,6 +10,7 @@ import { breadcrumbs } from '@/shared/navigation/breadcrumbs';
 import { cachedAdminGet } from './adminCache';
 import AppWorkspaceShell from '@/app/layouts/AppWorkspaceShell.vue';
 import type { WorkspaceSidebar } from '@/app/layouts/AppWorkspaceSidebar.vue';
+import { isWorkspaceDestination } from '@/modules/workspace/workspaceNavigation';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
 import { Book, ExternalLink, FolderOpen, Layers, Trash2 } from '@/shared/ui/icons';
 import type { MenuGroup, MenuLink } from '@/app/layouts/appNavigationLinks';
@@ -86,11 +87,16 @@ const workspaceGroups = computed<MenuGroup[]>(() => [
     ],
   },
 ]);
+const hasWorkspaceTabs = computed(() => isWorkspaceDestination(route.name));
 const groups = computed(() =>
   workspaceGroups.value
     .map((group) => ({
       ...group,
-      links: group.links.filter((link) => !mobileDestinations.includes(link.routeName)),
+      links: group.links.filter(
+        (link) =>
+          !mobileDestinations.includes(link.routeName) &&
+          !(hasWorkspaceTabs.value && isWorkspaceDestination(link.routeName)),
+      ),
     }))
     .filter((group) => group.links.length),
 );
@@ -108,6 +114,7 @@ const currentLabel = computed(
       .find((item) => item.name === activeRoute.value)?.label ?? t('admin.title'),
 );
 const pageLabel = computed(() => {
+  if (route.meta.interfaceSettings) return t('nav.interfaceSettings');
   if (route.name === 'admin-dashboard') return t('admin.dashboardTitle');
   if (route.name === 'admin-superadmin') return t('platformAdmin.title');
   if (activeRoute.value === 'admin-security' || activeRoute.value === 'admin-profile')
@@ -132,6 +139,7 @@ watch(
 );
 
 onMounted(() => {
+  if (!String(route.name).startsWith('admin-')) return;
   const guard = prefetchGuard.begin();
   const paths: Array<[string, string]> = [
     ['core.modules.read', '/core/modules'],
@@ -158,6 +166,7 @@ onMounted(() => {
     class="admin"
     main-id="admin-main"
     :items="navigation"
+    :navigation-groups="workspaceGroups"
     :session-action="{ kind: 'signOut' }"
     show-core-profile
     @sign-out="logout"
@@ -188,7 +197,7 @@ onMounted(() => {
     </template>
     <template #header-actions="{ desktop }">
       <WorkspaceShellControls
-        show-notifications
+        :show-notifications="!hasWorkspaceTabs"
         :show-back="desktop"
         compact
       />

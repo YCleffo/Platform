@@ -52,20 +52,19 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
             throw new HttpError(409, 'already_trashed');
         }
 
-        if ($row['status'] === 'PUBLISHED') {
-            $activeAssignments = $this->db->createCommand(
-                "SELECT 1 FROM activity.assignments
-                 WHERE activity_id = CAST(:id AS uuid) AND status = 'ACTIVE' AND revoked_at IS NULL
-                 LIMIT 1",
-                [':id' => $entityId],
-            )->queryScalar();
-            if ($activeAssignments !== false) {
-                throw new HttpError(409, 'activity_active_cannot_trash');
-            }
+        $activeAssignments = $this->db->createCommand(
+            "SELECT 1 FROM activity.assignments
+             WHERE activity_id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)
+               AND status = 'ACTIVE' AND revoked_at IS NULL
+             LIMIT 1",
+            [':id' => $entityId, ':org' => $organizationId],
+        )->queryScalar();
+        if ($activeAssignments !== false) {
+            throw new HttpError(409, 'activity_active_cannot_trash');
         }
 
         $this->db->createCommand(
-            'UPDATE activity.items SET deleted_at = now(), updated_at = now() WHERE id = CAST(:id AS uuid)',
+            'UPDATE activity.items SET deleted_at = clock_timestamp(), updated_at = clock_timestamp() WHERE id = CAST(:id AS uuid)',
             [':id' => $entityId],
         )->execute();
 
@@ -92,7 +91,7 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
 
         $row = $this->db->createCommand(
             'SELECT id::text, title FROM activity.items
-             WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)
+             WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid) AND deleted_at IS NOT NULL
              FOR UPDATE',
             [':id' => $entityId, ':org' => $organizationId],
         )->queryOne();
@@ -130,7 +129,7 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
         }
 
         $this->db->createCommand(
-            'UPDATE activity.items SET title = :title, deleted_at = NULL, updated_at = now() WHERE id = CAST(:id AS uuid)',
+            'UPDATE activity.items SET title = :title, deleted_at = NULL, updated_at = clock_timestamp() WHERE id = CAST(:id AS uuid)',
             [':title' => $targetTitle, ':id' => $entityId],
         )->execute();
 
@@ -145,7 +144,7 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
     {
         $entityId = (string) ($trashItem['entityId'] ?? '');
         $this->db->createCommand(
-            'DELETE FROM activity.items WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)',
+            'DELETE FROM activity.items WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid) AND deleted_at IS NOT NULL',
             [':id' => $entityId, ':org' => $organizationId],
         )->execute();
 
@@ -156,7 +155,7 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
     {
         for ($i = 1; $i <= 50; ++$i) {
             $suffix = $i === 1 ? ' (restored)' : " (restored {$i})";
-            $candidate = mb_substr($originalTitle . $suffix, 0, 200);
+            $candidate = mb_substr($originalTitle, 0, 200 - strlen($suffix)) . $suffix;
             $taken = $this->db->createCommand(
                 "SELECT 1 FROM activity.items
                  WHERE organization_id = CAST(:org AS uuid)
@@ -172,6 +171,6 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
             }
         }
 
-        return mb_substr($originalTitle . '-' . substr(bin2hex(random_bytes(4)), 0, 6), 0, 200);
+        return mb_substr($originalTitle, 0, 193) . '-' . substr(bin2hex(random_bytes(4)), 0, 6);
     }
 }

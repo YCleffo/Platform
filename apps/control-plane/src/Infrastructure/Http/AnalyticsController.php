@@ -20,11 +20,16 @@ final class AnalyticsController extends AbstractController
     #[Route('/api/control/accounts/{accountId}/analytics', name: 'control_account_analytics', methods: ['GET'])]
     public function get(Request $request, string $accountId): JsonResponse
     {
-        return new JsonResponse($this->analytics->forUser(
+        $result = $this->analytics->forUser(
             $this->user()->id(),
             $accountId,
             (int) $request->query->get('days', '30'),
-        ));
+        );
+        if ($request->query->getString('currency_breakdown') !== '1') {
+            unset($result['billing']['by_currency']);
+        }
+
+        return new JsonResponse($result);
     }
 
     private function user(): ControlUserPrincipal

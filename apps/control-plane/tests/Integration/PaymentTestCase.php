@@ -61,7 +61,7 @@ abstract class PaymentTestCase extends InvoiceTestCase
 
     protected function attemptCompleter(): CompletePaymentAttempt
     {
-        return new CompletePaymentAttempt($this->connection, $this->settlement(), new CreatePaymentReceiptObligation());
+        return new CompletePaymentAttempt($this->connection, $this->settlement(), new CreatePaymentReceiptObligation(), $this->renewalLifecycle());
     }
 
     protected function providerAccount(string $suffix, string $status = 'active'): string
@@ -92,7 +92,7 @@ abstract class PaymentTestCase extends InvoiceTestCase
 
     protected function authoritativeProcessor(?FiscalReceiptProviderGateway $gateway = null): ProcessAuthoritativeProviderPayment
     {
-        return new ProcessAuthoritativeProviderPayment($this->connection, $this->attemptBinder(), $this->attemptCompleter(), $this->receiptSubmission($gateway), new RecordSavedPaymentMethod($this->connection), $this->renewalLifecycle());
+        return new ProcessAuthoritativeProviderPayment($this->connection, $this->attemptBinder(), $this->attemptCompleter(), $this->receiptSubmission($gateway), new RecordSavedPaymentMethod($this->connection));
     }
 
     protected function receiptSubmission(?FiscalReceiptProviderGateway $gateway = null): SubmitYooKassaReceipt

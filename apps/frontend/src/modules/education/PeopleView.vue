@@ -24,8 +24,8 @@ const issue = useEducationError();
 const groups = computed(() => route.query.tab === 'groups');
 
 const { queryString, search, offset, applySearch } = useEducationCollectionSearch();
-const groupSearch = computed(() => (groups.value ? queryString('search') : ''));
-const pageKey = computed(() => `${groups.value}:${offset.value}:${groupSearch.value}`);
+const appliedSearch = computed(() => queryString('search').trim());
+const pageKey = computed(() => `${groups.value}:${offset.value}:${appliedSearch.value}`);
 const {
   data: response,
   loading,
@@ -35,13 +35,14 @@ const {
   async (org, signal) => {
     const key = pageKey.value;
     const cursor = offset.value;
+    const q = appliedSearch.value;
     return groups.value
       ? {
           key,
           students: null,
-          groups: await educationApi.groups(org, cursor, signal, { q: groupSearch.value }),
+          groups: await educationApi.groups(org, cursor, signal, { q }),
         }
-      : { key, groups: null, students: await educationApi.students(org, cursor, signal) };
+      : { key, groups: null, students: await educationApi.students(org, cursor, signal, q) };
   },
   [pageKey],
 );
@@ -65,13 +66,7 @@ const columns = computed<AppDataTableColumn<PersonRow>[]>(() => [
     : { key: 'createdAt', label: t('education.date'), format: 'date' },
 ]);
 const currentPage = computed(() => data.value?.groups ?? data.value?.students);
-const rows = computed<PersonRow[]>(() => {
-  if (groups.value) return data.value?.groups?.items ?? [];
-  const term = search.value.trim().toLocaleLowerCase();
-  return (data.value?.students?.items ?? []).filter(
-    (item) => !term || (item.name ?? '').toLocaleLowerCase().includes(term),
-  );
-});
+const rows = computed<PersonRow[]>(() => currentPage.value?.items ?? []);
 const pagination = computed(() => {
   const page = currentPage.value;
   return page
@@ -162,7 +157,7 @@ function page(next: number): void {
       :loading="loading"
       :error="error ? issue(error) : null"
       :empty="t(groups ? 'education.noGroups' : 'education.noPeople')"
-      :search-active="Boolean(search.trim())"
+      :search-active="Boolean(appliedSearch)"
       :search-empty="t('education.noSearchResults')"
       :row-menu="groups ? personActions : undefined"
       @retry="refresh"
@@ -178,6 +173,7 @@ function page(next: number): void {
           id="education-people-search"
           v-model="search"
           :label="t('education.search')"
+          maxlength="160"
           @submit="applySearch"
           @clear="clearSearch"
         />

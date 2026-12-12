@@ -22,10 +22,12 @@ import {
   CONTEXT_MENU_LONG_PRESS_MS,
   CONTEXT_MENU_MODAL_QUERY,
   CONTEXT_MENU_PRESS_SLOP,
+  MENU_PANEL_WIDTH,
   searchMenu,
   type MenuContext,
   type MenuItem,
 } from './types';
+import AppNavRail from '@/shared/ui/navigation/AppNavRail.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
@@ -93,8 +95,7 @@ const layer = ref<HTMLElement | null>(null);
 const query = ref('');
 const path = ref<MenuItem[]>([]);
 const viewport = ref(typeof window === 'undefined' ? 1024 : window.innerWidth);
-const contextPanelWidth = 280;
-const panelWidth = ref(contextPanelWidth);
+const panelWidth = ref(MENU_PANEL_WIDTH);
 const panelMaxHeight = ref<number>();
 const positions = ref<{ left: number; top: number }[]>([]);
 const fieldCascadeRoom = ref(Infinity);
@@ -105,16 +106,14 @@ const fitsFieldCascade = (depth: number) =>
 const drill = computed(
   () => isModal.value || viewport.value < 768 || !fitsFieldCascade(path.value.length),
 );
+function menuLevel(items: readonly MenuItem[], label: string, depth: number) {
+  return { items, label, depth, choices: items.some((item) => item.checkType) };
+}
 const levels = computed(() => {
-  if (query.value.trim())
-    return [{ items: searchMenu(props.items, query.value), label: props.label, depth: 0 }];
+  if (query.value.trim()) return [menuLevel(searchMenu(props.items, query.value), props.label, 0)];
   const all = [
-    { items: props.items, label: props.label, depth: 0 },
-    ...path.value.map((item, index) => ({
-      items: item.children ?? [],
-      label: item.label,
-      depth: index + 1,
-    })),
+    menuLevel(props.items, props.label, 0),
+    ...path.value.map((item, index) => menuLevel(item.children ?? [], item.label, index + 1)),
   ];
   return drill.value ? all.slice(-1) : all;
 });
@@ -353,6 +352,16 @@ function activate(item: MenuItem, depth: number, event: MouseEvent | KeyboardEve
   };
   if (isLink(item) && item.to !== undefined) {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (item.newTab) {
+      if (event instanceof KeyboardEvent && event.currentTarget instanceof HTMLAnchorElement) {
+        event.preventDefault();
+        event.currentTarget.click();
+        return;
+      }
+      selectionCommitted = true;
+      close(true, select);
+      return;
+    }
     event.preventDefault();
     selectionCommitted = true;
     const destination = item.to;
@@ -457,10 +466,10 @@ function layout(): void {
   const rect = (props.anchorBox ?? props.anchor)?.getBoundingClientRect();
   const anchorWidth = rect?.width ?? 0;
   panelWidth.value = props.point
-    ? Math.min(contextPanelWidth, width - 2 * margin)
+    ? Math.min(MENU_PANEL_WIDTH, width - 2 * margin)
     : anchoredPanelWidth(
         anchorWidth,
-        props.minimumWidth ?? (props.anchorBox ? 0 : contextPanelWidth),
+        props.minimumWidth ?? (props.anchorBox ? 0 : MENU_PANEL_WIDTH),
         width,
       );
   const elements = panels();
@@ -906,6 +915,12 @@ onBeforeUnmount(() => {
             </AppIconButton>
           </div>
           <div class="app-menu__surface">
+            <div
+              v-if="!level.depth && $slots.heading"
+              class="app-menu__heading"
+            >
+              <slot name="heading" />
+            </div>
             <header
               v-if="(level.depth && drill) || (searchable && (!level.depth || drill))"
               class="app-menu__header"
@@ -952,10 +967,15 @@ onBeforeUnmount(() => {
                 </template>
               </AppInput>
             </header>
-            <ul
+            <component
+              :is="level.choices ? AppNavRail : 'ul'"
+              v-bind="
+                level.choices
+                  ? { menu: true, hoverPreview: true, label: level.label }
+                  : { 'aria-label': level.label }
+              "
               :id="index === 0 ? menuId : `${menuId}-${level.depth}`"
               role="menu"
-              :aria-label="level.label"
               class="app-menu__list app-scroll-surface--compact"
               @pointerleave="leavePreview"
               @scroll.passive="scrollPreview"
@@ -987,6 +1007,8 @@ onBeforeUnmount(() => {
                   "
                   :type="isLink(item) ? undefined : 'button'"
                   :href="linkHref(item)"
+                  :target="item.newTab ? '_blank' : undefined"
+                  :rel="item.newTab ? 'noopener noreferrer' : undefined"
                   :data-menu-id="item.id"
                   :tabindex="isModal && focusedItemId === item.id ? 0 : -1"
                   :role="item.checkType ? `menuitem${item.checkType}` : 'menuitem'"
@@ -1047,7 +1069,7 @@ onBeforeUnmount(() => {
                   />
                 </component>
               </li>
-            </ul>
+            </component>
             <p
               v-if="!level.items.length"
               class="app-menu__empty"
@@ -1140,6 +1162,13 @@ onBeforeUnmount(() => {
     transform: none;
   }
 }
+.app-menu__heading {
+  flex: none;
+  padding: var(--space-12);
+  margin-block-end: var(--space-8);
+  border-block-end: var(--control-stroke) solid var(--border);
+}
+
 .app-menu__header {
   display: grid;
   gap: var(--space-6);
@@ -1215,7 +1244,6 @@ onBeforeUnmount(() => {
   transition: var(--theme-transition);
 }
 .app-menu__item[aria-checked='true'] {
-  position: relative;
   color: var(--text-1);
   background: var(--accent-soft-2);
 }
@@ -1224,28 +1252,10 @@ onBeforeUnmount(() => {
   font-weight: var(--type-body-medium-emphasis-weight);
 }
 
-.app-menu__item[aria-checked='true']::before {
-  content: '';
-  position: absolute;
-  inset-block: var(--space-8);
-  inset-inline-start: var(--space-4);
-  width: var(--space-4);
-  border-radius: var(--radius-circle);
-  background: var(--selected-accent);
-  pointer-events: none;
-  transition: var(--theme-transition);
-}
-
 .app-menu__check {
   color: var(--selected-accent);
 }
 
-@media (forced-colors: active) {
-  .app-menu__item[aria-checked='true']::before {
-    background: Highlight;
-    forced-color-adjust: none;
-  }
-}
 .app-menu__item--danger {
   color: var(--danger-text);
 }
@@ -1311,7 +1321,10 @@ onBeforeUnmount(() => {
 }
 .app-menu__panel--context
   .app-menu__list
-  > :is(li:first-child, :is(.app-menu__separator, .app-menu__group-row) + li)
+  > :is(
+    li:first-child,
+    :is(li[aria-hidden='true'], .app-menu__separator, .app-menu__group-row) + li
+  )
   > .app-menu__item {
   border-start-start-radius: var(--radius-control-s);
   border-start-end-radius: var(--radius-control-s);
@@ -1325,8 +1338,8 @@ onBeforeUnmount(() => {
 }
 .app-menu__panel--context
   .app-menu__list
-  > li:not(.app-menu__separator, .app-menu__group-row)
-  + li:not(.app-menu__separator, .app-menu__group-row) {
+  > li[role='none']:not(.app-menu__group-row)
+  + li[role='none']:not(.app-menu__group-row) {
   border-block-start: var(--control-stroke) solid color-mix(in srgb, var(--border) 48%, transparent);
 }
 .app-menu__separator {

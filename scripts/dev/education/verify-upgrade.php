@@ -183,7 +183,8 @@ try {
     $checks = [
         'historical identity and journal rows' => $before === $snapshot($db),
         'typing result and assignment' => $db->query("SELECT EXISTS (SELECT 1 FROM activity.attempts WHERE id='$attempt'
-            AND assignment_id='$activityAssignment' AND participant_person_id='$studentPerson' AND evaluation->'metrics'->>'wpm'='42.0'
+            AND assignment_id='$activityAssignment' AND participant_person_id='$studentPerson' AND participant_account_id IS NULL
+            AND evaluation->'metrics'->>'wpm'='42.0'
             AND state='EVALUATED' AND results_published_at IS NOT NULL)")->fetchColumn(),
         'homework evidence' => $db->query("SELECT EXISTS (SELECT 1 FROM education.homework_attempt_links WHERE attempt_id='$attempt' AND recipient_id='$recipient')")->fetchColumn(),
         'assessment and version' => $db->query("SELECT EXISTS (SELECT 1 FROM activity.items WHERE id='$assessment' AND active_version_id='$version')")->fetchColumn(),

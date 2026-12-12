@@ -1,6 +1,6 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { defineComponent, reactive, ref } from 'vue';
+import { defineComponent, reactive } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
@@ -19,7 +19,8 @@ import PortalSectionView from '../portal/PortalSectionView.vue';
 import StudentFamilyPanel from './StudentFamilyPanel.vue';
 
 const state = vi.hoisted(() => ({ route: undefined as unknown, teacher: undefined as unknown }));
-vi.mock('vue-router', () => ({
+vi.mock('vue-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue-router')>()),
   useRoute: () => state.route,
   useRouter: () => ({ resolve: vi.fn(), push: vi.fn() }),
 }));
@@ -31,9 +32,6 @@ vi.mock('@/shared/realtime/realtimeClient', () => ({
   },
 }));
 vi.mock('../workspace', () => ({ useEducationWorkspace: () => state.teacher }));
-vi.mock('../i18n', () => ({
-  useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
-}));
 vi.mock('./api', () => ({
   parentApi: {
     context: vi.fn(),
@@ -138,6 +136,7 @@ beforeEach(() => {
     sessionExpiresAt: '',
     sessionId: 'qa',
   });
+  i18n.global.locale.value = 'en';
   state.route = reactive({ meta: { parentSection: 'homework' }, query: {} });
   state.teacher = reactive({
     organizationId: child.organizationId,
@@ -170,15 +169,27 @@ describe('parent pages', () => {
   it('paginates the last applied range, applies once, and restores schedule defaults on navigation', async () => {
     const route = reactive({ meta: { parentSection: 'diary' }, query: {} });
     state.route = route;
-    vi.mocked(parentApi.diary).mockResolvedValue({ items: [], limit: 50, offset: 0, nextOffset: 50 });
+    vi.mocked(parentApi.diary).mockResolvedValue({
+      items: [],
+      limit: 50,
+      offset: 0,
+      nextOffset: 50,
+    });
     vi.mocked(parentApi.schedule).mockResolvedValue({
-      items: [], from: '2026-11-01', to: '2026-11-30', timezone: 'UTC',
+      items: [],
+      from: '2026-11-01',
+      to: '2026-11-30',
+      timezone: 'UTC',
     });
     const wrapper = open(PortalSectionView);
     await flushPromises();
     const today = zonedDay(new Date().toISOString(), 'UTC');
     expect(parentApi.diary).toHaveBeenCalledExactlyOnceWith(
-      child, 0, expect.any(AbortSignal), monthStart(today), monthEnd(today),
+      child,
+      0,
+      expect.any(AbortSignal),
+      monthStart(today),
+      monthEnd(today),
     );
 
     const period = wrapper.getComponent(AppDateRangeField);
@@ -192,19 +203,32 @@ describe('parent pages', () => {
     wrapper.getComponent(AppPagination).vm.$emit('update:offset', 50);
     await flushPromises();
     expect(parentApi.diary).toHaveBeenNthCalledWith(
-      2, child, 50, expect.any(AbortSignal), monthStart(today), monthEnd(today),
+      2,
+      child,
+      50,
+      expect.any(AbortSignal),
+      monthStart(today),
+      monthEnd(today),
     );
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(parentApi.diary).toHaveBeenCalledTimes(3);
     expect(parentApi.diary).toHaveBeenNthCalledWith(
-      3, child, 0, expect.any(AbortSignal), '2026-11-14', '2026-11-21',
+      3,
+      child,
+      0,
+      expect.any(AbortSignal),
+      '2026-11-14',
+      '2026-11-21',
     );
 
     route.meta.parentSection = 'schedule';
     await flushPromises();
     expect(parentApi.schedule).toHaveBeenCalledExactlyOnceWith(
-      child, today, addCalendarDays(today, 6), expect.any(AbortSignal),
+      child,
+      today,
+      addCalendarDays(today, 6),
+      expect.any(AbortSignal),
     );
   });
 
@@ -222,7 +246,10 @@ describe('parent pages', () => {
     await flushPromises();
     expect(wrapper.findAll('h1')).toHaveLength(1);
     expect(wrapper.get('[data-testid="notifications-center"] h1').text()).not.toBe('');
-    expect(wrapper.text()).toContain('education.parentNotice_parent_homework_published');
+    expect(wrapper.text()).toContain('New homework was assigned.');
+    expect(wrapper.get('[data-testid="notif-mark-read"]').attributes('aria-label')).toBe(
+      'Mark read',
+    );
     expect(wrapper.text()).not.toContain('INTERNAL_SUBJECT');
     expect(wrapper.text()).not.toContain('INTERNAL_BODY');
   });
@@ -256,7 +283,7 @@ describe('parent pages', () => {
     reject(new ApiError(404, 'not_found', 'Revoked'));
     await flushPromises();
     expect(workspace.child?.id).toBe(second.id);
-    expect(wrapper.text()).toContain('education.parentNotice_parent_homework_reviewed');
+    expect(wrapper.text()).toContain('Homework was reviewed. The result is available in Homework.');
   });
   it('refreshes a disappeared notification while keeping the authorized child selected', async () => {
     state.route = reactive({ meta: { parentSection: 'notifications' }, query: {} });
@@ -271,7 +298,7 @@ describe('parent pages', () => {
     await wrapper.get('[data-testid="notif-mark-read"]').trigger('click');
     await flushPromises();
     expect(useParentWorkspace().child?.id).toBe(child.id);
-    expect(wrapper.text()).toContain('education.noNotifications');
+    expect(wrapper.text()).toContain('No notifications');
   });
   it('shows reviewed homework as read only and omits unexpected private draft fields', async () => {
     const assignment: ParentHomework & { draftText: string } = {
@@ -343,7 +370,7 @@ describe('parent pages', () => {
     });
     const wrapper = open(PortalSectionView);
     await flushPromises();
-    expect(wrapper.text()).toContain('education.noHomework');
+    expect(wrapper.text()).toContain('No homework matches these filters.');
     vi.mocked(parentApi.homework).mockRejectedValue(new ApiError(403, 'access_denied', 'Denied'));
     await wrapper.find('button').trigger('click');
     await flushPromises();
@@ -357,8 +384,8 @@ describe('teacher family card', () => {
     const wrapper = open(StudentFamilyPanel, { studentId: child.id });
     await flushPromises();
     expect(wrapper.text()).toContain('Guardian A');
-    expect(wrapper.text()).not.toContain('education.familyConfirm');
-    expect(wrapper.text()).not.toContain('education.familyAdd');
+    expect(wrapper.text()).not.toContain('Confirm guardianship');
+    expect(wrapper.text()).not.toContain('Add guardian');
     expect(wrapper.findAll('select')).toHaveLength(0);
   });
   it('lets a managing teacher add a pending relationship without a confirm control', async () => {
@@ -370,7 +397,9 @@ describe('teacher family card', () => {
     const wrapper = open(StudentFamilyPanel, { studentId: child.id });
     await flushPromises();
     await wrapper.find('#family-person-search').setValue('Guardian');
-    expect(wrapper.text()).not.toContain('education.familyNoCandidates');
+    expect(wrapper.text()).not.toContain(
+      'No matches. Use an existing person record in the organization.',
+    );
     await wrapper.find('form').trigger('submit');
     await flushPromises();
     const selects = wrapper.findAll('select');
@@ -385,8 +414,8 @@ describe('teacher family card', () => {
       'father',
       expect.any(AbortSignal),
     );
-    expect(wrapper.text()).toContain('education.familypending');
-    expect(wrapper.text()).not.toContain('education.familyConfirm');
+    expect(wrapper.text()).toContain('Pending verification');
+    expect(wrapper.text()).not.toContain('Confirm guardianship');
   });
   it('clears the previous candidate and submits only against the current search', async () => {
     vi.mocked(parentApi.guardians).mockResolvedValue(family(true, false));
@@ -403,10 +432,14 @@ describe('teacher family card', () => {
 
     await search.setValue('Nobody');
     expect(wrapper.find('#family-person').exists()).toBe(false);
-    expect(wrapper.text()).not.toContain('education.familyNoCandidates');
+    expect(wrapper.text()).not.toContain(
+      'No matches. Use an existing person record in the organization.',
+    );
     await wrapper.get('form').trigger('submit');
     await flushPromises();
-    expect(wrapper.text()).toContain('education.familyNoCandidates');
+    expect(wrapper.text()).toContain(
+      'No matches. Use an existing person record in the organization.',
+    );
     expect(parentApi.addGuardian).not.toHaveBeenCalled();
   });
   it('requires the second revoke action and preserves the selected child identifier', async () => {
@@ -424,7 +457,7 @@ describe('teacher family card', () => {
     const dialog = document.querySelector('[role="dialog"][aria-modal="true"]');
     expect(dialog).not.toBeNull();
     const confirmation = [...dialog!.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) => button.textContent?.trim() === 'education.confirm',
+      (button) => button.textContent?.trim() === 'Confirm',
     );
     expect(confirmation).toBeDefined();
     confirmation!.click();

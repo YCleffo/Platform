@@ -6,23 +6,34 @@ import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppTableToolbar, {
   type AppTableSort,
-  type AppTableSortOption,
+  type AppTablePagination,
+  type AppTableSelection,
 } from '@/shared/ui/data/AppTableToolbar.vue';
 import type { DropdownOption } from '@/shared/ui/menus/types';
-import type { DriveBreadcrumb, DriveKindFilter, DriveSortDir, DriveSortField } from './driveModel';
+import type { DriveBreadcrumb, DriveKindFilter } from './driveModel';
 
 defineProps<{
   breadcrumbs: DriveBreadcrumb[];
   currentFolder: string;
+  sort: AppTableSort;
+  pagination: AppTablePagination;
+  selection: AppTableSelection;
+  selectAll?: { checked: boolean; indeterminate: boolean; disabled: boolean };
 }>();
 
-const emit = defineEmits<{ openFolder: [path: string] }>();
+const emit = defineEmits<{
+  openFolder: [path: string];
+  sort: [value: AppTableSort | null];
+  selection: [active: boolean];
+  selectAll: [];
+  bulkAction: [action: string];
+  offset: [offset: number];
+  pageSize: [size: number];
+  refresh: [];
+}>();
 
 const search = defineModel<string>('search', { default: '' });
 const kind = defineModel<DriveKindFilter>('kind', { required: true });
-const sort = defineModel<DriveSortField>('sort', { required: true });
-const sortDir = defineModel<DriveSortDir>('sortDir', { required: true });
-
 const { t } = useI18n();
 
 const kindOptions = computed<DropdownOption<DriveKindFilter>[]>(() => [
@@ -33,23 +44,15 @@ const kindOptions = computed<DropdownOption<DriveKindFilter>[]>(() => [
   { value: 'audio', label: t('drive.filterAudio') },
 ]);
 
-const sortFields = ['date', 'name', 'size'] as const;
-const sortOptions = computed<AppTableSortOption[]>(() =>
-  sortFields.flatMap((key) =>
-    (['asc', 'desc'] as const).map((direction) => ({
-      value: { key, direction },
-      label: t(direction === 'asc' ? 'dataTable.sortAsc' : 'dataTable.sortDesc', {
-        column: t({ date: 'drive.sortDate', name: 'drive.sortName', size: 'drive.sortSize' }[key]),
-      }),
-    })),
-  ),
+const sortColumns = computed(
+  () =>
+    [
+      { key: 'date', label: t('drive.sortDate'), sortable: true },
+      { key: 'name', label: t('drive.sortName'), sortable: true },
+      { key: 'kind', label: t('drive.fileType'), sortable: true },
+      { key: 'size', label: t('drive.sortSize'), sortable: true },
+    ] as const,
 );
-const tableSort = computed<AppTableSort>(() => ({ key: sort.value, direction: sortDir.value }));
-
-function selectSort(value: AppTableSort | null): void {
-  sort.value = sortFields.find((key) => key === value?.key) ?? 'date';
-  sortDir.value = value?.direction ?? 'desc';
-}
 </script>
 
 <template>
@@ -66,8 +69,7 @@ function selectSort(value: AppTableSort | null): void {
       </span>
       <AppButton
         v-else
-        size="s"
-        variant="ghost"
+        variant="text"
         @click="emit('openFolder', '')"
       >
         {{ $t('drive.rootFolder') }}
@@ -90,8 +92,7 @@ function selectSort(value: AppTableSort | null): void {
         </span>
         <AppButton
           v-else
-          size="s"
-          variant="ghost"
+          variant="text"
           @click="emit('openFolder', crumb.path)"
         >
           {{ crumb.name }}
@@ -100,9 +101,18 @@ function selectSort(value: AppTableSort | null): void {
     </nav>
     <AppTableToolbar
       :label="t('drive.title')"
-      :sort="tableSort"
-      :sort-options="sortOptions"
-      @update:sort="selectSort"
+      :sort="sort"
+      :pagination="pagination"
+      :selection="selection"
+      :select-all="selectAll"
+      @update:selection="emit('selection', $event)"
+      @select-all="emit('selectAll')"
+      @bulk-action="emit('bulkAction', $event)"
+      @update:offset="emit('offset', $event)"
+      @update:page-size="emit('pageSize', $event)"
+      :sort-columns="sortColumns"
+      sort-required
+      @update:sort="emit('sort', $event)"
     >
       <template #search>
         <AppSearchField
@@ -110,17 +120,28 @@ function selectSort(value: AppTableSort | null): void {
           id="drive-search-input"
           v-model="search"
           :label="$t('drive.searchPlaceholder')"
-          size="s"
           data-testid="drive-search-input"
         />
       </template>
       <template #filters>
         <AppDropdown
           v-model="kind"
-          :label="$t('drive.filterAll')"
+          fit="content"
+          :label="$t('drive.fileType')"
           :options="kindOptions"
-          size="s"
         />
+      </template>
+      <template #actions="{ compact }">
+        <AppButton
+          :icon="compact ? undefined : 'restart'"
+          :leading-icon="compact ? 'restart' : undefined"
+          :label="compact ? undefined : t('configuration.refresh')"
+          variant="secondary"
+          :loading="pagination.loading"
+          @click="emit('refresh')"
+        >
+          <template v-if="compact">{{ t('configuration.refresh') }}</template>
+        </AppButton>
       </template>
     </AppTableToolbar>
   </div>
@@ -138,6 +159,11 @@ function selectSort(value: AppTableSort | null): void {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.cloud-drive__breadcrumbs > * {
+  max-inline-size: 100%;
 }
 
 .cloud-drive__breadcrumbs [aria-current] {

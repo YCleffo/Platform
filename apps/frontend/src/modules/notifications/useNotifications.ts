@@ -204,6 +204,8 @@ export const useNotifications = defineStore('notifications', () => {
     const toast = useToast();
     const startedAt = Date.now();
     const { organizationId, personId, studentId } = next;
+    const mediaToasts = new Map<string, { id: number; count: number }>();
+    let mediaRefresh: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = realtimeClient.subscribe('user:' + personId, (event) => {
       if (
         event.organizationId !== organizationId ||
@@ -218,9 +220,18 @@ export const useNotifications = defineStore('notifications', () => {
         return;
       }
       if (Boolean(event.payload.family) !== Boolean(studentId)) return;
-      invalidate();
+      const category = typeof event.payload.category === 'string' ? event.payload.category : '';
+      const media =
+        category === 'media' && !studentId && event.eventType === 'notification.created';
+      if (media) {
+        // A worker can finish many thumbnails together. Reconcile the unread count once per burst.
+        mediaRefresh ??= setTimeout(() => {
+          mediaRefresh = undefined;
+          invalidate();
+        }, 200);
+      } else invalidate();
       const delivery = deliverySettings.value.value;
-      const critical = event.payload.category === 'security' || event.payload.priority === 'urgent';
+      const critical = category === 'security' || event.payload.priority === 'urgent';
       if (
         delivery?.displayToasts &&
         (!quietNow(delivery) || critical) &&
@@ -231,12 +242,27 @@ export const useNotifications = defineStore('notifications', () => {
         event.payload.present !== false
       ) {
         const priority = event.payload.priority;
-        toast.show(
-          String(i18n.global.t('workspace.notificationsReceived')),
-          priority === 'urgent' ? 'error' : priority === 'high' ? 'warning' : 'info',
-        );
+        const failed = media && event.payload.kind === 'media_processing_failed';
+        const kind =
+          failed || priority === 'urgent' ? 'error' : priority === 'high' ? 'warning' : 'info';
+        if (media) {
+          const key = failed ? 'workspace.mediaProcessingFailures' : 'workspace.mediaUpdates';
+          const group = key + ':' + kind;
+          const previous = mediaToasts.get(group);
+          const message = (count: number) => i18n.global.t(key, { count: i18n.global.n(count) });
+          if (
+            previous &&
+            toast.update(previous.id, { message: message(previous.count + 1), kind })
+          ) {
+            previous.count++;
+            return;
+          }
+          const first = failed ? i18n.global.t('workspace.notificationMediaFailed') : message(1);
+          mediaToasts.set(group, { id: toast.show(first, kind), count: 1 });
+        } else {
+          toast.show(i18n.global.t('workspace.notificationsReceived'), kind);
+        }
         if (delivery.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(100);
-        const category = typeof event.payload.category === 'string' ? event.payload.category : '';
         if (
           preferences.value.value?.some(
             (preference) => preference.category === category && preference.sound,
@@ -276,6 +302,8 @@ export const useNotifications = defineStore('notifications', () => {
     void refresh();
     refreshSettings();
     stop = () => {
+      clearTimeout(mediaRefresh);
+      for (const item of mediaToasts.values()) toast.dismiss(item.id);
       unsubscribe();
       unsubscribeStatus();
       clearInterval(timer);

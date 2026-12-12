@@ -154,7 +154,10 @@ onMounted(load);
         {{ $t('common.retry') }}
       </AppButton>
     </AppErrorState>
-    <AppCard v-else-if="status">
+    <AppCard
+      v-else-if="status"
+      stacked
+    >
       <AppPageHeader
         :title="$t('security.mfaTitle')"
         :heading-level="2"
@@ -173,7 +176,7 @@ onMounted(load);
       <p v-if="status.verifiedAt">
         {{ $t('security.mfaAt') }}: {{ formatDateTime(status.verifiedAt, locale) }}
       </p>
-      <div class="core-mfa__actions">
+      <div class="app-inline-actions">
         <AppButton
           v-if="!status.totpEnabled"
           :loading="busy"
@@ -304,17 +307,7 @@ onMounted(load);
   display: grid;
   gap: var(--space-16);
 }
-.core-mfa .app-card {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-12);
-}
 .core-mfa p {
   color: var(--text-2);
-}
-.core-mfa__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
 }
 </style>

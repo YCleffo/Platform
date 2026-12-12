@@ -1,169 +1,105 @@
 import { ApiResponseError } from '../errors';
+import { isNullableString, isRecord } from '../guards';
 import { coreAdminHttp } from './adminHttp';
 
-export interface CorePermission {
+interface CoreRbacEntry {
   id: string;
   code: string;
   name: string;
-  description: string;
-  module: 'core' | 'commercial' | 'education' | 'platform';
-}
-
-export interface CoreRole {
-  id: string;
-  name: string;
-  code: string;
-  description: string;
+  description: string | null;
   isSystem: boolean;
-  permissions: string[];
   createdAt: string;
   updatedAt: string;
 }
 
-export interface AccountRoleAssignment {
-  accountId: string;
-  roleId: string;
-  roleCode: string;
-  roleName: string;
-  assignedAt: string;
-  assignedBy: string;
+export interface CorePermission extends CoreRbacEntry {
+  moduleId: string | null;
 }
 
-const object = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
-const text = (v: unknown): v is string => typeof v === 'string' && v !== '';
-const booleanVal = (v: unknown): v is boolean => typeof v === 'boolean';
+export interface CoreRole extends CoreRbacEntry {
+  isProtected: boolean;
+}
 
-export function isPermission(v: unknown): v is CorePermission {
+type Guard<T> = (value: unknown) => value is T;
+type RolePermissions = { permissions: string[] };
+
+function hasRbacFields(value: unknown): value is CoreRbacEntry & Record<string, unknown> {
   return (
-    object(v) &&
-    text(v.id) &&
-    text(v.code) &&
-    text(v.name) &&
-    typeof v.description === 'string' &&
-    (v.module === 'core' ||
-      v.module === 'commercial' ||
-      v.module === 'education' ||
-      v.module === 'platform')
+    isRecord(value) &&
+    [value.id, value.code, value.name, value.createdAt, value.updatedAt].every(
+      (field) => typeof field === 'string' && field !== '',
+    ) &&
+    isNullableString(value.description) &&
+    typeof value.isSystem === 'boolean'
   );
 }
 
-export function isRole(v: unknown): v is CoreRole {
+export function isPermission(value: unknown): value is CorePermission {
+  return hasRbacFields(value) && isNullableString(value.moduleId);
+}
+
+export function isRole(value: unknown): value is CoreRole {
+  return hasRbacFields(value) && typeof value.isProtected === 'boolean';
+}
+
+function isRolePermissions(value: unknown): value is RolePermissions {
   return (
-    object(v) &&
-    text(v.id) &&
-    text(v.name) &&
-    text(v.code) &&
-    typeof v.description === 'string' &&
-    booleanVal(v.isSystem) &&
-    Array.isArray(v.permissions) &&
-    v.permissions.every(text) &&
-    text(v.createdAt) &&
-    text(v.updatedAt)
+    isRecord(value) &&
+    Array.isArray(value.permissions) &&
+    value.permissions.every((code) => typeof code === 'string' && code !== '')
   );
 }
 
-export function isAccountRoleAssignment(v: unknown): v is AccountRoleAssignment {
-  return (
-    object(v) &&
-    text(v.accountId) &&
-    text(v.roleId) &&
-    text(v.roleCode) &&
-    text(v.roleName) &&
-    text(v.assignedAt) &&
-    text(v.assignedBy)
-  );
+async function listAll<T>(path: string, isItem: Guard<T>, signal?: AbortSignal): Promise<T[]> {
+  const items: T[] = [];
+  let total = 0;
+  do {
+    const offset = items.length;
+    const query = `${path}?offset=${offset}&limit=100`;
+    const page = await coreAdminHttp.get<unknown>(query, signal);
+    if (
+      !isRecord(page) ||
+      !Array.isArray(page.items) ||
+      !page.items.every(isItem) ||
+      !isRecord(page.pagination) ||
+      page.pagination.offset !== offset ||
+      typeof page.pagination.total !== 'number' ||
+      !Number.isSafeInteger(page.pagination.total) ||
+      page.pagination.total < 0 ||
+      (page.pagination.total > offset && page.items.length === 0)
+    ) {
+      throw new ApiResponseError(query);
+    }
+    total = page.pagination.total;
+    items.push(...page.items);
+  } while (items.length < total);
+  return items;
 }
 
-function checked<T>(value: unknown, valid: (v: unknown) => boolean, path: string): T {
-  if (!valid(value)) throw new ApiResponseError(path);
-  return value as T;
-}
+const rolePermissionsPath = (roleId: string) =>
+  `/core/roles/${encodeURIComponent(roleId)}/permissions`;
 
 export const coreRbacApi = {
-  async listPermissions(): Promise<CorePermission[]> {
-    const path = '/core/permissions';
-    const res = await coreAdminHttp.get(path);
-    return checked<{ items: CorePermission[] }>(
-      res,
-      (v) => object(v) && Array.isArray(v.items) && v.items.every(isPermission),
-      path,
-    ).items;
+  listPermissions(signal?: AbortSignal): Promise<CorePermission[]> {
+    return listAll('/core/permissions', isPermission, signal);
   },
-
-  async listRoles(): Promise<CoreRole[]> {
-    const path = '/core/roles';
-    const res = await coreAdminHttp.get(path);
-    return checked<{ items: CoreRole[] }>(
-      res,
-      (v) => object(v) && Array.isArray(v.items) && v.items.every(isRole),
-      path,
-    ).items;
+  listRoles(signal?: AbortSignal): Promise<CoreRole[]> {
+    return listAll('/core/roles', isRole, signal);
   },
-
-  async getRole(roleId: string): Promise<CoreRole> {
-    const path = `/core/roles/${encodeURIComponent(roleId)}`;
-    const res = await coreAdminHttp.get(path);
-    return checked<CoreRole>(res, isRole, path);
+  async getRolePermissions(roleId: string, signal?: AbortSignal): Promise<string[]> {
+    const path = rolePermissionsPath(roleId);
+    const result = await coreAdminHttp.get<unknown>(path, signal);
+    if (!isRolePermissions(result)) throw new ApiResponseError(path);
+    return result.permissions;
   },
-
-  async createRole(payload: {
-    name: string;
-    code: string;
-    description?: string;
-    permissions: string[];
-  }): Promise<CoreRole> {
-    const path = '/core/roles';
-    const res = await coreAdminHttp.post(path, payload);
-    return checked<CoreRole>(res, isRole, path);
-  },
-
-  async patchRole(
+  async setRolePermissions(
     roleId: string,
-    payload: {
-      name?: string;
-      description?: string;
-      permissions?: string[];
-    },
-  ): Promise<CoreRole> {
-    const path = `/core/roles/${encodeURIComponent(roleId)}`;
-    const res = await coreAdminHttp.patch(path, payload);
-    return checked<CoreRole>(res, isRole, path);
-  },
-
-  async deleteRole(roleId: string): Promise<void> {
-    const path = `/core/roles/${encodeURIComponent(roleId)}`;
-    const res = await coreAdminHttp.delete(path);
-    checked(res, (v) => object(v) && v.status === 'deleted', path);
-  },
-
-  async setRolePermissions(roleId: string, permissions: string[]): Promise<CoreRole> {
-    return this.patchRole(roleId, { permissions });
-  },
-
-  async getAccountRoles(accountId: string): Promise<AccountRoleAssignment[]> {
-    return this.listAccountRoles(accountId);
-  },
-
-  async listAccountRoles(accountId: string): Promise<AccountRoleAssignment[]> {
-    const path = `/core/accounts/${encodeURIComponent(accountId)}/roles`;
-    const res = await coreAdminHttp.get(path);
-    return checked<{ items: AccountRoleAssignment[] }>(
-      res,
-      (v) => object(v) && Array.isArray(v.items) && v.items.every(isAccountRoleAssignment),
-      path,
-    ).items;
-  },
-
-  async assignAccountRole(accountId: string, roleId: string): Promise<AccountRoleAssignment> {
-    const path = `/core/accounts/${encodeURIComponent(accountId)}/roles`;
-    const res = await coreAdminHttp.post(path, { roleId });
-    return checked<AccountRoleAssignment>(res, isAccountRoleAssignment, path);
-  },
-
-  async revokeAccountRole(accountId: string, roleId: string): Promise<void> {
-    const path = `/core/accounts/${encodeURIComponent(accountId)}/roles/${encodeURIComponent(roleId)}`;
-    const res = await coreAdminHttp.delete(path);
-    checked(res, (v) => object(v) && v.status === 'revoked', path);
+    permissions: string[],
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    const path = rolePermissionsPath(roleId);
+    const result = await coreAdminHttp.put<unknown>(path, { permissions }, signal);
+    if (!isRolePermissions(result)) throw new ApiResponseError(path);
+    return result.permissions;
   },
 };

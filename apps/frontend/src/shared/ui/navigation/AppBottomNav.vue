@@ -212,7 +212,15 @@ function lostCapture(event: PointerEvent): void {
   if (event.target === event.currentTarget) endPointer(event, true);
 }
 
-watch([() => route.fullPath, () => props.hidden, () => props.blockOffset], () => finish(true));
+watch(
+  [
+    () => route.fullPath,
+    () => props.hidden,
+    () => props.blockOffset,
+    () => props.items.map((item) => item.routeName).join('/'),
+  ],
+  () => finish(true),
+);
 watch(
   () => props.disableScrub,
   (disabled) => {

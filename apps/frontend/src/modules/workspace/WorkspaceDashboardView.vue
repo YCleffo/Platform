@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { Layers, RotateCw } from '@/shared/ui/icons';
 import {
   workspaceApi,
@@ -26,7 +27,8 @@ import { useOperationsCenter } from './useOperationsCenter';
 import { useWorkspaceAction } from './useWorkspaceAction';
 import WorkspaceNavigation from './WorkspaceNavigation.vue';
 
-const { t, locale } = useI18n();
+const { t, te, locale } = useI18n();
+const auth = useAdminAuthStore();
 const router = useRouter();
 const operations = useOperationsCenter();
 const { run, confirmation, confirm, dismiss } = useWorkspaceAction(() => {
@@ -63,7 +65,8 @@ const quickActions = computed(() =>
 );
 
 function dashboardLabel(id: string, fallback: string): string {
-  return t(`workspace.dashboardLabels.${id.replaceAll('.', '_')}`, fallback);
+  const key = `workspace.dashboardLabels.${id.replaceAll('.', '_')}`;
+  return te(key) ? t(key) : fallback;
 }
 
 let loadSeq = 0;
@@ -364,7 +367,9 @@ onBeforeUnmount(() => {
                 </strong>
                 <span class="ws-widget__item-sub">
                   {{ entry.subtitle ? `${entry.subtitle} · ` : ''
-                  }}{{ formatDateTime(entry.createdAt, locale) }}
+                  }}{{
+                    formatDateTime(entry.createdAt, locale, auth.identity?.timezone ?? undefined)
+                  }}
                 </span>
               </div>
               <AppBadge
@@ -410,7 +415,7 @@ onBeforeUnmount(() => {
               <div class="ws-widget__item-copy">
                 <strong class="ws-widget__item-title">{{ op.title }}</strong>
                 <span class="ws-widget__item-sub">
-                  {{ formatDateTime(op.updatedAt, locale) }}
+                  {{ formatDateTime(op.updatedAt, locale, auth.identity?.timezone ?? undefined) }}
                 </span>
               </div>
               <AppBadge

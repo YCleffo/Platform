@@ -927,8 +927,11 @@ export const educationApi = {
     ),
   groupStudents: (org: string, id: string, offset = 0, signal?: AbortSignal) =>
     get(query(`/groups/${pathId(id)}/students`, offset), org, pageGuard(studentGuard), signal),
-  students: (org: string, offset = 0, signal?: AbortSignal) =>
-    get(query('/students', offset), org, pageGuard(studentGuard), signal),
+  students: (org: string, offset = 0, signal?: AbortSignal, search = '') => {
+    const term = search.trim();
+    const path = term ? `/students?q=${encodeURIComponent(term)}` : '/students';
+    return get(query(path, offset), org, pageGuard(studentGuard), signal);
+  },
   candidates: (org: string, offset = 0, signal?: AbortSignal) =>
     get(query('/people/candidates', offset), org, pageGuard(named), signal),
   files: (org: string, offset = 0, lessonId?: string, signal?: AbortSignal) =>

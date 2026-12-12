@@ -10,7 +10,8 @@ import { coreAdminSession } from '@/core/admin/session';
 import { educationApi } from './api';
 import { activityApi } from './activityApi';
 import GroupActivitiesView from './GroupActivitiesView.vue';
-vi.mock('vue-router', () => ({
+vi.mock('vue-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue-router')>()),
   useRoute: () => ({ params: { id: 'group-a' } }),
   RouterLink: { name: 'RouterLink', props: ['to'], template: '<a><slot /></a>' },
 }));
@@ -19,7 +20,10 @@ vi.mock('@/core/admin/adminAuthStore', () => ({ useAdminAuthStore: () => ({ can:
 vi.mock('./i18n', () => ({
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
 }));
-vi.mock('./resources', async (importOriginal) => ({ ...(await importOriginal<typeof import('./resources')>()), useEducationError: () => () => 'Request failed' }));
+vi.mock('./resources', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./resources')>()),
+  useEducationError: () => () => 'Request failed',
+}));
 vi.mock('./api', () => ({
   educationApi: {
     group: vi.fn(),
@@ -114,7 +118,9 @@ describe('teacher activity assignment and period integration', () => {
     const revealMenu = document.getElementById('activity-config-reveal-policy-menu');
     const policies = revealMenu?.querySelectorAll<HTMLElement>('[data-menu-id]');
     expect(Array.from(policies ?? [], (option) => option.dataset.menuId)).toEqual([
-      'after_grading', 'immediate', 'never',
+      'after_grading',
+      'immediate',
+      'never',
     ]);
   });
 

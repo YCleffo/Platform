@@ -19,27 +19,39 @@ After login, the context loading is handled by the target screen. “Today” do
 | `modules/commercial` | Login, initial setup, catalog, account, security, invitations, calculations, usage, analytics, auditing |
 | `modules/admin` | Core administrative pages, session generation/caching/operations, individual login, recovery, and callback pages |
 | `modules/commercial/operator` | Independent Commercial session, personal data and finance |
-| `modules/education` | Explicitly included teaching area on Core with separate access and data areas |
+| `modules/education` | Optional teacher, student, and parent workspaces on Core, scoped to the current role and organization |
 | `modules/settings` | Layout, overall configuration template, component examples |
 | `shared` | HTTP transport and checks, interface, localization, formatting, validation, local resources |
 
-`shared/ui` does not import `core`/`modules`; general components do not perform HTTP requests. Layer `shared/api/core` is Core API adapters that are allowed to depend on the Core session and client identifier; this is the only infrastructure boundary `shared` aware of Core. `core` statically imports feature modules. Modules use public contracts `core/shared`. Core Account, Control User, and Commercial Account are different accounts.
+`shared/ui` owns presentation and uses only shared interfaces and external dependencies. `shared/api/core` is the infrastructure boundary in `shared` where the Core API adapters can use the Core session and client identifier. Feature modules use public contracts from `core` and `shared`. Static imports between `core` and feature modules follow that direction. Core Account, Control User, and Commercial Account are distinct entities.
 
 ## Interface layout
 
-Generally, `AppLayout` scrolling is limited to the `[data-app-scroll]` content area. If the route has a separate scrollable panel `[data-app-scroll-panel]`, the position is saved and restored for that panel. The header is outside the scroll, and the bottom navigation is mounted in `body`. When navigating back or forward, the router smoothly restores the saved position after page transition. With animations disabled, the position is restored immediately. General dialogues block and restore content scrolling.
+Open **Interface settings → Bottom navigation** to change the order of links on a phone. `AppWorkspaceShell` passes available pages to `app/layouts/bottomNavigation.ts`. The `AppBottomNav` bar and swipe gestures share the same order. The full menu and desktop navigation keep their existing links. For each account and workspace the browser stores only item names. The current menu supplies destinations, selected child parameters, icons and labels. Changes in another tab update the bar without remounting the open page.
+
+In `AppWorkspaceShell`, scrolling is limited to the `[data-app-scroll]` content area. If the route has a separate scrollable panel `[data-app-scroll-panel]`, the position is saved and restored for that panel. The header is outside the scroll, and the bottom navigation is mounted in `body`. When navigating back or forward, the router smoothly restores the saved position after page transition. With animations disabled, the position is restored immediately. General dialogues block and restore content scrolling.
 
 On mobile, the shell adds scrolling space when content reaches behind the floating bottom navigation. Form actions can scroll above the navigation even when the page fits in the original scroll area.
 
 On desktop, the divider under the `AppWorkspaceShell` sidebar heading lines up with the bottom of the header. The toggle to the left of the brand and the section icons stay in place when switching modes. Labels fade out in accordance with motion preferences. The collapsed sidebar is as wide as the header is tall. Its scrollbar is hidden, but scrolling and keyboard access to every link are preserved.
 
+When a sidebar or settings link is truncated, hovering or focusing it with the keyboard shows its full label. Every icon in the collapsed sidebar has a tooltip. Escape dismisses the tooltip and keeps the link focused. Set the full name in `aria-label`, add `v-tooltip.right.overflow="true"`, and mark the nested label with `data-tooltip-label` if it has less space than the link.
+
 On desktop, scroll thumbs fade in on hover or keyboard focus and fade out on exit. `AppScrollArea` places the shared `AppScrollRail` beside a native scroll viewport. Settings, bounded tables, and navigation menus use it. Bounded tables put the rail in the page's side padding without reserving a separate column. The rail sits outside the frame with clearance at both ends and controls the same viewport by wheel, drag, or keyboard. Touch and high-contrast modes show the thumb without hover. Horizontally scrollable areas keep native controls, and the fade respects motion preferences.
 
 On the Core dashboard, metric cards fill each row according to the available width and the current role's access. Short captions leave route names unchanged, and the full names are available in tooltips and in the chart. Bars within each chart share the same track edges. Hovering highlights the whole row and shows only the percentage beside the pointer, without intercepting pointer events. Platform records use the largest count as the denominator, and account statuses use the displayed accounts. Tooltips are also available on keyboard focus and on tap.
 
-The Core organization directory uses a [paginated API](../../contracts/openapi/core-organizations-accounts.yaml). Only the rows scroll inside the rounded table frame, so the toolbar and column headings stay in place. The scroll thumb sits beside the frame. The arrows flank the current and total page numbers. Selecting those numbers opens the page jump. When the page loads, only the rows slide in from the direction of the selected page. Refresh and sort do not trigger this animation, and reduced motion disables it. Next to the directory title, the shell displays the total accessible records from the last unfiltered response without making another request. On narrow screens pagination and page size move below the toolbar, and the sort control stays above the list. The field instantly filters loaded rows by name and code. Select “Search all organizations” or press Enter to search the entire accessible directory on the server. The default request is 25 records. Changing the server query, sort, or page size returns to the first page.
+The Core organization directory uses a [paginated API](../../contracts/openapi/core-organizations-accounts.yaml). Only the rows scroll inside the rounded table frame, so the toolbar and column headings stay in place. The scroll thumb sits beside the frame. The arrows flank the current and total page numbers. Selecting those numbers opens the page jump. When the user changes pages, only the rows slide in from the direction of the selected page. With reduced motion, the rows update immediately. Next to the directory title, the shell displays the total accessible records from the last unfiltered response without making another request. The field instantly filters loaded rows by name and code. Select “Search all organizations” or press Enter to search the accessible organization directory on the server. The default request is 25 records. Changing the server query, sort, or page size returns to the first page.
 
-Review, Disk, search, and cart receive a list of available organizations separately from chat via `GET /api/workspace/context`. One session request splits pages of workspace, catalog `/modules`, and the overall interface. When no active membership exists, pages do not request data without an organization. Navigation from Core admin panel to Disk and catalog is performed within SPA and stores its session in memory.
+Core routes `/admin`, `/drive`, `/workspace`, `/modules`, `/search`, `/trash`, `/notifications-center`, `/chat` and `/activities` share an `AppWorkspaceShell` instance in `AdminLayout`. Absolute child paths preserve deep links. Navigation between these pages retains the header, sidebar state and Core session. Account permissions determine which administration links appear. Signing out of Core leaves a concurrent Commercial session intact.
+
+The workspace dashboard, Drive, search and trash load available organizations from `GET /api/workspace/context` separately from chat. These pages, the module directory and the shell share one request per session. Without an active membership, pages skip requests that require an organization.
+
+Drive uses `AppTableToolbar` and standard-size controls for search, file type and sorting. On desktop the sort control fits its selected value and search uses the remaining space. When space is tight, the sort control shows the column name and a direction arrow. The menu and accessible name retain the full label. On mobile search moves to the header and the file type filter appears under more actions. List and grid buttons expose their selection with `aria-pressed`.
+
+The list uses `AppDataTable`. Open a file by its name. Both the list and the grid use `AppFilePreview` and a shared actions menu for downloads, details, moves and trash. Selection mode supports Shift ranges on the current table page. The toolbar and sortable headers share one sort order. `GET /api/media` searches by name across the owner's folders and applies filters and sorting before pagination. The summary covers all files owned in the active organization.
+
+Uploads require an active organization membership. Drive shows a single success message for the batch and uses the selected files for local thumbnails during processing. After a reload, it uses the available Media variants. For an image without a preview variant the shared viewer opens the original subject to its size limit.
 
 Summary, modules, search, trash, and notifications use one set of tabs. In these sections, the header and mobile menu do not repeat tab links. The header button opens page search or global search for Core users. The Spotlight shortcut opens commands and navigation.
 
@@ -50,6 +62,8 @@ The workspace summary and Spotlight use `useWorkspaceAction` to confirm and run 
 Switching organizations closes dialogs for files from the previous organization. After a partial failure while moving or deleting files, Drive reflects the completed actions and retries the remaining files.
 
 Background `AppHeader` spans the entire window width. Only its content and workspace `AppWorkspaceShell` are limited by a common limit of 2560 CSS px with adaptive side margins. Forms, reading pages, and narrow scenarios still use the appropriate size `AppPage` within the working container.
+
+Education sign-in, invitation activation, and workspace selection use the same header through `AuthLayout`. This layout already provides `main` and the `AppAuthFrame` card. Only `AppWorkspaceShell` mounts the animated `AppBottomNav`.
 
 On desktop, the workspace starts at `--space-12` below the header and maintains a lower margin `--space-24`. The height of a individual scrollable panel is based on both margins.
 
@@ -65,7 +79,7 @@ Large subsystems follow this rule: Messenger collects `ChatConversationList`, `C
 
 Activity owns the assessment constructor, question editors, question bank, question types, and their Russian and English copy. Education pages reuse these components and provide the organization context and actions allowed for the current role. Activity Studio can use the constructor with Education disabled.
 
-## Legal templates pages
+## Canonical page templates
 
 The standard page is composed of common templates; the markup for the header, container, states, and pagination is not copied into the View.
 
@@ -95,7 +109,7 @@ Order of page creation:
 2. Choose a canonical template and submit header, data, permissions, handlers and specialized slots.
 3. Format repeated sections using `AppPageSection`/`AppSettingsSection`, parameter lines using `AppSettingsRow`, tables using `AppDataTable`.
 4. Implement tabs through `AppTabs`. They remain on the same line and scroll within the component if they do not fit. `scrollable` preserves the natural width of tabs for long optional navigation.
-5. Pass table pagination to `AppDataTable`. Use the `search` slot for the primary field, `filters` for extra filters, and `toolbar-actions` for table actions. When the page owns the results state, mount the same `AppTableToolbar` in the page's `toolbar` slot. Desktop keeps search, pagination, and actions above the rows. On mobile, search opens in the header and sorting has a compact button. “More table controls” expands filters, actions, selection, and pagination. The panel stays expanded when changing pages. Lists use pagination through `AppCollectionPage` and `AppPagination`. The arrow buttons and page jump share an `update:offset` or `update:page` handler. If the API returns the next offset, pass it as `nextOffset` and use `null` on the last page. Cursor mode emits `next` to append new results.
+5. Pass table pagination to `AppDataTable`. Use the `search` slot for the primary field, `filters` for extra filters, and `toolbar-actions` for table actions. When the page owns the results state, mount the same `AppTableToolbar` in the page's `toolbar` slot. Desktop keeps search, pagination, and actions above the rows. On mobile, a field with `header-search="local"` opens in the header, and sorting has a compact button. “More table controls” expands filters, actions, selection, and pagination. Action buttons fill the available width. The pagination row below them keeps its page-size dropdown when page size is configurable. The panel stays expanded when changing pages. Lists use pagination through `AppCollectionPage` and `AppPagination`. The arrow buttons and page jump share an `update:offset` or `update:page` handler. If the API returns the next offset, pass it as `nextOffset` and use `null` on the last page. Cursor mode emits `next` to append new results.
 6. Local styles should be left for unique content only. Do not override general components through `:deep()` or `!important`.
 7. Pages do not contain their own `<h1>`, page width container, local tables, and local loading/error/null states.
 
@@ -140,13 +154,15 @@ The overall transport of signed downloads of Education terminates `PUT` after 15
 | `/invitation` | Public preview; acceptance/refusal after login |
 | `/settings/security` | MFA, backup codes, password, sessions and feedback, additional confirmation |
 | `/settings/privacy` | Server-side export of user personal data |
-| `/settings` | Topic, language, dimensions, margins, animations and shadows without login |
+| `/settings` | Theme, language, sizes, spacing, motion, and shadows, available without signing in |
+| `/search` | Global search over accessible Core workspace data, with the query and filters in the URL |
 | `/__dev/components` | dev/test. Table with filter shows above the grid, and on phone it shows one opened record at a time. You can try a carousel under the grid |
 | `/admin/login` | Separate admin login, without client tokens |
 | `/admin/security`, `/admin/security/mfa`, `/admin/security/sessions` | Password, MFA connection/disconnection, codes, own devices and Core sessions; a separate typed adapter |
 | `/activate`, `/password-reset`, `/mfa-recovery` | One-time Core links from email: activation, password and MFA restoration |
 | `/admin/forgot-password`, `/admin/mfa-recovery`, `/auth/callback/:provider` | Core reset/recovery request, reverse call Google/Telegram |
 | `/admin`, `/admin/organizations`, `/admin/persons`, `/admin/accounts`, `/admin/rbac`, `/admin/modules`, `/admin/settings`, `/admin/privacy`, `/admin/privacy/registry`, `/admin/audit` | Core administration: entity operations, lifecycles, RBAC, settings, personal data, privacy registry, audit |
+| `/admin/profile`, `/admin/profile/preferences`, `/admin/profile/consents` | Personal data, account preferences, and consents for the current Core account |
 | `/admin/profile/privacy`, `/admin/profile/privacy/:id` | Own and representative requests to Core, statuses/durations, one-time response and JSON download |
 | `/admin/privacy/requests/:id` | Operator card: evidence, corrections, deadlines, restrictions/termination; only offline request is accepted |
 | `/admin/finance`, `/operator` | Separate Commercial operator session: requests, incidents, external compensations with MFA and independent verifier |
@@ -163,7 +179,11 @@ Public pages, Commercial Control Panel, Core Admin, and Education work sections 
 
 Section links in the header, sidebar, bottom navigation, mobile menu, route tabs, and settings directory use `AppNavLink`. The caller sets the current section for `aria-current`, including on nested routes. An ordinary navigation closes the mobile menu, while opening a link in a new tab leaves the menu open.
 
-`AppWorkspaceShell` places theme and language shortcuts and the shared Appearance page link in the desktop header and mobile menu. It shows sign-in or sign-out according to the workspace's session action. The teacher workspace places the organization name or switcher at the center of the header, leaving room for search, notifications, profile, and the menu. `EducationPortalLayout` supplies the tabs and context switching for the student and parent portals. Both portals open the Core self-service profile from the header avatar.
+In an authenticated workspace, the header avatar opens `AppShellProfile`. The card groups the current identity, account actions, theme, language and sign-out. Switching identities asks for confirmation and signs out of that workspace. Core can open another sign-in in a separate tab without copying session credentials. The mobile drawer also offers interface shortcuts.
+
+The monitor icon opens **Interface settings** for appearance, keyboard shortcuts and navigation. `interfaceRoutes` mounts the same sections inside the current Core, teacher, student, parent or operator layout under `interface`. The public site uses `/settings`. **System settings** at `/admin/settings` change platform configuration and require the corresponding permissions.
+
+The teacher workspace places the organization name or switcher at the center of the header, leaving room for search, notifications, profile, and the menu. `EducationPortalLayout` supplies the tabs and context switching for the student and parent portals.
 
 On mobile width, the menu appears at the top and shifts the page along with the header and bottom navigation. The button remains at the top right, and its bars transform into a cross icon. The active capsule expands with the label, which moves out from under the icon. When dragging the active capsule, the page moves with the finger, and the target section opens after release. Cancel returns the page to its original position. Draging shows the label of the target section and does not initiate its queries in advance. With animations disabled, navigation remains stationary.
 
@@ -213,7 +233,7 @@ For compact actions, use `AppButton` with `icon` and localized `label` or `AppIc
 
 `AppCard` accepts `as` (`div`, `article`, `section`, `aside`, `form`, `li`, `figure`, `details`) and `padding`, thus object semantics are not replaced by a wrapper. `AppInput` with `multiline`/`rows` owns a multi-line text field, preserving the label, hint, error, `name`, and native form reset; `autoGrow`/`maxRows` allow the composer field to reach a height up to a specified limit without page overflow. `AppCheckbox` with `hideLabel` is used in tables and grids where the label remains accessible name, while `AppFileDropzone` displays a visible repeat button after a network error. The custom classes `.edu-button`, `.edu-icon-button`, `.edu-card`, `.edu-badge`, `.edu-input`, `.edu-field`, and `.edu-modal` in Education and Chat have been removed: their consumers have been transferred to general controls, and the object layouts remain in local styles.
 
-Use `AppItemList` for short lists. Set `ordered` for an ordered list and `flush` for rows with separators inside a single card. Use `AppProgress` for completion and file transfers.
+Use `AppItemList` for short lists. Set `ordered` for an ordered list and `flush` for rows with separators inside a single card. `AppProgress` displays learning progress, device synchronization, and file transfers. Supply an accessible label and pass the current and maximum values in the same units shown on screen. Set `value` to `null` when the amount of work is unknown.
 
 `AppCard` uses the `stacked` prop to lay out content vertically with shared spacing. Inline notices use `.app-notice` with a modifier for information, success, warning, or error. Use `.app-notice--flush` when the surrounding layout controls spacing between blocks.
 
@@ -223,7 +243,7 @@ Use `AppItemList` for short lists. Set `ordered` for an ordered list and `flush`
 
 The `segmented` variant for `AppRadioGroup` is designed for short mutually exclusive settings. It uses native radio buttons and one movable indicator. The radii of the components are taken from tokens and changed via the overall slider 'Radius of angles' in external appearance settings.
 
-Tooltips open on hover and keyboard focus. Moving the pointer onto a tooltip keeps it visible and lets clicks reach the control underneath. A tooltip fades when the pointer leaves this area and the trigger has lost keyboard focus. With reduced motion, it closes immediately. A regular tooltip prefers the space below, while the collapsed sidebar prefers the right side. Tooltips shift or flip at viewport edges and reposition on scroll and resize. `Escape` dismisses the tooltip.
+Tooltips open on hover and keyboard focus. Pointer events pass through them. When the pointer leaves the trigger, the tooltip closes if the trigger lacks keyboard focus. `Escape` also closes the tooltip. Reduced motion disables the dismissal animation. A regular tooltip prefers the space below, and the collapsed sidebar prefers the right side. Tooltips shift or flip at viewport edges and reposition on scroll and resize.
 
 `AppMenu` displays combinations within 500 ms after hovering or keyboard focus. For a reassigning command, pass `shortcutAction`. The menu takes a combination from the overall registry, considers the platform, and opens hints according to the "Key combination in menu" setting.
 
@@ -251,7 +271,9 @@ When scrolling through the list, the current color does not change. The preview 
 
 Interface combinations define the overall registry `shared/navigation/shortcuts.ts`. In `/settings/shortcuts`, new combinations can be added or original ones can be restored. Signatures, context menus, and handlers read the same values. System and browser commands are not overridden. Spotlight immediately displays suitable pages and commands, while search for protected entities uses the existing API in the active organization.
 
-The global search page uses `AppSearchField` and `useWorkspaceSearch`. Matching active requests share a response within the same organization and session. The search discards stale responses after an organization or session change. Results are paginated and filters are stored in the URL. Spotlight can open the global search page with the current query.
+`AppSearchField` with `header-search="local"` registers the current page's field with the header. On desktop, the search button focuses the field beside the results. On mobile, the same field opens in the header and stays connected to the page's results. Closing the local search in the header clears the query and returns focus to the button. When the page has no matches and global search is available, `AppSearchEmptyAction` shows “Go to global search” under the message and passes the entered query to `/search?q=…`.
+
+The `/search` page uses `AppSearchField` and `useWorkspaceSearch`. Matching active requests share a response within the same organization and session. The search discards stale responses after an organization or session change. Results are paginated and filters are stored in the URL. Spotlight can open the global search page with the current query.
 
 `AppDataTable` Local search is designed for already loaded lines. Line actions can be passed through `rowMenu`; right-click, keyboard menu, and the three-point button open one list. The general local buffer copies the line snapshot, duplicates it with a new identifier, and moves the cut line only when inserting. It is not written into the system buffer or browser storage. Server-side changes remain with the data owner. Visitor count uses membership search and triggers the normal mark from the mobile menu.
 
@@ -263,8 +285,8 @@ The `AppDataTable` selection mode supports Shift ranges, Ctrl or Command toggles
 | --- | --- |
 | Density | Compact, normal, spacious; coefficients 0.85 / 1 / 1.15 |
 | Font | 90–140%, size and height of the text together |
-| Distance between blocks | 4–24 px, default 12 px. Common token `--gap-blocks` for configuration cards and standard page templates |
-| General spacing scale | 75–125% of the density surface. Does not recalculate the distance between blocks |
+| Distance between blocks | Base gap of 4–24 px, default 12 px. The `--gap-blocks` token multiplies this by the density factor for cards, standalone settings controls, and page columns |
+| General spacing scale | 75–125% on top of the chosen density. Does not rescale the independent block gap |
 | Buttons | 8–32 horizontally, 6–16 pixels vertically; no truncation at a fixed height |
 | Bumps | 0–150% |
 | Shadows | No, weak, normal, strong; focus ring is preserved |
@@ -302,11 +324,11 @@ On a wide screen of the panel, cascading, edges expand and limit themselves to t
 
 In the dialog menu, it is moved inside the modal window area: the first Escape closes the menu, the second closes the dialog. Clicking from outside does not take focus away from the new target. The lower slot is intended for list explanations.
 
-`AppContextMenu` is activated with the right button or Shift+F10/ContextMenu on the focused area. A special menu for line, file, or message has priority. On other areas, including header, buttons, links, images, and open lists, the general menu `SiteContextMenu.vue` applies. Shift+right button saves the browser menu. The native menu also remains on input fields, edited content, and elements with `data-native-context`. Without searching, focus is retained on the selected item; arrows on the button open the first or last item. Clearing the search retains focus on the field. Clicking an external label switches the menu once.
+`AppContextMenu` opens on right-click or Shift+F10/ContextMenu in the focused area. A special menu for a row, file, or message takes priority. The header, buttons, links, images, and open lists use `SiteContextMenu.vue`. `AppSearchField` uses the same menu for text-editing actions. Ordinary text fields, editable content, and elements with `data-native-context` use the browser menu. Shift+right-click also opens the browser menu. Without searching, focus moves to the selected item. Pressing an arrow key on the trigger opens the first or last item. Clearing the search keeps focus on the field. Clicking an external label toggles the menu once.
 
 On narrow screens, contextual actions open in the shared centered `AppDialog`. A noninteractive preview appears above the menu when the component supplies a source such as a table row, a Drive file, or a chat message. The original stays in place behind the blurred backdrop. Right-clicking or holding inside an open menu keeps it at the current level. The dialog preserves the scrollbar, page width, and scroll position. On desktop, contextual menus stay anchored to the point of invocation.
 
-`AppTabs` scrolls horizontally and shows a shadow at each edge with more tabs. The scrollbar is hidden. `AppSearchField` with `header-search="local"` filters the current page. On desktop, the header button focuses the field next to the results. On mobile, the same field opens in the header. When the page has no matches and global search is available, “Go to global search” appears under the empty message and opens `/search` with the entered query. The header uses the new page's search field after navigation. The global search page fetches results through `useWorkspaceSearch`, and Spotlight searches commands and links. Search fields support editing actions in the Platform context menu.
+`AppTabs` scrolls horizontally and shows a shadow at each edge with more tabs. The scrollbar is hidden.
 
 ## Tests and Launch
 
@@ -351,7 +373,7 @@ The switch changes settings immediately, the toggle selects a item. General/part
 
 ### Core's own settings and consents
 
-`/admin/profile` opens from the avatar in the Core header. Users with an active person record can edit their names, birth date, and avatar. The API resolves the person through the session. The job title is visible in the profile and can be edited in People with `core.persons.manage`. Only `core.superadmin` can change their own job title through that administrative endpoint. Job titles do not affect authorization.
+Choose **My account** from the Core header avatar menu to open `/admin/profile`. Users with an active person record can edit their names, birth date, and avatar. The API resolves the person through the session. The job title is visible in the profile and can be edited in People with `core.persons.manage`. Only `core.superadmin` can change their own job title through that administrative endpoint. Job titles do not affect authorization.
 
 Account language, time zone, notifications, and interface preferences are at `/admin/profile/preferences`. The teacher and Core profiles use `AccountLocaleTimeSettings` for account language and time zone. Consents are at `/admin/profile/consents`. The clients are in `shared/api/core` and the API contract is in `contracts/openapi/account-settings.yaml`. Partial updates preserve omitted values. Schema 2 stores sparse overrides. A `null` value resets a known leaf preference to its default.
 
@@ -401,9 +423,9 @@ In Vite's TLS development/preview, it will agree to HTTP/1.1 through ALPNCallbac
 
 ## Core configuration: modules, values, and publishing
 
-`/admin/modules` — list/card, confirmed inclusion/ exclusion. `/admin/settings` — system settings, flags and current public configuration. Before change/ removal, a specific key/code is read. Adapter `src/shared/api/core/configuration.ts`, [contract](../../contracts/openapi/core-configuration.yaml) for 17 operations.
+`/admin/modules` uses the shared collection table with search, pagination and row actions. Enabling and disabling a module require confirmation. `/admin/settings` — system settings, flags and current public configuration. Before change/ removal, a specific key/code is read. Adapter `src/shared/api/core/configuration.ts`, [contract](../../contracts/openapi/core-configuration.yaml) for 17 operations.
 
-`ConfigValueEditor` edits scalars/objects/lists with recursive fields, without a JSON text editor. false/0/null are preserved, numbers, names/duplicates of properties, limit 16 KB. There is no isPublic for module settings. Publication requires separate confirmation. Public preview reads an anonymous API without cookie/Bearer and does not apply arbitrary application keys. Secret-like keys are prohibited by server and adapter.
+System and module settings, feature flags and the public preview use `ConfigCollectionPanel`. `ConfigValueEditor` edits scalars/objects/lists with recursive fields, without a JSON text editor. false/0/null are preserved, numbers, names/duplicates of properties, limit 16 KB. There is no isPublic for module settings. Publication requires separate confirmation. Public preview reads an anonymous API without cookie/Bearer and does not apply arbitrary application keys. Secret-like keys are prohibited by server and adapter.
 
 Flags use module search, switch, range 0..100 and object editor. Without read permission the list is not triggered, connection is preserved. The interface shows configuration; the actual availability is determined by the server. Business diagram of API values is not yet disclosed; version — metadata.
 
@@ -413,9 +435,13 @@ Flags use module search, switch, range 0..100 and object editor. Without read pe
 
 ## Core reference guides and Commercial operator
 
+At `/admin/rbac`, open the table toolbar’s **More** menu for account role actions. Use the row menu or right-click for a specific record. The permission matrix requires both `core.rbac.read` and `core.rbac.manage`. It reads and replaces a role’s permissions with `GET` and `PUT /api/core/roles/{id}/permissions`. System and protected roles are read-only.
+
 `modules/admin/workbench/catalog.ts` describes 57 operations and resources with specific fields/requests: organizations, people, accounts, contacts, service data, RBAC/audit, personal data, and privacy registry. `TypedFields`/`EntityPicker` use available reference databases and explicit pagination. Searching only for loaded items, the button retrieves the next page. Without read permission, the request is not executed; to the operator, only the exact link/code remains. Unknown IDs and external documents are not replaced with fabricated alternatives. The four API endpoints for personal data work lists return only ID/name/status; distribution is limited by itself or by current account permissions. Main actions consider status; the server verifies permissions/rules. An undefined record is not repeated.
 
-Superadmin panel opens canonical working pages `/admin/organizations` and `/admin/accounts`. The status panel displays responses `/health/live`, `/health/ready`, and `/health/storage` without account data. HTTP 503 indicates unavailability, and when there is a connection error or an unexpected response, the status is unknown. The suspicious sessions tab does not replace the server failure with test records.
+Superadmin panel opens canonical working pages `/admin/organizations` and `/admin/accounts`. For superadmins, the overview and diagnostics pages share `PlatformHealthSection`. It displays responses `/health/live`, `/health/ready`, and `/health/storage` without account data. HTTP 503 indicates unavailability, and when there is a connection error or an unexpected response, the status is unknown. The suspicious sessions tab does not replace the server failure with test records.
+
+The Core filesystem card reads free and total capacity from the restricted diagnostics endpoint. [Readiness checks and diagnostics](../operations/READINESS.en.md).
 
 `/operator` uses a separate Commercial session in memory. `/operator/me` checks the privacy, finance and catalog grants. There is a [grant procedure for the Platform owner](../architecture/COMMERCIAL_SECURITY.en.md#platform-owner-access). `/operator/catalog` requires a catalog grant. Drafts and new versions are editable, and published terms are immutable.
 

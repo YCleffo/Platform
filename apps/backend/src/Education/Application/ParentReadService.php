@@ -136,7 +136,7 @@ final readonly class ParentReadService
     private function schedule(ParentScope $scope, array $query): array
     {
         [$from,$to,$start,$end] = $this->range($scope, $query);
-        $rows = $this->lessons($scope, $start, $end, 0, 101, false);
+        $rows = $this->lessons($scope, $start, $end, 0, 101, false, overlapping: true);
         return ['from' => $from,'to' => $to,'timezone' => $scope->timezone,
             'items' => $this->visibleLessons($scope, array_slice($rows, 0, 100)),'truncated' => count($rows) > 100];
     }
@@ -150,10 +150,11 @@ final readonly class ParentReadService
     }
 
     /** @return list<array<string, mixed>> */
-    private function lessons(ParentScope $scope, string $start, string $end, int $offset, int $limit, bool $descending, bool $completedOnly = false): array
+    private function lessons(ParentScope $scope, string $start, string $end, int $offset, int $limit, bool $descending, bool $completedOnly = false, bool $overlapping = false): array
     {
         $direction = $descending ? 'DESC' : 'ASC';
         $statusFilter = $completedOnly ? " AND l.status='completed'" : '';
+        $startFilter = $overlapping ? 'l.ends_at>CAST(:start AS timestamptz)' : 'l.starts_at>=CAST(:start AS timestamptz)';
         $rows = $this->all(
             "SELECT l.id::text,l.group_id::text AS \"groupId\",g.name AS \"groupName\",l.title,
             l.starts_at::text AS \"startsAt\",l.ends_at::text AS \"endsAt\",l.status,
@@ -167,7 +168,7 @@ final readonly class ParentReadService
             LEFT JOIN education.group_students gs ON gs.group_id=l.group_id AND gs.student_id=a.student_id AND gs.organization_id=l.organization_id
             LEFT JOIN education.lesson_results r ON r.lesson_id=l.id AND r.student_id=CAST(:student AS uuid) AND r.organization_id=l.organization_id
             LEFT JOIN education.lesson_reports report ON report.lesson_id=l.id AND report.organization_id=l.organization_id
-            WHERE l.organization_id=CAST(:org AS uuid) AND l.starts_at>=CAST(:start AS timestamptz) AND l.starts_at<CAST(:end AS timestamptz)
+            WHERE l.organization_id=CAST(:org AS uuid) AND $startFilter AND l.starts_at<CAST(:end AS timestamptz)
             AND (l.status='completed' OR gs.student_id IS NOT NULL)
             $statusFilter ORDER BY l.starts_at $direction,l.id $direction LIMIT :limit OFFSET :offset",
             [...self::params($scope),':start' => $start,':end' => $end,':offset' => $offset,':limit' => $limit],

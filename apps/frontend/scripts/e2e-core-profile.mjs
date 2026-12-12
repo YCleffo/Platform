@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { request as playwrightRequest } from 'playwright';
 import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
-import {
+import { shellAction,
   launchBrowser,
   navigateClientSide,
   selectDropdown,
@@ -195,7 +195,7 @@ try {
   await preferencesPage();
   assert.equal(await page.locator('#core-profile-email').isChecked(), true);
   assert.equal(await page.evaluate(() => document.documentElement.dataset.motion), 'reduced');
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await shellAction(page, 'logout', 'Sign out');
   await page.waitForURL((url) => url.pathname === '/admin/login');
   await page.waitForFunction(
     () =>
@@ -246,7 +246,7 @@ try {
   const me = await api('/auth/me');
   assert.equal(me.locale, 'en-US');
   assert.equal(me.timezone, 'Europe/Moscow');
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await shellAction(page, 'logout', 'Sign out');
   await page.waitForURL((url) => url.pathname === '/admin/login');
   await login(preferencesPath);
   await page.locator('#core-profile-email').waitFor();

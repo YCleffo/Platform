@@ -6,7 +6,6 @@ import { formatDateTime } from '@/shared/formatting/date';
 import { formatFileSize } from '@/shared/formatting/fileSize';
 import { useToast } from '@/shared/composables/useToast';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppNameDialog from '@/shared/ui/overlays/AppNameDialog.vue';
@@ -14,7 +13,7 @@ import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppMetadataList, { type AppMetadataItem } from '@/shared/ui/surfaces/AppMetadataList.vue';
 import { mediaController } from '@/shared/media/mediaController';
-import { formatMediaTime } from '@/shared/media/mediaElement';
+import { formatClockDuration } from '@/shared/formatting/duration';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { getAssetFolder } from './driveModel';
 import { useDriveContextMenu } from './useDriveContextMenu';
@@ -26,7 +25,7 @@ import { useDriveUploads } from './useDriveUploads';
 import { useDriveMutations } from './useDriveMutations';
 import DriveHeader from './DriveHeader.vue';
 import DriveToolbar from './DriveToolbar.vue';
-import DriveBulkBar from './DriveBulkBar.vue';
+import { MoveFolder, Trash2 } from '@/shared/ui/icons';
 import DriveFileTable from './DriveFileTable.vue';
 import DriveFileGrid from './DriveFileGrid.vue';
 
@@ -41,48 +40,70 @@ const operations = useOperationsCenter();
 const saving = ref(false);
 const activeOrgId = computed(() => props.organizationId || operations.organizationId || '');
 
-const files = useDriveFiles({
-  activeOrgId: () => activeOrgId.value,
-  hasExplicitOrganization: () => Boolean(props.organizationId),
-  ensureOrganization: () => operations.ensureOrganization(),
-});
+const {
+  currentFolder,
+  searchQuery,
+  kindFilter,
+  sort,
+  selectSort,
+  viewMode,
+  breadcrumbs,
+  folders,
+  childFolders,
+  openFolder,
+  goUpFolder,
+  addCreatedFolder,
+  resetFolder,
+} = useDriveBrowser();
+const offset = ref(0);
+const pageSize = ref(25);
 const {
   assets,
   loading,
   error,
   loadFiles,
-  applyAsset,
-  prependAsset,
-  removeAssets,
+  total,
+  fileCount,
+  totalBytes,
+  localFiles,
+  rememberUpload,
   clear: clearAssets,
   abort: abortList,
-} = files;
+} = useDriveFiles({
+  activeOrgId: () => activeOrgId.value,
+  hasExplicitOrganization: () => Boolean(props.organizationId),
+  ensureOrganization: () => operations.ensureOrganization(),
+  folders,
+  query: () => ({
+    folder: currentFolder.value || '/',
+    kind: kindFilter.value === 'all' ? undefined : kindFilter.value,
+    q: searchQuery.value.trim() || undefined,
+    sort: sort.value.key,
+    direction: sort.value.direction,
+    offset: offset.value,
+    limit: pageSize.value,
+  }),
+});
+const pagination = computed(() => ({
+  offset: offset.value,
+  limit: pageSize.value,
+  total: total.value,
+  loading: loading.value,
+  selectPageSize: true,
+}));
 
-const browser = useDriveBrowser({ assets });
-const {
-  currentFolder,
-  searchQuery,
-  kindFilter,
-  sortField,
-  sortDir,
-  viewMode,
-  breadcrumbs,
-  childFolders,
-  visibleAssets,
-  totalBytes,
-  openFolder,
-  goUpFolder,
-  addCreatedFolder,
-  resetFolder,
-} = browser;
-
+const sizeText = computed(() =>
+  activeOrgId.value && !error.value && (!loading.value || assets.value.length)
+    ? formatBytes(totalBytes.value)
+    : null,
+);
 const searchActive = computed(
   () => Boolean(searchQuery.value.trim()) || kindFilter.value !== 'all',
 );
 const showEmpty = computed(
   () =>
     !childFolders.value.length &&
-    !visibleAssets.value.length &&
+    !assets.value.length &&
     (!currentFolder.value || searchActive.value),
 );
 
@@ -94,18 +115,82 @@ function clearFilters(): void {
 const selection = useDriveSelection();
 const { selectedIds, toggle, clear: clearSelection, retain, remove: removeSelection } = selection;
 
-async function reload(): Promise<void> {
-  const applied = await loadFiles();
-  if (applied) {
-    retain(new Set(assets.value.map((asset) => asset.id)));
-  }
+const selectionActive = ref(false);
+const toolbarSelection = computed(() => ({
+  active: selectionActive.value,
+  count: selectedIds.value.length,
+  disabled: saving.value || (!selectionActive.value && !assets.value.length),
+  options: [
+    { value: 'move', label: t('drive.moveSelected'), icon: MoveFolder },
+    { value: 'delete', label: t('drive.deleteSelected'), icon: Trash2 },
+  ],
+}));
+const selectAll = computed(() =>
+  selectionActive.value
+    ? {
+        checked: !!assets.value.length && selectedIds.value.length === assets.value.length,
+        indeterminate:
+          selectedIds.value.length > 0 && selectedIds.value.length < assets.value.length,
+        disabled: !assets.value.length,
+      }
+    : undefined,
+);
+
+function setSelection(active: boolean): void {
+  selectionActive.value = active;
+  clearSelection();
 }
+function toggleAll(): void {
+  selectedIds.value = selectAll.value?.checked ? [] : assets.value.map((asset) => asset.id);
+}
+
+async function reload(): Promise<void> {
+  if (!(await loadFiles())) return;
+  if (offset.value > 0 && offset.value >= total.value) {
+    offset.value = Math.floor(Math.max(0, total.value - 1) / pageSize.value) * pageSize.value;
+    return;
+  }
+  retain(new Set(assets.value.map((asset) => asset.id)));
+}
+
+let dirty = false;
+function changed(deletedId?: string): void {
+  if (deletedId) localFiles.delete(deletedId);
+  dirty = true;
+}
+watch(saving, (busy) => {
+  if (!busy && dirty) {
+    dirty = false;
+    void reload();
+  }
+});
+watch(
+  [currentFolder, kindFilter, sort, searchQuery, pageSize],
+  () => {
+    offset.value = 0;
+  },
+  { flush: 'sync' },
+);
+watch(
+  [currentFolder, kindFilter, sort, searchQuery, pageSize, offset],
+  (next, previous, cleanup) => {
+    clearSelection();
+    abortList();
+    if (next[3] !== previous[3] && next[3].trim()) {
+      const timer = setTimeout(() => void reload(), 220);
+      cleanup(() => clearTimeout(timer));
+    } else void reload();
+  },
+);
 
 const uploads = useDriveUploads({
   activeOrgId: () => activeOrgId.value,
   currentFolder,
   saving,
-  addAsset: prependAsset,
+  addAsset: (asset, file) => {
+    rememberUpload(asset, file);
+    changed();
+  },
 });
 const {
   uploadProgress,
@@ -122,9 +207,7 @@ const mutations = useDriveMutations({
   activeOrgId: () => activeOrgId.value,
   currentFolder,
   saving,
-  applyAsset,
-  prependAsset,
-  removeAssets,
+  changed,
   addCreatedFolder,
   clearSelection,
   removeSelection,
@@ -164,7 +247,7 @@ const fileMetadata = computed<AppMetadataItem[]>(() => {
       ? [{ label: t('drive.dimensions'), value: `${asset.width} × ${asset.height}` }]
       : []),
     ...(asset.durationSeconds
-      ? [{ label: t('drive.duration'), value: formatMediaTime(asset.durationSeconds) }]
+      ? [{ label: t('drive.duration'), value: formatClockDuration(asset.durationSeconds) }]
       : []),
     { label: t('drive.sha256'), value: asset.sha256, mono: true, full: true },
     { label: t('drive.createdAt'), value: formatDateTime(asset.createdAt, locale.value) },
@@ -201,7 +284,7 @@ function handleCreateFolder(name: string): void {
 
 const preview = useDrivePreview({
   activeOrgId: () => activeOrgId.value,
-  visibleAssets,
+  visibleAssets: assets,
 });
 const { openPreviewModal, close: closeViewer } = preview;
 
@@ -244,10 +327,16 @@ watch(activeOrgId, (_next, previous) => {
   infoAsset.value = null;
   closeViewer();
   if (previous && props.organizationId) mediaController.reset();
+  dirty = false;
   clearAssets();
+  const resetPage = Boolean(
+    currentFolder.value || offset.value || searchQuery.value || kindFilter.value !== 'all',
+  );
   resetFolder();
-  clearSelection();
-  void reload();
+  clearFilters();
+  offset.value = 0;
+  setSelection(false);
+  if (!resetPage) void reload();
 });
 
 onBeforeUnmount(() => {
@@ -274,7 +363,8 @@ onMounted(() => {
     if (mediaRealtimeTimer !== null) clearTimeout(mediaRealtimeTimer);
     mediaRealtimeTimer = setTimeout(() => {
       mediaRealtimeTimer = null;
-      void loadFiles();
+      if (saving.value) changed();
+      else void reload();
     }, 250);
   });
   void reload();
@@ -291,26 +381,32 @@ onMounted(() => {
     :loading-rows="5"
     :error="error || null"
     :empty="
-      showEmpty && !searchQuery.trim()
-        ? t(searchActive ? 'menus.noResults' : 'drive.noFiles')
-        : null
+      !activeOrgId
+        ? t('workspace.noOrganization')
+        : showEmpty && !searchActive
+          ? t('drive.noFiles')
+          : null
     "
-    :search-empty="showEmpty && searchQuery.trim() ? t('menus.noResults') : null"
+    :search-empty="showEmpty && searchActive ? t('menus.noResults') : null"
     @retry="reload"
     @clear-search="clearFilters"
   >
     <template #header>
       <DriveHeader
         v-model:view-mode="viewMode"
-        :file-count="assets.length"
-        :size-text="formatBytes(totalBytes)"
+        :file-count="fileCount"
+        :size-text="sizeText"
         @new-folder="openNewFolderModal"
       />
     </template>
 
-    <template #toolbar>
+    <template
+      v-if="activeOrgId"
+      #toolbar
+    >
       <div class="cloud-drive__tools">
         <AppFileDropzone
+          compact
           multiple
           :model-value="uploadFiles"
           :removable="false"
@@ -329,8 +425,20 @@ onMounted(() => {
         <DriveToolbar
           v-model:search="searchQuery"
           v-model:kind="kindFilter"
-          v-model:sort="sortField"
-          v-model:sort-dir="sortDir"
+          :sort="sort"
+          :pagination="pagination"
+          :selection="toolbarSelection"
+          :select-all="selectAll"
+          @selection="setSelection"
+          @select-all="toggleAll"
+          @bulk-action="
+            (action) =>
+              action === 'move' ? bulkMoveSelected() : action === 'delete' && bulkDeleteSelected()
+          "
+          @refresh="reload"
+          @offset="offset = $event"
+          @page-size="pageSize = $event"
+          @sort="selectSort"
           :breadcrumbs="breadcrumbs"
           :current-folder="currentFolder"
           @open-folder="navigateTo"
@@ -338,42 +446,31 @@ onMounted(() => {
       </div>
     </template>
 
-    <template #empty-action>
-      <AppButton
-        v-if="searchActive"
-        variant="secondary"
-        @click="clearFilters"
-      >
-        {{ $t('common.clear') }}
-      </AppButton>
-    </template>
-
-    <DriveBulkBar
-      v-if="selectedIds.length > 0"
-      :count="selectedIds.length"
-      @move="bulkMoveSelected"
-      @delete="bulkDeleteSelected"
-      @clear="clearSelection"
-    />
-
     <DriveFileTable
       v-if="viewMode === 'list'"
       :folders="childFolders"
-      :assets="visibleAssets"
+      :assets="assets"
+      :local-files="localFiles"
+      :selection-active="selectionActive"
       :current-folder="currentFolder"
       :selected-ids="selectedIds"
       :menu-items="contextMenuItems"
       @open-folder="navigateTo"
       @go-up="goUpAndClear"
+      :sort="sort"
+      :pagination="pagination"
+      @sort="selectSort"
+      @exit-selection="setSelection(false)"
       @update-selection="selectedIds = $event"
       @preview="openPreviewModal"
-      @download="downloadAsset"
       @menu-select="handleContextSelect"
     />
     <DriveFileGrid
       v-else
       :folders="childFolders"
-      :assets="visibleAssets"
+      :assets="assets"
+      :local-files="localFiles"
+      :selection-active="selectionActive"
       :current-folder="currentFolder"
       :selected-ids="selectedIds"
       :menu-items="contextMenuItems"
@@ -381,8 +478,6 @@ onMounted(() => {
       @go-up="goUpAndClear"
       @toggle-select="toggle"
       @preview="openPreviewModal"
-      @download="downloadAsset"
-      @info="openInfoModal"
       @menu-select="handleContextSelect"
     />
     <template #overlays>

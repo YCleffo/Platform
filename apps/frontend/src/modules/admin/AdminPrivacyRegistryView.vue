@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useAdminResourceConfigs } from './adminConfigs';
 import ResourceTable from './workbench/ResourceTable.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 
 type RegistryKind = 'representation' | 'erasure' | 'incident' | 'distribution';
@@ -35,18 +36,24 @@ function selectTab(value: string): void {
 </script>
 
 <template>
-  <section class="privacy-registry">
-    <AppPageHeader
-      class="privacy-registry__head"
-      :title="$t('admin.privacyRegistry')"
-      size="m"
-    />
-    <AppTabs
-      :model-value="tab"
-      :items="tabItems"
-      :label="t('admin.privacyRegistry')"
-      @update:model-value="selectTab"
-    />
+  <AppPage
+    class="privacy-registry"
+    width="full"
+  >
+    <template #header>
+      <AppPageHeader
+        :title="$t('admin.privacyRegistry')"
+        size="m"
+      />
+    </template>
+    <template #navigation>
+      <AppTabs
+        :model-value="tab"
+        :items="tabItems"
+        :label="t('admin.privacyRegistry')"
+        @update:model-value="selectTab"
+      />
+    </template>
     <p
       v-if="active"
       class="privacy-registry__hint"
@@ -59,16 +66,10 @@ function selectTab(value: string): void {
       :config="active.resource"
       :heading-level="2"
     />
-  </section>
+  </AppPage>
 </template>
 
 <style scoped>
-.privacy-registry {
-  display: grid;
-  gap: var(--space-16);
-  min-width: 0;
-}
-
 .privacy-registry__hint {
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);

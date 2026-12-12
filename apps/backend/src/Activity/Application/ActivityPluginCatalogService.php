@@ -87,6 +87,7 @@ final readonly class ActivityPluginCatalogService
                  WHERE organization_id = CAST(:org AS uuid)
                    AND plugin_code = :code
                    AND status = 'PUBLISHED'
+                   AND deleted_at IS NULL
                    AND visibility IN ('public_catalog', 'organization')
                  ORDER BY created_at ASC, id
                  LIMIT 1",

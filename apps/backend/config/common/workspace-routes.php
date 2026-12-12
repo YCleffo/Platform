@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Core\Auth\Infrastructure\RequireAuthentication;
-use App\Education\Api\PrivateResponse;
+use App\Shared\Infrastructure\Http\PrivateResponse;
 use App\Workspace\Api\WorkspaceAction;
 use Yiisoft\Router\Route;
 

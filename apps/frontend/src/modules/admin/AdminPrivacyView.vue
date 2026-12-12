@@ -54,10 +54,3 @@ function chooseTab(key: string): void {
     <WorkflowPanel v-else />
   </AppPage>
 </template>
-
-<style scoped>
-.admin-tabs {
-  display: grid;
-  gap: var(--space-16);
-}
-</style>

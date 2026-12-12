@@ -124,7 +124,6 @@ const sizingGroups = [
       :help="$t('appearance.presetsHint')"
     >
       <AppRadioGroup
-        class="appearance-view__sizing-choice"
         name="appearance-preset"
         variant="segmented"
         hide-label
@@ -134,7 +133,6 @@ const sizingGroups = [
         @update:model-value="selectPreset"
       />
       <AppRadioGroup
-        class="appearance-view__sizing-choice"
         name="appearance-density"
         variant="segmented"
         :label="$t('appearance.density')"
@@ -234,8 +232,5 @@ const sizingGroups = [
   grid-template-columns: minmax(0, 1fr);
   gap: var(--gap-blocks);
   min-width: 0;
-}
-.appearance-view__sizing-choice {
-  margin-bottom: var(--space-12);
 }
 </style>

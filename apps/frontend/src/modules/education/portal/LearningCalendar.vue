@@ -53,7 +53,11 @@ const progress = props.family
           .activityProgress,
       [rangeKey],
     )
-  : useOrganizationResource(organization, activityApi.progress);
+  : useOrganizationResource(
+      organization,
+      (org, signal) => activityApi.progress(org, signal, range.value),
+      [rangeKey],
+    );
 const homeworkOffset = ref(0);
 const homework = props.family
   ? useParentResource(

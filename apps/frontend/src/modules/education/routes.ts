@@ -1,3 +1,4 @@
+import { interfaceRoutes } from '@/modules/settings/interfaceRoutes';
 import type { RouteRecordRaw } from 'vue-router';
 import AuthLayout from '@/app/layouts/AuthLayout.vue';
 
@@ -6,26 +7,41 @@ const create = () => import('./CreateView.vue');
 export const educationRoutes: RouteRecordRaw[] = [
   {
     path: '/education/contexts',
-    name: 'education-contexts',
-    component: () => import('./EducationContextView.vue'),
+    component: AuthLayout,
     meta: { requiresEducationAuth: true },
+    children: [
+      { path: '', name: 'education-contexts', component: () => import('./EducationContextView.vue') },
+    ],
   },
   {
     path: '/parent/activate',
-    name: 'education-parent-activate',
-    component: () => import('./parent/ParentActivationView.vue'),
+    component: AuthLayout,
+    children: [
+      {
+        path: '',
+        name: 'education-parent-activate',
+        component: () => import('./parent/ParentActivationView.vue'),
+      },
+    ],
   },
   {
     path: '/education/student-activate',
-    name: 'education-student-activate',
-    component: () => import('./student/StudentActivationView.vue'),
+    component: AuthLayout,
     meta: { requiresEducationAuth: true },
+    children: [
+      {
+        path: '',
+        name: 'education-student-activate',
+        component: () => import('./student/StudentActivationView.vue'),
+      },
+    ],
   },
   {
     path: '/parent',
     component: () => import('./parent/ParentLayout.vue'),
-    meta: { requiresEducationAuth: true, workspaceShell: true },
+    meta: { requiresEducationAuth: true, workspaceShell: true, interfaceScope: 'parent' },
     children: [
+      interfaceRoutes('parent'),
       { path: '', redirect: '/parent/home' },
       ...['home', 'schedule', 'diary', 'homework', 'progress', 'messages', 'notifications'].map(
         (section) => ({
@@ -47,8 +63,9 @@ export const educationRoutes: RouteRecordRaw[] = [
     path: '/education',
     redirect: '/today',
     component: () => import('./EducationLayout.vue'),
-    meta: { requiresEducationAuth: true, workspaceShell: true },
+    meta: { requiresEducationAuth: true, workspaceShell: true, interfaceScope: 'teacher' },
     children: [
+      interfaceRoutes('teacher'),
       {
         path: '/homework',
         name: 'education-homework',
@@ -229,8 +246,9 @@ export const educationRoutes: RouteRecordRaw[] = [
       {
         path: '/student',
         component: () => import('./student/StudentLayout.vue'),
-        meta: { educationTab: 'none' },
+        meta: { educationTab: 'none', interfaceScope: 'student' },
         children: [
+          interfaceRoutes('student'),
           { path: '', redirect: { name: 'education-student-home' } },
           {
             path: 'homework',

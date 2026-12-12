@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { matchesShortcut, shortcutAria, shortcutLabel } from '@/shared/navigation/shortcuts';
 
 defineOptions({ inheritAttrs: false });
+const props = defineProps<{ itemLabel?: (item: string) => string }>();
 const items = defineModel<string[]>({ default: () => [] });
 const { t } = useI18n();
 const list = ref<HTMLUListElement | null>(null);
@@ -26,6 +27,11 @@ let lastFrame = 0;
 let activeHandle: HTMLButtonElement | null = null;
 let dragEvents: AbortController | undefined;
 
+function focusItem(index: number, preventScroll = false): void {
+  void nextTick(() => handles.value[index]?.focus({ preventScroll }));
+}
+defineExpose({ focusItem });
+
 function move(index: number, target: number, preventScroll = false): void {
   if (target < 0 || target >= items.value.length || target === index) return;
   const next = [...items.value];
@@ -33,7 +39,7 @@ function move(index: number, target: number, preventScroll = false): void {
   if (moved === undefined) return;
   next.splice(target, 0, moved);
   items.value = next;
-  void nextTick(() => handles.value[target]?.focus({ preventScroll }));
+  focusItem(target, preventScroll);
 }
 
 function elements(): HTMLElement[] {
@@ -309,7 +315,22 @@ onBeforeUnmount(finishDrag);
           <span />
         </span>
       </button>
-      <span class="sortable__label">{{ item }}</span>
+      <slot
+        name="leading"
+        :item="item"
+        :index="index"
+      />
+      <span
+        class="sortable__label"
+        v-tooltip.overflow="props.itemLabel?.(item) ?? item"
+      >
+        {{ props.itemLabel?.(item) ?? item }}
+      </span>
+      <slot
+        name="actions"
+        :item="item"
+        :index="index"
+      />
       <span
         class="sortable__index"
         aria-hidden="true"
@@ -333,7 +354,9 @@ onBeforeUnmount(finishDrag);
           height: `${ghost.height}px`,
         }"
       >
-        <span class="sortable__label">{{ items[dragIndex] }}</span>
+        <span class="sortable__label">
+          {{ props.itemLabel?.(items[dragIndex]!) ?? items[dragIndex] }}
+        </span>
         <span class="sortable__index">{{ dragIndex + 1 }}</span>
       </div>
     </div>

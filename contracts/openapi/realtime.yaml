@@ -19,6 +19,11 @@ paths:
       - $ref: '#/components/parameters/Organization'
     get:
       operationId: realtimeEvents
+      description: >
+        Replays the same authorized envelopes used on the realtime channel.
+        On notification.created, payload.present=false refreshes the inbox silently.
+        A non-family media processing failure may carry payload.kind=media_processing_failed.
+        File names, paths and notification text are not included in that envelope.
       parameters:
         - { in: query, name: channel, required: true, schema: { type: string } }
         - { in: query, name: sinceSeq, schema: { type: integer, minimum: 0, default: 0 } }

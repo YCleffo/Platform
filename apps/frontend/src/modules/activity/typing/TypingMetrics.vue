@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { formatNumber, formatPercent, formatUnit } from '@/shared/formatting/number';
+import { i18n } from '@/shared/i18n';
 import { actT } from '../activityI18n';
 import type { TypingLiveStats } from './typingEngine';
 
@@ -13,6 +15,7 @@ const props = defineProps<{
   isComposing: boolean;
   composingText: string;
 }>();
+const { locale } = i18n.global;
 </script>
 
 <template>
@@ -21,30 +24,35 @@ const props = defineProps<{
     aria-live="off"
   >
     <span class="uact-arena__timer">
-      <template v-if="props.remainingSeconds !== null">{{ props.remainingSeconds }}s</template>
-      <template v-else-if="!props.isZen">
-        {{ props.typedCount }} / {{ props.expectedCount }}
+      <template v-if="props.remainingSeconds !== null">
+        {{ formatUnit(props.remainingSeconds, 'second', locale) }}
       </template>
-      <template v-else>{{ Math.floor(props.elapsedMs / 1000) }}s</template>
+      <template v-else-if="!props.isZen">
+        {{ formatNumber(props.typedCount, locale) }} /
+        {{ formatNumber(props.expectedCount, locale) }}
+      </template>
+      <template v-else>
+        {{ formatUnit(Math.floor(props.elapsedMs / 1000), 'second', locale) }}
+      </template>
     </span>
     <span class="uact-arena__stat">
-      <strong>{{ props.stats.wpm }}</strong>
+      <strong>{{ formatNumber(props.stats.wpm, locale) }}</strong>
       {{ actT('typingWpm') }}
     </span>
     <span class="uact-arena__stat">
-      <strong>{{ props.stats.rawWpm }}</strong>
+      <strong>{{ formatNumber(props.stats.rawWpm, locale) }}</strong>
       {{ actT('typingRaw') }}
     </span>
     <span class="uact-arena__stat">
-      <strong>{{ props.stats.cpm }}</strong>
+      <strong>{{ formatNumber(props.stats.cpm, locale) }}</strong>
       {{ actT('typingCpm') }}
     </span>
     <span class="uact-arena__stat">
-      <strong>{{ props.stats.accuracy }}%</strong>
+      <strong>{{ formatPercent(props.stats.accuracy, locale) }}</strong>
       {{ actT('typingAccuracy') }}
     </span>
     <span class="uact-arena__stat">
-      <strong>{{ props.stats.errors }}</strong>
+      <strong>{{ formatNumber(props.stats.errors, locale) }}</strong>
       {{ actT('typingErrors') }}
     </span>
     <AppBadge

@@ -1,68 +1,61 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router';
-import { AppIcon } from '@/shared/ui/icons';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import type { DriveViewMode } from './driveModel';
 
 const viewMode = defineModel<DriveViewMode>('viewMode', { required: true });
-defineProps<{ fileCount: number; sizeText: string }>();
+defineProps<{ fileCount: number; sizeText: string | null }>();
 const emit = defineEmits<{ newFolder: [] }>();
 </script>
 
 <template>
   <AppPageHeader :title="$t('drive.title')">
-    <template #meta>
-      <span>{{ $t('drive.storageSpace') }} ? {{ fileCount }} ? {{ sizeText }}</span>
+    <template
+      v-if="sizeText !== null"
+      #meta
+    >
+      <span data-testid="drive-storage-summary">
+        {{ $t('drive.storageSummary', { count: $n(fileCount), size: sizeText }) }}
+      </span>
     </template>
-    <template #actions>
+    <template
+      v-if="sizeText !== null"
+      #actions
+    >
       <div
         class="cloud-drive__view-switch"
         role="group"
         :aria-label="$t('drive.viewMode')"
       >
-        <AppIconButton
+        <AppButton
+          icon="reorder"
           :label="$t('drive.viewList')"
-          size="s"
-          :variant="viewMode === 'list' ? 'secondary' : 'ghost'"
+          variant="secondary"
           :aria-pressed="viewMode === 'list'"
           data-testid="drive-view-list"
           @click="viewMode = 'list'"
-        >
-          <AppIcon
-            name="reorder"
-            :size="18"
-          />
-        </AppIconButton>
-        <AppIconButton
+        />
+        <AppButton
+          icon="grid"
           :label="$t('drive.viewGrid')"
-          size="s"
-          :variant="viewMode === 'grid' ? 'secondary' : 'ghost'"
+          variant="secondary"
           :aria-pressed="viewMode === 'grid'"
           data-testid="drive-view-grid"
           @click="viewMode = 'grid'"
-        >
-          <AppIcon
-            name="grid"
-            :size="18"
-          />
-        </AppIconButton>
+        />
       </div>
       <AppButton
         icon="folder-plus"
         :label="$t('drive.newFolder')"
-        variant="secondary"
-        size="s"
         data-testid="drive-new-folder-btn"
         @click="emit('newFolder')"
       />
-      <RouterLink
+      <AppButton
+        icon="trash"
+        :label="$t('drive.openTrash')"
+        variant="secondary"
         :to="{ name: 'trash' }"
-        class="cloud-drive__trash-link"
-      >
-        {{ $t('drive.openTrash') }}
-      </RouterLink>
+      />
     </template>
   </AppPageHeader>
 </template>
@@ -71,14 +64,6 @@ const emit = defineEmits<{ newFolder: [] }>();
 .cloud-drive__view-switch {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-}
-
-.cloud-drive__trash-link {
-  color: var(--accent-text);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-  text-decoration: none;
+  gap: var(--space-8);
 }
 </style>

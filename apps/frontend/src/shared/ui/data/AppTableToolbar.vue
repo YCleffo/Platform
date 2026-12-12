@@ -5,6 +5,7 @@ import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
+import { ArrowDown, ArrowUp } from '@/shared/ui/icons';
 import AppMenu from '@/shared/ui/menus/AppMenu.vue';
 import { CONTEXT_MENU_MODAL_QUERY, type DropdownOption } from '@/shared/ui/menus/types';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
@@ -45,6 +46,8 @@ const props = defineProps<{
   selection?: AppTableSelection;
   selectAll?: { checked: boolean; indeterminate: boolean; disabled: boolean };
   sortColumns?: readonly { key: string; label: string; sortable?: boolean }[];
+  /** A collection without a neutral order needs a column picker on desktop too. */
+  sortRequired?: boolean;
   sortOptions?: readonly AppTableSortOption[];
   sort?: AppTableSort | null;
   sortDescription?: string;
@@ -79,13 +82,17 @@ const sortChoices = computed(() =>
           (props.sort?.direction ?? null) === (value?.direction ?? null),
       }))
     : [
-        {
-          id: 'default',
-          label: t('dataTable.sortDefault'),
-          icon: 'reorder',
-          sort: null,
-          checked: !props.sort,
-        },
+        ...(props.sortRequired
+          ? []
+          : [
+              {
+                id: 'default',
+                label: t('dataTable.sortDefault'),
+                icon: 'reorder',
+                sort: null,
+                checked: !props.sort,
+              },
+            ]),
         ...(props.sortColumns ?? [])
           .filter((column) => column.sortable)
           .flatMap((column) =>
@@ -102,7 +109,14 @@ const sortChoices = computed(() =>
       ],
 );
 const hasSort = computed(() => narrow.value && sortChoices.value.length > 1);
-const desktopSort = computed(() => !narrow.value && Boolean(props.sortOptions?.length));
+const desktopSort = computed(
+  () => !narrow.value && Boolean(props.sortOptions?.length || props.sortRequired),
+);
+const selectedColumn = computed(() =>
+  props.sortRequired
+    ? props.sortColumns?.find((column) => column.key === props.sort?.key)
+    : undefined,
+);
 const sortItems = computed(() =>
   sortChoices.value.map((choice) => ({ ...choice, checkType: 'radio' as const })),
 );
@@ -161,7 +175,9 @@ defineExpose({
     :label="label"
     :navigation-below="narrow"
     :animate-overflow="Boolean(pagination || selection)"
-    :inline-filters="!narrow"
+    :inline-filters="
+      !narrow && (desktopSort || ($slots.filters && $slots.search)) ? 'grouped' : !narrow
+    "
     @keydown.esc="closeDetails"
   >
     <template
@@ -228,15 +244,32 @@ defineExpose({
           <slot name="filters" />
           <AppDropdown
             v-if="desktopSort"
+            fit="content"
             :label="t('dataTable.sort')"
+            :tooltip="selectedColumn ? sortLabel : undefined"
             :model-value="sortChoices.find((choice) => choice.checked)?.id ?? ''"
             :options="sortChoices.map(({ id, label }) => ({ value: id, label }))"
             :searchable="false"
             @update:model-value="typeof $event === 'string' && selectSort($event)"
-          />
+          >
+            <template
+              v-if="selectedColumn"
+              #value="{ option }"
+            >
+              <span class="app-table-toolbar__sort-label">{{ option.label }}</span>
+              <span class="app-table-toolbar__sort-short">
+                <component
+                  :is="sort?.direction === 'asc' ? ArrowUp : ArrowDown"
+                  :size="18"
+                />
+                {{ selectedColumn.label }}
+              </span>
+            </template>
+          </AppDropdown>
         </div>
         <AppDropdown
           v-if="selection && showBulk()"
+          :fit="narrow ? 'full' : 'content'"
           :model-value="''"
           :label="t('dataTable.bulkActions')"
           :placeholder="t('dataTable.bulkActionsCount', { count: n(selection.count) })"
@@ -322,6 +355,22 @@ defineExpose({
 </template>
 
 <style scoped>
+.app-table-toolbar__sort-short {
+  display: none;
+}
+
+@container (max-width: 65rem) {
+  .app-table-toolbar__sort-label {
+    display: none;
+  }
+
+  .app-table-toolbar__sort-short {
+    display: flex;
+    gap: var(--space-6);
+    align-items: center;
+  }
+}
+
 .app-table-toolbar__filters,
 .app-table-toolbar__primary,
 .app-table-toolbar__actions {

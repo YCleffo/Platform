@@ -74,15 +74,7 @@ final readonly class IssueInvoice
                 return $this->normalize($existingInvoice);
             }
 
-            $profile = $connection->fetchAssociative(<<<'SQL'
-SELECT id, legal_name, country_code, contact_name, contact_email, tax_identifier, address::text AS address
-FROM commercial.billing_profiles
-WHERE id = ? AND commercial_account_id = ? AND archived_at IS NULL
-FOR UPDATE
-SQL, [$subscription['billing_profile_id'], $commercialAccountId]);
-            if ($profile === false || !is_string($profile['id']) || !is_string($profile['legal_name']) || !is_string($profile['country_code']) || !is_string($profile['address'])) {
-                throw new \DomainException('Subscription billing profile is not active for this account.');
-            }
+            $profile = IssuedInvoiceWriter::lockBillingProfile($connection, $commercialAccountId, $subscription['billing_profile_id']);
 
             $items = $connection->fetchAllAssociative(<<<'SQL'
 SELECT si.id AS subscription_item_id, si.plan_price_id, si.quantity,
@@ -100,7 +92,6 @@ SQL, [$subscriptionId]);
             }
             $currency = null;
             $billingPeriod = null;
-            $total = 0;
             $lines = [];
             foreach ($items as $item) {
                 if ($item['plan_status'] !== 'published' || !is_string($item['currency']) || !is_string($item['billing_period'])
@@ -119,8 +110,6 @@ SQL, [$subscriptionId]);
                     throw new \DomainException('Subscription item quantity is invalid.');
                 }
                 $unitAmount = Money::nonNegativeBigInt($item['amount_minor']);
-                $lineTotal = Money::multiply($unitAmount, $quantity);
-                $total = Money::add($total, $lineTotal);
                 $currency = $item['currency'];
                 $billingPeriod = $item['billing_period'];
                 $lines[] = [
@@ -133,33 +122,13 @@ SQL, [$subscriptionId]);
                     'description' => sprintf('%s — %s subscription', $item['plan_name'], $item['billing_period'] === 'month' ? 'monthly' : 'yearly'),
                     'quantity' => $quantity,
                     'unit_amount_minor' => $unitAmount,
-                    'total_minor' => $lineTotal,
                 ];
             }
-            $invoiceId = $connection->fetchOne(<<<'SQL'
-INSERT INTO commercial.invoices (
- commercial_account_id, subscription_id, billing_profile_id, billing_reason, currency, total_minor, status,
- bill_to_legal_name, bill_to_country_code, bill_to_contact_name, bill_to_contact_email, bill_to_tax_identifier, bill_to_address
-) VALUES (?, ?, ?, 'subscription_create', ?, 0, 'draft', ?, ?, ?, ?, ?, ?::jsonb)
-RETURNING id
-SQL, [$commercialAccountId, $subscriptionId, $profile['id'], $currency, $profile['legal_name'], $profile['country_code'], $profile['contact_name'], $profile['contact_email'], $profile['tax_identifier'], $profile['address']]);
-            if (!is_string($invoiceId)) {
-                throw new \LogicException('Invoice ID unavailable.');
-            }
-            foreach ($lines as $line) {
-                $connection->executeStatement(<<<'SQL'
-INSERT INTO commercial.invoice_lines (
- invoice_id, subscription_item_id, plan_price_id, plan_code, plan_version, plan_name,
- billing_period, description, quantity, unit_amount_minor, total_minor
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-SQL, [$invoiceId, $line['subscription_item_id'], $line['plan_price_id'], $line['plan_code'], $line['plan_version'], $line['plan_name'], $line['billing_period'], $line['description'], $line['quantity'], $line['unit_amount_minor'], $line['total_minor']]);
-            }
-            $issued = $connection->fetchAssociative("UPDATE commercial.invoices SET total_minor = ?, status = 'issued', issued_at = now(), updated_at = now() WHERE id = ? RETURNING id, subscription_id, status, currency, total_minor, issued_at", [$total, $invoiceId]);
-            if ($issued === false) {
-                throw new \LogicException('Issued invoice state is unavailable.');
-            }
-            $connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, actor_id, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('control_user', ?, ?, 'invoice.issued', 'invoice', ?, ?, 'success')", [$controlUserId, $commercialAccountId, $invoiceId, $correlationId]);
-            $connection->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES ('invoice.issued', 'invoice', ?, jsonb_build_object('invoice_id', ?::text, 'subscription_id', ?::text, 'commercial_account_id', ?::text, 'currency', ?::text, 'total_minor', ?::bigint))", [$invoiceId, $invoiceId, $subscriptionId, $commercialAccountId, $currency, $total]);
+            $issued = IssuedInvoiceWriter::issueInTransaction(
+                $connection, $commercialAccountId, $subscriptionId, $profile, $currency, $lines,
+                'invoice.issued', $correlationId, $controlUserId,
+            );
+            $invoiceId = $issued['id'];
             $connection->executeStatement("UPDATE commercial.idempotency_keys SET status = 'completed', result_reference = ? WHERE scope = ? AND idempotency_key = ?", [$invoiceId, $scope, $idempotencyKey]);
 
             return $this->normalize($issued);

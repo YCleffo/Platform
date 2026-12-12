@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import {
+import { shellAction,
   launchBrowser,
   navigateClientSide,
   selectDropdown,
@@ -477,8 +477,8 @@ try {
     await inspect('privacy list EN dark ' + width);
   }
   await stableScreenshot(page, 'screenshots/core-privacy-list-desktop.png');
-  await page.getByRole('button', { name: 'Light theme', exact: true }).click();
-  await page.getByTestId('shell-locale-toggle').click();
+  await shellAction(page, 'theme', 'Light theme');
+  await shellAction(page, 'locale');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
   for (const width of [320, 393, 1440]) {

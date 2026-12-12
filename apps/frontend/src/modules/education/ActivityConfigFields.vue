@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { actT } from '@/modules/activity/activityI18n';
-import { computed, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
+import { ApiError } from '@/shared/api/errors';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AssessmentPolicyFields from '@/modules/activity/components/AssessmentPolicyFields.vue';
 import { useEducationI18n } from './i18n';
 import type { ActivityConfig } from './activityTypes';
 import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
 import { useEducationWorkspace } from './workspace';
+import { useEducationResource } from './resources';
+import EducationState from './EducationState.vue';
 
 const props = defineProps<{
   modelValue: ActivityConfig;
@@ -22,30 +27,77 @@ const workspace = useEducationWorkspace();
 
 const logic = computed(() => props.activityCode === 'platform-logic');
 const assessment = computed(() => props.activityCode === 'platform-assessment');
-const publishedAssessments = ref<ActivityItem[]>([]);
-
-watch(
-  [() => props.activityCode, () => props.assignment],
-  async ([code, isAssign]) => {
-    if (code === 'platform-assessment' && isAssign && publishedAssessments.value.length === 0) {
-      try {
-        const res = await activityApi.listActivities(workspace.organizationId, {
-          pluginCode: 'platform-assessment',
-          status: 'PUBLISHED',
-        });
-        publishedAssessments.value = res.items;
-        const first = res.items[0];
-        if (!props.modelValue.assessmentId && first) {
-          emit('update:modelValue', { ...props.modelValue, assessmentId: first.id });
-        }
-      } catch {
-        // ignore
-      }
+const searchInput = ref('');
+const search = ref('');
+const offset = ref(0);
+const limit = 25;
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+const enabled = () => assessment.value && props.assignment === true;
+const selectedId = () => props.modelValue.assessmentId;
+function applySearch(): void {
+  clearTimeout(searchTimer);
+  search.value = searchInput.value.trim();
+}
+watch(searchInput, () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(applySearch, 250);
+});
+onScopeDispose(() => clearTimeout(searchTimer));
+const published = useEducationResource(
+  (org, signal) =>
+    activityApi.listActivities(
+      org,
+      {
+        pluginCode: 'platform-assessment',
+        status: 'PUBLISHED',
+        q: search.value.trim(),
+        offset: offset.value,
+        limit,
+      },
+      signal,
+    ),
+  [search, offset],
+  enabled,
+);
+const selected = useEducationResource(
+  async (org, signal) => {
+    const id = selectedId();
+    if (!id) return null;
+    try {
+      const item =
+        published.data.value?.items.find((row) => row.id === id) ??
+        (await activityApi.getActivity(org, id, signal));
+      return {
+        id,
+        item:
+          item.pluginCode === 'platform-assessment' && item.status === 'PUBLISHED' ? item : null,
+      };
+    } catch (caught) {
+      if (caught instanceof ApiError && [403, 404].includes(caught.status))
+        return { id, item: null };
+      throw caught;
     }
   },
-  { immediate: true },
+  [selectedId],
+  enabled,
 );
 
+watch([search, () => workspace.revision], () => (offset.value = 0), { flush: 'sync' });
+
+watch(published.data, (page) => {
+  const first = page?.items[0];
+  if (enabled() && !search.value && !offset.value && !selectedId() && first) {
+    emit('update:modelValue', { ...props.modelValue, assessmentId: first.id });
+  }
+});
+
+const publishedAssessments = computed<ActivityItem[]>(() => {
+  const items = published.data.value?.items ?? [];
+  const chosen = selected.data.value?.item;
+  return chosen && chosen.id === selectedId() && !items.some((item) => item.id === chosen.id)
+    ? [chosen, ...items]
+    : items;
+});
 const assessmentOptions = computed(() => [
   { value: '', label: t('education.selectAssessmentPlaceholder') },
   ...publishedAssessments.value.map((item) => ({
@@ -102,16 +154,64 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
 
     <!-- Assessment Specific Settings -->
     <template v-if="assessment">
-      <AppDropdown
-        :disabled="disabled"
+      <div
         v-if="assignment"
-        id="activity-config-assessment"
-        :model-value="modelValue.assessmentId || ''"
-        :label="t('education.selectAssessment')"
-        :options="assessmentOptions"
-        show-label
-        @update:model-value="setValue('assessmentId', $event)"
-      />
+        class="app-field-stack"
+      >
+        <AppSearchField
+          id="activity-config-assessment-search"
+          v-model="searchInput"
+          :label="t('education.search')"
+          :disabled="disabled"
+          :loading="published.loading.value"
+          @keydown.enter.prevent
+          @clear="applySearch"
+          @submit="applySearch"
+        />
+        <AppDropdown
+          id="activity-config-assessment"
+          :disabled="disabled || published.loading.value"
+          :model-value="modelValue.assessmentId || ''"
+          :label="t('education.selectAssessment')"
+          :options="assessmentOptions"
+          :searchable="false"
+          show-label
+          @update:model-value="setValue('assessmentId', $event)"
+        />
+        <EducationState
+          v-if="published.error.value"
+          :error="published.error.value"
+          @retry="published.refresh"
+        />
+        <EducationState
+          v-else-if="selected.error.value"
+          :error="selected.error.value"
+          @retry="selected.refresh"
+        />
+        <p
+          v-else-if="selected.data.value?.id === selectedId() && selected.data.value?.item === null"
+          class="app-secondary-text"
+          role="status"
+        >
+          {{ t('education.learningAssignmentUnavailable') }}
+        </p>
+        <p
+          v-else-if="published.data.value?.items.length === 0"
+          class="app-secondary-text"
+          role="status"
+        >
+          {{ t(search ? 'education.noSearchResults' : 'education.noAssessments') }}
+        </p>
+        <AppPagination
+          v-if="offset > 0 || published.data.value?.nextOffset != null"
+          :offset="offset"
+          :limit="limit"
+          :next-offset="published.data.value?.nextOffset"
+          :loading="published.loading.value"
+          :label="t('education.selectAssessment')"
+          @update:offset="offset = $event"
+        />
+      </div>
 
       <AssessmentPolicyFields
         id-prefix="activity-config"

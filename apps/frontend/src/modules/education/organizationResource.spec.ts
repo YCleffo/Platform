@@ -1,4 +1,6 @@
-import { effectScope, nextTick, ref } from 'vue';
+import { defineComponent, effectScope, h, nextTick, ref } from 'vue';
+import { mount } from '@vue/test-utils';
+import { createMemoryHistory, createRouter, RouterView, useRoute } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { ApiError, ApiResponseError } from '@/shared/api/errors';
@@ -30,6 +32,41 @@ beforeEach(() => coreAdminSession.set(tokens));
 afterEach(() => {
   scopes.splice(0).forEach((active) => active.stop());
   coreAdminSession.clear();
+});
+
+it('reloads the same route but never requests the next page id from a leaving group', async () => {
+  const calls: string[] = [];
+  const group = defineComponent({
+    setup() {
+      const route = useRoute();
+      useOrganizationResource(
+        () => 'org',
+        async () => calls.push(String(route.params.id)),
+        [() => route.params.id],
+      );
+      return () => h('div');
+    },
+  });
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      {
+        path: '/groups/:id',
+        component: RouterView,
+        children: [{ path: 'activities', component: group }],
+      },
+      { path: '/students/:id', component: { render: () => h('div') } },
+    ],
+  });
+  await router.push('/groups/one/activities');
+  const wrapper = mount(RouterView, { global: { plugins: [router] } });
+  try {
+    await router.push('/groups/two/activities');
+    await router.push('/students/three');
+    expect(calls).toEqual(['one', 'two']);
+  } finally {
+    wrapper.unmount();
+  }
 });
 
 describe('Organization-scoped reads and mutations', () => {

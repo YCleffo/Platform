@@ -27,6 +27,7 @@ const routes = [
   { path: '/settings/appearance', expected: '/settings/appearance', selector: '.appearance-view' },
   { path: '/settings/shortcuts', expected: '/settings/shortcuts', selector: '#shortcut-spotlight' },
   { path: '/settings/navigation', expected: '/settings/navigation', selector: '#settings-mobile-nav-label' },
+  { path: '/settings/bottom-nav', expected: '/settings/bottom-nav', selector: '.sortable__handle' },
   { path: '/__dev/components', expected: '/__dev/components', selector: '.components-view' },
   { path: '/cabinet', expected: '/login', selector: 'form', requiresLogin: true },
   { path: '/mfa', expected: '/login', selector: 'form' },

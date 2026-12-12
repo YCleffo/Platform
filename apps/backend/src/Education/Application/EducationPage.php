@@ -8,6 +8,8 @@ use App\Activity\Application\ActivityPayload;
 
 /**
  * Shared response shaping for Education collections, people projections and activity payloads.
+ *
+ * @psalm-type NamedPerson = array{name:string, ...<string,mixed>}
  */
 final class EducationPage
 {
@@ -41,7 +43,7 @@ final class EducationPage
 
     /**
      * @param list<array<string,mixed>> $items
-     * @return list<array<string,mixed>>
+     * @return list<NamedPerson>
      */
     public static function namedPeople(EducationAccess $access, Scope $scope, array $items): array
     {
@@ -64,7 +66,7 @@ final class EducationPage
 
     /**
      * @param list<array<string,mixed>> $items
-     * @return array<string,mixed>
+     * @return array{items:list<NamedPerson>,limit:50,offset:int,nextOffset:?int}
      */
     public static function peoplePage(EducationAccess $access, Scope $scope, array $items, int $offset): array
     {

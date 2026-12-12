@@ -628,6 +628,7 @@
       "get": {
         "operationId": "education_parent_schedule",
         "summary": "schedule",
+        "description": "Includes authorized lessons that overlap the selected local dates. A lesson ending exactly at the start of the period is excluded.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"

@@ -41,7 +41,8 @@
   --viewport-font-scale: 1;
   --effective-font-scale: calc(var(--ui-font-scale) * var(--viewport-font-scale));
   --ui-spacing-scale: 1;
-  --gap-blocks: var(--gap-l);
+  --ui-block-gap: 12px;
+  --gap-blocks: calc(var(--ui-block-gap) * var(--ui-density-scale));
   --ui-radius-scale: 1;
   --ui-shadow-strength: 1;
   --ui-shadow-depth: 1;

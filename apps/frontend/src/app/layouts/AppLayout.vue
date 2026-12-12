@@ -7,7 +7,6 @@ import { useAuthStore } from '@/core/auth/authStore';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
-import { isWorkspaceDestination } from '@/modules/workspace/workspaceNavigation';
 import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
 import AppWorkspaceShell from './AppWorkspaceShell.vue';
 import AppMobileMenuAccount from './AppMobileMenuAccount.vue';
@@ -23,7 +22,6 @@ const toast = useToast();
 const adminAuth = useAdminAuthStore();
 const operations = useOperationsCenter();
 const active = computed(() => activeNavigationRoute(route));
-const hasWorkspaceNavigation = computed(() => isWorkspaceDestination(route.name));
 const nav = computed<MenuLink[]>(() => [
   { label: t('nav.catalog'), icon: LayoutGrid, routeName: 'catalog' },
   { label: t('nav.cabinet'), icon: Building2, routeName: 'cabinet' },
@@ -59,6 +57,7 @@ async function logout(): Promise<void> {
 <template>
   <AppWorkspaceShell
     :items="nav"
+    :navigation-owner="auth.currentUser?.id"
     :active-route="active"
     :groups="groups"
     :session-action="
@@ -67,15 +66,33 @@ async function logout(): Promise<void> {
         : { kind: 'signIn', to: { name: 'login' } }
     "
     :show-workspace-actions="adminAuth.isAuthenticated"
-    :show-core-profile="route.meta.requiresAuth !== true"
+    :show-core-profile="!auth.isAuthenticated && route.meta.requiresAuth !== true"
+    :profile-menu="
+      auth.isAuthenticated
+        ? {
+            identity: auth.currentUser?.email,
+            label: t('nav.cabinet'),
+            items: [
+              { id: 'cabinet', label: t('nav.cabinet'), icon: 'user', to: { name: 'cabinet' } },
+              {
+                id: 'security',
+                label: t('nav.security'),
+                icon: 'shield-check',
+                to: { name: 'security' },
+              },
+              { id: 'privacy', label: t('privacy.title'), icon: 'eye', to: { name: 'privacy' } },
+            ],
+          }
+        : undefined
+    "
     @command="operations.commandPaletteOpen = true"
     @operations="operations.drawerOpen = true"
     @sign-out="logout"
   >
     <template #header-actions>
       <WorkspaceShellControls
-        :show-notifications="adminAuth.isAuthenticated && !hasWorkspaceNavigation"
-        :show-workspace-links="adminAuth.isAuthenticated && !hasWorkspaceNavigation"
+        :show-notifications="adminAuth.isAuthenticated"
+        :show-workspace-links="adminAuth.isAuthenticated"
         :show-operations="adminAuth.isAuthenticated"
         compact
       />

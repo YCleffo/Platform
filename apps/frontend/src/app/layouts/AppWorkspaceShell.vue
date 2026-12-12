@@ -47,6 +47,7 @@ import AppMobileMenu from './AppMobileMenu.vue';
 import AppShellPreferences from './AppShellPreferences.vue';
 import AppShellProfile, { type WorkspaceProfileMenu } from './AppShellProfile.vue';
 import type { MenuGroup, MenuLink } from './appNavigationLinks';
+import { provideBottomNavigation } from './bottomNavigation';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { AppIcon } from '@/shared/ui/icons';
@@ -55,7 +56,10 @@ import SiteContextMenu from './SiteContextMenu.vue';
 const props = withDefaults(
   defineProps<{
     items: BottomNavItem[];
+    navigationOwner?: string;
+    navigationGroups?: MenuGroup[];
     activeRoute: string;
+    parentRoute?: string;
     mainId?: string;
     groups?: MenuGroup[];
     showWorkspaceActions?: boolean;
@@ -84,6 +88,18 @@ const menuOpen = ref(false);
 const menuId = `mobile-navigation-${useId()}`;
 const desktop = useMediaQuery('(min-width: 768px)');
 const adminAuth = useAdminAuthStore();
+const { items: bottomItems, names: bottomNames } = provideBottomNavigation(
+  () =>
+    `${route.meta.interfaceScope ?? 'site'}.${props.navigationOwner ?? (props.showCoreProfile ? adminAuth.identity?.account.id : null) ?? 'guest'}`,
+  () => props.items,
+  () => (props.navigationGroups ?? props.groups ?? []).flatMap((group) => group.links),
+);
+const bottomActive = computed(() => {
+  const exact = String(route.name ?? '');
+  if (bottomNames.value.includes(exact)) return exact;
+  if (bottomNames.value.includes(props.activeRoute)) return props.activeRoute;
+  return props.parentRoute ?? props.activeRoute;
+});
 const accountSettings = useCoreAccountSettings();
 const hasCoreAccount = computed(() => !!props.showCoreProfile && adminAuth.isAuthenticated);
 watch(
@@ -274,21 +290,18 @@ function beforePageEnter(): void {
   settle();
   pageTransitioning.value = !reducedMotion.value;
 }
-watch(
-  () => props.activeRoute,
-  (to, from) => {
-    const fromIndex = props.items.findIndex((item) => item.routeName === from);
-    const toIndex = props.items.findIndex((item) => item.routeName === to);
-    const next = toIndex > fromIndex;
-    pageTransition.value = committing
-      ? next
-        ? 'page-scrub-left'
-        : 'page-scrub-right'
-      : next
-        ? 'page-slide-left'
-        : 'page-slide-right';
-  },
-);
+watch(bottomActive, (to, from) => {
+  const fromIndex = bottomNames.value.indexOf(from);
+  const toIndex = bottomNames.value.indexOf(to);
+  const next = toIndex > fromIndex;
+  pageTransition.value = committing
+    ? next
+      ? 'page-scrub-left'
+      : 'page-scrub-right'
+    : next
+      ? 'page-slide-left'
+      : 'page-slide-right';
+});
 function scrub(value: NavigationScrub): void {
   if (
     !appearance.mobilePageSwipe ||
@@ -336,6 +349,7 @@ function cancelPageGesture(): void {
   touch = undefined;
   if (!committing) settle();
 }
+watch(() => bottomNames.value.join('/'), cancelPageGesture);
 watch(
   () => appearance.mobilePageSwipe,
   (enabled) => {
@@ -369,8 +383,8 @@ function onTouchStart(event: TouchEvent): void {
   };
 }
 function candidate(delta: number): BottomNavItem | undefined {
-  const index = props.items.findIndex((item) => item.routeName === props.activeRoute);
-  return index < 0 ? undefined : props.items[index + (delta < 0 ? 1 : -1)];
+  const index = bottomNames.value.indexOf(bottomActive.value);
+  return index < 0 ? undefined : bottomItems.value[index + (delta < 0 ? 1 : -1)];
 }
 function onTouchMove(event: TouchEvent): void {
   const state = touch;
@@ -591,11 +605,18 @@ watch(desktop, (value) => {
                 :desktop="desktop"
               />
               <AppShellProfile
-                v-if="hasCoreAccount"
+                v-if="hasCoreAccount || profileMenu"
+                :core="hasCoreAccount"
+                :sign-out-label="
+                  sessionAction?.kind === 'signOut'
+                    ? (sessionAction.label ?? t('nav.logout'))
+                    : undefined
+                "
+                @sign-out="signOut"
                 :menu="profileMenu"
                 :suspended="menuOpen"
               />
-              <template v-if="desktop">
+              <template v-if="desktop && !hasCoreAccount && !profileMenu">
                 <AppShellPreferences show-appearance />
                 <AppIconButton
                   v-if="sessionAction?.kind === 'signOut'"
@@ -674,7 +695,7 @@ watch(desktop, (value) => {
           data-route-focus
           data-app-scroll
           :data-scroll-overflow="pageOverflow ? '' : undefined"
-          :data-scroll-bottom-nav="!desktop && items.length ? '' : undefined"
+          :data-scroll-bottom-nav="!desktop && bottomItems.length ? '' : undefined"
           @touchstart.passive="onTouchStart"
           @touchmove="onTouchMove"
           @touchend.passive="onTouchEnd"
@@ -685,7 +706,7 @@ watch(desktop, (value) => {
             v-model="pageOverflow"
             :viewport="pageScroll"
             :content="pageContent"
-            :fixed-end-control="!desktop && items.length ? bottomNavigation?.$el : null"
+            :fixed-end-control="!desktop && bottomItems.length ? bottomNavigation?.$el : null"
           />
           <div
             ref="pageContent"
@@ -740,11 +761,11 @@ watch(desktop, (value) => {
       <Teleport to="body">
         <AppBottomNav
           ref="bottomNavigation"
-          :items="items"
+          :items="bottomItems"
           :hide-active-label="!appearance.mobileNavLabel"
           :disable-scrub="!appearance.mobilePageSwipe"
-          :active-route-name="activeRoute"
-          :hidden="desktop || !items.length"
+          :active-route-name="bottomActive"
+          :hidden="desktop || !bottomItems.length"
           @scrub="scrub"
           @scrub-end="endScrub"
           :block-offset="menuOpen ? `calc(100dvh - ${headerHeight}px)` : undefined"

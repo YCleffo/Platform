@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { coreAdminSession } from '@/core/admin/session';
 import {
   PlatformRealtimeClient,
   REALTIME_BROADCAST_CHANNEL,
@@ -7,6 +8,8 @@ import {
   type RealtimeTicketResponse,
 } from './realtimeClient';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { coreAdminAuth } from '@/shared/api/core/adminAuth';
+import { ApiError, NetworkError } from '@/shared/api/errors';
 import { runSessionReset } from '@/shared/session/resetHooks';
 
 class FakeBroadcastChannel {
@@ -100,6 +103,7 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
     FakeWebSocket.instances = [];
     vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
     vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.spyOn(coreAdminSession, 'accessToken').mockReturnValue('active-core-access');
     vi.spyOn(coreAdminHttp, 'request').mockResolvedValue({
       ticket: 'signed-ticket',
       wsPath: '/ws',
@@ -124,6 +128,138 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
     expect(coreAdminHttp.request).toHaveBeenCalledTimes(1);
     expect(FakeWebSocket.instances).toHaveLength(1);
     client.disconnect();
+  });
+
+  it('refreshes an expired Core token once for a Realtime ticket and concurrent Core requests', async () => {
+    vi.mocked(coreAdminSession.accessToken).mockRestore();
+    vi.mocked(coreAdminHttp.request).mockRestore();
+    const staleSession = {
+      sessionId: 'sess-1',
+      accessToken: 'expired-access',
+      refreshToken: 'valid-refresh',
+      accessExpiresAt: '2000-01-01T00:00:00Z',
+      sessionExpiresAt: '2099-01-01T00:00:00Z',
+    };
+    const renewedSession = {
+      ...staleSession,
+      accessToken: 'renewed-access',
+      refreshToken: 'renewed-refresh',
+      accessExpiresAt: '2099-01-01T00:00:00Z',
+    };
+    coreAdminSession.set(staleSession);
+    let renew!: (value: typeof renewedSession) => void;
+    const refresh = vi.spyOn(coreAdminAuth, 'refresh').mockReturnValue(
+      new Promise((resolve) => {
+        renew = resolve;
+      }),
+    );
+    const calls: Array<{ path: string; authorization: string | null }> = [];
+    const fetchMock = vi.fn(async (url: string, options: RequestInit) => {
+      const path = new URL(url).pathname;
+      calls.push({ path, authorization: new Headers(options.headers).get('Authorization') });
+      const data =
+        path === '/api/realtime/ticket'
+          ? {
+              ticket: 'signed-ticket',
+              wsPath: '/ws',
+              latestSeq: 0,
+              accountId: 'acc-1',
+              sessionId: 'sess-1',
+            }
+          : { ok: true };
+      return new Response(JSON.stringify({ status: 'success', data }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new PlatformRealtimeClient();
+    try {
+      const connecting = client.connect('org-1');
+      const context = coreAdminHttp.get('/workspace/context');
+      const storage = coreAdminHttp.get('/storage/files');
+      await Promise.resolve();
+      expect(refresh).toHaveBeenCalledExactlyOnceWith('valid-refresh');
+      expect(fetchMock).not.toHaveBeenCalled();
+      renew(renewedSession);
+
+      await Promise.all([connecting, context, storage]);
+      expect(FakeWebSocket.instances).toHaveLength(1);
+      expect(calls.sort((a, b) => a.path.localeCompare(b.path))).toEqual([
+        { path: '/api/realtime/ticket', authorization: 'Bearer renewed-access' },
+        { path: '/api/storage/files', authorization: 'Bearer renewed-access' },
+        { path: '/api/workspace/context', authorization: 'Bearer renewed-access' },
+      ]);
+      await coreAdminHttp.get('/workspace/context');
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(coreAdminSession.sessionId()).toBe('sess-1');
+    } finally {
+      client.disconnect();
+      coreAdminSession.clear();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('does not request a ticket without a Core access token', async () => {
+    const client = new PlatformRealtimeClient();
+    vi.mocked(coreAdminSession.accessToken).mockReturnValue(null);
+
+    await client.connect('org-1');
+
+    expect(coreAdminHttp.request).not.toHaveBeenCalled();
+    expect(client.getConnectionStatus()).toBe('disconnected');
+    expect(FakeWebSocket.instances).toHaveLength(0);
+  });
+
+  it('cancels a queued ticket when the Core session disappears', async () => {
+    const client = new PlatformRealtimeClient();
+    const connecting = client.connect('org-1');
+    vi.mocked(coreAdminSession.accessToken).mockReturnValue(null);
+
+    await connecting;
+    window.dispatchEvent(new Event('online'));
+    await Promise.resolve();
+
+    expect(coreAdminHttp.request).not.toHaveBeenCalled();
+    expect(client.getConnectionStatus()).toBe('disconnected');
+    expect(FakeWebSocket.instances).toHaveLength(0);
+  });
+
+  it('stops background reconnection after the shared HTTP client returns a final 401', async () => {
+    vi.useFakeTimers();
+    const client = new PlatformRealtimeClient();
+    vi.mocked(coreAdminHttp.request).mockRejectedValueOnce(
+      new ApiError(401, 'auth.required', 'Authentication required.'),
+    );
+    try {
+      await client.connect('org-1');
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      expect(coreAdminHttp.request).toHaveBeenCalledTimes(1);
+      expect(client.getConnectionStatus()).toBe('disconnected');
+      expect(FakeWebSocket.instances).toHaveLength(0);
+
+      await client.connect('org-2');
+      expect(coreAdminHttp.request).toHaveBeenCalledTimes(2);
+      expect(FakeWebSocket.instances).toHaveLength(1);
+    } finally {
+      client.disconnect();
+      vi.useRealTimers();
+    }
+  });
+
+  it('continues to reconnect after a temporary ticket network failure', async () => {
+    vi.useFakeTimers();
+    const client = new PlatformRealtimeClient();
+    vi.mocked(coreAdminHttp.request).mockRejectedValueOnce(new NetworkError());
+    try {
+      await client.connect('org-1');
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(coreAdminHttp.request).toHaveBeenCalledTimes(2);
+      expect(FakeWebSocket.instances).toHaveLength(1);
+    } finally {
+      client.disconnect();
+      vi.useRealTimers();
+    }
   });
 
   it('closes the global connection synchronously when the Core session resets', async () => {

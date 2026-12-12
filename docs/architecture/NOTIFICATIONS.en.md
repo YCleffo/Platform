@@ -61,6 +61,8 @@ Subscriptions are linked to an account, person, and organization; endpoints and 
 
 Events `notification.created`, `notification.read`, `notification.unread`, `notifications.updated`, and `notification.settings.updated` proceed through the existing personal channel. The server restricts events to the target account; users cannot subscribe to other users' channels. The client ignores `notification.*` upon organization change and clears the state upon exit. Event re-delivery is deduplicated by event id.
 
+Drive confirms a batch upload once and includes the file count. Processing each file still creates an inbox entry. On success, `notification.created` carries `present=false` so the client refreshes the unread count without another toast or sound. Only a non-family `media` processing failure may carry `kind=media_processing_failed`. The client counts these failures separately from other updates. File names and notification content stay out of these events.
+
 ## Email
 
 Transactional emails and security notifications go through the existing `core.outbox_events` and `EmailService`. Product notifications may be duplicated by an email only when the category is explicitly enabled and `NOTIFICATIONS_EMAIL_LINK_BASE` is set; without a absolute application address, the email channel is honestly disabled in the interface. The template `notifications.alert` has RU/EN HTML and plain-text options, encodes variables, and does not contain secrets. Silent hours for regular notifications do not delay critical recovery emails. Mailpit — a test transport, not a production sender.

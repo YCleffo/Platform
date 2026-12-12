@@ -1,3 +1,5 @@
+import { formatNumber } from './number';
+
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;
 
 export function formatFileSize(bytes: number, locale?: string): string {
@@ -9,6 +11,6 @@ export function formatFileSize(bytes: number, locale?: string): string {
     unit += 1;
   }
   const maximumFractionDigits = unit === 0 ? 0 : 1;
-  const number = new Intl.NumberFormat(locale, { maximumFractionDigits }).format(value);
+  const number = formatNumber(value, locale, { maximumFractionDigits });
   return `${number} ${UNITS[unit]}`;
 }

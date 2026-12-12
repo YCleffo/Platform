@@ -134,8 +134,10 @@ export const activityApi = {
       undefined,
       signal,
     ),
-  progress: (org: string, signal?: AbortSignal) =>
-    request(org, '/student/activity-progress', progressGuard, 'GET', undefined, signal),
+  progress: (org: string, signal?: AbortSignal, range?: { from: string; to: string }) => {
+    const query = range ? '?' + new URLSearchParams({ from: range.from, to: range.to }) : '';
+    return request(org, '/student/activity-progress' + query, progressGuard, 'GET', undefined, signal);
+  },
   groupProgress: (
     org: string,
     groupId: string,

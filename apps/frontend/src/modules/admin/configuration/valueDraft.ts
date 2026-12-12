@@ -56,3 +56,9 @@ export function readDraft(node: ValueDraft, depth = 0): ConfigValue {
     throw new TypeError('keys');
   return Object.fromEntries(node.children.map((c) => [c.key, readDraft(c.node, depth + 1)]));
 }
+
+export function readObjectDraft(node: ValueDraft): Record<string, ConfigValue> {
+  const value = readDraft(node);
+  if (!isObject(value)) throw new TypeError('object');
+  return value;
+}

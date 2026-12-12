@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
+use App\Activity\Application\ActivityPrivacyService;
 use App\Core\Privacy\Application\PersonalDataContributor as Contributor;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Privacy\Application\PersonalDataSection;
@@ -12,7 +13,10 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class PersonalDataContributor implements Contributor
 {
-    public function __construct(private ConnectionInterface $db) {}
+    private const RECORD_LIMIT = 1000;
+
+    public function __construct(private ConnectionInterface $db, private ActivityPrivacyService $activities) {}
+
     public function code(): string
     {
         return 'education.workspace';
@@ -24,42 +28,11 @@ final readonly class PersonalDataContributor implements Contributor
 
     public function collect(PersonalDataExportContext $context): PersonalDataSection
     {
-        // Exercise snapshots contain private answer keys; only the subject's input and confirmed metrics are exported.
         $queries = [
             'file_transfer' => 'SELECT id::text,organization_id::text AS "organizationId",kind,name,expected_size AS "expectedSize",
                 expected_sha256 AS "expectedSha256",status,created_at::text AS "createdAt",confirmed_at::text AS "confirmedAt"
                 FROM education.file_transfers WHERE person_id=CAST(:subject AS uuid)',
 
-            'activity_attempt' => 'SELECT a.id::text,a.organization_id::text AS "organizationId",i.plugin_code AS "activityCode",
-                a.version_id::text AS "versionId",a.runtime_config AS config,a.answers AS "clientState",a.revision AS "stateVersion",
-                a.state AS status,a.started_at::text AS "startedAt",COALESCE(a.evaluated_at,a.submitted_at)::text AS "finishedAt",
-                CASE WHEN a.state IN (\'CANCELLED\',\'INVALIDATED\') THEN a.updated_at::text ELSE NULL END AS "revokedAt"
-                FROM activity.attempts a
-                JOIN activity.items i ON i.id=a.activity_id
-                WHERE a.participant_person_id=CAST(:subject AS uuid)
-                   OR a.participant_account_id IN (SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid))
-                UNION ALL
-                SELECT a.id::text,a.organization_id::text AS "organizationId",d.code AS "activityCode",
-                a.contract_version::text AS "versionId",a.config,a.client_state AS "clientState",a.state_version AS "stateVersion",
-                a.status,a.started_at::text AS "startedAt",a.finished_at::text AS "finishedAt",a.revoked_at::text AS "revokedAt"
-                FROM education.activity_attempts a JOIN education.students s ON s.id=a.student_id
-                JOIN education.activity_definitions d ON d.id=a.activity_id
-                WHERE s.person_id=CAST(:subject AS uuid)
-                  AND NOT EXISTS (SELECT 1 FROM activity.attempts ca WHERE ca.id=a.id)',
-            'activity_result' => 'SELECT a.id::text AS "attemptId",i.plugin_code AS "activityType",v.version_number AS version,
-                COALESCE(a.evaluation->\'metrics\', \'{}\'::jsonb) AS metrics,COALESCE(a.passed,false) AS passed,
-                COALESCE(a.evaluated_at,a.submitted_at,a.created_at)::text AS "createdAt"
-                FROM activity.attempts a
-                JOIN activity.items i ON i.id=a.activity_id
-                JOIN activity.versions v ON v.id=a.version_id
-                WHERE a.state IN (\'EVALUATED\',\'COMPLETED\',\'EXPIRED\')
-                  AND (a.participant_person_id=CAST(:subject AS uuid)
-                       OR a.participant_account_id IN (SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid)))
-                UNION ALL
-                SELECT r.attempt_id::text AS "attemptId",r.type AS "activityType",r.version,r.metrics,r.passed,r.created_at::text AS "createdAt"
-                FROM education.activity_results r JOIN education.students s ON s.id=r.student_id
-                WHERE s.person_id=CAST(:subject AS uuid)
-                  AND NOT EXISTS (SELECT 1 FROM activity.attempts ca WHERE ca.id=r.attempt_id)',
             'achievement_event' => 'SELECT e.id::text,e.source_type AS "sourceType",e.source_id::text AS "sourceId",
                 e.occurred_at::text AS "occurredAt",e.revoked_at::text AS "revokedAt"
                 FROM education.achievement_events e JOIN education.students s ON s.id=e.student_id WHERE s.person_id=CAST(:subject AS uuid)',
@@ -125,10 +98,10 @@ final readonly class PersonalDataContributor implements Contributor
             'result_revision' => 'SELECT v.id::text,v.result_id::text AS "resultId",v.status,v.comment,v.revised_at::text AS "revisedAt"
                 FROM education.result_revisions v JOIN core.accounts a ON a.id=v.revised_by_account_id WHERE a.person_id=CAST(:subject AS uuid)',
         ];
-        $records = [];
+        $records = $this->activities->exportParticipant($context->subjectPersonId, self::RECORD_LIMIT);
         foreach ($queries as $type => $sql) {
-            $rows = $this->db->createCommand($sql . ' LIMIT 1001', [':subject' => $context->subjectPersonId])->queryAll();
-            if (count($rows) > 1000) {
+            $rows = $this->db->createCommand($sql . ' LIMIT ' . (self::RECORD_LIMIT + 1), [':subject' => $context->subjectPersonId])->queryAll();
+            if (count($rows) > self::RECORD_LIMIT) {
                 throw new DomainException('Education export requires a dedicated large-export workflow.');
             }
             /** @var list<array<string,mixed>> $rows */

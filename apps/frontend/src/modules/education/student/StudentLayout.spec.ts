@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { coreAdminSession } from '@/core/admin/session';
 import { i18n, setLocale } from '@/shared/i18n';
 import { educationApi } from '../api';
+import { educationRoutes } from '../routes';
 import { studentSession } from './session';
 import StudentLayout from './StudentLayout.vue';
 vi.mock('../i18n', () => ({
@@ -17,14 +18,7 @@ vi.mock('@/modules/workspace/useOperationsCenter', () => ({
 }));
 
 async function open() {
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: ['home', 'schedule', 'activities', 'achievements', 'documents'].map((section) => ({
-      name: `education-student-${section}`,
-      path: `/student/${section}`,
-      component: { template: '<div />' },
-    })),
-  });
+  const router = createRouter({ history: createMemoryHistory(), routes: educationRoutes });
   await router.push('/student/home');
   const wrapper = mount(StudentLayout, {
     global: {

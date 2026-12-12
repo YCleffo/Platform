@@ -70,6 +70,7 @@ const timezone = computed(() =>
   <AppCard
     class="edu-homework-summary"
     as="section"
+    stacked
   >
     <header class="app-section-heading">
       <h2>{{ t('education.homeworkProgress') }}</h2>
@@ -109,7 +110,7 @@ const timezone = computed(() =>
         </RouterLink>
       </nav>
       <AppItemList
-        v-if="!compact && data.tasks"
+        v-if="!compact && data.tasks?.items.length"
         flush
       >
         <li

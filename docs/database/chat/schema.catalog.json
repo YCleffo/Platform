@@ -83,20 +83,6 @@
       "indexes": [
         {
           "keys": [
-            "message_id",
-            "person_id"
-          ],
-          "name": "chat_delivery_receipts_msg_person_idx",
-          "method": "btree",
-          "unique": false,
-          "primary": false,
-          "key_count": 2,
-          "predicate": null,
-          "definition": "CREATE INDEX chat_delivery_receipts_msg_person_idx ON chat.delivery_receipts USING btree (message_id, person_id)",
-          "attribute_count": 2
-        },
-        {
-          "keys": [
             "person_id",
             "read_at"
           ],
@@ -2597,7 +2583,8 @@
     "002_chat_consolidation.sql",
     "003_messenger_delivery.sql",
     "004_active_membership.sql",
-    "005_message_processing_acl.sql"
+    "005_message_processing_acl.sql",
+    "006_remove_duplicate_receipt_index.sql"
   ],
   "migration_sources": [
     {
@@ -2619,6 +2606,10 @@
     {
       "path": "apps/backend/migrations/chat/005_message_processing_acl.sql",
       "sha256": "36f09e9b06040bbc688a23acfa8a44b9a6f2bb22a109c1f771d7e8ed5b35dd46"
+    },
+    {
+      "path": "apps/backend/migrations/chat/006_remove_duplicate_receipt_index.sql",
+      "sha256": "508d782857f68823a26224d5414595c8b4c5d5dc0bff289e64d620c4b66ba6a2"
     }
   ]
 }

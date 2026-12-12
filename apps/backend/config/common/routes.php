@@ -89,6 +89,7 @@ use App\Core\Settings\Api\FeatureFlagsAction;
 use App\Core\Settings\Api\ModuleSettingsAction;
 use App\Core\Settings\Api\PublicConfigAction;
 use App\Core\Settings\Api\SystemSettingsAction;
+use App\Shared\Infrastructure\Http\PrivateResponse;
 use Yiisoft\Router\Route;
 use App\PlatformRuntime\ApplyEntitlementsAction;
 
@@ -764,6 +765,11 @@ return [
         ->middleware(RequireAuthentication::class)
         ->action(ListAuditEventsAction::class)
         ->name('core/audit-events/index'),
+
+    Route::get('/api/core/diagnostics/disk')
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(Api\CoreDiskDiagnosticsAction::class)
+        ->name('core/diagnostics/disk'),
 
     Route::get('/api/core/roles')
         ->middleware(RequireAuthentication::class, $permission('core.rbac.read'))

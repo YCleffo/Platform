@@ -29,12 +29,22 @@ WITH comparisons(entity, present, differs) AS (
     UNION ALL
     SELECT 'activity_attempt', t.id IS NOT NULL,
            ROW(t.organization_id, t.participant_person_id, t.assignment_id, t.source_legacy_type, t.source_legacy_id)
-               IS DISTINCT FROM ROW(s.organization_id, st.person_id, s.assignment_id, 'education_activity_attempt'::varchar, s.id)
-           OR (s.status = 'finished' AND r.attempt_id IS NOT NULL AND t.evaluation->'metrics' IS DISTINCT FROM r.metrics)
+               IS DISTINCT FROM ROW(s.organization_id, st.person_id, s.assignment_id,
+                   CASE WHEN paired.id IS NULL THEN 'education_activity_attempt' ELSE 'education_assessment_attempt' END, s.id)
+           OR (paired.id IS NOT NULL AND paired.version_id IS DISTINCT FROM t.version_id)
+           OR (s.status = 'finished' AND r.attempt_id IS NOT NULL AND EXISTS (
+               SELECT 1 FROM jsonb_each(r.metrics) metric
+               WHERE (t.evaluation->'metrics'->metric.key) IS DISTINCT FROM metric.value
+           ))
            OR (s.status = 'finished' AND typing.attempt_id IS NOT NULL AND
                ROW(t.raw_score, t.percentage) IS DISTINCT FROM ROW(typing.wpm, typing.accuracy))
     FROM education.activity_attempts s
     JOIN education.students st ON st.id = s.student_id AND st.organization_id = s.organization_id
+    JOIN education.activity_definitions d ON d.id = s.activity_id
+    LEFT JOIN education.assessment_attempts paired ON d.code = 'platform-assessment' AND paired.id = s.id
+        AND paired.organization_id = s.organization_id AND paired.student_id = s.student_id
+        AND paired.assignment_id IS NOT DISTINCT FROM s.assignment_id AND paired.started_at = s.started_at
+        AND paired.submitted_at IS NOT DISTINCT FROM s.finished_at
     LEFT JOIN education.activity_results r ON r.attempt_id = s.id
     LEFT JOIN education.typing_results typing ON typing.attempt_id = s.id
     LEFT JOIN activity.attempts t ON t.id = s.id

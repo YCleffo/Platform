@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { inject } from 'vue';
+import { RouterLink, type RouteLocationRaw } from 'vue-router';
 import { flatCardElevation } from './cardElevation';
 
 const flat = inject(flatCardElevation, false);
@@ -8,6 +9,7 @@ interface Props {
   stacked?: boolean;
   padding?: 'tight' | 'compact' | 'default' | 'large';
   as?: 'div' | 'article' | 'section' | 'aside' | 'form' | 'li' | 'figure' | 'details';
+  to?: RouteLocationRaw;
 }
 
 withDefaults(defineProps<Props>(), {
@@ -19,12 +21,14 @@ withDefaults(defineProps<Props>(), {
 
 <template>
   <component
-    :is="as"
+    :is="to === undefined ? as : RouterLink"
+    :to="to"
     class="app-card"
     :class="[
       `app-card--${padding}`,
       {
-        'app-card--interactive': interactive,
+        'app-card--interactive': interactive || to !== undefined,
+        'app-card--link': to !== undefined,
         'app-card--flat': flat,
         'app-card--stacked': stacked,
       },
@@ -78,6 +82,18 @@ withDefaults(defineProps<Props>(), {
   border-color: var(--card-outline-hover);
   transition: var(--theme-transition);
 }
+
+:where(.app-card--link) {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.app-card--link:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-inset);
+}
+
 @media (max-width: 767px) {
   .app-card--default {
     padding: var(--pad-card-compact);

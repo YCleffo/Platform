@@ -2,6 +2,7 @@ import type { Component } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
 import type { ShortcutAction } from '@/shared/navigation/shortcuts';
 
+export const MENU_PANEL_WIDTH = 280;
 export const CONTEXT_MENU_MODAL_QUERY = '(max-width: 767px)';
 export const CONTEXT_MENU_LONG_PRESS_MS = 500;
 export const CONTEXT_MENU_PRESS_SLOP = 10;
@@ -34,6 +35,7 @@ export interface MenuItem {
   disabled?: boolean;
   danger?: boolean;
   to?: RouteLocationRaw;
+  newTab?: boolean;
   checked?: boolean;
   checkType?: 'radio' | 'checkbox';
   children?: readonly MenuItem[];

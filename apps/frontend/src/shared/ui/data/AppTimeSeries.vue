@@ -3,6 +3,7 @@ import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatDateTime } from '@/shared/formatting/date';
+import { formatNumber, formatPercent } from '@/shared/formatting/number';
 const props = defineProps<{
   entries: readonly { id: string; at: string; value: number }[];
   label: string;
@@ -35,7 +36,10 @@ const points = computed(() => {
 });
 const line = computed(() => points.value.map((p) => `${p.x},${p.y}`).join(' '));
 const date = (value: string) => formatDateTime(value, locale.value);
-const amount = (value: number) => new Intl.NumberFormat(locale.value).format(value);
+const amount = (value: number) =>
+  props.unit === '%' ? formatPercent(value, locale.value) : formatNumber(value, locale.value);
+const valueLabel = (value: number) =>
+  props.unit && props.unit !== '%' ? `${amount(value)} ${props.unit}` : amount(value);
 </script>
 <template>
   <AppCard
@@ -91,7 +95,7 @@ const amount = (value: number) => new Intl.NumberFormat(locale.value).format(val
             r="4"
             fill="var(--accent)"
           >
-            <title>{{ date(point.entry.at) }}: {{ amount(point.entry.value) }} {{ unit }}</title>
+            <title>{{ date(point.entry.at) }}: {{ valueLabel(point.entry.value) }}</title>
           </circle>
         </svg>
         <div
@@ -116,7 +120,7 @@ const amount = (value: number) => new Intl.NumberFormat(locale.value).format(val
             class="app-time-series__row"
           >
             <time :datetime="entry.at">{{ date(entry.at) }}</time>
-            <span>{{ amount(entry.value) }} {{ unit }}</span>
+            <span>{{ valueLabel(entry.value) }}</span>
           </li>
         </ul>
       </details>

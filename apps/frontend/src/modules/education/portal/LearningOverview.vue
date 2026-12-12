@@ -6,6 +6,7 @@ import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import { formatDate, formatDateTime } from '@/shared/formatting/date';
 import { useEducationI18n } from '../i18n';
+import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import EducationLessonList from '../EducationLessonList.vue';
 import EducationState from '../EducationState.vue';
 import EducationStatusBadge from '../EducationStatusBadge.vue';
@@ -266,7 +267,8 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
       :title="t('education.bestTyping')"
     >
       <p>
-        {{ student.bestTyping.wpm }} {{ actT('typingWpm') }} · {{ student.bestTyping.accuracy }}% ·
+        {{ formatNumber(student.bestTyping.wpm, locale) }} {{ actT('typingWpm') }} ·
+        {{ formatPercent(student.bestTyping.accuracy, locale) }} ·
         {{ student.bestTyping.durationSeconds }} {{ t('education.seconds') }}
       </p>
     </AppPageSection>

@@ -4,6 +4,7 @@ import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import DeviceDetailsPanel from './DeviceDetailsPanel.vue';
 import { useEducationI18n } from '../i18n';
+import { useEducationWorkspace } from '../workspace';
 import type { DeviceAction, DeviceDetail, DeviceEnrollment } from './api';
 
 defineProps<{
@@ -21,6 +22,7 @@ const emit = defineEmits<{
   action: [action: DeviceAction];
 }>();
 const { t } = useEducationI18n();
+const workspace = useEducationWorkspace();
 </script>
 
 <template>
@@ -56,6 +58,7 @@ const { t } = useEducationI18n();
         :device="device"
         :busy="busy"
         :enrollment="enrollment"
+        :timezone="workspace.header?.timezone"
         @action="emit('action', $event)"
       />
       <div class="app-inline-actions">

@@ -163,7 +163,7 @@ function openReset(): void {
                 :label="$t('coreProfile.transparency')"
                 :disabled="settingsSaving"
               />
-              <RouterLink :to="{ name: 'settings-appearance' }">
+              <RouterLink :to="{ name: 'admin-interface-appearance' }">
                 {{ $t('coreProfile.browserAppearance') }}
               </RouterLink>
             </section>

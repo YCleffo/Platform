@@ -10,6 +10,7 @@ import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { computed, ref, watch } from 'vue';
 import { AppIcon, Calendar, ChevronRight, Clock } from '@/shared/ui/icons';
 import { formatCalendarDate, formatZonedTime, monthKey } from '@/shared/formatting/calendar';
+import { formatUpcomingDuration } from '@/shared/formatting/duration';
 import { workspaceApi } from '@/shared/api/workspaceApi';
 import { useEducationWorkspace } from './workspace';
 import { educationApi, type Lesson } from './api';
@@ -139,10 +140,7 @@ const nextStartLabel = computed(() => {
   );
   if (!Number.isFinite(minutes)) return time(lesson.startsAt);
   if (minutes <= 0) return t('education.now');
-  const relative = new Intl.RelativeTimeFormat(locale.value, { style: 'short' });
-  if (minutes >= 1440) return relative.format(Math.ceil(minutes / 1440), 'day');
-  if (minutes % 60 === 0) return relative.format(minutes / 60, 'hour');
-  return relative.format(minutes, 'minute');
+  return formatUpcomingDuration(minutes, locale.value);
 });
 const dateLine = computed(() =>
   formatCalendarDate(selected.value, locale.value, {
@@ -221,6 +219,7 @@ const dateLine = computed(() =>
             as="article"
             padding="tight"
             class="edu-next"
+            stacked
           >
             <div class="edu-next__top">
               <AppBadge
@@ -244,7 +243,7 @@ const dateLine = computed(() =>
               >
                 {{ data.next.title.slice(0, 2) }}
               </span>
-              <div>
+              <div class="edu-next__details">
                 <p class="app-caption">
                   {{ time(data.next.startsAt) }} – {{ time(data.next.endsAt) }}
                 </p>
@@ -664,12 +663,17 @@ const dateLine = computed(() =>
   gap: var(--space-10);
   color: inherit;
   text-decoration: none;
-  margin: var(--space-8) 0;
   min-height: 53px;
 }
-.edu-next__body > div {
+.edu-next__details,
+.edu-timeline__text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+.edu-next__details {
   flex: 1;
-  min-width: 0;
 }
 .edu-next__body h2 {
   font-size: var(--type-h3-size);
@@ -704,7 +708,7 @@ const dateLine = computed(() =>
 .edu-next__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-4);
+  gap: var(--space-8);
 }
 .edu-next__actions > * {
   flex: 1 0 auto;
@@ -775,7 +779,6 @@ const dateLine = computed(() =>
 }
 .edu-timeline__text {
   flex: 1 1 8ch;
-  min-width: 0;
 }
 .edu-timeline__status {
   flex: 0 0 auto;

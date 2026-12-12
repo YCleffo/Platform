@@ -22,6 +22,26 @@ final class HomeworkPrivacyTest extends HomeworkFixture
         self::assertSame(0, $this->rowCount('groups', 'id', $this->group['id']));
     }
 
+    public function testErasingAnAssignmentAuthorRetainsTheLearnersOwnActivity(): void
+    {
+        $assignment = $this->publish(['type' => 'typing', 'activityConfig' => ['timeLimitSeconds' => 15, 'language' => 'en']]);
+        $activities = $this->container->get(HomeworkActivityService::class);
+        $started = $activities->start($this->learner['scope'], $assignment['id']);
+        $id = $started['attempt']['id'];
+        $this->education->write('student_finish_attempt', $this->learner['scope'], ['typed' => 'sample', 'elapsedSeconds' => 15], $id);
+        $this->submit($assignment['id']);
+        $read = fn() => $this->db->createCommand(
+            'SELECT assignment_id, participant_person_id, answers, evaluation FROM activity.attempts WHERE id = CAST(:id AS uuid)',
+            [':id' => $id],
+        )->queryOne();
+        $before = $read();
+        self::assertSame($this->learner['personId'], $before['participant_person_id']);
+        self::assertNotNull($before['assignment_id']);
+        $person = $this->teacher->personId;
+        $this->container->get(WorkspaceErasureHandler::class)->execute($person, $person, 'delete', $this->id());
+        self::assertSame([...$before, 'assignment_id' => null], $read());
+    }
+
     public function testAuthorizedErasureRemovesOwnEvidenceAndPreservesPeerHomework(): void
     {
         $assignment = $this->publish(['type' => 'typing', 'activityConfig' => ['timeLimitSeconds' => 15, 'language' => 'en']]);
@@ -34,6 +54,10 @@ final class HomeworkPrivacyTest extends HomeworkFixture
         self::assertSame(0, $this->rowCount('homework_recipients', 'student_id', $this->learner['id']));
         self::assertSame(1, $this->rowCount('homework_recipients', 'student_id', $this->peer['id']));
         self::assertSame(0, $this->rowCount('activity_attempts', 'id', $attempt['attempt']['id']));
+        self::assertSame(0, (int) $this->db->createCommand(
+            'SELECT count(*) FROM activity.attempts WHERE id = CAST(:id AS uuid)',
+            [':id' => $attempt['attempt']['id']],
+        )->queryScalar());
         self::assertSame($assignment['id'], $this->detail($assignment['id'], $this->peer['scope'])['assignment']['id']);
     }
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 
@@ -9,15 +10,14 @@ const props = defineProps<{
   rows: readonly { key: string; label: string; value?: number }[];
   basis: 'maximum' | 'total';
   emptyMessage?: string;
+  sampleTotal?: number;
 }>();
-const { t, n } = useI18n();
+const { t, locale } = useI18n();
 const headingId = useId();
+const sampleCount = computed(() => props.rows.reduce((sum, row) => sum + (row.value ?? 0), 0));
 const rows = computed(() => {
   const values = props.rows.map(({ value }) => value ?? 0);
-  const denominator =
-    props.basis === 'total'
-      ? values.reduce((sum, value) => sum + value, 0)
-      : Math.max(0, ...values);
+  const denominator = props.basis === 'total' ? sampleCount.value : Math.max(0, ...values);
 
   return props.rows.map(({ key, label, value }) => {
     const ratio = denominator > 0 ? (value ?? 0) / denominator : 0;
@@ -25,9 +25,8 @@ const rows = computed(() => {
       key,
       label,
       fill: `${ratio * 100}%`,
-      count: value === undefined ? '—' : n(value),
-      tooltip:
-        value === undefined ? undefined : n(ratio, { style: 'percent', maximumFractionDigits: 2 }),
+      count: formatNumber(value, locale.value),
+      tooltip: value === undefined ? undefined : formatPercent(ratio * 100, locale.value),
     };
   });
 });
@@ -50,6 +49,17 @@ const rows = computed(() => {
     >
       {{ title }}
     </h2>
+    <p
+      v-if="sampleTotal !== undefined && sampleCount > 0 && sampleCount < sampleTotal"
+      class="app-caption"
+    >
+      {{
+        t('admin.chartSampleSize', {
+          shown: formatNumber(sampleCount, locale),
+          total: formatNumber(sampleTotal, locale),
+        })
+      }}
+    </p>
     <ul
       v-if="rows.length"
       class="admin-count-chart__rows"

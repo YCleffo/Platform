@@ -152,7 +152,10 @@ watch(
     @next="load(false)"
   >
     <template #toolbar>
-      <AppToolbar :label="$t('audit.title')">
+      <AppToolbar
+        :label="$t('audit.title')"
+        equal-filters
+      >
         <template #filters>
           <AppInput
             id="audit-action"
@@ -168,20 +171,18 @@ watch(
           />
         </template>
         <template #actions>
-          <div class="audit__filter-actions">
-            <AppButton
-              leading-icon="check"
-              @click="applyFilters"
-            >
-              {{ $t('audit.apply') }}
-            </AppButton>
-            <AppButton
-              variant="secondary"
-              @click="resetFilters"
-            >
-              {{ $t('audit.reset') }}
-            </AppButton>
-          </div>
+          <AppButton
+            leading-icon="check"
+            @click="applyFilters"
+          >
+            {{ $t('audit.apply') }}
+          </AppButton>
+          <AppButton
+            variant="secondary"
+            @click="resetFilters"
+          >
+            {{ $t('audit.reset') }}
+          </AppButton>
         </template>
       </AppToolbar>
     </template>
@@ -220,11 +221,6 @@ watch(
 </template>
 
 <style scoped>
-.audit__filter-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
 .audit__metadata {
   margin-top: var(--space-8);
   padding: var(--space-8);

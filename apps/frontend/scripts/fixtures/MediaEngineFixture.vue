@@ -71,10 +71,12 @@ const exercise = {
     current-person-id="person"
     initial-room-id="room"
   />
-  <CloudDriveView
+  <div
     v-else-if="route.params.section === 'storage'"
-    :organization-id="organization"
-  />
+    class="fixture-workspace"
+  >
+    <CloudDriveView :organization-id="organization" />
+  </div>
   <HomeworkFiles
     v-else-if="route.params.section === 'education'"
     :organization-id="organization"
@@ -95,3 +97,10 @@ const exercise = {
   />
   <AppMediaCarousel v-else-if="route.params.section === 'carousel'" :items="gallery" thumbnails />
 </template>
+
+<style scoped>
+/* AppWorkspaceShell reserves this space for the table scrollbar in compact workspaces. */
+.fixture-workspace {
+  padding-inline: var(--space-12);
+}
+</style>

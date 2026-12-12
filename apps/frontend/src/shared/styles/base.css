@@ -345,12 +345,6 @@ fieldset.app-field-stack {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.app-brand-title {
-  color: var(--accent-text);
-  font-size: var(--type-h2-size);
-  font-weight: var(--type-h2-weight);
-  line-height: var(--type-h2-line);
-}
 @media (min-width: 768px) {
   .app-field-stack {
     max-width: 760px;

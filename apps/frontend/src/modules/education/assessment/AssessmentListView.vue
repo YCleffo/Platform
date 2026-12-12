@@ -51,6 +51,8 @@ const search = ref('');
 const submittedSearch = ref('');
 const statusFilter = ref<string>('');
 const actionError = ref('');
+const offset = ref(0);
+const limit = 25;
 const assessments = useEducationResource(
   (org, signal) =>
     activityApi.listActivities(
@@ -59,10 +61,12 @@ const assessments = useEducationResource(
         pluginCode: 'platform-assessment',
         q: submittedSearch.value || undefined,
         status: statusFilter.value || undefined,
+        offset: offset.value,
+        limit,
       },
       signal,
     ),
-  [submittedSearch, statusFilter],
+  [submittedSearch, statusFilter, offset],
 );
 const items = computed(() => assessments.data.value?.items ?? []);
 const { loading } = assessments;
@@ -70,7 +74,13 @@ const error = computed(() =>
   assessments.error.value ? issue(assessments.error.value) : actionError.value,
 );
 const errorKind = computed(() => educationPageErrorKind(assessments.error.value));
-const table = ref<{ resetPagination: () => void } | null>(null);
+const pagination = computed(() => ({
+  offset: offset.value,
+  limit,
+  total: null,
+  nextOffset: assessments.data.value?.nextOffset ?? null,
+  loading: loading.value,
+}));
 const columns = computed<AppDataTableColumn<ActivityItem>[]>(() => [
   { key: 'title', label: t('education.assessments'), mobile: 'primary' },
   { key: 'status', label: t('education.assessmentAttemptStatus') },
@@ -100,7 +110,9 @@ watch(search, (value, _old, cleanup) => {
   }, 300);
   cleanup(() => clearTimeout(timer));
 });
-watch([submittedSearch, statusFilter], () => table.value?.resetPagination());
+watch([submittedSearch, statusFilter, () => workspace.revision], () => (offset.value = 0), {
+  flush: 'sync',
+});
 const statusOptions = computed(() =>
   (['', 'PUBLISHED', 'DRAFT', 'CLOSED'] as const).map((value) => ({
     value,
@@ -216,7 +228,10 @@ async function quickPublish(item: ActivityItem): Promise<void> {
   const revision = workspace.revision;
   actionError.value = '';
   try {
-    await activityApi.updateActivity(org, item.id, { publish: true });
+    await activityApi.updateActivity(org, item.id, {
+      publish: true,
+      expectedUpdatedAt: item.updatedAt,
+    });
     if (revision === workspace.revision) await assessments.refresh();
   } catch (caught) {
     if (revision === workspace.revision) actionError.value = issue(caught);
@@ -234,7 +249,6 @@ async function quickPublish(item: ActivityItem): Promise<void> {
     @retry="assessments.refresh"
   >
     <AppDataTable
-      ref="table"
       :columns="columns"
       :rows="items"
       :label="t('education.assessments')"
@@ -244,10 +258,11 @@ async function quickPublish(item: ActivityItem): Promise<void> {
       :search-active="Boolean(submittedSearch || statusFilter)"
       :search-empty="t('education.noSearchResults')"
       mobile-layout="accordion"
-      local-pagination
+      :pagination="pagination"
       row-key="id"
       @clear-search="clearSearch"
       @retry="assessments.refresh"
+      @update:offset="offset = $event"
     >
       <template #search>
         <AppSearchField

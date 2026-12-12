@@ -5,7 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { mediaController } from '@/shared/media/mediaController';
 import { useVideoPresentation } from '@/shared/media/useVideoPresentation';
-import { formatMediaTime } from '@/shared/media/mediaElement';
+import { formatClockDuration } from '@/shared/formatting/duration';
 import { useControlledMediaElement } from '@/shared/media/useControlledMediaElement';
 import type { MediaSessionPolicy, ResolveMediaSource } from '@/shared/media/types';
 import type { MediaAsset } from './types';
@@ -282,7 +282,7 @@ onBeforeUnmount(() => {
       </button>
 
       <span class="app-video-player__time">
-        {{ formatMediaTime(currentTime) }} / {{ formatMediaTime(duration) }}
+        {{ formatClockDuration(currentTime) }} / {{ formatClockDuration(duration) }}
       </span>
 
       <div class="app-video-player__progress-wrap">
