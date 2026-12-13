@@ -48,3 +48,20 @@ These instructions apply across the repository. Define the expected outcome, sco
 - Do not create or commit AI work, audit, acceptance, test, or CI reports in any format, including sections inside existing documents. Standard fixtures, manifests, and required CI artifacts are exempt. Store diagnostic logs and temporary files outside the repository.
 - The task is complete when the root cause is fixed, affected consumers use the canonical implementation, contracts and data are preserved, applicable checks pass, documentation is current, and temporary resources are gone. One unavailable check does not stop independent work within scope.
 - Report the result in chat. State what was checked, what failed, and what was not verified. Give the concrete reason for a `BLOCKED` result. Link to the actual commit and CI run when applicable. Green CI alone does not mean production-ready.
+
+## Efficient use of resources
+
+- Audit the entire repository only when explicitly requested.
+- Limit investigation to the current task.
+- Use existing documentation and architectural decisions.
+- Reread unchanged files only when necessary.
+- Use subagents only when there is a clear need.
+- Work independently by default.
+- Run the affected module’s targeted tests first.
+- Run the full test suite at integration milestones.
+- Do not repeat successful checks unless the code has changed.
+- Avoid endless cycles of auditing and refactoring.
+- Expand the scope only when technically necessary.
+- Do not create AI report files.
+- Finish the task once the acceptance criteria are met.
+- Never cut required checks to save resources.
