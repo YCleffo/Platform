@@ -762,10 +762,8 @@ jobs:
           cache-dependency-path: apps/frontend/package-lock.json
       - name: Install dependencies
         run: npm ci
-      - name: Start frontend evidence window and verify manifest checks
-        run: |
-          node --test ../../scripts/ci/frontend09-artifacts.test.mjs
-          node ../../scripts/ci/frontend09-artifacts.mjs start frontend
+      - name: Verify frontend evidence manifest checks
+        run: node --test ../../scripts/ci/frontend09-artifacts.test.mjs
       - name: Audit locked dependencies
         run: npm audit --audit-level=high
       - name: Verify all dependency, frontend and HTTP contracts
@@ -806,6 +804,25 @@ jobs:
           node scripts/load-commercial.mjs --check-guard
       - name: Production build
         run: npm run build
+
+  frontend-browser:
+    name: Frontend · browser and media
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Start frontend evidence window
+        run: node ../../scripts/ci/frontend09-artifacts.mjs start frontend
       - name: Verify appearance, accessibility, core and commercial UI in parallel
         env:
           BASE_URL: http://127.0.0.1:4174

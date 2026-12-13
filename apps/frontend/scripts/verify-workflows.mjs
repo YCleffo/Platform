@@ -828,10 +828,10 @@ try {
     ['incidents', ['detect', 'event', 'close']],
     ['compensations', ['current', 'propose', 'approve', 'reject']],
   ]) {
-    await page
-      .locator('.operator-console__tabs')
-      .getByRole('tab', { name: opEn[tab], exact: true })
-      .click();
+    const tabs = page.locator('.operator-console__tabs');
+    const target = { name: opEn[tab], exact: true };
+    await tabs.getByRole('tab', target).click();
+    await tabs.getByRole('tab', { ...target, selected: true }).waitFor();
     for (const key of keys) {
       const op = operatorOperations.find((o) => o.key === 'commercial.' + key);
       if (operatorCommands[key]) {
@@ -847,6 +847,9 @@ try {
       await fill(op);
     }
   }
+  // Closing the result dialog reloads the registry asynchronously.
+  await operatorMain.locator(`[data-row-key="${id(1)}"]`).filter({ hasText: '$1,250.00' }).waitFor();
+  await operatorMain.locator(`[data-row-key="${id(2)}"]`).filter({ hasText: '€420.00' }).waitFor();
   assert.ok((await operatorMain.innerText()).includes('$1,250.00'));
   assert.ok((await operatorMain.innerText()).includes('€420.00'));
   await stableScreenshot(page, join(artifacts, 'workflows-commercial-desktop.png'));
