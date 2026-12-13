@@ -3,7 +3,8 @@ import { ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import DeviceDetailsPanel from './DeviceDetailsPanel.vue';
 import type { DeviceDetail } from './api';
-vi.mock('../i18n', () => ({
+vi.mock('../i18n', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../i18n')>()),
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
 }));
 const device: DeviceDetail = {
@@ -99,5 +100,26 @@ describe('device details permissions', () => {
     expect(progress.attributes('aria-valuenow')).toBe('2');
     expect(progress.attributes('aria-valuemax')).toBe('3');
     expect(wrapper.text()).toContain('checksum_mismatch');
+    expect(wrapper.text()).toContain('education.storageIntegrityFailed');
+    expect(wrapper.text()).not.toContain('The file was not accepted');
+  });
+  it('localizes unrecognized stages and errors without displaying arbitrary agent diagnostics', () => {
+    const wrapper = mount(DeviceDetailsPanel, {
+      props: {
+        device: {
+          ...device,
+          progress: { stage: 'private-stage', completed: 0, total: 0 },
+          lastError: {
+            code: 'debug: private agent path',
+            message: 'private error',
+            at: device.createdAt,
+          },
+        },
+        busy: false,
+      },
+    });
+    expect(wrapper.text()).toContain('education.otherDeviceStage');
+    expect(wrapper.text()).toContain('education.deviceOperationFailed');
+    expect(wrapper.text()).not.toContain('private');
   });
 });

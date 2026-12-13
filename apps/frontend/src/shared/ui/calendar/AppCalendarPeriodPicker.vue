@@ -105,7 +105,7 @@ function apply(): void {
           @click="setMonth(targetMonth(-1))"
         >
           <ChevronLeft
-            :size="18"
+            size="var(--icon-control)"
             aria-hidden="true"
           />
         </AppIconButton>
@@ -117,7 +117,7 @@ function apply(): void {
           @click="setMonth(targetMonth(1))"
         >
           <ChevronRight
-            :size="18"
+            size="var(--icon-control)"
             aria-hidden="true"
           />
         </AppIconButton>
@@ -155,7 +155,7 @@ function apply(): void {
       >
         <AppIcon
           name="check"
-          :size="16"
+          size="var(--icon-s)"
           aria-hidden="true"
         />
         {{ t('picker.apply') }}

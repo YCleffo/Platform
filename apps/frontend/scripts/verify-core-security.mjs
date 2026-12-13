@@ -20,6 +20,8 @@ let sessions = [session('current', true), session('other', false), session('unto
 const correctPassword = 'Synthetic-fixture-password';
 let confirmedUntil = null;
 let statusRefreshGate;
+let confirmationGate;
+let sessionReads = 0;
 await context.route('**/api/**', async route => {
   const request = route.request(); const path = new URL(request.url()).pathname; if (!path.startsWith('/api/')) return route.continue();
   let data = { items: [], pagination: { total: 0, limit: 25, offset: 0 } };
@@ -27,8 +29,13 @@ await context.route('**/api/**', async route => {
   if (path === '/api/auth/login') data = { status: 'authenticated', accessToken: 'fixture-access', refreshToken: 'fixture-refresh', sessionId: 'current', accessExpiresAt: '2099-01-01T00:00:00Z', sessionExpiresAt: '2099-01-01T00:00:00Z' };
   else if (path === '/api/auth/me') data = { account: { id: 'core-fixture', personId: null }, roles: ['core.superadmin'], permissions: [], locale: 'en', timezone: 'UTC', sessionId: 'current' };
   else if (path === '/api/auth/providers') data = { items: [] };
+  else if (path === '/api/core/modules') data = [];
   else if (path === '/api/auth/me/security-confirmation') {
     if (request.method() === 'POST') {
+      if (confirmationGate) {
+        await confirmationGate.promise;
+        return respond(200, { status: 'success', data: { passwordRequired: true, confirmedUntil: new Date(Date.now() + 600_000).toISOString() } });
+      }
       if (request.postDataJSON().password !== correctPassword) return respond(422, {
         status: 'error', error: { code: 'auth.invalid_credentials', message: 'invalid credentials' },
       });
@@ -41,7 +48,7 @@ await context.route('**/api/**', async route => {
     if (enabled && statusRefreshGate) await statusRefreshGate.promise;
     data = { totpEnabled: enabled, verifiedAt: enabled ? now : null, recoveryCodesRemaining: remaining };
   }
-  else if (path === '/api/auth/sessions') data = sessions;
+  else if (path === '/api/auth/sessions') { sessionReads += 1; data = sessions; }
   else if (path.startsWith('/api/auth/sessions/') && request.method() !== 'GET') {
     mutations.push({ path, method: request.method() });
     sessions = sessions.filter(item => path.endsWith('/revoke-others') ? item.current : item.id !== path.split('/').at(-1));
@@ -63,20 +70,119 @@ async function inspect(label) {
   const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze(); assert.deepEqual(axe.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => ({ target: n.target, reason: n.failureSummary })) })), [], label + ' axe'); states.push(label);
 }
 try {
-  await page.goto(base + '/admin/login'); await page.locator('#admin-identifier').fill('synthetic@example.test'); await page.locator('#admin-password').fill('Synthetic-fixture-password'); await page.locator('form button[type=submit]').click(); await page.waitForURL(url => url.pathname === '/admin');
-  await navigateClientSide(page, '/admin/security/sessions');
-  const passwordGate = page.locator('#core-security-confirm-password');
+  await page.goto(base + '/admin/login?redirect=/admin/security/sessions'); await page.locator('#admin-identifier').fill('synthetic@example.test'); await page.locator('#admin-password').fill('Synthetic-fixture-password'); await page.locator('form button[type=submit]').click(); await page.waitForURL(url => url.pathname === '/admin/security/sessions');
+  const challenge = page.getByRole('dialog', { name: 'Confirm your identity', exact: true });
+  const passwordGate = challenge.locator('#core-security-confirm-password');
   await passwordGate.waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === 'core-security-confirm-password');
+  await passwordGate.press('Enter');
+  await challenge.getByText('This field is required.', { exact: true }).waitFor();
+  const recover = challenge.getByRole('link', { name: 'Recover access', exact: true });
+  assert.equal(await recover.getAttribute('href'), '/admin/forgot-password');
+  const accessibility = await context.newCDPSession(page);
+  const { nodes } = await accessibility.send('Accessibility.getFullAXTree');
+  const dialogNode = nodes.find(node => node.role?.value === 'dialog' && node.name?.value === 'Confirm your identity');
+  assert.ok(dialogNode?.description?.value, 'The identity dialog exposes its purpose');
+  assert.ok(dialogNode.properties.some(item => item.name === 'modal' && item.value.value === true));
+  assert.ok(nodes.some(node => node.role?.value === 'link' && node.name?.value === 'Recover access'));
+  const field = nodes.find(node => node.role?.value === 'textbox' && node.name?.value?.includes('Current password'));
+  assert.ok(field?.properties.some(item => item.name === 'focused' && item.value.value === true));
+  assert.ok(field.properties.some(item => item.name === 'invalid' && item.value.value === 'true'));
+  assert.ok(field.description?.value?.includes('This field is required.'));
+  await accessibility.detach();
+  states.push('accessibility tree exposes modal, recovery link and focused invalid password with its reason');
+  assert.equal(await page.locator('main .app-tabs').count(), 0);
   assert.equal(await page.locator('[data-testid="security-session-list"] [data-session-id]').count(), 0);
-  await page.setViewportSize({ width: 320, height: 1000 }); await inspect('password confirmation width 320');
+  await page.setViewportSize({ width: 320, height: 640 }); await inspect('password confirmation width 320');
+  await page.keyboard.press('Tab');
+  assert.equal(await challenge.evaluate(el => el.contains(document.activeElement)), true);
+  await page.keyboard.press('Escape');
+  await page.waitForURL(url => url.pathname === '/admin');
+  await challenge.waitFor({ state: 'hidden' });
+  states.push('direct entry keeps protected data hidden, focuses the challenge and leaves security on Escape');
   await page.setViewportSize({ width: 1440, height: 1000 });
+  const sidebar = page.locator('.admin .app-workspace-sidebar nav');
+  await sidebar.locator('a[href="/admin/modules"]').click();
+  await page.waitForURL(url => url.pathname === '/admin/modules');
+  await page.locator('header [data-shell-profile]').click();
+  await page.getByRole('menuitem', { name: 'Security', exact: true }).click();
+  await challenge.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.waitForURL(url => url.pathname === '/admin/modules');
+  await sidebar.locator('a[href="/admin/security"]').click();
+  await recover.click();
+  await page.waitForURL(url => url.pathname === '/admin/forgot-password');
+  await page.locator('#core-recovery-email').waitFor();
+  await page.goBack();
+  await challenge.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.waitForURL(url => url.pathname === '/admin/modules');
+  states.push('Close and Cancel restore the previous workspace page, recovery opens the Core password request');
+  await shellAction(page, 'locale');
+  await shellAction(page, 'theme', 'Светлая тема');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const appearance = await page.evaluate(() => {
+    const key = 'platform.appearance.v1';
+    const previous = localStorage.getItem(key);
+    localStorage.setItem(key, JSON.stringify({ colorMode: 'custom', accentColor: '#007C6B', backgroundColor: '#EBE1EF', fontScale: 1.4, animations: false }));
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+    return previous;
+  });
+  await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--ui-font-scale').trim() === '1.4');
+  await sidebar.locator('a[href="/admin/security"]').click();
+  const russian = page.getByRole('dialog', { name: 'Подтвердите личность', exact: true });
+  await russian.getByRole('link', { name: 'Восстановить доступ', exact: true }).waitFor();
+  for (const width of [1440, 393, 320]) {
+    await page.setViewportSize({ width, height: 640 });
+    await inspect('confirmation RU custom light palette 140% reduced motion width ' + width);
+    assert.ok(await russian.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    const actions = await russian.locator('form footer button').evaluateAll(buttons => buttons.map(button => {
+      const { top, width } = button.getBoundingClientRect();
+      return { top, width };
+    }));
+    assert.equal(actions.length, 2);
+    if (width >= 768) assert.ok(Math.abs(actions[0].top - actions[1].top) <= 1, 'desktop confirmation buttons must share one row');
+    else assert.ok(Math.abs(actions[0].width - actions[1].width) <= 1, 'mobile confirmation buttons must have equal width');
+  }
+  await page.keyboard.press('Escape');
+  await page.waitForURL(url => url.pathname === '/admin/modules');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.evaluate(previous => {
+    const key = 'platform.appearance.v1';
+    if (previous === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, previous);
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  }, appearance);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await shellAction(page, 'locale');
+  await shellAction(page, 'theme', 'Dark theme');
+  await sidebar.locator('a[href="/admin/security"]').click();
+  await passwordGate.fill(correctPassword);
+  confirmationGate = Promise.withResolvers();
+  const pending = page.waitForRequest(request => request.url().endsWith('/auth/me/security-confirmation') && request.method() === 'POST');
+  await passwordGate.press('Enter');
+  const confirmation = await pending;
+  const cancelled = page.waitForEvent('requestfailed', { predicate: request => request === confirmation });
+  await page.keyboard.press('Escape');
+  await page.waitForURL(url => url.pathname === '/admin/modules');
+  await cancelled;
+  confirmationGate.resolve();
+  confirmationGate = undefined;
+  await navigateClientSide(page, '/admin/security/sessions');
+  await passwordGate.waitFor();
+  assert.equal(await passwordGate.inputValue(), '');
+  assert.equal(sessionReads, 0);
+  states.push('leaving during confirmation aborts the request and clears the password without loading sessions');
   await passwordGate.fill('Wrong-synthetic-password');
   await page.getByRole('button', { name: 'Confirm password', exact: true }).click();
   await page.getByText('The current password is incorrect.', { exact: true }).waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === 'core-security-confirm-password');
+  assert.equal(await passwordGate.inputValue(), '');
+  assert.equal(sessionReads, 0);
   assert.equal(await page.locator('[data-testid="security-session-list"] [data-session-id]').count(), 0);
   await passwordGate.fill(correctPassword);
   await page.getByRole('button', { name: 'Confirm password', exact: true }).click();
   await page.locator('[data-testid="security-session-list"] [data-session-id="other"]').waitFor();
+  await challenge.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('main .app-tabs a[aria-current="page"]').evaluate(el => el === document.activeElement), true);
   assert.equal(await page.locator('[data-testid="security-session-list"] [data-session-id]').count(), 3); assert.equal(await page.locator('[data-testid="security-session-list"] [data-session-id] button').count(), 2);
   await inspect('sessions desktop; current device cannot be revoked');
   const targetSession = page.locator('[data-testid="security-session-list"] [data-session-id="other"]');
@@ -149,4 +255,4 @@ try {
   assert.equal(mutations.length, mutationCount);
   assert.deepEqual(errors, []); writeFileSync(`${artifacts}/core-security-results.json`, JSON.stringify({ fixtureOnly: true, passed: true, states }, null, 2)); console.log(JSON.stringify({ fixtureOnly: true, passed: true, states }));
 } catch (error) { await stableScreenshot(page, `${artifacts}/core-security-failure.png`); throw error; }
-finally { statusRefreshGate?.resolve(); await context.close(); await browser.close(); }
+finally { confirmationGate?.resolve(); statusRefreshGate?.resolve(); await context.close(); await browser.close(); }

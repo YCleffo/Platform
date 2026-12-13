@@ -1,5 +1,8 @@
 import { config, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AssessmentPolicyFields from '@/modules/activity/components/AssessmentPolicyFields.vue';
 import ActivityConfigFields from './ActivityConfigFields.vue';
@@ -19,10 +22,6 @@ vi.mock('./workspace', () => ({ useEducationWorkspace: () => ({ organizationId: 
 vi.mock('@/core/admin/adminAuthStore', () => ({ useAdminAuthStore: () => ({ can: () => true }) }));
 vi.mock('./i18n', () => ({
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
-}));
-vi.mock('./resources', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./resources')>()),
-  useEducationError: () => () => 'Request failed',
 }));
 vi.mock('./api', () => ({
   educationApi: {
@@ -82,7 +81,7 @@ beforeEach(() => {
     ],
   });
   vi.mocked(activityApi.groupProgress).mockResolvedValue({
-    items: [],
+    ...page,
     from: '2026-11-01',
     to: '2026-11-14',
   });
@@ -93,13 +92,200 @@ afterEach(() => {
 });
 async function open() {
   const wrapper = mount(GroupActivitiesView, {
-    global: { stubs: { RouterLink: true, ActivityProgressPanel: true, EducationState: true } },
+    global: { stubs: { RouterLink: true, ActivityProgressPanel: true } },
   });
   wrappers.push(wrapper);
   await flushPromises();
   return wrapper;
 }
 describe('teacher activity assignment and period integration', () => {
+  it('requests group assignments on demand without loading the roster to find recipients', async () => {
+    vi.mocked(educationApi.groupStudents).mockResolvedValue({ ...page, nextOffset: 50 });
+    vi.mocked(educationApi.activityAssignments).mockResolvedValue({
+      ...page,
+      nextOffset: 50,
+      items: [
+        {
+          id: 'assignment',
+          activityId: 'typing',
+          activityName: 'Typing',
+          activityCode: 'platform-typing',
+          groupId: null,
+          groupName: null,
+          studentId: 'later',
+          studentName: 'Page Two',
+          studentPersonId: 'person',
+          config: {},
+          completion: null,
+          createdAt: '2026-11-01',
+          opensAt: null,
+          dueAt: null,
+        },
+      ],
+    });
+    const wrapper = await open();
+    expect(educationApi.activityAssignments).not.toHaveBeenCalled();
+    const disclosure = wrapper
+      .findAllComponents(AppDisclosure)
+      .find((el) => el.props('label') === 'education.activityAssignments')!;
+    disclosure.vm.$emit('update:modelValue', true);
+    await flushPromises();
+    expect(educationApi.activityAssignments).toHaveBeenCalledWith(
+      'school-a',
+      0,
+      expect.any(AbortSignal),
+      'group-a',
+    );
+    const table = disclosure.getComponent(AppDataTable);
+    expect(table.text()).toContain('Page Two');
+    table.vm.$emit('update:offset', 50);
+    await flushPromises();
+    expect(educationApi.activityAssignments).toHaveBeenCalledWith(
+      'school-a',
+      50,
+      expect.any(AbortSignal),
+      'group-a',
+    );
+    expect(vi.mocked(educationApi.groupStudents).mock.calls.every((call) => call[2] === 0)).toBe(
+      true,
+    );
+  });
+  it('pages activity progress independently from attempts and resets it on student selection', async () => {
+    vi.mocked(activityApi.groupProgress).mockResolvedValueOnce({
+      ...page,
+      from: '2026-11-01',
+      to: '2026-11-14',
+      nextOffset: 50,
+    });
+    const wrapper = await open();
+    const pager = wrapper
+      .findAllComponents(AppPagination)
+      .find((el) => el.props('label') === 'education.activityAnalytics')!;
+    pager.vm.$emit('update:offset', 50);
+    await flushPromises();
+    expect(vi.mocked(activityApi.groupProgress).mock.lastCall?.[6]).toBe(50);
+    expect(educationApi.groupActivityResults).toHaveBeenCalledTimes(1);
+    const filter = wrapper
+      .findAllComponents(AppDropdown)
+      .find((el) => el.find('#group-activity-history-student').exists())!;
+    filter.vm.$emit('update:modelValue', 'student-a');
+    await flushPromises();
+    expect(vi.mocked(activityApi.groupProgress).mock.lastCall?.slice(6)).toEqual([0, 'student-a']);
+  });
+  it('keeps past participants available only in the history filter', async () => {
+    vi.mocked(educationApi.groupActivityResults).mockResolvedValue({
+      ...page,
+      items: [
+        {
+          id: 'old',
+          studentId: 'former',
+          personId: 'past',
+          name: 'Former',
+          source: 'browser',
+          status: 'revoked',
+          startedAt: '2026-11-02T10:30:00Z',
+          finishedAt: null,
+        },
+      ],
+    });
+    const wrapper = await open();
+    const dropdown = (id: string) =>
+      wrapper
+        .findAllComponents(AppDropdown)
+        .find((field) => field.find(`#${id}`).exists())!
+        .props();
+    const former = { value: 'former', label: 'Former' };
+    expect(dropdown('group-activity-history-student')).toMatchObject({
+      searchable: 'remote',
+      options: expect.arrayContaining([former]),
+    });
+    expect(dropdown('group-activity-student')).toMatchObject({
+      searchable: 'remote',
+      options: expect.not.arrayContaining([former]),
+    });
+  });
+  it('filters the history before paging and preserves the assignment recipient when cleared', async () => {
+    vi.mocked(educationApi.groupStudents).mockResolvedValue({
+      ...page,
+      items: [
+        { id: 'student-a', personId: 'person-a', name: 'Ada' },
+        { id: 'student-b', personId: 'person-b', name: 'Ben' },
+      ],
+    });
+    const firstPage = {
+      ...page,
+      nextOffset: 50,
+      items: [
+        {
+          id: 'attempt-a',
+          studentId: 'student-a',
+          personId: 'person-a',
+          name: 'Ada',
+          source: 'browser',
+          status: 'revoked' as const,
+          startedAt: '2026-11-02T10:30:00Z',
+          finishedAt: null,
+        },
+      ],
+    };
+    vi.mocked(educationApi.groupActivityResults).mockImplementation(
+      async (_org, _group, _activity, offset, _signal, filters) =>
+        filters?.studentId ? page : { ...firstPage, offset: offset ?? 0 },
+    );
+    const wrapper = await open();
+    const dropdown = (id: string) =>
+      wrapper.findAllComponents(AppDropdown).find((field) => field.find(`#${id}`).exists())!;
+    const table = () => wrapper.getComponent(AppDataTable);
+    expect(table().text()).toContain('education.attempt_revoked');
+    expect(table().text()).not.toContain('education.revokeActivityAttempt');
+    dropdown('group-activity-student').vm.$emit('update:modelValue', 'student-a');
+    await flushPromises();
+    expect(educationApi.groupActivityResults).toHaveBeenCalledTimes(1);
+    table().vm.$emit('update:offset', 50);
+    await flushPromises();
+    expect(vi.mocked(educationApi.groupActivityResults).mock.lastCall?.[3]).toBe(50);
+
+    dropdown('group-activity-history-student').vm.$emit('update:modelValue', 'student-b');
+    await flushPromises();
+    expect(vi.mocked(activityApi.groupProgress).mock.lastCall?.slice(6)).toEqual([0, 'student-b']);
+    expect(educationApi.groupActivityResults).toHaveBeenCalledTimes(3);
+    expect(educationApi.groupActivityResults).toHaveBeenLastCalledWith(
+      'school-a',
+      'group-a',
+      'platform-typing',
+      0,
+      expect.any(AbortSignal),
+      expect.objectContaining({
+        studentId: 'student-b',
+        from: expect.any(String),
+        to: expect.any(String),
+      }),
+    );
+    expect(table().text()).toContain('education.noSearchResults');
+    expect(wrapper.get('#group-activity-history-student').text()).toBe('Ben');
+    await table().get('.app-empty__action button').trigger('click');
+    await flushPromises();
+    expect(
+      vi.mocked(educationApi.groupActivityResults).mock.lastCall?.[5]?.studentId,
+    ).toBeUndefined();
+    expect(wrapper.get('#group-activity-student').text()).toBe('Ada');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(educationApi.assignActivity).toHaveBeenCalledWith(
+      'school-a',
+      'platform-typing',
+      expect.objectContaining({ studentId: 'student-a' }),
+    );
+  });
+
+  it('keeps assignment controls available without a history filter when no records exist', async () => {
+    const wrapper = await open();
+    expect(wrapper.find('#group-activity-student').exists()).toBe(true);
+    expect(wrapper.find('#group-activity-history-student').exists()).toBe(false);
+    expect(wrapper.getComponent(AppDataTable).text()).toContain('education.noTrainingResults');
+    expect(wrapper.getComponent(AppDataTable).find('.app-pagination').exists()).toBe(false);
+  });
+
   it('uses the shared assessment policies with the configured assignment inputs', async () => {
     const wrapper = mount(ActivityConfigFields, {
       props: { activityCode: 'platform-assessment', modelValue: { language: 'ru' } },
@@ -169,6 +355,8 @@ describe('teacher activity assignment and period integration', () => {
       '2026-11-14',
       'platform-typing',
       expect.any(AbortSignal),
+      0,
+      undefined,
     );
     expect(activityApi.groupProgress).toHaveBeenCalledTimes(before + 1);
     expect(educationApi.groupActivityResults).toHaveBeenLastCalledWith(

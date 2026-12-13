@@ -6,20 +6,38 @@ import {
   SupersededOperationError,
 } from '@/shared/api/errors';
 import { i18n } from '@/shared/i18n';
+import type { AppErrorKind } from '@/shared/ui/feedback/AppErrorState.vue';
+
+export function resolvePageErrorKind(error: unknown): AppErrorKind | undefined {
+  if (!error) return undefined;
+  if (error instanceof NetworkError) return navigator.onLine === false ? 'offline' : 'network';
+  if (error instanceof ApiError) {
+    if (error.status === 403) return 'access-denied';
+    if (error.status === 404) return 'not-found';
+    if (error.status === 400 || error.status === 422) return 'validation';
+    return 'recoverable';
+  }
+  return 'unexpected';
+}
 
 const CODE_KEYS: Record<string, string> = {
   operator_authorization_required: 'operator.authorizationRequired',
   passkey_insecure: 'coreCredentials.insecure',
+  passkey_loopbackIp: 'coreCredentials.loopbackIp',
   passkey_unsupported: 'coreCredentials.unsupported',
   passkey_cancelled: 'coreCredentials.cancelled',
   passkey_duplicate: 'coreCredentials.duplicate',
   passkey_origin: 'coreCredentials.origin',
   passkey_unavailable: 'coreCredentials.unavailable',
+  passkey_invalid: 'coreCredentials.invalid',
+  passkey_exists: 'coreCredentials.duplicate',
+  passkey_not_found: 'errors.notFound',
   identity_popup_blocked: 'coreCredentials.popupBlocked',
   identity_popup_unsupported: 'coreCredentials.popupUnsupported',
   identity_link_timeout: 'coreCredentials.linkTimeout',
   identity_link_cancelled: 'coreCredentials.linkCancelled',
   'auth.recent_required': 'coreSecurity.recentRequired',
+  recent_authentication_required: 'coreSecurity.recentRequired',
   'auth.identity.last_method': 'coreCredentials.lastMethod',
   'auth.identity.conflict': 'coreCredentials.identityConflict',
   'auth.passkey.invalid': 'coreCredentials.invalid',
@@ -48,6 +66,7 @@ const CODE_KEYS: Record<string, string> = {
   'auth.rate_limited': 'errors.rate_limited',
   'auth.login_rate_limited': 'errors.rate_limited',
   'auth.permission_denied': 'admin.forbidden',
+  access_denied: 'admin.forbidden',
   'auth.required': 'errors.sessionExpired',
   'auth.session.invalid': 'errors.sessionExpired',
   'auth.session.expired': 'errors.sessionExpired',
@@ -74,11 +93,15 @@ const CODE_KEYS: Record<string, string> = {
   operation_rejected: 'errors.operationRejected',
 };
 
+export function errorMessageKey(code: string): string | undefined {
+  return Object.hasOwn(CODE_KEYS, code) ? CODE_KEYS[code] : undefined;
+}
+
 /**
  * Maps an unknown failure to a safe, localized, user-facing message.
  * Unknown API codes fall back to a generic localized message (never a raw English/server string).
  */
-export function resolveErrorMessage(error: unknown): string {
+export function resolveErrorMessage(error: unknown, fallback?: string): string {
   if (error instanceof RequestAbortedError || error instanceof SupersededOperationError) {
     return '';
   }
@@ -89,8 +112,8 @@ export function resolveErrorMessage(error: unknown): string {
     return i18n.global.t('errors.invalidResponse');
   }
   if (error instanceof ApiError) {
-    const key = CODE_KEYS[error.code];
-    return i18n.global.t(key ?? 'errors.generic');
+    const key = errorMessageKey(error.code);
+    return key ? i18n.global.t(key) : fallback ?? i18n.global.t('errors.generic');
   }
-  return i18n.global.t('common.unexpectedError');
+  return fallback ?? i18n.global.t('common.unexpectedError');
 }

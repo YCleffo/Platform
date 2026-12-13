@@ -4,6 +4,18 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import AppButton from './AppButton.vue';
 
 describe('AppButton', () => {
+  it('expands the same icon action with its translated accessible name', async () => {
+    const wrapper = mount(AppButton, { props: { icon: 'restart', label: 'Refresh' } });
+    expect(wrapper.classes()).toContain('app-button--icon');
+    expect(wrapper.attributes('aria-label')).toBe('Refresh');
+    expect(wrapper.text()).toBe('');
+    await wrapper.setProps({ showLabel: true });
+    expect(wrapper.classes()).not.toContain('app-button--icon');
+    expect(wrapper.find('.app-button__leading').exists()).toBe(true);
+    expect(wrapper.attributes('aria-label')).toBe('Refresh');
+    expect(wrapper.text()).toBe('Refresh');
+  });
+
   it('exposes a loading state that disables the control', () => {
     const wrapper = mount(AppButton, {
       props: { loading: true },

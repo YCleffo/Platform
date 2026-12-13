@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { guard, actor, uiLogin, fixture, api, sql, env, suffix, observations } from './acceptance-support.mjs';
-import { shellAction, launchBrowser, openTableControls, stableScreenshot } from './e2e-support.mjs';
+import { guard, actor, uiLogin, verifyOperatorRecovery, fixture, api, sql, env, suffix, observations } from './acceptance-support.mjs';
+import { shellAction, launchBrowser, openTableControls, stableScreenshot, virtualPasskey } from './e2e-support.mjs';
 import { captureAuthenticated, observeAuthenticated } from './frontend09-authenticated-evidence.mjs';
 await guard();
 const owner = await actor('operator-owner'); const first = await actor('operator-first'); const second = await actor('operator-second');
@@ -37,7 +37,7 @@ async function selectRowAction(page, label, rowId) {
   throw new Error('Expected an authorized row action: ' + label);
 }
 
-const browser = await launchBrowser(env.E2E_LOOPBACK_ALIAS === '1' ? { args: ['--host-resolver-rules=MAP e2e.platform.test 127.0.0.1'] } : {});
+const browser = await launchBrowser();
 const contexts = await Promise.all([0, 1].map(async () => {
   const c = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 1000 } });
   await c.addInitScript(() => { localStorage.setItem('platform.locale', 'en'); localStorage.setItem('platform.theme', 'dark'); }); return c;
@@ -70,6 +70,33 @@ async function save(page, expected = [200, 201]) {
 async function dismiss(page) { await page.locator('.app-dialog--full').waitFor(); await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'hidden' }); }
 try {
   await uiLogin(a, first, true); await uiLogin(b, second, true);
+  await virtualPasskey(a);
+  const button = name => a.getByRole('button', { name, exact: true });
+  await button('Operator session security').click();
+  await button('Add a passkey').click();
+  await a.locator('#core-passkey-label').fill('Operator authenticator');
+  await button('Continue on this device').click();
+  await button('Rename Operator authenticator').waitFor();
+  await shellAction(a, 'logout', 'Sign out operator');
+  const [assertion] = await Promise.all([
+    a.waitForResponse(r => new URL(r.url()).pathname === '/api/control/auth/passkeys/authentication/complete'),
+    button('Sign in with a passkey').click(),
+  ]);
+  assert.equal(assertion.status(), 200);
+  assert.equal(await assertion.headerValue('set-cookie'), null);
+  const challenge = await assertion.json();
+  assert.deepEqual(Object.keys(challenge).sort(), ['challenge_token', 'expires_in', 'status']);
+  assert.equal(challenge.status, 'mfa_required');
+  assert.equal(await a.locator('.operator-console__tabs').count(), 0);
+  await verifyOperatorRecovery(a, first);
+  assert.equal((await api('/api/control/operator/me', { token: tokens[0] })).user.id, first.id);
+  assert.equal(sql(`SELECT count(*) FROM commercial.control_sessions WHERE control_user_id='${first.id}' AND revoked_at IS NULL AND authentication_method='passkey_recovery'`), '1');
+  await button('Operator session security').click();
+  await button('Remove passkey Operator authenticator').click();
+  await a.getByRole('dialog').getByRole('button', { name: 'Remove passkey', exact: true }).click();
+  await a.getByText('Passkey removed.', { exact: true }).waitFor();
+  await button('Operator session security').click();
+  states.push('operator passkey enrollment, bearer-only sign-in, recovery factor, capabilities and revocation');
   await observeAuthenticated(a);
   const operatorCapture = {
     suite: 'commercial-operator', screen: 'privacy-queue',

@@ -19,22 +19,26 @@ final readonly class PostgresAccountRepository implements AccountRepository
         private ConnectionInterface $db,
     ) {}
 
-    public function findPage(int $limit, int $offset): AccountPage
+    public function findPage(int $limit, int $offset, string $search = ''): AccountPage
     {
+        $scope = ' FROM core.accounts WHERE archived_at IS NULL';
+        $parameters = [];
+        if ($search !== '') {
+            $scope .= ' AND (strpos(lower(label), lower(:query)) > 0 OR strpos(id::text, lower(:query)) > 0)';
+            $parameters[':query'] = $search;
+        }
         $rows = $this->db->createCommand(
-            self::SELECT_COLUMNS . <<<'SQL'
+            self::SELECT_COLUMNS . $scope . <<<'SQL'
 
-            FROM core.accounts
-            WHERE archived_at IS NULL
             ORDER BY created_at, id
             LIMIT CAST(:limit AS integer)
             OFFSET CAST(:offset AS integer)
             SQL,
-            [':limit' => $limit, ':offset' => $offset],
+            $parameters + [':limit' => $limit, ':offset' => $offset],
         )->queryAll();
 
         $total = (int) $this->db
-            ->createCommand('SELECT COUNT(*) FROM core.accounts WHERE archived_at IS NULL')
+            ->createCommand('SELECT COUNT(*)' . $scope, $parameters)
             ->queryScalar();
 
         /** @var list<array<array-key, mixed>> $rows */

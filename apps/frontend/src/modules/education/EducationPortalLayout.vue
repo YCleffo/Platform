@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { useEducationFeedback } from './resources';
 import { RouterView, useRoute } from 'vue-router';
 import AppWorkspaceShell from '@/app/layouts/AppWorkspaceShell.vue';
 import type { MenuGroup, MenuLink } from '@/app/layouts/appNavigationLinks';
@@ -8,9 +10,9 @@ import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import EducationState from './EducationState.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import { useEducationI18n } from './i18n';
+const { stateError } = useEducationFeedback();
 
 defineProps<{
   mainId: string;
@@ -100,9 +102,10 @@ const route = useRoute();
             </template>
           </AppPageHeader>
         </template>
-        <EducationState
+        <AppContentState
           :loading="loading"
-          :error="error"
+          v-bind="stateError(error)"
+          retry
           @retry="$emit('retry')"
         />
         <slot name="notices" />

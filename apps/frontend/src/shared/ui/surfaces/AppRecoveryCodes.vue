@@ -78,7 +78,7 @@ async function copy(): Promise<void> {
   line-height: var(--type-body-medium-line);
   color: var(--warning-text);
   background: var(--warning-soft);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   padding: var(--space-12);
   transition: var(--theme-transition);
@@ -89,7 +89,7 @@ async function copy(): Promise<void> {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-8);
   padding: var(--space-12);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   background: var(--surface-2);
   transition: var(--theme-transition);

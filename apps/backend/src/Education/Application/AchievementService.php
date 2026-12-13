@@ -163,6 +163,7 @@ final readonly class AchievementService
         }
     }
 
+    /** @return array<array-key,array> */
     private function events(string $org, string $student): array
     {
         $rows = $this->db->createCommand(
@@ -211,12 +212,17 @@ final readonly class AchievementService
         return $recent;
     }
 
+    /** @return array<array-key,array> */
     private function definitions(): array
     {
         return $this->db->createCommand('SELECT id::text,code,rule_version AS "ruleVersion",name,description,rule FROM education.achievement_definitions WHERE enabled ORDER BY code,rule_version')->queryAll();
     }
 
-    /** A bounded state fold over confirmed events; no stored counters can drift on retry. */
+    /**
+     * A bounded state fold over confirmed events; no stored counters can drift on retry.
+     *
+     * @param array<array-key,array> $events
+     */
     private function proof(array $definition, array $events): array
     {
         $rule = Input::json($definition['rule']);
@@ -345,6 +351,11 @@ final readonly class AchievementService
     /**
      * Full filtered aggregates with a bounded history. Raw states and answer keys never leave this method.
      * @param (callable(string, string): bool)|null $allowed
+     * @return array{
+     *     typing:array{attempts:int,bestWpm:?float,averageAccuracy:?float,history:list<array>},
+     *     logic:array{attempts:int,bestScore:?int,history:list<array>},
+     *     achievements:array,completedAssignments:int,historyLimit:int,historyTruncated:bool
+     * }
      */
     public function progressForStudent(string $organizationId, string $studentId, ?string $from = null, ?string $to = null, ?string $activity = null, ?callable $allowed = null): array
     {
@@ -422,7 +433,7 @@ final readonly class AchievementService
             ];
             if ($row['code'] === 'platform-typing') {
                 $typingCount++;
-                $bestWpm = max($bestWpm ?? 0, (float) ($metrics['wpm'] ?? 0));
+                $bestWpm = max($bestWpm ?? 0.0, (float) ($metrics['wpm'] ?? 0));
                 $accuracySum += (float) ($metrics['accuracy'] ?? 0);
                 if ($retained < 500) {
                     $typing[] = $item;
@@ -436,7 +447,7 @@ final readonly class AchievementService
                     $retained++;
                 }
             }
-            if ($row['assignmentId'] !== null && ($metrics['passed'] ?? false)) {
+            if (is_string($row['assignmentId']) && ($metrics['passed'] ?? false)) {
                 $assignments[$row['assignmentId']] = true;
             }
         }

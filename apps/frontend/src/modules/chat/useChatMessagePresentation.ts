@@ -2,12 +2,10 @@ import { computed, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { createZonedTimeFormatter } from '@/shared/formatting/calendar';
 import { mediaController } from '@/shared/media/mediaController';
-import { assetImagePreview, isPlayableMedia } from '@/shared/media/assetPlayback';
+import { isPlayableMedia } from '@/shared/media/assetPlayback';
 import type { MediaQueueItem } from '@/shared/media/types';
-import type { ViewerFile } from '@/shared/media/fileViewer';
 import type { ChatMessage } from './chatApi';
-import { chatT } from './chatI18n';
-import { chatMessageAssetId, chatMessagePlayback } from './chatMedia';
+import { chatMessageFile } from './chatMedia';
 import type { MessageMeta } from './chatTypes';
 
 export function useChatMessagePresentation(options: {
@@ -16,7 +14,7 @@ export function useChatMessagePresentation(options: {
   messages: Ref<ChatMessage[]>;
   timezone: Ref<string>;
 }) {
-  const { t, locale } = useI18n();
+  const { locale } = useI18n();
 
   const timelineZone = computed(() => {
     try {
@@ -102,42 +100,12 @@ export function useChatMessagePresentation(options: {
     return messageMeta.value.get(message.id) ?? { showSender: false, dayLabel: '', timeLabel: '' };
   }
 
-  function messageViewer(message: ChatMessage): ViewerFile {
-    const assetId = chatMessageAssetId(message);
-    const kind = message.kind;
-    const playable = isPlayableMedia(kind);
-    return {
-      id: message.id,
-      name:
-        message.media?.name ||
-        (kind === 'voice'
-          ? chatT('voiceMessage')
-          : playable
-            ? t(`media.${kind === 'video_note' ? 'videoNote' : kind}`)
-            : t('media.preview')),
-      mime: message.media?.mime,
-      sizeBytes: message.media?.size,
-      durationHint: message.media?.duration ?? undefined,
-      kind: kind === 'image' ? 'image' : isPlayableMedia(kind) ? kind : undefined,
-      ...chatMessagePlayback(options.organizationId.value, message),
-      previewSource:
-        message.kind === 'image' && assetId
-          ? assetImagePreview(options.organizationId.value, assetId)
-          : undefined,
-    };
-  }
-
   const mediaFiles = computed(() =>
     options.messages.value.flatMap((message) => {
-      const playable = isPlayableMedia(message.kind);
-      if (
-        message.deletedAt ||
-        !chatMessageAssetId(message) ||
-        (!playable && !['image', 'file', 'document'].includes(message.kind)) ||
-        (message.media?.status && message.media.status !== 'READY')
-      )
-        return [];
-      return [{ file: messageViewer(message), inGallery: !playable, sender: message.senderName }];
+      const file = chatMessageFile(options.organizationId.value, message);
+      return file
+        ? [{ file, inGallery: !isPlayableMedia(message.kind), sender: message.senderName }]
+        : [];
     }),
   );
   const attachmentFiles = computed(() =>

@@ -1121,6 +1121,15 @@
             "description": "Code of a registered Activity plugin."
           },
           {
+            "name": "studentId",
+            "in": "query",
+            "description": "A current student of this group. Filtering precedes pagination.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "offset",
             "in": "query",
             "schema": {
@@ -2849,6 +2858,11 @@
             "type": "integer",
             "minimum": 0
           },
+          "nextOffset": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
           "limit": {
             "type": "integer",
             "enum": [
@@ -2860,6 +2874,7 @@
           "items",
           "from",
           "to",
+          "nextOffset",
           "offset",
           "limit"
         ],

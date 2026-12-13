@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import AccountCard from './AccountCard.vue';
 import type { CommercialAccountSummary } from '@/shared/types';
-import AppNavLink from '@/shared/ui/navigation/AppNavLink.vue';
 
 defineProps<{
   accounts: readonly CommercialAccountSummary[];
@@ -22,14 +21,12 @@ const emit = defineEmits<{ activate: [] }>();
       v-for="account in accounts"
       :key="account.id"
     >
-      <AppNavLink
+      <AccountCard
         class="account-list__link"
-        :to="{ name: 'account-overview', params: { accountId: account.id } }"
+        :account="account"
         :current="currentId === account.id"
         @activate="emit('activate')"
-      >
-        <AccountCard :account="account" />
-      </AppNavLink>
+      />
     </li>
   </ul>
 </template>
@@ -40,27 +37,6 @@ const emit = defineEmits<{ activate: [] }>();
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-16);
   min-width: 0;
-}
-
-.account-list__link {
-  display: block;
-  color: inherit;
-  border-radius: var(--radius-card-m);
-  transition: var(--theme-transition);
-}
-
-.account-list__link:hover {
-  text-decoration: none;
-}
-
-.account-list__link[aria-current='page'] {
-  outline: var(--control-stroke) solid var(--accent);
-  outline-offset: var(--focus-inset);
-}
-
-.account-list__link:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: var(--focus-inset);
 }
 
 @media (min-width: 768px) {

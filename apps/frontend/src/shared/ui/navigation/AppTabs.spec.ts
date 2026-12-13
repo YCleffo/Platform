@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import AppTabs, { type AppTabItem } from './AppTabs.vue';
 
@@ -18,6 +18,81 @@ function mountTabs(modelValue = 'all') {
 }
 
 describe('AppTabs', () => {
+  it('waits for navigation guards before capturing the outgoing tab', async () => {
+    const component = { template: '<div />' };
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component },
+        { path: '/other', component },
+      ],
+    });
+    await router.push('/');
+    const decisions: ((allow: boolean) => void)[] = [];
+    router.beforeEach(() => new Promise<boolean>((resolve) => decisions.push(resolve)));
+    const original = Object.getOwnPropertyDescriptor(document, 'startViewTransition');
+    const capture = vi.fn((update: () => Promise<void>) => ({ ready: update() }));
+    Object.defineProperty(document, 'startViewTransition', { configurable: true, value: capture });
+    const wrapper = mount(AppTabs, {
+      props: {
+        label: 'Profile',
+        modelValue: 'current',
+        items: [
+          { label: 'Current', value: 'current', to: '/' },
+          { label: 'Other', value: 'other', to: '/other' },
+        ],
+      },
+      global: { plugins: [router] },
+    });
+    try {
+      const next = wrapper.get('a[href="/other"]');
+      await next.trigger('click');
+      await flushPromises();
+      expect(capture).not.toHaveBeenCalled();
+      decisions.shift()!(false);
+      await flushPromises();
+      expect(router.currentRoute.value.path).toBe('/');
+      await next.trigger('click');
+      await flushPromises();
+      expect(capture).not.toHaveBeenCalled();
+      decisions.shift()!(true);
+      await flushPromises();
+      expect(capture).toHaveBeenCalledTimes(1);
+      expect(router.currentRoute.value.path).toBe('/other');
+    } finally {
+      wrapper.unmount();
+      if (original) Object.defineProperty(document, 'startViewTransition', original);
+      else Reflect.deleteProperty(document, 'startViewTransition');
+    }
+  });
+  it('only applies the latest choice if the previous snapshot is still pending', async () => {
+    const original = Object.getOwnPropertyDescriptor(document, 'startViewTransition');
+    const updates: (() => Promise<void>)[] = [];
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      value: (update: () => Promise<void>) => {
+        updates.push(update);
+        return { ready: Promise.resolve() };
+      },
+    });
+    const wrapper = mountTabs();
+    try {
+      const tabs = wrapper.findAll('[role="tab"]');
+      await tabs[1]!.trigger('click');
+      await tabs[0]!.trigger('click');
+      await updates[0]!();
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+      await tabs[1]!.trigger('click');
+      await tabs[3]!.trigger('click');
+      await updates[1]!();
+      await updates[2]!();
+      expect(wrapper.emitted('update:modelValue')).toEqual([['groups']]);
+    } finally {
+      wrapper.unmount();
+      if (original) Object.defineProperty(document, 'startViewTransition', original);
+      else Reflect.deleteProperty(document, 'startViewTransition');
+    }
+  });
   it('renders a labelled tablist with roving tabindex and selected state', () => {
     const list = mountTabs().get('[role="tablist"]');
     expect(list.attributes('aria-label')).toBe('Sections');

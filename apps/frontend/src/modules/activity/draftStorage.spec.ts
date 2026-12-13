@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearAllActivityDrafts, loadLocalDraft, saveLocalDraft } from './draftStorage';
+import {
+  clearAttemptDraft,
+  readStoredAttemptId,
+  storeActiveAttemptId,
+  clearAllActivityDrafts,
+  loadLocalDraft,
+  saveLocalDraft,
+} from './draftStorage';
 
 const organization = '01950000-0000-7000-8000-000000000001';
 const person = '01950000-0000-7000-8000-000000000002';
@@ -15,6 +22,16 @@ describe('activity draft storage without IndexedDB', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     sessionStorage.clear();
+  });
+
+  it('keeps the active attempt when opening a finished attempt for the same exercise', async () => {
+    storeActiveAttemptId(organization, person, 'activity', attempt);
+    storeActiveAttemptId(organization, person, 'activity', 'assigned', 'assignment');
+    await clearAttemptDraft(organization, person, 'activity', 'old');
+    expect(readStoredAttemptId(organization, person, 'activity')).toBe(attempt);
+    await clearAttemptDraft(organization, person, 'activity', attempt);
+    expect(readStoredAttemptId(organization, person, 'activity')).toBeNull();
+    expect(readStoredAttemptId(organization, person, 'activity', 'assignment')).toBe('assigned');
   });
 
   it('restores a session draft and clears it at the session boundary', async () => {

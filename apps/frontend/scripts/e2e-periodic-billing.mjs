@@ -30,11 +30,7 @@ const catalog = fixture('catalog');
 let probe = fixture('clock');
 assert.ok(probe.preloaded && Math.abs(probe.php - probe.database) < 2);
 const owner = await actor('periodic');
-const browser = await launchBrowser(
-  env.E2E_LOOPBACK_ALIAS === '1'
-    ? { args: ['--host-resolver-rules=MAP e2e.platform.test 127.0.0.1'] }
-    : {},
-);
+const browser = await launchBrowser();
 const context = await browser.newContext({
   ignoreHTTPSErrors: true,
   viewport: { width: 1440, height: 1000 },

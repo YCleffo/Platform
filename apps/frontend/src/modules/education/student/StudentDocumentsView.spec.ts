@@ -12,10 +12,6 @@ import StudentDocumentsView from './StudentDocumentsView.vue';
 vi.mock('../i18n', () => ({
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
 }));
-vi.mock('../resources', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../resources')>()),
-  useEducationError: () => () => 'Request failed',
-}));
 vi.mock('./storage', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./storage')>()),
   storageApi: {
@@ -46,7 +42,7 @@ const file = {
   sha256: 'a'.repeat(64),
   createdAt: '2026-03-08T10:00:00Z',
 };
-const stubs = { AppInput: true, AppDropdown: true, EducationState: true, RouterLink: true };
+const stubs = { AppInput: true, AppDropdown: true, RouterLink: true };
 const page = (items: StorageDirectory['items'] = [], folders: string[] = []): StorageDirectory => ({
   items,
   folders,
@@ -158,7 +154,7 @@ describe('student documents', () => {
     vi.mocked(storageApi.directory).mockRejectedValueOnce(new NetworkError());
     wrapper = mount(StudentDocumentsView, { global: { plugins: [i18n], stubs } });
     await flushPromises();
-    expect(wrapper.get('[role="alert"]').text()).toContain('Request failed');
+    expect(wrapper.get('[role="alert"]').text()).toContain('education.error');
     expect(wrapper.text()).not.toContain('projects');
     await wrapper.get('[role="alert"] button').trigger('click');
     await flushPromises();
@@ -233,7 +229,7 @@ describe('student documents', () => {
     Object.defineProperty(input.element, 'files', { value: [selectedFile] });
     await input.trigger('change');
     await flushPromises();
-    expect(wrapper.text()).toContain('Request failed');
+    expect(wrapper.text()).toContain('education.error');
     const retry = wrapper
       .findAll('button')
       .find((button) => button.text() === 'education.retryUpload');

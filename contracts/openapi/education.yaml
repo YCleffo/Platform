@@ -1664,13 +1664,7 @@
             }
           },
           {
-            "name": "q",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "maxLength": 160
-            },
-            "description": "Вхождение в отображаемое имя ученика без учёта регистра. Пустой запрос открывает общий список."
+            "$ref": "#/components/parameters/StudentSearch"
           },
           {
             "name": "offset",
@@ -2561,6 +2555,7 @@
       "get": {
         "operationId": "education_group_students",
         "summary": "Состав группы",
+        "description": "Поиск среди доступных преподавателю учеников этой группы. Смещение отсчитывается по совпадениям после проверки доступа.",
         "parameters": [
           {
             "name": "X-Education-Organization",
@@ -2579,6 +2574,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/StudentSearch"
           },
           {
             "name": "offset",
@@ -4571,6 +4569,12 @@
         "summary": "Назначенные активности",
         "parameters": [
           {
+            "name": "groupId",
+            "in": "query",
+            "description": "Filter before paging to assignments for a group taught by the caller and personal assignments of its current students.",
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
             "name": "X-Education-Organization",
             "in": "header",
             "required": true,
@@ -4771,6 +4775,33 @@
             "schema": {
               "type": "string",
               "maxLength": 60
+            }
+          },
+          {
+            "name": "studentId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
             }
           },
           {
@@ -7667,6 +7698,17 @@
     }
   },
   "components": {
+    "parameters": {
+      "StudentSearch": {
+        "name": "q",
+        "in": "query",
+        "schema": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "description": "Поиск по части отображаемого имени или ID ученика без учёта регистра. Пустой запрос возвращает список без фильтрации."
+      }
+    },
     "securitySchemes": {
       "CoreBearer": {
         "type": "http",
@@ -9683,6 +9725,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "studentName": {
+            "type": "string",
+            "description": "Visible recipient name for a personal assignment in a group-filtered list."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -9838,7 +9884,8 @@
               "running",
               "finished",
               "expired",
-              "failed"
+              "failed",
+              "revoked"
             ]
           },
           "source": {
@@ -9868,6 +9915,43 @@
           },
           "accuracy": {
             "type": "number",
+            "nullable": true
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "language": {
+            "type": "string",
+            "nullable": true
+          },
+          "keystrokes": {
+            "type": "integer",
+            "nullable": true
+          },
+          "correctChars": {
+            "type": "integer",
+            "nullable": true
+          },
+          "errors": {
+            "type": "integer",
+            "nullable": true
+          },
+          "correctAnswers": {
+            "type": "integer",
+            "nullable": true
+          },
+          "totalRounds": {
+            "type": "integer",
+            "nullable": true
+          },
+          "score": {
+            "type": "integer",
+            "nullable": true
+          },
+          "passed": {
+            "type": "boolean",
             "nullable": true
           }
         },
@@ -10439,6 +10523,11 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Время опубликованного результата в истории тренировок."
+          },
           "state": {
             "type": "string",
             "enum": ["EVALUATED", "COMPLETED", "EXPIRED"]

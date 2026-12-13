@@ -99,11 +99,7 @@ async function main() {
     await registerAndVerify({ api: API, mailpit: MAILPIT, email: emailB, password });
   }
 
-  const browser = await launchBrowser(
-    process.env.E2E_LOOPBACK_ALIAS === '1'
-      ? { args: ['--host-resolver-rules=MAP e2e.platform.test 127.0.0.1'] }
-      : {},
-  );
+  const browser = await launchBrowser();
   const pageErrors = [];
   let accountAId = '';
 
@@ -241,7 +237,13 @@ async function main() {
     const firstAuditEvent = page.locator('.audit [data-row-key]').first();
     await firstAuditEvent.waitFor({ state: 'visible', timeout: 20_000 });
     await assertAccountNavigation(page, `/accounts/${accountA}/audit`);
+    const eventToggle = firstAuditEvent.getByRole('button', { name: 'Account created', exact: true });
+    await eventToggle.waitFor({ state: 'visible' });
+    await eventToggle.press('Enter');
+    await firstAuditEvent.getByText('commercial_account.created', { exact: true }).waitFor({ state: 'visible' });
     check((await firstAuditEvent.innerText()).includes('commercial_account.created'), 'audit page renders account events');
+    await eventToggle.press('Enter');
+    assert.equal(await eventToggle.getAttribute('aria-expanded'), 'false', 'audit details collapse');
     await assertNoOverflow(page, 'audit 393');
     await stableScreenshot(page, join(outDir, 'frontend05-audit-393-light.png'));
 

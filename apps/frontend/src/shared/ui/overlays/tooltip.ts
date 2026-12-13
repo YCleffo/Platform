@@ -1,6 +1,7 @@
 import type { DirectiveBinding, ObjectDirective } from 'vue';
 import {
   isOverlayAnchorVisible,
+  observeOverlayViewport,
   readOverlayOccluders,
   readOverlayViewport,
 } from './overlayViewport';
@@ -275,10 +276,7 @@ function connectTooltip(trigger: HTMLElement, content: Content, options: Tooltip
     if (!bubble) return;
     syncDescription();
 
-    window.addEventListener('scroll', schedulePosition, { capture: true, passive: true, signal });
-    window.addEventListener('resize', schedulePosition, { signal });
-    window.visualViewport?.addEventListener('resize', schedulePosition, { signal });
-    window.visualViewport?.addEventListener('scroll', schedulePosition, { signal });
+    const stopViewport = observeOverlayViewport(schedulePosition, schedulePosition);
     document.addEventListener('fullscreenchange', () => hide(false), { signal });
 
     const resize = new ResizeObserver(schedulePosition);
@@ -291,6 +289,7 @@ function connectTooltip(trigger: HTMLElement, content: Content, options: Tooltip
     signal.addEventListener(
       'abort',
       () => {
+        stopViewport();
         resize.disconnect();
         intersection.disconnect();
       },

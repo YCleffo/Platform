@@ -1,5 +1,7 @@
 import { computed, ref } from 'vue';
 import { i18n } from '@/shared/i18n';
+import { ApiError } from '@/shared/api/errors';
+import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { actT } from '../activityI18n';
 import { assessmentMedia } from '../assessmentMedia';
 import { activityApi, type ActivityItem } from '../activityApi';
@@ -20,14 +22,6 @@ export interface AssessmentPersistenceOptions {
   emit: AssessmentPersistenceEmit;
 }
 
-export interface AssessmentVersion {
-  id: string;
-  versionNumber: number;
-  questionsCount?: number;
-  attemptsCount?: number;
-  createdAt: string;
-}
-
 export function useAssessmentPersistence(options: AssessmentPersistenceOptions) {
   const { model, emit } = options;
 
@@ -35,8 +29,6 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
   const publishing = ref(false);
   const previewMode = ref(false);
   const showBankDrawer = ref(false);
-  const showVersions = ref(false);
-  const versions = ref<AssessmentVersion[]>([]);
   const toastMessage = ref<string | null>(null);
   const errorMessage = ref<string | null>(null);
   let expectedUpdatedAt: string | undefined;
@@ -50,8 +42,8 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
     }, 3500);
   }
 
-  function mapServerError(err: unknown): string {
-    const raw = err instanceof Error ? err.message : String(err ?? '');
+  function mapServerError(err: unknown, fallback = actT('errorSaveFailed')): string {
+    const raw = err instanceof ApiError ? err.code : err instanceof Error ? err.message : '';
     if (raw.includes('activity_changed')) return actT('errorActivityChanged');
     if (raw.includes('published_version_immutable')) return actT('errorPublishedImmutable');
     if (raw.includes('access_denied') || raw.includes('forbidden'))
@@ -64,7 +56,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
     if (raw.includes('insufficient_ordering_items') || raw.includes('invalid_ordering_item')) {
       return actT('validationOrderingRequired', { num: '?' });
     }
-    return actT('errorSaveFailed');
+    return resolveErrorMessage(err, fallback);
   }
 
   function validateBeforeSave(forPublish: boolean): string | null {
@@ -229,7 +221,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
       model.editingNewVersion.value = false;
       model.markClean();
     } catch (err) {
-      errorMessage.value = mapServerError(err);
+      errorMessage.value = mapServerError(err, actT('loadError'));
     } finally {
       model.loading.value = false;
     }
@@ -328,23 +320,6 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
     }
   }
 
-  async function toggleVersionHistory(): Promise<void> {
-    if (showVersions.value) {
-      showVersions.value = false;
-      return;
-    }
-    if (!model.currentId.value) return;
-    showVersions.value = true;
-    try {
-      versions.value = await activityApi.listVersions(
-        options.organizationId,
-        model.currentId.value,
-      );
-    } catch {
-      versions.value = [];
-    }
-  }
-
   const previewExercise = computed<Record<string, unknown>>(() => ({
     timeLimitSeconds: model.timeLimitMinutes.value ? model.timeLimitMinutes.value * 60 : null,
     questions: model.questions.value.map((q) => ({
@@ -401,8 +376,6 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
     publishing,
     previewMode,
     showBankDrawer,
-    showVersions,
-    versions,
     toastMessage,
     errorMessage,
     showToast,
@@ -414,7 +387,6 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
     saveDraft,
     publishTest,
     duplicateAsDraft,
-    toggleVersionHistory,
     previewExercise,
     importFromBank,
     saveToBank,

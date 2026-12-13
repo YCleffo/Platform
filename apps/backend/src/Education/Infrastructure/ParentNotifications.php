@@ -83,8 +83,8 @@ final readonly class ParentNotifications
             $student = (string) $row['student_id'];
             foreach ($this->audience($actor, $student) as $guardian) {
                 $kind = $event === 'recipient_added' ? 'published' : $event;
-                $key = 'parent:homework:' . $kind . ':' . $assignment['id'] . ':' . $student . ':'
-                    . ($submission['version'] ?? $assignment['version']);
+                $key = 'parent:homework:' . $kind . ':' . PostgresValue::text($assignment['id']) . ':' . $student . ':'
+                    . (string) ($submission['version'] ?? $assignment['version']);
                 $this->notify(
                     $actor,
                     $student,
@@ -133,10 +133,11 @@ final readonly class ParentNotifications
             );
         }
         foreach (array_unique([...array_column($rows, 'id'), ...$previousStudents]) as $student) {
-            foreach ($this->audience($actor, (string) $student) as $guardian) {
+            $student = PostgresValue::text($student);
+            foreach ($this->audience($actor, $student) as $guardian) {
                 $this->notify(
                     $actor,
-                    (string) $student,
+                    $student,
                     $guardian,
                     $event,
                     (string) $lesson['id'],

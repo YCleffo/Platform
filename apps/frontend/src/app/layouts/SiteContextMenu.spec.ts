@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { i18n } from '@/shared/i18n';
@@ -14,8 +14,8 @@ const router = createRouter({
 });
 
 async function flush() {
+  await flushPromises();
   await nextTick();
-  await new Promise((resolve) => setTimeout(resolve, 30));
 }
 
 function openMouseContext(target: HTMLElement, shiftKey = false): MouseEvent {
@@ -317,14 +317,21 @@ describe('SiteContextMenu', () => {
       const shareBtn = document.querySelector<HTMLButtonElement>('[data-menu-id="share"]');
       expect(shareBtn).not.toBeNull();
       shareBtn?.click();
-      await flush();
-
-      // Dialog should be opened with QR code
+      await nextTick();
       const dialog = document.querySelector('[role="dialog"]');
       expect(dialog).not.toBeNull();
 
-      const qrSvg = dialog?.querySelector('.share-dialog__qr-container svg');
+      // The dialog opens before Vue finishes loading the QR encoder and its component.
+      await vi.dynamicImportSettled();
+      await flush();
+      const qrSvg = dialog?.querySelector('.share-dialog__qr-container svg[role="img"]');
       expect(qrSvg).not.toBeNull();
+      expect(qrSvg?.getAttribute('aria-label')).toBe(i18n.global.t('menus.qrLabel'));
+      expect(qrSvg?.querySelector('path')?.getAttribute('d')).toBeTruthy();
+      const download = dialog?.querySelector<HTMLButtonElement>(
+        `button[aria-label="${i18n.global.t('menus.downloadQr')}"]`,
+      );
+      expect(download?.disabled).toBe(false);
     } finally {
       wrapper.unmount();
     }

@@ -1,6 +1,10 @@
+<script lang="ts">
+export type AppBadgeVariant = 'neutral' | 'primary' | 'success' | 'warning' | 'danger' | 'info';
+</script>
+
 <script setup lang="ts">
 interface Props {
-  variant?: 'neutral' | 'primary' | 'success' | 'warning' | 'danger' | 'info';
+  variant?: AppBadgeVariant;
   size?: 's' | 'm';
   dot?: boolean;
 }
@@ -92,8 +96,8 @@ withDefaults(defineProps<Props>(), {
 
 .app-badge__dot {
   flex-shrink: 0;
-  width: 6px;
-  height: 6px;
+  width: var(--space-6);
+  height: var(--space-6);
   border-radius: var(--radius-circle);
   background: currentColor;
   transition: var(--theme-transition);

@@ -1130,7 +1130,7 @@ final readonly class PostgresStorageStore implements StorageStore
                     WHERE t.id=CAST(:id AS uuid)", [':id' => $row['ticketId']]);
                 if ($prior !== null && $prior['used'] === null
                     && !in_array($prior['status'], ['aborted','expired'], true)
-                    && ($prior['expires'] === null || new DateTimeImmutable($prior['expires']) > new DateTimeImmutable())) {
+                    && ($prior['expires'] === null || (is_string($prior['expires']) && new DateTimeImmutable($prior['expires']) > new DateTimeImmutable()))) {
                     $token = bin2hex(random_bytes(24));
                     $this->db->createCommand("UPDATE storage.tickets SET token_hash=:hash,expires_at=now()+interval '10 minutes'
                         WHERE id=CAST(:id AS uuid) AND used_at IS NULL", [':hash' => hash('sha256', $token), ':id' => $prior['id']])->execute();

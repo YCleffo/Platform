@@ -225,7 +225,7 @@ export function buildTokensCss() {
     w(`  --control-h-${kebab(size)}: calc(${v.$value}px * var(--ui-density-scale, 1));`);
   }
   for (const [size, v] of Object.entries(numbers.Size.Icon)) {
-    w(`  --icon-${kebab(size)}: ${v.$value}px;`);
+    w(`  --icon-${kebab(size)}: calc(${v.$value}px * var(--ui-density-scale, 1));`);
   }
   w(`  --bottom-nav-h: max(${numbers.Size['Mobile Bottom Nav'].$value}px, calc(${numbers.Size['Mobile Bottom Nav'].$value}px * var(--ui-font-scale, 1)));`);
   w('}');

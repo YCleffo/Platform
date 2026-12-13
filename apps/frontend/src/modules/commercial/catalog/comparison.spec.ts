@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Plan } from '@/shared/types';
+import { i18n } from '@/shared/i18n';
+import { planFeatureLabel, planFeatureValue } from './features';
 import { comparisonPair, comparisonRows, latestPlans } from './comparison';
 
 function plan(code: string, version: number, features: Record<string, unknown>): Plan {
@@ -14,6 +16,15 @@ function plan(code: string, version: number, features: Record<string, unknown>):
 }
 
 describe('plan comparison', () => {
+  it('shares translated feature names with usage and keeps extension data intact', () => {
+    const rows = comparisonRows([plan('starter', 1, { seats: 2, 'plugin.level': 'Customer label' })]);
+    expect(rows[0]?.label).toBe(i18n.global.t('planFeatures.seats'));
+    expect(rows[1]?.label).toBe(planFeatureLabel('plugin.level'));
+    expect(rows[1]?.label).toContain('plugin.level');
+    expect(planFeatureValue('support', 'priority')).toBe(i18n.global.t('planFeatures.supportValues.priority'));
+    expect(planFeatureValue('plugin.level', 'Customer label')).toBe('Customer label');
+  });
+
   it('keeps the latest version per plan code', () => {
     const plans = [plan('start', 1, {}), plan('start', 2, {}), plan('business', 1, {})];
     expect(latestPlans(plans).map((item) => `${item.code}@${item.version}`)).toEqual([

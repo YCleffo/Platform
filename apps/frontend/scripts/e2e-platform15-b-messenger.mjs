@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { request as pwRequest } from 'playwright';
-import { signOutCore, launchBrowser, navigateClientSide } from './e2e-support.mjs';
+import { signOutCore, launchBrowser, navigateClientSide, verifyChatActions } from './e2e-support.mjs';
 import { requireCoreE2ERuntime } from './core-e2e-runtime.mjs';
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -305,6 +305,8 @@ async function main() {
         );
       }
     }
+
+    await verifyChatActions(studentCtx.page);
 
     // Typing is ephemeral: it appears for the peer and disappears when the composer is cleared.
     await teacherCtx.page.locator('.uchat__composer textarea').fill('typing check');

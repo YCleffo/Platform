@@ -70,11 +70,11 @@ const { locale } = i18n.global;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-16);
-  min-height: 44px;
+  min-height: var(--control-size-m);
   padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-control-m);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   font-variant-numeric: tabular-nums;
 }
 
@@ -83,7 +83,7 @@ const { locale } = i18n.global;
   line-height: var(--type-h1-line);
   font-weight: var(--type-h1-weight);
   color: var(--accent);
-  min-width: 56px;
+  min-inline-size: 3ch;
 }
 
 .uact-arena__stat {

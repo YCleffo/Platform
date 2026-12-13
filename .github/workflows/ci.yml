@@ -807,6 +807,7 @@ jobs:
           node scripts/e2e-invitation-lifecycle.mjs --check-guard
           node scripts/e2e-auth-recovery.mjs --check-guard
           node scripts/e2e-billing-recovery.mjs --check-guard
+          node scripts/e2e-commercial-passkeys.mjs --check-guard
           node scripts/e2e-paid-billing.mjs --check-guard
           node scripts/e2e-commercial-operators.mjs --check-guard
           node scripts/e2e-core-security.mjs --check-guard
@@ -1599,6 +1600,15 @@ jobs:
       - name: Run browser account recovery flow
         working-directory: apps/frontend
         run: node scripts/e2e-auth-recovery.mjs
+      - name: Reset disposable Commercial fixtures before passkey sign-in
+        run: |
+          docker compose --profile control-test stop control-plane-test
+          env APP_ENV=test bash ./scripts/ci/control-test-reset.sh
+          docker compose --profile control-test up -d --wait control-plane-test
+          bash ./scripts/ci/control-email-worker-start.sh
+      - name: Verify Commercial passkeys and second factor with Chromium
+        working-directory: apps/frontend
+        run: npm run test:e2e:commercial-passkeys
       - name: Collect browser runtime logs
         if: always()
         run: cp /tmp/vite-e2e.log apps/frontend/vite-e2e.log 2>/dev/null || true

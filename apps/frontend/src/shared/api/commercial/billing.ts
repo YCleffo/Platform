@@ -22,6 +22,9 @@ import type {
   SubscriptionCreated,
 } from '@/shared/types';
 import {
+  isRecord,
+  isString,
+  isNullableString,
   isAutoRenewalDisabled,
   isBillingProfileResult,
   isCheckoutResult,
@@ -41,7 +44,70 @@ import {
   isSubscriptionCreated,
 } from '../guards';
 
+export interface BillingRecipientAddress {
+  installation_id: string;
+  organization_id: string;
+  account_id: string;
+}
+export interface BillingRecipientDeployment {
+  deployment_id: string;
+  installation_id: string;
+  system_slug: string | null;
+  binding_id: string | null;
+  organization_id: string | null;
+  account_id: string | null;
+  status: 'none' | 'pending' | 'confirmed' | 'inactive';
+}
+export type BillingRecipientPage = { items: BillingRecipientDeployment[]; has_more: boolean };
+
+export function parseRecipientAddress(address: string): BillingRecipientAddress | null {
+  const parts = address.trim().toLowerCase().split(':');
+  if (
+    parts.length !== 3 ||
+    !parts.every((part) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(part))
+  )
+    return null;
+  const [installation_id, organization_id, account_id] = parts as [string, string, string];
+  return { installation_id, organization_id, account_id };
+}
+
+function isRecipientPage(value: unknown): value is BillingRecipientPage {
+  return (
+    isRecord(value) &&
+    typeof value.has_more === 'boolean' &&
+    Array.isArray(value.items) &&
+    value.items.every(
+      (row: unknown) =>
+        isRecord(row) &&
+        isString(row.deployment_id) &&
+        isString(row.installation_id) &&
+        isNullableString(row.system_slug) &&
+        isNullableString(row.binding_id) &&
+        isNullableString(row.organization_id) &&
+        isNullableString(row.account_id) &&
+        (row.status === 'none'
+          ? row.binding_id === null
+          : !!row.binding_id &&
+            (row.status === 'inactive' ||
+              ((row.status === 'pending' || row.status === 'confirmed') &&
+                !!row.account_id &&
+                !!row.organization_id))),
+    )
+  );
+}
+
 export interface CommercialBillingApi {
+  recipients(
+    accountId: string,
+    offset: number,
+    signal?: AbortSignal,
+  ): Promise<BillingRecipientPage>;
+  grantRecipient(
+    accountId: string,
+    deploymentId: string,
+    body: BillingRecipientAddress,
+  ): Promise<{ binding_id: string }>;
+  revokeRecipient(accountId: string, deploymentId: string, bindingId: string): Promise<void>;
   state(accountId: string, limit?: number, offset?: number, query?: string): Promise<BillingState>;
   saveBillingProfile(
     accountId: string,
@@ -111,6 +177,25 @@ const accountBase = (accountId: string) => `/accounts/${encodeURIComponent(accou
 
 export function createCommercialBillingApi(http: HttpClient): CommercialBillingApi {
   return {
+    recipients: (accountId, offset, signal) =>
+      http.get<BillingRecipientPage>(`${accountBase(accountId)}/billing-recipients`, {
+        query: { offset },
+        signal,
+        validate: isRecipientPage,
+      }),
+    grantRecipient: (accountId, deploymentId, body) =>
+      http.put<{ binding_id: string }>(
+        `${accountBase(accountId)}/deployments/${encodeURIComponent(deploymentId)}/billing-recipient`,
+        body,
+        {
+          validate: (v: unknown) => isRecord(v) && isString(v.binding_id),
+        },
+      ),
+    revokeRecipient: (accountId, deploymentId, bindingId) =>
+      http.request<void>(
+        `${accountBase(accountId)}/deployments/${encodeURIComponent(deploymentId)}/billing-recipient/${encodeURIComponent(bindingId)}`,
+        { method: 'DELETE' },
+      ),
     state: (accountId, limit = 25, offset = 0, query = '') =>
       http.get<BillingState>(`${accountBase(accountId)}/billing-state`, {
         query: { limit, offset, q: query },

@@ -1,3 +1,4 @@
+import { isUuid } from '@/shared/api/guards';
 import { createApp, watch } from 'vue';
 import { createPinia } from 'pinia';
 import App from './App.vue';
@@ -52,7 +53,9 @@ setUnauthorizedHandler(() => {
 
 window.addEventListener('focus', () => {
   if (usesCommercialSession(router.currentRoute.value)) {
-    void useAuthStore(pinia).refreshUser().catch(() => undefined);
+    void useAuthStore(pinia)
+      .refreshUser()
+      .catch(() => undefined);
   }
 });
 
@@ -99,11 +102,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     }
     if (event.data?.type !== 'platform-notification-click') return;
     const rawToken: unknown = event.data.token;
-    const token =
-      typeof rawToken === 'string' &&
-        /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(rawToken)
-        ? rawToken
-        : undefined;
+    const token = isUuid(rawToken) ? rawToken : undefined;
     void router.push({ name: 'universal-notifications', query: { delivery: token } });
   });
   const register = (): void => {

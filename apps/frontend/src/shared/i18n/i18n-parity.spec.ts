@@ -6,11 +6,14 @@ import { NodeTypes, type TemplateChildNode } from '@vue/compiler-dom';
 import en from './messages/en';
 import ru from './messages/ru';
 import { actT } from '@/modules/activity/activityI18n';
+import { chatT } from '@/modules/chat/chatI18n';
 import { QUESTION_TYPES } from '@/modules/activity/assessmentTypes';
 import { educationCopy } from '@/modules/education/i18n';
 import { i18n, SUPPORTED_LOCALES } from './index';
 import { shortcutActions } from '@/shared/navigation/shortcuts';
 import { breadcrumbs } from '@/shared/navigation/breadcrumbs';
+import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { ApiError, NetworkError, RequestAbortedError } from '@/shared/api/errors';
 
 function collect(
   messages: Record<string, unknown>,
@@ -47,7 +50,7 @@ describe('i18n messages', () => {
     const srcDir = resolve(__dirname, '../..');
     const decoder = new TextDecoder('utf-8', { fatal: true });
     const corrupted =
-      /\uFFFD|\u0432\u0402|[\u0420\u0421][\u2018-\u201E]|\u0420\u045F|(?:[\u00D0\u00D1][\u0080-\u00BF]){2,}/u;
+      /\uFFFD|\u0412\u00b7|\u0432\u0402|[\u0420\u0421][\u2018-\u201E]|\u0420\u045F|(?:[\u00D0\u00D1][\u0080-\u00BF]){2,}/u;
     for (const file of getSourceFiles(srcDir)) {
       let source: string;
       try {
@@ -61,6 +64,20 @@ describe('i18n messages', () => {
 
   it('en and ru share the same keys', () => {
     expect(Object.keys(collect(en)).sort()).toEqual(Object.keys(collect(ru)).sort());
+  });
+
+  it('keeps placeholders and module dictionaries in sync and English free of Russian text', () => {
+    const english = collect(i18n.global.getLocaleMessage('en'));
+    const russian = collect(i18n.global.getLocaleMessage('ru'));
+    expect(Object.keys(english).sort()).toEqual(Object.keys(russian).sort());
+    const placeholders = (message: string) => [...new Set(message.match(/\{[\w-]+\}/g))].sort();
+    const differences = Object.entries(english).filter(
+      ([key, message]) =>
+        /\p{Script=Cyrillic}/u.test(message) ||
+        placeholders(message).join() !== placeholders(russian[key]!).join(),
+    );
+    expect(differences).toEqual([]);
+    expect(chatT('title')).toBe(i18n.global.t('chat.title'));
   });
 
   it.each([
@@ -128,13 +145,7 @@ describe('i18n messages', () => {
     const exceptions = new Set([
       // Example identifiers and URLs, product names and language codes.
       'AccountCreateDialog.vue:placeholder:acme',
-      'ActivityProgressPanel.vue:text:Platform Typing',
-      'ActivityProgressPanel.vue:text:Platform Logic',
-      'HomeworkDetailView.vue:text:Platform Typing ·',
       'StudentFamilyPanel.vue:text:/parent/activate',
-      'StudentActivitiesView.vue:text:RU / EN ·',
-      'StudentLogicView.vue:title:Platform Logic',
-      'StudentTypingView.vue:title:Platform Typing',
     ]);
     const copyProps = new Set([
       'aria-label',
@@ -149,6 +160,15 @@ describe('i18n messages', () => {
       'error-message',
       'hint',
       'tooltip',
+      'status-text',
+      'retry-label',
+      'empty-description',
+      'empty-title',
+      'confirm-label',
+      'cancel-label',
+      'search-placeholder',
+      'summary',
+      'caption',
     ]);
     const offenders: string[] = [];
     for (const file of getSourceFiles(resolve(__dirname, '../..')).filter((f) =>
@@ -162,8 +182,22 @@ describe('i18n messages', () => {
         const signature = `${file.split(/[\\/]/).at(-1)}:${kind}:${value}`;
         if (!exceptions.has(signature)) offenders.push(signature);
       };
+      function checkExpression(kind: string, expression: string) {
+        // Check visible fallback branches and option labels, not translation keys or data codes.
+        for (const [, literal] of expression.matchAll(/(?:\?|:|\|\|)\s*['"]([^'"]+)['"]/gu)) {
+          if (literal && /\p{Script=Cyrillic}|\p{L}\s+\p{L}/u.test(literal)) check(kind, literal);
+        }
+      }
       function walk(node: TemplateChildNode) {
         if (node.type === NodeTypes.TEXT) check('text', node.content);
+        if (
+          node.type === NodeTypes.INTERPOLATION &&
+          node.content.type === NodeTypes.SIMPLE_EXPRESSION
+        ) {
+          checkExpression('text', node.content.content);
+          const literal = node.content.content.match(/^(['"])([^'"]*)\1$/);
+          if (literal?.[2]) check('text', literal[2]);
+        }
         if (node.type !== NodeTypes.ELEMENT) return;
         for (const prop of node.props) {
           if (prop.type === NodeTypes.ATTRIBUTE && prop.value && copyProps.has(prop.name)) {
@@ -174,11 +208,21 @@ describe('i18n messages', () => {
             prop.name === 'bind' &&
             prop.arg?.type === NodeTypes.SIMPLE_EXPRESSION &&
             prop.arg.isStatic &&
-            copyProps.has(prop.arg.content) &&
+            (copyProps.has(prop.arg.content) || prop.arg.content === 'options') &&
             prop.exp?.type === NodeTypes.SIMPLE_EXPRESSION
           ) {
             const literal = prop.exp.content.match(/^(['"])([^'"]*)\1$/);
             if (literal?.[2] !== undefined) check(prop.arg.content, literal[2]);
+            checkExpression(prop.arg.content, prop.exp.content);
+          }
+          if (
+            prop.type === NodeTypes.DIRECTIVE &&
+            prop.name === 'tooltip' &&
+            prop.exp?.type === NodeTypes.SIMPLE_EXPRESSION
+          ) {
+            const literal = prop.exp.content.match(/^(['"])([^'"]*)\1$/);
+            if (literal?.[2]) check('tooltip', literal[2]);
+            checkExpression('tooltip', prop.exp.content);
           }
         }
         node.children.forEach(walk);
@@ -194,12 +238,38 @@ describe('i18n messages', () => {
       return i18n.global.t(key, {}, { locale });
     };
     for (const route of [
-      'admin-profile-consents', 'admin-profile-privacy', 'admin-profile-privacy-request',
-      'admin-privacy-registry', 'admin-security-mfa', 'account-billing', 'privacy',
+      'admin-profile-consents',
+      'admin-profile-privacy',
+      'admin-profile-privacy-request',
+      'admin-privacy-registry',
+      'admin-security-mfa',
+      'account-billing',
+      'privacy',
     ]) {
       expect(breadcrumbs(route, { accountId: 'test-account' }, t).length, route).toBeGreaterThan(1);
     }
   });
+
+  it.each(SUPPORTED_LOCALES)(
+    'preserves localized errors and replaces unknown server details in %s',
+    (locale) => {
+      const previous = i18n.global.locale.value;
+      i18n.global.locale.value = locale;
+      try {
+        const fallback = i18n.global.t('education.error');
+        expect(resolveErrorMessage(new ApiError(500, 'unknown', 'internal trace'), fallback)).toBe(
+          fallback,
+        );
+        expect(resolveErrorMessage(new Error('internal trace'), fallback)).toBe(fallback);
+        expect(resolveErrorMessage(new NetworkError(), fallback)).toBe(
+          i18n.global.t('errors.network'),
+        );
+        expect(resolveErrorMessage(new RequestAbortedError(), fallback)).toBe('');
+      } finally {
+        i18n.global.locale.value = previous;
+      }
+    },
+  );
 
   it('checks for untranslated english in russian dictionary', () => {
     const enMap = collect(en);
@@ -219,13 +289,7 @@ describe('i18n messages', () => {
   });
 
   it('provides Russian text for Education labels', () => {
-    const technicalLabels = new Set([
-      'csv',
-      'json',
-      'cpm',
-      'platformTyping',
-      'platformLogic',
-    ]);
+    const technicalLabels = new Set(['csv', 'json', 'cpm']);
     for (const [key, [value]] of Object.entries(educationCopy)) {
       if (!/[A-Za-z]{2}/.test(value)) continue;
       const placeholdersRemoved = value.replace(/\{[\w]+\}/g, '');
@@ -296,7 +360,7 @@ describe('i18n messages', () => {
 
     const srcDir = resolve(__dirname, '../..');
     const files = getSourceFiles(srcDir);
-    const staticKeyRegex = /(?:\$t|\bt|\bte)\(\s*['"]([a-zA-Z0-9_.-]+)['"]/g;
+    const staticKeyRegex = /(?:\$t|\bt|\bte)\(\s*['"`]([a-zA-Z0-9_.-]+)['"`]/g;
     const missingInEn: Array<{ file: string; key: string }> = [];
     const missingInRu: Array<{ file: string; key: string }> = [];
 

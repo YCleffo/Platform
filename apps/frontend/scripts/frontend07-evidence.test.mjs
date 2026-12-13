@@ -1,10 +1,98 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, unlinkSync, rmdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, unlinkSync, rmdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { maxEvidenceAge, missingScenarios, readEvidence, readEvidenceSet } from './frontend07-evidence.mjs';
+
+const inventory = JSON.parse(readFileSync(new URL('./fixtures/frontend07-coverage.json', import.meta.url), 'utf8'));
+
+test('indirect clients retain a concrete UI source and application services stay outside route counts', () => {
+  const row = endpoint => inventory.operations.find(item => item.endpoint === endpoint);
+  for (const [endpoint, view] of [
+    ['GET /api/control/operator/me', 'OperatorConsole.vue'],
+    ['POST /api/control/auth/refresh', 'OperatorCatalogView.vue'],
+    ['POST /api/auth/password-reset/request', 'CoreRecoveryRequestView.vue'],
+    ['POST /api/auth/me/presence/heartbeat', 'usePresenceHeartbeat.ts'],
+    ['GET /api/education/student/achievements', 'StudentAchievementsView.vue'],
+    ['GET /api/education/student/activities', 'StudentActivitiesView.vue'],
+    ['GET /api/education/student/home', 'StudentActivityView.vue'],
+    ['GET /api/education/student/curriculum-progress', 'StudentCurriculumProgress.vue'],
+    ['POST /api/storage/transfers/{id}/abort', 'useStudentDocuments.ts'],
+    ['POST /api/media/reserve', 'useDriveUploads.ts'],
+    ['GET /api/realtime/presence', 'useChatSession.ts'],
+    ['POST /api/workspace/operations', 'useOperationsCenter.ts'],
+  ]) {
+    const operation = row(endpoint);
+    assert.ok(operation?.ui.some(site => site.file.endsWith('/' + view) && site.routes.length), endpoint);
+    assert.equal(operation.evidenceStages.realBrowserE2ePassed, 'NOT_VERIFIED');
+  }
+  for (const endpoint of ['GET /api/realtime/events', 'POST /api/realtime/ticket']) {
+    const operation = row(endpoint);
+    assert.ok(operation.ui.some(site => site.appRoot === 'apps/frontend/src/App.vue'
+      && site.file.endsWith('/WorkspaceShellOverlays.vue')));
+    assert.equal(operation.evidenceStages.applicationConsumerExists, true);
+    assert.equal(operation.evidenceStages.routedUiConsumerExists, false);
+  }
+  assert.deepEqual(row('POST /api/auth/me/identities/{provider}/link/start').ui.flatMap(site => site.routes),
+    ['admin-security-identities']);
+  assert.deepEqual(row('GET /api/control/accounts/{accountId}/analytics').ui.map(site => site.file.split('/').at(-1)),
+    ['AccountAnalyticsView.vue']);
+  assert.equal(inventory.static.clientWithoutConsumer, 0);
+});
+
+test('shared passkey management resolves to each page that binds the matching API client', () => {
+  for (const [plane, views] of [
+    ['Core', ['AdminPasskeysView.vue']],
+    ['Commercial', ['OperatorSecurity.vue', 'SecuritySettingsView.vue']],
+  ]) {
+    const rows = inventory.operations.filter(row => row.plane === plane && /\/passkeys(?:\/|$)/.test(row.endpoint)
+      && !row.endpoint.includes('/authentication/'));
+    for (const method of ['passkeys', 'registrationOptions', 'registerPasskey', 'renamePasskey', 'revokePasskey']) {
+      const entry = rows.find(row => row.frontendApi.some(client => client.action === method));
+      assert.ok(entry, plane + ' ' + method);
+      assert.deepEqual(entry.ui.map(page => page.file.split('/').at(-1)).sort(), views, entry.endpoint);
+    }
+  }
+});
+
+test('recipient consent, question management, assignments and operator login have routed actions with contracts', () => {
+  for (const [endpoint, component] of [
+    ['GET /api/control/accounts/{accountId}/billing-recipients', 'BillingRecipientsCard.vue'],
+    ['PUT /api/control/accounts/{accountId}/deployments/{deploymentId}/billing-recipient', 'BillingRecipientsCard.vue'],
+    ['DELETE /api/control/accounts/{accountId}/deployments/{deploymentId}/billing-recipient/{bindingId}', 'BillingRecipientsCard.vue'],
+    ['GET /api/notifications/billing-recipients/{organizationId}', 'BillingRecipientPreferences.vue'],
+    ['PUT /api/notifications/billing-recipients/{organizationId}/{bindingId}', 'BillingRecipientPreferences.vue'],
+    ['DELETE /api/notifications/billing-recipients/{organizationId}/{bindingId}', 'BillingRecipientPreferences.vue'],
+    ['POST /api/activity/question-bank/import', 'QuestionBankImport.vue'],
+    ['POST /api/activity/question-bank/{id}/archive', 'QuestionBankDrawer.vue'],
+    ['GET /api/activity/assignments', 'AssessmentListView.vue'],
+    ['POST /api/control/auth/passkeys/authentication/start', 'OperatorConsole.vue'],
+    ['POST /api/control/auth/passkeys/authentication/complete', 'OperatorConsole.vue'],
+  ]) {
+    const row = inventory.operations.find(item => item.endpoint === endpoint);
+    assert.ok(row?.evidenceStages.contractDocumented && row.evidenceStages.clientCallExists, endpoint);
+    assert.ok(row.ui.some(item => item.file.endsWith('/' + component) && item.routes.length), endpoint);
+  }
+  const status = inventory.operations.find(item => item.endpoint === 'POST /api/m2m/billing/recipient/status');
+  assert.equal(status?.coverage, 'INTERNAL');
+  assert.equal(status.evidenceStages.clientCallExists, false);
+});
+
+test('alternate operations preserve the distinction between HTTP clients and transport evidence', () => {
+  const find = endpoint => inventory.operations.find(row => row.endpoint === endpoint);
+  const history = find('GET /api/education/student/typing');
+  assert.ok(history.evidenceStages.clientCallExists && history.evidenceStages.routedUiConsumerExists);
+  const heartbeat = find('POST /api/realtime/presence');
+  assert.equal(heartbeat.transport.protocol, 'WebSocket');
+  const typing = find('POST /api/activity/typing/bootstrap');
+  assert.equal(typing.alternative.endpoint, 'POST /api/activity/plugins/{}/bootstrap');
+  for (const row of [heartbeat, typing]) {
+    assert.equal(row.evidenceStages.clientCallExists, false);
+    assert.equal(row.evidenceStages.realBrowserE2ePassed, 'NOT_VERIFIED');
+  }
+});
 
 test('coverage verifies exact, fresh browser artifacts and identifies incomplete runs', () => {
   const directory = mkdtempSync(join(tmpdir(), 'platform-frontend07-test-'));

@@ -21,6 +21,15 @@ for (const relative of readdirSync(root, { recursive: true })) {
   const path = resolve(root, relative);
   const source = readFileSync(path, 'utf8');
   const filename = relative.replaceAll('\\', '/');
+  if (relative.endsWith('.vue')) {
+    const icons = new Set(['AppIcon', 'component']);
+    for (const [, names] of source.matchAll(/import\s*\{([^{}]+)\}\s*from\s*['"][^'"]*\/icons['"]/g)) {
+      for (const name of names.split(',')) icons.add(name.trim().split(/\s+as\s+/).at(-1));
+    }
+    for (const [tag, name] of source.matchAll(/<(\w+)\b[^>]*?\s:?size=["']\d+(?:px)?["']/g)) {
+      if (icons.has(name)) problems.push(`${relative}: icon size must follow density via an icon token: ${tag}`);
+    }
+  }
   const styles = relative.endsWith('.vue') ? parseVue(source).descriptor.styles.map(style => style.content) : [source];
   for (const css of styles) {
     if (/\.edu-(?:button|btn|icon-button|card|badge|pills?|tag|input|field|status|modal|state)\b/.test(css)) {
@@ -55,6 +64,12 @@ for (const relative of readdirSync(root, { recursive: true })) {
         problems.push(`${relative}: UI colors must use a semantic theme token: ${decl.toString()}`);
       }
       const fontFace = decl.parent.type === 'atrule' && decl.parent.name === 'font-face';
+      if (!fontFace && decl.prop === 'font-family' && !/^(?:var\(|inherit$)/.test(decl.value)) {
+        problems.push(`${relative}: font family must follow the interface setting: ${decl.toString()}`);
+      }
+      if (/^(?:outline|border(?:-[\w-]+)?)$/.test(decl.prop) && /\b\d+(?:\.\d+)?px\s+(?:solid|dotted|dashed)\b/.test(decl.value)) {
+        problems.push(`${relative}: border width must use a stroke token: ${decl.toString()}`);
+      }
       if (!fontFace && /^(font-size|font-weight|line-height|letter-spacing)$/.test(decl.prop)
         && !decl.value.includes('var(') && !/^(inherit|normal|initial|unset)(?:\s*!important)?$/.test(decl.value)) {
         // Uppercase navigation/table labels may deliberately use fixed em tracking.
@@ -72,6 +87,9 @@ for (const relative of readdirSync(root, { recursive: true })) {
         references.push({ name: match[1], file: relative });
       }
       if (/^(transition|animation)(?:-|$)/.test(decl.prop) && !relative.replaceAll('\\', '/').endsWith('styles/appearance.css')) {
+        if (/\b(?:steps|cubic-bezier)\(/.test(decl.value) || /^all\b/.test(decl.value)) {
+          problems.push(`${relative}: use shared easing and explicit properties: ${decl.toString()}`);
+        }
         if (/\b\d*\.?\d+m?s\b/.test(decl.value)) problems.push(`${relative}: hardcoded motion timing: ${decl.toString()}`);
         if (decl.prop === 'transition' && decl.value !== 'none' && !decl.value.includes('var(--theme-transition)')) {
           problems.push(`${relative}: color transitions must include --theme-transition`);

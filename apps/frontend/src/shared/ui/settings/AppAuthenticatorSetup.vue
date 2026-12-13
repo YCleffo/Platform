@@ -56,7 +56,7 @@ const { t, locale } = useI18n();
   justify-self: center;
   max-inline-size: 100%;
   block-size: auto;
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-card-s);
 }
 
@@ -65,7 +65,7 @@ const { t, locale } = useI18n();
   gap: var(--space-8);
   margin: 0;
   padding: var(--space-12);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   background: var(--surface-2);
   overflow-wrap: anywhere;

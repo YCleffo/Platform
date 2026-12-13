@@ -20,6 +20,7 @@ const props = withDefaults(
     compact?: boolean;
     disabled?: boolean;
     loading?: boolean;
+    submitLabel?: string;
     headerSearch?: 'local' | 'global';
   }>(),
   {
@@ -102,8 +103,21 @@ function clear(): void {
         v-if="inHeader || !compact || !modelValue"
         #leading
       >
+        <AppIconButton
+          v-if="submitLabel"
+          :label="submitLabel"
+          size="s"
+          :disabled="disabled || loading"
+          @click="emit('submit')"
+        >
+          <Search
+            size="var(--icon-s)"
+            aria-hidden="true"
+          />
+        </AppIconButton>
         <Search
-          :size="16"
+          v-else
+          size="var(--icon-s)"
           aria-hidden="true"
         />
       </template>
@@ -118,7 +132,7 @@ function clear(): void {
           @click.stop="clear"
         >
           <X
-            :size="16"
+            size="var(--icon-s)"
             aria-hidden="true"
           />
         </AppIconButton>

@@ -27,7 +27,7 @@ defineProps<{ plan: Plan; target: RouteLocationRaw; comparable: boolean }>();
         :label="$t('plans.viewDetailsFor', { name: plan.name })"
         :to="{ name: 'plan-detail', params: { code: plan.code } }"
       >
-        <FileText :size="18" />
+        <FileText size="var(--icon-control)" />
       </AppIconButton>
     </header>
 

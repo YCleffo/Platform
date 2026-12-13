@@ -84,8 +84,11 @@ interface StorageStore
     public function verifyManifestUpload(string $ticketId, string $path, string $sha256, int $size, string $versionId): void;
     public function recordSync(StorageScope $scope, string $direction, ?string $deviceId, string $status): void;
     public function completeSync(StorageScope $scope, string $direction, ?string $deviceId, string $status): void;
+    /** @return array<string,mixed> */
     public function renameFile(StorageScope $scope, string $path, string $newPath): array;
+    /** @return list<array<string,mixed>> */
     public function conflicts(StorageScope $scope, int $offset): array;
+    /** @return array<string,mixed> */
     public function resolveConflict(StorageScope $scope, string $id, string $resolution): array;
     public function markTicketUsed(string $ticketId): void;
 }

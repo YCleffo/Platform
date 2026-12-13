@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
@@ -11,16 +13,15 @@ import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import { validDate } from '@/shared/formatting/temporal';
 import { zonedDateTimeToIso } from '@/shared/formatting/calendar';
-import { educationApi, type Group } from './api';
+import type { Group } from './educationTypes';
+import { educationApi } from './api';
 import EducationGroupPicker from './EducationGroupPicker.vue';
 import { curriculumLessonOptions } from './curriculum';
 import { useEducationWorkspace } from './workspace';
-import { useEducationMutation, useEducationResource, useEducationError } from './resources';
-import { useOrganizationResource } from './organizationResource';
+import { useEducationMutation, useEducationResource, useEducationFeedback } from './resources';
+import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
 import { useEducationI18n } from './i18n';
 import { educationFileAccept, educationFileLimit } from './fileTransfer';
-import EducationState from './EducationState.vue';
-import EducationActionError from './EducationActionError.vue';
 const props = defineProps<{
   kind: 'lesson' | 'event' | 'group' | 'student' | 'material';
 }>();
@@ -29,7 +30,7 @@ const router = useRouter();
 const workspace = useEducationWorkspace();
 const auth = useAdminAuthStore();
 const { t } = useEducationI18n();
-const issue = useEducationError();
+const { issue, stateError, actionFailure } = useEducationFeedback();
 const titles = {
   lesson: 'createLesson',
   event: 'createEvent',
@@ -283,16 +284,17 @@ async function submit(): Promise<void> {
         required
         :disabled="busy || uncertain"
       />
-      <EducationActionError
+      <AppErrorState
+        inline
         v-if="kind === 'group' && uncertain"
-        :error="actionError"
-        :uncertain="uncertain"
+        v-bind="actionFailure(actionError, uncertain)"
         @retry="reconcileGroup"
       />
       <template v-if="existingStudentId">
-        <EducationState
+        <AppContentState
           :loading="existingStudent.loading.value"
-          :error="existingStudent.error.value"
+          v-bind="stateError(existingStudent.error.value)"
+          retry
           @retry="existingStudent.refresh"
         />
         <p
@@ -348,13 +350,14 @@ async function submit(): Promise<void> {
               />
             </div>
             <div v-else>
-              <EducationState
+              <AppContentState
                 v-if="choices.loading.value || choices.error.value"
                 :loading="choices.loading.value"
-                :error="choices.error.value"
+                v-bind="stateError(choices.error.value)"
+                retry
                 @retry="choices.refresh"
               />
-              <EducationState
+              <AppContentState
                 v-else-if="!choices.data.value?.items.length"
                 :empty="t('education.noCandidates')"
               />
@@ -400,9 +403,10 @@ async function submit(): Promise<void> {
         :options="curriculumOptions"
         :disabled="busy || uncertain || curriculum.loading.value"
       />
-      <EducationState
+      <AppContentState
         v-if="kind === 'lesson' && curriculum.error.value"
-        :error="curriculum.error.value"
+        v-bind="stateError(curriculum.error.value)"
+        retry
         @retry="curriculum.refresh"
       />
       <template v-if="kind === 'lesson' || kind === 'event'">

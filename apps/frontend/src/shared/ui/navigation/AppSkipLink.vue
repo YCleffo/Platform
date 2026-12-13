@@ -33,8 +33,8 @@ defineProps<{ target: string }>();
 
 .app-skip-link:focus {
   transform: translateY(0);
-  outline: 2px solid var(--focus-border);
-  outline-offset: 2px;
+  outline: var(--focus-outline);
+  outline-offset: var(--space-2);
 }
 
 .app-skip-link:hover {

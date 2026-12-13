@@ -76,9 +76,9 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
         foreach ($transfers as $transfer) {
             $this->db->createCommand(
                 'INSERT INTO education.object_cleanup(object_key) VALUES(:key) ON CONFLICT(object_key) DO NOTHING',
-                [':key' => $transfer['staging_key']],
+                [':key' => PostgresValue::text($transfer['staging_key'])],
             )->execute();
-            $this->files->remove($transfer['final_key']);
+            $this->files->remove(PostgresValue::text($transfer['final_key']));
             $this->db->createCommand('DELETE FROM education.file_transfers WHERE id=CAST(:id AS uuid)', [':id' => $transfer['id']])->execute();
         }
         (new FamilyPrivacy($this->db))->erase($subject);

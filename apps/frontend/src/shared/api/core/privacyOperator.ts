@@ -1,3 +1,4 @@
+import { isUuid as uuid } from '@/shared/api/guards';
 import { coreAdminHttp } from './adminHttp';
 import {
   bounded,
@@ -87,8 +88,6 @@ const object = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 const nullable = (v: unknown) => v === null || typeof v === 'string';
-const uuid = (v: unknown): v is string =>
-  typeof v === 'string' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
 function checked<T>(v: unknown, valid: (v: unknown) => boolean, path: string): T {
   if (!valid(v)) throw new ApiResponseError(path);
   return v as T;

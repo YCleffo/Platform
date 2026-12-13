@@ -1,6 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
@@ -17,9 +16,6 @@ import PortalSectionView from '../portal/PortalSectionView.vue';
 vi.mock('vue-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('vue-router')>()),
   useRoute: () => ({ meta: { parentSection: 'progress' } }),
-}));
-vi.mock('../i18n', () => ({
-  useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
 }));
 vi.mock('@/shared/api/core/adminHttp', () => ({ coreAdminHttp: { request: vi.fn() } }));
 
@@ -166,8 +162,10 @@ describe('parent activity progress integration', () => {
       'parent-schedule-to',
     ]);
     expect(wrapper.find('textarea').exists()).toBe(false);
-    expect(wrapper.get('header button').attributes('aria-label')).toBe('education.refresh');
-    expect(wrapper.get('button[type="submit"]').text()).toBe('education.apply');
+    expect(wrapper.get('header button').attributes('aria-label')).toBe(
+      i18n.global.t('education.refresh'),
+    );
+    expect(wrapper.get('button[type="submit"]').text()).toBe(i18n.global.t('education.apply'));
     expect(wrapper.html()).not.toMatch(
       /\/student\/(logic|typing|documents)|education\.(assignActivity|startTraining|finishTraining)/,
     );

@@ -15,6 +15,81 @@ require_once __DIR__ . '/ActivityEngineFixture.php';
 
 final class ActivityEngineTest extends ActivityEngineFixture
 {
+    public function testImportPreservesAllConstructorQuestionTypes(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $teacher = $this->teacherIdentity();
+        $org = $this->teacher->organizationId;
+        $options = [['id' => 'a', 'label' => 'A'], ['id' => 'b', 'label' => 'B']];
+        $items = [
+            ['questionType' => 'single_choice', 'content' => ['prompt' => 'One', 'options' => $options], 'answerKey' => 'b'],
+            ['questionType' => 'multi_choice', 'content' => ['prompt' => 'Many', 'options' => $options], 'answerKey' => ['a', 'b']],
+            ['questionType' => 'true_false', 'content' => ['prompt' => 'T/F'], 'answerKey' => false],
+            ['questionType' => 'short_text', 'content' => ['prompt' => 'Name'], 'answerKey' => 'Ada'],
+            ['questionType' => 'long_text', 'content' => ['prompt' => 'Describe']],
+            ['questionType' => 'numeric', 'content' => ['prompt' => 'Value', 'tolerance' => 0.25], 'answerKey' => 0],
+            ['questionType' => 'matching', 'content' => ['prompt' => 'Match', 'pairs' => [['left' => 'A', 'right' => 'X'], ['left' => 'B', 'right' => 'Y']]], 'answerKey' => ['A' => 'X', 'B' => 'Y']],
+            ['questionType' => 'ordering', 'content' => ['prompt' => 'Order', 'items' => ['A', 'B']], 'answerKey' => ['A', 'B']],
+        ];
+        $result = $engine->importQuestionBank($teacher, $org, ['items' => $items]);
+        self::assertSame(8, $result['importedCount']);
+        self::assertSame(array_column($items, 'questionType'), array_column($result['items'], 'questionType'));
+        $stored = array_column($engine->listQuestionBank($teacher, $org)['items'], null, 'questionType');
+        foreach ($items as $item) {
+            self::assertSame($item['answerKey'] ?? null, $stored[$item['questionType']]['answerKey']);
+        }
+        self::assertSame(8, $engine->importQuestionBank($teacher, $org, ['items' => $items])['skippedCount']);
+    }
+
+    public function testQuestionImportValidatesTheEntireBatchAndIgnoresRepeatedRowsWithinTheAuthorScope(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $teacher = $this->teacherIdentity();
+        $org = $this->teacher->organizationId;
+        $choice = [
+            'questionType' => 'single_choice',
+            'content' => ['prompt' => 'Choose', 'options' => [['id' => 'a', 'label' => 'A'], ['id' => 'b', 'label' => 'B']]],
+            'answerKey' => 'b', 'tags' => ['unit'],
+        ];
+        $essay = ['questionType' => 'long_text', 'content' => ['prompt' => 'Explain']];
+        $batch = ['items' => [$choice, $essay, array_reverse($choice, true)]];
+        $this->assertActivityError(403, 'access_denied', fn() => $engine->importQuestionBank($this->learner['identity'], $org, ['items' => []]));
+        $this->assertActivityError(403, 'organization_access_denied', fn() => $engine->importQuestionBank($teacher, $this->outsider->organizationId, $batch));
+        foreach ([[], array_fill(0, 201, $choice)] as $invalid) {
+            $this->assertActivityError(422, 'invalid_question_batch', fn() => $engine->importQuestionBank($teacher, $org, ['items' => $invalid]));
+        }
+        $invalidRows = [
+            false, [], ['difficulty' => 4] + $choice, ['answerKey' => 'x'] + $choice,
+            ['content' => ['prompt' => '']] + $essay,
+            ['content' => ['prompt' => 'Select', 'options' => [null, 'b']]] + $choice,
+            ['questionType' => 'matching', 'content' => ['prompt' => 'Match', 'pairs' => [123, false]]],
+        ];
+        foreach ($invalidRows as $invalid) {
+            try {
+                $engine->importQuestionBank($teacher, $org, ['items' => [$essay, $invalid]]);
+                self::fail('An invalid second item must reject the batch');
+            } catch (HttpError $error) {
+                self::assertSame(422, $error->status);
+                self::assertSame(['itemNumber' => 2], $error->meta);
+            }
+        }
+        self::assertSame([], $engine->listQuestionBank($teacher, $org)['items']);
+        $created = $engine->createQuestionBankItem($teacher, $org, $essay);
+        $result = $engine->importQuestionBank($teacher, $org, $batch);
+        self::assertSame(1, $result['importedCount']);
+        self::assertSame(2, $result['skippedCount']);
+        self::assertSame('b', $result['items'][0]['answerKey']);
+        self::assertSame($choice['content'], $result['items'][0]['content']);
+        $engine->archiveQuestionBankItem($teacher, $org, $created['id']);
+        $batch['items'][0]['content'] = array_reverse($choice['content'], true);
+        self::assertSame(['importedCount' => 0, 'skippedCount' => 3, 'items' => []], $engine->importQuestionBank($teacher, strtoupper($org), $batch));
+        self::assertCount(1, $engine->listQuestionBank($teacher, $org)['items']);
+        self::assertSame([$created['id']], array_column($engine->listQuestionBank($teacher, $org, ['archived' => '1'])['items'], 'id'));
+        $colleague = new AuthenticatedIdentity($this->colleague->accountId, $this->colleague->personId, $this->id(), [], [], 'en-US', 'UTC');
+        self::assertSame(2, $engine->importQuestionBank($colleague, $org, $batch)['importedCount']);
+        self::assertCount(1, $engine->listQuestionBank($teacher, $org)['items']);
+    }
+
     public function testCatalogPagesCountOnlyVisibleItems(): void
     {
         $engine = $this->container->get(ActivityEngineService::class);

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
@@ -111,175 +112,186 @@ watch([startHour, endHour], async ([nextStart], [previousStart]) => {
 });
 </script>
 <template>
-  <div
-    ref="scroll"
-    class="app-calendar-time-scroll app-scroll-surface"
-    role="region"
-    tabindex="0"
-    :aria-label="t('calendar.title')"
+  <AppScrollArea
+    v-model:element="scroll"
+    v-slot="{ viewport }"
+    overlay
+    horizontal
+    :label="t('calendar.title')"
   >
     <div
-      class="app-calendar-time-grid"
-      :class="{ 'app-calendar-time-grid--day': dayView }"
-      :style="{ '--app-calendar-day-count': columns.length }"
+      v-bind="viewport"
+      class="app-calendar-time-scroll"
+      role="region"
+      tabindex="0"
+      :aria-label="t('calendar.title')"
     >
-      <div class="app-calendar-time-hours">
-        <div
-          class="app-calendar-time-heading"
-          aria-hidden="true"
-        ></div>
-        <div
-          class="app-calendar-time-track"
-          :style="{ height: `${height}px` }"
-        >
-          <span
-            v-for="hour in hours"
-            :key="hour"
-            :style="{ top: `${(hour - startHour) * HOUR_HEIGHT}px` }"
-          >
-            {{ String(hour).padStart(2, '0') }}:00
-          </span>
-        </div>
-      </div>
-      <section
-        v-for="column in grid.columns"
-        :key="column.day"
-        class="app-calendar-time-day"
+      <div
+        class="app-calendar-time-grid"
+        :class="{ 'app-calendar-time-grid--day': dayView }"
+        :style="{ '--app-calendar-day-count': columns.length }"
       >
-        <h2
-          class="app-calendar-time-heading"
-          :aria-current="column.day === today ? 'date' : undefined"
-        >
-          {{
-            formatCalendarDate(column.day, locale, {
-              weekday: 'short',
-              day: 'numeric',
-              month: 'short',
-            })
-          }}
-        </h2>
-        <div
-          class="app-calendar-time-track"
-          :style="{ height: `${height}px` }"
-        >
-          <span
-            v-for="hour in hours"
-            :key="hour"
-            class="app-calendar-time-line"
-            :style="{ top: `${(hour - startHour) * HOUR_HEIGHT}px` }"
+        <div class="app-calendar-time-hours">
+          <div
+            class="app-calendar-time-heading"
             aria-hidden="true"
-          ></span>
-          <span
-            v-if="column.day === today && nowVisible"
-            class="app-calendar-time-now"
-            :style="{ top: `${nowTop}px` }"
-            aria-hidden="true"
+          ></div>
+          <div
+            class="app-calendar-time-track"
+            :style="{ height: `${height}px` }"
           >
-            <span class="app-calendar-time-now__dot"></span>
-          </span>
-          <p
-            v-if="!column.segments.length"
-            class="app-calendar-time-empty"
-          >
-            {{ t('calendar.emptyDay') }}
-          </p>
-          <template
-            v-for="entry in column.segments"
-            :key="`${entry.item.id}-${entry.day}-${entry.lane}`"
-          >
-            <RouterLink
-              v-if="entry.item.to"
-              :id="eventId(entry)"
-              :to="entry.item.to"
-              class="app-calendar-time-event"
-              :data-calendar-tone="entry.item.tone"
-              :class="[
-                {
-                  'app-calendar-time-event--short': entry.short,
-                  'app-calendar-time-event--tiny': entry.duration < 60,
-                  'app-calendar-time-event--tight': entry.duration < 90,
-                  'app-calendar-time-event--overlap': entry.lanes > 1,
-                  'app-calendar-time-event--continued': entry.startsBefore,
-                },
-              ]"
-              :style="eventStyle(entry, false)"
-              :title="entry.item.title"
+            <span
+              v-for="hour in hours"
+              :key="hour"
+              :style="{ top: `${(hour - startHour) * HOUR_HEIGHT}px` }"
             >
-              <time :datetime="entry.item.startsAt">
-                {{ formatZonedTimeRange(entry.item, locale, timezone) }}
-              </time>
-              <strong>{{ entry.item.title }}</strong>
-              <small v-if="entry.item.detail || entry.item.location">
-                {{ entry.item.detail }}
-                <template v-if="entry.item.detail && entry.item.location">·</template>
-                {{ entry.item.location }}
-              </small>
-              <span v-if="entry.item.label">{{ entry.item.label }}</span>
-            </RouterLink>
-            <details
-              v-else
-              :id="eventId(entry)"
-              class="app-calendar-time-event"
-              :data-calendar-tone="entry.item.tone"
-              :class="[
-                {
-                  'app-calendar-time-event--short': entry.short,
-                  'app-calendar-time-event--tiny': entry.duration < 60,
-                  'app-calendar-time-event--tight': entry.duration < 90,
-                  'app-calendar-time-event--overlap': entry.lanes > 1,
-                  'app-calendar-time-event--continued': entry.startsBefore,
-                  'app-calendar-time-event--open': openEvents.has(eventKey(entry)),
-                },
-              ]"
-              :open="openEvents.has(eventKey(entry))"
-              :style="eventStyle(entry, openEvents.has(eventKey(entry)))"
-              @toggle="toggleEvent(entry, $event)"
+              {{ String(hour).padStart(2, '0') }}:00
+            </span>
+          </div>
+        </div>
+        <section
+          v-for="column in grid.columns"
+          :key="column.day"
+          class="app-calendar-time-day"
+        >
+          <h2
+            class="app-calendar-time-heading"
+            :aria-current="column.day === today ? 'date' : undefined"
+          >
+            {{
+              formatCalendarDate(column.day, locale, {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'short',
+              })
+            }}
+          </h2>
+          <div
+            class="app-calendar-time-track"
+            :style="{ height: `${height}px` }"
+          >
+            <span
+              v-for="hour in hours"
+              :key="hour"
+              class="app-calendar-time-line"
+              :style="{ top: `${(hour - startHour) * HOUR_HEIGHT}px` }"
+              aria-hidden="true"
+            ></span>
+            <span
+              v-if="column.day === today && nowVisible"
+              class="app-calendar-time-now"
+              :style="{ top: `${nowTop}px` }"
+              aria-hidden="true"
             >
-              <summary :title="entry.item.title">
+              <span class="app-calendar-time-now__dot"></span>
+            </span>
+            <p
+              v-if="!column.segments.length"
+              class="app-calendar-time-empty"
+            >
+              {{ t('calendar.emptyDay') }}
+            </p>
+            <template
+              v-for="entry in column.segments"
+              :key="`${entry.item.id}-${entry.day}-${entry.lane}`"
+            >
+              <RouterLink
+                v-if="entry.item.to"
+                :id="eventId(entry)"
+                :to="entry.item.to"
+                class="app-calendar-time-event"
+                :data-calendar-tone="entry.item.tone"
+                :class="[
+                  {
+                    'app-calendar-time-event--short': entry.short,
+                    'app-calendar-time-event--tiny': entry.duration < 60,
+                    'app-calendar-time-event--tight': entry.duration < 90,
+                    'app-calendar-time-event--overlap': entry.lanes > 1,
+                    'app-calendar-time-event--continued': entry.startsBefore,
+                  },
+                ]"
+                :style="eventStyle(entry, false)"
+                :title="entry.item.title"
+              >
                 <time :datetime="entry.item.startsAt">
                   {{ formatZonedTimeRange(entry.item, locale, timezone) }}
                 </time>
                 <strong>{{ entry.item.title }}</strong>
-              </summary>
-              <small v-if="entry.item.label">{{ entry.item.label }}</small>
-              <p v-if="entry.item.detail">{{ entry.item.detail }}</p>
-              <p v-if="entry.item.location">{{ entry.item.location }}</p>
-            </details>
-          </template>
-        </div>
-      </section>
+                <small v-if="entry.item.detail || entry.item.location">
+                  {{ entry.item.detail }}
+                  <template v-if="entry.item.detail && entry.item.location">·</template>
+                  {{ entry.item.location }}
+                </small>
+                <span v-if="entry.item.label">{{ entry.item.label }}</span>
+              </RouterLink>
+              <details
+                v-else
+                :id="eventId(entry)"
+                class="app-calendar-time-event"
+                :data-calendar-tone="entry.item.tone"
+                :class="[
+                  {
+                    'app-calendar-time-event--short': entry.short,
+                    'app-calendar-time-event--tiny': entry.duration < 60,
+                    'app-calendar-time-event--tight': entry.duration < 90,
+                    'app-calendar-time-event--overlap': entry.lanes > 1,
+                    'app-calendar-time-event--continued': entry.startsBefore,
+                    'app-calendar-time-event--open': openEvents.has(eventKey(entry)),
+                  },
+                ]"
+                :open="openEvents.has(eventKey(entry))"
+                :style="eventStyle(entry, openEvents.has(eventKey(entry)))"
+                @toggle="toggleEvent(entry, $event)"
+              >
+                <summary :title="entry.item.title">
+                  <time :datetime="entry.item.startsAt">
+                    {{ formatZonedTimeRange(entry.item, locale, timezone) }}
+                  </time>
+                  <strong>{{ entry.item.title }}</strong>
+                </summary>
+                <small v-if="entry.item.label">{{ entry.item.label }}</small>
+                <p v-if="entry.item.detail">{{ entry.item.detail }}</p>
+                <p v-if="entry.item.location">{{ entry.item.location }}</p>
+              </details>
+            </template>
+          </div>
+        </section>
+      </div>
     </div>
-  </div>
+  </AppScrollArea>
 </template>
 <style scoped>
 .app-calendar-time-scroll {
-  overflow: auto;
   max-height: 75dvh;
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   overscroll-behavior-inline: contain;
   scroll-behavior: smooth;
 }
 .app-calendar-time-grid {
   --app-calendar-day-count: 1;
   display: grid;
-  grid-template-columns: 56px repeat(var(--app-calendar-day-count), minmax(9rem, 1fr));
-  min-width: calc(56px + var(--app-calendar-day-count) * 9rem);
+  --calendar-hours-width: max(6ch, calc(var(--control-size-l) + var(--space-8)));
+  grid-template-columns: var(--calendar-hours-width) repeat(
+      var(--app-calendar-day-count),
+      minmax(9rem, 1fr)
+    );
+  min-width: calc(var(--calendar-hours-width) + var(--app-calendar-day-count) * 9rem);
   background: var(--surface);
 }
 .app-calendar-time-grid--day {
   min-width: 0;
-  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-columns: var(--calendar-hours-width) minmax(0, 1fr);
 }
 .app-calendar-time-heading {
   display: grid;
   align-content: center;
-  min-height: 64px;
+  min-height: var(--space-64);
   padding: var(--space-12) var(--space-8);
   position: sticky;
   top: 0;
   z-index: 4;
   background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--control-stroke) solid var(--border);
   font-size: var(--type-body-small-size);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-emphasis-weight);
@@ -291,7 +303,7 @@ watch([startHour, endHour], async ([nextStart], [previousStart]) => {
 }
 .app-calendar-time-day {
   min-width: 0;
-  border-left: 1px solid var(--border);
+  border-left: var(--control-stroke) solid var(--border);
 }
 .app-calendar-time-track {
   position: relative;
@@ -304,7 +316,7 @@ watch([startHour, endHour], async ([nextStart], [previousStart]) => {
 }
 .app-calendar-time-hours .app-calendar-time-track > span {
   position: absolute;
-  left: 5px;
+  left: var(--space-4);
   padding: var(--space-4) 0;
   color: var(--text-2);
   font-size: var(--type-body-caption-size);
@@ -314,24 +326,25 @@ watch([startHour, endHour], async ([nextStart], [previousStart]) => {
 .app-calendar-time-line {
   position: absolute;
   width: 100%;
-  height: 1px;
+  height: var(--control-stroke);
   background: var(--border);
 }
 .app-calendar-time-now {
   position: absolute;
   left: 0;
   right: 0;
-  height: 2px;
+  height: var(--space-2);
   background: var(--danger);
   z-index: 3;
   pointer-events: none;
 }
 .app-calendar-time-now__dot {
   position: absolute;
-  left: -3px;
-  top: -2px;
-  width: 6px;
-  height: 6px;
+  left: 0;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: var(--space-6);
+  height: var(--space-6);
   border-radius: var(--radius-circle);
   background: var(--danger);
 }
@@ -343,8 +356,8 @@ watch([startHour, endHour], async ([nextStart], [previousStart]) => {
   overflow: hidden;
   padding: var(--space-6);
   background: var(--accent-soft);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
+  border: var(--control-stroke) solid var(--border);
+  border-left: var(--selection-indicator-width) solid var(--accent);
   border-radius: var(--radius-control-s);
   color: var(--text-1);
   text-decoration: none;
@@ -406,7 +419,7 @@ watch([startHour, endHour], async ([nextStart], [previousStart]) => {
   border-color: var(--border-strong);
 }
 .app-calendar-time-event:focus-visible {
-  outline: 2px solid var(--focus-border);
+  outline: var(--focus-outline);
   outline-offset: 0;
 }
 .app-calendar-time-event[data-calendar-tone='success'] {
@@ -469,7 +482,7 @@ watch([startHour, endHour], async ([nextStart], [previousStart]) => {
 }
 .app-calendar-time-empty {
   position: absolute;
-  top: 20px;
+  top: var(--space-20);
   padding: var(--space-10);
   color: var(--text-2);
 }

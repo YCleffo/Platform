@@ -72,7 +72,7 @@ const workspace = useEducationWorkspace();
         >
           <AppIcon
             name="restart"
-            :size="18"
+            size="var(--icon-control)"
           />
         </AppButton>
         <AppButton

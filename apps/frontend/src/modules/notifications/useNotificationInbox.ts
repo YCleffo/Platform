@@ -2,7 +2,6 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   notificationsApi,
-  type NotificationGroup,
   type NotificationItem,
   type PushStatusInfo,
 } from '@/shared/api/notificationsApi';
@@ -11,7 +10,13 @@ import { useToast } from '@/shared/composables/useToast';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { chatT } from '@/modules/chat/chatI18n';
 import { useNotifications } from './useNotifications';
-import { NOTIFICATION_CATEGORIES } from './notificationCategories';
+import { notificationCategoryLabelKey } from './notificationCategories';
+
+export interface InboxGroup {
+  key: string;
+  label: string;
+  items: NotificationItem[];
+}
 
 interface InboxOptions {
   pageSize?: number;
@@ -84,29 +89,21 @@ export function useNotificationInbox(options: InboxOptions) {
     toast.error(resolveErrorMessage(error));
   }
 
-  const displayedGroups = computed<NotificationGroup[]>(() => {
+  const displayedGroups = computed<InboxGroup[]>(() => {
     if (!groupedView.value) {
-      return [{ key: 'all', count: items.value.length, items: items.value }];
+      return [{ key: 'all', label: '', items: items.value }];
     }
-    const map = new Map<string, NotificationItem[]>();
+    const map = new Map<string, InboxGroup>();
     for (const item of items.value) {
       const key = item.groupKey || item.category;
-      const list = map.get(key) ?? [];
-      list.push(item);
-      map.set(key, list);
+      let group = map.get(key);
+      if (!group) {
+        group = { key, label: chatT(notificationCategoryLabelKey(item.category)), items: [] };
+        map.set(key, group);
+      }
+      group.items.push(item);
     }
-    return Array.from(map.entries()).map(([key, groupItems]) => {
-      const category = key.includes(':') ? key.split(':')[0] : key;
-      const label = NOTIFICATION_CATEGORIES.find(([value]) => value === category)?.[1];
-      return {
-        key,
-        category: groupItems[0]?.category,
-        label: label ? chatT(label) : key,
-        count: groupItems.length,
-        unreadCount: groupItems.filter((it) => !it.readAt && !it.archivedAt).length,
-        items: groupItems,
-      };
-    });
+    return Array.from(map.values());
   });
 
   const allSelected = computed(
@@ -162,7 +159,6 @@ export function useNotificationInbox(options: InboxOptions) {
           unreadOnly: unreadOnly.value || undefined,
           includeArchived: includeArchived.value || undefined,
           subscriptionId: options.getSubscriptionId() || undefined,
-          grouped: groupedView.value || undefined,
         },
         controller.signal,
         scope.parentStudentId,
@@ -311,9 +307,6 @@ export function useNotificationInbox(options: InboxOptions) {
         res.unreadCount,
       );
       if (archived) toast.success(t('workspace.notificationsBulkArchivedDone'));
-      if (groupedView.value) {
-        void refresh();
-      }
     } catch (caught) {
       if (isScopeCurrent(token)) mutationFailed(caught);
     } finally {
@@ -322,7 +315,7 @@ export function useNotificationInbox(options: InboxOptions) {
   }
 
   watch(
-    [categoryFilter, groupedView, unreadOnly, includeArchived],
+    [categoryFilter, unreadOnly, includeArchived],
     () => {
       if (suppressFilterWatch) return;
       if (offset.value) offset.value = 0;

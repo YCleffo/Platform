@@ -267,6 +267,14 @@ final readonly class WorkspaceOperationService
         /** @var array<string, mixed> $result */
         $result = is_array($input['result'] ?? null) ? $input['result'] : [];
 
+        // A client saves an already completed batch, never an individual file or asset.
+        if ($entityType === 'workspace.upload') {
+            if ($rawId !== null || $entityId === null || $actionKey !== 'media.upload' || $status !== 'completed') {
+                throw new HttpError(422, 'invalid_operation');
+            }
+            return $this->saveUploadHistory($orgId, $identity->accountId, $personId, $entityId);
+        }
+
         if (is_string($rawId) && $rawId !== '') {
             $opId = RealtimeService::assertUuid($rawId, 'operationId');
             $finalizedSql = in_array($status, ['completed', 'cancelled', 'failed'], true) ? 'COALESCE(finalized_at, now())' : 'NULL';
@@ -284,6 +292,7 @@ final readonly class WorkspaceOperationService
                  WHERE id = CAST(:id AS uuid)
                    AND organization_id = CAST(:org AS uuid)
                    AND account_id = CAST(:account AS uuid)
+                     AND entity_type <> 'workspace.upload'
                  RETURNING " . self::SELECT_COLUMNS,
                 [
                     ':status' => $status,
@@ -319,6 +328,44 @@ final readonly class WorkspaceOperationService
 
         $this->publishOperationUpdated($op);
         return $op;
+    }
+
+    /** @return array<string, mixed> */
+    private function saveUploadHistory(string $orgId, string $accountId, string $personId, string $batchId): array
+    {
+        return $this->db->transaction(function () use ($orgId, $accountId, $personId, $batchId): array {
+            // Serialize a retry with the original request even if its HTTP response was lost.
+            $this->db->createCommand('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', [
+                ':key' => strtolower("workspace.upload:$orgId:$accountId:$batchId"),
+            ])->queryScalar();
+            $existing = $this->db->createCommand(
+                'SELECT ' . self::SELECT_COLUMNS . " FROM workspace.operations
+                 WHERE organization_id = CAST(:org AS uuid) AND account_id = CAST(:account AS uuid)
+                   AND entity_type = 'workspace.upload' AND entity_id = CAST(:batch AS uuid)",
+                [':org' => $orgId, ':account' => $accountId, ':batch' => $batchId],
+            )->queryOne();
+            if (is_array($existing)) {
+                return self::hydrateOperation($existing);
+            }
+
+            $op = $this->insertOperation(
+                orgId: $orgId,
+                accountId: $accountId,
+                personId: $personId,
+                actionKey: 'media.upload',
+                entityType: 'workspace.upload',
+                entityId: $batchId,
+                payload: [],
+                mode: 'background',
+                status: 'completed',
+                undoDeadlineSql: null,
+                executeDelaySeconds: null,
+                result: [],
+                finalized: true,
+            );
+            $this->publishOperationUpdated($op);
+            return $op;
+        });
     }
 
     /**

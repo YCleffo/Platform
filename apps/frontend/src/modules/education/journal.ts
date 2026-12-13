@@ -1,4 +1,4 @@
-import type { JournalStudentResult } from './api';
+import type { JournalStudentResult } from './educationTypes';
 
 export function resultStatusKey(status: string): string {
   if (status === 'pending') return 'notAssessed';

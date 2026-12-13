@@ -35,7 +35,7 @@ const id = `disclosure-${useId()}`;
       <span>{{ label }}</span>
       <ChevronDown
         class="app-disclosure__icon"
-        :size="18"
+        size="var(--icon-control)"
         aria-hidden="true"
       />
     </button>
@@ -83,7 +83,7 @@ const id = `disclosure-${useId()}`;
   grid-column: 1 / -1;
 }
 .app-disclosure--divided {
-  border-top: 1px solid var(--border);
+  border-top: var(--control-stroke) solid var(--border);
   padding-block: var(--space-8);
   transition: var(--theme-transition);
 }
@@ -111,7 +111,7 @@ const id = `disclosure-${useId()}`;
   opacity: 0.55;
 }
 .app-disclosure__trigger:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-outline);
   outline-offset: var(--space-4);
   border-radius: var(--radius-control-s);
 }

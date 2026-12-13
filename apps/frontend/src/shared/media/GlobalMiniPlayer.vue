@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppRange from '@/shared/ui/fields/AppRange.vue';
+import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -6,7 +9,7 @@ import { formatClockDuration } from '@/shared/formatting/duration';
 import { mediaController } from './mediaController';
 import { useVideoPresentation } from './useVideoPresentation';
 
-const { t } = useI18n();
+const { t, n } = useI18n();
 const state = mediaController.state;
 const expanded = ref(false);
 const videoDock = ref<HTMLElement | null>(null);
@@ -44,227 +47,232 @@ const repeatLabel = computed(() =>
   ),
 );
 
-function inputValue(event: Event): number {
-  return Number((event.target as HTMLInputElement).value);
-}
+const rates = computed(() =>
+  [0.5, 1, 1.25, 1.5, 2].map((rate) => ({ value: String(rate), label: `${n(rate)}×` })),
+);
 </script>
 
 <template>
-  <aside
+  <AppScrollArea
     v-if="state.activeTrack"
-    class="app-global-mini-player"
-    data-testid="global-mini-player"
-    :aria-label="t('media.player')"
+    v-slot="{ viewport }"
+    class="app-global-mini-player-position"
+    :label="t('media.player')"
+    overlay
   >
-    <div class="app-global-mini-player__header">
-      <strong
-        class="app-global-mini-player__title"
-        :title="title"
-      >
-        {{ title }}
-      </strong>
-      <AppButton
-        :icon="expanded ? 'chevron-down' : 'chevron-up'"
-        :label="t(expanded ? 'media.collapse' : 'media.expand')"
-        size="s"
-        variant="ghost"
-        :aria-expanded="expanded"
-        @click="expanded = !expanded"
-      />
-      <AppButton
-        icon="close"
-        :label="t('media.close')"
-        size="s"
-        variant="ghost"
-        @click="mediaController.stop()"
-      />
-    </div>
+    <aside
+      v-bind="viewport"
+      class="app-global-mini-player"
+      data-testid="global-mini-player"
+      :aria-label="t('media.player')"
+    >
+      <div class="app-global-mini-player__header">
+        <strong
+          class="app-global-mini-player__title"
+          :title="title"
+        >
+          {{ title }}
+        </strong>
+        <AppButton
+          :icon="expanded ? 'chevron-down' : 'chevron-up'"
+          :label="t(expanded ? 'media.collapse' : 'media.expand')"
+          size="s"
+          variant="ghost"
+          :aria-expanded="expanded"
+          @click="expanded = !expanded"
+        />
+        <AppButton
+          icon="close"
+          :label="t('media.close')"
+          size="s"
+          variant="ghost"
+          @click="mediaController.stop()"
+        />
+      </div>
 
-    <div
-      ref="videoDock"
-      v-show="showVideo"
-      class="app-global-mini-player__video"
-    />
-    <div class="app-global-mini-player__transport">
-      <AppButton
-        icon="skip-back"
-        :label="t('media.previous')"
-        v-if="state.queue.length > 1"
-        size="s"
-        variant="ghost"
-        :disabled="!canPrevious"
-        @click="void mediaController.playPrevious()"
+      <div
+        ref="videoDock"
+        v-show="showVideo"
+        class="app-global-mini-player__video"
       />
-      <AppButton
-        :icon="state.playing || state.loading ? 'pause' : 'play'"
-        :label="t(state.playing || state.loading ? 'media.pause' : 'media.play')"
-        size="s"
-        @click="mediaController.toggle()"
-      />
-      <AppButton
-        icon="skip-forward"
-        :label="t('media.next')"
-        v-if="state.queue.length > 1"
-        size="s"
-        variant="ghost"
-        :disabled="!canNext"
-        @click="void mediaController.playNext()"
-      />
-      <div class="app-global-mini-player__progress">
-        <input
-          type="range"
-          min="0"
-          :max="state.duration || 1"
-          step="0.1"
-          :value="state.currentTime"
-          :disabled="!state.duration"
-          :aria-label="t('media.seek')"
-          @input="mediaController.seek(inputValue($event))"
+      <div class="app-global-mini-player__transport">
+        <AppButton
+          icon="skip-back"
+          :label="t('media.previous')"
+          v-if="state.queue.length > 1"
+          size="s"
+          variant="ghost"
+          :disabled="!canPrevious"
+          @click="void mediaController.playPrevious()"
         />
-        <span>
-          {{ formatClockDuration(state.currentTime) }} / {{ formatClockDuration(state.duration) }}
-        </span>
+        <AppButton
+          :icon="state.playing || state.loading ? 'pause' : 'play'"
+          :label="t(state.playing || state.loading ? 'media.pause' : 'media.play')"
+          size="s"
+          @click="mediaController.toggle()"
+        />
+        <AppButton
+          icon="skip-forward"
+          :label="t('media.next')"
+          v-if="state.queue.length > 1"
+          size="s"
+          variant="ghost"
+          :disabled="!canNext"
+          @click="void mediaController.playNext()"
+        />
+        <div class="app-global-mini-player__progress">
+          <AppRange
+            compact
+            :label="t('media.seek')"
+            :value-text="formatClockDuration(state.currentTime)"
+            :min="0"
+            :max="state.duration || 1"
+            :step="0.1"
+            :model-value="state.currentTime"
+            :disabled="!state.duration"
+            @update:model-value="mediaController.seek($event)"
+          />
+          <span>
+            {{ formatClockDuration(state.currentTime) }} / {{ formatClockDuration(state.duration) }}
+          </span>
+        </div>
       </div>
-    </div>
-    <div
-      v-if="state.error"
-      class="app-global-mini-player__row"
-      role="alert"
-    >
-      <span>{{ t('media.playbackError') }}</span>
-      <AppButton
-        size="s"
-        variant="secondary"
-        @click="void mediaController.retry()"
+      <div
+        v-if="state.error"
+        class="app-global-mini-player__row"
+        role="alert"
       >
-        {{ t('common.retry') }}
-      </AppButton>
-    </div>
-    <div
-      v-else-if="state.buffering || state.loading"
-      role="status"
-    >
-      {{ t(state.buffering ? 'media.buffering' : 'media.loading') }}
-    </div>
-
-    <div
-      v-if="expanded"
-      class="app-global-mini-player__details"
-    >
-      <div class="app-global-mini-player__row">
-        <AppButton
-          tooltip
-          size="s"
-          variant="ghost"
-          :aria-label="t('media.seekBackward')"
-          @click="mediaController.seek(state.currentTime - 10)"
-        >
-          −10
-        </AppButton>
-        <AppButton
-          tooltip
-          size="s"
-          variant="ghost"
-          :aria-label="t('media.seekForward')"
-          @click="mediaController.seek(state.currentTime + 10)"
-        >
-          +10
-        </AppButton>
-        <label>
-          {{ t('media.speed') }}
-          <select
-            :value="state.playbackRate"
-            @change="mediaController.setPlaybackRate(inputValue($event))"
-          >
-            <option
-              v-for="rate in [0.5, 1, 1.25, 1.5, 2]"
-              :key="rate"
-              :value="rate"
-            >
-              {{ rate }}×
-            </option>
-          </select>
-        </label>
-      </div>
-      <div class="app-global-mini-player__row">
-        <AppButton
-          size="s"
-          variant="ghost"
-          @click="mediaController.toggleMute()"
-        >
-          {{ t(state.muted ? 'media.unmute' : 'media.mute') }}
-        </AppButton>
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.05"
-          :value="state.muted ? 0 : state.volume"
-          :aria-label="t('media.volume')"
-          @input="mediaController.setVolume(inputValue($event))"
-        />
-        <AppButton
-          icon="fullscreen"
-          :label="t('media.fullscreen')"
-          v-if="canFullscreen"
-          size="s"
-          variant="ghost"
-          @click="toggleFullscreen"
-        />
-        <AppButton
-          icon="picture-in-picture"
-          :label="t('media.pictureInPicture')"
-          v-if="canPictureInPicture"
-          size="s"
-          variant="ghost"
-          :aria-pressed="isPipActive"
-          @click="togglePip"
-        />
-      </div>
-      <div class="app-global-mini-player__row">
+        <span>{{ t('media.playbackError') }}</span>
         <AppButton
           size="s"
           variant="secondary"
-          @click="mediaController.cycleRepeat()"
+          @click="void mediaController.retry()"
         >
-          {{ repeatLabel }}
-        </AppButton>
-        <AppButton
-          size="s"
-          :variant="state.shuffle ? 'primary' : 'secondary'"
-          :disabled="state.queue.length < 2"
-          :aria-pressed="state.shuffle"
-          @click="mediaController.toggleShuffle()"
-        >
-          {{ t('media.shuffle') }}
+          {{ t('common.retry') }}
         </AppButton>
       </div>
-      <ol
-        v-if="state.queue.length"
-        class="app-global-mini-player__queue app-scroll-surface--compact"
-        :aria-label="t('media.queue')"
+      <div
+        v-else-if="state.buffering || state.loading"
+        role="status"
       >
-        <li
-          v-for="(track, index) in state.queue"
-          :key="track.id"
-        >
+        {{ t(state.buffering ? 'media.buffering' : 'media.loading') }}
+      </div>
+
+      <div
+        v-if="expanded"
+        class="app-global-mini-player__details"
+      >
+        <div class="app-global-mini-player__row">
+          <AppButton
+            tooltip
+            size="s"
+            variant="ghost"
+            :aria-label="t('media.seekBackward')"
+            @click="mediaController.seek(state.currentTime - 10)"
+          >
+            −10
+          </AppButton>
+          <AppButton
+            tooltip
+            size="s"
+            variant="ghost"
+            :aria-label="t('media.seekForward')"
+            @click="mediaController.seek(state.currentTime + 10)"
+          >
+            +10
+          </AppButton>
+          <AppDropdown
+            id="mini-player-speed"
+            size="s"
+            :label="t('media.speed')"
+            :model-value="String(state.playbackRate)"
+            :options="rates"
+            @update:model-value="mediaController.setPlaybackRate(Number($event))"
+          />
+        </div>
+        <div class="app-global-mini-player__row">
           <AppButton
             size="s"
-            :variant="index === state.queueIndex ? 'secondary' : 'ghost'"
-            block
-            :aria-current="index === state.queueIndex ? 'true' : undefined"
-            @click="void mediaController.playQueueIndex(index)"
+            variant="ghost"
+            @click="mediaController.toggleMute()"
           >
-            {{ track.title || track.asset?.originalName || t('media.player') }}
+            {{ t(state.muted ? 'media.unmute' : 'media.mute') }}
           </AppButton>
-        </li>
-      </ol>
-    </div>
-  </aside>
+          <AppRange
+            compact
+            class="app-global-mini-player__volume"
+            :label="t('media.volume')"
+            :multiplier="100"
+            suffix="%"
+            :min="0"
+            :max="1"
+            :step="0.05"
+            :model-value="state.muted ? 0 : state.volume"
+            @update:model-value="mediaController.setVolume($event)"
+          />
+          <AppButton
+            icon="fullscreen"
+            :label="t('media.fullscreen')"
+            v-if="canFullscreen"
+            size="s"
+            variant="ghost"
+            @click="toggleFullscreen"
+          />
+          <AppButton
+            icon="picture-in-picture"
+            :label="t('media.pictureInPicture')"
+            v-if="canPictureInPicture"
+            size="s"
+            variant="ghost"
+            :aria-pressed="isPipActive"
+            @click="togglePip"
+          />
+        </div>
+        <div class="app-global-mini-player__row">
+          <AppButton
+            size="s"
+            variant="secondary"
+            @click="mediaController.cycleRepeat()"
+          >
+            {{ repeatLabel }}
+          </AppButton>
+          <AppButton
+            size="s"
+            :variant="state.shuffle ? 'primary' : 'secondary'"
+            :disabled="state.queue.length < 2"
+            :aria-pressed="state.shuffle"
+            @click="mediaController.toggleShuffle()"
+          >
+            {{ t('media.shuffle') }}
+          </AppButton>
+        </div>
+        <ol
+          v-if="state.queue.length"
+          class="app-global-mini-player__queue"
+          :aria-label="t('media.queue')"
+        >
+          <li
+            v-for="(track, index) in state.queue"
+            :key="track.id"
+          >
+            <AppButton
+              size="s"
+              :variant="index === state.queueIndex ? 'secondary' : 'ghost'"
+              block
+              :aria-current="index === state.queueIndex ? 'true' : undefined"
+              @click="void mediaController.playQueueIndex(index)"
+            >
+              {{ track.title || track.asset?.originalName || t('media.player') }}
+            </AppButton>
+          </li>
+        </ol>
+      </div>
+    </aside>
+  </AppScrollArea>
 </template>
 
 <style scoped>
-.app-global-mini-player {
+.app-global-mini-player-position {
   position: fixed;
   inset-inline-end: var(--space-16);
   bottom: max(var(--space-16), env(safe-area-inset-bottom));
@@ -272,12 +280,14 @@ function inputValue(event: Event): number {
   box-sizing: border-box;
   width: min(440px, calc(100vw - 2 * var(--space-16)));
   max-height: 85dvh;
-  overflow: auto;
+}
+
+.app-global-mini-player {
   padding: var(--space-12);
   border-radius: var(--radius-card-m);
   background: var(--surface);
   color: var(--text-1);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   box-shadow: var(--shadow-popover);
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);
@@ -314,9 +324,9 @@ function inputValue(event: Event): number {
   font-variant-numeric: tabular-nums;
 }
 
-.app-global-mini-player input {
-  min-width: 0;
-  accent-color: var(--accent);
+.app-global-mini-player__volume {
+  flex: 1;
+  min-width: var(--space-64);
 }
 
 .app-global-mini-player__details {
@@ -328,8 +338,6 @@ function inputValue(event: Event): number {
 .app-global-mini-player__queue {
   margin: 0;
   padding-inline-start: var(--space-20);
-  overflow: auto;
-  max-height: 12rem;
   overflow-wrap: anywhere;
 }
 

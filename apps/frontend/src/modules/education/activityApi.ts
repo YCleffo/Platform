@@ -1,3 +1,10 @@
+import {
+  isUuid as id,
+  isRecord as record,
+  isNumber as num,
+  isString as str,
+} from '@/shared/api/guards';
+import { type Guard, integer as count, instant, pageGuard } from './educationGuards';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiResponseError } from '@/shared/api/errors';
 import type {
@@ -9,16 +16,6 @@ import type {
 } from './activityTypes';
 import type { StudentActivityDefinition } from './student/api';
 
-type Guard<T> = (v: unknown) => v is T;
-const record = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
-const str = (v: unknown): v is string => typeof v === 'string';
-const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const count = (v: unknown): v is number => num(v) && Number.isSafeInteger(v) && v >= 0;
-const instant = (v: unknown): v is string =>
-  str(v) && v.includes('T') && Number.isFinite(Date.parse(v));
-const id = (v: unknown): v is string =>
-  str(v) && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 export const activityExerciseGuard: Guard<ActivityExercise> = (v): v is ActivityExercise =>
   record(v) &&
   record(v.attempt) &&
@@ -81,6 +78,10 @@ export const progressGuard: Guard<ActivityProgress> = (v): v is ActivityProgress
   Array.isArray(v.achievements) &&
   v.achievements.every(achievementGuard) &&
   count(v.completedAssignments);
+const progressPage = pageGuard(
+  (v): v is GroupActivityProgress['items'][number] =>
+    record(v) && id(v.studentId) && str(v.name) && progressGuard(v),
+);
 async function request<T>(
   org: string,
   path: string,
@@ -136,7 +137,14 @@ export const activityApi = {
     ),
   progress: (org: string, signal?: AbortSignal, range?: { from: string; to: string }) => {
     const query = range ? '?' + new URLSearchParams({ from: range.from, to: range.to }) : '';
-    return request(org, '/student/activity-progress' + query, progressGuard, 'GET', undefined, signal);
+    return request(
+      org,
+      '/student/activity-progress' + query,
+      progressGuard,
+      'GET',
+      undefined,
+      signal,
+    );
   },
   groupProgress: (
     org: string,
@@ -145,23 +153,24 @@ export const activityApi = {
     to: string,
     activity: string,
     signal?: AbortSignal,
-  ) =>
-    request(
+    offset = 0,
+    studentId?: string,
+  ) => {
+    const query = new URLSearchParams({ from, to, activity, offset: String(offset) });
+    if (studentId) query.set('studentId', pathId(studentId));
+    return request(
       org,
-      `/groups/${pathId(groupId)}/activity-progress?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&activity=${encodeURIComponent(activity)}`,
+      `/groups/${pathId(groupId)}/activity-progress?${query}`,
       (v): v is GroupActivityProgress =>
         record(v) &&
-        str(v.from) &&
-        str(v.to) &&
-        Array.isArray(v.items) &&
-        v.items.every(
-          (r) =>
-            progressGuard(r) &&
-            id((r as ActivityProgress & { studentId?: unknown }).studentId) &&
-            str((r as ActivityProgress & { name?: unknown }).name),
-        ),
+        v.from === from &&
+        v.to === to &&
+        progressPage(v) &&
+        v.offset === offset &&
+        (!studentId || v.items.every((student) => student.studentId === studentId)),
       'GET',
       undefined,
       signal,
-    ),
+    );
+  },
 };

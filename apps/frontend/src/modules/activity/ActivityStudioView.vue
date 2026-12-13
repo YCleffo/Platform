@@ -10,7 +10,7 @@ import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { activityApi, type ActivityItem, type ActivityPluginDescriptor } from './activityApi';
-import { actT } from './activityI18n';
+import { actT, activityCategoryLabel, activityStatusLabel } from './activityI18n';
 import AssessmentConstructor from './AssessmentConstructor.vue';
 
 const props = defineProps<{ activityId?: string }>();
@@ -25,7 +25,8 @@ const description = ref('');
 const instructions = ref('');
 const timeLimitSeconds = ref('');
 const passingScore = ref('60');
-const statusText = ref('');
+const savedActivity = ref<Pick<ActivityItem, 'title' | 'status'>>();
+const statusError = ref('');
 let expectedUpdatedAt: string | undefined;
 
 async function ensureOrgContext(): Promise<string> {
@@ -54,12 +55,10 @@ async function loadData(): Promise<void> {
       instructions.value = act.instructions ?? '';
       timeLimitSeconds.value = act.timeLimitSeconds ? String(act.timeLimitSeconds) : '';
       passingScore.value = String(act.passingScorePercent ?? 60);
-      if (!statusText.value) {
-        statusText.value = `${act.title} (${act.status})`;
-      }
+      savedActivity.value = { title: act.title, status: act.status };
     }
   } catch (caught) {
-    statusText.value = resolveErrorMessage(caught);
+    statusError.value = resolveErrorMessage(caught);
   }
 }
 
@@ -82,12 +81,13 @@ async function saveActivity(publish: boolean): Promise<void> {
       : await activityApi.createActivity(oid, payload);
 
     expectedUpdatedAt = saved.updatedAt;
-    statusText.value = `${saved.title} (${saved.status})`;
+    savedActivity.value = { title: saved.title, status: saved.status };
+    statusError.value = '';
     if (!props.activityId) {
       void router.replace(`/activities/studio/${saved.id}`);
     }
   } catch (caught) {
-    statusText.value = resolveErrorMessage(caught);
+    statusError.value = resolveErrorMessage(caught);
   }
 }
 
@@ -133,7 +133,12 @@ onMounted(() => void loadData());
       <AppDropdown
         v-model="selectedPlugin"
         :label="actT('pluginLabel')"
-        :options="plugins.map((p) => ({ value: p.code, label: `${p.title} (${p.category})` }))"
+        :options="
+          plugins.map((p) => ({
+            value: p.code,
+            label: `${p.title} (${activityCategoryLabel(p.category)})`,
+          }))
+        "
       />
     </div>
 
@@ -156,7 +161,18 @@ onMounted(() => void loadData());
     </div>
 
     <template v-else>
-      <p v-if="statusText">{{ statusText }}</p>
+      <p
+        v-if="statusError"
+        role="alert"
+      >
+        {{ statusError }}
+      </p>
+      <p
+        v-else-if="savedActivity"
+        role="status"
+      >
+        {{ savedActivity.title }} ({{ activityStatusLabel(savedActivity.status) }})
+      </p>
 
       <div class="uact-studio__form">
         <AppInput

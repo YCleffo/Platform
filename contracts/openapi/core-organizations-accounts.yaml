@@ -1,12 +1,164 @@
 openapi: 3.1.0
 info:
   title: Platform Superadmin Organizations & Accounts API
-  version: 1.1.0
-  description: Управление организациями и глобальная модерация аккаунтов Core.
+  version: 1.2.0
+  description: Организации, физические лица, учётные записи и журнал действий Core.
 paths:
+  /api/core/audit-events:
+    get:
+      operationId: listCoreAuditEvents
+      summary: Просмотреть журнал действий по убыванию номера записи
+      description: Требуется роль core.superadmin.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { in: query, name: action, description: Буквальный префикс кода действия., schema: { type: string, maxLength: 180, pattern: '^[^\x00-\x1F\x7F]*$' } }
+        - { in: query, name: success, schema: { type: boolean } }
+        - { in: query, name: actorAccountId, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200':
+          description: Страница событий с учётом всех фильтров.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+  /api/core/accounts/{id}/invite:
+    post:
+      operationId: inviteCoreAccount
+      summary: Отправить приглашение для активации учётной записи
+      description: Требуется core.accounts.manage.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/EntityId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Invitation' }
+      responses:
+        '202':
+          description: Приглашение поставлено в очередь.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvitationResult' }
+        '400': { $ref: '#/components/responses/InvalidId' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/core/persons:
+    get:
+      operationId: listCorePersons
+      summary: Получить список физических лиц
+      description: Требуется core.persons.read.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200':
+          description: Страница карточек.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PersonPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+    post:
+      operationId: createCorePerson
+      summary: Зарегистрировать физическое лицо
+      description: Требуется core.persons.manage.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewPerson' }
+      responses:
+        '201': { $ref: '#/components/responses/PersonRecord' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+  /api/core/persons/{id}/archive:
+    post:
+      operationId: archiveCorePerson
+      summary: Архивировать карточку физического лица
+      description: Требуется core.persons.manage.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/EntityId' }
+      responses:
+        '200': { $ref: '#/components/responses/PersonRecord' }
+        '400': { $ref: '#/components/responses/InvalidId' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/core/persons/{id}/contacts:
+    get:
+      operationId: listCorePersonContacts
+      summary: Получить контакты физического лица
+      description: Требуется core.persons.read.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/EntityId' }
+      responses:
+        '200':
+          description: Все доступные контакты.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContactList' }
+        '400': { $ref: '#/components/responses/InvalidId' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: createCorePersonContact
+      summary: Добавить контакт физического лица
+      description: Требуется core.persons.manage.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/EntityId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewContact' }
+      responses:
+        '201':
+          description: Контакт добавлен.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContactResult' }
+        '400': { $ref: '#/components/responses/InvalidId' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
   /api/core/persons/{id}:
+    get:
+      operationId: getCorePerson
+      summary: Получить карточку физического лица
+      description: Требуется core.persons.read.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/EntityId' }
+      responses:
+        '200': { $ref: '#/components/responses/PersonRecord' }
+        '400': { $ref: '#/components/responses/InvalidId' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
     patch:
       operationId: patchCorePerson
+      security: [{ BearerAuth: [] }]
       summary: Изменить карточку человека
       description: Требуется core.persons.manage. Изменять собственную должность в этом методе может только core.superadmin.
       parameters:
@@ -31,7 +183,7 @@ paths:
                 jobTitle: { type: [string, "null"], maxLength: 120 }
       responses:
         "200":
-          description: Обновлённая карточка человека в стандартном конверте ответа.
+          $ref: '#/components/responses/PersonRecord'
         "401":
           description: Требуется аутентификация.
         "403":
@@ -240,6 +392,10 @@ paths:
       security:
         - BearerAuth: []
       parameters:
+        - name: q
+          in: query
+          description: Подстрока названия или идентификатора учётной записи без учёта регистра. Отбор применяется до пагинации и подсчёта общего числа записей.
+          schema: { type: string, maxLength: 160 }
         - name: limit
           in: query
           schema:
@@ -388,7 +544,66 @@ paths:
         "200":
           $ref: "#/components/responses/AccountLifecycleChanged"
 components:
+  parameters:
+    EntityId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
   responses:
+    PersonRecord:
+      description: Карточка физического лица.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/PersonResult' }
+    InvalidId:
+      description: Некорректный идентификатор.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CoreError' }
+    Unauthorized:
+      description: Необходима авторизация.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CoreError' }
+    Forbidden:
+      description: Недостаточно прав.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CoreError' }
+    NotFound:
+      description: Запись не найдена.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CoreError' }
+    Conflict:
+      description: Конфликт состояния или дублирование записи.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CoreError' }
+    InvalidInput:
+      description: Запрос не прошёл проверку.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CoreError' }
+    RateLimited:
+      description: Превышен лимит попыток.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CoreError' }
+    Unavailable:
+      description: Отправка временно недоступна.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CoreError' }
     AccountLifecycleChanged:
       description: Текущее состояние аккаунта и количество завершённых сессий
       content:
@@ -410,6 +625,137 @@ components:
                         type: integer
                         minimum: 0
   schemas:
+    CoreError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+    AuditEvent:
+      type: object
+      additionalProperties: false
+      required: [id, occurredAt, actorType, actorAccountId, action, resourceType, resourceId, requestId, correlationId, ipAddress, success, errorCode, metadata]
+      properties:
+        id: { type: string, format: uuid }
+        occurredAt: { type: string }
+        actorType: { type: string }
+        actorAccountId: { type: [string, "null"], format: uuid }
+        action: { type: string }
+        resourceType: { type: [string, "null"] }
+        resourceId: { type: [string, "null"] }
+        requestId: { type: [string, "null"] }
+        correlationId: { type: [string, "null"] }
+        ipAddress: { type: [string, "null"] }
+        success: { type: boolean }
+        errorCode: { type: [string, "null"] }
+        metadata: { type: object }
+    AuditPage:
+      allOf:
+        - { $ref: '#/components/schemas/SuccessEnvelope' }
+        - properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [items, pagination]
+              properties:
+                items: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } }
+                pagination: { $ref: '#/components/schemas/Pagination' }
+    Invitation:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: { type: string, minLength: 1 }
+    InvitationResult:
+      allOf:
+        - { $ref: '#/components/schemas/SuccessEnvelope' }
+        - properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [queued]
+              properties:
+                queued: { const: true }
+    NewPerson:
+      type: object
+      additionalProperties: false
+      required: [givenName, familyName]
+      properties:
+        givenName: { type: string, minLength: 1, maxLength: 120 }
+        familyName: { type: string, minLength: 1, maxLength: 120 }
+        middleName: { type: [string, "null"], maxLength: 120 }
+        displayName: { type: [string, "null"], maxLength: 255 }
+        birthDate: { type: [string, "null"], format: date }
+    Person:
+      type: object
+      additionalProperties: false
+      required: [id, status, givenName, familyName, middleName, displayName, birthDate, jobTitle, createdAt, updatedAt, archivedAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string }
+        givenName: { type: string }
+        familyName: { type: string }
+        middleName: { type: [string, "null"] }
+        displayName: { type: [string, "null"] }
+        birthDate: { type: [string, "null"], format: date }
+        jobTitle: { type: [string, "null"] }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+        archivedAt: { type: [string, "null"] }
+    PersonResult:
+      allOf:
+        - { $ref: '#/components/schemas/SuccessEnvelope' }
+        - properties:
+            data: { $ref: '#/components/schemas/Person' }
+    PersonPage:
+      allOf:
+        - { $ref: '#/components/schemas/SuccessEnvelope' }
+        - properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [items, pagination]
+              properties:
+                items: { type: array, items: { $ref: '#/components/schemas/Person' } }
+                pagination: { $ref: '#/components/schemas/Pagination' }
+    NewContact:
+      type: object
+      additionalProperties: false
+      required: [contactType, value]
+      properties:
+        contactType: { type: string, enum: [email, phone] }
+        value: { type: string, minLength: 1, maxLength: 320 }
+        label: { type: [string, "null"], maxLength: 80 }
+        isPrimary: { type: boolean, default: false }
+    PersonContact:
+      type: object
+      additionalProperties: false
+      required: [id, personId, contactType, value, normalizedValue, label, isPrimary, verifiedAt, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        contactType: { type: string, enum: [email, phone] }
+        value: { type: string }
+        normalizedValue: { type: string }
+        label: { type: [string, "null"] }
+        isPrimary: { type: boolean }
+        verifiedAt: { type: [string, "null"] }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+    ContactList:
+      allOf:
+        - { $ref: '#/components/schemas/SuccessEnvelope' }
+        - properties:
+            data: { type: array, items: { $ref: '#/components/schemas/PersonContact' } }
+    ContactResult:
+      allOf:
+        - { $ref: '#/components/schemas/SuccessEnvelope' }
+        - properties:
+            data: { $ref: '#/components/schemas/PersonContact' }
     SuccessEnvelope:
       type: object
       required: [status, data]

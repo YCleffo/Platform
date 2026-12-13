@@ -27,6 +27,36 @@ final readonly class BillingNotificationRecipientPolicy
         return $this->controlPlaneUrl !== '' && $this->credentialReference !== '';
     }
 
+    /** Only expose the current member's own address. Proposals never authorize delivery.
+     * @return array<string,string|null>|null */
+    public function status(string $organization, string $account): ?array
+    {
+        if ($this->person($organization, $account) === null) {
+            return null;
+        }
+        if (!$this->configured()) {
+            return ['status' => 'disabled'];
+        }
+        $installation = $this->installations->localId();
+        $proposal = $this->feed->proposal($this->controlPlaneUrl, $this->credential(), [
+            'installation_id' => $installation, 'organization_id' => $organization, 'account_id' => $account,
+        ]);
+        $state = ['address' => "$installation:$organization:$account", 'bindingId' => $proposal['binding_id'] ?? null];
+        if ($proposal === null) {
+            return $state + ['status' => 'none'];
+        }
+        $local = $this->db->createCommand(<<<'SQL'
+SELECT CASE WHEN revoked_at IS NULL THEN 'confirmed' ELSE 'revoking' END
+FROM notifications.billing_recipient_consents
+WHERE binding_id = CAST(:binding AS uuid) AND installation_id = CAST(:installation AS uuid)
+  AND organization_id = CAST(:org AS uuid) AND account_id = CAST(:account AS uuid)
+SQL, [':binding' => $proposal['binding_id'], ':installation' => $installation, ':org' => $organization, ':account' => $account])->queryScalar();
+        // A remote confirmation with no local commit needs an explicit retry.
+        // A lost remote revocation must never be offered as a new grant.
+        $status = $local === 'revoking' ? 'revoking' : ($proposal['confirmed'] && $local === 'confirmed' ? 'confirmed' : 'pending');
+        return $state + ['status' => $status];
+    }
+
     public function current(): ?BillingNotificationBinding
     {
         if (!$this->configured()) {

@@ -214,7 +214,7 @@ function fontChange(value: string | string[]): void {
   block-size: var(--space-16);
   flex-shrink: 0;
   border-radius: var(--radius-circle);
-  border: 1px solid var(--border-strong);
+  border: var(--control-stroke) solid var(--border-strong);
   overflow: clip;
 }
 .appearance-palette__swatch::after {

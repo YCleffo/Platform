@@ -12,7 +12,6 @@ import StudentLayout from './StudentLayout.vue';
 vi.mock('../i18n', () => ({
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
 }));
-vi.mock('../api', () => ({ educationApi: { context: vi.fn() } }));
 vi.mock('@/modules/workspace/useOperationsCenter', () => ({
   useOperationsCenter: () => ({ setOrganizationId: vi.fn() }),
 }));
@@ -25,15 +24,18 @@ async function open() {
       plugins: [createPinia(), i18n, router],
       stubs: {
         RouterView: true,
-        EducationState: true,
         AppWorkspaceShell: { template: '<main><slot /></main>' },
       },
     },
   });
   return { wrapper, router };
 }
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(educationApi, 'context');
+});
 afterEach(() => {
+  vi.restoreAllMocks();
   coreAdminSession.clear();
   studentSession.organizationId = '';
   studentSession.displayName = null;

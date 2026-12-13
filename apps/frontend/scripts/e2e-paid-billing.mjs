@@ -28,11 +28,7 @@ import {
 await guard();
 const catalog = fixture('catalog');
 const owner = await actor('paid-owner');
-const browser = await launchBrowser(
-  env.E2E_LOOPBACK_ALIAS === '1'
-    ? { args: ['--host-resolver-rules=MAP e2e.platform.test 127.0.0.1'] }
-    : {},
-);
+const browser = await launchBrowser();
 async function createContext() {
   const context = await browser.newContext({
     ignoreHTTPSErrors: true,

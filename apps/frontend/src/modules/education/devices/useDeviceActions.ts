@@ -1,9 +1,8 @@
-import { computed, onScopeDispose, ref, watch, type Ref } from 'vue';
+import { computed, ref, watch, type Ref } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
 import { useToast } from '@/shared/composables/useToast';
-import { educationApi } from '../api';
-import { useEducationError } from '../resources';
+import { useEducationFeedback } from '../resources';
 import { useEducationI18n } from '../i18n';
 import { useEducationWorkspace } from '../workspace';
 import {
@@ -33,7 +32,7 @@ export function useDeviceActions(options: DeviceActionOptions) {
   const workspace = useEducationWorkspace();
   const { context } = useDeviceContext();
   const { t } = useEducationI18n();
-  const issue = useEducationError();
+  const { issue } = useEducationFeedback();
   const toast = useToast();
 
   const actionError = ref('');
@@ -41,65 +40,11 @@ export function useDeviceActions(options: DeviceActionOptions) {
   const enrollments = ref(new Map<string, DeviceEnrollment>());
 
   const assignDevice = ref<DeviceDetail | null>(null);
-  const assignStudentId = ref('');
   const assignBusy = ref(false);
   const assignError = ref('');
-  const rosterSearch = ref('');
-  const roster = ref<{ items: { id: string; name?: string }[] } | null>(null);
-  const rosterLoading = ref(false);
-  const rosterError = ref<unknown>(null);
-  let rosterController: AbortController | undefined;
-
-  async function loadRoster(): Promise<void> {
-    rosterController?.abort();
-    const request = new AbortController();
-    rosterController = request;
-    const ctx = context();
-    rosterLoading.value = true;
-    rosterError.value = null;
-    const items: { id: string; name?: string }[] = [];
-    try {
-      let next: number | null = 0;
-      while (next !== null) {
-        const pageOffset: number = next;
-        const page = await educationApi.students(ctx.org, pageOffset, request.signal);
-        if (request.signal.aborted || !ctx.current()) return;
-        items.push(...page.items);
-        next = page.nextOffset;
-        if (next !== null && next <= pageOffset) throw new Error('Invalid pagination');
-      }
-      roster.value = { items };
-    } catch (failure) {
-      if (!request.signal.aborted && ctx.current()) rosterError.value = failure;
-    } finally {
-      if (!request.signal.aborted && ctx.current()) rosterLoading.value = false;
-    }
-  }
-
-  const filteredRoster = computed(() => {
-    if (!roster.value?.items) return [];
-    if (!rosterSearch.value.trim()) return roster.value.items;
-    const q = rosterSearch.value.toLowerCase();
-    return roster.value.items.filter(
-      (s) => (s.name ?? '').toLowerCase().includes(q) || s.id.toLowerCase().includes(q),
-    );
-  });
-
-  async function openAssign(device: DeviceDetail): Promise<void> {
-    if (!canDevice(device, 'assign')) return;
-    assignDevice.value = device;
-    assignStudentId.value = '';
-    assignError.value = '';
-    rosterSearch.value = '';
-    roster.value = null;
-    await loadRoster();
-  }
 
   function closeAssign(): void {
-    rosterController?.abort();
     assignDevice.value = null;
-    roster.value = null;
-    rosterLoading.value = false;
   }
 
   const assignAllowed = computed(
@@ -109,21 +54,15 @@ export function useDeviceActions(options: DeviceActionOptions) {
       canDevice(detail.value, 'assign'),
   );
 
-  async function assign(): Promise<void> {
+  async function assign(studentId: string): Promise<void> {
     const target = detail.value;
-    if (
-      assignBusy.value ||
-      detailLoading.value ||
-      !target ||
-      !assignAllowed.value ||
-      !assignStudentId.value
-    )
+    if (assignBusy.value || detailLoading.value || !target || !assignAllowed.value || !studentId)
       return;
     assignBusy.value = true;
     assignError.value = '';
     const ctx = context();
     try {
-      await deviceApi.startSession(ctx.org, target.id, assignStudentId.value, target.stateVersion);
+      await deviceApi.startSession(ctx.org, target.id, studentId, target.stateVersion);
       if (!ctx.current()) return;
       closeAssign();
       toast.show(t('education.deviceAction_assign'), 'success');
@@ -149,7 +88,8 @@ export function useDeviceActions(options: DeviceActionOptions) {
     )
       return;
     if (action === 'assign') {
-      await openAssign(target);
+      assignError.value = '';
+      assignDevice.value = target;
       return;
     }
     if (action === 'edit') {
@@ -226,8 +166,6 @@ export function useDeviceActions(options: DeviceActionOptions) {
     assignBusy.value = false;
     actionError.value = '';
     assignError.value = '';
-    rosterSearch.value = '';
-    assignStudentId.value = '';
     enrollments.value.clear();
     closeAssign();
   }
@@ -236,23 +174,13 @@ export function useDeviceActions(options: DeviceActionOptions) {
     flush: 'sync',
   });
 
-  onScopeDispose(() => {
-    rosterController?.abort();
-  });
-
   return {
     actionError,
     actionBusy,
     enrollments,
     assignDevice,
-    assignStudentId,
     assignBusy,
     assignError,
-    rosterSearch,
-    filteredRoster,
-    rosterLoading,
-    rosterError,
-    loadRoster,
     closeAssign,
     assignAllowed,
     assign,

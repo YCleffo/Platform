@@ -41,7 +41,7 @@ defineProps<QuestionEditorProps>();
       >
         <AppIcon
           name="arrow-up"
-          :size="18"
+          size="var(--icon-control)"
         />
       </AppButton>
       <AppButton
@@ -56,7 +56,7 @@ defineProps<QuestionEditorProps>();
       >
         <AppIcon
           name="arrow-down"
-          :size="18"
+          size="var(--icon-control)"
         />
       </AppButton>
       <AppButton
@@ -70,7 +70,7 @@ defineProps<QuestionEditorProps>();
       >
         <AppIcon
           name="close"
-          :size="18"
+          size="var(--icon-control)"
         />
       </AppButton>
     </div>

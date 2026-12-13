@@ -35,7 +35,7 @@ function open() {
   const wrapper = mount(StudentAchievementsView, {
     global: {
       plugins: [i18n],
-      stubs: { RouterLink: { template: '<a><slot /></a>' }, EducationState: true },
+      stubs: { RouterLink: { template: '<a><slot /></a>' } },
     },
   });
   wrappers.push(wrapper);

@@ -184,7 +184,7 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
                     'assigned',
                     $assignment,
                     '/student/homework/' . $id,
-                    'published:' . $id . ':' . $recipient['id'],
+                    'published:' . $id . ':' . PostgresValue::text($recipient['id']),
                 );
             }
         }
@@ -207,7 +207,7 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
                     $event,
                     $assignment,
                     '/student/homework/' . $id,
-                    $event . ':' . $id . ':' . $assignment['version'],
+                    $event . ':' . $id . ':' . (string) $assignment['version'],
                 );
             }
         }
@@ -215,12 +215,13 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
             return;
         }
         if ($event === 'submitted') {
-            $version = $submission['currentVersion'];
+            $version = PostgresValue::row($submission['currentVersion']);
+            $versionId = PostgresValue::text($version['id']);
             $this->db->createCommand(
                 'INSERT INTO education.homework_version_files(version_id,file_id)
                  SELECT CAST(:version AS uuid),file_id FROM education.homework_draft_files WHERE recipient_id=CAST(:recipient AS uuid)
                  ON CONFLICT DO NOTHING',
-                [':version' => $version['id'], ':recipient' => $submission['recipientId']],
+                [':version' => $versionId, ':recipient' => $submission['recipientId']],
             )->execute();
             $this->notify(
                 $scope,
@@ -228,7 +229,7 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
                 $event,
                 $assignment,
                 '/homework/' . $id,
-                'submitted:' . $version['id'],
+                'submitted:' . $versionId,
             );
         }
         if (in_array($event, ['returned', 'reviewed'], true)) {
@@ -249,7 +250,7 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
                 $event,
                 $assignment,
                 '/student/homework/' . $id,
-                $event . ':' . $submission['id'] . ':' . $submission['version'],
+                $event . ':' . PostgresValue::text($submission['id']) . ':' . (string) $submission['version'],
             );
         }
         if ($event === 'reviewed') {

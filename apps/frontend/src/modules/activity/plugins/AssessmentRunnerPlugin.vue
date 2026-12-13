@@ -1,31 +1,16 @@
 <script setup lang="ts">
 import { AppIcon } from '@/shared/ui/icons';
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MediaPlayer from '@/shared/ui/media/MediaPlayer.vue';
 import { assessmentMedia } from '../assessmentMedia';
+import { isAssessmentQuestionType, type AssessmentQuestionView } from '../assessmentTypes';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
-import AppRadioGroup from '@/shared/ui/fields/AppRadioGroup.vue';
+import AssessmentAnswerField from '../components/AssessmentAnswerField.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import { actT } from '../activityI18n';
 const { t } = useI18n();
-
-interface QuestionView {
-  id: string;
-  questionType: string;
-  points: number;
-  content: {
-    prompt?: string;
-    media?: unknown;
-    options?: Array<string | { id?: string; value?: string; label?: string }>;
-    pairs?: Array<{ left: string; right?: string }>;
-    items?: string[];
-  };
-}
 
 interface BreakdownItem {
   questionId?: string;
@@ -57,8 +42,10 @@ const emit = defineEmits<{
   'retry-sync': [];
 }>();
 
-const questions = computed<QuestionView[]>(() =>
-  Array.isArray(props.exercise.questions) ? (props.exercise.questions as QuestionView[]) : [],
+const questions = computed<AssessmentQuestionView[]>(() =>
+  Array.isArray(props.exercise.questions)
+    ? (props.exercise.questions as AssessmentQuestionView[])
+    : [],
 );
 
 const answers = ref<Record<string, unknown>>({ ...(props.initialAnswers ?? {}) });
@@ -87,15 +74,15 @@ watch(
   { immediate: true },
 );
 
-const currentQuestion = computed<QuestionView | null>(
+const currentQuestion = computed<AssessmentQuestionView | null>(
   () => questions.value[currentIndex.value] ?? null,
 );
 
 const questionMedia = computed(() => assessmentMedia(currentQuestion.value?.content.media));
-
 function isAnswered(qid: string): boolean {
   const val = answers.value[qid];
-  if (val === undefined || val === null || val === '') return false;
+  if (val === undefined || val === null || (typeof val === 'string' && val.trim() === ''))
+    return false;
   if (Array.isArray(val)) return val.length > 0;
   if (typeof val === 'object') {
     const vals = Object.values(val as Record<string, unknown>);
@@ -132,48 +119,6 @@ const breakdownByQid = computed<Record<string, BreakdownItem>>(() => {
   return map;
 });
 
-function normalizeOption(opt: string | { id?: string; value?: string; label?: string }): {
-  value: string;
-  label: string;
-} {
-  if (typeof opt === 'string') return { value: opt, label: opt };
-  const val = String(opt.value ?? opt.id ?? opt.label ?? '');
-  const lbl = String(opt.label ?? opt.value ?? opt.id ?? '');
-  return { value: val, label: lbl };
-}
-
-function toggleMulti(qid: string, val: string): void {
-  if (props.readonly) return;
-  const cur = Array.isArray(answers.value[qid]) ? [...(answers.value[qid] as string[])] : [];
-  const idx = cur.indexOf(val);
-  if (idx >= 0) cur.splice(idx, 1);
-  else cur.push(val);
-  answers.value = { ...answers.value, [qid]: cur };
-}
-
-function setMatch(qid: string, leftKey: string, rightVal: string): void {
-  if (props.readonly) return;
-  const cur =
-    typeof answers.value[qid] === 'object' && answers.value[qid] !== null
-      ? { ...(answers.value[qid] as Record<string, string>) }
-      : {};
-  cur[leftKey] = rightVal;
-  answers.value = { ...answers.value, [qid]: cur };
-}
-
-function moveOrdering(qid: string, items: string[], idx: number, dir: -1 | 1): void {
-  if (props.readonly) return;
-  const list = Array.isArray(answers.value[qid])
-    ? [...(answers.value[qid] as string[])]
-    : [...items];
-  const nextIdx = idx + dir;
-  if (nextIdx < 0 || nextIdx >= list.length) return;
-  const tmp = list[idx]!;
-  list[idx] = list[nextIdx]!;
-  list[nextIdx] = tmp;
-  answers.value = { ...answers.value, [qid]: list };
-}
-
 function toggleFlag(qid: string): void {
   flagged.value = { ...flagged.value, [qid]: !flagged.value[qid] };
 }
@@ -184,22 +129,15 @@ function goToQuestion(idx: number): void {
   }
 }
 
-watch(
-  answers,
-  (val) => {
-    if (!props.readonly) {
-      emit(
-        'update:submission',
-        { answers: val },
-        {
-          flagged: flagged.value,
-          currentIndex: currentIndex.value,
-        },
-      );
-    }
-  },
-  { deep: true },
-);
+function setAnswer(questionId: string, value: unknown) {
+  if (props.readonly) return;
+  answers.value = { ...answers.value, [questionId]: value };
+  emit(
+    'update:submission',
+    { answers: answers.value },
+    { flagged: flagged.value, currentIndex: currentIndex.value },
+  );
+}
 
 function requestSubmit(): void {
   if (props.readonly || props.submitting) return;
@@ -298,6 +236,19 @@ function confirmSubmit(): void {
           'is-flagged': !!flagged[q.id],
         }"
         :aria-current="idx === currentIndex ? 'step' : undefined"
+        :aria-label="
+          [
+            actT('questionOf') + ' ' + (idx + 1),
+            isAnswered(q.id)
+              ? actT('answeredLabel')
+              : visited[q.id] && idx !== currentIndex
+                ? actT('skippedLabel')
+                : actT('unansweredLabel'),
+            flagged[q.id] ? actT('flaggedLabel') : null,
+          ]
+            .filter(Boolean)
+            .join(', ')
+        "
         @click="goToQuestion(idx)"
       >
         <span>{{ idx + 1 }}</span>
@@ -322,19 +273,20 @@ function confirmSubmit(): void {
             {{ questions.length }}
           </span>
           <span class="uact-assess__qpts">
-            {{ currentQuestion.points }} {{ actT('pointsLabel') }} ·
-            {{ currentQuestion.questionType }}
+            {{ currentQuestion.points }} {{ actT('pointsLabel') }}
+            <template v-if="isAssessmentQuestionType(currentQuestion.questionType)">
+              · {{ actT(`questionType_${currentQuestion.questionType}`) }}
+            </template>
           </span>
         </div>
-        <button
+        <AppButton
           v-if="!readonly"
-          type="button"
-          class="uact-mini-btn"
-          :class="{ 'is-flagged': !!flagged[currentQuestion.id] }"
+          size="s"
+          :variant="flagged[currentQuestion.id] ? 'soft' : 'secondary'"
           @click="toggleFlag(currentQuestion.id)"
         >
           {{ flagged[currentQuestion.id] ? actT('unflagQuestion') : actT('flagQuestion') }}
-        </button>
+        </AppButton>
       </header>
 
       <p class="uact-assess__prompt">
@@ -349,153 +301,12 @@ function confirmSubmit(): void {
         :name="currentQuestion.content.prompt"
       />
 
-      <!-- Single Choice / True-False -->
-      <AppRadioGroup
-        v-if="
-          currentQuestion.questionType === 'single_choice' ||
-          currentQuestion.questionType === 'true_false'
-        "
-        :name="`q-${currentQuestion.id}`"
-        :label="currentQuestion.content.prompt || actT('studentAnswerLabel')"
-        :model-value="String(answers[currentQuestion.id] ?? '')"
-        :options="
-          (
-            currentQuestion.content.options ??
-            (currentQuestion.questionType === 'true_false' ? ['true', 'false'] : [])
-          ).map(normalizeOption)
-        "
-        :disabled="readonly"
-        hide-label
-        @update:model-value="answers[currentQuestion.id] = $event"
+      <AssessmentAnswerField
+        :question="currentQuestion"
+        :readonly="readonly"
+        :model-value="answers[currentQuestion.id]"
+        @update:model-value="setAnswer(currentQuestion.id, $event)"
       />
-
-      <!-- Multi Choice -->
-      <div
-        v-else-if="currentQuestion.questionType === 'multi_choice'"
-        class="uact-assess__opts"
-      >
-        <AppCheckbox
-          v-for="opt in currentQuestion.content.options || []"
-          :key="normalizeOption(opt).value"
-          :id="`q-${currentQuestion.id}-${encodeURIComponent(normalizeOption(opt).value)}`"
-          :label="normalizeOption(opt).label"
-          :model-value="
-            Array.isArray(answers[currentQuestion.id]) &&
-            (answers[currentQuestion.id] as string[]).includes(normalizeOption(opt).value)
-          "
-          :disabled="readonly"
-          @update:model-value="toggleMulti(currentQuestion.id, normalizeOption(opt).value)"
-        />
-      </div>
-
-      <!-- Short Text / Numeric -->
-      <AppInput
-        v-else-if="
-          currentQuestion.questionType === 'short_text' ||
-          currentQuestion.questionType === 'numeric'
-        "
-        :id="`assessment-answer-${currentQuestion.id}`"
-        :model-value="(answers[currentQuestion.id] as string | number | undefined) ?? ''"
-        class="uact-assess__input"
-        :label="currentQuestion.content.prompt || actT('studentAnswerLabel')"
-        hide-label
-        :type="currentQuestion.questionType === 'numeric' ? 'number' : 'text'"
-        :disabled="readonly"
-        @update:model-value="answers[currentQuestion.id] = $event"
-      />
-
-      <!-- Long Text -->
-      <AppInput
-        v-else-if="currentQuestion.questionType === 'long_text'"
-        :id="`assessment-answer-${currentQuestion.id}`"
-        :model-value="(answers[currentQuestion.id] as string | undefined) ?? ''"
-        class="uact-assess__input"
-        :label="currentQuestion.content.prompt || actT('studentAnswerLabel')"
-        hide-label
-        multiline
-        :rows="4"
-        :disabled="readonly"
-        @update:model-value="answers[currentQuestion.id] = String($event)"
-      />
-
-      <!-- Matching -->
-      <div
-        v-else-if="currentQuestion.questionType === 'matching'"
-        class="uact-assess__opts"
-      >
-        <div
-          v-for="pair in currentQuestion.content.pairs || []"
-          :key="pair.left"
-          class="uact-assess__pair"
-        >
-          <span>{{ pair.left }}</span>
-          <AppInput
-            :id="`assessment-match-${currentQuestion.id}-${pair.left}`"
-            class="uact-assess__input uact-assess__pair-input"
-            :label="pair.left"
-            hide-label
-            :model-value="
-              (answers[currentQuestion.id] as Record<string, string> | undefined)?.[pair.left] ?? ''
-            "
-            :disabled="readonly"
-            @update:model-value="setMatch(currentQuestion.id, pair.left, String($event))"
-          />
-        </div>
-      </div>
-
-      <!-- Ordering -->
-      <div
-        v-else-if="currentQuestion.questionType === 'ordering'"
-        class="uact-assess__opts"
-      >
-        <div
-          v-for="(item, oi) in Array.isArray(answers[currentQuestion.id])
-            ? (answers[currentQuestion.id] as string[])
-            : currentQuestion.content.items || []"
-          :key="`${item}-${oi}`"
-          class="uact-assess__pair"
-        >
-          <span>{{ oi + 1 }}. {{ item }}</span>
-          <div
-            v-if="!readonly"
-            class="uact-assess__order-btns"
-          >
-            <button
-              v-tooltip="true"
-              :aria-label="actT('moveUp')"
-              type="button"
-              class="uact-mini-btn"
-              :disabled="oi === 0"
-              @click="moveOrdering(currentQuestion.id, currentQuestion.content.items || [], oi, -1)"
-            >
-              <AppIcon
-                name="arrow-up"
-                :size="18"
-              />
-            </button>
-            <button
-              v-tooltip="true"
-              :aria-label="actT('moveDown')"
-              type="button"
-              class="uact-mini-btn"
-              :disabled="
-                oi ===
-                (Array.isArray(answers[currentQuestion.id])
-                  ? (answers[currentQuestion.id] as string[])
-                  : currentQuestion.content.items || []
-                ).length -
-                  1
-              "
-              @click="moveOrdering(currentQuestion.id, currentQuestion.content.items || [], oi, 1)"
-            >
-              <AppIcon
-                name="arrow-down"
-                :size="18"
-              />
-            </button>
-          </div>
-        </div>
-      </div>
 
       <!-- Post-evaluation feedback for current question (only when revealed by server policy) -->
       <div
@@ -533,7 +344,7 @@ function confirmSubmit(): void {
         >
           <AppIcon
             name="arrow-left"
-            :size="16"
+            size="var(--icon-s)"
           />
           {{ actT('prevQuestion') }}
         </AppButton>
@@ -546,7 +357,7 @@ function confirmSubmit(): void {
           {{ actT('nextQuestion') }}
           <AppIcon
             name="arrow-right"
-            :size="16"
+            size="var(--icon-s)"
           />
         </AppButton>
       </div>
@@ -608,12 +419,12 @@ function confirmSubmit(): void {
 }
 .uact-assess__banner--offline {
   background: var(--surface);
-  border: 1px solid var(--danger);
+  border: var(--control-stroke) solid var(--danger);
   color: var(--danger-text);
 }
 .uact-assess__banner--conflict {
   background: var(--surface);
-  border: 1px solid var(--accent);
+  border: var(--control-stroke) solid var(--accent);
   color: var(--text-1);
 }
 .uact-assess__progress-bar-wrap {
@@ -651,11 +462,11 @@ function confirmSubmit(): void {
 }
 .uact-assess__pill {
   position: relative;
-  min-width: 34px;
-  height: 34px;
+  min-width: var(--control-size-s);
+  min-height: var(--control-size-s);
   padding: 0 var(--space-8);
   border-radius: var(--radius-control-s);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   background: var(--card);
   color: var(--text-1);
   font-weight: var(--type-h3-weight);
@@ -679,16 +490,16 @@ function confirmSubmit(): void {
 }
 .uact-assess__flag-dot {
   position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 6px;
-  height: 6px;
+  top: var(--space-4);
+  right: var(--space-4);
+  width: var(--space-6);
+  height: var(--space-6);
   border-radius: var(--radius-circle);
   background: var(--danger);
 }
 .uact-assess__card {
   padding: var(--space-16);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   background: var(--card);
   display: flex;
@@ -725,48 +536,11 @@ function confirmSubmit(): void {
   line-height: var(--type-h3-line);
   color: var(--text-1);
 }
-.uact-assess__opts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
-.uact-assess__pair {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-10);
-  padding: var(--space-10) var(--space-12);
-  border-radius: var(--radius-control-s);
-  border: 1px solid var(--border);
-  background: var(--surface);
-}
-.uact-assess__input {
-  width: 100%;
-}
-.uact-assess__pair-input {
-  max-width: 260px;
-}
-.uact-assess__order-btns {
-  display: flex;
-  gap: var(--space-6);
-}
-.uact-mini-btn {
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--text-1);
-  border-radius: var(--radius-control-s);
-  padding: var(--space-4) var(--space-10);
-  cursor: pointer;
-}
-.uact-mini-btn.is-flagged {
-  border-color: var(--danger-text);
-  color: var(--danger-text);
-}
 .uact-assess__feedback {
   padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-control-s);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
 }
 .uact-assess__feedback.is-correct {
   border-color: var(--success-text);
@@ -793,13 +567,6 @@ function confirmSubmit(): void {
   gap: var(--space-4);
 }
 @media (max-width: 600px) {
-  .uact-assess__pair {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .uact-assess__pair-input {
-    max-width: none;
-  }
   .uact-assess__footer {
     flex-direction: column;
     align-items: stretch;

@@ -13,7 +13,7 @@
   overflow-wrap: anywhere;
   text-wrap: pretty;
   padding: var(--space-6) var(--space-8);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-s);
   background: var(--surface-2);
   color: var(--text-1);

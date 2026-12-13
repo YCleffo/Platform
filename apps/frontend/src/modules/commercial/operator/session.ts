@@ -2,6 +2,7 @@ import { ref } from 'vue';
 import { createHttpClient } from '@/shared/api/http';
 import { ApiError, ApiResponseError, SupersededOperationError } from '@/shared/api/errors';
 import type { SessionTokens } from '@/shared/types';
+import { authenticatePasskey, isRequestOptions, type RequestOptionsJson } from '@/shared/webauthn';
 export interface OperatorIdentity {
   user: { id: string; email: string };
   privacy: boolean;
@@ -195,14 +196,44 @@ export async function loginOperator(email: string, password: string): Promise<vo
   clearOperator();
   const epoch = operatorEpoch.value;
   const value = await auth('/login', { email, password });
+  await acceptOperatorLogin(value, epoch);
+}
+export async function loginOperatorWithPasskey(
+  signal: AbortSignal,
+  onSubmit: () => void,
+): Promise<void> {
+  clearOperator();
+  const epoch = operatorEpoch.value;
+  const options = await rawOperatorHttp.post<RequestOptionsJson>(
+    '/auth/passkeys/authentication/start',
+    {},
+    { auth: false, signal, validate: isRequestOptions },
+  );
   if (epoch !== operatorEpoch.value) throw new SupersededOperationError();
+  const credential = await authenticatePasskey(options, signal);
+  if (epoch !== operatorEpoch.value || signal.aborted) throw new SupersededOperationError();
+  onSubmit();
+  // Let this request finish so a superseded session can be explicitly revoked.
+  const value = await rawOperatorHttp.post<unknown>(
+    '/auth/passkeys/authentication/complete',
+    { credential },
+    { auth: false },
+  );
+  await acceptOperatorLogin(value, epoch);
+}
+async function acceptOperatorLogin(value: unknown, epoch: number): Promise<void> {
+  if (epoch !== operatorEpoch.value) {
+    if (isTokens(value)) await revokeOperatorToken(value.access_token);
+    throw new SupersededOperationError();
+  }
   if (
     value &&
     typeof value === 'object' &&
     (value as { status?: string }).status === 'mfa_required'
   ) {
     const token = (value as { challenge_token?: string }).challenge_token;
-    if (!token) throw new ApiResponseError('/auth/login');
+    if (typeof token !== 'string' || !token || isTokens(value))
+      throw new ApiResponseError('/auth/login');
     operatorChallenge.value = token;
     return;
   }

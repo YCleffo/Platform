@@ -1,6 +1,10 @@
 import type { ChatRoomSummary } from './chatApi';
 import { chatT } from './chatI18n';
 
+export function roomLabel(room: ChatRoomSummary): string {
+  return room.roomType === 'direct' ? room.peerName || room.title : room.title;
+}
+
 export function wsStatusLabel(status: 'disconnected' | 'connecting' | 'connected'): string {
   if (status === 'connected') return chatT('wsConnected');
   if (status === 'connecting') return chatT('wsConnecting');

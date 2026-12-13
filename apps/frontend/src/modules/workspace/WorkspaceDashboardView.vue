@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { codeLabel, moduleLabel } from '@/shared/i18n/codeLabel';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { Layers, RotateCw } from '@/shared/ui/icons';
 import {
@@ -23,8 +24,11 @@ import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
+import { useRecentOperations } from './useRecentOperations';
 import { useOperationsCenter } from './useOperationsCenter';
 import { useWorkspaceAction } from './useWorkspaceAction';
+import { operationStatusLabel, operationTitle } from './workspaceLabels';
 import WorkspaceNavigation from './WorkspaceNavigation.vue';
 
 const { t, te, locale } = useI18n();
@@ -46,12 +50,21 @@ const summaryCards = computed<WorkspaceSummaryItem[]>(() => {
   if (Array.isArray(raw)) return raw;
   return Object.entries(raw).map(([key, value]) => ({
     key,
-    label: t(`workspace.counters.${key}`, t('workspace.summaryTitle')),
+    label: codeLabel(`workspace.counters.${key}`, key, 'workspace.summaryTitle'),
     value,
   }));
 });
 
-const recentOps = computed(() => operations.operations.slice(0, 5));
+const {
+  operations: recentOps,
+  limit: recentLimit,
+  options: recentLimitOptions,
+  busy: recentBusy,
+  unavailable: recentUnavailable,
+  canChoose: showRecentLimit,
+  selectLimit,
+  load: retryRecentLimit,
+} = useRecentOperations(dashboard);
 
 const quickActions = computed(() =>
   (dashboard.value?.quickActions ?? []).filter(
@@ -127,13 +140,10 @@ async function runQuickAction(action: WorkspaceQuickAction): Promise<void> {
   }
 }
 
-watch(
-  () => operations.organizationId,
-  () => {
-    dashboard.value = null;
-    void loadDashboard();
-  },
-);
+watch([() => operations.organizationId, coreAdminSessionEpoch], () => {
+  dashboard.value = null;
+  void loadDashboard();
+});
 
 onMounted(() => {
   void loadDashboard();
@@ -165,7 +175,7 @@ onBeforeUnmount(() => {
           @click="loadDashboard(true)"
         >
           <RotateCw
-            :size="18"
+            size="var(--icon-control)"
             aria-hidden="true"
           />
         </AppIconButton>
@@ -301,13 +311,17 @@ onBeforeUnmount(() => {
                     :to="item.route"
                     class="ws-widget__item-link"
                   >
-                    {{ item.title }}
+                    {{
+                      widget.id === 'workspace.operations' ? operationTitle(item.title) : item.title
+                    }}
                   </RouterLink>
                   <strong
                     v-else
                     class="ws-widget__item-title"
                   >
-                    {{ item.title }}
+                    {{
+                      widget.id === 'workspace.operations' ? operationTitle(item.title) : item.title
+                    }}
                   </strong>
                   <span
                     v-if="item.subtitle"
@@ -320,7 +334,7 @@ onBeforeUnmount(() => {
                   v-if="item.badge || item.status"
                   variant="neutral"
                 >
-                  {{ item.badge ?? item.status }}
+                  {{ item.badge ?? (item.status && operationStatusLabel(item.status)) }}
                 </AppBadge>
               </li>
             </ul>
@@ -357,13 +371,13 @@ onBeforeUnmount(() => {
                   :to="entry.route"
                   class="ws-widget__item-link"
                 >
-                  {{ entry.title }}
+                  {{ entry.type === 'operation' ? operationTitle(entry.title) : entry.title }}
                 </RouterLink>
                 <strong
                   v-else
                   class="ws-widget__item-title"
                 >
-                  {{ entry.title }}
+                  {{ entry.type === 'operation' ? operationTitle(entry.title) : entry.title }}
                 </strong>
                 <span class="ws-widget__item-sub">
                   {{ entry.subtitle ? `${entry.subtitle} · ` : ''
@@ -376,7 +390,11 @@ onBeforeUnmount(() => {
                 v-if="entry.category || entry.status"
                 variant="neutral"
               >
-                {{ entry.category ?? entry.status }}
+                {{
+                  entry.category
+                    ? moduleLabel(entry.category)
+                    : entry.status && operationStatusLabel(entry.status)
+                }}
               </AppBadge>
             </li>
           </ul>
@@ -391,17 +409,39 @@ onBeforeUnmount(() => {
         <AppCard class="ws-widget">
           <header class="ws-widget__head">
             <h2 class="ws-widget__title">{{ $t('workspace.recentOperationsTitle') }}</h2>
-            <AppButton
-              size="s"
-              variant="ghost"
-              @click="operations.drawerOpen = true"
-            >
-              <Layers
-                :size="14"
-                aria-hidden="true"
+            <div class="ws-widget__controls">
+              <AppIconButton
+                v-if="recentUnavailable"
+                :label="t('common.retry')"
+                :disabled="recentBusy"
+                @click="retryRecentLimit"
+              >
+                <RotateCw
+                  size="var(--icon-control)"
+                  aria-hidden="true"
+                />
+              </AppIconButton>
+              <AppDropdown
+                v-else-if="showRecentLimit"
+                id="workspace-recent-limit"
+                :model-value="String(recentLimit)"
+                :options="recentLimitOptions"
+                :label="t('workspace.recentOperationsLimit')"
+                :tooltip="t('workspace.recentOperationsLimit')"
+                :disabled="recentBusy"
+                fit="content"
+                @update:model-value="selectLimit"
               />
-              {{ $t('workspace.openOperations') }}
-            </AppButton>
+              <AppIconButton
+                :label="t('workspace.openOperations')"
+                @click="operations.drawerOpen = true"
+              >
+                <Layers
+                  size="var(--icon-control)"
+                  aria-hidden="true"
+                />
+              </AppIconButton>
+            </div>
           </header>
           <ul
             v-if="recentOps.length > 0"
@@ -413,7 +453,9 @@ onBeforeUnmount(() => {
               class="ws-widget__item"
             >
               <div class="ws-widget__item-copy">
-                <strong class="ws-widget__item-title">{{ op.title }}</strong>
+                <strong class="ws-widget__item-title">
+                  {{ operationTitle(op.actionCode, op.title) }}
+                </strong>
                 <span class="ws-widget__item-sub">
                   {{ formatDateTime(op.updatedAt, locale, auth.identity?.timezone ?? undefined) }}
                 </span>
@@ -427,7 +469,7 @@ onBeforeUnmount(() => {
                       : 'primary'
                 "
               >
-                {{ t(`workspace.operationStatus.${op.status}`) }}
+                {{ operationStatusLabel(op.status) }}
               </AppBadge>
             </li>
           </ul>
@@ -498,7 +540,7 @@ onBeforeUnmount(() => {
 .ws-dashboard__widgets-grid,
 .ws-dashboard__bottom-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: var(--space-16);
 }
 
@@ -508,10 +550,17 @@ onBeforeUnmount(() => {
   gap: var(--space-12);
 }
 
+.ws-widget__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
 .ws-widget__head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-10);
 }
 
@@ -551,7 +600,7 @@ onBeforeUnmount(() => {
   padding: var(--space-8) var(--space-10);
   border-radius: var(--radius-control-m);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
 }
 
 .ws-widget__item-copy {

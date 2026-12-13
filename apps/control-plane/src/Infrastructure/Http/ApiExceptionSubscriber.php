@@ -29,6 +29,8 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface
         $exception = $event->getThrowable();
         [$status, $code, $message] = match (true) {
             $exception instanceof RateLimitExceeded => [Response::HTTP_TOO_MANY_REQUESTS, 'rate_limited', 'Too many requests.'],
+            $exception instanceof AuthFailure && $exception->errorCode === 'passkey_not_found' => [Response::HTTP_NOT_FOUND, $exception->errorCode, $exception->getMessage()],
+            $exception instanceof AuthFailure && $exception->errorCode === 'passkey_exists' => [Response::HTTP_CONFLICT, $exception->errorCode, $exception->getMessage()],
             $exception instanceof PaymentProviderException => [$exception->retryable ? Response::HTTP_SERVICE_UNAVAILABLE : Response::HTTP_BAD_GATEWAY, $exception->errorCode, 'The payment provider request could not be completed.'],
             $exception instanceof AuthFailure => [
                 in_array($exception->errorCode, ['invalid_credentials', 'invalid_access_token'], true) || str_starts_with($exception->errorCode, 'refresh_') ? Response::HTTP_UNAUTHORIZED

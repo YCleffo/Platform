@@ -33,7 +33,7 @@ const { t, locale } = useEducationI18n();
       >
         <AppIcon
           :name="item.unlockedAt ? 'star' : 'star-off'"
-          :size="20"
+          size="var(--icon-m)"
         />
       </span>
       <div>
@@ -81,10 +81,10 @@ const { t, locale } = useEducationI18n();
 .edu-achievement__badge {
   display: grid;
   place-items: center;
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--border);
+  flex: 0 0 var(--control-size-m);
+  width: var(--control-size-m);
+  height: var(--control-size-m);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-circle);
   font-size: var(--type-display-size);
   line-height: var(--type-display-line);

@@ -59,12 +59,12 @@ defineExpose({ focus: (options?: FocusOptions) => input.value?.focus(options) })
       >
         <EyeOff
           v-if="visible"
-          :size="18"
+          size="var(--icon-control)"
           aria-hidden="true"
         />
         <Eye
           v-else
-          :size="18"
+          size="var(--icon-control)"
           aria-hidden="true"
         />
       </AppIconButton>

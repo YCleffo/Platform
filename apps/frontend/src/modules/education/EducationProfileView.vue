@@ -16,14 +16,23 @@ import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
-import { useEducationMutation, useEducationError } from './resources';
+import { useEducationMutation, useEducationFeedback } from './resources';
 import { useEducationI18n } from './i18n';
-import EducationAvatar from './EducationAvatar.vue';
+import AppAvatar from '@/shared/ui/surfaces/AppAvatar.vue';
+import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
-const issue = useEducationError();
+const { issue } = useEducationFeedback();
 const name = ref(workspace.header!.displayName ?? '');
 const avatar = ref(workspace.header!.avatarFileId);
+const avatarImage = useOrganizationResource(
+  () => workspace.organizationId,
+  (organization, signal) => {
+    const id = workspace.header?.avatarFileId;
+    return id ? educationApi.download(organization, id, signal) : Promise.resolve(null);
+  },
+  [() => workspace.header?.avatarFileId, () => workspace.revision],
+);
 const removeAvatar = ref(false);
 const file = ref<File | null>(null);
 const localError = ref('');
@@ -102,7 +111,7 @@ async function reconcile(): Promise<void> {
   const revision = workspace.revision;
   reconciling.value = true;
   try {
-    await workspace.refreshHeader(true);
+    await workspace.refreshHeader('reconcileProfile');
     if (active && revision === workspace.revision && !workspace.headerError && workspace.header) {
       uncertain.value = false;
       error.value = null;
@@ -132,7 +141,12 @@ async function reconcile(): Promise<void> {
         :submit-label="t('education.save')"
         @submit="save"
       >
-        <EducationAvatar />
+        <AppAvatar
+          :src="avatarImage.data.value"
+          :name="workspace.header?.displayName"
+          :label="t('education.avatar')"
+          size="l"
+        />
         <AppSettingsRow
           v-slot="{ labelId }"
           :label="t('education.displayName')"
@@ -180,7 +194,7 @@ async function reconcile(): Promise<void> {
       v-model:dirty="preferencesDirty"
       locale-id="education-language"
       timezone-id="education-timezone"
-      @saved="workspace.refreshHeader(true)"
+      @saved="workspace.refreshHeader('settings')"
     />
     <AppSettingsSection :title="t('education.appearance')">
       <ThemePreferenceField />

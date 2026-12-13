@@ -15,16 +15,22 @@ final readonly class OffsetPagination
     private function __construct(
         public int $limit,
         public int $offset,
+        public string $search,
     ) {}
 
     /**
      * @param array<array-key, mixed> $query
      */
-    public static function fromQuery(array $query): self
+    public static function fromQuery(array $query, bool $withSearch = false): self
     {
         $result = new Result();
         $limit = self::parseInteger($query['limit'] ?? self::DEFAULT_LIMIT, 'limit', $result);
         $offset = self::parseInteger($query['offset'] ?? 0, 'offset', $result);
+        $search = $withSearch ? ($query['q'] ?? '') : '';
+        if (!is_string($search) || !mb_check_encoding($search, 'UTF-8') || mb_strlen($search) > 160
+            || preg_match('/[\x00-\x1F\x7F]/', $search)) {
+            $result->addError(ApiMessage::VALIDATION_STRING, valuePath: ['q']);
+        }
 
         if ($limit !== null && ($limit < 1 || $limit > self::MAX_LIMIT)) {
             $result->addError(
@@ -41,7 +47,7 @@ final readonly class OffsetPagination
             throw new InputValidationException($result);
         }
 
-        return new self($limit ?? self::DEFAULT_LIMIT, $offset ?? 0);
+        return new self($limit ?? self::DEFAULT_LIMIT, $offset ?? 0, trim((string) $search));
     }
 
     private static function parseInteger(mixed $value, string $field, Result $result): ?int

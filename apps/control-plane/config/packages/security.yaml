@@ -19,6 +19,7 @@ security:
         - { path: '^/health(?:/(?:live|ready|isolation))?$', roles: PUBLIC_ACCESS }
         - { path: '^/api/control/auth/(register|verify|verification/resend|login|refresh|logout|password/reset/(request|confirm)|mfa/login/verify)$', roles: PUBLIC_ACCESS }
         - { path: '^/api/control/auth/browser/(login|logout|mfa/login/verify)$', roles: PUBLIC_ACCESS }
+        - { path: '^/api/control/auth/(?:browser/)?passkeys/authentication/(start|complete)$', methods: [POST], roles: PUBLIC_ACCESS }
         - { path: '^/api/control/catalog/plans$', roles: PUBLIC_ACCESS }
         - { path: '^/api/control/invitations/preview$', roles: PUBLIC_ACCESS }
         - { path: '^/api/control/webhooks/yookassa$', roles: PUBLIC_ACCESS }

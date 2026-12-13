@@ -9,6 +9,10 @@ use App\Notifications\Api\NotificationsAction;
 use Yiisoft\Router\Route;
 
 return [
+    Route::get('/api/notifications/billing-recipients/{organizationId}')
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(BillingNotificationRecipientAction::class)
+        ->name('notifications/billing_recipient_status'),
     Route::methods(['PUT', 'DELETE'], '/api/notifications/billing-recipients/{organizationId}/{bindingId}')
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
         ->action(BillingNotificationRecipientAction::class)

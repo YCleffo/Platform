@@ -15,6 +15,32 @@ const props = {
   suffix: '%',
 };
 describe('AppRange', () => {
+  it('keeps a labelled, editable media slider without the settings controls', async () => {
+    const wrapper = mount(AppRange, {
+      props: {
+        label: 'Volume',
+        compact: true,
+        min: 0,
+        max: 1,
+        step: 0.01,
+        modelValue: 0.5,
+        multiplier: 100,
+        suffix: '%',
+        bufferedRatio: 1.25,
+      },
+      global: { plugins: [i18n] },
+    });
+    const input = wrapper.get('input[type="range"]');
+    expect(input.attributes('aria-label')).toBe('Volume');
+    expect(input.attributes('aria-valuetext')).toBe('50%');
+    expect(wrapper.find('button').exists()).toBe(false);
+    expect(wrapper.get('.app-range__buffer').attributes('style')).toContain('width: 100%');
+    await input.setValue('0.75');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([0.75]);
+    await wrapper.setProps({ label: 'Position', valueText: '2:35' });
+    expect(input.attributes('aria-valuetext')).toBe('2:35');
+    wrapper.unmount();
+  });
   it('allows precise decimal steps, exposes readable values and respects boundaries', async () => {
     const wrapper = mount(AppRange, { props, global: { plugins: [i18n] } });
     expect(wrapper.find('input').attributes('aria-valuetext')).toBe('95%');

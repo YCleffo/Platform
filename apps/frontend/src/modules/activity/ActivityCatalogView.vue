@@ -80,7 +80,6 @@ onScopeDispose(() => activeRequest?.abort());
     :offset="offset"
     :limit="limit"
     :next-offset="nextOffset"
-    :show-pagination="offset > 0 || nextOffset !== null"
     width="wide"
     @retry="loadAll"
     @update:offset="loadAll"
@@ -173,7 +172,7 @@ onScopeDispose(() => activeRequest?.abort());
 .uact-stat,
 .uact-cat__card {
   padding: var(--space-12);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   background: var(--card);
   display: flex;

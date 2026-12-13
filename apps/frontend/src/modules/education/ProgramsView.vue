@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { educationStatusVariant } from './status';
+import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { computed, ref, watch } from 'vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -8,20 +10,16 @@ import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import { isTerminalPageError } from '@/shared/ui/feedback/AppErrorState.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
-import { educationApi, type EducationProgram } from './api';
+import type { EducationProgram } from './educationTypes';
+import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
-import {
-  educationPageErrorKind,
-  useEducationResource,
-  useEducationMutation,
-  useEducationError,
-} from './resources';
+import { useEducationResource, useEducationMutation, useEducationFeedback } from './resources';
 import { useEducationI18n } from './i18n';
 import { useRouter } from 'vue-router';
 const workspace = useEducationWorkspace();
 const router = useRouter();
 const { t } = useEducationI18n();
-const issue = useEducationError();
+const { issue } = useEducationFeedback();
 const offset = ref(0);
 const name = ref('');
 const description = ref('');
@@ -40,7 +38,7 @@ const { data, loading, error, refresh } = useEducationResource(
   (org, signal) => educationApi.programs(org, offset.value, signal),
   [offset],
 );
-const errorKind = computed(() => educationPageErrorKind(error.value));
+const errorKind = computed(() => resolvePageErrorKind(error.value));
 const mutation = useEducationMutation();
 const { busy, error: actionError, uncertain } = mutation;
 watch(
@@ -118,6 +116,7 @@ async function create(): Promise<void> {
       </AppDialog>
     </template>
     <AppDataTable
+      refreshable
       :columns="columns"
       :pagination="
         data
@@ -143,17 +142,7 @@ async function create(): Promise<void> {
       row-key="id"
       mobile-layout="accordion"
     >
-      <template #toolbar-actions="{ compact }">
-        <AppButton
-          :label="t('education.refresh')"
-          :icon="compact ? undefined : 'restart'"
-          :leading-icon="compact ? 'restart' : undefined"
-          :loading="loading"
-          variant="secondary"
-          @click="refresh"
-        >
-          <template v-if="compact">{{ t('education.refresh') }}</template>
-        </AppButton>
+      <template #toolbar-actions>
         <AppButton
           leading-icon="plus"
           type="button"
@@ -171,12 +160,13 @@ async function create(): Promise<void> {
           >
             {{ row.name }}
           </RouterLink>
-          <EducationStatusBadge
+          <AppBadge
+            size="s"
             v-if="row.archivedAt"
-            status="archived"
+            :variant="educationStatusVariant('archived')"
           >
             {{ t('education.archived') }}
-          </EducationStatusBadge>
+          </AppBadge>
         </div>
       </template>
     </AppDataTable>

@@ -97,6 +97,8 @@ const helperText = computed(() => {
   return t('fileDropzone.hintAny');
 });
 
+defineExpose({ openPicker });
+
 function openPicker(): void {
   if (props.disabled || props.busy) return;
   inputEl.value?.click();
@@ -202,7 +204,7 @@ function removeFile(index: number): void {
         class="app-dropzone__icon"
         aria-hidden="true"
       >
-        <Upload :size="compact ? 18 : 22" />
+        <Upload :size="compact ? 'var(--icon-control)' : 'var(--icon-brand)'" />
       </span>
 
       <span class="app-dropzone__copy">
@@ -244,7 +246,7 @@ function removeFile(index: number): void {
               variant="secondary"
               @click="removeFile(idx)"
             >
-              <X :size="16" />
+              <X size="var(--icon-s)" />
             </AppIconButton>
           </template>
         </AppFilePreview>
@@ -326,8 +328,8 @@ function removeFile(index: number): void {
 
 .app-dropzone__input {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  width: var(--control-stroke);
+  height: var(--control-stroke);
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
@@ -339,9 +341,9 @@ function removeFile(index: number): void {
   display: flex;
   align-items: center;
   gap: var(--space-12);
-  min-height: 76px;
+  min-height: calc(var(--control-size-m) + var(--space-32));
   padding: var(--space-12) var(--space-16);
-  border: 1.5px dashed var(--border-strong);
+  border: calc(1.5 * var(--control-stroke)) dashed var(--border-strong);
   border-radius: var(--radius-control-m);
   background: var(--surface-2);
   color: var(--text-1);
@@ -352,7 +354,7 @@ function removeFile(index: number): void {
 }
 
 .app-dropzone--compact .app-dropzone__zone {
-  min-height: 54px;
+  min-height: calc(var(--control-size-s) + var(--space-20) + 2 * var(--control-stroke));
   padding: var(--space-10) var(--space-12);
   gap: var(--space-10);
 }
@@ -383,8 +385,8 @@ function removeFile(index: number): void {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 38px;
-  height: 38px;
+  width: var(--control-size-m);
+  height: var(--control-size-m);
   border-radius: var(--radius-control-s);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent);
@@ -392,8 +394,8 @@ function removeFile(index: number): void {
 }
 
 .app-dropzone--compact .app-dropzone__icon {
-  width: 32px;
-  height: 32px;
+  width: var(--control-size-s);
+  height: var(--control-size-s);
 }
 
 .app-dropzone--dragging .app-dropzone__icon {
@@ -430,7 +432,7 @@ function removeFile(index: number): void {
   padding: var(--space-4) var(--space-10);
   border-radius: var(--radius-badge-pill);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   font-size: var(--type-link-small-size);
   line-height: var(--type-link-small-line);
   font-weight: var(--type-link-small-weight);
@@ -455,7 +457,7 @@ function removeFile(index: number): void {
   display: grid;
   gap: var(--space-6);
   padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-s);
   background: var(--surface);
 }
@@ -484,7 +486,7 @@ function removeFile(index: number): void {
 }
 
 .app-dropzone__cancel {
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   background: transparent;
   color: var(--danger-text);
   border-radius: var(--radius-control-s);
@@ -514,7 +516,7 @@ function removeFile(index: number): void {
 }
 
 .app-dropzone__retry {
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   background: var(--surface);
   color: var(--text-1);
   border-radius: var(--radius-control-s);
@@ -533,7 +535,7 @@ function removeFile(index: number): void {
 @media (pointer: coarse) {
   .app-dropzone__cancel,
   .app-dropzone__retry {
-    min-height: 44px;
+    min-height: var(--control-size-m);
   }
 }
 </style>

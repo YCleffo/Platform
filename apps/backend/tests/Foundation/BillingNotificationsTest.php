@@ -117,6 +117,33 @@ SQL, [':binding_id' => $this->binding['binding_id'], ':installation_id' => $this
         parent::tearDown();
     }
 
+    public function testAddressDiscoveryIsPersonalAndRemoteConfirmationAloneCannotEnableDelivery(): void
+    {
+        $feed = $this->feed([]);
+        $policy = $this->policy($feed);
+        $id = $this->binding['binding_id'];
+        self::assertNull($policy->status($this->neighborOrgId, $this->adminAccountId));
+        self::assertSame([
+            'address' => implode(':', [$this->installations->localId(), $this->neighborOrgId, $this->neighborAccountId]),
+            'bindingId' => null,
+            'status' => 'none',
+        ], $policy->status($this->neighborOrgId, $this->neighborAccountId));
+        $status = fn() => $policy->status($this->orgId, $this->adminAccountId);
+        self::assertSame('confirmed', $status()['status']);
+        self::assertSame($id, $status()['bindingId']);
+        $this->db->createCommand('DELETE FROM notifications.billing_recipient_consents WHERE binding_id = CAST(:id AS uuid)', [':id' => $id])->execute();
+        self::assertSame('pending', $status()['status']);
+        self::assertNull($policy->current());
+        self::assertFalse($policy->change($id, $this->neighborOrgId, $this->neighborAccountId, false));
+        self::assertTrue($policy->change($id, $this->orgId, $this->adminAccountId, false));
+        self::assertSame('confirmed', $status()['status']);
+        $this->db->createCommand('UPDATE notifications.billing_recipient_consents SET revoked_at = now() WHERE binding_id = CAST(:id AS uuid)', [':id' => $id])->execute();
+        self::assertSame('revoking', $status()['status']);
+        self::assertNull($policy->current());
+        self::assertTrue($policy->change($id, $this->orgId, $this->adminAccountId, true));
+        self::assertSame('none', $status()['status']);
+    }
+
     public function testBillingEventIsDeliveredOnlyToTheConfirmedAccountAndIsIdempotent(): void
     {
         $event = BillingNotificationEvent::tryFromFeed($this->item(10, 'invoice.created', [
@@ -328,6 +355,13 @@ SQL, [':id' => $noticeId])->queryColumn();
             public function recipient(string $controlPlaneUrl, string $authorization): ?BillingNotificationBinding
             {
                 return BillingNotificationBinding::fromFeed($this->binding);
+            }
+            public function proposal(string $controlPlaneUrl, string $authorization, array $identity): ?array
+            {
+                if ($this->binding === null || $identity != array_intersect_key($this->binding, $identity)) {
+                    return null;
+                }
+                return ['binding_id' => $this->binding['binding_id'], 'confirmed' => true];
             }
             public function changeRecipient(string $controlPlaneUrl, string $authorization, array $identity, bool $revoke): bool
             {

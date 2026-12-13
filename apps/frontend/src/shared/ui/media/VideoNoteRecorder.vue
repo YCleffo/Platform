@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { mediaController } from '@/shared/media/mediaController';
 import { formatClockDuration } from '@/shared/formatting/duration';
@@ -40,7 +40,7 @@ const previewUrl = ref<string | null>(null);
 const errorMessage = ref<string | null>(null);
 
 let mediaRecorder: MediaRecorder | null = null;
-let streamInstance: MediaStream | null = null;
+const streamInstance = shallowRef<MediaStream | null>(null);
 let chunks: Blob[] = [];
 let disposed = false;
 let cancelled = false;
@@ -70,11 +70,11 @@ function getSupportedVideoMimeType(): string {
 }
 
 function cleanupStream(): void {
-  if (streamInstance) {
-    for (const track of streamInstance.getTracks()) {
+  if (streamInstance.value) {
+    for (const track of streamInstance.value.getTracks()) {
       track.stop();
     }
-    streamInstance = null;
+    streamInstance.value = null;
   }
   if (timerId.value) {
     window.clearInterval(timerId.value);
@@ -103,7 +103,7 @@ async function initCamera(): Promise<void> {
       for (const track of stream.getTracks()) track.stop();
       return;
     }
-    streamInstance = stream;
+    streamInstance.value = stream;
     if (videoPreviewRef.value) {
       videoPreviewRef.value.srcObject = stream;
       void videoPreviewRef.value.play();
@@ -115,7 +115,7 @@ async function initCamera(): Promise<void> {
 }
 
 function startRecording(): void {
-  if (!streamInstance) return;
+  if (!streamInstance.value) return;
   mediaController.notifyRecordingStart();
   errorMessage.value = null;
   recordedBlob.value = null;
@@ -126,7 +126,7 @@ function startRecording(): void {
   try {
     const mimeType = getSupportedVideoMimeType();
     const options = mimeType ? { mimeType } : undefined;
-    mediaRecorder = new MediaRecorder(streamInstance, options);
+    mediaRecorder = new MediaRecorder(streamInstance.value, options);
 
     mediaRecorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) {
@@ -135,8 +135,13 @@ function startRecording(): void {
     };
 
     mediaRecorder.onstop = () => {
-      cleanupStream();
       if (disposed || cancelled) return;
+      isRecording.value = false;
+      if (!chunks.length) {
+        errorMessage.value = t('media.emptyRecording');
+        return;
+      }
+      cleanupStream();
       const type = mediaRecorder?.mimeType || 'video/webm';
       const blob = new Blob(chunks, { type });
       recordedBlob.value = blob;
@@ -163,7 +168,6 @@ function stopRecording(): void {
   if (mediaRecorder && mediaRecorder.state !== 'inactive') {
     mediaRecorder.stop();
   }
-  isRecording.value = false;
   if (timerId.value) {
     window.clearInterval(timerId.value);
     timerId.value = null;
@@ -241,14 +245,15 @@ onBeforeUnmount(() => {
     <!-- Camera/Preview circular bubble -->
     <div
       class="app-video-note-recorder__bubble"
-      :style="{ width: `${size}px`, height: `${size}px` }"
+      :style="{ inlineSize: `min(100%, ${size}px)` }"
     >
       <!-- Circular Progress Ring while recording -->
       <svg
         v-if="isRecording"
         class="app-video-note-recorder__ring"
-        :width="size"
-        :height="size"
+        :viewBox="`0 0 ${size} ${size}`"
+        width="100%"
+        height="100%"
       >
         <circle
           class="app-video-note-recorder__ring-bg"
@@ -310,7 +315,7 @@ onBeforeUnmount(() => {
       >
         <AppIcon
           name="play"
-          :size="32"
+          size="var(--icon-xl)"
         />
       </button>
 
@@ -318,6 +323,7 @@ onBeforeUnmount(() => {
       <div
         v-if="errorMessage"
         class="app-video-note-recorder__error"
+        role="alert"
       >
         <p>{{ errorMessage }}</p>
       </div>
@@ -336,20 +342,20 @@ onBeforeUnmount(() => {
         >
           <AppIcon
             name="close"
-            :size="20"
+            size="var(--icon-m)"
           />
         </button>
         <button
           v-tooltip="true"
           type="button"
           class="app-video-note-recorder__btn app-video-note-recorder__btn--record"
-          :aria-label="t('media.record')"
-          :disabled="!!errorMessage"
+          :aria-label="t('media.recordVideoNote')"
+          :disabled="!streamInstance"
           @click="startRecording"
         >
           <AppIcon
             name="record"
-            :size="32"
+            size="var(--icon-xl)"
           />
         </button>
       </template>
@@ -365,7 +371,7 @@ onBeforeUnmount(() => {
         >
           <AppIcon
             name="close"
-            :size="20"
+            size="var(--icon-m)"
           />
         </button>
         <button
@@ -377,7 +383,7 @@ onBeforeUnmount(() => {
         >
           <AppIcon
             name="stop"
-            :size="24"
+            size="var(--icon-l)"
           />
         </button>
       </template>
@@ -393,7 +399,7 @@ onBeforeUnmount(() => {
         >
           <AppIcon
             name="restart"
-            :size="18"
+            size="var(--icon-control)"
           />
         </button>
         <button
@@ -405,7 +411,7 @@ onBeforeUnmount(() => {
         >
           <AppIcon
             name="send"
-            :size="18"
+            size="var(--icon-control)"
           />
         </button>
         <button
@@ -417,7 +423,7 @@ onBeforeUnmount(() => {
         >
           <AppIcon
             name="close"
-            :size="20"
+            size="var(--icon-m)"
           />
         </button>
       </template>
@@ -433,7 +439,7 @@ onBeforeUnmount(() => {
   gap: var(--space-16);
   padding: var(--space-16);
   background-color: var(--overlay-surface);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-card-m);
   box-shadow: var(--shadow-soft);
   max-width: 320px;
@@ -442,10 +448,11 @@ onBeforeUnmount(() => {
 
 .app-video-note-recorder__bubble {
   position: relative;
+  aspect-ratio: 1;
   border-radius: var(--radius-circle);
   overflow: hidden;
   background-color: var(--media-stage);
-  box-shadow: 0 0 0 2px var(--border);
+  box-shadow: 0 0 0 var(--control-stroke-strong) var(--border);
   flex-shrink: 0;
 }
 
@@ -505,8 +512,8 @@ onBeforeUnmount(() => {
 }
 
 .app-video-note-recorder__dot {
-  width: 8px;
-  height: 8px;
+  width: var(--space-8);
+  height: var(--space-8);
   border-radius: var(--radius-circle);
   background-color: var(--danger);
   animation: app-vn-pulse var(--motion-caret-duration) infinite alternate;
@@ -526,8 +533,8 @@ onBeforeUnmount(() => {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 52px;
-  height: 52px;
+  width: max(var(--action-touch-min), var(--control-size-l));
+  height: max(var(--action-touch-min), var(--control-size-l));
   border-radius: var(--radius-circle);
   border: none;
   background: var(--media-control-scrim);
@@ -557,6 +564,7 @@ onBeforeUnmount(() => {
 
 .app-video-note-recorder__actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--space-16);
@@ -587,30 +595,30 @@ onBeforeUnmount(() => {
 }
 
 .app-video-note-recorder__btn--cancel {
-  width: 40px;
-  height: 40px;
+  width: max(var(--action-touch-min), var(--control-size-m));
+  height: max(var(--action-touch-min), var(--control-size-m));
   background: var(--surface-2);
   color: var(--text-2);
 }
 
 .app-video-note-recorder__btn--record {
-  width: 52px;
-  height: 52px;
+  width: max(var(--action-touch-min), var(--control-size-l));
+  height: max(var(--action-touch-min), var(--control-size-l));
   background: transparent;
   color: var(--danger-text);
-  border: 1px solid var(--danger);
+  border: var(--control-stroke) solid var(--danger);
 }
 
 .app-video-note-recorder__btn--stop {
-  width: 52px;
-  height: 52px;
+  width: max(var(--action-touch-min), var(--control-size-l));
+  height: max(var(--action-touch-min), var(--control-size-l));
   background: var(--danger-solid);
   color: var(--on-danger);
 }
 
 .app-video-note-recorder__btn--retake {
-  width: 44px;
-  height: 44px;
+  width: var(--control-size-m);
+  height: var(--control-size-m);
   background: var(--surface-hover);
   color: var(--text-1);
   font-size: var(--type-h2-size);
@@ -619,8 +627,8 @@ onBeforeUnmount(() => {
 }
 
 .app-video-note-recorder__btn--send {
-  width: 52px;
-  height: 52px;
+  width: max(var(--action-touch-min), var(--control-size-l));
+  height: max(var(--action-touch-min), var(--control-size-l));
   background: var(--accent);
   color: var(--on-accent);
   font-size: var(--type-h1-size);

@@ -170,6 +170,7 @@ watch(
       compact
     />
     <AppDataTable
+      :refreshable="{ loading, disabled: busy }"
       v-model:query="search"
       v-model:sort="sort"
       :label="t('admin.modules')"
@@ -196,19 +197,6 @@ watch(
           :label="t('configuration.searchModules')"
           header-search="local"
         />
-      </template>
-      <template #toolbar-actions="{ compact }">
-        <AppButton
-          :icon="compact ? undefined : 'restart'"
-          :leading-icon="compact ? 'restart' : undefined"
-          :label="compact ? undefined : t('configuration.refresh')"
-          variant="secondary"
-          :loading="loading"
-          :disabled="busy"
-          @click="refresh"
-        >
-          <template v-if="compact">{{ t('configuration.refresh') }}</template>
-        </AppButton>
       </template>
       <template #cell-enabled="{ row }">
         <AppBadge :variant="row.enabled ? 'success' : 'neutral'">

@@ -35,8 +35,9 @@ final readonly class ListAccountAuditEvents
         $limit = max(1, min($limit, 100));
         $cursorId = $cursor !== null && ctype_digit($cursor) ? (int) $cursor : null;
         $action = trim($action);
-        if (mb_strlen($action) > 160) {
-            throw new \InvalidArgumentException('Action filter is too long.');
+        if (!mb_check_encoding($action, 'UTF-8') || mb_strlen($action) > 160
+            || preg_match('/[\x00-\x1F\x7F]/', $action)) {
+            throw new \InvalidArgumentException('Invalid action filter.');
         }
         if (!in_array($outcome, ['', 'success', 'failure', 'denied'], true)) {
             throw new \InvalidArgumentException('Invalid audit outcome.');
@@ -45,8 +46,8 @@ final readonly class ListAccountAuditEvents
         $where = ['commercial_account_id = ?'];
         $params = [$accountId];
         if ($action !== '') {
-            $where[] = 'action LIKE ?';
-            $params[] = $action . '%';
+            $where[] = 'starts_with(action, ?)';
+            $params[] = $action;
         }
         if ($outcome !== '') {
             $where[] = 'outcome = ?';

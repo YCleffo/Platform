@@ -1,4 +1,4 @@
-import type { EducationContext } from './api';
+import type { EducationContext } from './educationTypes';
 
 const EDUCATION_REDIRECT_PATTERN =
   /^\/(parent|education\/(?:parent-activate|contexts|profile|interface)|today|calendar|people|messages|more|lessons|groups|students|student|programs|devices|materials|notifications|attention|homework)(?:[/?#]|$)/;

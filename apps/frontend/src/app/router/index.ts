@@ -631,10 +631,13 @@ export function createAppRouter(
     const position = history.state.position;
     activeHistoryPosition = typeof position === 'number' ? position : null;
     if (to.path === from.path || to.hash) return;
+    const previousFocus = typeof document === 'undefined' ? null : document.activeElement;
     void nextTick(() => {
       const focusMain = (): void => {
-        if (typeof document === 'undefined') return;
+        if (typeof document === 'undefined' || router.currentRoute.value !== to) return;
         const active = document.activeElement;
+        // A user or the destination form may have moved focus before this frame.
+        if (active !== previousFocus && active && active !== document.body) return;
         if (
           active instanceof HTMLElement &&
           active !== document.body &&

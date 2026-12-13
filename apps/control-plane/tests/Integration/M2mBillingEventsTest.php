@@ -18,6 +18,59 @@ use Symfony\Component\HttpFoundation\Request;
 
 final class M2mBillingEventsTest extends InvoiceTestCase
 {
+    public function testOwnerAndRecipientCanInspectOnlyTheirOwnDesignations(): void
+    {
+        [$owner, $account] = $this->invoiceContext('owner-recipient', currency: 'RUB');
+        [$otherOwner, $other] = $this->invoiceContext('foreign-recipient', currency: 'RUB');
+        $this->connection->executeStatement("UPDATE commercial.commercial_accounts SET status = 'active' WHERE id IN (?, ?)", [$account, $other]);
+        $service = new BillingNotificationRecipient($this->connection, new AccountAuthorization($this->connection));
+        self::assertSame(['items' => [], 'has_more' => false], $service->forOwner($otherOwner, $other, 0));
+        $deployment = $this->deployment($account);
+        $this->deployment($other);
+        $rows = $service->forOwner($owner, $account, 0)['items'];
+        self::assertCount(1, $rows);
+        self::assertSame('none', $rows[0]['status']);
+        $installation = (string) $rows[0]['installation_id'];
+        $org = $this->uuid();
+        $user = $this->uuid();
+        $id = $service->grant($owner, $account, $deployment, $org, $user, $installation);
+        $credentials = $this->credentials();
+        $controller = new M2mBillingEventsController($credentials, new DeploymentScopePolicy(),
+            new BillingNotificationFeed($this->connection, $service), $service);
+        self::assertSame(401, $controller->recipientStatus(Request::create('/api/m2m/billing/recipient/status', 'POST'))->getStatusCode());
+        $request = function (bool $canManage) use ($credentials, $deployment, $installation, $user, $org): Request {
+            $credential = $credentials->create($deployment, $canManage ? ['entitlements.read', 'usage.write'] : ['entitlements.read'],
+                (new \DateTimeImmutable('+1 day'))->format(DATE_ATOM));
+            self::assertNotNull($credential);
+            return Request::create('/api/m2m/billing/recipient/status', 'POST', [], [], [], [
+                'HTTP_AUTHORIZATION' => 'Service ' . $credential['credential']['credentialId'] . '.' . $credential['secret'],
+                'CONTENT_TYPE' => 'application/json',
+            ], json_encode(['installation_id' => $installation, 'organization_id' => $org, 'account_id' => $user], JSON_THROW_ON_ERROR));
+        };
+        self::assertSame(403, $controller->recipientStatus($request(false))->getStatusCode());
+        $response = $controller->recipientStatus($request(true));
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['proposal' => ['binding_id' => $id, 'confirmed' => false]],
+            json_decode((string) $response->getContent(), true, 32, JSON_THROW_ON_ERROR));
+        self::assertSame('pending', $service->forOwner($owner, $account, 0)['items'][0]['status']);
+        self::assertNull($service->proposal($deployment, $this->uuid(), $org, $user));
+        self::assertNull($service->proposal($deployment, $installation, $org, $this->uuid()));
+        self::assertSame(['binding_id' => $id, 'confirmed' => false], $service->proposal($deployment, $installation, $org, $user));
+        try {
+            $service->grant($owner, $account, $deployment, $org, $this->uuid(), $installation);
+            self::fail('A stale nomination overwrote the current choice.');
+        } catch (\DomainException) {
+            self::assertSame($id, $service->forOwner($owner, $account, 0)['items'][0]['binding_id']);
+        }
+        self::assertTrue($service->confirm($deployment, $installation, $id, $org, $user));
+        self::assertSame(['binding_id' => $id, 'confirmed' => true], $service->proposal($deployment, $installation, $org, $user));
+        self::assertTrue($service->revokeLocal($deployment, $installation, $id, $org, $user));
+        self::assertNull($service->proposal($deployment, $installation, $org, $user));
+        self::assertSame('none', $service->forOwner($owner, $account, 0)['items'][0]['status']);
+        $this->expectException(\Symfony\Component\Security\Core\Exception\AccessDeniedException::class);
+        $service->forOwner($otherOwner, $account, 0);
+    }
+
     public function testFeedIsScopedCanonicalAndCursorPaged(): void
     {
         [$owner, $account, $profile, , , $subscription] = $this->invoiceContext('billing-feed-a', currency: 'RUB');

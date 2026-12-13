@@ -98,7 +98,7 @@ const emit = defineEmits<{
   justify-content: space-between;
   gap: var(--space-12);
   padding: var(--space-12);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
 }
 

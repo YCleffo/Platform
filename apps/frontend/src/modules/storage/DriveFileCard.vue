@@ -62,7 +62,7 @@ const { t } = useI18n();
   min-width: 0;
   padding: var(--space-10);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
 }
 

@@ -26,9 +26,12 @@ final readonly class HomeworkActivityService
                 [':id' => $cleanId, ':org' => $scope->organizationId],
             )->queryOne();
 
-            $detail = $this->homework->read('student_detail', $scope, [], $cleanId);
+            $detail = $this->homework->readDetail($scope, $cleanId, true);
+            $configuration = $detail['assignment']['activityConfig'] ?? null;
             if (
-                !in_array($detail['assignment']['type'], ['typing', 'activity'], true)
+                !isset($detail['submission'], $detail['recipient'])
+                || !is_array($configuration)
+                || !in_array($detail['assignment']['type'], ['typing', 'activity'], true)
                 || $detail['assignment']['status'] !== 'PUBLISHED'
                 || !in_array($detail['submission']['state'], ['NOT_STARTED', 'IN_PROGRESS', 'RETURNED'], true)
             ) {
@@ -57,7 +60,7 @@ final readonly class HomeworkActivityService
             }
 
             return $this->education->startHomeworkAttempt($scope, (string) $detail['assignment']['activityCode'], [
-                ...$detail['assignment']['activityConfig'],
+                ...$configuration,
                 'assignmentId' => $activityAssignmentId,
                 'source' => 'browser',
             ], $identity);

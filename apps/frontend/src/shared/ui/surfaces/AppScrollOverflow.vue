@@ -40,9 +40,23 @@ watch(
     };
     const resize = new ResizeObserver(schedule);
     resize.observe(viewport);
-    resize.observe(content);
+    // Lists and dialog bodies have multiple siblings. A late image or
+    // expanded section can change scrollHeight without resizing the viewport.
+    if (content === viewport) {
+      for (const child of viewport.children) resize.observe(child);
+    } else resize.observe(content);
     if (fixedEndControl) resize.observe(fixedEndControl);
-    const mutations = new MutationObserver(schedule);
+    const mutations = new MutationObserver((records) => {
+      if (content === viewport) {
+        for (const record of records) {
+          if (record.target !== viewport || record.type !== 'childList') continue;
+          for (const node of record.removedNodes)
+            if (node instanceof Element) resize.unobserve(node);
+          for (const node of record.addedNodes) if (node instanceof Element) resize.observe(node);
+        }
+      }
+      schedule();
+    });
     mutations.observe(content, { childList: true, subtree: true, characterData: true });
     schedule();
     cleanup(() => {

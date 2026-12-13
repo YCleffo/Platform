@@ -98,7 +98,7 @@ onMounted(() => void load(true));
           @click="load(true)"
         >
           <RotateCw
-            :size="18"
+            size="var(--icon-control)"
             aria-hidden="true"
           />
         </AppIconButton>
@@ -128,7 +128,7 @@ onMounted(() => void load(true));
         <h2 class="ws-directory__name">
           <AppIcon
             :name="entry.icon"
-            :size="20"
+            size="var(--icon-m)"
             aria-hidden="true"
           />
           {{ t(`workspace.directory.${entry.key}.name`) }}

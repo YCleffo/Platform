@@ -1,28 +1,41 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { useEducationFeedback } from '../resources';
+import { computed, ref, watch } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
-import EducationState from '../EducationState.vue';
 import { useEducationI18n } from '../i18n';
+import { useStudentChoices } from '../useStudentChoices';
 import type { DeviceDetail } from './api';
+const { stateError } = useEducationFeedback();
 
 const props = defineProps<{
   open: boolean;
   device: DeviceDetail | null;
-  students: { id: string; name?: string }[];
-  rosterLoading: boolean;
-  rosterError: unknown;
   busy: boolean;
   detailLoading: boolean;
   assignAllowed: boolean;
   error: string;
 }>();
-const emit = defineEmits<{ close: []; assign: []; retry: [] }>();
+const emit = defineEmits<{ close: []; assign: [studentId: string] }>();
 const { t } = useEducationI18n();
 
-const search = defineModel<string>('search', { required: true });
-const studentId = defineModel<string>('studentId', { required: true });
+const {
+  search,
+  students,
+  loading,
+  error: rosterError,
+  refresh,
+  loadMore,
+  hasMore,
+} = useStudentChoices(undefined, () => props.open);
+const studentId = ref('');
+watch([students, () => props.device?.id], ([rows, deviceId], [, previousId]) => {
+  if (deviceId !== previousId || !rows.some((student) => student.id === studentId.value))
+    studentId.value = '';
+});
 
 const title = computed(() =>
   props.device
@@ -44,37 +57,62 @@ const title = computed(() =>
         id="roster-search"
         v-model="search"
         :label="t('education.searchStudents')"
+        :disabled="busy"
         show-label
-        maxlength="80"
+        maxlength="160"
       />
-      <EducationState
-        :loading="rosterLoading"
-        :error="rosterError"
-        :empty="students.length ? undefined : t('education.noPeople')"
-        @retry="emit('retry')"
+      <AppContentState
+        :loading="loading && !students.length"
+        v-bind="stateError(rosterError)"
+        :empty="students.length || hasMore ? undefined : t('education.noPeople')"
+        :search-empty="
+          !students.length && search.trim() ? t('education.noSearchResults') : undefined
+        "
+        :allow-global-search="false"
+        compact
+        retry
+        @clear-search="search = ''"
+        @retry="refresh"
       />
-      <div
+      <AppScrollArea
         v-if="students.length"
-        class="edu-roster-list app-scroll-surface--compact"
+        v-slot="{ viewport }"
+        overlay
       >
-        <button
-          v-for="student in students"
-          :key="student.id"
-          type="button"
-          :aria-pressed="studentId === student.id"
-          class="edu-roster-item"
-          :class="{ 'edu-roster-item--selected': studentId === student.id }"
-          @click="studentId = student.id"
+        <div
+          v-bind="viewport"
+          class="edu-roster-list"
         >
-          <strong>{{ student.name || student.id }}</strong>
-          <span class="app-secondary-text">{{ student.id.slice(0, 8) }}</span>
-        </button>
-      </div>
+          <button
+            v-for="student in students"
+            :key="student.id"
+            type="button"
+            :disabled="busy"
+            :aria-pressed="studentId === student.id"
+            class="edu-roster-item"
+            :class="{ 'edu-roster-item--selected': studentId === student.id }"
+            @click="studentId = student.id"
+          >
+            <strong>{{ student.name || student.id }}</strong>
+            <span class="app-secondary-text">{{ student.id.slice(0, 8) }}</span>
+          </button>
+        </div>
+      </AppScrollArea>
+      <AppButton
+        v-if="hasMore && !rosterError"
+        type="button"
+        variant="soft"
+        :disabled="busy || loading"
+        :loading="loading"
+        @click="loadMore"
+      >
+        {{ t('education.loadMore') }}
+      </AppButton>
       <div class="app-inline-actions">
         <AppButton
           type="button"
           :disabled="busy || detailLoading || !assignAllowed || !studentId"
-          @click="emit('assign')"
+          @click="emit('assign', studentId)"
           variant="primary"
         >
           {{ t('education.startPreparation') }}
@@ -102,8 +140,7 @@ const title = computed(() =>
 <style scoped>
 .edu-roster-list {
   max-height: 220px;
-  overflow-y: auto;
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   margin: var(--space-12) 0;
 }
 
@@ -115,7 +152,7 @@ const title = computed(() =>
   gap: var(--space-8);
   cursor: pointer;
   border: 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--control-stroke) solid var(--border);
   background: transparent;
   color: var(--text-1);
   font: inherit;
@@ -128,7 +165,7 @@ const title = computed(() =>
 
 .edu-roster-item--selected {
   background: var(--surface-2);
-  box-shadow: inset 2px 0 0 var(--focus-border);
+  box-shadow: inset var(--control-stroke-strong) 0 0 var(--focus-border);
 }
 
 .edu-dialog-stack {

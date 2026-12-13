@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPinia, disposePinia } from 'pinia';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiResponseError } from '@/shared/api/errors';
 import { activityApi } from './activityApi';
 import { educationApi } from './api';
 import { studentPortalApi } from './student/api';
+import { useEducationWorkspace } from './workspace';
 
 vi.mock('@/shared/api/core/adminHttp', () => ({
   coreAdminHttp: { request: vi.fn(), binary: vi.fn() },
@@ -23,6 +25,31 @@ const header = {
 
 describe('Education response boundary', () => {
   beforeEach(() => vi.mocked(coreAdminHttp.request).mockReset());
+
+  it('reconciles an uncertain teacher profile write without requesting a second header', async () => {
+    const pinia = createPinia();
+    const workspace = useEducationWorkspace(pinia);
+    try {
+      const request = vi.mocked(coreAdminHttp.request);
+      request.mockResolvedValueOnce(header);
+      workspace.organizationId = id;
+      expect(request).toHaveBeenCalledExactlyOnceWith(
+        '/education/today/header?includeUnread=0',
+        expect.any(Object),
+      );
+      request.mockClear().mockResolvedValueOnce({ ...header, displayName: 'Updated teacher' });
+      await workspace.refreshHeader('reconcileProfile');
+      expect(request).toHaveBeenCalledExactlyOnceWith(
+        '/education/profile',
+        expect.objectContaining({ headers: { 'X-Education-Organization': id } }),
+      );
+      expect(workspace.header?.displayName).toBe('Updated teacher');
+      expect(workspace.headerError).toBeNull();
+    } finally {
+      workspace.reset();
+      disposePinia(pinia);
+    }
+  });
 
   it('accepts all enabled built-in definition kinds in the teacher and student catalogs', async () => {
     const items = [
@@ -47,25 +74,131 @@ describe('Education response boundary', () => {
     await expect(studentPortalApi.activities(id)).resolves.toEqual({ items });
   });
 
-  it('sends the student name filter and continuation offset to the scoped roster API', async () => {
+  it('requests a single group assignment page and validates its recipient label', async () => {
+    const assignment = {
+      id,
+      activityId: id,
+      activityCode: 'platform-typing',
+      activityName: 'Typing',
+      studentId: id,
+      studentPersonId: id,
+      studentName: 'Ada',
+      groupId: null,
+      groupName: null,
+      config: {},
+      completion: null,
+      opensAt: null,
+      dueAt: null,
+      createdAt: header.now,
+    };
+    const page = { items: [assignment], offset: 50, limit: 50, nextOffset: null };
+    const request = vi.mocked(coreAdminHttp.request).mockResolvedValueOnce(page);
+    await expect(educationApi.activityAssignments(id, 50, undefined, id)).resolves.toEqual(page);
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      `/education/activities/assignments?groupId=${id}&offset=50`,
+      expect.objectContaining({ headers: { 'X-Education-Organization': id } }),
+    );
+    request.mockResolvedValueOnce({
+      ...page,
+      offset: 0,
+      items: [{ ...assignment, studentName: {} }],
+    });
+    await expect(educationApi.activityAssignments(id, 0, undefined, id)).rejects.toBeInstanceOf(
+      ApiResponseError,
+    );
+  });
+
+  it('sends the selected student to progress queries before paging and rejects a wrong cursor', async () => {
+    const from = '2026-11-01';
+    const to = '2026-11-06';
+    const page = { items: [], from, to, limit: 50, offset: 0, nextOffset: null };
+    const request = vi.mocked(coreAdminHttp.request).mockResolvedValueOnce(page);
+    const load = () =>
+      activityApi.groupProgress(id, id, from, to, 'platform-typing', undefined, 0, id);
+    await expect(load()).resolves.toEqual(page);
+    const url = new URL(request.mock.calls[0]![0], 'http://localhost');
+    expect(url.pathname).toBe(`/education/groups/${id}/activity-progress`);
+    expect(url.searchParams.get('studentId')).toBe(id);
+    expect(url.searchParams.get('offset')).toBe('0');
+    request.mockResolvedValueOnce({ ...page, nextOffset: 0 });
+    await expect(load()).rejects.toBeInstanceOf(ApiResponseError);
+  });
+
+  it('sends attempt filters to the group endpoint and accepts revoked attempts', async () => {
     const page = {
-      items: [{ id, personId: id, name: 'Маяк & дети', createdAt: header.now }],
+      items: [
+        {
+          id,
+          personId: id,
+          studentId: id,
+          name: 'Ada',
+          status: 'revoked',
+          source: 'browser',
+          startedAt: header.now,
+          finishedAt: null,
+          revokedAt: header.now,
+          passed: null,
+        },
+      ],
       limit: 50,
       offset: 50,
       nextOffset: null,
     };
     vi.mocked(coreAdminHttp.request).mockResolvedValue(page);
     const signal = new AbortController().signal;
-    await expect(educationApi.students(id, 50, signal, '  Маяк & дети  ')).resolves.toEqual(page);
-    const request = vi.mocked(coreAdminHttp.request).mock.calls[0]!;
-    const url = new URL(request[0], 'http://localhost');
-    expect(url.pathname).toBe('/education/students');
-    expect(url.searchParams.get('q')).toBe('Маяк & дети');
-    expect(url.searchParams.get('offset')).toBe('50');
-    expect(request[1]).toEqual(
+    const filters = { from: '2026-11-01', to: '2026-11-06', studentId: id };
+    await expect(
+      educationApi.groupActivityResults(id, id, 'platform-typing', 50, signal, filters),
+    ).resolves.toEqual(page);
+    const [url, config] = vi.mocked(coreAdminHttp.request).mock.calls[0]!;
+    const request = new URL(url, 'http://localhost');
+    expect(request.pathname).toBe(`/education/groups/${id}/activity-results`);
+    expect(Object.fromEntries(request.searchParams)).toEqual({
+      activity: 'platform-typing',
+      offset: '50',
+      ...filters,
+    });
+    expect(config).toEqual(
       expect.objectContaining({ headers: { 'X-Education-Organization': id }, signal }),
     );
+    await educationApi.groupActivityResults(id, id, 'platform-typing');
+    const unfiltered = new URL(
+      vi.mocked(coreAdminHttp.request).mock.lastCall![0],
+      'http://localhost',
+    );
+    expect(Object.fromEntries(unfiltered.searchParams)).toEqual({
+      activity: 'platform-typing',
+      offset: '0',
+    });
   });
+
+  it.each([false, true])(
+    'sends the student filter and continuation offset to the roster API (group: %s)',
+    async (group) => {
+      const page = {
+        items: [{ id, personId: id, name: 'Маяк & дети', createdAt: header.now }],
+        limit: 50,
+        offset: 50,
+        nextOffset: null,
+      };
+      vi.mocked(coreAdminHttp.request).mockResolvedValue(page);
+      const signal = new AbortController().signal;
+      const search = '  Маяк & дети  ';
+      await expect(
+        group
+          ? educationApi.groupStudents(id, id, 50, signal, search)
+          : educationApi.students(id, 50, signal, search),
+      ).resolves.toEqual(page);
+      const request = vi.mocked(coreAdminHttp.request).mock.calls[0]!;
+      const url = new URL(request[0], 'http://localhost');
+      expect(url.pathname).toBe(group ? `/education/groups/${id}/students` : '/education/students');
+      expect(url.searchParams.get('q')).toBe('Маяк & дети');
+      expect(url.searchParams.get('offset')).toBe('50');
+      expect(request[1]).toEqual(
+        expect.objectContaining({ headers: { 'X-Education-Organization': id }, signal }),
+      );
+    },
+  );
 
   it('sends both civil dates for calendar activity progress and retains the default read', async () => {
     const progress = {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Lesson } from './api';
+import type { Lesson } from './educationTypes';
 import { educationStatusVariant, lessonDisplayStatus, lessonStarted } from './status';
 
 const lesson: Lesson = {

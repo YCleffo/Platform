@@ -1,7 +1,22 @@
+import {
+  isUuid as uuid,
+  isRecord as record,
+  isString as text,
+  isNumber as number,
+  isNullableString as nullableText,
+} from '@/shared/api/guards';
+import {
+  type Guard,
+  pageGuard,
+  portalLessonGuard,
+  instant,
+  nullableInstant,
+  integer,
+} from '../educationGuards';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { workspaceApi } from '@/shared/api/workspaceApi';
 import { ApiResponseError } from '@/shared/api/errors';
-import { portalLessonGuard, type PortalLesson, type Page, type ResultStatus } from '../api';
+import type { PortalLesson, Page, ResultStatus } from '../educationTypes';
 import type { ActivityConfig } from '../activityTypes';
 import { homeworkSummaryGuard, type HomeworkSummaryData } from '../homework/api';
 
@@ -53,6 +68,9 @@ export interface TypingResult {
   telemetryVerified?: boolean;
   passed?: boolean;
 }
+export interface TypingHistory extends Page<TypingResult> {
+  best: TypingResult | null;
+}
 export interface ActivityAttemptSummary {
   id: string;
   activityId: string;
@@ -91,32 +109,6 @@ export interface StudentDashboard extends StudentHome {
 export interface StudentLessonDetail extends StudentDiaryLesson {
   materials: { id: string; name: string; mime: string; sizeBytes: number; createdAt: string }[];
 }
-
-type Guard<T> = (value: unknown) => value is T;
-const record = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-const text = (value: unknown): value is string => typeof value === 'string';
-const uuid = (value: unknown): value is string =>
-  text(value) && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
-const integer = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-const number = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value);
-const instant = (value: unknown): value is string =>
-  text(value) && Number.isFinite(Date.parse(value)) && value.includes('T');
-const nullableText = (value: unknown): value is string | null => value === null || text(value);
-const nullableInstant = (value: unknown): value is string | null =>
-  value === null || instant(value);
-const pageGuard =
-  <T>(item: Guard<T>): Guard<Page<T>> =>
-  (v): v is Page<T> =>
-    record(v) &&
-    Array.isArray(v.items) &&
-    v.items.length <= 50 &&
-    v.items.every(item) &&
-    integer(v.limit) &&
-    integer(v.offset) &&
-    (v.nextOffset === null || integer(v.nextOffset));
 
 const definitionGuard: Guard<StudentActivityDefinition> = (v): v is StudentActivityDefinition =>
   record(v) &&
@@ -165,13 +157,17 @@ const typingResultGuard: Guard<TypingResult> = (v): v is TypingResult =>
   record(v) &&
   uuid(v.attemptId) &&
   integer(v.durationSeconds) &&
-  ['ru', 'en'].includes(String(v.language)) &&
+  (v.language === 'ru' || v.language === 'en') &&
   integer(v.keystrokes) &&
   integer(v.correctChars) &&
   integer(v.errors) &&
   number(v.wpm) &&
+  v.wpm >= 0 &&
   number(v.accuracy) &&
+  v.accuracy >= 0 &&
+  v.accuracy <= 100 &&
   (v.createdAt === undefined || instant(v.createdAt));
+const typingPageGuard = pageGuard(typingResultGuard);
 const attemptSummaryGuard: Guard<ActivityAttemptSummary> = (v): v is ActivityAttemptSummary =>
   record(v) &&
   uuid(v.id) &&
@@ -290,6 +286,17 @@ export const studentPortalApi = {
       `/education/student/attempts?offset=${offset}`,
       org,
       pageGuard(attemptSummaryGuard),
+      signal,
+    ),
+  typingHistory: (org: string, offset = 0, signal?: AbortSignal) =>
+    get(
+      `/education/student/typing?offset=${offset}`,
+      org,
+      (v): v is TypingHistory =>
+        typingPageGuard(v) &&
+        v.offset === offset &&
+        'best' in v &&
+        (v.best === null || typingResultGuard(v.best)),
       signal,
     ),
 };

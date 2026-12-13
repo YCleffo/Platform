@@ -98,7 +98,7 @@ const dayLabel = (day: string) =>
 .app-calendar-agenda__heading {
   margin: 0;
   padding-bottom: var(--space-6);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--control-stroke) solid var(--border);
   color: var(--text-1);
   font-size: var(--type-body-medium-emphasis-size);
   line-height: var(--type-body-medium-emphasis-line);
@@ -121,8 +121,8 @@ const dayLabel = (day: string) =>
   gap: var(--space-10);
   align-items: start;
   padding: var(--space-10);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
+  border: var(--control-stroke) solid var(--border);
+  border-left: var(--selection-indicator-width) solid var(--accent);
   border-radius: var(--radius-control-m);
   background: var(--accent-soft);
   min-width: 0;

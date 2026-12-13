@@ -16,6 +16,7 @@ import NotificationsHeader from './NotificationsHeader.vue';
 import PushStatusPanel from './PushStatusPanel.vue';
 import NotificationToolbar from './NotificationToolbar.vue';
 import NotificationPreferencesPanel from './NotificationPreferencesPanel.vue';
+import BillingRecipientPreferences from './BillingRecipientPreferences.vue';
 import NotificationGroupList from './NotificationGroupList.vue';
 import { NOTIFICATION_CATEGORIES } from './notificationCategories';
 import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
@@ -325,6 +326,12 @@ onBeforeUnmount(() => {
         @save-delivery="saveDelivery"
         @update-delivery="updateDelivery"
         @update-preference="savePref"
+      />
+      <BillingRecipientPreferences
+        v-if="showPreferences && organizationId && !parentStudentId"
+        :key="`${coreAdminSessionEpoch}:${organizationId}:${personId}`"
+        :organization-id="organizationId"
+        @revoked="inbox.reset"
       />
     </template>
 

@@ -1,0 +1,183 @@
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import { coreAdminSession } from '@/core/admin/session';
+import { i18n } from '@/shared/i18n';
+import {
+  activityApi,
+  type ActivityAttempt,
+  type ActivityItem,
+  type ActivityAttemptSummary,
+} from '@/modules/activity/activityApi';
+import { actT } from '@/modules/activity/activityI18n';
+import AssessmentResultsWorkspaceView from './AssessmentResultsWorkspaceView.vue';
+
+vi.mock('../workspace', () => ({ useEducationWorkspace: () => ({ organizationId: 'org' }) }));
+
+const attempt = {
+  id: 'second',
+  activityId: 'activity',
+  activityTitle: 'Selected result',
+  evaluation: {},
+  passed: true,
+  percentage: 100,
+  state: 'EVALUATED',
+  resultsPublished: true,
+  submittedAt: '2026-12-03T09:00:00Z',
+} as ActivityAttempt;
+
+beforeEach(() => {
+  coreAdminSession.set({
+    accessToken: 'qa-access',
+    refreshToken: 'qa-refresh',
+    accessExpiresAt: '',
+    sessionExpiresAt: '',
+    sessionId: 'qa-session',
+  });
+  vi.spyOn(activityApi, 'getActivity').mockResolvedValue({
+    id: 'activity',
+    title: 'Test',
+  } as ActivityItem);
+  vi.spyOn(activityApi, 'listActivityAttempts').mockResolvedValue({
+    items: [
+      {
+        id: 'first',
+        participantName: 'First',
+        state: 'PENDING_REVIEW',
+        passed: null,
+        percentage: null,
+      },
+      {
+        id: 'second',
+        participantName: 'Second',
+        state: 'EVALUATED',
+        passed: true,
+        percentage: 100,
+      },
+    ] as ActivityAttemptSummary[],
+  });
+});
+
+afterEach(() => {
+  coreAdminSession.clear();
+  vi.restoreAllMocks();
+});
+
+async function render() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/', component: AssessmentResultsWorkspaceView }],
+  });
+  await router.push('/');
+  const wrapper = mount(AssessmentResultsWorkspaceView, {
+    props: { assessmentId: 'activity', attemptId: 'first' },
+    global: {
+      plugins: [i18n, router],
+      directives: { tooltip: () => {} },
+      stubs: { AppPageHeader: true },
+    },
+  });
+  await flushPromises();
+  return wrapper;
+}
+
+it('keeps status badges consistent and discards the previous selection even when transport ignores abort', async () => {
+  let resolveFirst!: (value: ActivityAttempt) => void;
+  const pending = new Promise<ActivityAttempt>((resolve) => {
+    resolveFirst = resolve;
+  });
+  const get = vi
+    .spyOn(activityApi, 'getAttempt')
+    .mockReturnValueOnce(pending)
+    .mockResolvedValue(attempt);
+  const wrapper = await render();
+  try {
+    expect(wrapper.get('.edu-attempt-list .app-badge--warning').text()).toBe(
+      actT('manualReviewBadge'),
+    );
+    expect(wrapper.get('.edu-attempt-list .app-badge--success').text()).toContain('100');
+    await wrapper.setProps({ attemptId: 'second' });
+    await flushPromises();
+    expect(get.mock.calls[0]?.[2]?.aborted).toBe(true);
+    expect(get).toHaveBeenCalledTimes(2);
+    resolveFirst({ ...attempt, id: 'first', activityTitle: 'Old assessment' });
+    await flushPromises();
+    expect(wrapper.get('.uact-result-panel__title').text()).toBe('Selected result');
+    expect(wrapper.get('.uact-result-panel__badges .app-badge--success').text()).toBe(
+      actT('passedBadge'),
+    );
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('shows translated reasons and transitions in result history', async () => {
+  vi.spyOn(activityApi, 'getAttempt').mockResolvedValue({
+    ...attempt,
+    id: 'first',
+    resultHistory: [
+      {
+        id: 'grade-1',
+        actorPersonId: null,
+        createdAt: '2026-12-03T09:00:00Z',
+        reason: 'regrade',
+        fromState: 'PENDING_REVIEW',
+        toState: 'EVALUATED',
+        metadata: { previousScore: 2, newScore: 5 },
+      },
+    ],
+  });
+  const wrapper = await render();
+  try {
+    const history = wrapper.get('.uact-result-panel__history').text();
+    expect(history).toContain(actT('regraded'));
+    expect(history).toContain(`${actT('manualReviewBadge')} → ${actT('evaluatedTab')}`);
+    expect(history).toContain('2 → 5');
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('does not render a result from an unrelated activity', async () => {
+  vi.spyOn(activityApi, 'getAttempt').mockResolvedValue({
+    ...attempt,
+    id: 'first',
+    activityId: 'other',
+  });
+  const wrapper = await render();
+  try {
+    expect(wrapper.find('.uact-result-panel').exists()).toBe(false);
+    expect(wrapper.get('.app-error').text()).toContain(actT('loadError'));
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('submits a review once and ignores its late completion after the reviewer opens the next attempt', async () => {
+  const first = { ...attempt, id: 'first' };
+  vi.spyOn(activityApi, 'getAttempt').mockResolvedValueOnce(first).mockResolvedValue(attempt);
+  let complete!: (result: ActivityAttempt) => void;
+  const review = vi.spyOn(activityApi, 'reviewAttempt').mockReturnValue(
+    new Promise((resolve) => {
+      complete = resolve;
+    }),
+  );
+  const wrapper = await render();
+  try {
+    const publish = wrapper.get('.uact-result-panel__actions button');
+    await Promise.all([publish.trigger('click'), publish.trigger('click')]);
+    expect(review).toHaveBeenCalledExactlyOnceWith(
+      'org',
+      'first',
+      expect.objectContaining({ publish: true }),
+    );
+    await wrapper.setProps({ attemptId: 'second' });
+    await flushPromises();
+    complete({ ...first, activityTitle: 'Stale review' });
+    await flushPromises();
+    expect(wrapper.get('.uact-result-panel__title').text()).toBe('Selected result');
+    expect(wrapper.find('.uact-success').exists()).toBe(false);
+  } finally {
+    wrapper.unmount();
+  }
+});

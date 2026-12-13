@@ -17,9 +17,9 @@ final readonly class ListAccountsAction
         ListAccounts $listAccounts,
         ResponseFactory $responseFactory,
     ): ResponseInterface {
-        $pagination = OffsetPagination::fromQuery($request->getQueryParams());
+        $pagination = OffsetPagination::fromQuery($request->getQueryParams(), withSearch: true);
         return $responseFactory->success(
-            $listAccounts->execute($pagination->limit, $pagination->offset)->toArray(),
+            $listAccounts->execute($pagination->limit, $pagination->offset, $pagination->search)->toArray(),
         );
     }
 }

@@ -2,7 +2,7 @@
   --uchat-keyboard-offset: 0px;
   display: flex;
   height: clamp(540px, calc(100dvh - 170px), 860px);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-card-m);
   background: var(--card);
   overflow: hidden;
@@ -12,30 +12,38 @@
 
 .uchat__sidebar {
   width: 340px;
+  min-width: 0;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--border);
+  border-right: var(--control-stroke) solid var(--border);
   background: var(--surface);
   transition: var(--theme-transition);
 }
 
-.uchat__sidebar-top {
-  padding: var(--space-12);
-  border-bottom: 1px solid var(--border);
+.uchat__sidebar-top,
+.uchat__header {
+  display: flex;
+  align-items: center;
+  padding: var(--space-8) var(--space-12);
+  gap: var(--space-8);
+  border-bottom: var(--control-stroke) solid var(--border);
 }
 
-.uchat__title {
-  margin: 0;
+.uchat__room-tabs {
+  margin: var(--space-8) var(--space-12) var(--space-4);
+}
+
+.uchat__list-action {
+  align-self: center;
+  margin-block: var(--space-4);
 }
 
 .uchat__ws-pill {
   display: inline-flex;
   align-items: center;
   gap: var(--space-6);
-  padding: var(--space-2) var(--space-8);
-  border-radius: var(--radius-badge-pill);
-  border: 1px solid var(--border);
+  overflow-wrap: anywhere;
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);
   line-height: var(--type-body-small-line);
@@ -43,8 +51,9 @@
 }
 
 .uchat__dot {
-  width: 8px;
-  height: 8px;
+  flex-shrink: 0;
+  width: var(--space-8);
+  height: var(--space-8);
   border-radius: var(--radius-circle);
   background: var(--text-2);
   display: inline-block;
@@ -60,17 +69,18 @@
 
 .uchat__search {
   padding: var(--space-8) var(--space-12);
-  border-bottom: 1px solid var(--border);
+  padding-block-end: 0;
 }
 
 .uchat__search-field:empty {
   display: none;
 }
 
+.uchat__scroller {
+  flex: 1;
+}
 
 .uchat__rooms {
-  flex: 1;
-  overflow-y: auto;
   list-style: none;
   margin: 0;
   padding: var(--space-6);
@@ -82,7 +92,7 @@
 .uchat__room-btn {
   width: 100%;
   text-align: left;
-  border: 1px solid transparent;
+  border: var(--control-stroke) solid transparent;
   border-radius: var(--radius-control-m);
   background: transparent;
   padding: var(--space-10);
@@ -95,11 +105,16 @@
 }
 
 .uchat__room-btn:hover {
-  background: var(--bg);
+  background: var(--surface-hover);
+}
+
+.uchat__room-btn:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-inset);
 }
 
 .uchat__room-btn--active {
-  background: var(--bg);
+  background: var(--accent-soft-2);
   border-color: var(--accent);
 }
 
@@ -118,10 +133,6 @@
   align-items: center;
   gap: var(--space-6);
   min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.uchat__room-top > .uchat__room-name {
   flex: 1 1 auto;
 }
 
@@ -130,6 +141,13 @@
   font-weight: var(--type-body-small-weight);
   line-height: var(--type-body-small-line);
   color: var(--text-2);
+}
+
+.uchat__room-title,
+.uchat__room-preview,
+.uchat__room-heading,
+.uchat__pin-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -164,13 +182,7 @@
 }
 
 .uchat__header {
-  padding: var(--space-12) var(--space-16);
-  border-bottom: 1px solid var(--border);
   background: var(--card);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-10);
 }
 
 .uchat__header-copy {
@@ -193,6 +205,12 @@
   display: none;
 }
 
+.uchat__member-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
 .uchat__mobile-only,
 .uchat__mobile-search {
   display: none;
@@ -201,7 +219,7 @@
 .uchat__pin-bar {
   padding: var(--space-8) var(--space-16);
   background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--control-stroke) solid var(--border);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -209,11 +227,6 @@
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);
   line-height: var(--type-body-small-line);
-}
-
-.uchat__pin-link {
-  min-width: 0;
-  flex: 1;
 }
 
 .uchat__timeline {
@@ -224,8 +237,6 @@
 }
 
 .uchat__messages {
-  flex: 1;
-  overflow-y: auto;
   padding: var(--space-16);
   display: flex;
   flex-direction: column;
@@ -251,9 +262,11 @@
 
 .uchat__msg {
   max-width: min(76%, 620px);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-card-m);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   background: var(--card);
   align-self: flex-start;
   display: flex;
@@ -281,7 +294,7 @@
   align-items: center;
   gap: var(--space-6);
   padding: var(--space-8);
-  border: 1px dashed var(--border-strong);
+  border: var(--control-stroke) dashed var(--border-strong);
   border-radius: var(--radius-control-s);
   color: var(--text-2);
   font-size: var(--type-body-small-size);
@@ -306,7 +319,7 @@
 }
 
 .uchat__msg-quote {
-  border-left: 3px solid var(--accent);
+  border-left: var(--selection-indicator-width) solid var(--accent);
   padding: var(--space-4) var(--space-8);
   background: var(--surface);
   border-radius: var(--radius-control-s);
@@ -339,16 +352,10 @@
 
 .uchat__msg-footer > span {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
-  white-space: nowrap;
-}
-
-.uchat__msg-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  margin-inline-start: auto;
+  min-inline-size: 0;
 }
 
 .uchat__reactions {
@@ -360,7 +367,7 @@
 .uchat__composer {
   padding: var(--space-12) var(--space-16);
   padding-bottom: max(var(--space-12), env(safe-area-inset-bottom));
-  border-top: 1px solid var(--border);
+  border-top: var(--control-stroke) solid var(--border);
   background: var(--card);
   display: flex;
   flex-direction: column;
@@ -369,20 +376,18 @@
 
 .uchat__composer-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-8);
 }
 
-.uchat__composer-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  flex: 0 0 auto;
+.uchat__composer-context {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .uchat__composer-input {
-  flex: 1 1 12rem;
+  flex: 1;
   min-width: 0;
 }
 
@@ -398,7 +403,7 @@
   line-height: var(--type-body-small-line);
 }
 
-.uchat__jump {
+.uchat__timeline > button.uchat__jump {
   position: absolute;
   inset-inline: 0;
   inset-block-end: var(--space-4);
@@ -438,7 +443,6 @@
   flex-direction: column;
   gap: var(--space-4);
   max-height: min(320px, 40dvh);
-  overflow-y: auto;
   padding: var(--space-2);
 }
 
@@ -454,6 +458,11 @@
   }
   .uchat__sidebar {
     width: 100%;
+    border-right: 0;
+  }
+  .uchat__header {
+    gap: var(--space-4);
+    padding-inline: var(--space-4);
   }
   .uchat--has-active .uchat__sidebar {
     display: none;
@@ -472,7 +481,7 @@
     flex-direction: column;
     gap: var(--space-8);
     padding: var(--space-8) var(--space-12);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--control-stroke) solid var(--border);
   }
   .uchat__messages {
     overscroll-behavior: contain;
@@ -480,7 +489,7 @@
 }
 
 .uchat__msg--highlighted {
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: 0 0 0 var(--control-stroke-strong) var(--accent);
 }
 
 .uchat__load-older {
@@ -488,14 +497,30 @@
   margin-bottom: var(--space-6);
 }
 
+.uchat__member-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-8);
+}
+
+.uchat__member-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
 .uchat__member-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
-  padding: var(--space-6) var(--space-8);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-s);
+  padding-block: var(--space-6);
+  overflow-wrap: anywhere;
+}
+
+.uchat__member-row + .uchat__member-row {
+  border-block-start: var(--control-stroke) solid var(--border);
 }
 
 .uchat__read {
@@ -511,8 +536,5 @@
 @media (max-width: 767px) {
   .uchat__msg {
     max-width: min(96%, 620px);
-  }
-  .uchat__composer-row {
-    align-items: flex-end;
   }
 }

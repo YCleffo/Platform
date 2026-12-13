@@ -1,0 +1,139 @@
+.app-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  scroll-padding-block-start: calc(var(--control-size-s) + 2 * var(--space-10));
+}
+
+.app-table-frame {
+  border: var(--control-stroke) solid var(--border);
+  background: var(--surface);
+}
+
+.app-table-scroll:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-inset);
+}
+
+.app-table {
+  --app-table-min-width: 0px;
+  width: 100%;
+  min-width: var(--app-table-min-width);
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  color: var(--text-1);
+  font-family: var(--type-table-text-family), var(--font-sans);
+  font-size: var(--type-table-text-size);
+  line-height: var(--type-table-text-line);
+  font-weight: var(--type-table-text-weight);
+  letter-spacing: var(--type-table-text-tracking);
+}
+
+.app-table--fixed {
+  table-layout: fixed;
+}
+
+.app-table > thead > tr > th {
+  block-size: calc(var(--control-size-s) + 2 * var(--space-10));
+}
+
+.app-table > :is(thead, tbody, tfoot) > tr > th {
+  padding: var(--space-10) var(--space-12);
+  border-bottom: var(--control-stroke) solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: var(--type-table-header-family), var(--font-sans);
+  font-size: var(--type-table-header-size);
+  line-height: var(--type-table-header-line);
+  font-weight: var(--type-table-header-weight);
+  letter-spacing: var(--type-table-header-tracking);
+  text-align: left;
+  overflow-wrap: anywhere;
+  transition: var(--theme-transition);
+}
+
+.app-table > :is(thead, tbody, tfoot) > tr > td {
+  block-size: calc(var(--control-h-s) - var(--space-4) + 2 * var(--space-10));
+  padding: var(--space-10) var(--space-12);
+  border-bottom: var(--control-stroke) solid var(--border);
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+  transition: var(--theme-transition);
+}
+
+.app-table > tbody > tr:last-child > :is(th, td) {
+  border-bottom: 0;
+}
+
+.app-table--inner-rules > :is(thead, tbody, tfoot) > tr > :is(th, td) + :is(th, td) {
+  border-inline-start: var(--control-stroke) solid var(--border);
+}
+
+.app-table--inner-rules > tbody + :is(tbody, tfoot) > tr:first-child > :is(th, td) {
+  border-block-start: var(--control-stroke) solid var(--border);
+}
+
+.app-table--inner-rules > tfoot > tr:last-child > :is(th, td) {
+  border-block-end: 0;
+}
+
+.app-table > tbody > tr:hover {
+  background: var(--surface-hover);
+}
+
+.app-table--inner-rules > thead > tr > th[scope='col'] {
+  color: var(--text-1);
+  font-size: var(--type-h3-size);
+  line-height: var(--type-h3-line);
+  font-weight: var(--type-h3-weight);
+  letter-spacing: var(--type-h3-tracking);
+  text-align: center;
+}
+
+.app-table--inner-rules > tbody > tr > th[scope='rowgroup'] {
+  padding-block: var(--space-8);
+  color: var(--text-1);
+  text-align: center;
+  font-size: var(--type-body-medium-emphasis-size);
+  font-weight: var(--type-body-medium-emphasis-weight);
+  line-height: var(--type-body-medium-emphasis-line);
+  letter-spacing: var(--type-body-medium-emphasis-tracking);
+}
+
+.app-table--sticky > thead > tr > th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+.app-table--sticky-column > :is(thead, tbody, tfoot) > tr > :is(th, td):first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  border-inline-end: var(--control-stroke) solid var(--border);
+}
+
+.app-table--sticky-column > tbody > tr > :is(th, td):first-child {
+  background: var(--surface);
+}
+
+.app-table--sticky-column > tbody > tr:hover > :is(th, td):first-child {
+  background: var(--surface-hover);
+}
+
+.app-table--sticky.app-table--sticky-column > thead > tr > th:first-child {
+  z-index: 2;
+}
+
+@container data-table (max-width: 42rem) {
+  .app-table-scroll--mobile-list > .app-table,
+  .app-table-scroll--mobile-list > .app-table > :is(thead, tbody) {
+    display: block;
+    min-width: 0;
+  }
+
+  .app-table-scroll--mobile-list > .app-table--sticky > thead > tr > th {
+    position: static;
+  }
+}

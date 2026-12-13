@@ -55,7 +55,7 @@
 .config-success {
   color: var(--text-1);
   padding: var(--space-12);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
 }
 .config-tabs {
@@ -66,7 +66,7 @@
 .config-section {
   display: grid;
   gap: var(--space-16);
-  border-top: 1px solid var(--border);
+  border-top: var(--control-stroke) solid var(--border);
   padding-top: var(--space-16);
 }
 

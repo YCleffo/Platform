@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { useEducationFeedback } from '../resources';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import {
@@ -16,19 +18,21 @@ import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppDateRangeField from '@/shared/ui/fields/AppDateRangeField.vue';
+import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
+import { formatNumber, formatPercent, formatUnit } from '@/shared/formatting/number';
+import { actT } from '@/modules/activity/activityI18n';
 import UniversalMessenger from '@/modules/chat/UniversalMessenger.vue';
 import NotificationsCenterView from '@/modules/notifications/NotificationsCenterView.vue';
 import { useEducationI18n } from '../i18n';
 import { useParentResource } from '../parent/resources';
 import { useParentWorkspace } from '../parent/workspace';
 import { parentApi, type ParentHomework, type ParentProgress } from '../parent/api';
-import type { PortalLesson } from '../api';
-import { studentPortalApi, type ActivityAttemptSummary } from '../student/api';
+import type { Page, PortalLesson } from '../educationTypes';
+import { studentPortalApi, type ActivityAttemptSummary, type TypingHistory } from '../student/api';
 import { studentSession } from '../student/session';
-import { useOrganizationResource } from '../organizationResource';
+import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
 import { activityApi } from '../activityApi';
 import type { ActivityProgress } from '../activityTypes';
-import EducationState from '../EducationState.vue';
 import EducationLessonList from '../EducationLessonList.vue';
 import ActivityProgressPanel from '../ActivityProgressPanel.vue';
 import CurriculumProgressList from '../CurriculumProgressList.vue';
@@ -40,6 +44,7 @@ import ActivityResultList from './ActivityResultList.vue';
 import LearningOverview from './LearningOverview.vue';
 import LearningCalendar from './LearningCalendar.vue';
 import { loadFamilyHome, loadStudentHome, type PortalHome } from './portalHome';
+const { stateError } = useEducationFeedback();
 
 interface SectionData {
   home?: PortalHome;
@@ -53,7 +58,7 @@ interface SectionData {
 const route = useRoute();
 // The two layouts own distinct sessions. Only the active layout can supply a data source.
 const family = route.meta.parentSection ? useParentWorkspace() : null;
-const { t } = useEducationI18n();
+const { t, locale } = useEducationI18n();
 const section = computed(() =>
   String(family ? route.meta.parentSection : route.meta.studentSection),
 );
@@ -164,25 +169,47 @@ const resource = family
       [list],
     );
 const { data, loading, error, refresh } = resource;
-const attemptsOffset = ref(0);
+const attemptQuery = ref({ typingOnly: false, offset: 0 });
 watch(
-  section,
+  [section, () => studentSession.organizationId],
   () => {
-    attemptsOffset.value = 0;
+    attemptQuery.value = { typingOnly: false, offset: 0 };
   },
   { flush: 'sync' },
 );
-const attempts = useOrganizationResource(
+const attempts = useOrganizationResource<Page<ActivityAttemptSummary> | TypingHistory>(
   () =>
     !family && section.value === 'progress' && !calendar.value ? studentSession.organizationId : '',
-  (org, signal) => studentPortalApi.attempts(org, attemptsOffset.value, signal),
-  [attemptsOffset],
+  (org, signal) =>
+    attemptQuery.value.typingOnly
+      ? studentPortalApi.typingHistory(org, attemptQuery.value.offset, signal)
+      : studentPortalApi.attempts(org, attemptQuery.value.offset, signal),
+  [() => attemptQuery.value.typingOnly, () => attemptQuery.value.offset],
 );
 function refreshSection() {
   void refresh();
   if (!family && section.value === 'progress') void attempts.refresh();
 }
-const history = computed<readonly ActivityAttemptSummary[]>(() => attempts.data.value?.items ?? []);
+const bestTyping = computed(() => {
+  const page = attempts.data.value;
+  return page && 'best' in page ? page.best : null;
+});
+const history = computed(() => {
+  const page = attempts.data.value;
+  if (!page) return [];
+  if (!('best' in page)) return page.items;
+  return page.items.map((row) => ({
+    id: row.attemptId,
+    activityName: [
+      row.language.toUpperCase(),
+      formatUnit(row.durationSeconds, 'second', locale.value),
+      `${t('education.errors')}: ${formatNumber(row.errors, locale.value)}`,
+    ].join(' · '),
+    finishedAt: row.createdAt,
+    wpm: row.wpm,
+    accuracy: row.accuracy,
+  }));
+});
 function applyPeriod() {
   if (invalidPeriod.value || loading.value) return;
   if (offset.value === 0 && period.value.from === from.value && period.value.to === to.value) {
@@ -326,9 +353,10 @@ const lessonLink = family
         student
         compact
       />
-      <EducationState
+      <AppContentState
         :loading="loading"
-        :error="error"
+        v-bind="stateError(error)"
+        retry
         @retry="refresh"
       />
       <template v-if="data && !loading && !error">
@@ -377,7 +405,7 @@ const lessonLink = family
             hide-debts
           />
           <AppPageSection :title="t('education.programs')">
-            <EducationState
+            <AppContentState
               v-if="!data.familyProgress.programs.length"
               :empty="t('education.noAssignedPrograms')"
             />
@@ -422,27 +450,55 @@ const lessonLink = family
         <AppPageSection
           :title="t(family ? 'education.parentActivityResults' : 'education.trainingHistory')"
         >
-          <EducationState
+          <template
+            v-if="!family && (history.length || attemptQuery.typingOnly || attemptQuery.offset)"
+            #actions
+          >
+            <AppSwitch
+              id="history-typing-only"
+              :model-value="attemptQuery.typingOnly"
+              :label="t('education.typingOnly')"
+              @update:model-value="attemptQuery = { typingOnly: $event, offset: 0 }"
+            />
+          </template>
+          <AppContentState
             v-if="!family"
             :loading="attempts.loading.value"
-            :error="attempts.error.value"
+            v-bind="stateError(attempts.error.value)"
+            retry
             @retry="attempts.refresh"
           />
+          <p
+            v-if="bestTyping"
+            class="app-secondary-text"
+          >
+            {{ t('education.allTimeTypingBest') }}
+            {{ formatNumber(bestTyping.wpm, locale) }} {{ actT('typingWpm') }} ·
+            {{ formatPercent(bestTyping.accuracy, locale) }}
+          </p>
           <ActivityResultList
             v-if="data?.familyProgress || attempts.data.value"
             :items="data?.familyProgress?.activities ?? history"
             :timezone="timezone"
-            :empty="t(family ? 'education.parentNoActivityResults' : 'education.noTrainingResults')"
+            :empty="
+              t(
+                family
+                  ? 'education.parentNoActivityResults'
+                  : attemptQuery.typingOnly
+                    ? 'education.noTypingResults'
+                    : 'education.noTrainingResults',
+              )
+            "
             :can-resume="!family"
           />
           <AppPagination
             v-if="!family && attempts.data.value"
             :label="t('education.trainingHistory')"
-            :offset="attemptsOffset"
-            :limit="50"
+            :offset="attemptQuery.offset"
+            :limit="attempts.data.value.limit"
             :next-offset="attempts.data.value.nextOffset"
             :loading="attempts.loading.value"
-            @update:offset="attemptsOffset = $event"
+            @update:offset="attemptQuery.offset = $event"
           />
         </AppPageSection>
       </template>

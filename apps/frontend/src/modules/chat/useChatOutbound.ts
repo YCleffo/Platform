@@ -1,5 +1,6 @@
 import { nextTick, ref, type Ref } from 'vue';
 import { ApiError } from '@/shared/api/errors';
+import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { chatApi, type ChatMessage } from './chatApi';
 import { chatT } from './chatI18n';
 import type { OutboundQueueItem } from './chatTypes';
@@ -44,7 +45,7 @@ export function useChatOutbound(options: {
         options.composerText.value = '';
         options.replaceMessage(updated);
       } catch (error) {
-        options.onError(error instanceof Error ? error.message : chatT('roomUpdateFailed'));
+        options.onError(resolveErrorMessage(error, chatT('roomUpdateFailed')));
       }
       return;
     }
@@ -137,7 +138,7 @@ export function useChatOutbound(options: {
           options.composerText.value = item.body;
         }
       }
-      options.onError(error instanceof Error ? error.message : chatT('roomUpdateFailed'));
+      options.onError(resolveErrorMessage(error, chatT('roomUpdateFailed')));
       return false;
     }
   }

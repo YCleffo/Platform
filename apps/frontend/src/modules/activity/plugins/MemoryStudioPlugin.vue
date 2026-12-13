@@ -81,13 +81,22 @@ onBeforeUnmount(() => {
 
     <div
       class="uact-mem__grid"
-      :style="{ gridTemplateColumns: `repeat(${currentRound.gridSize}, 54px)` }"
+      :style="{
+        gridTemplateColumns: `repeat(${currentRound.gridSize}, minmax(0, var(--control-size-l)))`,
+      }"
     >
       <button
         v-for="idx in currentRound.gridSize * currentRound.gridSize"
         :key="idx - 1"
         type="button"
         class="uact-mem__cell"
+        :aria-label="
+          actT('memoryCell', {
+            row: Math.floor((idx - 1) / currentRound.gridSize) + 1,
+            column: ((idx - 1) % currentRound.gridSize) + 1,
+          })
+        "
+        :aria-pressed="phase === 'recall' && !!answers[currentRound.id]?.includes(idx - 1)"
         :class="{
           'uact-mem__cell--lit':
             (phase === 'preview' && currentRound.pattern.includes(idx - 1)) ||
@@ -117,18 +126,21 @@ onBeforeUnmount(() => {
 }
 .uact-mem__top {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-12);
   align-items: center;
 }
 .uact-mem__grid {
   display: grid;
+  inline-size: 100%;
   gap: var(--space-6);
 }
 .uact-mem__cell {
-  width: 54px;
-  height: 54px;
+  inline-size: 100%;
+  aspect-ratio: 1;
+  padding: 0;
   border-radius: var(--radius-control-s);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   background: var(--surface);
   cursor: pointer;
 }

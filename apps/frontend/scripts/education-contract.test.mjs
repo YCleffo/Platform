@@ -44,6 +44,19 @@ function resolveRef(refStr, currentDoc = contract) {
   return target;
 }
 
+test('group activity history documents optional student and date filters and revoked results', () => {
+  const { parameters } = contract.paths['/groups/{id}/activity-results'].get;
+  for (const [name, format] of Object.entries({ studentId: 'uuid', from: 'date', to: 'date' })) {
+    const query = parameters.find((entry) => entry.in === 'query' && entry.name === name);
+    assert.equal(query.required, false);
+    assert.deepEqual(query.schema, { type: 'string', format });
+  }
+  const attempt = contract.components.schemas.GroupActivityAttempt;
+  assert.ok(attempt.properties.status.enum.includes('revoked'));
+  assert.equal(attempt.properties.revokedAt.format, 'date-time');
+  assert.equal(attempt.properties.revokedAt.nullable, true);
+});
+
 test('Education OpenAPI covers precisely the registered optional HTTP operations', () => {
   const routesSrc = readFileSync(path.join(root, 'apps', 'backend', 'config', 'common', 'education-routes.php'), 'utf8');
   const transferSrc = readFileSync(path.join(root, 'apps', 'backend', 'config', 'common', 'education-transfer-routes.php'), 'utf8');

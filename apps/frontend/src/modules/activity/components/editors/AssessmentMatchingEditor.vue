@@ -26,7 +26,7 @@ defineProps<QuestionEditorProps>();
       />
       <AppIcon
         name="transfer-horizontal"
-        :size="16"
+        size="var(--icon-s)"
       />
       <AppInput
         :id="`asm-pair-right-${question.id}-${pi}`"
@@ -48,7 +48,7 @@ defineProps<QuestionEditorProps>();
       >
         <AppIcon
           name="close"
-          :size="18"
+          size="var(--icon-control)"
         />
       </AppButton>
     </div>

@@ -70,12 +70,14 @@ final readonly class CurriculumService
     {
         $student = $this->education->student($scope, $id) ?? throw new EducationError(404, 'not_found');
         $this->access->assertResource($scope, 'student', $id);
-        if (!$this->access->member($student['personId'], $scope->organizationId)) {
+        $personId = $student['personId'] ?? null;
+        if (!is_string($personId) || !$this->access->member($personId, $scope->organizationId)) {
             throw new EducationError(404, 'not_found');
         }
         return $this->store->progress($scope, null, $id);
     }
 
+    /** @return array<string,mixed> */
     private function assign(Scope $scope, string $groupId, array $input): array
     {
         self::only($input, ['programId']);
@@ -83,17 +85,21 @@ final readonly class CurriculumService
         return $this->store->assignProgram($scope, $groupId, Input::uuid($input['programId'] ?? null));
     }
 
+    /** @return array{ownerAccountId:string,canAssign:bool,items:list<array{accountId:string,personId:string,assigned:bool,name:?string}>} */
     private function teachers(Scope $scope, string $groupId): array
     {
         $result = $this->store->teachers($scope, $groupId);
-        $result['items'] = array_values(array_filter($result['items'], fn(array $row): bool =>
-            $this->access->member($row['personId'], $scope->organizationId)));
-        $result['items'] = array_map(fn(array $row): array => [...$row,
-            'assigned' => in_array($row['assigned'], [true, 1, '1', 't'], true),
-            'name' => $this->access->personName($row['personId'])], $result['items']);
+        $items = [];
+        foreach ($result['items'] as $teacher) {
+            if ($this->access->member($teacher['personId'], $scope->organizationId)) {
+                $items[] = [...$teacher, 'name' => $this->access->personName($teacher['personId'])];
+            }
+        }
+        $result['items'] = $items;
         return $result;
     }
 
+    /** @return array<string,mixed> */
     private function setTeachers(Scope $scope, string $groupId, array $input): array
     {
         self::only($input, ['accountIds']);
@@ -115,7 +121,11 @@ final readonly class CurriculumService
         return $this->teachers($scope, $groupId);
     }
 
-    /** Explicit Education permission delegates a bounded Core person creation use case. */
+    /**
+     * Explicit Education permission delegates a bounded Core person creation use case.
+     *
+     * @return array<string,mixed>
+     */
     private function createStudent(Scope $scope, array $input): array
     {
         self::only($input, ['givenName', 'familyName', 'middleName', 'displayName', 'birthDate', 'groupId']);

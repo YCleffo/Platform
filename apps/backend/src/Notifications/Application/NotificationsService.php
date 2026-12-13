@@ -36,8 +36,9 @@ final readonly class NotificationsService
         ?\Closure $educationAccess = null,
         ?EmailService $email = null,
         ?BillingNotificationRecipientPolicy $billing = null,
+        ?NotificationMediaLookup $media = null,
     ) {
-        $access = new NotificationAccess($db, $organizations, $permissions, $educationAccess, $billing);
+        $access = new NotificationAccess($db, $organizations, $permissions, $educationAccess, $billing, $media);
         $this->preferences = new NotificationPreferencesService($db, $access, $realtime);
         $this->inbox = new NotificationInboxService($db, $access, $this->preferences, $realtime);
         $this->delivery = new NotificationDeliveryService(

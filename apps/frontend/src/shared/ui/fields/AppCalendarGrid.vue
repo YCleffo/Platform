@@ -394,7 +394,7 @@ function isEdge(day: string): boolean {
   width: 100%;
   min-height: var(--app-calendar-day-height);
   padding: var(--space-2);
-  border: 1px solid transparent;
+  border: var(--control-stroke) solid transparent;
   border-radius: var(--radius-control-s);
   background: transparent;
   color: inherit;
@@ -434,8 +434,8 @@ function isEdge(day: string): boolean {
   content: '';
   position: absolute;
   bottom: var(--space-2);
-  width: 4px;
-  height: 4px;
+  width: var(--space-4);
+  height: var(--space-4);
   border-radius: var(--radius-circle);
   background: var(--accent);
 }
@@ -443,7 +443,7 @@ function isEdge(day: string): boolean {
   background: var(--on-accent);
 }
 .app-calendar-grid__day:focus-visible {
-  outline: 2px solid var(--focus-border);
+  outline: var(--focus-outline);
   outline-offset: 0;
 }
 .app-calendar-grid--compact .app-calendar-grid__cell,

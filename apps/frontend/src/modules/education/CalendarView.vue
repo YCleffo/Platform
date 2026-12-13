@@ -1,4 +1,5 @@
 ﻿<script setup lang="ts">
+import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { validDate } from '@/shared/formatting/temporal';
@@ -21,7 +22,7 @@ import {
   type CalendarFilter,
 } from './educationCalendar';
 import { useEducationI18n } from './i18n';
-import { educationPageErrorKind, useEducationError, useEducationResource } from './resources';
+import { useEducationFeedback, useEducationResource } from './resources';
 import { lessonDisplayStatus } from './status';
 import { useEducationWorkspace } from './workspace';
 
@@ -29,7 +30,7 @@ const workspace = useEducationWorkspace();
 const route = useRoute();
 const router = useRouter();
 const { t } = useEducationI18n();
-const issue = useEducationError();
+const { issue } = useEducationFeedback();
 const initialHeader = workspace.header!;
 const header = computed(() => workspace.header ?? initialHeader);
 const period = computed<AppCalendarPeriod>({
@@ -125,7 +126,7 @@ watch([schedule, () => route.hash], async ([value, hash]) => {
       :loading="loading && !schedule"
       :refreshing="loading && Boolean(schedule)"
       :error="error ? issue(error) : null"
-      :error-kind="educationPageErrorKind(error)"
+      :error-kind="resolvePageErrorKind(error)"
       :empty="filter === 'all' ? null : t('education.noCategoryItems')"
       @retry="refresh"
     >

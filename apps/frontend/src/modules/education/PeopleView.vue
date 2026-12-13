@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { educationStatusVariant } from './status';
+import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
@@ -10,8 +12,9 @@ import type { ContextMenuItem } from '@/shared/ui/menus/types';
 import { isTerminalPageError } from '@/shared/ui/feedback/AppErrorState.vue';
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { educationApi, type Group, type Student } from './api';
-import { educationPageErrorKind, useEducationResource, useEducationError } from './resources';
+import type { Group, Student } from './educationTypes';
+import { educationApi } from './api';
+import { useEducationResource, useEducationFeedback } from './resources';
 import { useEducationI18n } from './i18n';
 import { useEducationCollectionSearch } from './useEducationCollectionSearch';
 
@@ -20,7 +23,7 @@ const router = useRouter();
 const { t, students } = useEducationI18n();
 const auth = useAdminAuthStore();
 const canManagePeople = computed(() => auth.can('education.people.manage'));
-const issue = useEducationError();
+const { issue } = useEducationFeedback();
 const groups = computed(() => route.query.tab === 'groups');
 
 const { queryString, search, offset, applySearch } = useEducationCollectionSearch();
@@ -79,7 +82,7 @@ const pagination = computed(() => {
       }
     : undefined;
 });
-const errorKind = computed(() => educationPageErrorKind(error.value));
+const errorKind = computed(() => resolvePageErrorKind(error.value));
 
 function personActions(row: PersonRow): ContextMenuItem[] {
   if (!groups.value || 'personId' in row || row.archivedAt || !canManagePeople.value) return [];
@@ -151,13 +154,14 @@ function page(next: number): void {
       />
     </template>
     <AppDataTable
+      refreshable
       :rows="rows"
       :columns="columns"
       :pagination="pagination"
       :loading="loading"
       :error="error ? issue(error) : null"
       :empty="t(groups ? 'education.noGroups' : 'education.noPeople')"
-      :search-active="Boolean(appliedSearch)"
+      :search-active="Boolean(appliedSearch || search.trim())"
       :search-empty="t('education.noSearchResults')"
       :row-menu="groups ? personActions : undefined"
       @retry="refresh"
@@ -178,22 +182,12 @@ function page(next: number): void {
           @clear="clearSearch"
         />
       </template>
-      <template #toolbar-actions="{ compact }">
+      <template #toolbar-actions>
         <AppButton
           to="/devices"
           variant="secondary"
         >
           {{ t('education.computers') }}
-        </AppButton>
-        <AppButton
-          variant="secondary"
-          :label="t('education.refresh')"
-          :icon="compact ? undefined : 'restart'"
-          :leading-icon="compact ? 'restart' : undefined"
-          :loading="loading"
-          @click="refresh"
-        >
-          <template v-if="compact">{{ t('education.refresh') }}</template>
         </AppButton>
         <AppButton
           v-if="canManagePeople"
@@ -212,12 +206,13 @@ function page(next: number): void {
           >
             {{ row.name ?? row.id }}
           </RouterLink>
-          <EducationStatusBadge
+          <AppBadge
+            size="s"
             v-if="isArchived(row)"
-            status="cancelled"
+            :variant="educationStatusVariant('cancelled')"
           >
             {{ t('education.archived') }}
-          </EducationStatusBadge>
+          </AppBadge>
         </div>
       </template>
     </AppDataTable>

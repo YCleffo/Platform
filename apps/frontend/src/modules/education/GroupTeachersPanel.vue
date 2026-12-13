@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -6,10 +8,10 @@ import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import { computed, ref, watch } from 'vue';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
-import { useEducationResource, useEducationMutation } from './resources';
+import { useEducationFeedback, useEducationResource, useEducationMutation } from './resources';
 import { useEducationI18n } from './i18n';
-import EducationState from './EducationState.vue';
-import EducationActionError from './EducationActionError.vue';
+const { stateError, actionFailure } = useEducationFeedback();
+
 const props = defineProps<{ groupId: string; archived?: boolean }>();
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
@@ -46,9 +48,10 @@ function setTeacher(accountId: string, checked: boolean): void {
     :title="t('education.teacherAssignments')"
     padding="compact"
   >
-    <EducationState
+    <AppContentState
       :loading="loading && !data"
-      :error="error"
+      v-bind="stateError(error)"
+      retry
       @retry="refresh"
     />
     <AppFormPage
@@ -72,9 +75,9 @@ function setTeacher(accountId: string, checked: boolean): void {
           @update:model-value="setTeacher(teacher.accountId, $event)"
         />
       </fieldset>
-      <EducationActionError
-        :error="actionError"
-        :uncertain="uncertain"
+      <AppErrorState
+        inline
+        v-bind="actionFailure(actionError, uncertain)"
         @retry="refresh"
       />
       <template #actions>

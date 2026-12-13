@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
-import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
@@ -21,19 +23,14 @@ import { useUnsavedChangesGuard } from '@/shared/composables/useUnsavedChangesGu
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { formatCalendarDate, formatZonedTime, zonedDay } from '@/shared/formatting/calendar';
-import { educationApi, type Lesson, type Participant, type ResultStatus } from './api';
+import type { Lesson, Participant, ResultStatus } from './educationTypes';
+import { educationApi } from './api';
 import { curriculumSnapshotLabel } from './curriculum';
 import { useEducationWorkspace } from './workspace';
-import {
-  educationPageErrorKind,
-  useEducationMutation,
-  useEducationResource,
-  useEducationError,
-} from './resources';
+import { useEducationMutation, useEducationResource, useEducationFeedback } from './resources';
 import { useEducationI18n } from './i18n';
 import { resultStatusKey } from './journal';
-import { lessonDisplayStatus, lessonStarted } from './status';
-import EducationState from './EducationState.vue';
+import { educationStatusVariant, lessonDisplayStatus, lessonStarted } from './status';
 import MaterialList from './MaterialList.vue';
 import EducationAttendanceCell from './EducationAttendanceCell.vue';
 import { useAttendanceMarking } from './attendance';
@@ -46,7 +43,7 @@ const auth = useAdminAuthStore();
 const workspace = useEducationWorkspace();
 const { t, locale, students } = useEducationI18n();
 const offset = ref(0);
-const issue = useEducationError();
+const { issue } = useEducationFeedback();
 const { data, loading, error, refresh } = useEducationResource(
   async (org, signal) => {
     const id = String(route.params.id ?? '');
@@ -305,19 +302,20 @@ async function saveResult(studentId: string): Promise<void> {
     :back-to="'/calendar'"
     :loading="loading"
     :error="error ? issue(error) : null"
-    :error-kind="educationPageErrorKind(error)"
+    :error-kind="resolvePageErrorKind(error)"
     @retry="refresh"
   >
     <template
       v-if="data?.lesson"
       #status
     >
-      <EducationStatusBadge
+      <AppBadge
+        size="s"
         data-lesson-status
-        :status="displayStatus"
+        :variant="educationStatusVariant(displayStatus)"
       >
         {{ statusLabel(displayStatus) }}
-      </EducationStatusBadge>
+      </AppBadge>
     </template>
     <template
       v-if="data?.lesson"
@@ -511,7 +509,7 @@ async function saveResult(studentId: string): Promise<void> {
             </AppFormPage>
           </AppDisclosure>
           <h3>{{ t('education.students') }}</h3>
-          <EducationState
+          <AppContentState
             v-if="!data.results.items.length"
             :empty="t('education.noLessonResults')"
           />
@@ -587,9 +585,12 @@ async function saveResult(studentId: string): Promise<void> {
                   />
                 </AppFormPage>
                 <template v-else>
-                  <EducationStatusBadge :status="person.status">
+                  <AppBadge
+                    size="s"
+                    :variant="educationStatusVariant(person.status)"
+                  >
                     {{ t(`education.${resultStatusKey(person.status)}`) }}
-                  </EducationStatusBadge>
+                  </AppBadge>
                   <p v-if="person.comment">{{ person.comment }}</p>
                 </template>
               </div>

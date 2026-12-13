@@ -45,14 +45,14 @@ final readonly class TokenCodec
         $this->validateArtifactToken($token, 'r1', 'password-reset');
     }
 
-    public function mfaChallengeToken(string $challengeId): string
+    public function mfaChallengeToken(string $challengeId, bool $browser): string
     {
-        return $this->artifactToken($challengeId, 'm1', 'mfa-challenge');
+        return $this->artifactToken($challengeId, 'm1', $browser ? 'mfa-browser' : 'mfa-bearer');
     }
 
-    public function validateMfaChallengeToken(string $token): void
+    public function validateMfaChallengeToken(string $token, bool $browser): void
     {
-        $this->validateArtifactToken($token, 'm1', 'mfa-challenge');
+        $this->validateArtifactToken($token, 'm1', $browser ? 'mfa-browser' : 'mfa-bearer');
     }
 
     /**

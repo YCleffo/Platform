@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { caller, declaration, parseSource, property, routedConsumers, walk } from './frontend06-calls.mjs';
 
 const directory = dirname(fileURLToPath(import.meta.url));
 const root = resolve(directory, '../../..');
@@ -67,42 +68,7 @@ function filesUnder(directoryName) {
   });
 }
 
-function parseSource(file) {
-  const contents = readFileSync(file, 'utf8');
-  const script = file.endsWith('.vue') ? /<script\b[^>]*>([\s\S]*?)<\/script>/.exec(contents) : null;
-  const code = script ? contents.slice(0, script.index).replace(/[^\n]/g, ' ') + script[1] : contents;
-  return { file, contents, ast: ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS) };
-}
-
-const sources = filesUnder(frontend).map(parseSource);
-const byFile = new Map(sources.map(source => [source.file, source]));
-const routeSources = sources.filter(({ file }) => [
-  'apps/frontend/src/app/router/index.ts',
-  'apps/frontend/src/modules/education/routes.ts',
-].includes(sourcePath(file)));
-
-function walk(node, visit) {
-  visit(node);
-  ts.forEachChild(node, child => walk(child, visit));
-}
-
-function property(object, name) {
-  if (!object || !ts.isObjectLiteralExpression(object)) return undefined;
-  return object.properties.find(field => ts.isPropertyAssignment(field) && field.name.getText() === name)?.initializer;
-}
-
-function declaration(node, name) {
-  for (let scope = node.parent; scope; scope = scope.parent) {
-    if (!ts.isBlock(scope) && !ts.isSourceFile(scope)) continue;
-    for (const statement of scope.statements) {
-      if (!ts.isVariableStatement(statement)) continue;
-      for (const variable of statement.declarationList.declarations) {
-        if (variable.name.getText() === name) return variable.initializer;
-      }
-    }
-  }
-}
-
+const sources = filesUnder(frontend).map(file => parseSource(file, readFileSync(file, 'utf8')));
 function functionReturns(node, name) {
   const variable = declaration(node, name);
   if (variable && ts.isArrowFunction(variable) && !ts.isBlock(variable.body)) return [variable.body];
@@ -176,17 +142,20 @@ function httpCall(node, file) {
     return { path: args[3], verb: expand(args[2])[0], action: expand(args[0])[0] };
   }
   if (/\/(?:homework\/api|activityApi)\.ts$/.test(from) && called === 'request') {
-    return { path: args[1], verb: expand(args[3])[0], prefix: '/api/education' };
+    return { path: args[1], verbs: expand(args[3]), prefix: '/api/education' };
   }
   if (from.endsWith('/parent/api.ts') && called === 'request') {
-    return { path: args[0], verb: args[4] ? expand(args[4])[0] : 'GET' };
+    return { path: args[0], verbs: args[4] ? expand(args[4]) : ['GET'] };
   }
   if (from.endsWith('/education/api.ts') && called === 'write') {
-    return { path: args[0], verb: args[4] ? expand(args[4])[0] : 'POST', prefix: '/api/education' };
+    return { path: args[0], verbs: args[4] ? expand(args[4]) : ['POST'], prefix: '/api/education' };
   }
   if (from.endsWith('/student/api.ts') && called === 'write') return { path: args[0], verb: 'PUT' };
+  if (from.endsWith('/shared/api/commercial/auth.ts') && called === 'startSession') {
+    return { path: args[0], verb: 'POST' };
+  }
   if (from.endsWith('/student/storage.ts') && called === 'transferPost') return { path: args[1], verb: 'POST' };
-  if (called === 'coreAdminHttp.document') return { path: args[0], verb: 'GET' };
+  if (called === 'coreAdminHttp.document' || called === 'coreAdminHttp.binary') return { path: args[0], verb: 'GET' };
   if (['educationUpload', 'educationDownload'].includes(called)) {
     return { path: args[1], verb: called === 'educationUpload' ? 'POST' : 'GET' };
   }
@@ -195,14 +164,16 @@ function httpCall(node, file) {
     return { path: args[0], verb: simple[1].toUpperCase(),
       prefix: from.endsWith('/education/api.ts') ? '/api/education' : undefined };
   }
-  if (called === 'auth' && from.endsWith('/operator/session.ts')) return { path: args[0], verb: 'POST' };
+  if (called === 'auth' && from.endsWith('/operator/session.ts')) {
+    return { path: args[0], verb: 'POST', prefix: '/api/control/auth' };
+  }
   if (!/(?:^|\.)(?:request|fetch)$/.test(called)) return;
   const init = args[1];
   const jsonInit = init && ts.isCallExpression(init) && init.expression.getText() === 'jsonInit' && init.arguments[0];
   const spread = init && ts.isObjectLiteralExpression(init) && init.properties.find(field =>
     ts.isSpreadAssignment(field) && ts.isCallExpression(field.expression) && field.expression.expression.getText() === 'jsonInit');
   const method = property(init, 'method') || jsonInit || (spread && spread.expression.arguments[0]);
-  return { path: args[0], verb: method ? expand(method)[0] : 'GET' };
+  return { path: args[0], verbs: method ? expand(method) : ['GET'] };
 }
 
 function routePath(path, file, prefix) {
@@ -212,28 +183,7 @@ function routePath(path, file, prefix) {
   return (prefix ?? (commercialFile ? '/api/control' : '/api')) + path;
 }
 
-function caller(node) {
-  for (let current = node.parent; current; current = current.parent) {
-    if (ts.isPropertyAssignment(current) || ts.isMethodDeclaration(current)) {
-      const object = current.parent;
-      if (ts.isObjectLiteralExpression(object) && ts.isVariableDeclaration(object.parent)) {
-        return { action: current.name.getText(), owner: object.parent.name.getText() };
-      }
-      if (ts.isObjectLiteralExpression(object) && ts.isReturnStatement(object.parent)) {
-        return { action: current.name.getText() };
-      }
-    }
-    if (ts.isFunctionDeclaration(current) && current.name) return { action: current.name.text };
-    if (ts.isVariableDeclaration(current) && current.initializer &&
-      (ts.isArrowFunction(current.initializer) || ts.isFunctionExpression(current.initializer))) {
-      return { action: current.name.getText() };
-    }
-  }
-  return {};
-}
-
 const clients = new Map();
-const indexedCalls = new Map();
 function addClient(key, source, node, action) {
   const matches = clients.get(key) ?? [];
   matches.push({
@@ -257,117 +207,24 @@ for (const source of sources) {
       }
     }
     if (!ts.isCallExpression(node)) return;
-    // Shared command handlers call api[action](...) with a literal or a
-    // typed set of choices. Do not infer consumers for arbitrary string keys.
-    const target = node.expression;
-    if (ts.isElementAccessExpression(target) && ts.isIdentifier(target.expression)) {
-      for (const action of expand(target.argumentExpression)) {
-        if (!/^[A-Za-z_$][\w$]*$/.test(action)) continue;
-        const key = target.expression.text + '.' + action;
-        const calls = indexedCalls.get(key) ?? new Map();
-        calls.set(source.file, source.ast.getLineAndCharacterOfPosition(node.getStart()).line + 1);
-        indexedCalls.set(key, calls);
-      }
-    }
     const call = httpCall(node, source.file);
-    if (!call || !call.path || !methods.has(call.verb)) return;
-    for (const value of expand(call.path)) {
+    if (!call?.path) return;
+    // One action may implement multiple HTTP operations on the same path,
+    // for example PUT and DELETE for a group link. Skip unresolved verbs.
+    const verbs = [...new Set(call.verbs ?? [call.verb])].filter(verb => methods.has(verb));
+    if (!verbs.length) return;
+    for (const value of new Set(expand(call.path))) {
       const path = value.split('?')[0];
       if (!path.startsWith('/')) continue;
-      const key = routeKey(call.verb, routePath(path, source.file, call.prefix));
-      addClient(key, source, node, call.action);
-    }
-  });
-}
-
-function importedFile(from, specifier) {
-  const target = specifier.startsWith('@/') ? resolve(frontend, specifier.slice(2))
-    : specifier.startsWith('.') ? resolve(dirname(from), specifier) : '';
-  return [target, target + '.ts', target && join(target, 'index.ts')].find(file => byFile.has(file));
-}
-
-const vueRoutes = new Map();
-for (const { file, ast } of routeSources) {
-  // Shells such as AppLayout use a static default import. Their actions are
-  // reachable from the layout route even when no child imports them directly.
-  const staticViews = new Map();
-  for (const statement of ast.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    const clause = statement.importClause;
-    if (clause?.name && !clause.isTypeOnly) staticViews.set(clause.name.text, statement.moduleSpecifier.text);
-  }
-  walk(ast, node => {
-    if (!ts.isObjectLiteralExpression(node)) return;
-    const component = property(node, 'component');
-    if (!component) return;
-    const value = ts.isIdentifier(component) ? declaration(component, component.text) : component;
-    const specifier = ts.isIdentifier(component) && !value
-      ? staticViews.get(component.text)
-      : /import\(['"]([^'"]+)['"]\)/.exec(value?.getText() ?? '')?.[1];
-    const route = property(node, 'name')?.getText() ?? property(node, 'path')?.getText();
-    const imported = specifier && importedFile(file, specifier);
-    if (!imported || !route) return;
-    const routes = vueRoutes.get(imported) ?? new Set();
-    routes.add(route.replace(/^['"`]|['"`]$/g, ''));
-    vueRoutes.set(imported, routes);
-  });
-}
-
-const parents = new Map();
-for (const { file, ast } of sources) {
-  walk(ast, node => {
-    if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) return;
-    const imported = importedFile(file, node.moduleSpecifier.text);
-    if (!imported) return;
-    const consumers = parents.get(imported) ?? [];
-    consumers.push(file);
-    parents.set(imported, consumers);
-  });
-}
-
-function routesFor(file, seen = new Set()) {
-  if (seen.has(file)) return [];
-  seen.add(file);
-  if (vueRoutes.has(file)) return [...vueRoutes.get(file)];
-  return (parents.get(file) ?? []).flatMap(parent => routesFor(parent, seen));
-}
-
-const usageCache = new Map();
-function consumers(client) {
-  const key = JSON.stringify(client);
-  if (usageCache.has(key)) return usageCache.get(key);
-  const result = new Map();
-  const origin = join(root, client.file);
-  if (vueRoutes.has(origin) || origin.endsWith('.vue')) result.set(origin, client.line);
-  if (client.action && /^[A-Za-z_$][\w$]*$/.test(client.action)) {
-    if (client.owner) {
-      for (const [file, line] of indexedCalls.get(client.owner + '.' + client.action) ?? []) {
-        if (file !== origin) result.set(file, line);
+      for (const verb of verbs) {
+        const key = routeKey(verb, routePath(path, source.file, call.prefix));
+        addClient(key, source, node, call.action);
       }
     }
-    const owner = client.owner && /^\w+$/.test(client.owner) ? client.owner + '\\s*\\.\\s*' : '[\\w$]+\\s*\\.\\s*';
-    const indirect = /\/(?:core|commercial)\//.test(client.file) || !client.owner;
-    const expression = new RegExp(`\\b${owner}${client.action}\\s*\\(`);
-    for (const { file, contents } of sources) {
-      if (file === origin) continue;
-      if (!indirect && !contents.includes(client.owner)) continue;
-      if (indirect && !/(?:\.vue$|Store\.ts$|use[A-Z])/.test(file)) continue;
-      if (indirect && /\/shared\/api\/commercial\//.test(client.file) &&
-        !/(?:modules[\\/]commercial|core[\\/](?:account|auth)|PrivacySettings)/.test(file)) continue;
-      const match = expression.exec(contents);
-      if (match) result.set(file, contents.slice(0, match.index).split('\n').length);
-    }
-  }
-  if (client.file.endsWith('/commercial/operator/operations.ts') || client.file.endsWith('/admin/workbench/catalog.ts')) {
-    result.set(origin, client.line);
-  }
-  const mapped = [...result].flatMap(([file, line]) => {
-    const routes = [...new Set(routesFor(file))].sort();
-    return routes.length ? [{ file: sourcePath(file), line, routes }] : [];
   });
-  usageCache.set(key, mapped);
-  return mapped;
 }
+
+const consumers = routedConsumers({ sources, frontend, root, sourcePath, expand });
 
 function sourceEvidence(file, anchor, action) {
   const text = readFileSync(join(root, file), 'utf8');
@@ -377,17 +234,16 @@ function sourceEvidence(file, anchor, action) {
 }
 
 const interpretedCalls = [
+  ['GET /api/media/stream/{}', 'shared/api/mediaApi.ts', 'await fetch(playback.url,', 'getWaveform', 'mediaApi'],
   ['GET /api/branding/favicon/{}', 'modules/admin/configuration/BrandingSettingsPanel.vue', ':src="platformBranding.favicon.url"', 'Display browser-loaded favicon'],
   ['GET /api/control/operator/privacy/incidents', 'modules/commercial/operator/OperatorConsole.vue', "'/operator/privacy/' + tab.value", 'Load incidents tab'],
   ['GET /api/control/operator/privacy/requests', 'modules/commercial/operator/OperatorConsole.vue', "'/operator/privacy/' + tab.value", 'Load requests tab'],
-  ['GET /api/core/privacy/requests/{}/data', 'shared/api/core/privacyOperator.ts', 'requestPath(row.id)', 'response'],
-  ['GET /api/core/privacy/requests/{}/processing-information', 'shared/api/core/privacyOperator.ts', 'requestPath(row.id)', 'response'],
-  ['GET /api/storage/files', 'modules/education/student/useStudentDocuments.ts', 'storageApi.directory(ctx.org', 'List one folder page and its direct subfolders through Storage'],
-  ['POST /api/storage/tickets', 'modules/education/student/useStudentDocuments.ts', 'await storageApi.uploadFile(ctx.org', 'Acquire the scoped upload ticket for a student document'],
-  ['POST /api/storage/transfers/{}/complete', 'modules/education/student/useStudentDocuments.ts', 'await storageApi.uploadFile(ctx.org', 'Confirm the signed transfer before refreshing the list'],
+  ['GET /api/core/privacy/requests/{}/data', 'shared/api/core/privacyOperator.ts', 'requestPath(row.id)', 'response', 'privacyOperator'],
+  ['GET /api/core/privacy/requests/{}/processing-information', 'shared/api/core/privacyOperator.ts', 'requestPath(row.id)', 'response', 'privacyOperator'],
 ];
-for (const [key, file, anchor, action] of interpretedCalls) {
+for (const [key, file, anchor, action, owner] of interpretedCalls) {
   const hit = sourceEvidence('apps/frontend/src/' + file, anchor, action);
+  if (owner) hit.owner = owner;
   clients.set(key, [...clients.get(key) ?? [], hit]);
 }
 
@@ -464,10 +320,10 @@ function permissionFor(route, plane) {
   const context = route.middleware.filter(value => typeof value === 'string' && value.includes('Require'))
     .map(value => value.split('\\').at(-1));
   const operation = route.defaults.operation;
-  if (plane === 'Core' && route.path === '/api/core/diagnostics/disk') {
+  if (plane === 'Core' && ['/api/core/diagnostics/disk', '/api/core/audit-events'].includes(route.path)) {
     const source = readFileSync(join(root, route.source), 'utf8');
-    const role = /!AuthenticatedIdentity::fromRequest\(\$request\)->hasRole\('([\w.]+)'\)/.exec(source);
-    if (!role) throw new Error('Review the Core disk diagnostics role check');
+    const role = /!(?:AuthenticatedIdentity::fromRequest\(\$request\)|\$identity)->hasRole\('([\w.]+)'\)/.exec(source);
+    if (!role) throw new Error(`Review the Core role check for ${route.path}`);
     context.push('Requires role ' + role[1]);
   }
   if (plane === 'DeviceManagement' && route.path.startsWith('/api/device-management/')) {
@@ -515,6 +371,18 @@ function permissionFor(route, plane) {
 }
 
 const coverageNotes = new Map([
+  ['GET /api/core/organizations', 'The organization workbench uses GET /api/core/organizations/page for server-side sorting, search and pagination. The unpaginated form has no direct browser call.'],
+  ['GET /api/notifications/push-status', 'The notification inbox reads pushStatus from GET /api/notifications. It does not request a separate status.'],
+  ['GET /api/media/stream/{}', 'The playback response supplies a signed URL. The waveform client fetches this URL directly.'],
+  ['HEAD /api/media/stream/{}', 'Optional headers-only media request. Playback uses signed GET URLs and byte ranges. No explicit HEAD call was identified.'],
+  ['POST /api/activity/typing/bootstrap', 'The server delegates to the same plugin bootstrap used by the client for platform-typing.'],
+  ['POST /api/realtime/presence', 'The WebSocket server updates presence on connection, heartbeat and disconnect. The browser has no direct HTTP presence update.'],
+  ['POST /api/workspace/operations', 'Tracking is a producer integration, not a manual user command. Listing, undo, cancellation and retry are separate operations. No client producer was identified.'],
+  ['GET /api/education/student/attempts/{}', 'The shared activity runner resumes attempts through GET /api/activity/attempts/{id}.'],
+  ['POST /api/education/student/activities/{}/attempts', 'The runner starts attempts through POST /api/activity/items/{id}/attempts. The Education-specific payload is not called directly.'],
+  ['POST /api/education/student/homework/{}/activity/start', 'Homework supplies the activity and assignment to the shared runner. The browser attaches the completed attempt to the homework.'],
+  ['PUT /api/education/student/attempts/{}/state', 'The shared activity runner saves through PUT /api/activity/attempts/{id}/draft.'],
+  ['PUT /api/education/student/attempts/{}/finish', 'The shared activity runner finishes through POST /api/activity/attempts/{id}/submit.'],
   ['GET /api/branding/favicon/{}', 'The public branding response supplies the icon URL and the document requests it as a favicon resource.'],
   ['POST /api/branding/favicon/{}/refresh', 'The branding upload renews a rejected or expired signed request once in the same pending upload. The client has targeted unit coverage.'],
   ['GET /api/education/curriculum-lessons/{}', 'ProgramView uses the nested curriculum from GET /programs/{id}. The individual read API has no matching call.'],
@@ -695,9 +563,9 @@ const browserScenarios = [
     operations: [
       'GET /api/education/activities/assignments', 'POST /api/education/activities/{}/assignments',
       'GET /api/education/student/activities/{}',
-      'POST /api/education/student/activities/{}/attempts', 'PUT /api/education/student/attempts/{}/state',
-      'PUT /api/education/student/attempts/{}/finish', 'GET /api/education/student/attempts/{}',
-      'GET /api/education/student/attempts',
+      'POST /api/activity/items/{}/attempts', 'PUT /api/activity/attempts/{}/draft',
+      'POST /api/activity/attempts/{}/submit', 'GET /api/activity/attempts/{}',
+      'GET /api/education/student/attempts', 'GET /api/education/student/typing',
       'GET /api/education/student/activity-progress', 'GET /api/education/student/achievements',
     ],
   },
@@ -751,6 +619,14 @@ for (const route of backend.values()) {
   const internal = internalReason(route);
   const references = (documented.get(key) ?? []).filter(item => (plane === 'Commercial') === (item.file === 'control-plane.yaml'));
   const frontendApi = internal ? [] : clients.get(key) ?? [];
+  // A WebSocket ping is evidence for the presence workflow, never for a POST.
+  const transport = key === 'POST /api/realtime/presence' && !frontendApi.length && {
+    protocol: 'WebSocket',
+    client: sourceEvidence('apps/frontend/src/shared/realtime/realtimeClient.ts',
+      "ws.send(JSON.stringify({ type: 'ping' }))", 'Send heartbeat'),
+    server: sourceEvidence('apps/backend/src/Realtime/Infrastructure/WebSocketServer.php',
+      "this->realtime->setPresence($client['org'], $client['personId'], true)", 'Mark sender online on heartbeat'),
+  };
   const ui = [...new Map(frontendApi.flatMap(consumers).map(site => [site.file + ':' + site.line, site])).values()];
   const test = testEvidence(route, plane, frontendApi);
   const verifiedBrowser = ui.length > 0 && test.some(evidence => evidence.type === 'Browser E2E' && evidence.result === 'PASS');
@@ -758,7 +634,8 @@ for (const route of backend.values()) {
     : verifiedBrowser ? 'FULL' : frontendApi.length ? 'PARTIAL' : 'MISSING';
   const reason = internal ?? coverageNotes.get(key) ?? (coverage === 'DEPRECATED' ? 'OpenAPI deprecation recorded.'
     : verifiedBrowser ? 'Routed user action observed in an isolated browser acceptance run.'
-    : ui.length ? 'Source trace leads to a routed component; role-based behavior requires acceptance evidence.'
+    : ui.some(site => site.routes.length) ? 'Source trace leads to a routed component; role-based behavior requires acceptance evidence.'
+    : ui.length ? 'Application shell consumer outside the router. Access depends on the current session and organization.'
     : frontendApi.length ? 'Identified a client call; routed user action has not been established.'
     : 'No matching client call in the static scan; dynamic paths and intentional workflow alternatives require review.');
   operations.push({
@@ -769,6 +646,7 @@ for (const route of backend.values()) {
     audience: audienceFor(route, plane, internal),
     contracts: references,
     frontendApi,
+    ...(transport && { transport }),
     ui,
     coverage,
     reason,

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref, useId, watch } from 'vue';
+import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 
 const props = defineProps<{ label: string; values: readonly string[] }>();
 const value = defineModel<string>({ required: true });
 const uid = useId();
-const wheel = ref<HTMLElement>();
+const wheel = ref<HTMLElement | null>(null);
 function rowHeight() {
   return (
     wheel.value?.querySelector<HTMLElement>('[role="option"]')?.getBoundingClientRect().height || 0
@@ -109,29 +110,36 @@ watch(
         class="app-time-wheel__selection"
         aria-hidden="true"
       />
-      <div
-        ref="wheel"
-        class="app-time-wheel__list"
-        role="listbox"
-        :aria-label="label"
-        :aria-activedescendant="`${uid}-${value}`"
-        tabindex="0"
-        @scroll.passive="onScroll"
-        @wheel="onWheel"
-        @keydown="onKeydown"
+      <AppScrollArea
+        v-model:element="wheel"
+        v-slot="{ viewport }"
+        :rail="false"
+        hide-scrollbar
       >
         <div
-          v-for="(option, index) in values"
-          :id="`${uid}-${option}`"
-          :key="option"
-          role="option"
-          :aria-selected="option === value"
-          class="app-time-wheel__option"
-          @click="choose(index)"
+          v-bind="viewport"
+          class="app-time-wheel__list"
+          role="listbox"
+          :aria-label="label"
+          :aria-activedescendant="`${uid}-${value}`"
+          tabindex="0"
+          @scroll.passive="onScroll"
+          @wheel="onWheel"
+          @keydown="onKeydown"
         >
-          {{ option }}
+          <div
+            v-for="(option, index) in values"
+            :id="`${uid}-${option}`"
+            :key="option"
+            role="option"
+            :aria-selected="option === value"
+            class="app-time-wheel__option"
+            @click="choose(index)"
+          >
+            {{ option }}
+          </div>
         </div>
-      </div>
+      </AppScrollArea>
     </div>
   </div>
 </template>
@@ -151,7 +159,7 @@ watch(
 
 .app-time-wheel__viewport {
   position: relative;
-  border: 1px solid var(--border-strong);
+  border: var(--control-stroke) solid var(--border-strong);
   border-radius: var(--radius-control-m);
   background: var(--surface);
 }
@@ -159,7 +167,7 @@ watch(
   position: absolute;
   inset: var(--app-time-wheel-row) 0;
   background: var(--accent-soft);
-  border-block: 1px solid var(--selected-accent);
+  border-block: var(--control-stroke) solid var(--selected-accent);
   pointer-events: none;
 }
 
@@ -167,9 +175,6 @@ watch(
   position: relative;
   height: calc(3 * var(--app-time-wheel-row));
   padding-block: var(--app-time-wheel-row);
-  overflow-y: auto;
-  overscroll-behavior-block: contain;
-  scrollbar-width: none;
   scroll-snap-type: y mandatory;
   scroll-behavior: auto;
   touch-action: pan-y;

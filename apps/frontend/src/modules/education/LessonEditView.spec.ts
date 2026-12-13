@@ -3,7 +3,8 @@ import { defineComponent, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { i18n } from '@/shared/i18n';
-import { educationApi, type GroupProgram, type Lesson } from './api';
+import type { GroupProgram, Lesson } from './educationTypes';
+import { educationApi } from './api';
 import LessonEditView from './LessonEditView.vue';
 
 const refreshHeader = vi.hoisted(() => vi.fn());

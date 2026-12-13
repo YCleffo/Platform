@@ -21,6 +21,7 @@ const props = withDefaults(
   defineProps<{
     items?: readonly ContextMenuItem[];
     quickActions?: readonly ContextMenuItem[];
+    quickActionsFor?: (target: HTMLElement) => readonly ContextMenuItem[];
     itemsFor?: (target: HTMLElement) => readonly ContextMenuItem[] | undefined;
     sourceFor?: (target: HTMLElement) => HTMLElement | null;
     label: string;
@@ -36,6 +37,7 @@ const props = withDefaults(
   {
     items: () => [],
     quickActions: () => [],
+    quickActionsFor: undefined,
     itemsFor: undefined,
     sourceFor: undefined,
     searchable: false,
@@ -55,6 +57,11 @@ const area = ref<HTMLElement | null>(null);
 const menuContext = shallowRef<MenuContext>();
 const activeTarget = computed(() => menuContext.value?.target ?? null);
 const menuItems = computed(() => commandsAt(activeTarget.value));
+const menuQuickActions = computed(() =>
+  activeTarget.value && props.quickActionsFor
+    ? props.quickActionsFor(activeTarget.value)
+    : props.quickActions,
+);
 const hasCommands = computed(() => hasAction(menuItems.value));
 const open = defineModel<boolean>({ default: false });
 const point = ref<{ x: number; y: number } | null>(null);
@@ -347,7 +354,7 @@ onBeforeUnmount(() => {
       v-model="open"
       :id="menuId"
       :items="menuItems"
-      :quick-actions="quickActions"
+      :quick-actions="menuQuickActions"
       :label="label"
       :anchor="anchor"
       :point="point"

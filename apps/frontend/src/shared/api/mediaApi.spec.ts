@@ -21,6 +21,16 @@ describe('mediaApi upload and cancellation', () => {
     vi.restoreAllMocks();
   });
 
+  it('requests processing again in the active organization', async () => {
+    const pending = { id: 'media-1', mediaState: 'PENDING' };
+    vi.mocked(coreAdminHttp.request).mockResolvedValueOnce(pending);
+    await expect(mediaApi.reprocessAsset('org-1', pending.id)).resolves.toEqual(pending);
+    expect(coreAdminHttp.request).toHaveBeenCalledExactlyOnceWith('/media/media-1/reprocess', {
+      method: 'POST',
+      headers: { 'X-Education-Organization': 'org-1' },
+    });
+  });
+
   it('reports real upload progress via XMLHttpRequest upload.onprogress', async () => {
     const sent: unknown[] = [];
     const headers: Record<string, string> = {};

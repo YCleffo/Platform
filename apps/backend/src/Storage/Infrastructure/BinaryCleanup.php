@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Storage\Infrastructure;
 
 use App\Storage\Application\StorageFileAdapter;
+use App\Storage\Application\StorageError;
 use App\Storage\Application\StorageObjectAdapter;
 use Aws\Exception\AwsException;
 use DateTimeImmutable;
@@ -67,6 +68,9 @@ final readonly class BinaryCleanup
             WHERE completed_at IS NULL ORDER BY queued_at LIMIT :limit', [':limit' => $limit])->queryAll();
         foreach ($rows as $row) {
             $key = $row['storage_key'];
+            if (!is_string($key) || $key === '') {
+                throw new DomainException('Missing binary cleanup key.');
+            }
             try {
                 $completed += $this->db->transaction(function () use ($key): int {
                     $this->lockBackup();
@@ -101,6 +105,10 @@ final readonly class BinaryCleanup
                 if ($row['direction'] !== 'upload') {
                     continue;
                 }
+                if (!is_string($row['staging_key']) || !is_string($row['id'])
+                    || ($row['multipart_upload_id'] !== null && !is_string($row['multipart_upload_id']))) {
+                    throw new DomainException('Incomplete transfer cleanup metadata.');
+                }
                 $this->queueObject($row['staging_key'], $row['multipart_upload_id'], $row['id'], 960);
                 $this->db->createCommand('INSERT INTO storage.binary_cleanup(storage_key) VALUES(CAST(:key AS uuid))
                     ON CONFLICT(storage_key) DO NOTHING', [':key' => $row['final_storage_key']])->execute();
@@ -111,7 +119,10 @@ final readonly class BinaryCleanup
 
     private function drainStaging(int $limit): int
     {
-        if ($this->objects === null || $this->config === null || $this->clients === null) {
+        $objects = $this->objects;
+        $clients = $this->clients;
+        $bucket = $this->config?->bucketStorage;
+        if ($objects === null || $bucket === null || $clients === null) {
             return 0;
         }
         $rows = $this->db->createCommand('SELECT object_key FROM storage.object_cleanup
@@ -119,8 +130,11 @@ final readonly class BinaryCleanup
         $completed = 0;
         foreach ($rows as $item) {
             $key = $item['object_key'];
+            if (!is_string($key) || $key === '') {
+                throw new DomainException('Missing object cleanup key.');
+            }
             try {
-                $completed += $this->db->transaction(function () use ($key): int {
+                $completed += $this->db->transaction(function () use ($key, $objects, $clients, $bucket): int {
                     $this->lockBackup();
                     $job = $this->db->createCommand('SELECT multipart_upload_id FROM storage.object_cleanup
                         WHERE object_key=:key AND completed_at IS NULL FOR UPDATE', [':key' => $key])->queryOne();
@@ -147,7 +161,7 @@ final readonly class BinaryCleanup
                     }
                     if ($job['multipart_upload_id'] !== null) {
                         try {
-                            $this->clients->internal()->abortMultipartUpload(['Bucket' => $this->config->bucketStorage,
+                            $clients->internal()->abortMultipartUpload(['Bucket' => $bucket,
                                 'Key' => $key, 'UploadId' => $job['multipart_upload_id']]);
                         } catch (AwsException $error) {
                             if ($error->getAwsErrorCode() !== 'NoSuchUpload') {
@@ -155,7 +169,7 @@ final readonly class BinaryCleanup
                             }
                         }
                     }
-                    $this->objects->delete($this->config->bucketStorage, $key);
+                    $objects->delete($bucket, $key);
                     $this->db->createCommand('UPDATE storage.object_cleanup SET completed_at=now(),attempts=attempts+1,last_error=NULL
                         WHERE object_key=:key', [':key' => $key])->execute();
                     return 1;
@@ -177,18 +191,34 @@ final readonly class BinaryCleanup
         $pages = $this->clients->internal()->getPaginator('ListMultipartUploads', [
             'Bucket' => $this->config->bucketStorage, 'Prefix' => 'staging/', 'MaxUploads' => 1000,
         ]);
+        $cutoff = new DateTimeImmutable('-1 day');
         foreach ($pages as $page) {
-            foreach ($page['Uploads'] ?? [] as $upload) {
-                if (new DateTimeImmutable((string) $upload['Initiated']) >= new DateTimeImmutable('-1 day')) {
+            $uploads = $page['Uploads'] ?? [];
+            if (!is_array($uploads)) {
+                throw new StorageError(503, 's3_unavailable');
+            }
+            foreach ($uploads as $upload) {
+                if (!is_array($upload)) {
+                    throw new StorageError(503, 's3_unavailable');
+                }
+                $key = $upload['Key'] ?? null;
+                $uploadId = $upload['UploadId'] ?? null;
+                if (!is_string($key) || !is_string($uploadId)) {
+                    throw new StorageError(503, 's3_unavailable');
+                }
+                if (!str_starts_with($key, 'staging/') || $uploadId === '') {
+                    throw new StorageError(503, 's3_unavailable');
+                }
+                if (S3Objects::timestamp($upload['Initiated'] ?? null) >= $cutoff) {
                     continue;
                 }
                 $active = $this->db->createCommand(
                     "SELECT 1 FROM storage.transfers WHERE staging_key=:key
                     AND multipart_upload_id=:upload AND status IN ('pending','uploading','verifying')",
-                    [':key' => $upload['Key'], ':upload' => $upload['UploadId']],
+                    [':key' => $key, ':upload' => $uploadId],
                 )->queryScalar();
                 if ($active === false) {
-                    $queued += $this->queueObject((string) $upload['Key'], (string) $upload['UploadId']);
+                    $queued += $this->queueObject($key, $uploadId);
                 }
             }
         }

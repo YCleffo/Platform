@@ -6,7 +6,7 @@ import AppIcon from './AppIcon.vue';
 function icon(name: string) {
   return defineComponent({
     name: `Icon${name}`,
-    props: { size: { type: [Number, String], default: 24 } },
+    props: { size: { type: [Number, String], default: 'var(--icon-l)' } },
     setup: (props) => () => h(AppIcon, { name, size: props.size }),
   });
 }

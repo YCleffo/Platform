@@ -105,7 +105,7 @@ function selectAnswer(id: string, option: string): void {
         <p class="uact-logic__verdict">
           <AppIcon
             :name="breakdownByRound.get(r.id)?.correct ? 'check' : 'close'"
-            :size="16"
+            size="var(--icon-s)"
           />
           <span>
             {{
@@ -145,7 +145,7 @@ function selectAnswer(id: string, option: string): void {
   margin: 0;
   padding: var(--space-12);
   border-radius: var(--radius-control-m);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   background: var(--card);
   display: flex;
   flex-direction: column;

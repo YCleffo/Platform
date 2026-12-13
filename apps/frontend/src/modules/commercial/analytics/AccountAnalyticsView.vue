@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { commercialAnalytics } from '@/core/api';
+import { billingStatusLabel, subscriptionBillingVariant } from '../billing/billingPresentation';
 import { sessionEpoch } from '@/core/auth/session';
 import { RequestAbortedError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
@@ -185,7 +186,11 @@ watch(
             v-if="metric.field === 'mrr_minor'"
             class="analytics__muted"
           >
-            {{ data.billing.subscription_status ?? $t('analytics.noSubscription') }}
+            {{
+              data.billing.subscription_status
+                ? billingStatusLabel(data.billing.subscription_status, t)
+                : t('analytics.noSubscription')
+            }}
           </p>
           <p
             v-else-if="metric.field === 'paid_minor'"
@@ -223,7 +228,7 @@ watch(
             :key="item.date"
             class="analytics__bar"
             :style="{ height: barHeight(item.count) }"
-            :title="`${item.date}: ${item.count}`"
+            :title="`${shortDate(item)}: ${formatNumber(item.count, locale)}`"
           />
         </div>
         <div class="analytics__axis">
@@ -245,8 +250,12 @@ watch(
             :key="outcome"
             class="analytics__row"
           >
-            <span>{{ outcome }}</span>
-            <span class="analytics__row-value">{{ count }}</span>
+            <span>
+              {{
+                ['success', 'failure', 'denied'].includes(outcome) ? t(`audit.${outcome}`) : outcome
+              }}
+            </span>
+            <span class="analytics__row-value">{{ formatNumber(count, locale) }}</span>
             <span class="analytics__row-track">
               <span
                 class="analytics__row-fill"
@@ -270,7 +279,7 @@ watch(
             class="analytics__row"
           >
             <span class="analytics__row-label">{{ item.action }}</span>
-            <span class="analytics__row-value">{{ item.count }}</span>
+            <span class="analytics__row-value">{{ formatNumber(item.count, locale) }}</span>
             <span class="analytics__row-track">
               <span
                 class="analytics__row-fill"
@@ -283,8 +292,11 @@ watch(
 
       <AppPageSection :title="$t('analytics.billing')">
         <template #actions>
-          <AppBadge :variant="data.billing.billing_status === 'past_due' ? 'danger' : 'success'">
-            {{ data.billing.billing_status ?? '—' }}
+          <AppBadge
+            v-if="data.billing.billing_status"
+            :variant="subscriptionBillingVariant(data.billing.billing_status)"
+          >
+            {{ billingStatusLabel(data.billing.billing_status, t) }}
           </AppBadge>
         </template>
         <p class="analytics__muted">
@@ -307,7 +319,9 @@ watch(
         >
           <div class="analytics__row">
             <span class="analytics__row-label">{{ code }}</span>
-            <span class="analytics__row-value">{{ counter.used }} / {{ counter.limit }}</span>
+            <span class="analytics__row-value">
+              {{ formatNumber(counter.used, locale) }} / {{ formatNumber(counter.limit, locale) }}
+            </span>
             <span class="analytics__row-track">
               <span
                 class="analytics__row-fill"
@@ -363,11 +377,11 @@ watch(
   gap: var(--space-2);
   height: 140px;
   padding: var(--space-4);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--control-stroke) solid var(--border);
 }
 .analytics__bar {
   flex: 1;
-  min-width: 2px;
+  min-width: var(--space-2);
   border-radius: var(--radius-detail-s) var(--radius-detail-s) 0 0;
   background: var(--accent);
   transition: var(--theme-transition);
@@ -410,7 +424,7 @@ watch(
 }
 .analytics__row-track {
   grid-column: 1 / -1;
-  height: 8px;
+  height: var(--space-8);
   overflow: hidden;
   border-radius: var(--radius-badge-pill);
   background: var(--surface-hover);

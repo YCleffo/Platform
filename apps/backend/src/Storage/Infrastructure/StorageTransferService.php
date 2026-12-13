@@ -37,7 +37,7 @@ final readonly class StorageTransferService
         if (!is_string($token) || preg_match('/^[a-f0-9]{48}$/D', $token) !== 1) {
             throw new StorageError(404, 'not_found');
         }
-        $row = $this->db->transaction(function () use ($scope, $ticketId, $token, $deviceId): array {
+        $row = $this->db->transaction(function () use ($scope, $ticketId, $token, $deviceId): TransferRecord {
             $space = $this->store->space($scope);
             $this->lockSpace($space['id']);
             $space = $this->store->space($scope);
@@ -60,12 +60,13 @@ final readonly class StorageTransferService
                 $this->authorize($scope, $existing, $deviceId);
                 return $existing;
             }
-            if ($ticket['usedAt'] !== null || new DateTimeImmutable($ticket['expiresAt']) <= new DateTimeImmutable()) {
+            if ($ticket['usedAt'] !== null || !is_string($ticket['expiresAt'])
+                || new DateTimeImmutable($ticket['expiresAt']) <= new DateTimeImmutable()) {
                 throw new StorageError(409, 'ticket_expired');
             }
             $size = $ticket['expectedSize'];
             $sha = $ticket['expectedSha256'];
-            if ($size === null || $sha === null || (int) $size > $this->config->uploadMaxBytes) {
+            if (!is_numeric($size) || !is_string($sha) || !is_string($ticket['path']) || (int) $size > $this->config->uploadMaxBytes) {
                 throw new StorageError(422, 'transfer_metadata_required');
             }
             $reservedBytes = 0;
@@ -101,12 +102,12 @@ final readonly class StorageTransferService
             $this->writeAudit($scope, 'transfer_start', $id);
             return $row;
         });
-        $this->initializeMultipart($scope, $row['id'], $deviceId);
-        return $this->read($scope, $row['id'], $deviceId);
+        $this->initializeMultipart($scope, $row->id, $deviceId);
+        return $this->read($scope, $row->id, $deviceId);
     }
 
     /** A browser may lose its transfer ID on reload. Recover only the same bytes and base version. */
-    private function resumeBrowserUpload(StorageScope $scope, array $ticket): ?array
+    private function resumeBrowserUpload(StorageScope $scope, array $ticket): ?TransferRecord
     {
         $id = $this->db->createCommand(
             "SELECT t.id::text FROM storage.transfers t JOIN storage.tickets source ON source.id=t.ticket_id
@@ -153,8 +154,8 @@ final readonly class StorageTransferService
         return $this->db->transaction(function () use ($scope, $id, $parts, $deviceId): array {
             $row = $this->row(self::uuid($id), true);
             $this->authorize($scope, $row, $deviceId);
-            $this->assertOpen($row);
-            if ($row['direction'] !== 'upload' || $row['mode'] !== 'multipart' || $row['uploadId'] === null) {
+            $row->assertOpen();
+            if ($row->direction !== 'upload' || $row->mode !== 'multipart' || $row->uploadId === null) {
                 throw new StorageError(409, 'multipart_unavailable');
             }
             $items = [];
@@ -166,30 +167,30 @@ final readonly class StorageTransferService
                 self::only($part, ['partNumber', 'sha256', 'sizeBytes']);
                 $number = $part['partNumber'] ?? null;
                 $sha = $part['sha256'] ?? null;
-                if (!is_int($number) || $number < 1 || $number > $row['totalParts'] || isset($seen[$number])
+                if (!is_int($number) || isset($seen[$number])
                     || !is_string($sha) || preg_match('/^[a-f0-9]{64}$/D', $sha) !== 1) {
                     throw new StorageError(422, 'invalid_parts');
                 }
                 $seen[$number] = true;
-                $expectedSize = $number === $row['totalParts']
-                    ? $row['expectedSize'] - ($number - 1) * $row['partSize'] : $row['partSize'];
+                $expectedSize = $row->expectedPartSize($number);
                 if (($part['sizeBytes'] ?? null) !== $expectedSize) {
                     throw new StorageError(422, 'part_size_mismatch');
                 }
                 $this->db->createCommand(
                     'INSERT INTO storage.transfer_parts(transfer_id,part_number,sha256,size_bytes)
                     VALUES(CAST(:id AS uuid),:number,:sha,:size) ON CONFLICT(transfer_id,part_number) DO NOTHING',
-                    [':id' => $row['id'], ':number' => $number, ':sha' => $sha, ':size' => $expectedSize],
+                    [':id' => $row->id, ':number' => $number, ':sha' => $sha, ':size' => $expectedSize],
                 )->execute();
                 $saved = $this->one('SELECT sha256,size_bytes::bigint AS size FROM storage.transfer_parts
-                    WHERE transfer_id=CAST(:id AS uuid) AND part_number=:number', [':id' => $row['id'], ':number' => $number]);
-                if ($saved === null || !hash_equals($saved['sha256'], $sha) || (int) $saved['size'] !== $expectedSize) {
+                    WHERE transfer_id=CAST(:id AS uuid) AND part_number=:number', [':id' => $row->id, ':number' => $number]);
+                if ($saved === null || !is_string($saved['sha256']) || !hash_equals($saved['sha256'], $sha)
+                    || (int) $saved['size'] !== $expectedSize) {
                     throw new StorageError(409, 'part_conflict');
                 }
                 $items[] = ['partNumber' => $number, 'request' => $this->sign('UploadPart', [
-                    'Bucket' => $this->config->bucketStorage, 'Key' => $row['stagingKey'],
-                    'UploadId' => $row['uploadId'], 'PartNumber' => $number,
-                    'ContentLength' => $expectedSize, 'ChecksumSHA256' => base64_encode(hex2bin($sha)),
+                    'Bucket' => $this->config->bucketStorage, 'Key' => $row->stagingKey,
+                    'UploadId' => $row->uploadId, 'PartNumber' => $number,
+                    'ContentLength' => $expectedSize, 'ChecksumSHA256' => self::checksum($sha),
                 ])];
             }
             return ['items' => $items];
@@ -204,27 +205,27 @@ final readonly class StorageTransferService
             $this->lockSpace($space['id']);
             $row = $this->row(self::uuid($id), true);
             $this->authorize($scope, $row, $deviceId);
-            if ($row['status'] === 'confirmed') {
+            if ($row->status === 'confirmed') {
                 return $this->view($scope, $row);
             }
-            $this->assertOpen($row);
-            if ($row['direction'] === 'download') {
+            $row->assertOpen();
+            if ($row->direction === 'download') {
                 $file = $this->downloadVersion($scope, $row);
-                $receipt = ['path' => $row['path'], 'version' => (int) $file['version'],
-                    'sha256' => $row['expectedSha256'], 'size' => $row['expectedSize']];
+                $receipt = ['path' => $row->path, 'version' => $file['version'],
+                    'sha256' => $row->expectedSha256, 'size' => $row->expectedSize];
             } else {
                 $receipt = $this->publish($scope, $row, $deviceId);
             }
             $this->db->createCommand(
                 "UPDATE storage.transfers SET status='confirmed',result=CAST(:result AS jsonb),
                 verified_at=now(),reserved_bytes=0,reserved_files=0,updated_at=now() WHERE id=CAST(:id AS uuid)",
-                [':id' => $row['id'], ':result' => json_encode($receipt, JSON_THROW_ON_ERROR)],
+                [':id' => $row->id, ':result' => json_encode($receipt, JSON_THROW_ON_ERROR)],
             )->execute();
-            if ($row['direction'] === 'upload') {
+            if ($row->direction === 'upload') {
                 $this->queueStaging($row);
             }
-            $this->writeAudit($scope, 'transfer_complete', $row['id']);
-            return $this->view($scope, $this->row($row['id']));
+            $this->writeAudit($scope, 'transfer_complete', $row->id);
+            return $this->view($scope, $this->row($row->id));
         });
     }
 
@@ -234,50 +235,49 @@ final readonly class StorageTransferService
         return $this->db->transaction(function () use ($scope, $id, $deviceId): array {
             $row = $this->row(self::uuid($id), true);
             $this->authorize($scope, $row, $deviceId);
-            if ($row['status'] === 'confirmed') {
+            if ($row->status === 'confirmed') {
                 return $this->view($scope, $row);
             }
             $this->db->createCommand("UPDATE storage.transfers SET status='aborted',reserved_bytes=0,reserved_files=0,
-                updated_at=now() WHERE id=CAST(:id AS uuid)", [':id' => $row['id']])->execute();
-            if ($row['direction'] === 'upload') {
+                updated_at=now() WHERE id=CAST(:id AS uuid)", [':id' => $row->id])->execute();
+            if ($row->direction === 'upload') {
                 $this->queueStaging($row);
-                if ($row['uploadId'] !== null) {
+                if ($row->uploadId !== null) {
                     try {
                         $this->clients->internal()->abortMultipartUpload(['Bucket' => $this->config->bucketStorage,
-                            'Key' => $row['stagingKey'], 'UploadId' => $row['uploadId']]);
+                            'Key' => $row->stagingKey, 'UploadId' => $row->uploadId]);
                     } catch (AwsException) {
                         // The durable outbox retries cancellation when S3 is reachable.
                     }
                 }
                 $this->db->createCommand('INSERT INTO storage.binary_cleanup(storage_key) VALUES(CAST(:key AS uuid))
-                    ON CONFLICT(storage_key) DO NOTHING', [':key' => $row['finalStorageKey']])->execute();
+                    ON CONFLICT(storage_key) DO NOTHING', [':key' => $row->finalStorageKey])->execute();
             }
-            $this->writeAudit($scope, 'transfer_abort', $row['id']);
-            return $this->view($scope, $this->row($row['id']));
+            $this->writeAudit($scope, 'transfer_abort', $row->id);
+            return $this->view($scope, $this->row($row->id));
         });
     }
 
-    private function publish(StorageScope $scope, array $row, ?string $deviceId): array
+    private function publish(StorageScope $scope, TransferRecord $row, ?string $deviceId): array
     {
         $bucket = $this->config->bucketStorage;
         $this->clients->assertBucket($bucket);
         $this->db->createCommand("UPDATE storage.transfers SET status='verifying',updated_at=now()
-            WHERE id=CAST(:id AS uuid)", [':id' => $row['id']])->execute();
-        if ($row['mode'] === 'multipart' && $this->objects->head($bucket, $row['stagingKey']) === null) {
+            WHERE id=CAST(:id AS uuid)", [':id' => $row->id])->execute();
+        if ($row->mode === 'multipart' && $this->objects->head($bucket, $row->stagingKey) === null) {
             $parts = $this->remoteParts($row);
-            if (count($parts) !== $row['totalParts']) {
+            if (count($parts) !== $row->totalParts) {
                 throw new StorageError(409, 'upload_incomplete');
             }
             foreach ($parts as $index => $part) {
-                $expected = $index + 1 === $row['totalParts']
-                    ? $row['expectedSize'] - $index * $row['partSize'] : $row['partSize'];
+                $expected = $row->expectedPartSize($index + 1);
                 if ($part['partNumber'] !== $index + 1 || $part['sizeBytes'] !== $expected) {
                     throw new StorageError(422, 'part_size_mismatch');
                 }
             }
             $this->s3(function () use ($row, $parts, $bucket): void {
                 $this->clients->internal()->completeMultipartUpload([
-                    'Bucket' => $bucket, 'Key' => $row['stagingKey'], 'UploadId' => $row['uploadId'],
+                    'Bucket' => $bucket, 'Key' => $row->stagingKey, 'UploadId' => $row->uploadId,
                     'MultipartUpload' => ['Parts' => array_map(static function (array $part): array {
                         $item = ['PartNumber' => $part['partNumber'], 'ETag' => $part['etag']];
                         if (isset($part['checksum'])) {
@@ -288,49 +288,49 @@ final readonly class StorageTransferService
                 ]);
             });
         }
-        $head = $this->objects->head($bucket, $row['stagingKey']);
+        $head = $this->objects->head($bucket, $row->stagingKey);
         if ($head === null) {
             throw new StorageError(409, 'upload_missing');
         }
-        if ($head['sizeBytes'] !== $row['expectedSize']) {
+        if ($head['sizeBytes'] !== $row->expectedSize) {
             throw new StorageError(422, 'size_mismatch');
         }
         $referenced = $this->db->createCommand(
             'SELECT 1 FROM storage.versions WHERE storage_key=CAST(:key AS uuid)',
-            [':key' => $row['finalStorageKey']],
+            [':key' => $row->finalStorageKey],
         )->queryScalar();
         if ($referenced !== false) {
             throw new StorageError(409, 'publication_conflict');
         }
-        $finalKey = S3Objects::objectKey($row['finalStorageKey']);
+        $finalKey = S3Objects::objectKey($row->finalStorageKey);
         // Only staging keys receive signed PUTs. Verify the final copy so a PUT
         // racing CopyObject cannot publish bytes different from the receipt.
-        $this->objects->copy($bucket, $row['stagingKey'], $finalKey);
-        $verified = $this->objects->verify($bucket, $finalKey, $row['expectedSize']);
-        if ($verified['sizeBytes'] !== $row['expectedSize']) {
+        $this->objects->copy($bucket, $row->stagingKey, $finalKey);
+        $verified = $this->objects->verify($bucket, $finalKey, $row->expectedSize);
+        if ($verified['sizeBytes'] !== $row->expectedSize) {
             throw new StorageError(422, 'size_mismatch');
         }
-        if (!hash_equals($row['expectedSha256'], $verified['sha256'])) {
+        if (!hash_equals($row->expectedSha256, $verified['sha256'])) {
             throw new StorageError(422, 'checksum_mismatch');
         }
         $this->authorize($scope, $row, $deviceId);
         // A durable transfer can outlive its short ticket. The transaction has
         // authenticated the current actor and holds the space and transfer locks.
         $this->db->createCommand('UPDATE storage.tickets SET expires_at=GREATEST(expires_at,now()+interval \'1 minute\')
-            WHERE id=CAST(:id AS uuid) AND used_at IS NULL', [':id' => $row['ticketId']])->execute();
+            WHERE id=CAST(:id AS uuid) AND used_at IS NULL', [':id' => $row->ticketId])->execute();
         $result = $this->store->commitUpload(
-            $row['ticketId'],
+            $row->ticketId,
             $scope,
-            $row['path'],
+            $row->path,
             $verified['sizeBytes'],
             $verified['sha256'],
-            $row['finalStorageKey'],
+            $row->finalStorageKey,
         );
         if ($result['reused'] ?? false) {
             $this->db->createCommand('INSERT INTO storage.binary_cleanup(storage_key) VALUES(CAST(:key AS uuid))
-                ON CONFLICT(storage_key) DO NOTHING', [':key' => $row['finalStorageKey']])->execute();
+                ON CONFLICT(storage_key) DO NOTHING', [':key' => $row->finalStorageKey])->execute();
         }
-        return ['path' => $row['path'], 'version' => (int) $result['version'],
+        return ['path' => $row->path, 'version' => (int) $result['version'],
             'sha256' => $verified['sha256'], 'size' => $verified['sizeBytes']];
     }
 
@@ -339,39 +339,42 @@ final readonly class StorageTransferService
         $this->db->transaction(function () use ($scope, $id, $deviceId): void {
             $row = $this->row($id, true);
             $this->authorize($scope, $row, $deviceId);
-            if ($row['direction'] !== 'upload' || $row['mode'] !== 'multipart'
-                || $row['uploadId'] !== null || !in_array($row['status'], ['pending', 'uploading'], true)) {
+            if ($row->direction !== 'upload' || $row->mode !== 'multipart'
+                || $row->uploadId !== null || !in_array($row->status, ['pending', 'uploading'], true)) {
                 return;
             }
-            $this->assertOpen($row);
+            $row->assertOpen();
             $result = $this->s3(fn() => $this->clients->internal()->createMultipartUpload([
-                'Bucket' => $this->config->bucketStorage, 'Key' => $row['stagingKey'],
+                'Bucket' => $this->config->bucketStorage, 'Key' => $row->stagingKey,
                 'ContentType' => 'application/octet-stream', 'ChecksumAlgorithm' => 'SHA256',
             ]));
+            $uploadId = $result['UploadId'] ?? null;
+            if (!is_string($uploadId) || $uploadId === '') {
+                throw new StorageError(503, 's3_unavailable');
+            }
             $this->db->createCommand("UPDATE storage.transfers SET multipart_upload_id=:upload,status='uploading',updated_at=now()
-                WHERE id=CAST(:id AS uuid)", [':id' => $id, ':upload' => (string) $result['UploadId']])->execute();
+                WHERE id=CAST(:id AS uuid)", [':id' => $id, ':upload' => $uploadId])->execute();
         });
     }
 
-    private function view(StorageScope $scope, array $row): array
+    private function view(StorageScope $scope, TransferRecord $row): array
     {
-        $active = in_array($row['status'], ['pending', 'uploading', 'verifying'], true)
-            && new DateTimeImmutable($row['expiresAt']) > new DateTimeImmutable();
-        $status = !$active && in_array($row['status'], ['pending', 'uploading', 'verifying'], true) ? 'expired' : $row['status'];
+        $active = $row->isOpen() && $row->expiresAt > new DateTimeImmutable();
+        $status = !$active && $row->isOpen() ? 'expired' : $row->status;
         $request = null;
         $parts = [];
-        if ($active && $row['direction'] === 'download') {
+        if ($active && $row->direction === 'download') {
             $file = $this->downloadVersion($scope, $row);
             $request = $this->sign('GetObject', ['Bucket' => $this->config->bucketStorage,
                 'Key' => S3Objects::objectKey($file['storageKey']),
                 'ResponseContentType' => 'application/octet-stream',
-                'ResponseContentDisposition' => "attachment; filename*=UTF-8''" . rawurlencode(basename(str_replace('\\', '/', $row['path']))),
+                'ResponseContentDisposition' => "attachment; filename*=UTF-8''" . rawurlencode(basename(str_replace('\\', '/', $row->path))),
             ]);
-        } elseif ($active && $row['mode'] === 'single') {
-            $request = $this->sign('PutObject', ['Bucket' => $this->config->bucketStorage, 'Key' => $row['stagingKey'],
-                'ContentType' => 'application/octet-stream', 'ContentLength' => $row['expectedSize'],
-                'ChecksumSHA256' => base64_encode(hex2bin($row['expectedSha256']))]);
-        } elseif ($active && $row['uploadId'] !== null) {
+        } elseif ($active && $row->mode === 'single') {
+            $request = $this->sign('PutObject', ['Bucket' => $this->config->bucketStorage, 'Key' => $row->stagingKey,
+                'ContentType' => 'application/octet-stream', 'ContentLength' => $row->expectedSize,
+                'ChecksumSHA256' => self::checksum($row->expectedSha256)]);
+        } elseif ($active && $row->uploadId !== null) {
             try {
                 $parts = $this->remoteParts($row);
             } catch (StorageError $error) {
@@ -381,33 +384,35 @@ final readonly class StorageTransferService
                 $status = 'verifying';
             }
         }
-        return ['id' => $row['id'], 'ticketId' => $row['ticketId'], 'direction' => $row['direction'],
-            'status' => $status, 'mode' => $row['mode'], 'expiresAt' => $row['expiresAt'],
-            'expectedSize' => $row['expectedSize'], 'expectedSha256' => $row['expectedSha256'],
-            'partSize' => $row['partSize'], 'totalParts' => $row['totalParts'], 'request' => $request,
+        return ['id' => $row->id, 'ticketId' => $row->ticketId, 'direction' => $row->direction,
+            'status' => $status, 'mode' => $row->mode, 'expiresAt' => $row->expiresAt->format(DATE_ATOM),
+            'expectedSize' => $row->expectedSize, 'expectedSha256' => $row->expectedSha256,
+            'partSize' => $row->partSize, 'totalParts' => $row->totalParts, 'request' => $request,
             'completedParts' => array_map(static function (array $part): array {
                 unset($part['checksum']);
                 return $part;
             }, $parts),
-            'result' => $row['result']];
+            'result' => $row->result];
     }
 
-    private function downloadVersion(StorageScope $scope, array $row): array
+    /** @return array{storageKey:string,version:int} */
+    private function downloadVersion(StorageScope $scope, TransferRecord $row): array
     {
         $ticket = $this->one(
             'SELECT file_version_id::text AS version FROM storage.tickets WHERE id=CAST(:id AS uuid)',
-            [':id' => $row['ticketId']],
+            [':id' => $row->ticketId],
         );
-        $file = $ticket === null || $ticket['version'] === null ? null : $this->store->versionById($scope, $ticket['version']);
-        if ($file === null || $file['path'] !== $row['path'] || !hash_equals($file['sha256'], $row['expectedSha256'])
-            || (int) $file['sizeBytes'] !== $row['expectedSize']) {
+        $file = $ticket === null || !is_string($ticket['version']) ? null : $this->store->versionById($scope, $ticket['version']);
+        if ($file === null || !is_string($file['sha256']) || !is_string($file['storageKey'])
+            || $file['path'] !== $row->path || !hash_equals($file['sha256'], $row->expectedSha256)
+            || (int) $file['sizeBytes'] !== $row->expectedSize) {
             throw new StorageError(409, 'ticket_stale');
         }
         $head = $this->objects->head($this->config->bucketStorage, S3Objects::objectKey($file['storageKey']));
-        if ($head === null || $head['sizeBytes'] !== $row['expectedSize']) {
+        if ($head === null || $head['sizeBytes'] !== $row->expectedSize) {
             throw new StorageError(409, 'object_missing');
         }
-        return $file;
+        return ['storageKey' => $file['storageKey'], 'version' => (int) $file['version']];
     }
 
     private function sign(string $operation, array $parameters): array
@@ -418,7 +423,7 @@ final readonly class StorageTransferService
             $request = $this->clients->public()->createPresignedRequest($command, $expires);
             $headers = [];
             foreach ($request->getHeaders() as $name => $values) {
-                if (in_array(strtolower($name), ['host', 'content-length', 'user-agent'], true)) {
+                if (!is_string($name) || in_array(strtolower($name), ['host', 'content-length', 'user-agent'], true)) {
                     continue;
                 }
                 $headers[$name] = implode(', ', $values);
@@ -429,17 +434,34 @@ final readonly class StorageTransferService
     }
 
     /** @return list<array{partNumber:int,sizeBytes:int,etag:string,sha256?:string,checksum?:string}> */
-    private function remoteParts(array $row): array
+    private function remoteParts(TransferRecord $row): array
     {
         try {
             $items = [];
             $saved = $this->db->createCommand('SELECT part_number AS number,sha256 FROM storage.transfer_parts
-                WHERE transfer_id=CAST(:id AS uuid)', [':id' => $row['id']])->queryAll();
-            $hashes = array_column($saved, 'sha256', 'number');
+                WHERE transfer_id=CAST(:id AS uuid)', [':id' => $row->id])->queryAll();
+            $hashes = [];
+            foreach ($saved as $stored) {
+                if (!is_string($stored['sha256'])) {
+                    throw new StorageError(409, 'part_conflict');
+                }
+                $hashes[(int) $stored['number']] = $stored['sha256'];
+            }
             $pages = $this->clients->internal()->getPaginator('ListParts', ['Bucket' => $this->config->bucketStorage,
-                'Key' => $row['stagingKey'], 'UploadId' => $row['uploadId'], 'MaxParts' => 1000]);
+                'Key' => $row->stagingKey, 'UploadId' => $row->uploadId, 'MaxParts' => 1000]);
             foreach ($pages as $page) {
-                foreach ($page['Parts'] ?? [] as $part) {
+                $remote = $page['Parts'] ?? [];
+                if (!is_array($remote)) {
+                    throw new StorageError(503, 's3_unavailable');
+                }
+                foreach ($remote as $part) {
+                    if (!is_array($part)) {
+                        throw new StorageError(503, 's3_unavailable');
+                    }
+                    if (!is_numeric($part['PartNumber'] ?? null) || !is_numeric($part['Size'] ?? null)
+                        || !is_string($part['ETag'] ?? null)) {
+                        throw new StorageError(503, 's3_unavailable');
+                    }
                     $number = (int) $part['PartNumber'];
                     $item = ['partNumber' => $number, 'sizeBytes' => (int) $part['Size'], 'etag' => (string) $part['ETag']];
                     if (isset($hashes[$number])) {
@@ -452,7 +474,7 @@ final readonly class StorageTransferService
                         // checksum-enabled CompleteMultipartUpload requires them.
                         // This is the digest bound to the signed UploadPart;
                         // publication still verifies the entire final object.
-                        $item['checksum'] = base64_encode(hex2bin($hashes[$number]));
+                        $item['checksum'] = self::checksum($hashes[$number]);
                     }
                     $items[] = $item;
                 }
@@ -460,18 +482,18 @@ final readonly class StorageTransferService
             return $items;
         } catch (AwsException $error) {
             if ($error->getAwsErrorCode() === 'NoSuchUpload'
-                && $this->objects->head($this->config->bucketStorage, $row['stagingKey']) !== null) {
+                && $this->objects->head($this->config->bucketStorage, $row->stagingKey) !== null) {
                 throw new StorageError(409, 'multipart_finished');
             }
             throw new StorageError(503, 's3_unavailable');
         }
     }
 
-    private function authorize(StorageScope $scope, array $row, ?string $deviceId): void
+    private function authorize(StorageScope $scope, TransferRecord $row, ?string $deviceId): void
     {
         $space = $this->store->space($scope);
-        if ($row['spaceId'] !== $space['id'] || $row['deviceId'] !== $deviceId
-            || ($deviceId === null && $row['actorAccountId'] !== $scope->accountId)) {
+        if ($row->spaceId !== $space['id'] || $row->deviceId !== $deviceId
+            || ($deviceId === null && $row->actorAccountId !== $scope->accountId)) {
             throw new StorageError(404, 'not_found');
         }
         $active = $this->db->createCommand(
@@ -522,6 +544,9 @@ final readonly class StorageTransferService
         $reserved = $this->one("SELECT coalesce(sum(reserved_bytes),0) AS bytes,coalesce(sum(reserved_files),0) AS files
             FROM storage.transfers WHERE space_id=CAST(:space AS uuid) AND direction='upload'
             AND status IN ('pending','uploading','verifying') AND expires_at>now()", [':space' => $space['id']]);
+        if ($reserved === null) {
+            throw new StorageError(409, 'write_not_confirmed');
+        }
         if ((int) $space['totalBytes'] + (int) $reserved['bytes'] + $bytes > (int) $space['maxBytes']
             || (int) $space['fileCount'] + (int) $reserved['files'] + $files > (int) $space['maxFiles']) {
             throw new StorageError(409, 'quota_exceeded');
@@ -529,25 +554,26 @@ final readonly class StorageTransferService
         return [$bytes, $files];
     }
 
-    private function queueStaging(array $row): void
+    private function queueStaging(TransferRecord $row): void
     {
         $this->db->createCommand('INSERT INTO storage.object_cleanup(object_key,multipart_upload_id,transfer_id,not_before)
             VALUES(:key,:upload,CAST(:id AS uuid),now()+CAST(:seconds AS int)*interval \'1 second\')
-            ON CONFLICT(object_key) DO NOTHING', [':key' => $row['stagingKey'], ':upload' => $row['uploadId'],
-            ':id' => $row['id'], ':seconds' => 960])->execute();
+            ON CONFLICT(object_key) DO NOTHING', [':key' => $row->stagingKey, ':upload' => $row->uploadId,
+            ':id' => $row->id, ':seconds' => 960])->execute();
     }
 
-    private function row(string $id, bool $lock = false): array
+    private function row(string $id, bool $lock = false): TransferRecord
     {
-        return $this->one('SELECT id::text,ticket_id::text AS "ticketId",space_id::text AS "spaceId",
+        $record = $this->one('SELECT id::text,ticket_id::text AS "ticketId",space_id::text AS "spaceId",
             actor_account_id::text AS "actorAccountId",device_id::text AS "deviceId",direction,path,status,mode,
             expected_size AS "expectedSize",expected_sha256 AS "expectedSha256",staging_key AS "stagingKey",
             final_storage_key::text AS "finalStorageKey",multipart_upload_id AS "uploadId",part_size AS "partSize",
             total_parts AS "totalParts",expires_at::text AS "expiresAt",result FROM storage.transfers
             WHERE id=CAST(:id AS uuid)' . ($lock ? ' FOR UPDATE' : ''), [':id' => $id]) ?? throw new StorageError(404, 'not_found');
+        return new TransferRecord($record);
     }
 
-    private function byTicket(string $id): ?array
+    private function byTicket(string $id): ?TransferRecord
     {
         $found = $this->db->createCommand(
             'SELECT id::text FROM storage.transfers WHERE ticket_id=CAST(:id AS uuid)',
@@ -559,35 +585,23 @@ final readonly class StorageTransferService
     private function one(string $sql, array $parameters): ?array
     {
         $row = $this->db->createCommand($sql, $parameters)->queryOne();
-        if (!is_array($row)) {
-            return null;
-        }
-        foreach (['expectedSize', 'partSize', 'totalParts'] as $field) {
-            if (isset($row[$field])) {
-                $row[$field] = (int) $row[$field];
-            }
-        }
-        if (isset($row['result']) && is_string($row['result'])) {
-            $row['result'] = json_decode($row['result'], true, flags: JSON_THROW_ON_ERROR);
-        }
-        if (isset($row['expiresAt'])) {
-            $row['expiresAt'] = (new DateTimeImmutable($row['expiresAt']))->format(DATE_ATOM);
-        }
-        return $row;
+        return is_array($row) ? $row : null;
     }
 
-    private function assertOpen(array $row): void
+    private static function checksum(string $sha256): string
     {
-        if (!in_array($row['status'], ['pending', 'uploading', 'verifying'], true)) {
-            throw new StorageError(409, 'transfer_closed');
+        $bytes = hex2bin($sha256);
+        if ($bytes === false || strlen($bytes) !== 32) {
+            throw new StorageError(422, 'checksum_mismatch');
         }
-        if (new DateTimeImmutable($row['expiresAt']) <= new DateTimeImmutable()) {
-            throw new StorageError(409, 'transfer_expired');
-        }
+        return base64_encode($bytes);
     }
 
-    private function lockSpace(string $id): void
+    private function lockSpace(mixed $id): void
     {
+        if (!is_string($id) || $id === '') {
+            throw new StorageError(404, 'not_found');
+        }
         $this->db->createCommand('SELECT id FROM storage.spaces WHERE id=CAST(:id AS uuid) FOR UPDATE', [':id' => $id])->queryScalar();
     }
 
@@ -603,6 +617,11 @@ final readonly class StorageTransferService
         ));
     }
 
+    /**
+     * @template T
+     * @param callable():T $action
+     * @return T
+     */
     private function s3(callable $action): mixed
     {
         try {

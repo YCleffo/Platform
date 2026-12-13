@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { actT } from '@/modules/activity/activityI18n';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import { computed, reactive, ref, watch } from 'vue';
@@ -6,30 +7,32 @@ import { useRoute } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { calendarWeek, isoToZonedDateTime, zonedDateTimeToIso } from '@/shared/formatting/calendar';
-import { educationApi, type Group } from '../api';
+import type { Group } from '../educationTypes';
+import { educationApi } from '../api';
 import EducationGroupPicker from '../EducationGroupPicker.vue';
+import EducationStudentPicker from '../EducationStudentPicker.vue';
 import { useEducationWorkspace } from '../workspace';
 import { useEducationI18n } from '../i18n';
-import { useEducationError } from '../resources';
-import EducationState from '../EducationState.vue';
+import { useEducationFeedback } from '../resources';
 import ActivityConfigFields from '../ActivityConfigFields.vue';
-import { defaultActivityConfig } from '../activityTypes';
+import { defaultActivityConfig, homeworkActivities } from '../activityTypes';
 import {
   homeworkApi,
   type HomeworkAssignment,
   type HomeworkDetail,
   type HomeworkInput,
 } from './api';
-import { useOrganizationMutation, useOrganizationResource } from '../organizationResource';
+import {
+  useOrganizationMutation,
+  useOrganizationResource,
+} from '@/shared/composables/useOrganizationResource';
 const props = defineProps<{ assignment?: HomeworkAssignment }>();
 const emit = defineEmits<{ saved: [detail: HomeworkDetail]; cancel: [] }>();
 const workspace = useEducationWorkspace(),
   route = useRoute();
 const { t } = useEducationI18n(),
-  issue = useEducationError();
-const studentOffset = ref(0);
+  { issue, stateError } = useEducationFeedback();
 const pickedGroup = ref<Group | null>(null);
 const lessonDate = ref(workspace.header?.date ?? new Date().toISOString().slice(0, 10));
 const queryLessonId =
@@ -89,7 +92,9 @@ watch(
 const groupChoice = computed({
   get: () => form.groupId ?? '',
   set: (value: string | string[]) => {
-    form.groupId = String(value) || null;
+    const groupId = String(value) || null;
+    if (form.groupId !== groupId) form.studentIds = [];
+    form.groupId = groupId;
   },
 });
 const groupUnresolved = computed(() => !!form.groupId && pickedGroup.value?.id !== form.groupId);
@@ -106,6 +111,9 @@ const gameChoice = computed({
     form.activityConfig = defaultActivityConfig(String(value));
   },
 });
+const gameOptions = computed(() =>
+  homeworkActivities.map(({ code, label }) => ({ value: code, label: t(label) })),
+);
 watch(
   () => form.type,
   (value) => {
@@ -124,26 +132,14 @@ const {
   () => workspace.organizationId,
   async (org, signal) => {
     const week = calendarWeek(lessonDate.value);
-    const [students, schedule] = await Promise.all([
-      form.groupId
-        ? educationApi.groupStudents(org, form.groupId, studentOffset.value, signal)
-        : educationApi.students(org, studentOffset.value, signal),
-      educationApi.schedule(org, week[0]!, week[6]!, signal),
-    ]);
+    const schedule = await educationApi.schedule(org, week[0]!, week[6]!, signal);
     return {
-      students,
       lessons: schedule.lessons.filter(
         (lesson) => !form.groupId || lesson.groupId === form.groupId,
       ),
     };
   },
-  [studentOffset, () => form.groupId, lessonDate],
-);
-watch(
-  () => form.groupId,
-  () => {
-    studentOffset.value = 0;
-  },
+  [() => form.groupId, lessonDate],
 );
 const {
   busy,
@@ -171,6 +167,9 @@ async function save(): Promise<void> {
     !form.instructions.trim() ||
     (!form.groupId && !form.studentIds.length) ||
     groupUnresolved.value ||
+    (activity.value &&
+      gameChoice.value === 'platform-assessment' &&
+      !form.activityConfig.assessmentId) ||
     !Number.isInteger(Number(form.maxAttempts)) ||
     form.maxAttempts < 1 ||
     form.maxAttempts > 20
@@ -190,12 +189,6 @@ async function save(): Promise<void> {
       : null,
     activityConfig: {
       ...form.activityConfig,
-      ...(form.activityConfig.minAccuracy !== undefined
-        ? { minAccuracy: Number(form.activityConfig.minAccuracy) }
-        : {}),
-      ...(form.activityConfig.targetWpm !== undefined
-        ? { targetWpm: Number(form.activityConfig.targetWpm) }
-        : {}),
       maxAttempts: Number(form.maxAttempts),
     },
   };
@@ -285,48 +278,26 @@ async function save(): Promise<void> {
       clearable
       @update:selection="pickedGroup = $event"
     />
-    <EducationState
+    <EducationStudentPicker
+      v-model="form.studentIds"
+      multiple
+      :group-id="form.groupId"
+      :label="t('education.students')"
+      :disabled="busy || (!!assignment && assignment.status !== 'DRAFT')"
+    />
+    <p
+      v-if="form.studentIds.length"
+      class="app-secondary-text"
+    >
+      {{ t('education.homeworkRecipients') }}: {{ form.studentIds.length }}
+    </p>
+    <AppContentState
       :loading="loading"
-      :error="error"
+      v-bind="stateError(error)"
+      retry
       @retry="refresh"
     />
     <template v-if="choices">
-      <AppDropdown
-        v-model="form.studentIds"
-        multiple
-        searchable
-        :label="t('education.students')"
-        show-label
-        :disabled="busy || (!!assignment && assignment.status !== 'DRAFT')"
-        :options="
-          choices.students.items.map((student) => ({
-            value: student.id,
-            label: student.name ?? student.id,
-          }))
-        "
-      />
-      <p
-        v-if="form.studentIds.length"
-        class="app-secondary-text"
-      >
-        {{ t('education.homeworkRecipients') }}: {{ form.studentIds.length }}
-      </p>
-      <div class="app-inline-actions">
-        <AppButton
-          v-if="studentOffset"
-          variant="secondary"
-          @click="studentOffset = Math.max(0, studentOffset - 50)"
-        >
-          {{ t('education.back') }}
-        </AppButton>
-        <AppButton
-          v-if="choices.students.nextOffset !== null"
-          variant="secondary"
-          @click="studentOffset = choices.students.nextOffset!"
-        >
-          {{ t('education.loadMore') }} · {{ t('education.students') }}
-        </AppButton>
-      </div>
       <AppInput
         id="homework-lesson-date"
         v-model="lessonDate"
@@ -371,39 +342,14 @@ async function save(): Promise<void> {
         v-model="gameChoice"
         :label="t('education.activity')"
         show-label
-        :options="[
-          { value: 'platform-typing', label: 'Platform Typing' },
-          { value: 'platform-logic', label: 'Platform Logic' },
-          { value: 'platform-math-sprint', label: 'Platform Math Sprint' },
-          { value: 'platform-quiz', label: 'Platform Quiz' },
-          { value: 'platform-assessment', label: 'Platform Assessment Studio' },
-        ]"
+        :options="gameOptions"
         :disabled="busy || (!!assignment && assignment.status !== 'DRAFT')"
       />
       <ActivityConfigFields
         v-model="form.activityConfig"
+        assignment
+        external-attempt-limit
         :activity-code="form.activityCode ?? 'platform-typing'"
-        :disabled="busy || (!!assignment && assignment.status !== 'DRAFT')"
-      />
-      <AppInput
-        id="homework-min-accuracy"
-        v-model="form.activityConfig.minAccuracy"
-        type="number"
-        stepper
-        min="0"
-        max="100"
-        :label="t('education.minAccuracy')"
-        :disabled="busy || (!!assignment && assignment.status !== 'DRAFT')"
-      />
-      <AppInput
-        v-if="gameChoice === 'platform-typing'"
-        id="homework-target-wpm"
-        v-model="form.activityConfig.targetWpm"
-        type="number"
-        stepper
-        min="0"
-        max="500"
-        :label="t('education.targetWpm')"
         :disabled="busy || (!!assignment && assignment.status !== 'DRAFT')"
       />
       <AppInput

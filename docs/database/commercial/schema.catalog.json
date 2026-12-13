@@ -3065,7 +3065,7 @@
           "default": null,
           "is_enum": false,
           "identity": "",
-          "nullable": false,
+          "nullable": true,
           "generated": "",
           "type_name": "uuid",
           "type_schema": "pg_catalog"
@@ -3153,6 +3153,18 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "passkey_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -3208,6 +3220,19 @@
           "key_count": 1,
           "predicate": null,
           "definition": "CREATE UNIQUE INDEX control_auth_challenges_token_hash_key ON commercial.control_auth_challenges USING btree (token_hash)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "passkey_id"
+          ],
+          "name": "control_challenge_passkey_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": "(passkey_id IS NOT NULL)",
+          "definition": "CREATE INDEX control_challenge_passkey_idx ON commercial.control_auth_challenges USING btree (passkey_id) WHERE (passkey_id IS NOT NULL)",
           "attribute_count": 1
         }
       ],
@@ -3265,12 +3290,14 @@
           "kind": "c",
           "name": "control_auth_challenge_kind_check",
           "columns": [
-            "kind"
+            "kind",
+            "control_user_id",
+            "passkey_id"
           ],
           "on_delete": " ",
           "on_update": " ",
           "deferrable": false,
-          "definition": "CHECK (kind::text = 'mfa_login'::text)",
+          "definition": "CHECK (kind::text = 'mfa_login'::text AND control_user_id IS NOT NULL OR kind::text = 'passkey_register'::text AND control_user_id IS NOT NULL AND passkey_id IS NULL OR kind::text = 'passkey_login'::text AND control_user_id IS NULL AND passkey_id IS NULL)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -3322,21 +3349,6 @@
           "target_columns": [
             "id"
           ],
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "control_auth_challenges_control_user_id_not_null",
-          "columns": [
-            "control_user_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL control_user_id",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
           "initially_deferred": false
         },
         {
@@ -3397,6 +3409,23 @@
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "control_auth_challenges_passkey_id_fkey",
+          "columns": [
+            "passkey_id"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (passkey_id) REFERENCES commercial.control_user_passkeys(id) ON DELETE RESTRICT",
+          "target_table": "control_user_passkeys",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
           "initially_deferred": false
         },
         {
@@ -4098,7 +4127,7 @@
           "on_delete": " ",
           "on_update": " ",
           "deferrable": false,
-          "definition": "CHECK (authentication_method::text = ANY (ARRAY['password'::character varying, 'password_totp'::character varying, 'password_recovery'::character varying]::text[]))",
+          "definition": "CHECK (authentication_method::text = ANY (ARRAY['password'::character varying, 'password_totp'::character varying, 'password_recovery'::character varying, 'passkey'::character varying, 'passkey_totp'::character varying, 'passkey_recovery'::character varying]::text[]))",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -4221,7 +4250,7 @@
           "on_delete": " ",
           "on_update": " ",
           "deferrable": false,
-          "definition": "CHECK (authentication_method::text = 'password'::text AND mfa_authenticated_at IS NULL OR authentication_method::text <> 'password'::text AND mfa_authenticated_at IS NOT NULL)",
+          "definition": "CHECK ((authentication_method::text = ANY (ARRAY['password'::character varying, 'passkey'::character varying]::text[])) = (mfa_authenticated_at IS NULL))",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -4618,6 +4647,252 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "CHECK (consumed_at IS NULL OR invalidated_at IS NULL)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
+      "name": "control_user_passkeys",
+      "schema": "commercial",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "comment": null,
+          "default": "uuidv7()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "control_user_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "label",
+          "type": "character varying(160)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "credential",
+          "type": "jsonb",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "jsonb",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "((credential ->> 'publicKeyCredentialId'::text))"
+          ],
+          "name": "control_passkey_credential_uidx",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX control_passkey_credential_uidx ON commercial.control_user_passkeys USING btree (((credential ->> 'publicKeyCredentialId'::text)))",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "control_user_id",
+            "created_at"
+          ],
+          "name": "control_passkey_user_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": null,
+          "definition": "CREATE INDEX control_passkey_user_idx ON commercial.control_user_passkeys USING btree (control_user_id, created_at)",
+          "attribute_count": 2
+        },
+        {
+          "keys": [
+            "id"
+          ],
+          "name": "control_user_passkeys_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX control_user_passkeys_pkey ON commercial.control_user_passkeys USING btree (id)",
+          "attribute_count": 1
+        }
+      ],
+      "policies": [],
+      "triggers": [],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "c",
+          "name": "control_passkey_credential_check",
+          "columns": [
+            "credential"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK ((jsonb_typeof(credential) = 'object'::text AND jsonb_typeof(credential -> 'publicKeyCredentialId'::text) = 'string'::text AND length(credential ->> 'publicKeyCredentialId'::text) >= 1 AND length(credential ->> 'publicKeyCredentialId'::text) <= 1364 AND (credential ->> 'publicKeyCredentialId'::text) ~ '^[A-Za-z0-9_-]+$'::text AND (credential ->> 'type'::text) = 'public-key'::text AND jsonb_typeof(credential -> 'credentialPublicKey'::text) = 'string'::text AND (credential ->> 'credentialPublicKey'::text) <> ''::text AND jsonb_typeof(credential -> 'userHandle'::text) = 'string'::text AND (credential ->> 'userHandle'::text) <> ''::text AND jsonb_typeof(credential -> 'transports'::text) = 'array'::text AND jsonb_typeof(credential -> 'counter'::text) = 'number'::text AND ((credential ->> 'counter'::text)::bigint) >= 0 AND ((credential ->> 'counter'::text)::bigint) <= '4294967295'::bigint) IS TRUE)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "control_user_passkeys_control_user_id_fkey",
+          "columns": [
+            "control_user_id"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT",
+          "target_table": "control_users",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "control_user_passkeys_control_user_id_not_null",
+          "columns": [
+            "control_user_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL control_user_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "control_user_passkeys_created_at_not_null",
+          "columns": [
+            "created_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL created_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "control_user_passkeys_credential_not_null",
+          "columns": [
+            "credential"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL credential",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "control_user_passkeys_id_not_null",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "control_user_passkeys_pkey",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (id)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -26054,7 +26329,9 @@
     "ControlPlane\\Migrations\\Version20261031000100",
     "ControlPlane\\Migrations\\Version20261031000200",
     "ControlPlane\\Migrations\\Version20261106000100",
-    "ControlPlane\\Migrations\\Version20261209000100"
+    "ControlPlane\\Migrations\\Version20261209000100",
+    "ControlPlane\\Migrations\\Version20261213000100",
+    "ControlPlane\\Migrations\\Version20261213000200"
   ],
   "migration_sources": [
     {
@@ -26232,6 +26509,14 @@
     {
       "path": "apps/control-plane/migrations/Version20261209000100.php",
       "sha256": "00dbc8972d2315dddd82721479297003d6e9227b362f91baf53556f46892e3d5"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261213000100.php",
+      "sha256": "4a6e431953ab171d75ccca41837cc7d2e4b4fe0b3f477af46a8490dfb4f88802"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261213000200.php",
+      "sha256": "725d79bb5d49c100e8ab211edec6347b198c492398d0450551cc31467a83daed"
     }
   ]
 }

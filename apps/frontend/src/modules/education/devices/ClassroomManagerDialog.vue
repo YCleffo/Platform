@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { useEducationFeedback } from '../resources';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
@@ -9,9 +11,9 @@ import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import { formatDateTime } from '@/shared/formatting/date';
-import EducationState from '../EducationState.vue';
 import { useEducationI18n } from '../i18n';
 import type { DeviceClassroom } from './api';
+const { stateError } = useEducationFeedback();
 
 defineProps<{
   open: boolean;
@@ -89,12 +91,20 @@ const editingName = defineModel<string>('editingName', { required: true });
         v-model="showArchived"
         :label="t('education.showArchived')"
       />
-      <EducationState
+      <AppContentState
         :loading="loading"
-        :error="listError"
+        v-bind="stateError(listError)"
+        :empty="!classrooms.length && !offset ? t('education.noClassrooms') : undefined"
+        :search-empty="
+          !classrooms.length && search.trim() ? t('education.noSearchResults') : undefined
+        "
+        :allow-global-search="false"
+        compact
+        retry
+        @clear-search="search = ''"
         @retry="emit('retry')"
       />
-      <AppItemList>
+      <AppItemList v-if="classrooms.length && !listError && !loading">
         <li
           v-for="classroom in classrooms"
           :key="classroom.id"

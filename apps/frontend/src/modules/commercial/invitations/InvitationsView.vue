@@ -152,12 +152,11 @@ async function confirmRevoke(): Promise<void> {
         row-key="id"
         row-class="invitation"
         :label="t('invitations.title')"
-        :pagination="
-          total > limit ? { offset, limit, total, label: t('invitations.title') } : undefined
-        "
+        :pagination="{ offset, limit, total, label: t('invitations.title') }"
         :loading="loading"
         :error="errorMessage"
         :empty="t('invitations.empty')"
+        refreshable
         mobile-layout="accordion"
         @retry="loadPage(offset)"
         @update:offset="loadPage"
@@ -237,7 +236,7 @@ async function confirmRevoke(): Promise<void> {
   align-items: center;
   gap: var(--space-8);
   padding: var(--space-12);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   background: var(--warning-soft);
   color: var(--warning-text);

@@ -35,6 +35,47 @@ function getNativeContext(selector: string): MouseEvent {
 }
 
 describe('shared menus', () => {
+  it('pages remote options inside the menu and keeps the selected label after a new search', async () => {
+    const wrapper = mount(AppDropdown, {
+      attachTo: document.body,
+      props: {
+        id: 'lookup',
+        label: 'Actor',
+        modelValue: 'one',
+        searchable: 'remote',
+        options,
+        more: { label: 'More' },
+      },
+      global,
+    });
+    try {
+      click('#lookup');
+      await flush();
+      const more = document.querySelector<HTMLButtonElement>('#lookup-menu [role=menuitem]')!;
+      more.focus();
+      more.click();
+      expect(wrapper.emitted('more')).toHaveLength(1);
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+      await wrapper.setProps({ more: { label: 'Loading', disabled: true } });
+      await wrapper.setProps({ options: [...options, { value: 'new', label: 'Added' }] });
+      await flush();
+      expect(document.activeElement?.textContent).toContain('Added');
+      const search = document.querySelector<HTMLInputElement>('.app-menu__search input')!;
+      search.focus();
+      search.value = 'server alias';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      await flush();
+      expect(wrapper.emitted('search')).toEqual([['server alias']]);
+      await wrapper.setProps({ options: [{ value: 'other', label: 'Result' }], more: undefined });
+      await flush();
+      expect(document.querySelector('#lookup-menu')?.textContent).toContain('Result');
+      expect(wrapper.get('#lookup').text()).toContain('One');
+      expect(document.activeElement).toBe(search);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('moves one rail marker across dropdown choices without changing the selected value', async () => {
     const wrapper = mount(AppDropdown, {
       attachTo: document.body,
@@ -367,6 +408,137 @@ describe('shared menus', () => {
     }
   });
 
+  it('updates a visible nested selection and drops a branch when its permission changes', async () => {
+    const tree = (label: string, checked = false, disabled = false): MenuItem[] => [
+      {
+        id: 'folder',
+        label: 'Folder',
+        disabled,
+        children: [{ id: 'item', label, checkType: 'checkbox', checked }],
+      },
+    ];
+    const wrapper = mount(AppMenu, {
+      attachTo: document.body,
+      props: { modelValue: true, label: 'Tree', items: tree('Old label'), closeOnSelect: false },
+      global,
+    });
+    try {
+      await flush();
+      key('ArrowRight');
+      await flush();
+      const current = () => document.querySelector<HTMLElement>('[data-menu-id="item"]');
+      expect(current()?.getAttribute('aria-checked')).toBe('false');
+      await wrapper.setProps({ items: tree('Updated label', true) });
+      await flush();
+      expect(current()?.textContent).toContain('Updated label');
+      expect(current()?.getAttribute('aria-checked')).toBe('true');
+      await wrapper.setProps({ items: tree('Restricted label', true, true) });
+      await flush();
+      expect(current()).toBeNull();
+      expect(document.activeElement?.getAttribute('data-menu-id')).toBe('folder');
+      key('ArrowRight');
+      await flush();
+      expect(current()).toBeNull();
+      await wrapper.setProps({ items: tree('Allowed again') });
+      await flush();
+      expect(current()).toBeNull();
+      expect(wrapper.emitted('select')).toBeUndefined();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('switches to a single panel when a deep cascade would overflow even at minimum width', async () => {
+    vi.stubGlobal(
+      'visualViewport',
+      Object.assign(new EventTarget(), {
+        width: 800,
+        height: 640,
+        offsetLeft: 0,
+        offsetTop: 0,
+      }),
+    );
+    let items: MenuItem[] = [{ id: 'leaf', label: 'Leaf' }];
+    for (let i = 4; i > 0; i--)
+      items = [{ id: 'folder-' + i, label: 'Folder ' + i, children: items }];
+    const wrapper = mount(AppMenu, {
+      attachTo: document.body,
+      props: { modelValue: true, label: 'Tree', items },
+      global,
+    });
+    try {
+      await flush();
+      for (let depth = 1; depth <= 4; depth++) {
+        key('ArrowRight');
+        await flush();
+        const panels = document.querySelectorAll<HTMLElement>('[data-menu-depth]');
+        expect(panels).toHaveLength(depth === 4 ? 1 : depth + 1);
+        for (const panel of panels)
+          expect(parseFloat(panel.style.left) + parseFloat(panel.style.width)).toBeLessThanOrEqual(
+            788,
+          );
+      }
+      expect(document.activeElement?.getAttribute('data-menu-id')).toBe('leaf');
+      key('ArrowLeft');
+      await flush();
+      expect(document.activeElement?.getAttribute('data-menu-id')).toBe('folder-4');
+      expect(document.querySelectorAll('[data-menu-depth]')).toHaveLength(4);
+    } finally {
+      wrapper.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps Back inside a mobile menu until the last level closes, even after a quick reopen', async () => {
+    vi.stubGlobal('innerWidth', 393);
+    const originalState = window.history.state;
+    const wrapper = mount(AppDropdown, {
+      attachTo: document.body,
+      props: {
+        id: 'history-tree',
+        label: 'Tree',
+        modelValue: '',
+        options: [{ value: 'folder', label: 'Folder', children: options }],
+      },
+      global,
+    });
+    const navigateBack = async () => {
+      const popped = new Promise<void>((resolve) =>
+        window.addEventListener('popstate', () => resolve(), { once: true }),
+      );
+      window.history.back();
+      await popped;
+      await flush();
+    };
+    try {
+      click('#history-tree');
+      await flush();
+      key('ArrowRight');
+      await flush();
+      expect(document.querySelector('[data-menu-depth="1"]')).not.toBeNull();
+      await navigateBack();
+      expect(document.activeElement?.getAttribute('data-menu-id')).toBe('folder');
+      expect(window.history.state?.appMenu).toBe('history-tree-menu');
+      await navigateBack();
+      expect(document.querySelector('.app-menu')).toBeNull();
+      expect(window.history.state).toEqual(originalState);
+      click('#history-tree');
+      await flush();
+      key('Escape');
+      await flush();
+      click('#history-tree');
+      await flush();
+      await navigateBack();
+      expect(document.querySelector('.app-menu')).toBeNull();
+      expect(document.activeElement?.id).toBe('history-tree');
+      expect(window.history.state).toEqual(originalState);
+    } finally {
+      wrapper.unmount();
+      window.history.replaceState(originalState, '');
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('closes on outside click and disables an open dropdown', async () => {
     const wrapper = mount(AppDropdown, {
       attachTo: document.body,
@@ -507,6 +679,7 @@ describe('shared menus', () => {
     });
     await router.push('/');
     await router.isReady();
+    const resolve = vi.spyOn(router, 'resolve');
     const wrapper = mount(AppContextMenu, {
       attachTo: document.body,
       props: {
@@ -525,6 +698,7 @@ describe('shared menus', () => {
       global: { plugins: [router, i18n] },
     });
     try {
+      expect(resolve).not.toHaveBeenCalled();
       await wrapper.get('button[aria-haspopup="menu"]').trigger('click');
       await flush();
       expect(document.querySelector('a[data-menu-id="allowed"]')?.getAttribute('href')).toBe(
@@ -539,6 +713,7 @@ describe('shared menus', () => {
       expect(wrapper.emitted('select')).toHaveLength(1);
       expect(wrapper.get('button[aria-haspopup="menu"]').attributes('aria-expanded')).toBe('false');
     } finally {
+      resolve.mockRestore();
       wrapper.unmount();
     }
   });
@@ -647,6 +822,41 @@ describe('shared menus', () => {
       wrapper.unmount();
       expect(window.history.state.appMenu).toBeUndefined();
       vi.unstubAllGlobals();
+    }
+  });
+
+  it('focuses the mobile action inside the dialog and restores its trigger on selection and Escape', async () => {
+    const media = vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList);
+    const wrapper = mount(AppContextMenu, {
+      attachTo: document.body,
+      props: {
+        label: 'Row actions',
+        showTrigger: true,
+        items: [{ id: 'rename', label: 'Rename', icon: 'pencil' }],
+      },
+      global,
+    });
+    try {
+      const trigger = wrapper.get('button[aria-haspopup="dialog"]');
+      for (const close of ['select', 'escape']) {
+        await trigger.trigger('click');
+        await flush();
+        const action = document.querySelector('[role="dialog"] [data-menu-id="rename"]');
+        expect(action).not.toBeNull();
+        expect(document.activeElement).toBe(action);
+        if (close === 'select') click('[data-menu-id="rename"]');
+        else key('Escape');
+        await flush();
+        expect(document.activeElement).toBe(trigger.element);
+      }
+      expect(wrapper.emitted('select')).toHaveLength(1);
+    } finally {
+      wrapper.unmount();
+      media.mockRestore();
     }
   });
 

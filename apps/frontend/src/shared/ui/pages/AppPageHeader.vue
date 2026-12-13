@@ -93,7 +93,7 @@ const hideTitle = computed(
         :to="props.backTo"
       >
         <ChevronLeft
-          :size="16"
+          size="var(--icon-s)"
           aria-hidden="true"
         />
         {{ props.backLabel ?? t('common.back') }}
@@ -126,7 +126,7 @@ const hideTitle = computed(
             <AppIcon
               v-if="props.icon"
               :name="props.icon"
-              :size="20"
+              size="var(--icon-m)"
             />
           </slot>
         </span>

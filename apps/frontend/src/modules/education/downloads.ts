@@ -7,7 +7,8 @@ import {
   type ViewerFile,
 } from '@/shared/media/fileViewer';
 import type { ResolveMediaSource } from '@/shared/media/types';
-import { educationApi, type Material } from './api';
+import type { Material } from './educationTypes';
+import { educationApi } from './api';
 
 export function educationViewerFile(
   file: Pick<ViewerFile, 'id' | 'name' | 'mime' | 'sizeBytes'>,

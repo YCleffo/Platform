@@ -36,6 +36,38 @@ const descriptors = (v: unknown) =>
       (d.transports === undefined ||
         (Array.isArray(d.transports) && d.transports.every((t) => typeof t === 'string'))),
   );
+export interface Passkey {
+  id: string;
+  label: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+  transports: string[];
+  backupEligible: boolean;
+  backupState: boolean;
+}
+
+export interface PasskeyApi {
+  passkeys(): Promise<Passkey[]>;
+  registrationOptions(): Promise<CreationOptionsJson>;
+  registerPasskey(credential: Record<string, unknown>, label: string | null): Promise<void>;
+  renamePasskey(id: string, label: string | null): Promise<Passkey>;
+  revokePasskey(id: string): Promise<void>;
+}
+const text = (v: unknown) => typeof v === 'string' && v !== '';
+const nullable = (v: unknown) => v === null || typeof v === 'string';
+export function isPasskey(v: unknown): v is Passkey {
+  return (
+    object(v) &&
+    text(v.id) &&
+    nullable(v.label) &&
+    text(v.createdAt) &&
+    nullable(v.lastUsedAt) &&
+    Array.isArray(v.transports) &&
+    v.transports.every(text) &&
+    typeof v.backupEligible === 'boolean' &&
+    typeof v.backupState === 'boolean'
+  );
+}
 export function isCreationOptions(v: unknown): v is CreationOptionsJson {
   return (
     object(v) &&
@@ -73,8 +105,10 @@ export function isRequestOptions(v: unknown): v is RequestOptionsJson {
     (v.allowCredentials === undefined || descriptors(v.allowCredentials))
   );
 }
-export function passkeyAvailability(): 'available' | 'insecure' | 'unsupported' {
+export function passkeyAvailability(): 'available' | 'insecure' | 'unsupported' | 'loopbackIp' {
   if (!window.isSecureContext) return 'insecure';
+  // The local RP is localhost. A secure loopback IP still cannot use its credentials.
+  if (location.hostname === '127.0.0.1' || location.hostname === '[::1]') return 'loopbackIp';
   return typeof PublicKeyCredential !== 'undefined' &&
     typeof navigator.credentials?.create === 'function' &&
     typeof navigator.credentials?.get === 'function'

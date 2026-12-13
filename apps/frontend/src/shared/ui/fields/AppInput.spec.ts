@@ -284,6 +284,30 @@ describe('AppInput', () => {
     expect((textarea.element as HTMLTextAreaElement).style.overflowY).toBe('hidden');
   });
 
+  it('waits for the seventh line before scrolling a six-row field with a fractional line height', async () => {
+    const wrapper = mount(AppInput, {
+      attachTo: document.body,
+      props: { id: 'draft', label: 'Draft', multiline: true, autoGrow: true, rows: 1, maxRows: 6 },
+    });
+    const field = wrapper.get('textarea');
+    const input = field.element;
+    input.style.lineHeight = '18.125px';
+    input.style.padding = '0';
+    let rows = 1;
+    Object.defineProperty(input, 'scrollHeight', { get: () => Math.round(rows * 18.125) });
+    try {
+      for (rows of [1, 2, 3, 4, 5, 6, 7, 1]) {
+        await field.trigger('input');
+        expect(input.style.overflowY).toBe(rows > 6 ? 'auto' : 'hidden');
+        expect(Math.round(Number.parseFloat(input.style.height))).toBe(
+          Math.round(Math.min(rows, 6) * 18.125),
+        );
+      }
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('can hide a label visually while keeping the accessible name', () => {
     const wrapper = mount(AppInput, {
       props: { id: 'points', label: 'Points', modelValue: 5, hideLabel: true },

@@ -1,4 +1,5 @@
-import type { Lesson } from './api';
+import type { AppBadgeVariant } from '@/shared/ui/feedback/AppBadge.vue';
+import type { Lesson } from './educationTypes';
 
 export type LessonDisplayStatus = 'scheduled' | 'completed' | 'cancelled' | 'now';
 
@@ -14,10 +15,7 @@ export function lessonStarted(lesson: Lesson, now: string | number): boolean {
   return Date.parse(lesson.startsAt) <= (typeof now === 'number' ? now : Date.parse(now));
 }
 
-export type EducationBadgeVariant =
-  'neutral' | 'primary' | 'success' | 'warning' | 'danger' | 'info';
-
-export function educationStatusVariant(status: string | null | undefined): EducationBadgeVariant {
+export function educationStatusVariant(status: string | null | undefined): AppBadgeVariant {
   switch (status) {
     case 'completed':
     case 'mastered':

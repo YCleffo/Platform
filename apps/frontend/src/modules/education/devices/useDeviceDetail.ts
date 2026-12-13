@@ -1,7 +1,7 @@
 import { onScopeDispose, ref, watch } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
-import { useEducationError } from '../resources';
+import { useEducationFeedback } from '../resources';
 import { useEducationWorkspace } from '../workspace';
 import { deviceApi, type Device, type DeviceDetail } from './api';
 import { useDeviceContext } from './deviceContext';
@@ -9,7 +9,7 @@ import { useDeviceContext } from './deviceContext';
 export function useDeviceDetail() {
   const workspace = useEducationWorkspace();
   const { context } = useDeviceContext();
-  const issue = useEducationError();
+  const { issue } = useEducationFeedback();
 
   const detail = ref<DeviceDetail | null>(null);
   const detailId = ref('');

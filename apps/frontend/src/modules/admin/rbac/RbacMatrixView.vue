@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { moduleLabel } from '@/shared/i18n/codeLabel';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { coreRbacApi, type CorePermission, type CoreRole } from '@/shared/api/core/rbac';
@@ -8,10 +9,7 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
 import AppTableToolbar from '@/shared/ui/data/AppTableToolbar.vue';
 import { matchesTableSearch, tableSearchTerms } from '@/shared/ui/data/tableSearch';
@@ -21,12 +19,11 @@ import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppSearchEmptyAction from '@/shared/ui/feedback/AppSearchEmptyAction.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { coreOperations } from '../workbench/catalog';
 import OperationDialog from '../workbench/OperationDialog.vue';
 
-const { t, te, locale } = useI18n();
+const { t, locale } = useI18n();
 const toast = useToast();
 const auth = useAdminAuthStore();
 const canAccessMatrix = computed(() => auth.can('core.rbac.read') && auth.can('core.rbac.manage'));
@@ -80,12 +77,9 @@ const categories = computed(() => {
   }
   return groups;
 });
-const hasCategories = computed(() => categories.value.size > 0);
-
-function moduleLabel(namespace: string): string {
-  const key = `moduleNames.${namespace}`;
-  return te(key) ? t(key) : namespace;
-}
+const matrixEmpty = computed(
+  () => !roles.value.length || !categories.value.size || (mobile.value && !selectedRole.value),
+);
 
 async function loadData(): Promise<void> {
   if (!canAccessMatrix.value || saving.value) return;
@@ -196,7 +190,7 @@ onBeforeUnmount(cancelRequest);
     />
 
     <AppTableToolbar
-      v-if="canAccessMatrix && !loading && !error"
+      v-if="canAccessMatrix && !loading && !error && roles.length && permissions.length"
       :label="$t('admin.actions')"
     >
       <template #search>
@@ -222,166 +216,160 @@ onBeforeUnmount(cancelRequest);
       </template>
       <template #actions="{ compact }">
         <AppButton
-          :icon="compact ? undefined : 'plus'"
-          :leading-icon="compact ? 'plus' : undefined"
-          :label="compact ? undefined : $t('admin.createRole')"
+          icon="plus"
+          :show-label="compact"
+          :label="$t('admin.createRole')"
           :disabled="saving"
           @click="showCreateRoleModal = true"
-        >
-          <template v-if="compact">{{ $t('admin.createRole') }}</template>
-        </AppButton>
+        />
       </template>
     </AppTableToolbar>
 
-    <AppErrorState
-      v-if="!canAccessMatrix"
-      kind="access-denied"
-      :message="t('workbench.noAccess')"
-    />
-    <AppErrorState
-      v-else-if="error"
-      :message="error"
-      retry
+    <AppContentState
+      :loading="loading"
+      loading-variant="table"
+      :loading-rows="6"
+      :loading-columns="5"
+      :error="canAccessMatrix ? error : t('workbench.noAccess')"
+      :error-kind="canAccessMatrix ? undefined : 'access-denied'"
+      :retry="canAccessMatrix"
+      :empty="matrixEmpty ? t('workbench.noRecords') : null"
+      :search-empty="matrixEmpty && permissionQuery.trim() ? t('workbench.noMatches') : null"
       @retry="loadData"
-    />
-
-    <AppCard
-      v-else-if="loading"
-      class="rbac-matrix__card"
+      @clear-search="permissionQuery = ''"
     >
-      <AppSkeleton
-        variant="table"
-        :rows="6"
-        :columns="5"
-      />
-    </AppCard>
-
-    <AppEmptyState
-      v-else-if="!hasCategories || (mobile && !selectedRole)"
-      :title="$t(permissionQuery.trim() ? 'workbench.noMatches' : 'workbench.noRecords')"
-    >
-      <AppSearchEmptyAction
-        v-if="permissionQuery.trim()"
-        page-search
-        @clear="permissionQuery = ''"
-      />
-    </AppEmptyState>
-
-    <template v-else-if="mobile && selectedRole">
-      <div class="rbac-matrix__selected-role">
-        <strong>{{ selectedRole.name }}</strong>
-        <AppBadge
-          :variant="selectedRole.isSystem ? 'neutral' : 'info'"
-          size="s"
-        >
-          {{ $t(selectedRole.isSystem ? 'admin.systemRole' : 'admin.customRole') }}
-        </AppBadge>
-      </div>
-      <AppSettingsSection
-        v-for="[moduleKey, perms] in categories"
-        :key="moduleKey"
-        :title="moduleLabel(moduleKey)"
-      >
-        <AppSettingsRow
-          v-for="perm in perms"
-          :key="perm.id"
-          :label="perm.name"
-          :description="perm.description || perm.code"
-          :label-for="`${uid}-${selectedRole.id}-${perm.id}`"
-        >
-          <AppCheckbox
-            :id="`${uid}-${selectedRole.id}-${perm.id}`"
-            :label="`${selectedRole.name}: ${perm.name}`"
-            :model-value="hasPermission(selectedRole, perm.code)"
-            :disabled="cannotEdit(selectedRole)"
-            hide-label
-            @update:model-value="togglePermission(selectedRole, perm.code, $event)"
-          />
-        </AppSettingsRow>
-      </AppSettingsSection>
-    </template>
-
-    <AppDataTable
-      v-else
-      :label="$t('admin.rbacMatrixTitle')"
-    >
-      <template #structure>
-        <thead>
-          <tr>
-            <th class="rbac-matrix__col-perm">
-              {{ $t('admin.permission') }}
-            </th>
-            <th
-              v-for="role in roles"
-              :key="role.id"
-              class="rbac-matrix__col-role"
-            >
-              <div class="rbac-matrix__role-header">
-                <span class="rbac-matrix__role-name">{{ role.name }}</span>
-                <AppBadge
-                  v-if="role.isSystem"
-                  variant="neutral"
-                  size="s"
-                >
-                  {{ $t('admin.systemRole') }}
-                </AppBadge>
-                <AppBadge
-                  v-else
-                  variant="info"
-                  size="s"
-                >
-                  {{ $t('admin.customRole') }}
-                </AppBadge>
-              </div>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <template
-            v-for="[moduleKey, perms] in categories"
-            :key="moduleKey"
+      <template #empty-action>
+        <AppButton
+          icon="restart"
+          show-label
+          :label="t('common.refresh')"
+          variant="secondary"
+          @click="loadData"
+        />
+        <AppButton
+          icon="plus"
+          show-label
+          :label="t('admin.createRole')"
+          :disabled="saving"
+          @click="showCreateRoleModal = true"
+        />
+      </template>
+      <template v-if="mobile && selectedRole">
+        <div class="rbac-matrix__selected-role">
+          <strong>{{ selectedRole.name }}</strong>
+          <AppBadge
+            :variant="selectedRole.isSystem ? 'neutral' : 'info'"
+            size="s"
           >
-            <tr class="rbac-matrix__category-row">
-              <td :colspan="roles.length + 1">
-                <strong>{{ moduleLabel(moduleKey) }}</strong>
-              </td>
-            </tr>
-            <tr
-              v-for="perm in perms"
-              :key="perm.id"
-              class="rbac-matrix__row"
-            >
-              <td class="rbac-matrix__perm-cell">
-                <div class="rbac-matrix__perm-info">
-                  <span class="rbac-matrix__perm-name">{{ perm.name }}</span>
-                  <code class="rbac-matrix__perm-code">{{ perm.code }}</code>
-                  <span
-                    v-if="perm.description"
-                    class="rbac-matrix__perm-desc"
-                  >
-                    {{ perm.description }}
-                  </span>
-                </div>
-              </td>
-              <td
+            {{ $t(selectedRole.isSystem ? 'admin.systemRole' : 'admin.customRole') }}
+          </AppBadge>
+        </div>
+        <AppSettingsSection
+          v-for="[moduleKey, perms] in categories"
+          :key="moduleKey"
+          :title="moduleLabel(moduleKey)"
+        >
+          <AppSettingsRow
+            v-for="perm in perms"
+            :key="perm.id"
+            :label="perm.name"
+            :description="perm.description || perm.code"
+            :label-for="`${uid}-${selectedRole.id}-${perm.id}`"
+          >
+            <AppCheckbox
+              :id="`${uid}-${selectedRole.id}-${perm.id}`"
+              :label="`${selectedRole.name}: ${perm.name}`"
+              :model-value="hasPermission(selectedRole, perm.code)"
+              :disabled="cannotEdit(selectedRole)"
+              hide-label
+              @update:model-value="togglePermission(selectedRole, perm.code, $event)"
+            />
+          </AppSettingsRow>
+        </AppSettingsSection>
+      </template>
+
+      <AppDataTable
+        v-else
+        :label="$t('admin.rbacMatrixTitle')"
+      >
+        <template #structure>
+          <thead>
+            <tr>
+              <th class="rbac-matrix__col-perm">
+                {{ $t('admin.permission') }}
+              </th>
+              <th
                 v-for="role in roles"
                 :key="role.id"
-                class="rbac-matrix__cell"
+                class="rbac-matrix__col-role"
               >
-                <AppCheckbox
-                  :id="`${uid}-${role.id}-${perm.id}`"
-                  :label="`${role.name}: ${perm.name}`"
-                  :model-value="hasPermission(role, perm.code)"
-                  :disabled="cannotEdit(role)"
-                  hide-label
-                  @update:model-value="togglePermission(role, perm.code, $event)"
-                />
-              </td>
+                <div class="rbac-matrix__role-header">
+                  <span class="rbac-matrix__role-name">{{ role.name }}</span>
+                  <AppBadge
+                    v-if="role.isSystem"
+                    variant="neutral"
+                    size="s"
+                  >
+                    {{ $t('admin.systemRole') }}
+                  </AppBadge>
+                  <AppBadge
+                    v-else
+                    variant="info"
+                    size="s"
+                  >
+                    {{ $t('admin.customRole') }}
+                  </AppBadge>
+                </div>
+              </th>
             </tr>
-          </template>
-        </tbody>
-      </template>
-    </AppDataTable>
+          </thead>
+          <tbody>
+            <template
+              v-for="[moduleKey, perms] in categories"
+              :key="moduleKey"
+            >
+              <tr class="rbac-matrix__category-row">
+                <td :colspan="roles.length + 1">
+                  <strong>{{ moduleLabel(moduleKey) }}</strong>
+                </td>
+              </tr>
+              <tr
+                v-for="perm in perms"
+                :key="perm.id"
+                class="rbac-matrix__row"
+              >
+                <td class="rbac-matrix__perm-cell">
+                  <div class="rbac-matrix__perm-info">
+                    <span class="rbac-matrix__perm-name">{{ perm.name }}</span>
+                    <code class="rbac-matrix__perm-code">{{ perm.code }}</code>
+                    <span
+                      v-if="perm.description"
+                      class="rbac-matrix__perm-desc"
+                    >
+                      {{ perm.description }}
+                    </span>
+                  </div>
+                </td>
+                <td
+                  v-for="role in roles"
+                  :key="role.id"
+                  class="rbac-matrix__cell"
+                >
+                  <AppCheckbox
+                    :id="`${uid}-${role.id}-${perm.id}`"
+                    :label="`${role.name}: ${perm.name}`"
+                    :model-value="hasPermission(role, perm.code)"
+                    :disabled="cannotEdit(role)"
+                    hide-label
+                    @update:model-value="togglePermission(role, perm.code, $event)"
+                  />
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </template>
+      </AppDataTable>
+    </AppContentState>
 
     <OperationDialog
       v-if="canAccessMatrix"
@@ -400,11 +388,6 @@ onBeforeUnmount(cancelRequest);
   gap: var(--space-20);
 }
 
-.rbac-matrix__card {
-  padding: 0;
-  overflow: hidden;
-}
-
 .rbac-matrix__selected-role {
   display: flex;
   flex-wrap: wrap;
@@ -417,7 +400,7 @@ onBeforeUnmount(cancelRequest);
   min-width: 260px;
   padding: var(--space-12) var(--space-16);
   background: var(--surface-2);
-  border-bottom: 2px solid var(--border);
+  border-bottom: var(--control-stroke-strong) solid var(--border);
   font-size: var(--type-body-caption-size);
   line-height: var(--type-body-caption-line);
   font-weight: var(--type-body-caption-weight);
@@ -429,7 +412,7 @@ onBeforeUnmount(cancelRequest);
   min-width: 130px;
   padding: var(--space-12) var(--space-16);
   background: var(--surface-2);
-  border-bottom: 2px solid var(--border);
+  border-bottom: var(--control-stroke-strong) solid var(--border);
   text-align: center;
 }
 
@@ -454,12 +437,12 @@ onBeforeUnmount(cancelRequest);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-weight);
   color: var(--text-2);
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+  border-top: var(--control-stroke) solid var(--border);
+  border-bottom: var(--control-stroke) solid var(--border);
 }
 
 .rbac-matrix__row {
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--control-stroke) solid var(--border);
   transition: var(--theme-transition);
 }
 

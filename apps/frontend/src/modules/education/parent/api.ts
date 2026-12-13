@@ -1,14 +1,15 @@
+import {
+  isUuid as uuid,
+  isRecord as record,
+  isString as text,
+  isNullableString as nullableText,
+} from '@/shared/api/guards';
+import { type Guard, pageGuard, portalLessonGuard, integer, named } from '../educationGuards';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiResponseError } from '@/shared/api/errors';
 import type { ActivityProgress, Achievement } from '../activityTypes';
 import { progressGuard as activityProgressGuard, achievementGuard } from '../activityApi';
-import {
-  portalLessonGuard,
-  type PortalLesson,
-  type Page,
-  type ProgramProgress,
-  type PersonChoice,
-} from '../api';
+import type { PortalLesson, ProgramProgress, PersonChoice } from '../educationTypes';
 
 export interface ParentChild {
   id: string;
@@ -144,27 +145,10 @@ export interface ParentInvitation {
   personId: string;
 }
 
-type Guard<T> = (value: unknown) => value is T;
-const record = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
-const text = (v: unknown): v is string => typeof v === 'string';
-const nullableText = (v: unknown): v is string | null => v === null || text(v);
-const uuid = (v: unknown): v is string =>
-  text(v) && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 const numeric = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
-const integer = (v: unknown): v is number => numeric(v) && Number.isSafeInteger(v);
 const instant = (v: unknown): v is string => text(v) && Number.isFinite(Date.parse(v));
 const nullableInstant = (v: unknown): v is string | null => v === null || instant(v);
-const named = (v: unknown): v is PersonChoice => record(v) && uuid(v.id) && text(v.name);
 const arrayOf = <T>(v: unknown, guard: Guard<T>): v is T[] => Array.isArray(v) && v.every(guard);
-const page =
-  <T>(item: Guard<T>): Guard<Page<T>> =>
-  (v): v is Page<T> =>
-    record(v) &&
-    arrayOf(v.items, item) &&
-    integer(v.limit) &&
-    integer(v.offset) &&
-    (v.nextOffset === null || integer(v.nextOffset));
 const childGuard: Guard<ParentChild> = (v): v is ParentChild =>
   record(v) &&
   uuid(v.id) &&
@@ -336,14 +320,14 @@ export const parentApi = {
   diary: (child: ParentChild, offset = 0, signal?: AbortSignal, from?: string, to?: string) =>
     request(
       `${childPath(child, 'diary')}?${new URLSearchParams({ offset: String(offset), ...(from && to ? { from, to } : {}) })}`,
-      page(lessonGuard),
+      pageGuard(lessonGuard),
       child.organizationId,
       signal,
     ),
   homework: (child: ParentChild, offset = 0, signal?: AbortSignal) =>
     request(
       `${childPath(child, 'homework')}?offset=${offset}`,
-      page(homeworkGuard),
+      pageGuard(homeworkGuard),
       child.organizationId,
       signal,
     ),
@@ -363,7 +347,12 @@ export const parentApi = {
   guardians: (org: string, student: string, signal?: AbortSignal) =>
     request(familyPath(student), familyGuard, org, signal),
   history: (org: string, student: string, offset = 0, signal?: AbortSignal) =>
-    request(`${familyPath(student)}/history?offset=${offset}`, page(historyGuard), org, signal),
+    request(
+      `${familyPath(student)}/history?offset=${offset}`,
+      pageGuard(historyGuard),
+      org,
+      signal,
+    ),
   candidates: (org: string, query: string, signal?: AbortSignal) =>
     request(
       `/education/family/candidates?${new URLSearchParams({ q: query })}`,

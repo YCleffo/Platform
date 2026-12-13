@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
-import EducationState from '../EducationState.vue';
 import { useEducationI18n } from '../i18n';
 import type { StorageFile } from './storage';
 import StudentDocumentRow from './StudentDocumentRow.vue';
@@ -55,7 +55,7 @@ const { t } = useEducationI18n();
       </AppButton>
     </li>
   </AppItemList>
-  <EducationState
+  <AppContentState
     v-if="!visibleFiles.length && !childFolders.length"
     :empty="t('education.storageEmpty')"
   />

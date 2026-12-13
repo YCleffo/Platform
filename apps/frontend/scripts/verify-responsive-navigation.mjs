@@ -350,6 +350,9 @@ async function verifySignInPresentation() {
     }));
   });
   const signIn = await signInContext.newPage();
+  await signIn.route('**/api/auth/providers', route => route.fulfill({
+    json: { status: 'success', data: { items: [{ code: 'google', loginEnabled: true }] } },
+  }));
   const routes = [
     ['/login', 'login-password'],
     ['/admin/login', 'admin-password'],
@@ -400,11 +403,19 @@ async function verifySignInPresentation() {
       const submit = form.locator('button[type="submit"]');
       await submit.hover();
       assert.ok(await submit.evaluate((el) => getComputedStyle(el).transitionDuration.split(',').every(time => parseFloat(time) === 0)), path);
-      if (path === '/admin/login' || path === '/drive') {
+      if (id === 'admin-password' || id === 'education-password') {
+        const passkey = form.getByRole('button', { name: 'Войти с ключом доступа', exact: true });
+        await passkey.waitFor();
+        assert.ok(await passkey.isEnabled(), path);
         const alternatives = form.getByRole('button', { name: 'Другие способы входа', exact: true });
+        if (id === 'education-password') {
+          assert.equal(await alternatives.count(), 0, path);
+          continue;
+        }
         assert.equal(await alternatives.getAttribute('aria-expanded'), 'false');
         await alternatives.press('Enter');
-        await form.getByRole('button', { name: 'Войти с ключом доступа', exact: true }).waitFor();
+        await form.getByRole('button', { name: 'Продолжить через Google', exact: true }).waitFor();
+        assert.ok(await passkey.isVisible(), path);
       }
     }
   } finally {

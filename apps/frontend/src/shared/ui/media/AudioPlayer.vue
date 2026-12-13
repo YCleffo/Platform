@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppRange from '@/shared/ui/fields/AppRange.vue';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -223,7 +224,7 @@ onMounted(() => {
     >
       <AppIcon
         :name="canPause ? 'pause' : 'play'"
-        :size="18"
+        size="var(--icon-control)"
       />
     </button>
 
@@ -268,19 +269,21 @@ onMounted(() => {
           >
             <AppIcon
               :name="muted ? 'volume-off' : 'volume'"
-              :size="18"
+              size="var(--icon-control)"
             />
           </button>
-          <input
+          <AppRange
+            compact
             v-if="showVolume"
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
             class="app-audio-player__volume"
-            :value="muted ? 0 : volume"
-            :aria-label="t('media.volume')"
-            @input="setVolume(Number(($event.target as HTMLInputElement).value))"
+            :label="t('media.volume')"
+            :multiplier="100"
+            suffix="%"
+            :min="0"
+            :max="1"
+            :step="0.05"
+            :model-value="muted ? 0 : volume"
+            @update:model-value="setVolume($event)"
           />
           <button
             v-tooltip="true"
@@ -307,7 +310,7 @@ onMounted(() => {
     >
       <AppIcon
         :name="downloadBusy ? 'spinner' : 'download'"
-        :size="18"
+        size="var(--icon-control)"
       />
     </button>
     <span
@@ -322,15 +325,16 @@ onMounted(() => {
 <style scoped>
 .app-audio-player {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-10);
   background-color: var(--card);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-card-m);
   padding: var(--space-8) var(--space-12);
-  width: 100%;
-  min-width: 0;
-  max-width: 420px;
+  inline-size: calc(9 * var(--control-size-l));
+  min-inline-size: 0;
+  max-inline-size: 100%;
   box-sizing: border-box;
   color: var(--text-1);
   box-shadow: var(--shadow-soft);
@@ -338,7 +342,7 @@ onMounted(() => {
 }
 
 .app-audio-player:focus-visible {
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: 0 0 0 var(--control-stroke-strong) var(--accent);
 }
 
 .app-audio-player--error {
@@ -349,8 +353,8 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: max(var(--action-touch-min), var(--control-size-m));
+  height: max(var(--action-touch-min), var(--control-size-m));
   border-radius: var(--radius-circle);
   border: none;
   background-color: var(--accent);
@@ -358,8 +362,9 @@ onMounted(() => {
   cursor: pointer;
   flex-shrink: 0;
   transition:
-    transform var(--theme-transition),
-    opacity var(--theme-transition);
+    var(--theme-transition),
+    transform var(--motion-fast-duration) var(--motion-ease),
+    opacity var(--motion-fast-duration) var(--motion-ease);
 }
 
 .app-audio-player__play-btn:disabled {
@@ -375,13 +380,14 @@ onMounted(() => {
 .app-audio-player__content {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 1 1 calc(2 * var(--control-size-m));
   min-width: 0;
   gap: var(--space-4);
 }
 
 .app-audio-player__meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-6);
@@ -389,16 +395,18 @@ onMounted(() => {
 
 .app-audio-player__actions {
   display: flex;
+  flex-wrap: wrap;
+  max-inline-size: 100%;
   align-items: center;
   gap: var(--space-4);
 }
 
 .app-audio-player__volume {
-  width: clamp(40px, 12vw, 72px);
-  accent-color: var(--accent);
+  width: clamp(var(--control-size-m), 12vw, calc(1.5 * var(--control-size-l)));
 }
 
 .app-audio-player__time {
+  overflow-wrap: anywhere;
   font-size: var(--type-body-caption-size);
   line-height: var(--type-body-caption-line);
   font-weight: var(--type-body-caption-weight);
@@ -417,9 +425,7 @@ onMounted(() => {
   font-weight: var(--type-button-s-weight);
   color: var(--text-2);
   cursor: pointer;
-  transition:
-    background-color var(--theme-transition),
-    color var(--theme-transition);
+  transition: var(--theme-transition);
 }
 
 .app-audio-player__speed-btn:hover {
@@ -435,7 +441,7 @@ onMounted(() => {
   cursor: pointer;
   padding: var(--space-4);
   border-radius: var(--radius-card-s);
-  transition: color var(--theme-transition);
+  transition: var(--theme-transition);
 }
 
 .app-audio-player__download-btn:hover {
@@ -450,15 +456,15 @@ onMounted(() => {
 
 @media (pointer: coarse) {
   .app-audio-player__play-btn {
-    width: 44px;
-    height: 44px;
+    width: var(--control-size-m);
+    height: var(--control-size-m);
   }
 
   .app-audio-player__mute-btn,
   .app-audio-player__speed-btn,
   .app-audio-player__download-btn {
-    min-width: 44px;
-    min-height: 44px;
+    min-width: var(--control-size-m);
+    min-height: var(--control-size-m);
   }
 }
 </style>

@@ -9,7 +9,11 @@ use App\Education\Application\EducationError;
 use App\Education\Application\Scope;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
-/** Curriculum catalogs are organization scoped; group snapshots never follow catalog edits. */
+/**
+ * Curriculum catalogs are organization scoped; group snapshots never follow catalog edits.
+ *
+ * @psalm-type CurriculumTree = array{modules:list<array{lessons:list<array<string,mixed>>,...<string,mixed>}>,...<string,mixed>}
+ */
 final readonly class PostgresCurriculumStore implements CurriculumStore
 {
     public function __construct(private ConnectionInterface $db) {}
@@ -24,6 +28,7 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
         );
     }
 
+    /** @return CurriculumTree */
     public function program(Scope $scope, string $id): array
     {
         $program = $this->required(
@@ -31,7 +36,7 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
             FROM education.programs WHERE organization_id=CAST(:org AS uuid) AND id=CAST(:id AS uuid)',
             [':org' => $scope->organizationId, ':id' => $id],
         );
-        $program['modules'] = $this->all('SELECT id::text,name,description,position,version,archived_at::text AS "archivedAt"
+        $modules = $this->all('SELECT id::text,name,description,position,version,archived_at::text AS "archivedAt"
             FROM education.curriculum_modules WHERE organization_id=CAST(:org AS uuid) AND program_id=CAST(:id AS uuid)
             ORDER BY position,id', [':org' => $scope->organizationId, ':id' => $id]);
         $lessons = $this->all(
@@ -40,10 +45,11 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
             WHERE l.organization_id=CAST(:org AS uuid) AND m.program_id=CAST(:id AS uuid) ORDER BY l.position,l.id',
             [':org' => $scope->organizationId, ':id' => $id],
         );
-        foreach ($program['modules'] as &$module) {
+        $program['modules'] = [];
+        foreach ($modules as $module) {
             $module['lessons'] = array_values(array_filter($lessons, static fn(array $lesson): bool => $lesson['moduleId'] === $module['id']));
+            $program['modules'][] = $module;
         }
-        unset($module);
         return $program;
     }
 
@@ -65,6 +71,7 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
         return $this->module($scope, $id);
     }
 
+    /** @return array<string,mixed> */
     public function module(Scope $scope, string $id): array
     {
         $module = $this->required('SELECT id::text,program_id::text AS "programId",name,description,position,version,
@@ -80,7 +87,7 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
     {
         if ($moduleId !== null) {
             $module = $this->module($scope, $moduleId);
-            if ($module['archivedAt'] !== null || $this->program($scope, $module['programId'])['archivedAt'] !== null) {
+            if ($module['archivedAt'] !== null || $this->program($scope, PostgresValue::text($module['programId']))['archivedAt'] !== null) {
                 throw new EducationError(409, 'program_archived');
             }
         }
@@ -88,6 +95,7 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
         return $this->curriculumLesson($scope, $id);
     }
 
+    /** @return array<string,mixed> */
     public function curriculumLesson(Scope $scope, string $id): array
     {
         return $this->required('SELECT id::text,module_id::text AS "moduleId",title,description,position,version,
@@ -137,7 +145,8 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
                     $sqlValues .= ',CAST(:actor AS uuid)';
                     $params[':actor'] = $scope->accountId;
                 }
-                return $this->required("INSERT INTO education.$table($columns) VALUES($sqlValues) RETURNING id::text", $params)['id'];
+                $row = $this->required("INSERT INTO education.$table($columns) VALUES($sqlValues) RETURNING id::text", $params);
+                return PostgresValue::text($row['id']);
             }
             $before = $this->required(
                 "SELECT to_jsonb(c)::text AS payload,version FROM education.$table c
@@ -167,6 +176,7 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
         });
     }
 
+    /** @return list<CurriculumTree> */
     public function groupPrograms(Scope $scope, string $groupId): array
     {
         $this->assertGroup($scope, $groupId);
@@ -210,7 +220,7 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
                 [':org' => $scope->organizationId, ':id' => $groupId],
             );
             if ($active !== [] && $active[0]['programId'] === $programId
-                && json_decode($active[0]['snapshot'], true, flags: JSON_THROW_ON_ERROR) === $program) {
+                && json_decode(PostgresValue::text($active[0]['snapshot']), true, flags: JSON_THROW_ON_ERROR) === $program) {
                 return $this->groupPrograms($scope, $groupId)[0];
             }
             $this->db->createCommand(
@@ -250,7 +260,7 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
                     WHERE id=CAST(:id AS uuid)', [':id' => $lessonId])->execute();
                 return;
             }
-            $active = array_values(array_filter($this->groupPrograms($scope, $lesson['groupId']), static fn(array $a): bool => $a['endedAt'] === null));
+            $active = array_values(array_filter($this->groupPrograms($scope, PostgresValue::text($lesson['groupId'])), static fn(array $a): bool => $a['endedAt'] === null));
             foreach ($active as $assignment) {
                 foreach ($assignment['modules'] as $module) {
                     foreach ($module['lessons'] as $entry) {
@@ -317,11 +327,12 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
             $completed = [];
             $mastered = [];
             foreach ($facts as $fact) {
+                $lessonId = PostgresValue::text($fact['id']);
                 if (self::truth($fact['completed'])) {
-                    $completed[$fact['id']] = true;
+                    $completed[$lessonId] = true;
                 }
                 if (self::truth($fact['mastered'])) {
-                    $mastered[$fact['id']] = true;
+                    $mastered[$lessonId] = true;
                 }
             }
             $total = 0;
@@ -349,14 +360,23 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
     public function teachers(Scope $scope, string $groupId): array
     {
         $group = $this->assertGroup($scope, $groupId);
-        return ['ownerAccountId' => $group['ownerAccountId'], 'canAssign' => $group['ownerAccountId'] === $scope->accountId,
-            'items' => $this->all(
-                'SELECT t.account_id::text AS "accountId",t.person_id::text AS "personId",
-                (EXISTS(SELECT 1 FROM education.group_teachers gt WHERE gt.group_id=CAST(:id AS uuid) AND gt.account_id=t.account_id)
-                OR t.account_id=CAST(:owner AS uuid)) AS assigned FROM education.teachers t
-                WHERE t.organization_id=CAST(:org AS uuid) ORDER BY t.created_at,t.id',
-                [':org' => $scope->organizationId, ':id' => $groupId, ':owner' => $group['ownerAccountId']],
-            )];
+        $rows = $this->all(
+            'SELECT t.account_id::text AS "accountId",t.person_id::text AS "personId",
+            (EXISTS(SELECT 1 FROM education.group_teachers gt WHERE gt.group_id=CAST(:id AS uuid) AND gt.account_id=t.account_id)
+            OR t.account_id=CAST(:owner AS uuid)) AS assigned FROM education.teachers t
+            WHERE t.organization_id=CAST(:org AS uuid) ORDER BY t.created_at,t.id',
+            [':org' => $scope->organizationId, ':id' => $groupId, ':owner' => $group['ownerAccountId']],
+        );
+        $ownerId = PostgresValue::text($group['ownerAccountId']);
+        return [
+            'ownerAccountId' => $ownerId,
+            'canAssign' => $ownerId === $scope->accountId,
+            'items' => array_map(static fn(array $row): array => [
+                'accountId' => PostgresValue::text($row['accountId']),
+                'personId' => PostgresValue::text($row['personId']),
+                'assigned' => self::truth($row['assigned']),
+            ], $rows),
+        ];
     }
 
     public function setTeachers(Scope $scope, string $groupId, array $accountIds): array
@@ -419,7 +439,7 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
         $row = $this->required($sql, [':org' => $scope->organizationId, ':actor' => $scope->actor(), ':id' => $id]);
         return new Scope(
             $scope->organizationId,
-            $row['owner'],
+            PostgresValue::text($row['owner']),
             $scope->personId,
             $scope->locale,
             $scope->timezone,
@@ -428,11 +448,20 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
         );
     }
 
+    /**
+     * @param array<string,mixed> $row
+     * @return CurriculumTree
+     */
     private static function assignment(array $row): array
     {
-        $snapshot = json_decode($row['snapshot'], true, flags: JSON_THROW_ON_ERROR);
+        $snapshot = PostgresValue::row(json_decode(PostgresValue::text($row['snapshot']), true, flags: JSON_THROW_ON_ERROR));
         unset($row['snapshot']);
-        return [...$row, 'name' => $snapshot['name'], 'description' => $snapshot['description'], 'modules' => $snapshot['modules']];
+        $modules = [];
+        foreach (PostgresValue::rows($snapshot['modules']) as $module) {
+            $module['lessons'] = PostgresValue::rows($module['lessons']);
+            $modules[] = $module;
+        }
+        return [...$row, 'name' => $snapshot['name'], 'description' => $snapshot['description'], 'modules' => $modules];
     }
 
     private static function truth(mixed $value): bool
@@ -440,18 +469,22 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
         return in_array($value, [true, 1, '1', 't'], true);
     }
 
+    /** @return list<array<string,mixed>> */
     private function all(string $sql, array $params): array
     {
         return array_map(self::normalize(...), $this->db->createCommand($sql, $params)->queryAll());
     }
+    /** @return array<string,mixed> */
     private function required(string $sql, array $params): array
     {
         $row = $this->db->createCommand($sql, $params)->queryOne();
         return is_array($row) ? self::normalize($row) : throw new EducationError(404, 'not_found');
     }
 
+    /** @return array<string,mixed> */
     private static function normalize(array $row): array
     {
+        $row = PostgresValue::row($row);
         foreach ($row as $key => $value) {
             if (in_array($key, ['version', 'programVersion', 'position'], true)) {
                 $row[$key] = (int) $value;

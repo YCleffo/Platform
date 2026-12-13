@@ -2,6 +2,8 @@
 import { computed, ref, useId, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { moduleLabel } from '@/shared/i18n/codeLabel';
+import { categoryLabel } from './workspaceLabels';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppSearchOption from '@/shared/ui/fields/AppSearchOption.vue';
 import {
@@ -37,7 +39,7 @@ const CATEGORIES: readonly WorkspaceSearchCategory[] = [
 
 const route = useRoute();
 const router = useRouter();
-const { t, te } = useI18n();
+const { t } = useI18n();
 
 function categoryFrom(value: unknown): WorkspaceSearchCategory {
   return CATEGORIES.find((category) => category === value) ?? 'all';
@@ -59,7 +61,7 @@ const pageSize = WORKSPACE_SEARCH_PAGE_SIZE;
 const categoryTabs = computed<AppTabItem[]>(() =>
   CATEGORIES.map((cat) => ({
     value: cat,
-    label: t(`workspace.cat_${cat}`),
+    label: categoryLabel(cat),
     count: cat === 'all' ? total.value : facets.value[cat],
   })),
 );
@@ -86,10 +88,9 @@ const groupedResults = computed<SearchResultGroup[]>(() => {
   }
   let startIndex = 0;
   return Array.from(groups, ([category, groupItems]) => {
-    const key = `workspace.cat_${category}`;
     const group = {
       category,
-      label: te(key) ? t(key) : category,
+      label: categoryLabel(category),
       items: groupItems,
       startIndex,
     };
@@ -299,11 +300,7 @@ watch(
                     v-if="item.module"
                     variant="neutral"
                   >
-                    {{
-                      te(`moduleNames.${item.module}`)
-                        ? t(`moduleNames.${item.module}`)
-                        : item.module
-                    }}
+                    {{ moduleLabel(item.module) }}
                   </AppBadge>
                 </template>
               </AppSearchOption>

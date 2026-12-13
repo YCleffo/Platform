@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -85,8 +86,60 @@ export async function stableScreenshot(page, path) {
   await page.screenshot({ path, animations: 'disabled' });
 }
 
+export function totp(secret, counter = Math.floor(Date.now() / 30000)) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const bits = [...secret].map((c) => alphabet.indexOf(c).toString(2).padStart(5, '0')).join('');
+  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  const bytes = Buffer.alloc(8); bytes.writeBigUInt64BE(BigInt(counter));
+  const mac = createHmac('sha1', key).update(bytes).digest();
+  return String((mac.readUInt32BE(mac.at(-1) & 15) & 0x7fffffff) % 1000000).padStart(6, '0');
+}
+
+export function totpFactory(secret) {
+  let lastCounter = 0;
+  return async () => {
+    const counter = Math.max(Math.floor(Date.now() / 30_000), lastCounter + 1);
+    const readyAt = counter * 30_000 + 250;
+    if (readyAt > Date.now()) await new Promise((resolve) => setTimeout(resolve, readyAt - Date.now()));
+    lastCounter = counter;
+    return totp(secret, counter);
+  };
+}
+
+export async function virtualPasskey(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  return { cdp, authenticatorId };
+}
+
+export async function setupAuthenticator(page) {
+  await page.getByRole('button', { name: 'Connect authenticator', exact: true }).click();
+  const setup = dialog(page, 'Connect authenticator');
+  const secret = setup.getByTestId('authenticator-setup-secret');
+  await secret.waitFor();
+  const nextCode = totpFactory((await secret.textContent()).trim());
+  await setup.locator('#totp-code').fill(await nextCode());
+  await setup.getByRole('button', { name: 'Confirm code', exact: true }).click();
+  await setup.getByRole('button', { name: 'I have saved the codes', exact: true }).click();
+  return nextCode;
+}
+
 export async function launchBrowser(options = {}) {
   const args = process.env.E2E_RUNTIME === 'isolated-ci' ? ['--ignore-certificate-errors'] : [];
+  if (process.env.E2E_RUNTIME === 'isolated-ci' && process.env.E2E_LOOPBACK_ALIAS === '1') {
+    // Chromium resolves the disposable host itself. System proxies cannot reach the local stack.
+    args.push('--host-resolver-rules=MAP e2e.platform.test 127.0.0.1', '--no-proxy-server');
+  }
   for (const channel of ['chrome', 'msedge']) {
     try {
       return await chromium.launch({
@@ -178,11 +231,44 @@ export async function navigateClientSide(page, path) {
   }, path);
 }
 
+export async function verifyChatActions(page) {
+  const composer = page.locator('.uchat__composer');
+  const row = composer.locator('.uchat__composer-row');
+  await row.locator('textarea').waitFor();
+  assert.equal(await row.getByRole('button').count(), 2, 'Only attachments and send belong on the input row');
+  const attachments = row.locator('[data-context-trigger]');
+  await attachments.click();
+  for (const action of ['file', 'voice', 'video']) {
+    await page.locator(`[data-menu-id="${action}"]`).waitFor();
+  }
+  await page.keyboard.press('Escape');
+  await page.locator('[data-menu-id="file"]').waitFor({ state: 'hidden' });
+
+  await page.locator('.uchat__header [data-context-trigger]').click();
+  await page.locator('[data-menu-id="members"]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('[data-menu-id="members"]').waitFor({ state: 'hidden' });
+
+  const message = page.locator('.uchat__msg').filter({ has: page.locator('.uchat__msg-body') }).first();
+  await message.locator('[data-context-trigger]').click();
+  await page.locator('[data-menu-action="react-like"]').waitFor();
+  await page.locator('[data-menu-id="reply"]').click();
+  const reply = composer.locator('.uchat__pin-bar');
+  await reply.waitFor();
+  assert.ok(await composer.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'Reply exceeds the composer width');
+  await reply.getByRole('button').click();
+  await reply.waitFor({ state: 'hidden' });
+}
+
 export async function openTableControls(page) {
   if (!(await page.evaluate(() => matchMedia('(max-width: 767px)').matches))) return;
   const more = page.getByRole('main').getByRole('button', {
     name: /^(More table controls|Ещё действия таблицы)$/,
   });
+  const emptyActions = page.getByRole('main').locator('.app-data-table .app-empty__action').first();
+  await more.or(emptyActions).first().waitFor();
+  await page.getByRole('main').locator('.app-data-table[aria-busy="true"]').first().waitFor({ state: 'hidden' });
+  if (await emptyActions.isVisible()) return;
   if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
 }
 

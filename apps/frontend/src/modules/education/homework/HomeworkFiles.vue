@@ -2,16 +2,18 @@
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
+import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import { Trash2 } from '@/shared/ui/icons';
 import FileAttachment from '@/shared/ui/media/FileAttachment.vue';
 import { fileCapability } from '@/shared/media/fileViewer';
 import { homeworkApi, type HomeworkFile } from './api';
-import { useOrganizationMutation } from '../organizationResource';
+import { useOrganizationMutation } from '@/shared/composables/useOrganizationResource';
 import { educationFileAccept, educationFileLimit, type TransferProgress } from '../fileTransfer';
 import { educationViewerFile } from '../downloads';
-import { useEducationError } from '../resources';
+import { useEducationFeedback } from '../resources';
 import { useEducationI18n } from '../i18n';
 import {
   useOperationsCenter,
@@ -28,7 +30,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ changed: [] }>();
 const { t } = useEducationI18n();
-const issue = useEducationError();
+const { issue } = useEducationFeedback();
 const operations = useOperationsCenter();
 const { busy, error, uncertain, run } = useOrganizationMutation(
   () => props.organizationId,
@@ -129,7 +131,10 @@ async function onFilesSelected(files: File[]): Promise<void> {
             },
           });
         } catch (failure) {
-          if (!request.signal.aborted) throw failure;
+          if (!request.signal.aborted) {
+            tracker.markFailed(resolveErrorMessage(failure, t('fileDropzone.uploadFailed')));
+            throw failure;
+          }
         }
         return !request.signal.aborted;
       },
@@ -142,13 +147,6 @@ async function onFilesSelected(files: File[]): Promise<void> {
         }
       },
     );
-  } catch (failure) {
-    if (request.signal.aborted) {
-      tracker.markCancelled();
-    } else {
-      tracker.markFailed(failure instanceof Error ? failure.message : 'Upload failed');
-    }
-    throw failure;
   } finally {
     if (uploadController === request) {
       uploadController = null;
@@ -164,6 +162,12 @@ async function remove(file: HomeworkFile): Promise<void> {
     () => homeworkApi.removeFile(props.organizationId, props.assignmentId, file.id),
     () => emit('changed'),
   );
+}
+
+function reloadState(): void {
+  error.value = null;
+  uncertain.value = false;
+  emit('changed');
 }
 </script>
 <template>
@@ -190,7 +194,7 @@ async function remove(file: HomeworkFile): Promise<void> {
               :disabled="busy || uncertain || disabled"
               @click="remove(item)"
             >
-              <Trash2 :size="16" />
+              <Trash2 size="var(--icon-s)" />
             </AppIconButton>
           </template>
         </FileAttachment>
@@ -213,28 +217,13 @@ async function remove(file: HomeworkFile): Promise<void> {
       @select="onFilesSelected"
       @cancel="cancelHomeworkUpload"
     />
-    <p
-      v-if="error"
-      class="app-feedback-error"
-      role="alert"
-    >
-      {{ issue(error) }}
-    </p>
-    <p
-      v-if="uncertain"
-      role="alert"
-    >
-      {{ t('education.homeworkUncertain') }}
-      <button
-        type="button"
-        class="app-compact-link"
-        @click="
-          emit('changed');
-          uncertain = false;
-        "
-      >
-        {{ t('education.homeworkReload') }}
-      </button>
-    </p>
+    <AppErrorState
+      inline
+      :title="uncertain ? t('education.homeworkUncertain') : undefined"
+      :message="error ? issue(error) : undefined"
+      :retry="uncertain"
+      :retry-label="t('education.homeworkReload')"
+      @retry="reloadState"
+    />
   </section>
 </template>

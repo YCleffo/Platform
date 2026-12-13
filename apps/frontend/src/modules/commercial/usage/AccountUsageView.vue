@@ -15,6 +15,7 @@ import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import AppMetadataList from '@/shared/ui/surfaces/AppMetadataList.vue';
+import { planFeatureLabel, planFeatureValue } from '../catalog/features';
 
 const route = useRoute();
 const store = useAccountStore();
@@ -32,17 +33,17 @@ const counterEntries = computed(() => Object.entries(usage.value?.counters ?? {}
 const featureItems = computed(() =>
   Object.entries(entitlements.value?.features ?? {}).map(([code, value]) => ({
     key: code,
-    label: code,
-    value: featureValue(value),
+    label: planFeatureLabel(code),
+    value: featureValue(code, value),
   })),
 );
 
-function featureValue(value: unknown): string {
+function featureValue(code: string, value: unknown): string {
   if (typeof value === 'boolean') {
     return value ? t('common.enabled') : t('common.disabled');
   }
   if (typeof value === 'string' || typeof value === 'number') {
-    return String(value);
+    return planFeatureValue(code, value);
   }
   return JSON.stringify(value);
 }
@@ -132,19 +133,21 @@ onScopeDispose(() => request?.abort());
             class="usage__counter"
           >
             <div class="usage__counter-head">
-              <span class="usage__counter-name">{{ code }}</span>
-              <span class="usage__counter-value">{{ counter.used }} / {{ counter.limit }}</span>
+              <span class="usage__counter-name">{{ planFeatureLabel(code) }}</span>
+              <span class="usage__counter-value">
+                {{ $n(counter.used) }} / {{ $n(counter.limit) }}
+              </span>
             </div>
             <AppProgress
               class="usage__bar"
-              :label="code"
+              :label="planFeatureLabel(code)"
               :value="counter.used"
               :max="counter.limit"
               :variant="counter.exhausted ? 'warning' : 'accent'"
             />
             <p class="usage__counter-meta">
               {{ $t('usage.remaining', { count: counter.remaining }) }}
-              <span v-if="counter.exhausted">В· {{ $t('usage.exhausted') }}</span>
+              <span v-if="counter.exhausted">· {{ $t('usage.exhausted') }}</span>
             </p>
           </div>
         </div>

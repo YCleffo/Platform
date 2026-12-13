@@ -12,9 +12,10 @@ export interface NotificationItem {
   resourceId: string | null;
   resourcePath: string | null;
   resourceAvailable?: boolean;
+  fileName?: string;
   parentStudentId: string | null;
   priority: 'low' | 'normal' | 'high' | 'urgent';
-  payload: Record<string, unknown>;
+  payload: Record<string, unknown> | [];
   createdAt: string;
   readAt: string | null;
   archivedAt?: string | null;
@@ -22,12 +23,11 @@ export interface NotificationItem {
 }
 
 export interface NotificationGroup {
-  key: string;
-  groupKey?: string;
-  label?: string;
-  category?: string;
+  groupKey: string;
+  latestAt: string;
+  category: string;
   count: number;
-  unreadCount?: number;
+  unreadCount: number;
   items: NotificationItem[];
 }
 
@@ -102,7 +102,42 @@ function orgHeaders(organizationId: string, studentId?: string): Record<string, 
   };
 }
 
+export type BillingRecipientStatus =
+  | { status: 'disabled' }
+  | { status: 'none'; address: string; bindingId: null }
+  | { status: 'confirmed' | 'pending' | 'revoking'; address: string; bindingId: string };
+
 export const notificationsApi = {
+  billingRecipient(organizationId: string, signal?: AbortSignal): Promise<BillingRecipientStatus> {
+    return coreAdminHttp.request(
+      `/notifications/billing-recipients/${encodeURIComponent(organizationId)}`,
+      {
+        method: 'GET',
+        signal,
+        retryTransient: false,
+        headers: orgHeaders(organizationId),
+      },
+    );
+  },
+  confirmBillingRecipient(organizationId: string, bindingId: string): Promise<{ confirmed: true }> {
+    return coreAdminHttp.request(
+      `/notifications/billing-recipients/${encodeURIComponent(organizationId)}/${encodeURIComponent(bindingId)}`,
+      {
+        method: 'PUT',
+        body: {},
+        headers: orgHeaders(organizationId),
+      },
+    );
+  },
+  revokeBillingRecipient(organizationId: string, bindingId: string): Promise<{ revoked: true }> {
+    return coreAdminHttp.request(
+      `/notifications/billing-recipients/${encodeURIComponent(organizationId)}/${encodeURIComponent(bindingId)}`,
+      {
+        method: 'DELETE',
+        headers: orgHeaders(organizationId),
+      },
+    );
+  },
   deliverySettings(
     organizationId: string,
     signal?: AbortSignal,
@@ -164,21 +199,12 @@ export const notificationsApi = {
     if (params?.includeArchived) q.set('includeArchived', '1');
     if (params?.grouped) q.set('grouped', '1');
     const qs = q.toString();
-    const res = await coreAdminHttp.request<
-      NotificationListResponse & { groups?: Array<NotificationGroup & { groupKey?: string }> }
-    >(`/notifications${qs ? '?' + qs : ''}`, {
+    return coreAdminHttp.request<NotificationListResponse>(`/notifications${qs ? '?' + qs : ''}`, {
       method: 'GET',
       retryTransient: false,
       headers: orgHeaders(organizationId, studentId),
       signal,
     });
-    return {
-      ...res,
-      groups: res.groups?.map((g) => ({
-        ...g,
-        key: g.key ?? g.groupKey ?? g.category ?? 'general',
-      })),
-    };
   },
 
   async markRead(

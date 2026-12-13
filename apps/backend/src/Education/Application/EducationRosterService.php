@@ -85,33 +85,10 @@ final readonly class EducationRosterService
      */
     public function studentsPage(Scope $scope, int $offset, array $query = []): array
     {
-        $search = EducationPage::optionalText($query['q'] ?? null, 160);
-        if ($search === null) {
-            return EducationPage::peoplePage($this->access, $scope, $this->store->students($scope, $offset), $offset);
-        }
-
-        // Resolve names and access through the same projection as the directory. Stop at the next visible match.
-        $rows = [];
-        $remaining = $offset;
-        $scan = 0;
-        do {
-            $batch = EducationPage::peoplePage($this->access, $scope, $this->store->students($scope, $scan), $scan);
-            foreach ($batch['items'] as $student) {
-                if (mb_stripos($student['name'], $search) === false) {
-                    continue;
-                }
-                if ($remaining > 0) {
-                    $remaining--;
-                    continue;
-                }
-                $rows[] = $student;
-                if (count($rows) > $batch['limit']) {
-                    break 2;
-                }
-            }
-            $scan = $batch['nextOffset'];
-        } while ($scan !== null);
-        return EducationPage::page($rows, $offset);
+        return EducationPage::studentsPage(
+            $this->access, $scope, $offset, $query,
+            fn(int $cursor): array => $this->store->students($scope, $cursor),
+        );
     }
 
     /** @return array<string,mixed> */

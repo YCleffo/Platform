@@ -23,6 +23,7 @@
  *   out of or in connection with the Software or the use or other dealings in the
  *   Software.
  */
+import { QrSegment, appendBits } from './qrSegment';
 var qrcodegen;
 (function (qrcodegen) {
   /*---- QR Code symbol class ----*/
@@ -677,14 +678,6 @@ var qrcodegen;
     return QrCode;
   })();
   qrcodegen.QrCode = QrCode;
-  // Appends the given number of low-order bits of the given value
-  // to the given buffer. Requires 0 <= len <= 31 and 0 <= val < 2^len.
-  function appendBits(val, len, bb) {
-    if (len < 0 || len > 31 || val >>> len != 0) throw new RangeError('Value out of range');
-    for (var i = len - 1; i >= 0; i--)
-      // Append bit by bit
-      bb.push((val >>> i) & 1);
-  }
   // Returns true iff the i'th bit of x is set to 1.
   function getBit(x, i) {
     return ((x >>> i) & 1) != 0;
@@ -693,158 +686,6 @@ var qrcodegen;
   function assert(cond) {
     if (!cond) throw new Error('Assertion error');
   }
-  /*---- Data segment class ----*/
-  /*
-   * A segment of character/binary/control data in a QR Code symbol.
-   * Instances of this class are immutable.
-   * The mid-level way to create a segment is to take the payload data
-   * and call a static factory function such as QrSegment.makeNumeric().
-   * The low-level way to create a segment is to custom-make the bit buffer
-   * and call the QrSegment() constructor with appropriate values.
-   * This segment class imposes no length restrictions, but QR Codes have restrictions.
-   * Even in the most favorable conditions, a QR Code can only hold 7089 characters of data.
-   * Any segment longer than this is meaningless for the purpose of generating QR Codes.
-   */
-  var QrSegment = /** @class */ (function () {
-    /*-- Constructor (low level) and fields --*/
-    // Creates a new QR Code segment with the given attributes and data.
-    // The character count (numChars) must agree with the mode and the bit buffer length,
-    // but the constraint isn't checked. The given bit buffer is cloned and stored.
-    function QrSegment(
-      // The mode indicator of this segment.
-      mode,
-      // The length of this segment's unencoded data. Measured in characters for
-      // numeric/alphanumeric/kanji mode, bytes for byte mode, and 0 for ECI mode.
-      // Always zero or positive. Not the same as the data's bit length.
-      numChars,
-      // The data bits of this segment. Accessed through getData().
-      bitData,
-    ) {
-      this.mode = mode;
-      this.numChars = numChars;
-      this.bitData = bitData;
-      if (numChars < 0) throw new RangeError('Invalid argument');
-      this.bitData = bitData.slice(); // Make defensive copy
-    }
-    /*-- Static factory functions (mid level) --*/
-    // Returns a segment representing the given binary data encoded in
-    // byte mode. All input byte arrays are acceptable. Any text string
-    // can be converted to UTF-8 bytes and encoded as a byte mode segment.
-    QrSegment.makeBytes = function (data) {
-      var bb = [];
-      for (var _i = 0, data_2 = data; _i < data_2.length; _i++) {
-        var b = data_2[_i];
-        appendBits(b, 8, bb);
-      }
-      return new QrSegment(QrSegment.Mode.BYTE, data.length, bb);
-    };
-    // Returns a segment representing the given string of decimal digits encoded in numeric mode.
-    QrSegment.makeNumeric = function (digits) {
-      if (!QrSegment.isNumeric(digits))
-        throw new RangeError('String contains non-numeric characters');
-      var bb = [];
-      for (var i = 0; i < digits.length;) {
-        // Consume up to 3 digits per iteration
-        var n = Math.min(digits.length - i, 3);
-        appendBits(parseInt(digits.substring(i, i + n), 10), n * 3 + 1, bb);
-        i += n;
-      }
-      return new QrSegment(QrSegment.Mode.NUMERIC, digits.length, bb);
-    };
-    // Returns a segment representing the given text string encoded in alphanumeric mode.
-    // The characters allowed are: 0 to 9, A to Z (uppercase only), space,
-    // dollar, percent, asterisk, plus, hyphen, period, slash, colon.
-    QrSegment.makeAlphanumeric = function (text) {
-      if (!QrSegment.isAlphanumeric(text))
-        throw new RangeError('String contains unencodable characters in alphanumeric mode');
-      var bb = [];
-      var i;
-      for (i = 0; i + 2 <= text.length; i += 2) {
-        // Process groups of 2
-        var temp = QrSegment.ALPHANUMERIC_CHARSET.indexOf(text.charAt(i)) * 45;
-        temp += QrSegment.ALPHANUMERIC_CHARSET.indexOf(text.charAt(i + 1));
-        appendBits(temp, 11, bb);
-      }
-      if (i < text.length)
-        // 1 character remaining
-        appendBits(QrSegment.ALPHANUMERIC_CHARSET.indexOf(text.charAt(i)), 6, bb);
-      return new QrSegment(QrSegment.Mode.ALPHANUMERIC, text.length, bb);
-    };
-    // Returns a new mutable list of zero or more segments to represent the given Unicode text string.
-    // The result may use various segment modes and switch modes to optimize the length of the bit stream.
-    QrSegment.makeSegments = function (text) {
-      // Select the most efficient segment encoding automatically
-      if (text == '') return [];
-      else if (QrSegment.isNumeric(text)) return [QrSegment.makeNumeric(text)];
-      else if (QrSegment.isAlphanumeric(text)) return [QrSegment.makeAlphanumeric(text)];
-      else return [QrSegment.makeBytes(QrSegment.toUtf8ByteArray(text))];
-    };
-    // Returns a segment representing an Extended Channel Interpretation
-    // (ECI) designator with the given assignment value.
-    QrSegment.makeEci = function (assignVal) {
-      var bb = [];
-      if (assignVal < 0) throw new RangeError('ECI assignment value out of range');
-      else if (assignVal < 1 << 7) appendBits(assignVal, 8, bb);
-      else if (assignVal < 1 << 14) {
-        appendBits(2, 2, bb);
-        appendBits(assignVal, 14, bb);
-      } else if (assignVal < 1000000) {
-        appendBits(6, 3, bb);
-        appendBits(assignVal, 21, bb);
-      } else throw new RangeError('ECI assignment value out of range');
-      return new QrSegment(QrSegment.Mode.ECI, 0, bb);
-    };
-    // Tests whether the given string can be encoded as a segment in numeric mode.
-    // A string is encodable iff each character is in the range 0 to 9.
-    QrSegment.isNumeric = function (text) {
-      return QrSegment.NUMERIC_REGEX.test(text);
-    };
-    // Tests whether the given string can be encoded as a segment in alphanumeric mode.
-    // A string is encodable iff each character is in the following set: 0 to 9, A to Z
-    // (uppercase only), space, dollar, percent, asterisk, plus, hyphen, period, slash, colon.
-    QrSegment.isAlphanumeric = function (text) {
-      return QrSegment.ALPHANUMERIC_REGEX.test(text);
-    };
-    /*-- Methods --*/
-    // Returns a new copy of the data bits of this segment.
-    QrSegment.prototype.getData = function () {
-      return this.bitData.slice(); // Make defensive copy
-    };
-    // (Package-private) Calculates and returns the number of bits needed to encode the given segments at
-    // the given version. The result is infinity if a segment has too many characters to fit its length field.
-    QrSegment.getTotalBits = function (segs, version) {
-      var result = 0;
-      for (var _i = 0, segs_2 = segs; _i < segs_2.length; _i++) {
-        var seg = segs_2[_i];
-        var ccbits = seg.mode.numCharCountBits(version);
-        if (seg.numChars >= 1 << ccbits) return Infinity; // The segment's length doesn't fit the field's bit width
-        result += 4 + ccbits + seg.bitData.length;
-      }
-      return result;
-    };
-    // Returns a new array of bytes representing the given string encoded in UTF-8.
-    QrSegment.toUtf8ByteArray = function (str) {
-      str = encodeURI(str);
-      var result = [];
-      for (var i = 0; i < str.length; i++) {
-        if (str.charAt(i) != '%') result.push(str.charCodeAt(i));
-        else {
-          result.push(parseInt(str.substring(i + 1, i + 3), 16));
-          i += 2;
-        }
-      }
-      return result;
-    };
-    /*-- Constants --*/
-    // Describes precisely all strings that are encodable in numeric mode.
-    QrSegment.NUMERIC_REGEX = /^[0-9]*$/;
-    // Describes precisely all strings that are encodable in alphanumeric mode.
-    QrSegment.ALPHANUMERIC_REGEX = /^[A-Z0-9 $%*+.\/:-]*$/;
-    // The set of all legal characters in alphanumeric mode,
-    // where each character value maps to the index in the string.
-    QrSegment.ALPHANUMERIC_CHARSET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
-    return QrSegment;
-  })();
   qrcodegen.QrSegment = QrSegment;
 })(qrcodegen || (qrcodegen = {}));
 /*---- Public helper enumeration ----*/
@@ -873,40 +714,6 @@ var qrcodegen;
     })();
     QrCode.Ecc = Ecc;
   })(qrcodegen.QrCode || (qrcodegen.QrCode = {}));
-})(qrcodegen || (qrcodegen = {}));
-/*---- Public helper enumeration ----*/
-(function (qrcodegen) {
-  (function (QrSegment) {
-    /*
-     * Describes how a segment's data bits are interpreted. Immutable.
-     */
-    var Mode = /** @class */ (function () {
-      /*-- Constructor and fields --*/
-      function Mode(
-        // The mode indicator bits, which is a uint4 value (range 0 to 15).
-        modeBits,
-        // Number of character count bits for three different version ranges.
-        numBitsCharCount,
-      ) {
-        this.modeBits = modeBits;
-        this.numBitsCharCount = numBitsCharCount;
-      }
-      /*-- Method --*/
-      // (Package-private) Returns the bit width of the character count field for a segment in
-      // this mode in a QR Code at the given version number. The result is in the range [0, 16].
-      Mode.prototype.numCharCountBits = function (ver) {
-        return this.numBitsCharCount[Math.floor((ver + 7) / 17)];
-      };
-      /*-- Constants --*/
-      Mode.NUMERIC = new Mode(0x1, [10, 12, 14]);
-      Mode.ALPHANUMERIC = new Mode(0x2, [9, 11, 13]);
-      Mode.BYTE = new Mode(0x4, [8, 16, 16]);
-      Mode.KANJI = new Mode(0x8, [8, 10, 12]);
-      Mode.ECI = new Mode(0x7, [0, 0, 0]);
-      return Mode;
-    })();
-    QrSegment.Mode = Mode;
-  })(qrcodegen.QrSegment || (qrcodegen.QrSegment = {}));
 })(qrcodegen || (qrcodegen = {}));
 export interface QrMatrix {
   size: number;

@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AttemptResultBadge from './AttemptResultBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import { ApiError } from '@/shared/api/errors';
+import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { useOrganizationMutation } from '@/shared/composables/useOrganizationResource';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import { formatDateTime } from '@/shared/formatting/date';
-import { formatPercent } from '@/shared/formatting/number';
+import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import { i18n } from '@/shared/i18n';
 import { activityApi, type ActivityAttempt } from '../activityApi';
-import { actT } from '../activityI18n';
+import { actT, attemptReasonLabel, attemptTransitionLabel } from '../activityI18n';
 
 const { locale } = i18n.global;
 const props = defineProps<{
@@ -19,6 +22,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   updated: [attempt: ActivityAttempt];
+  refresh: [];
 }>();
 
 interface QuestionDraft {
@@ -28,9 +32,18 @@ interface QuestionDraft {
 
 const drafts = reactive<Record<string, QuestionDraft>>({});
 const reviewNotes = ref('');
-const saving = ref(false);
-const errorMsg = ref('');
-const statusMsg = ref('');
+const { busy, error, uncertain, run } = useOrganizationMutation(
+  () => props.organizationId,
+  () => props.attempt.id,
+);
+const saving = computed(() => busy.value || uncertain.value);
+const saved = ref(false);
+watch(
+  () => props.attempt.id,
+  () => {
+    saved.value = false;
+  },
+);
 
 const breakdown = computed<Array<Record<string, unknown>>>(() => {
   const b = props.attempt.evaluation?.breakdown;
@@ -41,7 +54,6 @@ watch(
   () => props.attempt,
   (att) => {
     reviewNotes.value = att.reviewNotes ?? '';
-    errorMsg.value = '';
     const list = Array.isArray(att.evaluation?.breakdown) ? att.evaluation.breakdown : [];
     for (const key of Object.keys(drafts)) {
       delete drafts[key];
@@ -66,26 +78,24 @@ const isPendingPublication = computed(
     props.attempt.state === 'EVALUATED',
 );
 
-const stateTone = computed<'ok' | 'warn' | 'danger' | 'neutral'>(() => {
-  if (props.attempt.state === 'PENDING_REVIEW') return 'warn';
-  if (props.attempt.passed === true) return 'ok';
-  if (props.attempt.passed === false) return 'danger';
-  return 'neutral';
-});
-
 function formatAnswer(val: unknown): string {
   if (val === null || val === undefined || val === '') return '—';
-  if (typeof val === 'boolean') return val ? 'true' : 'false';
-  if (Array.isArray(val)) return val.join(', ');
+  if (typeof val === 'boolean') return actT(val ? 'trueLabel' : 'falseLabel');
+  if (typeof val === 'number') return formatNumber(val, locale.value);
+  if (Array.isArray(val)) return val.map(formatAnswer).join(', ');
   if (typeof val === 'object') return JSON.stringify(val);
   return String(val);
 }
-async function submitReview(publish: boolean): Promise<void> {
-  if (!props.organizationId) return;
-  saving.value = true;
-  errorMsg.value = '';
-  statusMsg.value = '';
-  try {
+function updateAttempt(action: () => Promise<ActivityAttempt>, showConfirmation = false) {
+  if (!props.canReview || !props.organizationId || saving.value) return;
+  saved.value = false;
+  return run(action, (updated) => {
+    saved.value = showConfirmation;
+    emit('updated', updated);
+  });
+}
+function submitReview(publish: boolean) {
+  return updateAttempt(() => {
     const questionReviews = breakdown.value
       .map((item) => {
         const qid = String(item.questionId ?? '');
@@ -98,54 +108,24 @@ async function submitReview(publish: boolean): Promise<void> {
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
 
-    const updated = await activityApi.reviewAttempt(props.organizationId, props.attempt.id, {
+    return activityApi.reviewAttempt(props.organizationId, props.attempt.id, {
       revision: props.attempt.revision,
       questionReviews: questionReviews.length > 0 ? questionReviews : undefined,
       rawScore: questionReviews.length === 0 ? Number(props.attempt.rawScore ?? 0) : undefined,
       reviewNotes: reviewNotes.value.trim(),
       publish,
     });
-    statusMsg.value = actT('saveReviewSuccess');
-    emit('updated', updated);
-  } catch (err) {
-    errorMsg.value = err instanceof ApiError ? err.message : actT('loadError');
-  } finally {
-    saving.value = false;
-  }
+  }, true);
 }
 
-async function togglePublish(publish: boolean): Promise<void> {
-  if (!props.organizationId) return;
-  saving.value = true;
-  errorMsg.value = '';
-  statusMsg.value = '';
-  try {
-    const updated = await activityApi.publishAttemptResults(
-      props.organizationId,
-      props.attempt.id,
-      publish,
-    );
-    emit('updated', updated);
-  } catch (err) {
-    errorMsg.value = err instanceof ApiError ? err.message : actT('loadError');
-  } finally {
-    saving.value = false;
-  }
+function togglePublish(publish: boolean) {
+  return updateAttempt(() =>
+    activityApi.publishAttemptResults(props.organizationId, props.attempt.id, publish),
+  );
 }
 
-async function regrade(): Promise<void> {
-  if (!props.organizationId) return;
-  saving.value = true;
-  errorMsg.value = '';
-  statusMsg.value = '';
-  try {
-    const updated = await activityApi.regradeAttempt(props.organizationId, props.attempt.id);
-    emit('updated', updated);
-  } catch (err) {
-    errorMsg.value = err instanceof ApiError ? err.message : actT('loadError');
-  } finally {
-    saving.value = false;
-  }
+function regrade() {
+  return updateAttempt(() => activityApi.regradeAttempt(props.organizationId, props.attempt.id));
 }
 </script>
 
@@ -159,22 +139,13 @@ async function regrade(): Promise<void> {
         </p>
       </div>
       <div class="uact-result-panel__badges">
-        <AppBadge :tone="stateTone">
-          {{
-            isPendingReview
-              ? actT('manualReviewBadge')
-              : isPendingPublication
-                ? actT('unpublishedBadge')
-                : attempt.passed === null
-                  ? actT('resultNotAvailable')
-                  : attempt.passed
-                    ? actT('passedBadge')
-                    : actT('failedBadge')
-          }}
-        </AppBadge>
+        <AttemptResultBadge
+          :attempt="attempt"
+          :pending-publication="isPendingPublication"
+        />
         <AppBadge
           v-if="canReview"
-          :tone="attempt.resultsPublished ? 'ok' : 'neutral'"
+          :variant="attempt.resultsPublished ? 'success' : 'neutral'"
         >
           {{ attempt.resultsPublished ? actT('publishedBadge') : actT('unpublishedBadge') }}
         </AppBadge>
@@ -200,13 +171,14 @@ async function regrade(): Promise<void> {
     >
       <div class="uact-stat-card">
         <span class="uact-stat-card__value">
-          {{ attempt.rawScore ?? 0 }} / {{ attempt.maxScore ?? 0 }}
+          {{ formatNumber(attempt.rawScore, locale) }} /
+          {{ formatNumber(attempt.maxScore, locale) }}
         </span>
         <span class="uact-stat-card__label">{{ actT('activityPointsLabel') }}</span>
       </div>
       <div class="uact-stat-card">
         <span class="uact-stat-card__value">
-          {{ formatPercent(attempt.percentage ?? 0, locale) }}
+          {{ formatPercent(attempt.percentage, locale) }}
         </span>
         <span class="uact-stat-card__label">
           {{ actT('completionPercentLabel') }}
@@ -243,13 +215,13 @@ async function regrade(): Promise<void> {
             <span>{{ item.prompt || item.questionId }}</span>
             <AppBadge
               v-if="item.partial"
-              tone="warn"
+              variant="warning"
             >
               {{ actT('partialCreditBadge') }}
             </AppBadge>
             <AppBadge
               v-if="item.pendingReview"
-              tone="warn"
+              variant="warning"
             >
               {{ actT('manualReviewBadge') }}
             </AppBadge>
@@ -327,17 +299,19 @@ async function regrade(): Promise<void> {
         :rows="3"
       />
 
+      <AppErrorState
+        inline
+        :message="error ? resolveErrorMessage(error, actT('loadError')) : undefined"
+        :retry="uncertain"
+        :retry-label="i18n.global.t('common.refresh')"
+        @retry="emit('refresh')"
+      />
       <p
-        v-if="errorMsg"
-        class="uact-error"
-      >
-        {{ errorMsg }}
-      </p>
-      <p
-        v-if="statusMsg"
+        v-if="saved"
+        role="status"
         class="uact-success"
       >
-        {{ statusMsg }}
+        {{ actT('saveReviewSuccess') }}
       </p>
 
       <div class="uact-result-panel__actions">
@@ -384,15 +358,15 @@ async function regrade(): Promise<void> {
           :key="ev.id"
           class="uact-history-item"
         >
-          <span class="uact-history-item__reason">{{ ev.reason }}</span>
+          <span class="uact-history-item__reason">{{ attemptReasonLabel(ev.reason) }}</span>
           <span class="uact-muted">
-            {{ ev.fromState ? `${ev.fromState} → ${ev.toState}` : ev.toState }}
+            {{ attemptTransitionLabel(ev.fromState, ev.toState) }}
           </span>
           <span
             v-if="ev.metadata && ev.metadata.newScore !== undefined"
             class="uact-history-item__score"
           >
-            {{ ev.metadata.previousScore ?? '—' }} → {{ ev.metadata.newScore }}
+            {{ formatAnswer(ev.metadata.previousScore) }} → {{ formatAnswer(ev.metadata.newScore) }}
           </span>
           <span class="uact-muted">{{ formatDateTime(ev.createdAt, locale) }}</span>
         </li>
@@ -443,7 +417,7 @@ async function regrade(): Promise<void> {
   padding: var(--space-12) var(--space-16);
   border-radius: var(--radius-control-s);
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   font-size: var(--type-body-large-size);
   font-weight: var(--type-body-large-weight);
   line-height: var(--type-body-large-line);
@@ -463,7 +437,7 @@ async function regrade(): Promise<void> {
   padding: var(--space-12) var(--space-16);
   border-radius: var(--radius-control-s);
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -492,22 +466,22 @@ async function regrade(): Promise<void> {
   padding: var(--space-16);
   border-radius: var(--radius-control-s);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   display: flex;
   flex-direction: column;
   gap: var(--space-10);
 }
 
 .uact-breakdown-item--correct {
-  border-left: 4px solid var(--success);
+  border-left: var(--status-stripe-width) solid var(--success);
 }
 
 .uact-breakdown-item--incorrect {
-  border-left: 4px solid var(--danger);
+  border-left: var(--status-stripe-width) solid var(--danger);
 }
 
 .uact-breakdown-item--pending {
-  border-left: 4px solid var(--warning);
+  border-left: var(--status-stripe-width) solid var(--warning);
 }
 
 .uact-breakdown-item__top {
@@ -553,14 +527,14 @@ async function regrade(): Promise<void> {
   gap: var(--space-12);
   flex-wrap: wrap;
   padding-top: var(--space-8);
-  border-top: 1px dashed var(--border);
+  border-top: var(--control-stroke) dashed var(--border);
 }
 
 .uact-result-panel__grader {
   padding: var(--space-16);
   border-radius: var(--radius-control-s);
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
@@ -615,14 +589,6 @@ async function regrade(): Promise<void> {
 
 .uact-muted {
   color: var(--text-2);
-}
-
-.uact-error {
-  margin: 0;
-  color: var(--danger-text);
-  font-size: var(--type-body-large-size);
-  font-weight: var(--type-body-large-weight);
-  line-height: var(--type-body-large-line);
 }
 
 .uact-success {

@@ -83,6 +83,51 @@ describe('structured data in configuration and operation details', () => {
     wrapper.unmount();
   });
 
+  it('translates account, person and audit codes without replacing free text', async () => {
+    const i18n = createLocale();
+    const wrapper = mount(RecordView, {
+      props: {
+        data: { account_type: 'human', status: 'active', actorType: 'account', label: 'active' },
+      },
+      global: { plugins: [i18n] },
+    });
+    for (const locale of ['en', 'ru'] as const) {
+      i18n.global.locale.value = locale;
+      await nextTick();
+      expect(wrapper.findAll('dd').map((node) => node.text())).toEqual([
+        i18n.global.t('workbench.options.human'),
+        i18n.global.t('workbench.options.active'),
+        i18n.global.t('workbench.actors.account'),
+        'active',
+      ]);
+    }
+    wrapper.unmount();
+  });
+
+  it('keeps extension identifiers but never shows unstructured diagnostics as error codes', async () => {
+    const i18n = createLocale();
+    const wrapper = mount(RecordView, {
+      props: {
+        data: {
+          status: 'plugin_pending',
+          error_code: 'private diagnostic details',
+          statement: 'active',
+        },
+      },
+      global: { plugins: [i18n] },
+    });
+    for (const locale of ['ru', 'en'] as const) {
+      i18n.global.locale.value = locale;
+      await nextTick();
+      expect(wrapper.findAll('dd').map((node) => node.text())).toEqual([
+        `${i18n.global.t('common.otherStatus')} (plugin_pending)`,
+        i18n.global.t('common.otherReason'),
+        'active',
+      ]);
+    }
+    wrapper.unmount();
+  });
+
   it('keeps Workbench records raw at the existing depth limit and leaves configuration records expanded', () => {
     const i18n = createLocale();
     const value = { result: [{ field_under_limit: { raw_nested_key: 'shown' } }] };

@@ -8,8 +8,8 @@ import AppAuthFrame from '@/shared/ui/surfaces/AppAuthFrame.vue';
 import AppSignInForm from '@/shared/ui/surfaces/AppSignInForm.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppTableToolbar from '@/shared/ui/data/AppTableToolbar.vue';
+import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
@@ -29,6 +29,7 @@ import {
   operatorEpoch,
   operatorChallenge,
   loginOperator,
+  loginOperatorWithPasskey,
   verifyOperator,
   clearOperator,
 } from './session';
@@ -46,6 +47,8 @@ const mfaFields = ref<InstanceType<typeof AppMfaFields> | null>(null);
 const error = ref('');
 const listError = ref('');
 const busy = ref(false);
+const passkey = ref<AbortController | null>(null);
+const passkeySubmitted = ref(false);
 const listBusy = ref(false);
 const rows = ref<OperatorRow[]>([]);
 const tab = ref<Registry>('requests');
@@ -67,17 +70,13 @@ const tabItems = computed<AppTabItem[]>(() => {
   if (operatorIdentity.value?.finance) values.push('compensations');
   return values.map((value) => ({ value, label: t('operator.' + value) }));
 });
-const pagination = computed(() =>
-  total.value > pageSize
-    ? {
-        offset: offset.value,
-        limit: pageSize,
-        total: total.value,
-        label: t('operator.' + tab.value),
-        loading: listBusy.value,
-      }
-    : undefined,
-);
+const pagination = computed(() => ({
+  offset: offset.value,
+  limit: pageSize,
+  total: total.value,
+  label: t('operator.' + tab.value),
+  loading: listBusy.value,
+}));
 function selectTab(value: string): void {
   if (tabItems.value.some((item) => item.value === value)) tab.value = value as Registry;
 }
@@ -200,7 +199,7 @@ function selectRowAction(item: MenuItem, row: OperatorRow): void {
     detailsOpen.value = true;
   } else start(action(item.id), row);
 }
-async function login(): Promise<void> {
+async function login(withPasskey = false): Promise<void> {
   if (busy.value) return;
   const hasChallenge = Boolean(operatorChallenge.value);
   const isRecovery = mfaMode.value === 'recovery';
@@ -215,10 +214,17 @@ async function login(): Promise<void> {
   try {
     if (hasChallenge) {
       await verifyOperator(value, isRecovery, () => mfaFields.value?.showSuccess());
+    } else if (withPasskey) {
+      passkey.value = new AbortController();
+      await loginOperatorWithPasskey(passkey.value.signal, () => {
+        passkeySubmitted.value = true;
+      });
     } else await loginOperator(email.value, password.value);
   } catch (e) {
-    error.value = resolveErrorMessage(e);
+    if (!passkey.value?.signal.aborted) error.value = resolveErrorMessage(e);
   } finally {
+    passkey.value = null;
+    passkeySubmitted.value = false;
     password.value = '';
     code.value = '';
     recovery.value = '';
@@ -227,13 +233,16 @@ async function login(): Promise<void> {
   }
 }
 
-function restartLogin(): void {
-  clearOperator();
-  code.value = '';
-  recovery.value = '';
-  mfaMode.value = 'totp';
-  error.value = '';
-}
+watch(
+  operatorEpoch,
+  () => {
+    code.value = '';
+    recovery.value = '';
+    mfaMode.value = 'totp';
+    error.value = '';
+  },
+  { flush: 'sync' },
+);
 async function load(): Promise<void> {
   controller?.abort();
   const version = ++generation;
@@ -309,6 +318,7 @@ function setOffset(next: number): void {
 watch(
   [operatorIdentity, tab],
   () => {
+    if (operatorIdentity.value) email.value = '';
     offset.value = 0;
     total.value = 0;
     rows.value = [];
@@ -333,6 +343,8 @@ watch(
 onBeforeUnmount(() => {
   generation++;
   controller?.abort();
+  passkey.value?.abort();
+  if (busy.value && !operatorIdentity.value) clearOperator();
   password.value = '';
   code.value = '';
   recovery.value = '';
@@ -349,10 +361,16 @@ onBeforeUnmount(() => {
       :submit-label="operatorChallenge ? t('auth.mfaSubmit') : undefined"
       :email-id="operatorChallenge ? undefined : 'operator-email'"
       :password-id="operatorChallenge ? undefined : 'operator-password'"
-      :submitting="busy"
+      passkey
+      :submitting="busy && !passkey"
+      :disabled="!!passkey"
+      :passkey-pending="!!passkey"
+      :passkey-submitted="passkeySubmitted"
       :error="error"
       native-validation
-      @submit="login"
+      @passkey="login(true)"
+      @cancel-passkey="passkey?.abort()"
+      @submit="login()"
     >
       <template #challenge>
         <AppMfaFields
@@ -366,7 +384,7 @@ onBeforeUnmount(() => {
           :invalid="Boolean(error)"
           :disabled="busy"
           @edit="error = ''"
-          @completed="login"
+          @completed="login()"
         />
       </template>
       <template
@@ -377,7 +395,7 @@ onBeforeUnmount(() => {
           block
           variant="ghost"
           :disabled="busy"
-          @click="restartLogin"
+          @click="clearOperator"
         >
           {{ t('common.cancel') }}
         </AppButton>
@@ -397,7 +415,7 @@ onBeforeUnmount(() => {
         :pagination="pagination"
         @update:offset="setOffset"
       >
-        <template #actions>
+        <template #actions="{ compact }">
           <AppButton
             v-if="tab !== 'compensations'"
             :key="tab"
@@ -409,6 +427,7 @@ onBeforeUnmount(() => {
           <AppButton
             key="refresh"
             icon="restart"
+            :show-label="compact"
             :label="t('configuration.refresh')"
             variant="secondary"
             :loading="listBusy"
@@ -425,39 +444,34 @@ onBeforeUnmount(() => {
         @update:model-value="selectTab"
       >
         <template #panel="{ value }">
-          <Transition
-            name="operator-panel"
-            appear
-          >
-            <AppPageSection :key="value">
-              <AppDataTable
-                :columns="columns"
-                :pagination="pagination"
-                external-toolbar
-                :rows="rows"
-                :row-key="(row) => String(row.id)"
-                :label="t('operator.' + value)"
-                :loading="listBusy"
-                :error="listError"
-                :empty="t('operator.registryEmpty.' + value + '.title')"
-                :empty-description="t('operator.registryEmpty.' + value + '.description')"
-                :row-menu="rowMenu"
-                mobile-layout="accordion"
-                @retry="load"
-                @row-command="selectRowAction"
-              >
-                <template #cell-status="{ row, value: status }">
-                  <AppBadge
-                    :variant="
-                      ['completed', 'closed'].includes(String(row.status)) ? 'success' : 'warning'
-                    "
-                  >
-                    {{ status }}
-                  </AppBadge>
-                </template>
-              </AppDataTable>
-            </AppPageSection>
-          </Transition>
+          <AppPageSection :key="value">
+            <AppDataTable
+              :columns="columns"
+              :pagination="pagination"
+              external-toolbar
+              :rows="rows"
+              :row-key="(row) => String(row.id)"
+              :label="t('operator.' + value)"
+              :loading="listBusy"
+              :error="listError"
+              :empty="t('operator.registryEmpty.' + value + '.title')"
+              :empty-description="t('operator.registryEmpty.' + value + '.description')"
+              :row-menu="rowMenu"
+              mobile-layout="accordion"
+              @retry="load"
+              @row-command="selectRowAction"
+            >
+              <template #cell-status="{ row, value: status }">
+                <AppBadge
+                  :variant="
+                    ['completed', 'closed'].includes(String(row.status)) ? 'success' : 'warning'
+                  "
+                >
+                  {{ status }}
+                </AppBadge>
+              </template>
+            </AppDataTable>
+          </AppPageSection>
         </template>
       </AppTabs>
     </template>
@@ -471,7 +485,7 @@ onBeforeUnmount(() => {
         </AppButton>
       </AppEmptyState>
     </AppPageSection>
-    <OperatorSecurity />
+    <OperatorSecurity manage-passkeys />
     <AppDialog
       v-model="detailsOpen"
       :title="t('operator.references')"
@@ -502,15 +516,3 @@ onBeforeUnmount(() => {
     </OperationDialog>
   </AppPage>
 </template>
-
-<style scoped>
-.operator-panel-enter-active {
-  transition:
-    var(--theme-transition),
-    opacity var(--motion-enter-duration) var(--motion-ease);
-}
-
-.operator-panel-enter-from {
-  opacity: 0;
-}
-</style>

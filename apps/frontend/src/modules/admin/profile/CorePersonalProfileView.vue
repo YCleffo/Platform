@@ -187,7 +187,7 @@ onMounted(load);
         <div class="core-personal__avatar">
           <AppAvatar
             :src="avatarSrc"
-            large
+            size="l"
           />
           <AppFileDropzone
             :model-value="file"

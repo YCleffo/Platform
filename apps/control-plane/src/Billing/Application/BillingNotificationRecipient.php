@@ -46,17 +46,68 @@ SQL
         return $row === false ? null : $row;
     }
 
-    public function grant(string $owner, string $account, string $deployment, string $organization, string $recipient): string
+    /** @return array{items: list<array<string,mixed>>, has_more: bool} */
+    public function forOwner(string $owner, string $account, int $offset): array
+    {
+        self::assertUuids($account);
+        if ($offset < 0) {
+            throw new \InvalidArgumentException();
+        }
+        $this->authorization->requirePermission($owner, $account, 'ownership.manage');
+        // Recheck ownership in the same snapshot as the returned bindings. A new
+        // owner can clear a stale designation but cannot see its addressee.
+        $rows = $this->db->fetchAllAssociative(<<<'SQL'
+SELECT d.id::text AS deployment_id, d.installation_id::text AS installation_id, d.system_slug,
+       b.id::text AS binding_id,
+       CASE WHEN b.owner_user_id = u.id THEN b.core_organization_id::text END AS organization_id,
+       CASE WHEN b.owner_user_id = u.id THEN b.core_account_id::text END AS account_id,
+       CASE WHEN b.id IS NULL THEN 'none' WHEN b.owner_user_id <> u.id THEN 'inactive'
+            WHEN b.confirmed_at IS NULL THEN 'pending' ELSE 'confirmed' END AS status
+FROM commercial.deployments d
+JOIN commercial.commercial_accounts a ON a.id = d.commercial_account_id AND a.archived_at IS NULL AND a.status = 'active'
+JOIN commercial.commercial_account_memberships m ON m.commercial_account_id = d.commercial_account_id
+  AND m.control_user_id = ? AND m.role = 'owner' AND m.revoked_at IS NULL
+JOIN commercial.control_users u ON u.id = m.control_user_id AND u.archived_at IS NULL AND u.status = 'active'
+LEFT JOIN commercial.billing_notification_recipients b ON b.deployment_id = d.id AND b.revoked_at IS NULL
+WHERE d.commercial_account_id = ? AND d.archived_at IS NULL AND d.status <> 'decommissioned'
+  AND NOT EXISTS (SELECT 1 FROM commercial.deployment_operations o
+                  WHERE o.deployment_id = d.id AND o.operation_type = 'deprovision')
+ORDER BY d.id LIMIT 11 OFFSET ?
+SQL, [$owner, $account, $offset]);
+        return ['items' => array_slice($rows, 0, 10), 'has_more' => count($rows) > 10];
+    }
+
+    /** The caller may only query a specific recipient in its own installation.
+     * @return array{binding_id:string,confirmed:bool}|null
+     */
+    public function proposal(string $deployment, string $installation, string $organization, string $account): ?array
+    {
+        self::assertUuids($installation, $organization, $account);
+        $row = $this->db->fetchAssociative('SELECT b.id, b.confirmed_at ' . self::ACTIVE
+            . ' AND d.installation_id = ? AND b.core_organization_id = ? AND b.core_account_id = ?',
+            [$deployment, $installation, $organization, $account]);
+        return $row === false ? null : ['binding_id' => (string) $row['id'], 'confirmed' => $row['confirmed_at'] !== null];
+    }
+
+    public function grant(string $owner, string $account, string $deployment, string $organization, string $recipient, ?string $installation = null): string
     {
         self::assertUuids($account, $deployment, $organization, $recipient);
-        return $this->db->transactional(function (Connection $db) use ($owner, $account, $deployment, $organization, $recipient): string {
-            $this->lockOwner($owner, $account, $deployment);
+        return $this->db->transactional(function (Connection $db) use ($owner, $account, $deployment, $organization, $recipient, $installation): string {
+            $actual = $this->lockOwner($owner, $account, $deployment);
+            if ($installation !== null && $installation !== $actual) {
+                throw new \InvalidArgumentException('Recipient belongs to a different installation.');
+            }
             $current = $db->fetchOne(<<<'SQL'
 SELECT id::text FROM commercial.billing_notification_recipients
 WHERE deployment_id = ? AND owner_user_id = ? AND core_organization_id = ? AND core_account_id = ? AND revoked_at IS NULL
 SQL, [$deployment, $owner, $organization, $recipient]);
             if (is_string($current)) {
                 return $current;
+            }
+            // Browser grants include the installation from the Core recipient address.
+            // Require an explicit revoke before replacing an existing nomination.
+            if ($installation !== null && $db->fetchOne('SELECT 1 FROM commercial.billing_notification_recipients WHERE deployment_id = ? AND revoked_at IS NULL', [$deployment])) {
+                throw new \DomainException('Billing recipient already exists.');
             }
             $db->executeStatement('UPDATE commercial.billing_notification_recipients SET revoked_at = clock_timestamp() WHERE deployment_id = ? AND revoked_at IS NULL', [$deployment]);
             $id = $db->fetchOne(<<<'SQL'
@@ -108,11 +159,11 @@ WHERE d.id = b.deployment_id AND d.id = ? AND d.installation_id = ? AND b.id = ?
 SQL, [$deployment, $installation, $binding, $organization, $account]) === 1;
     }
 
-    private function lockOwner(string $owner, string $account, string $deployment): void
+    private function lockOwner(string $owner, string $account, string $deployment): string
     {
         $this->authorization->requirePermission($owner, $account, 'ownership.manage');
         $allowed = $this->db->fetchOne(<<<'SQL'
-SELECT 1 FROM commercial.deployments d
+SELECT d.installation_id::text FROM commercial.deployments d
 JOIN commercial.commercial_accounts a ON a.id = d.commercial_account_id AND a.archived_at IS NULL AND a.status = 'active'
 JOIN commercial.commercial_account_memberships m ON m.commercial_account_id = d.commercial_account_id
   AND m.control_user_id = ? AND m.role = 'owner' AND m.revoked_at IS NULL
@@ -122,9 +173,10 @@ WHERE d.id = ? AND d.commercial_account_id = ? AND d.archived_at IS NULL AND d.s
                   WHERE o.deployment_id = d.id AND o.operation_type = 'deprovision')
 FOR UPDATE OF d FOR SHARE OF m, u, a
 SQL, [$owner, $deployment, $account]);
-        if ($allowed === false) {
+        if (!is_string($allowed)) {
             throw new AccessDeniedException('Account resource is not available.');
         }
+        return $allowed;
     }
 
     private static function assertUuids(string ...$values): void

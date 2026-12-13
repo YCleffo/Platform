@@ -39,19 +39,35 @@ final readonly class AuthSecurityService
                 return ['failure' => 'invalid_credentials'];
             }
             if ($user['status'] !== 'active' || !is_string($user['email_normalized'])) return ['failure' => 'invalid_credentials'];
-            $factor = $db->fetchAssociative("SELECT id FROM commercial.control_user_totp_factors WHERE control_user_id = ? AND status = 'active' FOR UPDATE", [$user['id']]);
-            if ($factor === false) { return $this->sessions->issuePasswordSessionForAuthenticatedUser($user['id'], $user['email_normalized'], $ip, $agent, $correlation, $browser); }
-            $challengeId = Uuid::v7()->toRfc4122(); $token = $this->tokens->mfaChallengeToken($challengeId);
-            $db->executeStatement("UPDATE commercial.control_auth_challenges SET invalidated_at = now() WHERE control_user_id = ? AND kind = 'mfa_login' AND consumed_at IS NULL AND invalidated_at IS NULL", [$user['id']]);
-            $db->executeStatement("INSERT INTO commercial.control_auth_challenges (id, control_user_id, token_hash, kind, expires_at) VALUES (?, ?, decode(?, 'hex'), 'mfa_login', now() + (? * interval '1 second'))", [$challengeId, $user['id'], $this->tokens->hash($token), $this->mfaChallengeTtlSeconds]);
-            $this->audit($db, $user['id'], 'control_mfa.challenge_created', 'control_auth_challenge', $challengeId, $correlation);
-            return ['status' => 'mfa_required', 'challenge_token' => $token, 'expires_in' => $this->mfaChallengeTtlSeconds];
+            return $this->finishPrimaryLogin($user['id'], $user['email_normalized'], $ip, $agent, $correlation, $browser);
         });
         if (($result['failure'] ?? null) === 'invalid_credentials') {
             $this->sessions->recordLoginFailure($email, $correlation);
             throw new AuthFailure('invalid_credentials', 'Invalid credentials.');
         }
         return $result;
+    }
+
+    /**
+     * @internal Caller has verified the primary credential and locked its active owner.
+     * @return array<string,mixed>
+     */
+    public function finishPrimaryLogin(string $userId, string $email, string $ip, string $agent, string $correlation, bool $browser, ?string $passkeyId = null): array
+    {
+        $db = $this->connection;
+        if (!$db->isTransactionActive()) {
+            throw new \LogicException('A locked login transaction is required.');
+        }
+        $factor = $db->fetchOne("SELECT id FROM commercial.control_user_totp_factors WHERE control_user_id = ? AND status = 'active' FOR UPDATE", [$userId]);
+        if ($factor === false) {
+            return $this->sessions->issuePrimarySessionForAuthenticatedUser($userId, $email, $ip, $agent, $correlation, $browser, $passkeyId !== null);
+        }
+        $challengeId = Uuid::v7()->toRfc4122();
+        $token = $this->tokens->mfaChallengeToken($challengeId, $browser);
+        $db->executeStatement("UPDATE commercial.control_auth_challenges SET invalidated_at = now() WHERE control_user_id = ? AND kind = 'mfa_login' AND consumed_at IS NULL AND invalidated_at IS NULL", [$userId]);
+        $db->executeStatement("INSERT INTO commercial.control_auth_challenges (id, control_user_id, token_hash, kind, expires_at, passkey_id) VALUES (?, ?, decode(?, 'hex'), 'mfa_login', now() + (? * interval '1 second'), ?)", [$challengeId, $userId, $this->tokens->hash($token), $this->mfaChallengeTtlSeconds, $passkeyId]);
+        $this->audit($db, $userId, 'control_mfa.challenge_created', 'control_auth_challenge', $challengeId, $correlation);
+        return ['status' => 'mfa_required', 'challenge_token' => $token, 'expires_in' => $this->mfaChallengeTtlSeconds];
     }
 
     public function requestPasswordReset(string $emailInput, string $ip, string $correlation, ?string $locale = null): void
@@ -85,6 +101,7 @@ final readonly class AuthSecurityService
             $db->executeStatement('UPDATE commercial.control_users SET password_hash = ?, password_changed_at = now(), updated_at = now() WHERE id = ?', [$this->passwordHasher->hashPassword($principal, $password), $reset['control_user_id']]);
             $db->executeStatement('UPDATE commercial.control_user_password_resets SET consumed_at = now() WHERE id = ?', [$reset['id']]);
             $this->revokeSecurityArtifacts($db, (string) $reset['control_user_id'], 'password_reset');
+            $db->executeStatement('UPDATE commercial.control_user_passkeys SET revoked_at=now() WHERE control_user_id=? AND revoked_at IS NULL', [$reset['control_user_id']]);
             $this->audit($db, (string) $reset['control_user_id'], 'control_password.reset_completed', 'control_user', (string) $reset['control_user_id'], $correlation);
             $this->notify($db, (string) $reset['control_user_id'], 'control_user.password_changed');
         });
@@ -135,20 +152,24 @@ final readonly class AuthSecurityService
     /** @return array<string, mixed> */
     public function verifyMfaLogin(string $token, ?string $code, ?string $recoveryCode, string $ip, string $agent, string $correlation, bool $browser = false): array
     {
-        try { $this->tokens->validateMfaChallengeToken($token); } catch (\Throwable) { throw new AuthFailure('mfa_challenge_invalid'); }
+        try { $this->tokens->validateMfaChallengeToken($token, $browser); } catch (\Throwable) { throw new AuthFailure('mfa_challenge_invalid'); }
         if (($code === null) === ($recoveryCode === null)) throw new AuthFailure('mfa_method_required');
         $this->rateLimiter->consume('auth.mfa.login_verify.ip', $ip, 30, 300);
         $this->rateLimiter->consume('auth.mfa.login_verify.challenge', $this->tokens->hash($token), 10, 300);
         $result = $this->connection->transactional(function (Connection $db) use ($token, $code, $recoveryCode, $ip, $agent, $correlation, $browser): array {
-            $challenge = $db->fetchAssociative("SELECT c.*, u.email_normalized FROM commercial.control_auth_challenges c JOIN commercial.control_users u ON u.id=c.control_user_id WHERE c.token_hash=decode(?, 'hex') FOR UPDATE OF c, u", [$this->tokens->hash($token)]);
+            $challenge = $db->fetchAssociative("SELECT c.*, u.email_normalized FROM commercial.control_auth_challenges c JOIN commercial.control_users u ON u.id=c.control_user_id WHERE c.token_hash=decode(?, 'hex') AND c.kind='mfa_login' AND u.status='active' FOR UPDATE OF u, c", [$this->tokens->hash($token)]);
             if ($challenge === false || $challenge['consumed_at'] !== null || $challenge['invalidated_at'] !== null || strtotime((string) $challenge['expires_at']) <= time()) throw new AuthFailure('mfa_challenge_invalid');
+            $passkey = $challenge['passkey_id'] !== null;
+            if ($passkey && !$db->fetchOne('SELECT 1 FROM commercial.control_user_passkeys WHERE id=? AND control_user_id=? AND revoked_at IS NULL FOR UPDATE', [$challenge['passkey_id'], $challenge['control_user_id']])) {
+                throw new AuthFailure('mfa_challenge_invalid');
+            }
             $factor = $db->fetchAssociative("SELECT f.*, encode(f.secret_ciphertext, 'hex') AS secret_ciphertext_hex FROM commercial.control_user_totp_factors f WHERE control_user_id=? AND status='active' FOR UPDATE", [$challenge['control_user_id']]);
             $method = null;
             if ($factor !== false && $code !== null) { $counter = Totp::counterFor($this->decryptFactor($factor), $code, time()); if ($counter !== null && $counter > (int)$factor['last_accepted_counter'] && $db->executeStatement('UPDATE commercial.control_user_totp_factors SET last_accepted_counter=? WHERE id=? AND last_accepted_counter < ?', [$counter, $factor['id'], $counter]) === 1) $method='password_totp'; }
             if ($factor !== false && $recoveryCode !== null) { $id=$db->fetchOne("UPDATE commercial.control_user_recovery_codes SET consumed_at=now() WHERE id=(SELECT id FROM commercial.control_user_recovery_codes WHERE factor_id=? AND code_hash=decode(?, 'hex') AND consumed_at IS NULL AND revoked_at IS NULL FOR UPDATE) RETURNING id", [$factor['id'], $this->tokens->hash($recoveryCode)]); if ($id !== false) { $method='password_recovery'; $this->audit($db, (string) $challenge['control_user_id'], 'control_mfa.recovery_code_consumed', 'control_user_recovery_code', (string) $id, $correlation); } }
             if ($method === null) { $db->executeStatement("UPDATE commercial.control_auth_challenges SET attempts=attempts+1, invalidated_at=CASE WHEN attempts+1 >= 8 THEN now() ELSE invalidated_at END WHERE id=?", [$challenge['id']]); $this->audit($db, (string) $challenge['control_user_id'], 'control_mfa.login_denied', 'control_auth_challenge', (string) $challenge['id'], $correlation, 'denied'); return ['failure' => 'mfa_code_invalid']; }
             $db->executeStatement('UPDATE commercial.control_auth_challenges SET consumed_at=now() WHERE id=?', [$challenge['id']]); $this->audit($db, (string)$challenge['control_user_id'], 'control_mfa.login_verified', 'control_auth_challenge', (string)$challenge['id'], $correlation);
-            return $this->sessions->issueMfaSession((string)$challenge['control_user_id'], (string)$challenge['email_normalized'], $ip, $agent, $correlation, $method, $browser);
+            return $this->sessions->issueMfaSession((string)$challenge['control_user_id'], (string)$challenge['email_normalized'], $ip, $agent, $correlation, $passkey ? ($code !== null ? 'passkey_totp' : 'passkey_recovery') : $method, $browser);
         });
         if (($result['failure'] ?? null) === 'mfa_code_invalid') throw new AuthFailure('mfa_code_invalid');
         return $result;
@@ -238,6 +259,15 @@ final readonly class AuthSecurityService
             if($factor!==false){$ok=false;if($code!==null){$counter=Totp::counterFor($this->decryptFactor($factor),$code,time());$ok=$counter!==null&&$counter>(int)$factor['last_accepted_counter']&&$db->executeStatement('UPDATE commercial.control_user_totp_factors SET last_accepted_counter=? WHERE id=? AND last_accepted_counter < ?',[$counter,$factor['id'],$counter])===1;}elseif($recoveryCode!==null){$ok=$db->executeStatement("UPDATE commercial.control_user_recovery_codes SET consumed_at=now() WHERE factor_id=? AND code_hash=decode(?, 'hex') AND consumed_at IS NULL AND revoked_at IS NULL",[$factor['id'],$this->tokens->hash($recoveryCode)])===1;}if(!$ok)throw new AuthFailure('mfa_code_invalid');$mfaAt=true;}
             $db->executeStatement('UPDATE commercial.control_sessions SET primary_authenticated_at=now(), mfa_authenticated_at=CASE WHEN ?::boolean THEN now() ELSE mfa_authenticated_at END, authentication_method=COALESCE(?,authentication_method) WHERE id=? AND control_user_id=? AND revoked_at IS NULL',[$mfaAt ? 'true':'false',$mfaAt ? ($code !== null ? 'password_totp' : 'password_recovery') : null,$user->sessionId(),$user->id()]); $this->audit($db,$user->id(),'control_session.reauthenticated','control_session',$user->sessionId(),$correlation);
         });
+    }
+
+    /** @param 'registered'|'revoked'|'renamed'|'verified' $event */
+    public function recordPasskeyEvent(string $userId, string $id, string $event, string $correlation): void
+    {
+        $this->audit($this->connection, $userId, 'control_passkey.'.$event, 'control_passkey', $id, $correlation);
+        if ($event === 'registered' || $event === 'revoked') {
+            $this->notify($this->connection, $userId, 'control_user.passkey_'.$event);
+        }
     }
 
     private function revokeSecurityArtifacts(Connection $db, string $userId, string $reason): void

@@ -1,24 +1,22 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, ref, useId, watch } from 'vue';
 import { X } from '@/shared/ui/icons';
 import { useAppearance } from '@/app/appearance';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
 import { lockScroll, unlockScroll } from '@/shared/composables/useScrollLock';
 import AppIconButton from '../actions/AppIconButton.vue';
-import { readOverlayViewport } from './overlayViewport';
-import { registerOverlay, type ReleaseOverlay } from './overlayStack';
+import AppScrollArea from '../surfaces/AppScrollArea.vue';
+import { registerOverlay } from './overlayStack';
+import { useDialogPlacement, type DialogPlacement } from './useDialogPlacement';
+import { useDialogSwipe } from './useDialogSwipe';
 
 defineOptions({ inheritAttrs: false });
 
 const AppUnsavedChangesDialog = defineAsyncComponent(() => import('./AppUnsavedChangesDialog.vue'));
 
-interface Props {
+interface Props extends DialogPlacement {
   title: string;
   description?: string;
-  size?: 's' | 'm' | 'l' | 'xl' | 'full';
-  placement?: 'auto' | 'end';
-  centered?: boolean;
-  previewSource?: HTMLElement | null;
   closeOnBackdrop?: boolean;
   closeOnEscape?: boolean;
   persistent?: boolean;
@@ -31,6 +29,8 @@ const props = withDefaults(defineProps<Props>(), {
   size: 'm',
   placement: 'auto',
   centered: false,
+  anchor: null,
+  anchorAlign: 'center',
   previewSource: null,
   closeOnBackdrop: true,
   closeOnEscape: true,
@@ -49,61 +49,23 @@ const dialogEl = ref<HTMLElement | null>(null);
 const previewEl = ref<HTMLElement | null>(null);
 const { reducedMotion } = useAppearance();
 const { activate, deactivate } = useFocusTrap(dialogEl, { preventScroll: true });
-const atInlineEnd = computed(() => props.placement === 'end' && props.size !== 'full');
-const canSwipe = computed(
-  () =>
-    !props.centered &&
-    !atInlineEnd.value &&
-    !props.persistent &&
-    props.closeOnBackdrop &&
-    props.size !== 'full',
+const { atInlineEnd, bottomSheet, anchor, position, viewportStyle, scrollport } =
+  useDialogPlacement(dialogEl, open, props, requestClose);
+const canSwipe = computed(() => bottomSheet.value && !props.persistent && props.closeOnBackdrop);
+const { dragging, swipeStyle, swipeEvents, resetDrag } = useDialogSwipe(
+  dialogEl,
+  canSwipe,
+  requestClose,
 );
-const dragOffset = ref(0);
-const dragTravel = ref(0);
-const dragging = ref(false);
-let gesture: { id: number; startY: number } | null = null;
-const viewport = ref<ReturnType<typeof readOverlayViewport> | null>(null);
 const overlayOrder = ref(0);
-const overlayStyle = computed(() => {
-  const style: Record<string, string> = { '--overlay-order': String(overlayOrder.value) };
-  if (dragTravel.value > 0 && dragOffset.value > 0) {
-    style['--app-dialog-drag-offset'] = `${dragOffset.value}px`;
-    style['--app-dialog-backdrop-strength'] = String(1 - dragOffset.value / dragTravel.value);
-  }
-  if (viewport.value) {
-    const height = `${Math.round(viewport.value.height)}px`;
-    style.top = `${Math.round(viewport.value.top)}px`;
-    style.height = height;
-    style.bottom = 'auto';
-    style['--app-dialog-viewport-height'] = height;
-    if (props.centered || atInlineEnd.value) {
-      style.left = `${viewport.value.left}px`;
-      style.width = `${viewport.value.width}px`;
-      style.right = 'auto';
-    }
-  }
-  return style;
-});
-
-let overlayActive = false;
-let scrollLocked = false;
-let unregisterOverlay: ReleaseOverlay | undefined;
-
-function syncViewport(): void {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  const visible = readOverlayViewport();
-  if (!Number.isFinite(visible.height) || visible.height <= 0) {
-    return;
-  }
-  viewport.value = visible;
-}
 
 const activePreviewElements = 'audio, video, iframe, object, embed, script, style, link';
 
 function renderPreview(host: HTMLElement, source: HTMLElement): void {
-  if (!source.isConnected || source.matches(activePreviewElements)) return;
+  if (!source.isConnected || source.matches(activePreviewElements)) {
+    host.replaceChildren();
+    return;
+  }
   const copy = source.cloneNode(true) as HTMLElement;
   copy.querySelectorAll(activePreviewElements).forEach((node) => node.remove());
   // The snapshot is visual only. It must not join form groups, expose a second
@@ -111,7 +73,7 @@ function renderPreview(host: HTMLElement, source: HTMLElement): void {
   for (const node of [copy, ...copy.querySelectorAll('*')]) {
     for (const name of node.getAttributeNames()) {
       if (
-        ['id', 'name', 'for', 'autofocus', 'popover', 'accesskey'].includes(name) ||
+        ['id', 'name', 'for', 'form', 'autofocus', 'popover', 'accesskey'].includes(name) ||
         name.startsWith('on') ||
         (name.startsWith('data-') && !name.startsWith('data-v-'))
       ) {
@@ -137,90 +99,6 @@ function discard(): void {
   if (!props.persistent) open.value = false;
 }
 
-function startDrag(event: PointerEvent): void {
-  if (!canSwipe.value || gesture || !event.isPrimary || event.button !== 0) return;
-  const handle = event.currentTarget as HTMLElement;
-  handle.setPointerCapture(event.pointerId);
-  dragTravel.value = dialogEl.value?.offsetHeight ?? 0;
-  gesture = { id: event.pointerId, startY: event.clientY };
-  dragOffset.value = 0;
-  dragging.value = true;
-}
-
-function moveDrag(event: PointerEvent): void {
-  if (gesture?.id !== event.pointerId) return;
-  dragOffset.value = Math.min(dragTravel.value, Math.max(0, event.clientY - gesture.startY));
-}
-
-function resetDrag(): void {
-  gesture = null;
-  dragging.value = false;
-  dragOffset.value = 0;
-  dragTravel.value = 0;
-}
-
-function finishDrag(event: PointerEvent): void {
-  if (gesture?.id !== event.pointerId) return;
-  const distance = Math.min(dragTravel.value, Math.max(0, event.clientY - gesture.startY));
-  if (canSwipe.value && dragTravel.value > 0 && distance >= dragTravel.value / 2) {
-    gesture = null;
-    dragging.value = false;
-    dragOffset.value = distance;
-    requestClose();
-  } else resetDrag();
-}
-
-function cancelDrag(event: PointerEvent): void {
-  if (gesture?.id === event.pointerId) resetDrag();
-}
-
-function activateOverlay(): void {
-  if (overlayActive) {
-    return;
-  }
-  overlayActive = true;
-  syncViewport();
-  unregisterOverlay = registerOverlay({
-    kind: 'modal',
-    content: () => dialogEl.value,
-    outside: () => {
-      if (props.closeOnBackdrop) requestClose();
-    },
-    escape: () => {
-      if (props.closeOnEscape) requestClose();
-    },
-  });
-  overlayOrder.value = unregisterOverlay.order;
-  window.addEventListener('resize', syncViewport);
-  window.visualViewport?.addEventListener('resize', syncViewport);
-  window.visualViewport?.addEventListener('scroll', syncViewport);
-  lockScroll();
-  scrollLocked = true;
-  void nextTick(() => {
-    if (overlayActive) {
-      activate();
-    }
-  });
-}
-
-function deactivateOverlay(): void {
-  unregisterOverlay?.();
-  unregisterOverlay = undefined;
-  discardOpen.value = false;
-  window.removeEventListener('resize', syncViewport);
-  window.visualViewport?.removeEventListener('resize', syncViewport);
-  window.visualViewport?.removeEventListener('scroll', syncViewport);
-  if (overlayActive) {
-    deactivate();
-    overlayActive = false;
-  }
-  viewport.value = null;
-  if (scrollLocked) {
-    unlockScroll();
-    scrollLocked = false;
-  }
-}
-
 function blockBackdropContext(event: MouseEvent): void {
   if (event.shiftKey || (event.target instanceof Node && dialogEl.value?.contains(event.target)))
     return;
@@ -230,12 +108,30 @@ function blockBackdropContext(event: MouseEvent): void {
 
 watch(
   open,
-  (value) => {
-    if (value) {
-      activateOverlay();
-    } else {
-      deactivateOverlay();
-    }
+  (visible, _, onCleanup) => {
+    if (!visible || typeof window === 'undefined') return;
+    const release = registerOverlay({
+      kind: 'modal',
+      content: () => dialogEl.value,
+      outside: () => {
+        if (props.closeOnBackdrop) requestClose();
+      },
+      escape: () => {
+        if (props.closeOnEscape) requestClose();
+      },
+    });
+    overlayOrder.value = release.order;
+    lockScroll();
+    onCleanup(() => {
+      release();
+      discardOpen.value = false;
+      deactivate();
+      unlockScroll();
+    });
+    void nextTick(() => {
+      // Focusing the close icon on entry would cover the first action with its tooltip.
+      if (open.value) activate(anchor.value ? 'panel' : 'control');
+    });
   },
   { immediate: true },
 );
@@ -247,8 +143,6 @@ watch(
   },
   { flush: 'post' },
 );
-
-onBeforeUnmount(deactivateOverlay);
 
 function markLeaving(element: Element): void {
   if (element instanceof HTMLElement) {
@@ -284,11 +178,12 @@ function markEntering(element: Element): void {
         class="app-dialog app-overlay-layer"
         :class="{
           'app-dialog--full': size === 'full',
+          'app-dialog--anchored': anchor,
           'app-dialog--centered': centered && !atInlineEnd,
           'app-dialog--end': atInlineEnd,
           'app-dialog--dragging': dragging,
         }"
-        :style="overlayStyle"
+        :style="[viewportStyle, swipeStyle, { '--overlay-order': overlayOrder }]"
         @contextmenu="blockBackdropContext"
       >
         <div
@@ -297,6 +192,7 @@ function markEntering(element: Element): void {
         />
         <div
           class="app-dialog__presentation"
+          :style="position"
           :class="{ 'app-dialog__presentation--with-preview': previewSource }"
         >
           <div
@@ -321,11 +217,7 @@ function markEntering(element: Element): void {
               v-if="canSwipe"
               class="app-dialog__grip"
               aria-hidden="true"
-              @pointerdown="startDrag"
-              @pointermove="moveDrag"
-              @pointerup="finishDrag"
-              @pointercancel="cancelDrag"
-              @lostpointercapture="cancelDrag"
+              v-on="swipeEvents"
             />
             <header class="app-dialog__header">
               <h2
@@ -347,7 +239,7 @@ function markEntering(element: Element): void {
                   @click="requestClose"
                 >
                   <X
-                    :size="18"
+                    size="var(--icon-control)"
                     aria-hidden="true"
                   />
                 </AppIconButton>
@@ -366,12 +258,21 @@ function markEntering(element: Element): void {
             >
               <slot name="toolbar" />
             </div>
-            <div
+            <AppScrollArea
               v-if="$slots.default"
-              class="app-dialog__body app-scroll-surface"
+              v-slot="{ viewport }"
+              v-model:element="scrollport"
+              class="app-dialog__scroll"
+              :label="title"
+              overlay
             >
-              <slot :request-close="requestClose" />
-            </div>
+              <div
+                v-bind="viewport"
+                class="app-dialog__body"
+              >
+                <slot :request-close="requestClose" />
+              </div>
+            </AppScrollArea>
             <footer
               v-if="$slots.footer"
               class="app-dialog__footer"
@@ -487,7 +388,7 @@ function markEntering(element: Element): void {
   display: flex;
   flex-direction: column;
   background: var(--overlay-surface);
-  border: 1px solid var(--border-strong);
+  border: var(--control-stroke) solid var(--border-strong);
   border-radius: var(--radius-overlay-modal) var(--radius-overlay-modal) 0 0;
   overflow: hidden;
   padding-right: env(safe-area-inset-right);
@@ -629,9 +530,6 @@ function markEntering(element: Element): void {
 
 .app-dialog__body {
   padding: var(--space-16) var(--pad-modal-default) var(--pad-modal-default);
-  overflow-y: auto;
-  min-height: 0;
-  overscroll-behavior: contain;
 }
 .app-dialog__header,
 .app-dialog__description {
@@ -648,14 +546,14 @@ function markEntering(element: Element): void {
   border-color: var(--border);
 }
 .app-dialog__toolbar {
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--control-stroke) solid var(--border);
 }
 .app-dialog__footer {
   justify-content: flex-end;
-  border-top: 1px solid var(--border);
+  border-top: var(--control-stroke) solid var(--border);
 }
-.app-dialog__toolbar :deep(p),
-.app-dialog__footer :deep(p) {
+.app-dialog__toolbar :slotted(p),
+.app-dialog__footer :slotted(p) {
   margin: 0;
   color: var(--text-2);
 }
@@ -672,7 +570,7 @@ function markEntering(element: Element): void {
 
   .app-dialog__panel {
     max-width: 480px;
-    max-height: calc(var(--app-dialog-viewport-height, 100dvh) - 48px);
+    max-height: calc(var(--app-dialog-viewport-height, 100dvh) - var(--space-48));
     border-radius: var(--radius-overlay-modal);
     padding-right: 0;
     padding-bottom: 0;
@@ -710,6 +608,38 @@ function markEntering(element: Element): void {
   align-items: stretch;
 }
 
+.app-dialog--anchored::before,
+.app-dialog--anchored .app-dialog__shade {
+  display: none;
+}
+
+.app-dialog--anchored .app-dialog__presentation {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-inline-size: 100%;
+  inline-size: 100%;
+}
+
+.app-dialog--anchored .app-dialog__panel {
+  min-height: 0;
+  border-radius: var(--radius-control-l);
+  box-shadow: var(--shadow-popover);
+}
+
+.app-dialog--anchored .app-dialog__header {
+  padding: var(--space-12) var(--space-16) var(--space-8);
+}
+
+.app-dialog--anchored .app-dialog__body {
+  padding: var(--space-8) var(--space-16) var(--space-16);
+}
+
+.app-dialog--anchored :is(.app-dialog__toolbar, .app-dialog__description, .app-dialog__footer) {
+  padding-inline: var(--space-16);
+}
+
 .app-dialog--end {
   justify-content: flex-end;
 }
@@ -725,7 +655,7 @@ function markEntering(element: Element): void {
 
 .app-dialog--end .app-dialog__header {
   padding-block-end: var(--pad-modal-default);
-  border-block-end: 1px solid var(--border);
+  border-block-end: var(--control-stroke) solid var(--border);
 }
 
 .app-dialog.app-dialog--full {
@@ -743,7 +673,7 @@ function markEntering(element: Element): void {
   padding-bottom: 0;
 }
 
-.app-dialog__panel--full .app-dialog__body {
+.app-dialog__panel--full .app-dialog__scroll {
   flex: 1;
   min-height: 0;
 }

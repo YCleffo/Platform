@@ -9,8 +9,11 @@
 - `GET/POST /api/activity/items` и `GET/PUT /api/activity/items/{id}` — список и редактирование активностей. В списке доступны `questionsCount`, `attemptsCount` и `avgScore`.
 - `GET /api/activity/items/{id}/versions` и `POST /api/activity/items/{id}/duplicate` — история неизменяемых версий и копирование.
 - `POST /api/activity/items/{id}/assignments` — назначение группе, ученику или домашнему заданию.
+- При выборе группы или ученика форма проверяет назначения через `GET /api/activity/assignments?activityId=…&targetId=…`. Она показывает последнее видимое назначение этому получателю и позволяет осознанно назначить тест повторно.
+- В банке вопросов фильтр «Только архивные» открывает архив. Архивация и восстановление используют `POST /api/activity/question-bank/{id}/archive`. Для добавления архивного вопроса в тест сначала восстановите его.
 - `POST /api/activity/items/{id}/attempts` — начало попытки. Маршруты попытки обслуживают черновик, сдачу и результат.
 - `/api/activity/question-bank` — банк вопросов. `/api/activity/attempts/{id}/review` — ручной пересмотр результата.
+- `POST /api/activity/question-bank/import` принимает от 1 до 200 вопросов согласно [контракту Activity](../../contracts/openapi/activity.yaml). Право `activity.create` и членство обязательны. После проверки всех вопросов одна транзакция под блокировкой автора в организации вставляет новые записи. Банк сравнивает все нормализованные поля, включая ответ и метаданные, без учёта порядка ключей JSON. Порядок элементов массивов важен. Архивные совпадения пропускаются без восстановления. Ответ содержит `importedCount`, `skippedCount` и добавленные `items`. При ошибке вопроса `error.meta.itemNumber` указывает его номер с единицы.
 
 Плагин выбирается через `pluginCode: "platform-assessment"`. При `EDUCATION_ENABLED=1` проверяются членство в организации, доступ ученика к своей попытке и права преподавателя.
 

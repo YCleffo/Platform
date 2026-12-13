@@ -95,7 +95,12 @@ final readonly class NotificationInboxService
 
         /** @var list<array<string, mixed>> $typedRows */
         $typedRows = $rows;
-        $availability = $this->access->resolveResourceAvailability($orgId, $typedRows);
+        ['available' => $availability, 'fileNames' => $fileNames] = $this->access->resolveResources(
+            $orgId,
+            $typedRows,
+            $personId,
+            $studentId === null ? $identity->accountId : null,
+        );
 
         $items = [];
         foreach ($typedRows as $r) {
@@ -108,9 +113,8 @@ final readonly class NotificationInboxService
             $rtype = is_string($rawRtype) ? $rawRtype : null;
             $rid = is_string($rawRid) ? $rawRid : null;
             $mid = is_string($rawMid) && $rawMid !== '' ? $rawMid : null;
-            $resAvail = ($rtype !== null && $rid !== null)
-                ? ($availability[$rtype . ':' . strtolower($rid)] ?? true)
-                : true;
+            $resourceKey = $rtype !== null && $rid !== null ? $rtype . ':' . strtolower($rid) : null;
+            $resAvail = $resourceKey === null || ($availability[$resourceKey] ?? true);
             if ($resAvail && $mid !== null) {
                 $resAvail = $availability['chat_message:' . strtolower($mid)] ?? true;
             }
@@ -122,6 +126,12 @@ final readonly class NotificationInboxService
                 $r['roomId'] = $r['messageId'] = null;
             }
             $r['resourceAvailable'] = $resAvail;
+            if ($resAvail && $resourceKey !== null && isset($fileNames[$resourceKey])
+                && $r['category'] === 'media'
+                && in_array($r['kind'], ['media_processing_completed', 'media_processing_failed'], true)
+            ) {
+                $r['fileName'] = $fileNames[$resourceKey];
+            }
             $items[] = $r;
         }
 

@@ -37,13 +37,7 @@ final readonly class MediaProcessingQueue
             if (!$force && in_array($state, ['PENDING', 'PROCESSING', 'READY'], true)) {
                 return false;
             }
-            $this->db->createCommand(
-                "UPDATE media.assets
-                 SET media_state = 'PENDING', media_error = NULL, media_profile_version = :version, updated_at = now()
-                 WHERE id = CAST(:id AS uuid)",
-                [':id' => $assetId, ':version' => MediaProfile::VERSION],
-            )->execute();
-            $this->db->createCommand(
+            $queued = $this->db->createCommand(
                 'INSERT INTO media.processing_jobs(asset_id, profile, profile_version, state, attempt_count,
                     max_attempts, available_at, lease_expires_at, worker_id, started_at, finished_at,
                     error_code, error_detail, progress, result)
@@ -71,6 +65,16 @@ final readonly class MediaProcessingQueue
                     ':version' => MediaProfile::VERSION,
                     ':attempts' => $this->config?->jobMaxAttempts ?? 3,
                 ],
+            )->execute();
+            // A repeated request cannot reset an asset while a worker still owns the job.
+            if ($queued === 0) {
+                return false;
+            }
+            $this->db->createCommand(
+                "UPDATE media.assets
+                 SET media_state = 'PENDING', media_error = NULL, media_profile_version = :version, updated_at = now()
+                 WHERE id = CAST(:id AS uuid)",
+                [':id' => $assetId, ':version' => MediaProfile::VERSION],
             )->execute();
             return true;
         });

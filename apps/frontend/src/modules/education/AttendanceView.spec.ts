@@ -2,7 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '@/shared/i18n';
-import type { AttendanceColumn } from './api';
+import type { AttendanceColumn } from './educationTypes';
 import AttendanceView from './AttendanceView.vue';
 
 const mocks = vi.hoisted(() => ({

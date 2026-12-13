@@ -59,6 +59,7 @@ SQL, [$controlUserId]) !== false) {
             $connection->executeStatement('DELETE FROM commercial.control_sessions WHERE control_user_id = ?', [$controlUserId]);
             $connection->executeStatement('DELETE FROM commercial.control_user_email_verifications WHERE control_user_id = ?', [$controlUserId]);
             $connection->executeStatement('DELETE FROM commercial.control_auth_challenges WHERE control_user_id = ?', [$controlUserId]);
+            $connection->executeStatement('DELETE FROM commercial.control_user_passkeys WHERE control_user_id = ?', [$controlUserId]);
             $connection->executeStatement('DELETE FROM commercial.control_user_recovery_codes WHERE control_user_id = ?', [$controlUserId]);
             $connection->executeStatement('DELETE FROM commercial.control_user_totp_factors WHERE control_user_id = ?', [$controlUserId]);
             $connection->executeStatement('DELETE FROM commercial.control_user_password_resets WHERE control_user_id = ?', [$controlUserId]);

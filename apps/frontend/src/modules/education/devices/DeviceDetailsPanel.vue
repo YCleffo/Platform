@@ -11,7 +11,9 @@ import {
   type DeviceDetail,
   type DeviceEnrollment,
 } from './api';
-import { deviceActionLabelKeys } from './deviceActionLabels';
+import { deviceActionLabelKeys, deviceLabel } from './deviceActionLabels';
+import { useEducationFeedback } from '../resources';
+import { isDiagnosticCode } from '@/shared/i18n/codeLabel';
 import { useEducationI18n } from '../i18n';
 const props = defineProps<{
   device: DeviceDetail;
@@ -21,6 +23,11 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ action: [action: DeviceAction] }>();
 const { t, locale } = useEducationI18n();
+const { issueForCode } = useEducationFeedback();
+const errorCode = computed(() => {
+  const code = props.device.lastError?.code;
+  return isDiagnosticCode(code) ? code : undefined;
+});
 const session = computed(() => props.device.sessions.find((item) => item.status !== 'CLOSED'));
 const lastSession = computed(() => session.value ?? props.device.sessions[0]);
 const lastConfirmed = computed(() =>
@@ -68,12 +75,16 @@ const date = (value: string | null) => formatDateTime(value, locale.value, props
       <dd>{{ session?.studentName || '—' }}</dd>
       <dt>{{ t('education.lastConfirmedAction') }}</dt>
       <dd>
-        {{ lastConfirmed ? `${lastConfirmed.kind} · ${date(lastConfirmed.acknowledgedAt)}` : '—' }}
+        {{
+          lastConfirmed
+            ? `${deviceLabel('deviceCommand', lastConfirmed.kind, t)} · ${date(lastConfirmed.acknowledgedAt)}`
+            : '—'
+        }}
       </dd>
     </dl>
     <div v-if="device.progress">
       <p>
-        {{ t(`education.stage_${device.progress.stage.toLowerCase()}`, device.progress.stage) }}
+        {{ deviceLabel('stage', device.progress.stage, t) }}
         <template v-if="device.progress.total > 0">
           · {{ device.progress.completed }} / {{ device.progress.total }}
         </template>
@@ -90,8 +101,8 @@ const date = (value: string | null) => formatDateTime(value, locale.value, props
       class="app-feedback-error"
       role="alert"
     >
-      {{ device.lastError.message }}
-      <code>{{ device.lastError.code }}</code>
+      {{ issueForCode(errorCode) ?? t('education.deviceOperationFailed') }}
+      <code v-if="errorCode">{{ errorCode }}</code>
       · {{ date(device.lastError.at) }}
     </p>
     <p
@@ -99,7 +110,9 @@ const date = (value: string | null) => formatDateTime(value, locale.value, props
       class="app-feedback-error"
     >
       {{ t('education.syncProblem') }}
-      <code v-if="device.recovery.reason">{{ device.recovery.reason }}</code>
+      <span v-if="device.recovery.reason">
+        {{ deviceLabel('session', device.recovery.reason, t) }}
+      </span>
     </p>
     <p
       v-if="enrollment"
@@ -138,9 +151,9 @@ const date = (value: string | null) => formatDateTime(value, locale.value, props
         class="app-item-list__row"
       >
         <div>
-          <strong>{{ command.kind }}</strong>
+          <strong>{{ deviceLabel('deviceCommand', command.kind, t) }}</strong>
           <p class="app-secondary-text">
-            {{ t(`education.command_${command.status.toLowerCase()}`) }} ·
+            {{ deviceLabel('command', command.status, t) }} ·
             {{ date(command.createdAt) }}
           </p>
         </div>

@@ -1,4 +1,4 @@
-import type { GroupProgram } from './api';
+import type { GroupProgram } from './educationTypes';
 
 export function curriculumLessonOptions(programs: readonly GroupProgram[]) {
   const options = new Map<string, { value: string; label: string }>();

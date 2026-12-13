@@ -25,6 +25,8 @@ const props = defineProps<{
   mime?: string;
   file?: ViewerFile;
   collection?: ViewerFile[];
+  /** The surrounding context menu owns download. Keep preview and playback inline. */
+  compactActions?: boolean;
   expandable?: boolean;
   presentation?: 'inline' | 'viewer' | 'carousel';
 }>();
@@ -125,7 +127,9 @@ watch([root, descriptor], ([element, file], _old, cleanup) => {
       :duration-hint="descriptor.durationHint"
       :title="resolvedName"
       :waveform-on-mount="presentation === 'viewer'"
-      :show-download="presentation !== 'viewer' && descriptor.downloadable !== false"
+      :show-download="
+        !compactActions && presentation !== 'viewer' && descriptor.downloadable !== false
+      "
       :download-file="descriptor.download"
       @start="start"
     />
@@ -146,6 +150,7 @@ watch([root, descriptor], ([element, file], _old, cleanup) => {
       v-else-if="resolvedKind === 'image'"
       type="button"
       class="app-media-player__image-wrapper"
+      :data-context-long-press="compactActions ? '' : undefined"
       :aria-label="t('media.preview') + ' ' + resolvedName"
       @click="openPreview"
     >
@@ -187,6 +192,7 @@ watch([root, descriptor], ([element, file], _old, cleanup) => {
       :mime="mime"
       :file="descriptor"
       :collection="collection"
+      :compact-actions="compactActions"
     />
     <AppButton
       icon="eye"
@@ -228,7 +234,7 @@ watch([root, descriptor], ([element, file], _old, cleanup) => {
   border-radius: var(--radius-card-m);
   overflow: hidden;
   background: var(--card);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   cursor: pointer;
   color: var(--text-1);
 }

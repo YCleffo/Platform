@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { actT } from '@/modules/activity/activityI18n';
 import { computed } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
@@ -6,10 +8,9 @@ import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import { formatDate, formatDateTime } from '@/shared/formatting/date';
 import { useEducationI18n } from '../i18n';
+import { activityLabelKey } from '../activityTypes';
 import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import EducationLessonList from '../EducationLessonList.vue';
-import EducationState from '../EducationState.vue';
-import EducationStatusBadge from '../EducationStatusBadge.vue';
 import ParentHomeworkList from '../parent/ParentHomeworkList.vue';
 import HomeworkSummary from '../homework/HomeworkSummary.vue';
 import type { ActivityAttemptSummary } from '../student/api';
@@ -129,7 +130,7 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
   </AppPageSection>
   <div class="app-card-grid">
     <AppPageSection :title="t('education.assessments')">
-      <EducationState
+      <AppContentState
         v-if="!home.assessments.length"
         :empty="t('education.parentNoUpcomingAssessments')"
       />
@@ -156,12 +157,13 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
               }}
             </p>
           </div>
-          <EducationStatusBadge
+          <AppBadge
+            size="s"
             v-if="item.type"
             variant="neutral"
           >
-            {{ item.type }}
-          </EducationStatusBadge>
+            {{ t(activityLabelKey(item.type)) }}
+          </AppBadge>
         </li>
       </AppItemList>
     </AppPageSection>
@@ -201,7 +203,7 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
   </AppPageSection>
   <template v-if="student">
     <AppPageSection :title="t('education.groups')">
-      <EducationState
+      <AppContentState
         v-if="!student.groups.length"
         :empty="t('education.noGroups')"
       />
@@ -239,7 +241,7 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
           {{ t('education.openActivity') }}
         </RouterLink>
       </template>
-      <EducationState
+      <AppContentState
         v-if="!availableActivities.length"
         :empty="t('education.noActivities')"
       />

@@ -37,7 +37,7 @@ defineProps<{
           >
             <span data-tooltip-label>{{ item.label }}</span>
             <ChevronRight
-              :size="16"
+              size="var(--icon-s)"
               aria-hidden="true"
             />
           </AppNavLink>

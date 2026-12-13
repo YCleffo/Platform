@@ -1,46 +1,40 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import AppScrollOverflow from './AppScrollOverflow.vue';
 
 const props = defineProps<{
   viewport: HTMLElement | null;
-  content: HTMLElement | null;
+  horizontal?: boolean;
+  size: number;
+  total: number;
   controls: string;
   label: string;
 }>();
 
 const rail = ref<HTMLElement>();
 const thumb = ref<HTMLElement>();
-const viewportHeight = ref(0);
-const scrollHeight = ref(0);
-const scrollTop = ref(0);
-const distance = computed(() => Math.max(0, scrollHeight.value - viewportHeight.value));
+const position = ref(0);
+const distance = computed(() => Math.max(0, props.total - props.size));
 const progress = computed(() =>
-  distance.value ? Math.min(1, scrollTop.value / distance.value) : 0,
+  distance.value ? Math.min(1, position.value / distance.value) : 0,
 );
-const fraction = computed(() =>
-  scrollHeight.value ? viewportHeight.value / scrollHeight.value : 1,
-);
-const visible = computed(() => !!props.content && distance.value > 1);
+const fraction = computed(() => (props.total ? props.size / props.total : 1));
+const visible = computed(() => !!props.viewport && distance.value > 1);
 let drag: { pointer: number; offset: number } | undefined;
 
-function measure(visibleHeight: number, totalHeight: number) {
-  viewportHeight.value = visibleHeight;
-  scrollHeight.value = totalHeight;
-  scrollTop.value = Math.max(0, props.viewport?.scrollTop ?? 0);
+function syncPosition(viewport: HTMLElement) {
+  position.value = Math.max(0, props.horizontal ? viewport.scrollLeft : viewport.scrollTop);
 }
 
 watch(
   () => props.viewport,
   (viewport, _, cleanup) => {
     if (!viewport) return;
-    const sync = () => {
-      scrollTop.value = Math.max(0, viewport.scrollTop);
-    };
+    const sync = () => syncPosition(viewport);
     viewport.addEventListener('scroll', sync, { passive: true });
     sync();
     cleanup(() => viewport.removeEventListener('scroll', sync));
   },
+  { immediate: true },
 );
 
 function availableViewport(): HTMLElement | undefined {
@@ -48,9 +42,14 @@ function availableViewport(): HTMLElement | undefined {
   if (visible.value && viewport && !viewport.closest('[data-app-scroll-locked]')) return viewport;
 }
 
-function scrollTo(viewport: HTMLElement, top: number) {
-  viewport.scrollTo({ top, behavior: 'instant' });
-  scrollTop.value = Math.max(0, viewport.scrollTop);
+function scrollTo(viewport: HTMLElement, offset: number) {
+  const axis = props.horizontal ? 'left' : 'top';
+  viewport.scrollTo({ [axis]: offset, behavior: 'instant' });
+  syncPosition(viewport);
+}
+
+function fromStart(event: PointerEvent, rect: DOMRect) {
+  return props.horizontal ? event.clientX - rect.left : event.clientY - rect.top;
 }
 
 function move(event: PointerEvent) {
@@ -58,9 +57,10 @@ function move(event: PointerEvent) {
   const track = rail.value?.getBoundingClientRect();
   const handle = thumb.value?.getBoundingClientRect();
   if (!viewport || !track || !handle || drag?.pointer !== event.pointerId) return;
-  const travel = track.height - handle.height;
+  const dimension = props.horizontal ? 'width' : 'height';
+  const travel = track[dimension] - handle[dimension];
   if (travel > 0)
-    scrollTo(viewport, ((event.clientY - track.top - drag.offset) / travel) * distance.value);
+    scrollTo(viewport, ((fromStart(event, track) - drag.offset) / travel) * distance.value);
 }
 
 function start(event: PointerEvent) {
@@ -72,7 +72,10 @@ function start(event: PointerEvent) {
   rail.value.setPointerCapture(event.pointerId);
   drag = {
     pointer: event.pointerId,
-    offset: event.target === thumb.value ? event.clientY - handle.top : handle.height / 2,
+    offset:
+      event.target === thumb.value
+        ? fromStart(event, handle)
+        : (props.horizontal ? handle.width : handle.height) / 2,
   };
   move(event);
 }
@@ -84,21 +87,22 @@ function finish(event: PointerEvent) {
 function scrollByKey(event: KeyboardEvent) {
   const viewport = availableViewport();
   if (!viewport) return;
-  const page = viewport.clientHeight;
+  const page = props.size;
+  syncPosition(viewport);
   const line = Math.max(1, Math.round(page / 10));
   let next: number;
   switch (event.key) {
-    case 'ArrowUp':
-      next = viewport.scrollTop - line;
+    case props.horizontal ? 'ArrowLeft' : 'ArrowUp':
+      next = position.value - line;
       break;
-    case 'ArrowDown':
-      next = viewport.scrollTop + line;
+    case props.horizontal ? 'ArrowRight' : 'ArrowDown':
+      next = position.value + line;
       break;
     case 'PageUp':
-      next = viewport.scrollTop - page;
+      next = position.value - page;
       break;
     case 'PageDown':
-      next = viewport.scrollTop + page;
+      next = position.value + page;
       break;
     case 'Home':
       next = 0;
@@ -121,9 +125,11 @@ function scrollByWheel(event: WheelEvent) {
     event.deltaMode === 1
       ? parseFloat(getComputedStyle(viewport).lineHeight) || 1
       : event.deltaMode === 2
-        ? viewport.clientHeight
+        ? props.size
         : 1;
-  scrollTo(viewport, viewport.scrollTop + event.deltaY * unit);
+  const delta = props.horizontal ? event.deltaX || event.deltaY : event.deltaY;
+  syncPosition(viewport);
+  scrollTo(viewport, position.value + delta * unit);
 }
 </script>
 
@@ -134,7 +140,7 @@ function scrollByWheel(event: WheelEvent) {
     class="app-scroll-rail"
     role="scrollbar"
     tabindex="0"
-    aria-orientation="vertical"
+    :aria-orientation="horizontal ? 'horizontal' : 'vertical'"
     :aria-label="label"
     :aria-controls="controls"
     :aria-valuenow="Math.round(progress * 100)"
@@ -152,11 +158,6 @@ function scrollByWheel(event: WheelEvent) {
       class="app-scroll-rail__thumb"
       aria-hidden="true"
     />
-    <AppScrollOverflow
-      :viewport="viewport"
-      :content="content"
-      @measure="measure"
-    />
   </div>
 </template>
 
@@ -164,12 +165,21 @@ function scrollByWheel(event: WheelEvent) {
 .app-scroll-rail {
   --scroll-progress: 0;
   --scroll-visible: 100%;
-  --scroll-rail-thumb-height: min(100%, max(var(--control-size-s), var(--scroll-visible)));
+  --scroll-thumb-size: min(100%, max(var(--control-size-s), var(--scroll-visible)));
+  --scroll-thumb-start: calc((100% - var(--scroll-thumb-size)) * var(--scroll-progress));
+  --scroll-thumb-inset: max(0px, (100% - var(--space-4)) / 2);
   position: relative;
   min-block-size: 0;
-  margin-block: max(var(--space-8), var(--radius-card-m));
   touch-action: none;
   border-radius: var(--radius-circle);
+}
+
+.app-scroll-rail[aria-orientation='vertical'] {
+  margin-block: max(var(--space-8), var(--radius-card-m));
+}
+
+.app-scroll-rail[aria-orientation='horizontal'] {
+  margin-inline: max(var(--space-8), var(--radius-card-m));
 }
 
 .app-scroll-rail:focus {
@@ -178,9 +188,6 @@ function scrollByWheel(event: WheelEvent) {
 
 .app-scroll-rail__thumb {
   position: absolute;
-  inset-block-start: calc((100% - var(--scroll-rail-thumb-height)) * var(--scroll-progress));
-  inset-inline: max(0px, (100% - var(--space-4)) / 2);
-  block-size: var(--scroll-rail-thumb-height);
   opacity: var(--app-scroll-reveal, 100%);
   background: var(--focus-border);
   border-radius: var(--radius-circle);
@@ -188,13 +195,25 @@ function scrollByWheel(event: WheelEvent) {
   cursor: grab;
 }
 
+.app-scroll-rail[aria-orientation='vertical'] .app-scroll-rail__thumb {
+  inset-block-start: var(--scroll-thumb-start);
+  inset-inline: var(--scroll-thumb-inset);
+  block-size: var(--scroll-thumb-size);
+}
+
+.app-scroll-rail[aria-orientation='horizontal'] .app-scroll-rail__thumb {
+  inset-inline-start: var(--scroll-thumb-start);
+  inset-block: var(--scroll-thumb-inset);
+  inline-size: var(--scroll-thumb-size);
+}
+
 .app-scroll-rail__thumb:hover,
 .app-scroll-rail:active .app-scroll-rail__thumb {
   background: var(--accent-strong);
 }
 
-.app-scroll-rail:focus-visible .app-scroll-rail__thumb {
-  inset-inline: max(0px, (100% - var(--space-8)) / 2);
+.app-scroll-rail:focus-visible {
+  --scroll-thumb-inset: max(0px, (100% - var(--space-8)) / 2);
 }
 
 @media (forced-colors: active) {

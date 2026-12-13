@@ -103,6 +103,8 @@ const hoveredSample = computed(() => {
       </div>
       <svg
         class="uact-arena__chart"
+        role="img"
+        :aria-label="actT('typingSpeedGraph')"
         viewBox="0 0 600 160"
         preserveAspectRatio="none"
       >
@@ -179,11 +181,12 @@ const hoveredSample = computed(() => {
   padding: var(--space-16);
   border-radius: var(--radius-control-m);
   background: var(--card);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
 }
 
 .uact-arena__results-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-12);
@@ -195,18 +198,22 @@ const hoveredSample = computed(() => {
 
 .uact-arena__result-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, calc(5 * var(--type-metric-number-size) + var(--space-24))), 1fr)
+  );
   gap: var(--space-10);
 }
 
 .uact-arena__metric-card {
   display: flex;
+  overflow-wrap: anywhere;
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-12);
   border-radius: var(--radius-control-s);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
 }
 
 .uact-arena__metric-card--hero .uact-arena__metric-val {
@@ -234,7 +241,7 @@ const hoveredSample = computed(() => {
   padding: var(--space-12);
   border-radius: var(--radius-control-s);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
 }
 
 .uact-arena__chart-head {
@@ -256,7 +263,7 @@ const hoveredSample = computed(() => {
 
 .uact-arena__chart {
   width: 100%;
-  height: 150px;
+  height: calc(3 * var(--control-size-l));
 }
 
 .uact-arena__note {

@@ -3,7 +3,11 @@ import { createPinia, setActivePinia } from 'pinia';
 import { watch } from 'vue';
 import { coreAdminSession } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
-import { workspaceApi, type WorkspaceOperation, type WorkspaceOperationsResponse } from '@/shared/api/workspaceApi';
+import {
+  workspaceApi,
+  type WorkspaceOperation,
+  type WorkspaceOperationsResponse,
+} from '@/shared/api/workspaceApi';
 import { useOperationsCenter } from './useOperationsCenter';
 
 vi.mock('@/shared/api/workspaceApi', async (importOriginal) => {
@@ -13,6 +17,7 @@ vi.mock('@/shared/api/workspaceApi', async (importOriginal) => {
     workspaceApi: {
       getContext: vi.fn(),
       listOperations: vi.fn(),
+      saveUpload: vi.fn(),
       undoOperation: vi.fn(),
       cancelOperation: vi.fn(),
       retryOperation: vi.fn(),
@@ -39,6 +44,56 @@ describe('useOperationsCenter', () => {
     vi.mocked(workspaceApi.getContext).mockReset();
   });
   afterEach(() => vi.restoreAllMocks());
+
+  it('only saves by request, keeps a batch key across retries and reconciles history', async () => {
+    const store = useOperationsCenter();
+    store.setOrganizationId('school');
+    const upload = store.registerUpload({ label: 'private.jpg', organizationId: 'school' });
+    await store.saveUpload(upload.id);
+    upload.markCompleted();
+    expect(workspaceApi.saveUpload).not.toHaveBeenCalled();
+    const request = deferred<WorkspaceOperation>();
+    vi.mocked(workspaceApi.saveUpload).mockReturnValueOnce(request.promise);
+    const saving = store.saveUpload(upload.id);
+    expect(await store.saveUpload(upload.id)).toBeNull();
+    expect(workspaceApi.saveUpload).toHaveBeenCalledTimes(1);
+    request.reject(new Error('offline'));
+    await expect(saving).rejects.toThrow('offline');
+    const batchId = vi.mocked(workspaceApi.saveUpload).mock.calls[0]![1];
+    const op: WorkspaceOperation = {
+      id: 'saved',
+      organizationId: 'school',
+      entityId: batchId,
+      entityType: 'workspace.upload',
+      actionCode: 'media.upload',
+      status: 'completed',
+      createdAt: '',
+      updatedAt: '',
+      title: '',
+    };
+    vi.mocked(workspaceApi.saveUpload).mockResolvedValueOnce(op);
+    await store.saveUpload(upload.id);
+    expect(workspaceApi.saveUpload).toHaveBeenLastCalledWith('school', batchId);
+    expect(store.finishedUploads).toHaveLength(0);
+    expect(store.completedOperations).toEqual([op]);
+    expect(await store.saveUpload(upload.id)).toBeNull();
+    expect(workspaceApi.saveUpload).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a completion from the previous organization', async () => {
+    const store = useOperationsCenter();
+    store.setOrganizationId('school');
+    const upload = store.registerUpload({ label: 'a', organizationId: 'school' });
+    upload.markCompleted();
+    const request = deferred<WorkspaceOperation>();
+    vi.mocked(workspaceApi.saveUpload).mockReturnValueOnce(request.promise);
+    const pending = store.saveUpload(upload.id);
+    store.setOrganizationId('other');
+    request.reject(new Error('old organization'));
+    expect(await pending).toBeNull();
+    expect(await store.saveUpload(upload.id)).toBeNull();
+    expect(store.completedOperations).toEqual([]);
+  });
 
   const context = {
     organizations: [

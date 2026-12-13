@@ -290,7 +290,7 @@ SQL, [$hash]);
     /** @return array{access_token: string, refresh_token: string, access_expires_in: int, session_expires_in: int} */
     public function issueMfaSession(string $userId, string $emailNormalized, string $ip, string $userAgent, string $correlationId, string $method, bool $browser = false): array
     {
-        if (!in_array($method, ['password_totp', 'password_recovery'], true)) {
+        if (!in_array($method, ['password_totp', 'password_recovery', 'passkey_totp', 'passkey_recovery'], true)) {
             throw new \InvalidArgumentException('Invalid MFA session method.');
         }
         return $this->issueSession($userId, $emailNormalized, $ip, $userAgent, $correlationId, $method, $browser);
@@ -299,9 +299,9 @@ SQL, [$hash]);
     /** Internal application boundary: credentials were already checked and MFA was transactionally decided.
      * @return array{access_token: string, refresh_token: string, access_expires_in: int, session_expires_in: int}
      */
-    public function issuePasswordSessionForAuthenticatedUser(string $userId, string $emailNormalized, string $ip, string $userAgent, string $correlationId, bool $browser = false): array
+    public function issuePrimarySessionForAuthenticatedUser(string $userId, string $emailNormalized, string $ip, string $userAgent, string $correlationId, bool $browser, bool $passkey): array
     {
-        return $this->issueSession($userId, $emailNormalized, $ip, $userAgent, $correlationId, browser: $browser);
+        return $this->issueSession($userId, $emailNormalized, $ip, $userAgent, $correlationId, $passkey ? 'passkey' : 'password', $browser);
     }
 
     public function recordLoginFailure(string $emailNormalized, string $correlationId): void
@@ -321,7 +321,7 @@ SQL, [$hash]);
             $connection->executeStatement(<<<'SQL'
 INSERT INTO commercial.control_sessions
  (id, control_user_id, access_token_hash, refresh_token_hash, access_expires_at, expires_at, ip_hash, user_agent, authentication_method, mfa_authenticated_at)
-VALUES (?, ?, decode(?, 'hex'), decode(?, 'hex'), now() + (? * interval '1 second'), now() + (? * interval '1 second'), decode(?, 'hex'), ?, ?, CASE WHEN ? = 'password' THEN NULL ELSE now() END)
+VALUES (?, ?, decode(?, 'hex'), decode(?, 'hex'), now() + (? * interval '1 second'), now() + (? * interval '1 second'), decode(?, 'hex'), ?, ?, CASE WHEN ? IN ('password','passkey') THEN NULL ELSE now() END)
 SQL, [$sessionId, $userId, $this->accessHash($accessToken, $browser), $refreshHash, $accessTtl, $this->sessionTtlSeconds, $this->tokens->pseudonym($ip), mb_substr($userAgent, 0, 300), $method, $method]);
             $connection->executeStatement('UPDATE commercial.control_users SET last_login_at = now(), updated_at = now() WHERE id = ?', [$userId]);
             $connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, actor_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('control_user', ?, 'control_session.login', 'control_session', ?, ?, 'success')", [$userId, $sessionId, $correlationId]);

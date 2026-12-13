@@ -83,7 +83,7 @@ onUnmounted(() => {
 watch(
   () => route.fullPath,
   () => {
-    notifications.panelOpen = false;
+    notifications.panelAnchor = null;
   },
 );
 
@@ -134,9 +134,12 @@ watch(
   <OperationsCenterDrawer />
   <AppDialog
     v-if="notifications.scope"
-    v-model="notifications.panelOpen"
+    :model-value="!!notifications.panelAnchor"
+    :anchor="notifications.panelAnchor"
+    anchor-align="end"
     :title="$t('nav.notifications')"
-    size="m"
+    size="s"
+    @update:model-value="notifications.panelAnchor = null"
   >
     <NotificationsCenterView
       preview
@@ -151,7 +154,7 @@ watch(
       <AppButton
         :to="historyPath"
         variant="secondary"
-        @click="notifications.panelOpen = false"
+        @click="notifications.panelAnchor = null"
       >
         {{ $t('workspace.notificationsViewAll') }}
       </AppButton>

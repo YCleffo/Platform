@@ -5,8 +5,7 @@ import { coreAdminSession } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
 import { i18n } from '@/shared/i18n';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
-import ParentActivationView from './parent/ParentActivationView.vue';
-import StudentActivationView from './student/StudentActivationView.vue';
+import InvitationActivationView from './InvitationActivationView.vue';
 
 const mocks = vi.hoisted(() => ({
   auth: { isAuthenticated: true, login: vi.fn() },
@@ -61,7 +60,7 @@ describe('education invitation activation forms', () => {
   it('submits the student code once and renders invalid invitations as a form error', async () => {
     const response = pendingRequest();
     mocks.activateStudent.mockReturnValue(response.promise);
-    wrapper = mount(StudentActivationView, { global });
+    wrapper = mount(InvitationActivationView, { global, props: { audience: 'student' } });
     expect(wrapper.findComponent(AppFormPage).exists()).toBe(true);
     await wrapper.get('#education-student-invite').setValue(' STUDENT ');
 
@@ -81,7 +80,7 @@ describe('education invitation activation forms', () => {
   it('aborts a parent invitation when the authenticated session changes', async () => {
     const response = pendingRequest();
     mocks.activateParent.mockReturnValue(response.promise);
-    wrapper = mount(ParentActivationView, { global });
+    wrapper = mount(InvitationActivationView, { global, props: { audience: 'parent' } });
     expect(wrapper.findComponent(AppFormPage).exists()).toBe(true);
     await wrapper.get('#parent-invite-code').setValue(' PARENT ');
     await wrapper.get('form').trigger('submit');
@@ -103,7 +102,7 @@ describe('education invitation activation forms', () => {
       coreAdminSession.clear();
       mocks.auth.isAuthenticated = true;
     });
-    wrapper = mount(ParentActivationView, { global });
+    wrapper = mount(InvitationActivationView, { global, props: { audience: 'parent' } });
     await wrapper.get('button').trigger('click');
     await wrapper.get('#parent-invite-code').setValue('PARENT');
     await wrapper.get('#parent-invite-email').setValue('parent@example.test');
@@ -117,5 +116,29 @@ describe('education invitation activation forms', () => {
       expect.any(AbortSignal),
     );
     expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('/parent/home');
+  });
+
+  it('drops a late invitation and clears the code when moving between roles', async () => {
+    const pending = pendingRequest();
+    mocks.activateParent.mockReturnValue(pending.promise);
+    wrapper = mount(InvitationActivationView, { global, props: { audience: 'parent' } });
+    await wrapper.get('#parent-invite-code').setValue('PARENT');
+    await wrapper.get('form').trigger('submit');
+    await wrapper.setProps({ audience: 'student' });
+    pending.resolve();
+    await flushPromises();
+    expect(mocks.activateParent.mock.calls[0]![1].aborted).toBe(true);
+    expect(mocks.replace).not.toHaveBeenCalled();
+    const input = wrapper.get<HTMLInputElement>('#education-student-invite');
+    expect(input.element.value).toBe('');
+    expect(input.attributes('maxlength')).toBe('64');
+    await input.setValue(' STUDENT ');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(mocks.activateStudent).toHaveBeenCalledExactlyOnceWith(
+      'STUDENT',
+      expect.any(AbortSignal),
+    );
+    expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('/student/home');
   });
 });

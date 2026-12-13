@@ -451,6 +451,7 @@ export function applyFontFamilyToRoot(root: HTMLElement, fontFamily: FontFamilyK
   const stack = FONT_STACKS[fontFamily] ?? FONT_STACKS.inter;
   const familyTokens = [
     '--font-sans',
+    '--font-mono',
     '--type-display-family',
     '--type-h1-family',
     '--type-h2-family',
@@ -485,7 +486,9 @@ export function applyFontFamilyToRoot(root: HTMLElement, fontFamily: FontFamilyK
 
   root.style.setProperty('--font-sans', stack.full);
   for (const token of familyTokens) {
-    if (token !== '--font-sans') {
+    if (token === '--font-mono') {
+      root.style.setProperty(token, stack.full);
+    } else if (token !== '--font-sans') {
       root.style.setProperty(token, stack.primary);
     }
   }

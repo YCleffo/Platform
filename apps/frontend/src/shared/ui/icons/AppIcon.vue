@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import spriteUrl from './sprite.svg?url';
 
-withDefaults(defineProps<{ name: string; size?: number | string }>(), { size: 24 });
+withDefaults(defineProps<{ name: string; size?: number | string }>(), { size: 'var(--icon-l)' });
 </script>
 
 <template>

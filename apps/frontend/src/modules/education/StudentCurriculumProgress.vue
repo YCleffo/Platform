@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import CurriculumProgressList from './CurriculumProgressList.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { educationApi } from './api';
-import { useOrganizationResource } from './organizationResource';
-import { useEducationResource } from './resources';
+import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
+import { useEducationFeedback, useEducationResource } from './resources';
 import { studentSession } from './student/session';
 import { useEducationI18n } from './i18n';
-import EducationState from './EducationState.vue';
+const { stateError } = useEducationFeedback();
+
 const props = defineProps<{ studentId?: string }>();
 const { t } = useEducationI18n();
 const { data, loading, error, refresh } =
@@ -27,10 +29,11 @@ const { data, loading, error, refresh } =
     stacked
   >
     <h2>{{ t('education.programs') }}</h2>
-    <EducationState
+    <AppContentState
       :loading="loading && !data"
-      :error="error"
+      v-bind="stateError(error)"
       :empty="data && !data.programs.length ? t('education.noAssignedPrograms') : undefined"
+      retry
       @retry="refresh"
     />
     <CurriculumProgressList

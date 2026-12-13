@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { educationStatusVariant } from '../status';
 import { resultStatusKey } from '../journal';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
-import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import { formatDateTime } from '@/shared/formatting/date';
 import { computed } from 'vue';
 import { parentApi, type ParentHomework } from './api';
@@ -9,7 +11,6 @@ import { useParentWorkspace } from './workspace';
 import { useEducationI18n } from '../i18n';
 import FileAttachment from '@/shared/ui/media/FileAttachment.vue';
 import { educationViewerFile } from '../downloads';
-import EducationState from '../EducationState.vue';
 const props = defineProps<{ items: ParentHomework[]; timezone: string; compact?: boolean }>();
 const workspace = useParentWorkspace();
 const { t, locale } = useEducationI18n();
@@ -31,7 +32,7 @@ const materialsByAssignment = computed(() => {
 });
 </script>
 <template>
-  <EducationState
+  <AppContentState
     v-if="!items.length"
     :empty="t('education.noHomework')"
   />
@@ -101,9 +102,12 @@ const materialsByAssignment = computed(() => {
           </AppItemList>
         </template>
       </div>
-      <EducationStatusBadge :status="assignment.submissionState">
+      <AppBadge
+        size="s"
+        :variant="educationStatusVariant(assignment.submissionState)"
+      >
         {{ t(`education.homework${assignment.submissionState}`) }}
-      </EducationStatusBadge>
+      </AppBadge>
     </li>
   </AppItemList>
 </template>

@@ -10,12 +10,12 @@ export interface AuditEventQuery {
 }
 
 export interface CommercialAuditApi {
-  events(accountId: string, query?: AuditEventQuery): Promise<AuditEventPage>;
+  events(accountId: string, query?: AuditEventQuery, signal?: AbortSignal): Promise<AuditEventPage>;
 }
 
 export function createCommercialAuditApi(http: HttpClient): CommercialAuditApi {
   return {
-    events: (accountId, query = {}) => {
+    events: (accountId, query = {}, signal) => {
       const params = new URLSearchParams();
       if (query.limit !== undefined) params.set('limit', String(query.limit));
       if (query.cursor) params.set('cursor', query.cursor);
@@ -24,7 +24,7 @@ export function createCommercialAuditApi(http: HttpClient): CommercialAuditApi {
       const suffix = params.toString() === '' ? '' : `?${params.toString()}`;
       return http.get<AuditEventPage>(
         `/accounts/${encodeURIComponent(accountId)}/audit-events${suffix}`,
-        { validate: isAuditEventPage },
+        { validate: isAuditEventPage, signal },
       );
     },
   };

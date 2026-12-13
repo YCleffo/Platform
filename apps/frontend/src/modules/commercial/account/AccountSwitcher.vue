@@ -66,15 +66,16 @@ const { accounts, total, limit, offset, loading, errorMessage, loadPage } =
             />
           </div>
         </AppScrollArea>
-        <AppPagination
-          v-if="total > limit"
-          :offset="offset"
-          :limit="limit"
-          :total="total"
-          :label="$t('account.switchAccount')"
-          @update:offset="loadPage"
-        />
       </AppContentState>
+      <AppPagination
+        v-if="!errorMessage"
+        :offset="offset"
+        :limit="limit"
+        :total="total"
+        :loading="loading"
+        :label="$t('account.switchAccount')"
+        @update:offset="loadPage"
+      />
     </div>
   </AppDialog>
 </template>

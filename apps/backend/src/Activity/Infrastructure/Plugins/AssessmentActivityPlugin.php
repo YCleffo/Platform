@@ -10,6 +10,8 @@ use App\Shared\Application\HttpError;
 
 final class AssessmentActivityPlugin implements ActivityPluginInterface
 {
+    public const QUESTION_TYPES = ['single_choice', 'multi_choice', 'true_false', 'short_text', 'long_text', 'numeric', 'matching', 'ordering'];
+
     public function code(): string
     {
         return 'platform-assessment';
@@ -380,7 +382,6 @@ final class AssessmentActivityPlugin implements ActivityPluginInterface
             throw new HttpError(422, 'empty_assessment_questions');
         }
 
-        $allowed = ['single_choice', 'multi_choice', 'true_false', 'short_text', 'long_text', 'numeric', 'matching', 'ordering'];
         $seenIds = [];
         foreach ($questions as $q) {
             if (!is_array($q)) {
@@ -394,7 +395,7 @@ final class AssessmentActivityPlugin implements ActivityPluginInterface
             $seenIds[$id] = true;
 
             $type = (string) ($q['questionType'] ?? $q['question_type'] ?? $q['type'] ?? '');
-            if (!in_array($type, $allowed, true)) {
+            if (!in_array($type, self::QUESTION_TYPES, true)) {
                 throw new HttpError(422, 'unsupported_question_type');
             }
 

@@ -22,6 +22,14 @@ export interface ActivityAnalytics {
   recentAttempts: Array<Record<string, unknown>>;
 }
 
+export interface ActivityAssignment {
+  id: string;
+  activityId: string;
+  targetType: string;
+  targetId: string | null;
+  createdAt: string;
+}
+
 export interface ActivityItem {
   id: string;
   pluginCode: string;
@@ -158,6 +166,12 @@ export interface UniversalQuestionBankItem {
   updatedAt: string;
 }
 
+export interface QuestionImportResult {
+  importedCount: number;
+  skippedCount: number;
+  items: Omit<UniversalQuestionBankItem, 'updatedAt' | 'archivedAt'>[];
+}
+
 function orgHeaders(organizationId: string): Record<string, string> {
   return { 'X-Education-Organization': organizationId };
 }
@@ -235,6 +249,7 @@ export const activityApi = {
   async listVersions(
     organizationId: string,
     activityId: string,
+    signal?: AbortSignal,
   ): Promise<
     Array<{
       id: string;
@@ -254,6 +269,7 @@ export const activityApi = {
     return coreAdminHttp.request(`/activity/items/${encodeURIComponent(activityId)}/versions`, {
       method: 'GET',
       headers: orgHeaders(organizationId),
+      signal,
     });
   },
 
@@ -274,15 +290,6 @@ export const activityApi = {
     });
   },
 
-  async bootstrapTyping(organizationId: string, signal?: AbortSignal): Promise<ActivityItem> {
-    return coreAdminHttp.request('/activity/typing/bootstrap', {
-      method: 'POST',
-      headers: orgHeaders(organizationId),
-      body: {},
-      signal,
-    });
-  },
-
   async bootstrapPlugin(
     organizationId: string,
     pluginCode: string,
@@ -296,10 +303,15 @@ export const activityApi = {
     });
   },
 
-  async getAttempt(organizationId: string, attemptId: string): Promise<ActivityAttempt> {
+  async getAttempt(
+    organizationId: string,
+    attemptId: string,
+    signal?: AbortSignal,
+  ): Promise<ActivityAttempt> {
     return coreAdminHttp.request(`/activity/attempts/${encodeURIComponent(attemptId)}`, {
       method: 'GET',
       headers: orgHeaders(organizationId),
+      signal,
     });
   },
 
@@ -345,6 +357,7 @@ export const activityApi = {
     organizationId: string,
     activityId: string,
     params?: { state?: string },
+    signal?: AbortSignal,
   ): Promise<{ items: ActivityAttemptSummary[] }> {
     const q = new URLSearchParams();
     if (params?.state) q.set('state', params.state);
@@ -354,6 +367,7 @@ export const activityApi = {
       {
         method: 'GET',
         headers: orgHeaders(organizationId),
+        signal,
       },
     );
   },
@@ -441,6 +455,19 @@ export const activityApi = {
     });
   },
 
+  async importQuestionBank(
+    organizationId: string,
+    items: Record<string, unknown>[],
+    signal: AbortSignal,
+  ): Promise<QuestionImportResult> {
+    return coreAdminHttp.request('/activity/question-bank/import', {
+      method: 'POST',
+      headers: orgHeaders(organizationId),
+      body: { items },
+      signal,
+    });
+  },
+
   async archiveQuestionBankItem(
     organizationId: string,
     id: string,
@@ -488,11 +515,17 @@ export const activityApi = {
   async listAssignments(
     organizationId: string,
     targetId?: string,
-  ): Promise<{ items: Array<Record<string, unknown>> }> {
-    const qs = targetId ? `?targetId=${encodeURIComponent(targetId)}` : '';
-    return coreAdminHttp.request(`/activity/assignments${qs}`, {
+    activityId?: string,
+    signal?: AbortSignal,
+  ): Promise<{ items: ActivityAssignment[] }> {
+    const q = new URLSearchParams();
+    if (targetId) q.set('targetId', targetId);
+    if (activityId) q.set('activityId', activityId);
+    const qs = q.toString();
+    return coreAdminHttp.request(`/activity/assignments${qs ? '?' + qs : ''}`, {
       method: 'GET',
       headers: orgHeaders(organizationId),
+      signal,
     });
   },
 };

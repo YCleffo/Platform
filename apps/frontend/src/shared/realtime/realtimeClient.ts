@@ -1,6 +1,7 @@
 import { coreAdminSession } from '@/core/admin/session';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiError } from '@/shared/api/errors';
+import { isNullableString, isRecord, isUuid } from '@/shared/api/guards';
 import { onSessionReset } from '@/shared/session/resetHooks';
 
 export interface RealtimeTicketResponse {
@@ -34,6 +35,8 @@ export interface PresenceEntry {
   status: 'online' | 'offline';
   lastSeenAt: string | null;
 }
+
+const PRESENCE_BATCH_SIZE = 100;
 
 type BroadcastPayload = { scopeKey: string } & (
   | { kind: 'event'; event: RealtimeEventEnvelope }
@@ -317,13 +320,44 @@ export class PlatformRealtimeClient {
     }
   }
 
-  async fetchPresences(organizationId: string, personIds: string[]): Promise<PresenceEntry[]> {
-    if (!organizationId || personIds.length === 0) return [];
-    const res = await coreAdminHttp.request<{ items: PresenceEntry[] }>(
-      `/realtime/presence?personIds=${encodeURIComponent(personIds.join(','))}`,
-      { method: 'GET', headers: { 'X-Platform-Organization': organizationId } },
-    );
-    return res.items ?? [];
+  async fetchPresences(
+    organizationId: string,
+    personIds: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<PresenceEntry[]> {
+    if (!organizationId || this.organizationId !== organizationId || !personIds.length) return [];
+    const ids = [...new Set(personIds.filter(isUuid).map((id) => id.toLowerCase()))];
+    const requestSignal = signal
+      ? AbortSignal.any([signal, this.scopeAbort.signal])
+      : this.scopeAbort.signal;
+    const entries: PresenceEntry[] = [];
+    for (let offset = 0; offset < ids.length; offset += PRESENCE_BATCH_SIZE) {
+      if (requestSignal.aborted) return [];
+      const batch = ids.slice(offset, offset + PRESENCE_BATCH_SIZE);
+      const res = await coreAdminHttp.request<unknown>(
+        `/realtime/presence?personIds=${encodeURIComponent(batch.join(','))}`,
+        {
+          method: 'GET',
+          headers: { 'X-Platform-Organization': organizationId },
+          signal: requestSignal,
+        },
+      );
+      if (requestSignal.aborted) return [];
+      if (!isRecord(res) || !Array.isArray(res.items)) continue;
+      const expected = new Set(batch);
+      for (const item of res.items) {
+        if (
+          !isRecord(item) ||
+          !isUuid(item.personId) ||
+          (item.status !== 'online' && item.status !== 'offline') ||
+          !isNullableString(item.lastSeenAt) ||
+          !expected.delete(item.personId)
+        )
+          continue;
+        entries.push({ personId: item.personId, status: item.status, lastSeenAt: item.lastSeenAt });
+      }
+    }
+    return entries;
   }
 
   private post(message: BroadcastPayload): void {

@@ -22,7 +22,7 @@ export function isTerminalPageError(kind: AppErrorKind | undefined): boolean {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { CircleAlert } from '@/shared/ui/icons';
+import AppStatusIcon from './AppStatusIcon.vue';
 
 interface Props {
   kind?: AppErrorKind;
@@ -30,6 +30,8 @@ interface Props {
   message?: string;
   headingLevel?: 1 | 2 | 3;
   retry?: boolean;
+  retryLabel?: string;
+  inline?: boolean;
   compact?: boolean;
 }
 
@@ -63,16 +65,16 @@ const effectiveMessage = computed(() => {
 
 <template>
   <div
+    v-if="!inline || effectiveTitle || effectiveMessage"
     class="app-error"
-    :class="{ 'app-error--compact': compact }"
+    :class="{ 'app-error--compact': compact, 'app-error--inline': inline }"
     :role="announcementRole"
   >
-    <div class="app-error__icon">
-      <CircleAlert
-        :size="compact ? 18 : 24"
-        aria-hidden="true"
-      />
-    </div>
+    <AppStatusIcon
+      v-if="!inline"
+      state="error"
+      :compact="compact"
+    />
     <component
       :is="headingLevel ? `h${headingLevel}` : 'p'"
       v-if="effectiveTitle"
@@ -91,10 +93,10 @@ const effectiveMessage = computed(() => {
         v-if="props.retry && isRetryableError(props.kind)"
         type="button"
         variant="secondary"
-        :size="compact ? 's' : 'm'"
+        :size="compact || inline ? 's' : 'm'"
         @click="emit('retry')"
       >
-        {{ t('common.retry') }}
+        {{ retryLabel || t('common.retry') }}
       </AppButton>
     </slot>
   </div>
@@ -110,23 +112,8 @@ const effectiveMessage = computed(() => {
   text-align: center;
 }
 
-.app-error__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  border-radius: var(--radius-badge-module-tile);
-  background: var(--danger-soft);
-  color: var(--danger);
-  transition: var(--theme-transition);
-}
 .app-error--compact {
   padding: var(--space-12);
-}
-.app-error--compact .app-error__icon {
-  inline-size: var(--control-size-s);
-  block-size: var(--control-size-s);
 }
 
 .app-error__title {
@@ -145,5 +132,24 @@ const effectiveMessage = computed(() => {
   font-weight: var(--type-body-medium-weight);
   color: var(--text-2);
   transition: var(--theme-transition);
+}
+
+.app-error--inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-12);
+  padding: var(--space-10) var(--space-12);
+  text-align: start;
+  border: var(--control-stroke) solid var(--danger);
+  border-radius: var(--radius-control-m);
+  background: var(--danger-soft);
+  overflow-wrap: anywhere;
+  transition: var(--theme-transition);
+}
+
+.app-error--inline .app-error__message {
+  margin: 0;
+  color: var(--danger-text);
 }
 </style>

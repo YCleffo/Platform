@@ -78,6 +78,7 @@ Storage's own direct-to-S3 multipart transfers (student documents and the Window
 - Permanent failures and exhausted attempts set the job and `media_state` to `FAILED`.
 - `media:cleanup` closes exhausted or abandoned jobs and expires abandoned upload sessions.
 - Reprocessing is queued through `POST /api/media/{id}/reprocess` or `php yii media:process-jobs --asset=<uuid>`.
+- Drive offers retry to the owner of a media file with `status=READY` and `mediaState=FAILED`. Only a successful enqueue changes the asset to `PENDING`. Repeated requests preserve the state of a running job.
 
 The worker is `backend-media-worker` in `compose.yaml`. It runs the same backend image and mounts no Docker socket. Realtime events are written to the existing outbox:
 

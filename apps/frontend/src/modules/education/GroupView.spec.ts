@@ -4,7 +4,7 @@ import { defineComponent, h, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/shared/api/errors';
 import { i18n } from '@/shared/i18n';
-import type { Group, Student } from './api';
+import type { Group, Student } from './educationTypes';
 import GroupView from './GroupView.vue';
 
 const mocks = vi.hoisted(() => ({

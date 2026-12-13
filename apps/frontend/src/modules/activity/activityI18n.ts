@@ -1,4 +1,6 @@
 import { i18n } from '@/shared/i18n';
+import { codeLabel } from '@/shared/i18n/codeLabel';
+import type { ActivityAttempt } from './activityApi';
 import type { TypingSubmode } from './typing/typingEngine';
 
 const dict = {
@@ -16,18 +18,33 @@ const dict = {
     saveDraft: 'Сохранить черновик',
     submit: 'Завершить и проверить',
     questionBank: 'Банк вопросов',
+    bankArchivedOnly: 'Только архивные',
+    bankNoArchived: 'Архивных вопросов пока нет.',
+    bankEmpty: 'В банке пока нет вопросов.',
+    bankArchived: 'Вопрос перенесён в архив.',
+    bankRestored: 'Вопрос восстановлен.',
     addQuestion: 'Добавить вопрос',
     archive: 'В архив',
     restore: 'Восстановить',
     exportJson: 'Экспорт JSON',
     importJson: 'Импорт JSON',
+    bankImportFile: 'Файл с вопросами',
+    bankImportHint: 'До 200 вопросов в одном JSON до 1 МБ. Повторные вопросы автора, включая архивные, пропускаются.',
+    bankTemplate: 'Скачать пример',
+    bankExamplePrompt: 'В одном часе 60 минут.',
+    bankImportSubmit: 'Импортировать ({count})',
+    bankImportResult: 'Добавлено вопросов — {added}. Пропущено повторов — {skipped}.',
+    bankInvalidFile: 'Выберите файл JSON до 1 МБ со списком items от 1 до 200 вопросов. Формат можно посмотреть в примере.',
+    bankInvalidItem: 'Проверьте вопрос № {num} по примеру. В банк ничего не добавлено.',
+    bankImportFailed: 'Не удалось подтвердить импорт. Повторите отправку этого же файла.',
     analyticsTitle: 'Аналитика прогресса',
     totalAttempts: 'Всего попыток',
     completedAttempts: 'Завершено',
     averagePct: 'Средний %',
     bestPct: 'Лучший %',
     telemetryClientNote:
-      'Скорость и посимвольная телеметрия измерены на клиенте (telemetryVerified: false); длительность и текст проверяются сервером.',
+      'Скорость и ритм печати измеряет ваше устройство. Сервер проверяет только длительность тренировки и введённый текст.',
+    memoryCell: 'Строка {row}, столбец {column}',
     memorizeHint: 'Запомните подсвеченные ячейки...',
     recallHint: 'Выберите клетки по памяти',
     checkRound: 'Следующий раунд',
@@ -63,7 +80,7 @@ const dict = {
     typingNewTest: 'Новая тренировка',
     typingZenHint: 'Свободный режим: печатайте в своём ритме и нажмите «Завершить»',
     typingResultTitle: 'Результаты тренировки',
-    typingSpeedGraph: 'Динамика скорости (WPM / Raw) и ошибок',
+    typingSpeedGraph: 'Скорость печати и ошибки',
     typingHistoryTitle: 'История результатов',
     typingSpeedTrend: 'Динамика скорости',
     typingCurrency: 'Валюта',
@@ -88,6 +105,13 @@ const dict = {
     incorrectLabel: 'Неверно',
     revisionSynced: 'Черновик синхронизирован.',
     pluginLabel: 'Тип активности (плагин)',
+    category_assessment: 'Тесты',
+    category_typing: 'Печать',
+    category_memory: 'Память',
+    category_math: 'Математика',
+    category_logic: 'Логика',
+    otherTypingMode: 'Другой режим печати',
+    otherQuestionType: 'Другой тип вопроса',
     titleLabel: 'Название',
     timeLimitSec: 'Лимит времени (сек.)',
     passingScorePct: 'Проходной балл (%)',
@@ -104,6 +128,7 @@ const dict = {
     saving: 'Сохранение…',
     saved: 'Сохранено',
     saveError: 'Не удалось сохранить',
+    submitError: 'Не удалось отправить ответы. Попробуйте ещё раз.',
     offlineBanner:
       'Нет соединения. Ответы сохраняются на устройстве и отправятся при восстановлении связи.',
     retrySync: 'Повторить синхронизацию',
@@ -129,6 +154,8 @@ const dict = {
     dueAtLabel: 'Срок сдачи',
     allowLateLabel: 'Разрешить сдачу после срока',
     assignSubmit: 'Назначить',
+    assignPrevious: 'Этот тест уже назначали получателю. Последнее назначение — {date}.',
+    assignAgain: 'Назначить ещё раз',
     assignSuccess: 'Тест назначен',
     resultsTitle: 'Результаты и оценивание',
     allAttempts: 'Все попытки',
@@ -155,6 +182,19 @@ const dict = {
     unpublishResultsBtn: 'Снять результаты с публикации',
     regradeBtn: 'Пересчитать оценку',
     resultHistoryTitle: 'История изменений результата',
+    createdState: 'Создано',
+    inProgressState: 'В работе',
+    submittedState: 'Отправлено',
+    completedState: 'Завершено',
+    cancelledState: 'Отменено',
+    invalidatedState: 'Аннулировано',
+    attemptStarted: 'Начало работы',
+    attemptSubmitted: 'Отправка ответов',
+    deadlineExceeded: 'Срок сдачи истёк',
+    attemptInvalidated: 'Аннулирование попытки',
+    resultsPublished: 'Публикация результатов',
+    resultsUnpublished: 'Снятие результатов с публикации',
+    regraded: 'Пересчёт оценки',
     loadError: 'Не удалось загрузить данные. Повторите попытку.',
     saveReviewSuccess: 'Оценки и комментарии сохранены.',
     score: 'баллов',
@@ -233,6 +273,8 @@ const dict = {
     newVersionDraftNotice:
       'Вы редактируете новую версию. Изменения вступят в силу только после публикации новой версии.',
     versionHistory: 'История версий',
+    noVersions: 'У этого теста пока нет сохранённых версий.',
+    versionQuestions: 'Вопросы',
     noQuestionsYet: 'Пока нет ни одного вопроса. Добавьте вопрос ниже или импортируйте из банка.',
     savedToBankNotice: 'Вопрос сохранён в банк вопросов.',
     importedFromBankNotice: 'Вопрос добавлен из банка.',
@@ -271,18 +313,33 @@ const dict = {
     saveDraft: 'Save draft',
     submit: 'Submit & Evaluate',
     questionBank: 'Question bank',
+    bankArchivedOnly: 'Archived only',
+    bankNoArchived: 'No archived questions yet.',
+    bankEmpty: 'No questions in the bank yet.',
+    bankArchived: 'Question archived.',
+    bankRestored: 'Question restored.',
     addQuestion: 'Add question',
     archive: 'Archive',
     restore: 'Restore',
     exportJson: 'Export JSON',
     importJson: 'Import JSON',
+    bankImportFile: 'Question file',
+    bankImportHint: 'Up to 200 questions in one JSON file up to 1 MB. Your duplicate questions are skipped, including archived ones.',
+    bankTemplate: 'Download example',
+    bankExamplePrompt: 'There are 60 minutes in one hour.',
+    bankImportSubmit: 'Import ({count})',
+    bankImportResult: 'Questions added — {added}. Duplicates skipped — {skipped}.',
+    bankInvalidFile: 'Choose a JSON file up to 1 MB with an items array of 1 to 200 questions. Download the example to see the format.',
+    bankInvalidItem: 'Check question {num} against the example. No questions were added.',
+    bankImportFailed: 'Could not confirm the import. Try sending the same file again.',
     analyticsTitle: 'Progress Analytics',
     totalAttempts: 'Total attempts',
     completedAttempts: 'Completed',
     averagePct: 'Average %',
     bestPct: 'Best %',
     telemetryClientNote:
-      'Keystroke cadence & WPM trajectory measured client-side (telemetryVerified: false); duration and text evaluated server-side.',
+      'Your device measures typing speed and rhythm. The server verifies only the duration and typed text.',
+    memoryCell: 'Row {row}, column {column}',
     memorizeHint: 'Memorize the highlighted cells...',
     recallHint: 'Select the recalled cells',
     checkRound: 'Next round',
@@ -318,7 +375,7 @@ const dict = {
     typingNewTest: 'New test',
     typingZenHint: 'Zen mode: type freely at your own pace and click Submit when done',
     typingResultTitle: 'Training Results',
-    typingSpeedGraph: 'Speed (WPM / Raw) & Errors Trajectory',
+    typingSpeedGraph: 'Typing speed and errors',
     typingHistoryTitle: 'Recent Results',
     typingSpeedTrend: 'Typing speed over time',
     typingCurrency: 'Currency',
@@ -337,6 +394,13 @@ const dict = {
     scoreSummary: 'Evaluation',
     revisionSynced: 'Draft synced.',
     pluginLabel: 'Activity plugin',
+    category_assessment: 'Assessments',
+    category_typing: 'Typing',
+    category_memory: 'Memory',
+    category_math: 'Math',
+    category_logic: 'Logic',
+    otherTypingMode: 'Other typing mode',
+    otherQuestionType: 'Other question type',
     titleLabel: 'Title',
     timeLimitSec: 'Time limit (sec)',
     passingScorePct: 'Passing score (%)',
@@ -353,6 +417,7 @@ const dict = {
     saving: 'Saving…',
     saved: 'Saved',
     saveError: 'Save error',
+    submitError: 'Could not submit this attempt. Please try again.',
     offlineBanner: 'You are offline. Answers are saved locally and will sync when reconnected.',
     retrySync: 'Retry sync',
     multiTabConflict: 'Updated from another tab — data synced.',
@@ -380,6 +445,8 @@ const dict = {
     dueAtLabel: 'Due at',
     allowLateLabel: 'Allow late submissions',
     assignSubmit: 'Assign',
+    assignPrevious: 'This recipient has already been assigned this assessment. Last assigned on {date}.',
+    assignAgain: 'Assign again',
     assignSuccess: 'Assessment assigned',
     resultsTitle: 'Results & Grading',
     allAttempts: 'All attempts',
@@ -409,6 +476,19 @@ const dict = {
     unpublishResultsBtn: 'Unpublish results',
     regradeBtn: 'Recalculate / Regrade',
     resultHistoryTitle: 'Result change history',
+    createdState: 'Created',
+    inProgressState: 'In progress',
+    submittedState: 'Submitted',
+    completedState: 'Completed',
+    cancelledState: 'Cancelled',
+    invalidatedState: 'Invalidated',
+    attemptStarted: 'Attempt started',
+    attemptSubmitted: 'Answers submitted',
+    deadlineExceeded: 'Deadline exceeded',
+    attemptInvalidated: 'Attempt invalidated',
+    resultsPublished: 'Results published',
+    resultsUnpublished: 'Results unpublished',
+    regraded: 'Score recalculated',
     backToList: 'Back to assessments',
     loadError: 'Failed to load data. Please try again.',
     saveReviewSuccess: 'Grading and comments saved.',
@@ -487,6 +567,8 @@ const dict = {
     newVersionDraftNotice:
       'You are editing a new version. Changes take effect only after publishing the new version.',
     versionHistory: 'Version history',
+    noVersions: 'No versions of this assessment have been saved yet.',
+    versionQuestions: 'Questions',
     noQuestionsYet: 'No questions yet. Add a question below or import from the question bank.',
     savedToBankNotice: 'Question saved to the question bank.',
     importedFromBankNotice: 'Question imported from the bank.',
@@ -524,6 +606,64 @@ export function actT(
   return params ? i18n.global.t(message, params) : i18n.global.t(message);
 }
 
+type ActivityMessage = keyof (typeof dict)['en'];
+const attemptStates = {
+  CREATED: 'createdState',
+  IN_PROGRESS: 'inProgressState',
+  SUBMITTED: 'submittedState',
+  PENDING_REVIEW: 'manualReviewBadge',
+  EVALUATED: 'evaluatedTab',
+  COMPLETED: 'completedState',
+  EXPIRED: 'expiredState',
+  CANCELLED: 'cancelledState',
+  INVALIDATED: 'invalidatedState',
+} as const satisfies Record<ActivityAttempt['state'], ActivityMessage>;
+const attemptReasons = {
+  attempt_started: 'attemptStarted',
+  attempt_submitted: 'attemptSubmitted',
+  deadline_exceeded: 'deadlineExceeded',
+  manual_review: 'manualReviewBadge',
+  regrade: 'regraded',
+  results_published: 'resultsPublished',
+  results_unpublished: 'resultsUnpublished',
+  attempt_invalidated: 'attemptInvalidated',
+} as const satisfies Record<string, ActivityMessage>;
+
+function activityLabel(
+  keys: Readonly<Record<string, ActivityMessage>>,
+  value: string,
+  fallback?: string,
+): string {
+  const key = Object.hasOwn(keys, value) ? keys[value] : undefined;
+  return key ? actT(key) : codeLabel(undefined, value, fallback);
+}
+
+export function activityStatusLabel(value: string): string {
+  return codeLabel(`activity.status${value}`, value);
+}
+
+export function activityCategoryLabel(value: string): string {
+  return codeLabel(`activity.category_${value}`, value, 'common.otherCategory');
+}
+
+export function questionTypeLabel(value: string): string {
+  return codeLabel(`activity.questionType_${value}`, value, 'activity.otherQuestionType');
+}
+
+export function attemptStateLabel(value: string): string {
+  return activityLabel(attemptStates, value);
+}
+
+export function attemptReasonLabel(value: string): string {
+  return activityLabel(attemptReasons, value, 'common.otherReason');
+}
+
+export function attemptTransitionLabel(previous: string | null, next: string): string {
+  return previous && previous !== next
+    ? `${attemptStateLabel(previous)} → ${attemptStateLabel(next)}`
+    : attemptStateLabel(next);
+}
+
 export const typingSubmodeKeys = {
   time: 'typingSubmodeTime',
   words: 'typingSubmodeWords',
@@ -533,7 +673,5 @@ export const typingSubmodeKeys = {
 } as const satisfies Record<TypingSubmode, keyof (typeof dict)['en']>;
 
 export function typingSubmodeLabel(value: string): string {
-  return Object.hasOwn(typingSubmodeKeys, value)
-    ? actT(typingSubmodeKeys[value as TypingSubmode])
-    : value;
+  return activityLabel(typingSubmodeKeys, value, 'activity.otherTypingMode');
 }

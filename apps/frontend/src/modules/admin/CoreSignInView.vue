@@ -28,13 +28,13 @@ const props = withDefaults(
   defineProps<{
     title?: string;
     fieldPrefix?: 'admin' | 'education';
-    additionalMethods?: boolean;
+    externalProviders?: boolean;
     onSignedIn?: () => Promise<void>;
   }>(),
   {
     title: undefined,
     fieldPrefix: 'admin',
-    additionalMethods: true,
+    externalProviders: true,
     onSignedIn: undefined,
   },
 );
@@ -83,7 +83,7 @@ const providerAction = useAsyncAction(async () => {
 });
 const selectedProvider = ref<CoreExternalProvider | null>(null);
 onMounted(async () => {
-  if (!props.additionalMethods) return;
+  if (!props.externalProviders) return;
   try {
     const values = await coreAdminAuth.providers(providerController.signal);
     if (active) providers.value = values;
@@ -137,7 +137,7 @@ const { submitting, message, error, run, clearError } = useAsyncAction(async () 
 
 const retryingRestore = ref(false);
 async function retryRestore(): Promise<void> {
-  if (retryingRestore.value) return;
+  if (retryingRestore.value || submitting.value || providerAction.submitting.value) return;
   retryingRestore.value = true;
   try {
     await auth.restoreBrowserSession(true);
@@ -207,7 +207,7 @@ function restart(): void {
 }
 
 async function onSubmit(): Promise<void> {
-  if (submitting.value || providerAction.submitting.value) return;
+  if (retryingRestore.value || submitting.value || providerAction.submitting.value) return;
   loginMethod.value = 'password';
   if (step.value === 'login' && !login.validate()) return;
   if (step.value === 'password_change_required') {
@@ -246,7 +246,13 @@ async function onSubmit(): Promise<void> {
   }
 }
 async function signInWithPasskey(): Promise<void> {
-  if (submitting.value || providerAction.submitting.value || passkeySupport !== 'available') return;
+  if (
+    retryingRestore.value ||
+    submitting.value ||
+    providerAction.submitting.value ||
+    passkeySupport !== 'available'
+  )
+    return;
   loginMethod.value = 'passkey';
   await run();
 }
@@ -276,10 +282,14 @@ async function signInWithPasskey(): Promise<void> {
       (submitting && loginMethod === 'passkey') ||
       providerAction.submitting.value
     "
+    passkey
+    :passkey-pending="submitting && loginMethod === 'passkey'"
+    @passkey="signInWithPasskey"
+    @cancel-passkey="restart"
     @submit="onSubmit"
   >
     <template
-      v-if="step === 'login' && (additionalMethods || auth.restoreUnavailable || retryingRestore)"
+      v-if="step === 'login' && (providers.length || auth.restoreUnavailable || retryingRestore)"
       #alternatives
     >
       <AppButton
@@ -287,33 +297,10 @@ async function signInWithPasskey(): Promise<void> {
         variant="secondary"
         block
         :loading="retryingRestore"
+        :disabled="submitting || providerAction.submitting.value"
         @click="retryRestore"
       >
         {{ $t('auth.retrySessionRestore') }}
-      </AppButton>
-      <AppButton
-        v-if="additionalMethods"
-        leading-icon="login"
-        variant="secondary"
-        block
-        :loading="submitting && loginMethod === 'passkey'"
-        :disabled="submitting || providerAction.submitting.value || passkeySupport !== 'available'"
-        @click="signInWithPasskey"
-      >
-        {{ $t('coreCredentials.signIn') }}
-      </AppButton>
-      <p
-        v-if="additionalMethods && passkeySupport !== 'available'"
-        class="core-auth-hint"
-      >
-        {{ $t(`coreCredentials.${passkeySupport}`) }}
-      </p>
-      <AppButton
-        v-if="submitting && loginMethod === 'passkey'"
-        variant="secondary"
-        @click="restart"
-      >
-        {{ $t('common.cancel') }}
       </AppButton>
       <AppButton
         v-for="provider in providers"
@@ -321,7 +308,7 @@ async function signInWithPasskey(): Promise<void> {
         variant="secondary"
         block
         :loading="providerAction.submitting.value && selectedProvider === provider"
-        :disabled="submitting || providerAction.submitting.value"
+        :disabled="submitting || providerAction.submitting.value || retryingRestore"
         @click="signInWith(provider)"
       >
         {{

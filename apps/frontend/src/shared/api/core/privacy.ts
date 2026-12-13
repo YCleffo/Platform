@@ -1,3 +1,4 @@
+import { isUuid as uuid } from '@/shared/api/guards';
 import { coreAdminHttp } from './adminHttp';
 import { ApiResponseError, NetworkError } from '../errors';
 export const privacyTypes = [
@@ -52,8 +53,6 @@ export interface PrivacyResponse {
 const object = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
-const uuid = (v: unknown): v is string =>
-  typeof v === 'string' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
 const nullable = (v: unknown) => v === null || typeof v === 'string';
 function deadline(v: unknown): boolean {
   return (

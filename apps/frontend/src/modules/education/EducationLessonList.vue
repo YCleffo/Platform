@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { educationStatusVariant } from './status';
 import { computed } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
-import EducationStatusBadge from './EducationStatusBadge.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import {
   formatCalendarDate,
@@ -9,7 +10,7 @@ import {
   isoToZonedDateTime,
 } from '@/shared/formatting/calendar';
 import { useEducationI18n } from './i18n';
-import type { PortalLesson } from './api';
+import type { PortalLesson } from './educationTypes';
 import { resultStatusKey } from './journal';
 
 const props = defineProps<{
@@ -62,9 +63,12 @@ function when(lesson: PortalLesson): string {
       </div>
     </template>
     <template #cell-status="{ row }">
-      <EducationStatusBadge :status="row.status">
+      <AppBadge
+        size="s"
+        :variant="educationStatusVariant(row.status)"
+      >
         {{ t(`education.${row.status}`) }}
-      </EducationStatusBadge>
+      </AppBadge>
     </template>
     <template #cell-result="{ row }">
       <div class="education-lesson-content">
@@ -72,18 +76,20 @@ function when(lesson: PortalLesson): string {
           v-if="row.attendance || row.resultStatus"
           class="education-lesson-statuses"
         >
-          <EducationStatusBadge
+          <AppBadge
+            size="s"
             v-if="row.attendance"
-            :status="row.attendance"
+            :variant="educationStatusVariant(row.attendance)"
           >
             {{ t(`education.${row.attendance === 'absent' ? 'absentStatus' : row.attendance}`) }}
-          </EducationStatusBadge>
-          <EducationStatusBadge
+          </AppBadge>
+          <AppBadge
+            size="s"
             v-if="row.resultStatus"
-            :status="row.resultStatus"
+            :variant="educationStatusVariant(row.resultStatus)"
           >
             {{ t(`education.${resultStatusKey(row.resultStatus)}`) }}
-          </EducationStatusBadge>
+          </AppBadge>
         </div>
         <p v-if="row.resultComment">{{ row.resultComment }}</p>
       </div>

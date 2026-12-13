@@ -7,6 +7,7 @@ namespace App\Core\Audit\Api;
 use App\Api\Shared\ApiMessage;
 use App\Api\Shared\OffsetPagination;
 use App\Api\Shared\ResponseFactory;
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -31,9 +32,10 @@ final readonly class ListAuditEventsAction
         $action = $query['action'] ?? null;
         $success = $query['success'] ?? null;
         $actor = $query['actorAccountId'] ?? null;
-        if (($action !== null && (!is_string($action) || strlen($action) > 180))
+        if (($action !== null && (!is_string($action) || !mb_check_encoding($action, 'UTF-8')
+                || mb_strlen($action) > 180 || preg_match('/[\x00-\x1F\x7F]/', $action)))
             || ($success !== null && !in_array($success, ['true', 'false'], true))
-            || ($actor !== null && (!is_string($actor) || preg_match('/^[a-f0-9-]{36}$/Di', $actor) !== 1))) {
+            || ($actor !== null && (!is_string($actor) || !Uuid::isValid($actor)))) {
             return $this->responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
@@ -41,8 +43,8 @@ final readonly class ListAuditEventsAction
         $where = [];
         $params = [];
         if (is_string($action) && $action !== '') {
-            $where[] = 'action LIKE :action';
-            $params[':action'] = $action . '%';
+            $where[] = 'starts_with(action, :action)';
+            $params[':action'] = $action;
         }
         if ($success !== null) {
             $where[] = 'success = :success';

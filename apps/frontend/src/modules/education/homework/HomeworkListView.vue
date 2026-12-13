@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { educationStatusVariant } from '../status';
+import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import { formatDateTime } from '@/shared/formatting/date';
 import AppDataTable, {
   type AppDataTableColumn,
   type AppDataTableSort,
 } from '@/shared/ui/data/AppDataTable.vue';
-import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import { isTerminalPageError } from '@/shared/ui/feedback/AppErrorState.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -17,11 +18,10 @@ import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import { useEducationWorkspace } from '../workspace';
 import { studentSession } from '../student/session';
 import { useEducationI18n } from '../i18n';
-import { educationApi } from '../api';
-import EducationState from '../EducationState.vue';
+import EducationStudentPicker from '../EducationStudentPicker.vue';
 import EducationGroupPicker from '../EducationGroupPicker.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
-import { educationPageErrorKind, useEducationError } from '../resources';
+import { useEducationFeedback } from '../resources';
 import { useEducationCollectionSearch } from '../useEducationCollectionSearch';
 import GroupNavigation from '../GroupNavigation.vue';
 import {
@@ -32,20 +32,19 @@ import {
   studentState,
   type HomeworkAssignment,
 } from './api';
-import { useOrganizationResource } from '../organizationResource';
+import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
 const props = defineProps<{ student?: boolean }>();
 const workspace = useEducationWorkspace(),
   route = useRoute(),
   router = useRouter();
 const { t, locale } = useEducationI18n();
-const issue = useEducationError();
+const { issue } = useEducationFeedback();
 const org = () => (props.student ? studentSession.organizationId : workspace.organizationId);
 const { queryString, search, offset: currentOffset, applySearch } = useEducationCollectionSearch();
 const state = ref(queryString(props.student ? 'state' : 'status')),
   group = ref(queryString('groupId')),
   studentId = ref(queryString('studentId'));
 const overdue = ref(queryString('overdue') === 'true');
-const studentOffset = ref(0);
 const filters = computed(() => ({
   search: queryString('search'),
   [props.student ? 'state' : 'status']: queryString(props.student ? 'state' : 'status'),
@@ -78,7 +77,7 @@ const { data, loading, error, refresh } = useOrganizationResource(
       : homeworkApi.list(organization, filters.value, signal),
   [filters, () => props.student],
 );
-const errorKind = computed(() => educationPageErrorKind(error.value));
+const errorKind = computed(() => resolvePageErrorKind(error.value));
 const pagination = computed(() => {
   const page = data.value;
   return page
@@ -137,14 +136,6 @@ const columns = computed<AppDataTableColumn<HomeworkRow>[]>(() => [
       ]
     : []),
 ]);
-const choices = useOrganizationResource(
-  org,
-  async (organization, signal) => {
-    if (props.student) return null;
-    return educationApi.students(organization, studentOffset.value, signal);
-  },
-  [studentOffset, () => props.student],
-);
 const hasFilters = computed(
   () =>
     !!filters.value.search ||
@@ -180,7 +171,6 @@ function reset(): void {
   group.value = '';
   studentId.value = '';
   overdue.value = false;
-  studentOffset.value = 0;
   void router.replace({ query: {} });
 }
 function page(offset: number): void {
@@ -209,13 +199,14 @@ const timezone = computed(() =>
       />
     </template>
     <AppDataTable
+      refreshable
       :columns="columns"
       :rows="homeworkRows"
       :label="t(student ? 'education.myHomework' : 'education.homework')"
       :loading="loading"
       :error="error ? issue(error) : null"
       :empty="t('education.noHomeworkAtAll')"
-      :search-active="hasFilters"
+      :search-active="hasFilters || Boolean(search.trim())"
       :search-empty="t('education.noHomework')"
       :pagination="pagination"
       :sort="sort"
@@ -265,19 +256,10 @@ const timezone = computed(() =>
                 :active-only="false"
                 :label="t('education.group')"
               />
-              <AppDropdown
-                v-if="choices.data.value"
+              <EducationStudentPicker
                 v-model="studentId"
                 clearable
-                searchable
                 :label="t('education.student')"
-                show-label
-                :options="
-                  choices.data.value.items.map((item) => ({
-                    value: item.id,
-                    label: item.name ?? item.id,
-                  }))
-                "
               />
             </template>
             <AppCheckbox
@@ -286,17 +268,6 @@ const timezone = computed(() =>
               :label="t('education.homeworkOverdue')"
             />
           </div>
-          <template v-if="!student && choices.data.value">
-            <AppPagination
-              mode="offset"
-              :label="t('education.students')"
-              :offset="studentOffset"
-              :limit="50"
-              :next-offset="choices.data.value.nextOffset"
-              :loading="choices.loading.value"
-              @update:offset="studentOffset = $event"
-            />
-          </template>
           <template #actions>
             <AppButton
               leading-icon="check"
@@ -315,23 +286,8 @@ const timezone = computed(() =>
             </AppButton>
           </template>
         </AppFormPage>
-        <EducationState
-          v-if="choices.error.value"
-          :error="choices.error.value"
-          @retry="choices.refresh"
-        />
       </template>
-      <template #toolbar-actions="{ compact }">
-        <AppButton
-          :label="t('education.refresh')"
-          :icon="compact ? undefined : 'restart'"
-          :leading-icon="compact ? 'restart' : undefined"
-          :loading="loading"
-          variant="secondary"
-          @click="refresh"
-        >
-          <template v-if="compact">{{ t('education.refresh') }}</template>
-        </AppButton>
+      <template #toolbar-actions>
         <AppButton
           v-if="!student"
           :to="{
@@ -360,9 +316,12 @@ const timezone = computed(() =>
         </RouterLink>
       </template>
       <template #cell-rowStatus="{ row }">
-        <EducationStatusBadge :status="row.rowStatus">
+        <AppBadge
+          size="s"
+          :variant="educationStatusVariant(row.rowStatus)"
+        >
           {{ t(`education.homework${row.rowStatus}`) }}
-        </EducationStatusBadge>
+        </AppBadge>
       </template>
       <template #cell-dueAt="{ row }">
         <span :class="{ 'app-feedback-error': row.isOverdue }">

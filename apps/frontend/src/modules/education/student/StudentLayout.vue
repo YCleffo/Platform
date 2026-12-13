@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
@@ -7,11 +8,10 @@ import { useEducationI18n } from '../i18n';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { applyContextLocale } from '@/shared/i18n';
-import type { EducationContext } from '../api';
+import type { EducationContext } from '../educationTypes';
 import { educationApi } from '../api';
 import { scopeEducationCache } from '../cache';
 import { studentSession } from './session';
-import EducationState from '../EducationState.vue';
 import EducationPortalLayout from '../EducationPortalLayout.vue';
 import type { MenuGroup } from '@/app/layouts/appNavigationLinks';
 import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
@@ -197,7 +197,7 @@ watch(
         :aria-current="activeSection === 'education-student-notifications' ? 'page' : undefined"
       >
         <Bell
-          :size="18"
+          size="var(--icon-control)"
           aria-hidden="true"
         />
       </AppIconButton>
@@ -206,7 +206,7 @@ watch(
       <RouterView :key="current.id" />
     </template>
     <template v-else-if="!loading && !error">
-      <EducationState :empty="t('education.noStudentOrganization')" />
+      <AppContentState :empty="t('education.noStudentOrganization')" />
       <div class="app-inline-actions">
         <AppButton
           to="/education/student-activate"

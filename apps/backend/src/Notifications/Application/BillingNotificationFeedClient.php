@@ -8,6 +8,10 @@ interface BillingNotificationFeedClient
 {
     public function recipient(string $controlPlaneUrl, string $authorization): ?BillingNotificationBinding;
 
+    /** @param array<string,string> $identity
+     * @return array{binding_id:string,confirmed:bool}|null */
+    public function proposal(string $controlPlaneUrl, string $authorization, array $identity): ?array;
+
     /** @param array<string, string> $identity */
     public function changeRecipient(string $controlPlaneUrl, string $authorization, array $identity, bool $revoke): bool;
     /** @return array<string, mixed> */

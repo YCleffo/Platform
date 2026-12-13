@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { mediaController } from '@/shared/media/mediaController';
@@ -102,6 +104,12 @@ async function startRecording(): Promise<void> {
     mediaRecorder.onstop = () => {
       cleanupStream();
       if (disposed || cancelled) return;
+      isRecording.value = false;
+      isPaused.value = false;
+      if (!chunks.length) {
+        errorMessage.value = t('media.emptyRecording');
+        return;
+      }
       const type = mediaRecorder?.mimeType || 'audio/webm';
       const blob = new Blob(chunks, { type });
       recordedBlob.value = blob;
@@ -144,8 +152,6 @@ function stopRecording(): void {
   if (mediaRecorder && mediaRecorder.state !== 'inactive') {
     mediaRecorder.stop();
   }
-  isRecording.value = false;
-  isPaused.value = false;
 }
 
 function cancelRecording(): void {
@@ -220,7 +226,7 @@ onBeforeUnmount(() => {
     >
       <AppIcon
         name="microphone"
-        :size="20"
+        size="var(--icon-m)"
       />
     </button>
 
@@ -253,7 +259,7 @@ onBeforeUnmount(() => {
       >
         <AppIcon
           name="pause"
-          :size="16"
+          size="var(--icon-s)"
         />
       </button>
 
@@ -267,7 +273,7 @@ onBeforeUnmount(() => {
       >
         <AppIcon
           name="play"
-          :size="16"
+          size="var(--icon-s)"
         />
       </button>
 
@@ -280,7 +286,7 @@ onBeforeUnmount(() => {
       >
         <AppIcon
           name="stop"
-          :size="16"
+          size="var(--icon-s)"
         />
       </button>
 
@@ -293,7 +299,7 @@ onBeforeUnmount(() => {
       >
         <AppIcon
           name="close"
-          :size="16"
+          size="var(--icon-s)"
         />
       </button>
     </div>
@@ -309,25 +315,23 @@ onBeforeUnmount(() => {
         controls
         class="app-audio-recorder__audio-preview"
       />
-      <button
-        type="button"
-        class="app-audio-recorder__action-btn app-audio-recorder__action-btn--discard"
-        @click="cancelRecording"
-      >
-        {{ t('media.discard') }}
-      </button>
-      <button
-        v-tooltip="true"
-        :aria-label="t('media.send')"
-        type="button"
-        class="app-audio-recorder__action-btn app-audio-recorder__action-btn--send"
-        @click="handleSend"
-      >
-        <AppIcon
-          name="send"
-          :size="18"
+      <div class="app-audio-recorder__actions">
+        <AppIconButton
+          :label="t('media.discard')"
+          @click="cancelRecording"
+        >
+          <AppIcon
+            name="trash"
+            size="var(--icon-control)"
+          />
+        </AppIconButton>
+        <AppButton
+          icon="send"
+          :label="t('media.send')"
+          variant="primary"
+          @click="handleSend"
         />
-      </button>
+      </div>
     </div>
 
     <!-- Error State -->
@@ -344,24 +348,25 @@ onBeforeUnmount(() => {
 <style scoped>
 .app-audio-recorder {
   display: flex;
+  flex-wrap: wrap;
+  min-inline-size: 0;
   align-items: center;
-  position: relative;
 }
 
 .app-audio-recorder__btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: max(var(--action-touch-min), var(--control-size-m));
+  height: max(var(--action-touch-min), var(--control-size-m));
   border-radius: var(--radius-circle);
   border: none;
   background-color: var(--surface-2);
   color: var(--text-1);
   cursor: pointer;
   transition:
-    transform var(--theme-transition),
-    background-color var(--theme-transition);
+    var(--theme-transition),
+    transform var(--motion-fast-duration) var(--motion-ease);
 }
 
 .app-audio-recorder__btn:hover {
@@ -376,15 +381,15 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: var(--space-8);
   background: var(--card);
-  border: 1px solid var(--accent);
+  border: var(--control-stroke) solid var(--accent);
   border-radius: var(--radius-card-m);
   padding: var(--space-6) var(--space-12);
   box-shadow: var(--shadow-soft);
 }
 
 .app-audio-recorder__pulse {
-  width: 10px;
-  height: 10px;
+  width: var(--space-10);
+  height: var(--space-10);
   border-radius: var(--radius-circle);
   background-color: var(--danger-text);
   animation: pulse var(--motion-spinner-duration) var(--motion-linear) infinite alternate;
@@ -410,27 +415,27 @@ onBeforeUnmount(() => {
   font-size: var(--type-body-small-emphasis-size);
   line-height: var(--type-body-small-emphasis-line);
   font-weight: var(--type-body-small-emphasis-weight);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   color: var(--text-1);
-  min-width: 36px;
+  min-inline-size: 5ch;
 }
 
 .app-audio-recorder__waveform-wrapper {
-  width: 80px;
+  width: calc(2 * var(--control-size-m));
 }
 
 .app-audio-recorder__control-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: var(--control-size-s);
+  height: var(--control-size-s);
   border-radius: var(--radius-circle);
   border: none;
   background: var(--surface-2);
   color: var(--text-1);
   cursor: pointer;
-  transition: background-color var(--theme-transition);
+  transition: var(--theme-transition);
 }
 
 .app-audio-recorder__control-btn:hover {
@@ -449,50 +454,35 @@ onBeforeUnmount(() => {
 
 .app-audio-recorder__preview {
   display: flex;
+  min-inline-size: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
   background: var(--card);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-card-m);
   padding: var(--space-6) var(--space-12);
 }
 
 .app-audio-recorder__audio-preview {
-  height: 32px;
-  max-width: 200px;
+  height: var(--control-size-s);
+  flex: 1 1 calc(4 * var(--control-size-l));
+  min-inline-size: 0;
 }
 
-.app-audio-recorder__action-btn {
-  border: none;
-  border-radius: var(--radius-card-s);
-  padding: var(--space-6) var(--space-10);
-  font-size: var(--type-body-small-emphasis-size);
-  line-height: var(--type-body-small-emphasis-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-  cursor: pointer;
-  transition: opacity var(--theme-transition);
-}
-
-.app-audio-recorder__action-btn--discard {
-  background: var(--surface-2);
-  color: var(--text-2);
-}
-
-.app-audio-recorder__action-btn--send {
-  background: var(--accent);
-  color: var(--on-accent);
+.app-audio-recorder__actions {
+  display: flex;
+  gap: var(--space-8);
+  margin-inline-start: auto;
 }
 
 .app-audio-recorder__error {
-  position: absolute;
-  top: 100%;
-  left: 0;
+  flex-basis: 100%;
   margin-top: var(--space-4);
   font-size: var(--type-body-small-size);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-weight);
   color: var(--danger-text);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 </style>

@@ -28,9 +28,10 @@ final readonly class HomeworkFileService
 
     public function assertUploadAllowed(Scope $scope, string $id): void
     {
-        $this->db->transaction(fn(): array => $this->editable($scope, Input::uuid($id)));
+        $this->db->transaction(fn(): ?string => $this->editable($scope, Input::uuid($id)));
     }
 
+    /** @param callable():StoredFile $provide */
     private function persistUpload(Scope $scope, string $id, callable $provide): array
     {
         $stored = null;
@@ -39,8 +40,7 @@ final readonly class HomeworkFileService
                 $scope,
                 $scope->studentId === null ? 'homework_upload_material' : 'homework_upload_submission',
                 function () use ($scope, $id, $provide, &$stored): array {
-                    $detail = $this->editable($scope, Input::uuid($id));
-                    $recipient = $scope->studentId === null ? null : $detail['recipient']['id'];
+                    $recipient = $this->editable($scope, Input::uuid($id));
                     $count = (int) $this->db->createCommand(
                         'SELECT count(*) FROM education.homework_files f
                         WHERE assignment_id=CAST(:id AS uuid) AND ((:recipient::uuid IS NULL AND purpose=\'material\')
@@ -84,13 +84,13 @@ final readonly class HomeworkFileService
             throw new EducationError(403, 'access_denied');
         }
         return $this->mutations->run($scope, 'homework_delete_submission_file', function () use ($scope, $id, $fileId): array {
-            $detail = $this->editable($scope, Input::uuid($id));
+            $recipient = $this->editable($scope, Input::uuid($id));
             $this->db->createCommand(
                 'DELETE FROM education.homework_draft_files WHERE recipient_id=:recipient::uuid AND file_id=:file::uuid',
-                [':recipient' => $detail['recipient']['id'], ':file' => Input::uuid($fileId)],
+                [':recipient' => $recipient, ':file' => Input::uuid($fileId)],
             )->execute();
             // Submitted version links and immutable bytes survive removing the draft attachment.
-            return $this->homework->read('student_detail', $scope, [], $id);
+            return $this->homework->readDetail($scope, $id, true);
         });
     }
 
@@ -103,9 +103,9 @@ final readonly class HomeworkFileService
         if (!is_array($file)) {
             throw new EducationError(404, 'file_not_found');
         }
-        $detail = $this->homework->read($scope->studentId === null ? 'teacher_detail' : 'student_detail', $scope, [], (string) $file['assignment_id']);
+        $detail = $this->homework->readDetail($scope, (string) $file['assignment_id'], $scope->studentId !== null);
         if ($file['recipient_id'] !== null) {
-            if ($scope->studentId !== null && $file['recipient_id'] !== $detail['recipient']['id']) {
+            if ($scope->studentId !== null && $file['recipient_id'] !== ($detail['recipient']['id'] ?? null)) {
                 throw new EducationError(404, 'file_not_found');
             }
             if ($scope->studentId === null) {
@@ -136,30 +136,31 @@ final readonly class HomeworkFileService
             'name' => (string) $file['name'], 'mime' => (string) $file['mime'], 'size' => (int) $file['size_bytes'], 'sha256' => (string) $file['sha256']];
     }
 
-    private function editable(Scope $scope, string $id): array
+    private function editable(Scope $scope, string $id): ?string
     {
         // All file mutations lock the assignment first, matching publish/submit lock order.
         $this->db->createCommand(
             'SELECT id FROM education.homework_assignments WHERE id=:id::uuid AND organization_id=:org::uuid FOR UPDATE',
             [':id' => $id, ':org' => $scope->organizationId],
         )->queryOne();
-        $detail = $this->homework->read($scope->studentId === null ? 'teacher_detail' : 'student_detail', $scope, [], $id);
+        $detail = $this->homework->readDetail($scope, $id, $scope->studentId !== null);
         if ($scope->studentId === null) {
             if ($detail['assignment']['status'] !== 'DRAFT') {
                 throw new EducationError(409, 'materials_locked');
             }
-        } else {
-            if ($detail['assignment']['status'] !== 'PUBLISHED' || !in_array($detail['submission']['state'], ['NOT_STARTED','IN_PROGRESS','RETURNED'], true)) {
-                throw new EducationError(409, 'submission_not_editable');
-            }
-            if ($detail['submission']['id'] === null) {
-                $detail = $this->homework->write('save_draft', $scope, ['version' => 0, 'text' => ''], $id);
-            }
-            $this->db->createCommand(
-                'SELECT id FROM education.homework_submissions WHERE recipient_id=:id::uuid FOR UPDATE',
-                [':id' => $detail['recipient']['id']],
-            )->queryOne();
+            return null;
         }
-        return $detail;
+        if (!isset($detail['recipient'], $detail['submission']) || $detail['assignment']['status'] !== 'PUBLISHED' || !in_array($detail['submission']['state'], ['NOT_STARTED','IN_PROGRESS','RETURNED'], true)) {
+            throw new EducationError(409, 'submission_not_editable');
+        }
+        if ($detail['submission']['id'] === null) {
+            $this->homework->write('save_draft', $scope, ['version' => 0, 'text' => ''], $id);
+        }
+        $recipient = Input::uuid($detail['recipient']['id']);
+        $this->db->createCommand(
+            'SELECT id FROM education.homework_submissions WHERE recipient_id=:id::uuid FOR UPDATE',
+            [':id' => $recipient],
+        )->queryOne();
+        return $recipient;
     }
 }

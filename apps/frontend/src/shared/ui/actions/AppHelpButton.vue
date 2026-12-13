@@ -16,7 +16,7 @@ defineProps<{ text: string; context?: string }>();
       size="xs"
       :tooltip="false"
     >
-      <CircleHelp :size="16" />
+      <CircleHelp size="var(--icon-s)" />
     </AppIconButton>
   </span>
 </template>

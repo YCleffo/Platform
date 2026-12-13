@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppRecoveryCodes from '@/shared/ui/surfaces/AppRecoveryCodes.vue';
 import AppAuthenticatorSetup from '@/shared/ui/settings/AppAuthenticatorSetup.vue';
+import AppPasskeys from '@/shared/ui/settings/AppPasskeys.vue';
 import { createCommercialAuthApi } from '@/shared/api/commercial/auth';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import type { TotpSetup } from '@/shared/types';
@@ -15,6 +16,10 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 
 const { t } = useI18n();
+defineProps<{ managePasskeys?: boolean }>();
+const expanded = ref(false);
+const passwordField = ref<InstanceType<typeof AppPasswordInput> | null>(null);
+const passkeyRevision = ref(0);
 const uid = useId();
 const api = createCommercialAuthApi(operatorHttp);
 const password = ref('');
@@ -46,7 +51,7 @@ async function run(action: (current: () => boolean) => Promise<void>): Promise<v
   }
 }
 async function reauth(): Promise<void> {
-  await run(async () => {
+  await run(async (current) => {
     const currentMode = mode.value;
     const submittedCode =
       (currentMode === 'totp' ? reauthCode.value : reauthRecoveryCode.value).trim() || undefined;
@@ -56,6 +61,7 @@ async function reauth(): Promise<void> {
       password: password.value,
       ...(currentMode === 'recovery' ? { recoveryCode: submittedCode } : { code: submittedCode }),
     });
+    if (current()) passkeyRevision.value++;
   });
 }
 async function begin(): Promise<void> {
@@ -79,6 +85,7 @@ async function confirm(): Promise<void> {
   });
 }
 function clearEnrollment(): void {
+  expanded.value = false;
   password.value = '';
   reauthCode.value = '';
   reauthRecoveryCode.value = '';
@@ -97,6 +104,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <AppDisclosure
+    v-model="expanded"
     class="operator-security"
     :label="t('operator.sessionSecurity')"
   >
@@ -110,6 +118,7 @@ onBeforeUnmount(() => {
         @submit="reauth"
       >
         <AppPasswordInput
+          ref="passwordField"
           :id="uid + 'operator-reauth-password'"
           v-model="password"
           :label="t('auth.password')"
@@ -166,12 +175,20 @@ onBeforeUnmount(() => {
       >
         {{ message }}
       </p>
+      <AppPasskeys
+        v-if="managePasskeys && expanded"
+        :key="`${operatorEpoch}-${passkeyRevision}`"
+        :api="api"
+        :epoch="operatorEpoch"
+        show-title
+        @confirm-identity="passwordField?.focus()"
+      />
     </div>
   </AppDisclosure>
 </template>
 <style scoped>
 .operator-security {
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   padding: var(--space-8) var(--space-12);
 }

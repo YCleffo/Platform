@@ -5,6 +5,7 @@ import { useToast } from '@/shared/composables/useToast';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { useOperationsCenter } from './useOperationsCenter';
+import { operationTitle } from './workspaceLabels';
 
 const { t } = useI18n();
 const operations = useOperationsCenter();
@@ -36,7 +37,9 @@ async function handleUndo(operationId: string): Promise<void> {
       data-testid="undo-toast-item"
     >
       <div class="undo-toast__copy">
-        <strong class="undo-toast__title">{{ entry.title }}</strong>
+        <strong class="undo-toast__title">
+          {{ operationTitle(entry.actionCode, entry.title) }}
+        </strong>
         <span
           v-if="entry.error"
           class="undo-toast__error"
@@ -68,7 +71,7 @@ async function handleUndo(operationId: string): Promise<void> {
           @click="handleUndo(entry.operationId)"
         >
           <Undo2
-            :size="14"
+            size="var(--icon-xs)"
             aria-hidden="true"
           />
           {{
@@ -82,7 +85,7 @@ async function handleUndo(operationId: string): Promise<void> {
           @click="operations.dismissUndo(entry.operationId)"
         >
           <X
-            :size="16"
+            size="var(--icon-s)"
             aria-hidden="true"
           />
         </AppIconButton>
@@ -107,7 +110,7 @@ async function handleUndo(operationId: string): Promise<void> {
   border-radius: var(--radius-control-l);
   background: var(--overlay-surface);
   color: var(--text-1);
-  border: 1px solid var(--border-strong);
+  border: var(--control-stroke) solid var(--border-strong);
   box-shadow: var(--shadow-modal);
   transition: var(--theme-transition);
 }

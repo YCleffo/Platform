@@ -128,11 +128,17 @@ final readonly class EducationLessonService
         return $this->store->group($scope, $id) ?? throw new EducationError(404, 'not_found');
     }
 
-    /** @return array<string,mixed> */
-    public function groupStudents(Scope $scope, string $id, int $offset): array
+    /**
+     * @param array<array-key,mixed> $query
+     * @return array<string,mixed>
+     */
+    public function groupStudents(Scope $scope, string $id, int $offset, array $query): array
     {
         $this->group($scope, $id);
-        return EducationPage::peoplePage($this->access, $scope, $this->store->groupStudents($scope, $id, $offset), $offset);
+        return EducationPage::studentsPage(
+            $this->access, $scope, $offset, $query,
+            fn(int $cursor): array => $this->store->groupStudents($scope, $id, $cursor),
+        );
     }
 
     /** @param array<string,mixed> $group */

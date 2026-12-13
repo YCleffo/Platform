@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { useEducationFeedback } from '../resources';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
@@ -8,12 +10,13 @@ import { onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import { formatDateTime } from '@/shared/formatting/date';
-import EducationState from '../EducationState.vue';
 import { deviceApi, type Device } from './api';
+import { deviceLabel } from './deviceActionLabels';
+const { stateError } = useEducationFeedback();
 
 const props = defineProps<{ device: Device; organizationId: string }>();
 const emit = defineEmits<{ close: [] }>();
-const { t, te, locale } = useI18n();
+const { t, locale } = useI18n();
 const tabs = ['sessionHistory', 'eventHistory', 'commandHistory'] as const;
 type HistoryTab = (typeof tabs)[number];
 const activeTab = ref<HistoryTab>('sessionHistory');
@@ -26,10 +29,6 @@ const rows = ref<
   { id: string; title: string; date: string; status?: string; endedAt?: string | null }[]
 >([]);
 let controller: AbortController | undefined;
-
-function label(key: string, fallback: string): string {
-  return te(`education.${key}`) ? t(`education.${key}`) : fallback;
-}
 
 async function load(): Promise<void> {
   controller?.abort();
@@ -49,7 +48,7 @@ async function load(): Promise<void> {
         id: session.id,
         title: session.studentName || session.studentId,
         date: session.startedAt,
-        status: label(`session_${session.status.toLowerCase()}`, session.status),
+        status: deviceLabel('session', session.status, t),
         endedAt: session.endedAt,
       }));
       limit.value = page.limit;
@@ -59,7 +58,7 @@ async function load(): Promise<void> {
       if (signal.aborted) return;
       rows.value = page.items.map((event) => ({
         id: event.id,
-        title: label(`deviceEvent_${event.kind}`, event.kind),
+        title: deviceLabel('deviceEvent', event.kind, t),
         date: event.createdAt,
         status: transitionLabel(event),
       }));
@@ -70,9 +69,9 @@ async function load(): Promise<void> {
       if (signal.aborted) return;
       rows.value = page.items.map((command) => ({
         id: command.id,
-        title: label(`deviceCommand_${command.kind}`, command.kind),
+        title: deviceLabel('deviceCommand', command.kind, t),
         date: command.createdAt,
-        status: label(`command_${command.status.toLowerCase()}`, command.status),
+        status: deviceLabel('command', command.status, t),
       }));
       limit.value = page.limit;
       nextOffset.value = page.nextOffset;
@@ -90,11 +89,7 @@ function transitionLabel(
   if (event.kind !== 'session_state' || Array.isArray(event.payload)) return;
   const { from, status } = event.payload;
   if (typeof from !== 'string' || typeof status !== 'string') return;
-  const previous = `session_${from.toLowerCase()}`;
-  const next = `session_${status.toLowerCase()}`;
-  if (te(`education.${previous}`) && te(`education.${next}`)) {
-    return `${t(`education.${previous}`)} → ${t(`education.${next}`)}`;
-  }
+  return `${deviceLabel('session', from, t)} → ${deviceLabel('session', status, t)}`;
 }
 
 function selectTab(tab: HistoryTab): void {
@@ -129,10 +124,11 @@ onScopeDispose(() => controller?.abort());
         </AppButton>
       </div>
     </template>
-    <EducationState
+    <AppContentState
       :loading="loading"
-      :error="error"
+      v-bind="stateError(error)"
       :empty="rows.length === 0 ? t(`education.empty_${activeTab}`) : undefined"
+      retry
       @retry="load"
     />
     <AppItemList v-if="rows.length">
@@ -172,7 +168,7 @@ onScopeDispose(() => controller?.abort());
         >
           <AppIcon
             name="restart"
-            :size="18"
+            size="var(--icon-control)"
             aria-hidden="true"
           />
         </AppIconButton>

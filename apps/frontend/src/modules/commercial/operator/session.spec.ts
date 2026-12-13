@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearOperator,
   loginOperator,
+  loginOperatorWithPasskey,
   logoutOperator,
   operatorHttp,
   operatorIdentity,
@@ -40,6 +41,51 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('independent Commercial operator session', () => {
+  it('refuses a passkey challenge without user verification before opening the device', async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      response({
+        challenge: 'AQID',
+        rpId: 'localhost',
+        timeout: 300000,
+        userVerification: 'discouraged',
+      }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const submitted = vi.fn();
+    await expect(
+      loginOperatorWithPasskey(new AbortController().signal, submitted),
+    ).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(new URL(fetch.mock.calls[0]![0]).pathname).toBe(
+      '/api/control/auth/passkeys/authentication/start',
+    );
+    expect(fetch.mock.calls[0]![1].credentials).toBe('omit');
+    expect(new Headers(fetch.mock.calls[0]![1].headers).has('X-Platform-Commercial-Session')).toBe(
+      false,
+    );
+    expect(submitted).not.toHaveBeenCalled();
+    expect(operatorIdentity.value).toBeNull();
+    expect(operatorChallenge.value).toBe('');
+  });
+  it('ignores passkey options returned after the operator signs out', async () => {
+    const pending = deferred<Response>();
+    const fetch = vi.fn(() => pending.promise);
+    vi.stubGlobal('fetch', fetch);
+    const submitted = vi.fn();
+    const login = loginOperatorWithPasskey(new AbortController().signal, submitted);
+    clearOperator();
+    pending.resolve(
+      response({
+        challenge: 'AQID',
+        rpId: 'localhost',
+        timeout: 300000,
+        userVerification: 'required',
+      }),
+    );
+    await expect(login).rejects.toBeInstanceOf(SupersededOperationError);
+    expect(submitted).not.toHaveBeenCalled();
+    expect(operatorIdentity.value).toBeNull();
+  });
   it('refreshes capabilities after a denied write and removes revoked finance access', async () => {
     const fetch = vi
       .fn()

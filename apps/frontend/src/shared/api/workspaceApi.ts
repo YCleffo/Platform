@@ -1,5 +1,7 @@
 import { ApiError, ApiResponseError } from '@/shared/api/errors';
+import { readPreferences, type WorkspacePreferences } from './workspacePreferences';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+export type { WorkspacePreferences } from './workspacePreferences';
 
 export interface WorkspaceSummaryItem {
   key: string;
@@ -47,6 +49,7 @@ export interface WorkspaceQuickAction {
 
 export interface WorkspaceActivityEntry {
   id: string;
+  type?: string;
   title: string;
   subtitle?: string;
   category?: string;
@@ -202,17 +205,6 @@ export interface RestoreConflictDetails {
   conflictField?: string;
   existingId?: string;
   suggestedName?: string;
-}
-
-export interface WorkspacePreferences {
-  theme?: string;
-  locale?: string;
-  defaultScope?: WorkspaceSearchScope;
-  sidebarCollapsed?: boolean;
-  compactMode?: boolean;
-  notificationsGrouped?: boolean;
-  recentCommands?: string[];
-  [key: string]: unknown;
 }
 
 function orgHeaders(organizationId?: string | null): Record<string, string> | undefined {
@@ -492,7 +484,8 @@ export const workspaceApi = {
         (item) => item && typeof item.id === 'string' && typeof item.name === 'string',
       ) ||
       !context.availableModules.every((code) => typeof code === 'string') ||
-      (context.notificationsAvailable !== undefined && typeof context.notificationsAvailable !== 'boolean')
+      (context.notificationsAvailable !== undefined &&
+        typeof context.notificationsAvailable !== 'boolean')
     )
       throw new ApiResponseError(path);
     return context;
@@ -565,6 +558,31 @@ export const workspaceApi = {
       result: obj.result,
       undoToken: typeof obj.undoToken === 'string' ? obj.undoToken : undefined,
     };
+  },
+
+  async saveUpload(organizationId: string, batchId: string): Promise<WorkspaceOperation> {
+    const raw = await coreAdminHttp.request<unknown>('/workspace/operations', {
+      method: 'POST',
+      headers: orgHeaders(organizationId),
+      body: {
+        actionKey: 'media.upload',
+        entityType: 'workspace.upload',
+        entityId: batchId,
+        status: 'completed',
+      },
+    });
+    const op = normalizeWorkspaceOperation(raw);
+    if (
+      !op.id ||
+      op.organizationId !== organizationId ||
+      op.actionCode !== 'media.upload' ||
+      op.entityType !== 'workspace.upload' ||
+      op.entityId !== batchId ||
+      op.status !== 'completed'
+    ) {
+      throw new ApiResponseError('/workspace/operations');
+    }
+    return op;
   },
 
   async listOperations(
@@ -744,21 +762,27 @@ export const workspaceApi = {
     });
   },
 
-  async getPreferences(organizationId?: string | null): Promise<WorkspacePreferences> {
-    return coreAdminHttp.request<WorkspacePreferences>('/workspace/preferences', {
+  async getPreferences(
+    organizationId: string,
+    signal?: AbortSignal,
+  ): Promise<WorkspacePreferences> {
+    const data = await coreAdminHttp.request<unknown>('/workspace/preferences', {
       method: 'GET',
       headers: orgHeaders(organizationId),
+      signal,
     });
+    return readPreferences(data, organizationId);
   },
 
   async updatePreferences(
-    preferences: Partial<WorkspacePreferences>,
-    organizationId?: string | null,
+    preference: { key: string; value: unknown; scope?: 'global' | 'organization' },
+    organizationId: string,
   ): Promise<WorkspacePreferences> {
-    return coreAdminHttp.request<WorkspacePreferences>('/workspace/preferences', {
+    const data = await coreAdminHttp.request<unknown>('/workspace/preferences', {
       method: 'PUT',
-      body: preferences,
+      body: preference,
       headers: orgHeaders(organizationId),
     });
+    return readPreferences(data, organizationId);
   },
 };

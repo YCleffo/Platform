@@ -12,7 +12,7 @@ The JSON catalogs preserve CHECK constraints, partial and expression indexes, tr
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 50 | 563 | 86 | 197 | 164 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 63 | 628 | 100 | 274 | 181 | 53 |
+| `commercial` | 64 | 636 | 102 | 275 | 185 | 53 |
 | `education` | 55 | 499 | 84 | 124 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 4 | 65 | 6 | 18 | 20 | 0 |
@@ -1585,7 +1585,7 @@ CHECK constraints: 6, indexes: 2, user-defined triggers: 3.
 | Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
 | --- | --- | --- | --- | --- |
 | `id` | `uuid` | no | uuidv7() | — |
-| `control_user_id` | `uuid` | no | — | — |
+| `control_user_id` | `uuid` | yes | — | — |
 | `token_hash` | `bytea` | no | — | — |
 | `kind` | `character varying(24)` | no | — | — |
 | `expires_at` | `timestamp with time zone` | no | — | — |
@@ -1593,14 +1593,16 @@ CHECK constraints: 6, indexes: 2, user-defined triggers: 3.
 | `consumed_at` | `timestamp with time zone` | yes | — | — |
 | `invalidated_at` | `timestamp with time zone` | yes | — | — |
 | `created_at` | `timestamp with time zone` | no | now() | — |
+| `passkey_id` | `uuid` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
 **Foreign keys:**
 
 - `control_auth_challenges_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
+- `control_auth_challenges_passkey_id_fkey`: `FOREIGN KEY (passkey_id) REFERENCES commercial.control_user_passkeys(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 5, indexes: 4, user-defined triggers: 0.
+CHECK constraints: 5, indexes: 5, user-defined triggers: 0.
 
 ## commercial.control_session_refresh_history
 
@@ -1669,6 +1671,26 @@ CHECK constraints: 9, indexes: 6, user-defined triggers: 0.
 - `control_user_email_verifications_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
 CHECK constraints: 3, indexes: 4, user-defined triggers: 0.
+
+## commercial.control_user_passkeys
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no | uuidv7() | — |
+| `control_user_id` | `uuid` | no | — | — |
+| `label` | `character varying(160)` | yes | — | — |
+| `credential` | `jsonb` | no | — | — |
+| `created_at` | `timestamp with time zone` | no | now() | — |
+| `last_used_at` | `timestamp with time zone` | yes | — | — |
+| `revoked_at` | `timestamp with time zone` | yes | — | — |
+
+**Primary key:** `PRIMARY KEY (id)`.
+
+**Foreign keys:**
+
+- `control_user_passkeys_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
+
+CHECK constraints: 1, indexes: 3, user-defined triggers: 0.
 
 ## commercial.control_user_password_resets
 

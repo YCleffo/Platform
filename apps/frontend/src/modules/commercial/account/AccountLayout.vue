@@ -160,7 +160,7 @@ onBeforeUnmount(() => {
           :to="{ name: 'universal-chat' }"
         >
           <Message
-            :size="18"
+            size="var(--icon-control)"
             aria-hidden="true"
           />
         </AppIconButton>
@@ -169,7 +169,7 @@ onBeforeUnmount(() => {
           :to="{ name: 'universal-notifications' }"
         >
           <Inbox
-            :size="18"
+            size="var(--icon-control)"
             aria-hidden="true"
           />
         </AppIconButton>

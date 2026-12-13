@@ -10,7 +10,7 @@ import { formatPercent } from '@/shared/formatting/number';
 import { computed } from 'vue';
 import { useEducationI18n } from '../i18n';
 import type { AttendanceTotals, ParentHomework } from '../parent/api';
-import type { PortalLesson } from '../api';
+import type { PortalLesson } from '../educationTypes';
 
 const props = withDefaults(
   defineProps<{
@@ -177,7 +177,7 @@ const recentFeedback = computed(() =>
       <div class="learning-analytics__debt-content">
         <AppIcon
           :name="homeworkDebts.length > 0 ? 'alert-triangle' : 'check-circle'"
-          :size="24"
+          size="var(--icon-l)"
           class="learning-analytics__debt-icon"
         />
         <div class="learning-analytics__debt-info">
@@ -282,7 +282,7 @@ const recentFeedback = computed(() =>
   font-size: var(--type-body-small-emphasis-size);
   line-height: var(--type-body-small-emphasis-line);
   font-weight: var(--type-body-small-emphasis-weight);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
 }
 
 .learning-analytics__score-pill--good {
@@ -297,7 +297,7 @@ const recentFeedback = computed(() =>
 
 .learning-analytics__progress-bar {
   display: flex;
-  height: 8px;
+  height: var(--space-8);
   border-radius: var(--radius-circle);
   overflow: hidden;
   background: var(--surface-2);
@@ -334,8 +334,8 @@ const recentFeedback = computed(() =>
 }
 
 .learning-analytics__dot {
-  width: 7px;
-  height: 7px;
+  width: var(--space-8);
+  height: var(--space-8);
   border-radius: var(--radius-circle);
 }
 
@@ -358,7 +358,7 @@ const recentFeedback = computed(() =>
   gap: var(--space-10);
   padding: var(--pad-card-compact);
   border-radius: var(--radius-card-m);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   background: var(--surface);
 }
 
@@ -423,7 +423,7 @@ const recentFeedback = computed(() =>
   align-items: center;
   gap: var(--space-6);
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   padding: var(--space-4) var(--space-8);
   border-radius: var(--radius-card-s);
   font-size: var(--type-body-caption-size);

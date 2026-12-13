@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { passkeyAvailability } from '@/shared/webauthn';
 import AppButton from '../actions/AppButton.vue';
 import AppInput from '../fields/AppInput.vue';
 import AppPasswordInput from '../fields/AppPasswordInput.vue';
@@ -17,8 +18,12 @@ defineProps<{
   submitting?: boolean;
   disabled?: boolean;
   nativeValidation?: boolean;
+  passkey?: boolean;
+  passkeyPending?: boolean;
+  passkeySubmitted?: boolean;
 }>();
-const emit = defineEmits<{ submit: [] }>();
+const support = passkeyAvailability();
+const emit = defineEmits<{ submit: []; passkey: []; 'cancel-passkey': [] }>();
 const email = defineModel<string>('email', { default: '' });
 const password = defineModel<string>('password', { default: '' });
 </script>
@@ -82,6 +87,31 @@ const password = defineModel<string>('password', { default: '' });
       >
         {{ submitLabel ?? $t('auth.signIn') }}
       </AppButton>
+      <template v-if="emailId && passkey">
+        <AppButton
+          leading-icon="lock"
+          variant="secondary"
+          block
+          :loading="passkeyPending"
+          :disabled="submitting || disabled || support !== 'available'"
+          @click="emit('passkey')"
+        >
+          {{ $t('coreCredentials.signIn') }}
+        </AppButton>
+        <p
+          v-if="support !== 'available'"
+          class="app-sign-in__context"
+        >
+          {{ $t('coreCredentials.' + support) }}
+        </p>
+        <AppButton
+          v-if="passkeyPending && !passkeySubmitted"
+          variant="secondary"
+          @click="emit('cancel-passkey')"
+        >
+          {{ $t('common.cancel') }}
+        </AppButton>
+      </template>
       <AppDisclosure
         v-if="$slots.alternatives"
         :label="$t('auth.otherSignInMethods')"

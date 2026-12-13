@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isUuid } from '@/shared/api/guards';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -25,7 +26,6 @@ import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
-import { uuidPattern } from '@/modules/admin/workbench/form';
 
 const route = useRoute();
 const router = useRouter();
@@ -131,7 +131,7 @@ async function confirmAdd(): Promise<void> {
   if (!canView.value || (!canManageMembers.value && !canManageOwnership.value)) return;
   if (
     !addAck.value ||
-    !uuidPattern.test(addUserId.value) ||
+    !isUuid(addUserId.value) ||
     !addRoles.value.some((r) => r.value === addRole.value)
   ) {
     addValidation.value = t('workbench.invalidField');
@@ -225,12 +225,11 @@ async function confirmRemove(): Promise<void> {
         row-key="id"
         row-class="member"
         :label="t('account.membersTitle')"
-        :pagination="
-          total > limit ? { offset, limit, total, label: t('account.members') } : undefined
-        "
+        :pagination="{ offset, limit, total, label: t('account.members') }"
         :loading="loading"
         :error="errorMessage"
         :empty="t('account.noMembers')"
+        refreshable
         mobile-layout="accordion"
         @retry="loadPage(offset)"
         @update:offset="loadPage"
@@ -356,7 +355,7 @@ async function confirmRemove(): Promise<void> {
   align-items: center;
   gap: var(--space-8);
   padding: var(--space-12);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   background: var(--warning-soft);
   color: var(--warning-text);

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
@@ -15,16 +17,15 @@ import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { formatDateTime } from '@/shared/formatting/date';
-import { useEducationResource, useEducationError } from '../resources';
+import { useEducationResource, useEducationFeedback } from '../resources';
 import { useEducationWorkspace } from '../workspace';
 import { useEducationI18n } from '../i18n';
-import EducationState from '../EducationState.vue';
 import { parentApi, type Guardian, type ParentInvitation, type Relationship } from './api';
-import type { PersonChoice } from '../api';
+import type { PersonChoice } from '../educationTypes';
 const props = defineProps<{ studentId: string }>();
 const workspace = useEducationWorkspace();
 const { t, locale } = useEducationI18n();
-const issue = useEducationError();
+const { issue, stateError } = useEducationFeedback();
 const historyOffset = ref(0),
   query = ref(''),
   person = ref(''),
@@ -246,13 +247,14 @@ onScopeDispose(() => {
       >
         <AppIcon
           name="restart"
-          :size="18"
+          size="var(--icon-control)"
         />
       </AppIconButton>
     </template>
-    <EducationState
+    <AppContentState
       :loading="loading"
-      :error="error"
+      v-bind="stateError(error)"
+      retry
       @retry="refresh"
     />
     <p
@@ -263,7 +265,7 @@ onScopeDispose(() => {
       {{ actionError }}
     </p>
     <template v-if="data">
-      <EducationState
+      <AppContentState
         v-if="!data.items.length"
         :empty="t('education.familyEmpty')"
       />
@@ -431,30 +433,37 @@ onScopeDispose(() => {
         </p>
       </template>
       <AppDisclosure :label="t('education.familyHistory')">
-        <EducationState
+        <AppContentState
           v-if="!data.history.items.length"
           :empty="t('education.familyNoHistory')"
         />
-        <AppItemList
+        <AppScrollArea
           v-else
-          ordered
-          class="edu-family-history app-scroll-surface"
+          v-slot="{ viewport }"
+          overlay
+          :label="t('education.familyHistory')"
         >
-          <li
-            v-for="entry in data.history.items"
-            :key="entry.id"
+          <AppItemList
+            v-bind="viewport"
+            ordered
+            class="edu-family-history"
           >
-            <strong>{{ t(`education.familyAction_${entry.action}`) }}</strong>
-            <p class="app-secondary-text">
-              {{ when(entry.createdAt) }} ·
-              {{
-                data.items.find((item) => item.personId === entry.personId)?.name ??
-                t('education.familyPerson')
-              }}
-              · {{ t(`education.family${entry.status}`) }}
-            </p>
-          </li>
-        </AppItemList>
+            <li
+              v-for="entry in data.history.items"
+              :key="entry.id"
+            >
+              <strong>{{ t(`education.familyAction_${entry.action}`) }}</strong>
+              <p class="app-secondary-text">
+                {{ when(entry.createdAt) }} ·
+                {{
+                  data.items.find((item) => item.personId === entry.personId)?.name ??
+                  t('education.familyPerson')
+                }}
+                · {{ t(`education.family${entry.status}`) }}
+              </p>
+            </li>
+          </AppItemList>
+        </AppScrollArea>
         <AppPagination
           :label="t('education.familyHistory')"
           :offset="historyOffset"
@@ -492,7 +501,7 @@ onScopeDispose(() => {
 }
 .edu-family-invite {
   padding: var(--space-12);
-  border: 1px solid var(--border-strong);
+  border: var(--control-stroke) solid var(--border-strong);
   border-radius: var(--radius-card-m);
   overflow-wrap: anywhere;
 }
@@ -507,6 +516,5 @@ onScopeDispose(() => {
 }
 .edu-family-history {
   max-height: 360px;
-  overflow: auto;
 }
 </style>

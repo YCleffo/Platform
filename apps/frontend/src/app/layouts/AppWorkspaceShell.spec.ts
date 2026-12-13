@@ -26,6 +26,7 @@ async function render(desktop: boolean) {
     routes: [
       { path: '/', name: 'catalog', component },
       { path: '/admin/profile', name: 'admin-profile', component },
+      { path: '/admin/security', name: 'admin-security', component },
       { path: '/settings/appearance', name: 'settings-appearance', component },
       { path: '/login', name: 'login', component },
       { path: '/admin/profile/preferences', name: 'admin-profile-preferences', component },
@@ -59,6 +60,7 @@ describe('AppWorkspaceShell account controls', () => {
       expect(profile.attributes('aria-expanded')).toBe('true');
       const card = document.querySelector('[role="menu"]')!;
       expect(card.querySelector('a[href="/admin/profile"]')).toBeTruthy();
+      expect(card.querySelector('a[href="/admin/security"]')?.textContent).toContain('Security');
       expect(card.querySelector('a[href="/settings/appearance"]')).toBeTruthy();
       const add = card.querySelector('a[href="/admin/login"]')!;
       expect(add.getAttribute('target')).toBe('_blank');

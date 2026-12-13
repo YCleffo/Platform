@@ -6,7 +6,7 @@ import { i18n } from '@/shared/i18n';
 import EducationLessonList from '../EducationLessonList.vue';
 import LearningAnalytics from './LearningAnalytics.vue';
 import type { AttendanceTotals, ParentHomework } from '../parent/api';
-import type { PortalLesson } from '../api';
+import type { PortalLesson } from '../educationTypes';
 import { educationRoutes } from '../routes';
 
 vi.mock('../i18n', () => ({

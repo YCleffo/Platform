@@ -1,5 +1,6 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch, type ComputedRef, type Ref } from 'vue';
 import { chatApi, type ChatMessage } from './chatApi';
+import { useAppearance } from '@/app/appearance';
 import { chatT } from './chatI18n';
 import type { ChatContext } from './chatTypes';
 import {
@@ -22,6 +23,7 @@ export function useChatTimeline(options: {
   onRoomRead: (roomId: string) => void;
 }) {
   const messagesBox = ref<HTMLElement | null>(null);
+  const { reducedMotion } = useAppearance();
   const messagesContent = ref<HTMLElement | null>(null);
   const hasMoreMessages = ref(false);
   const loadingOlder = ref(false);
@@ -191,7 +193,7 @@ export function useChatTimeline(options: {
       containerRect.top -
       container.clientHeight / 2 +
       target.clientHeight / 2;
-    container.scrollTo?.({ top, behavior: 'smooth' });
+    container.scrollTo?.({ top, behavior: reducedMotion.value ? 'instant' : 'smooth' });
     if (typeof container.scrollTo !== 'function') container.scrollTop = Math.max(0, top);
     stickToBottom.value = false;
     highlightedMessageId.value = messageId;
@@ -218,7 +220,7 @@ export function useChatTimeline(options: {
     const box = messagesBox.value;
     if (!box) return;
     newBelowCount.value = 0;
-    if (smooth && typeof box.scrollTo === 'function') {
+    if (smooth && !reducedMotion.value && typeof box.scrollTo === 'function') {
       jumpingToBottom.value = true;
       box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
       if (isNearTimelineBottom(box)) updateStickToBottom();

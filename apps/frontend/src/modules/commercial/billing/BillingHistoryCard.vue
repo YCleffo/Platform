@@ -38,9 +38,8 @@ const rowKey = (row: BillingHistoryItem): string => `${row.kind}:${row.id}`;
 const offset = computed(() => props.history?.offset ?? 0);
 const limit = computed(() => props.history?.limit ?? 25);
 const total = computed(() => props.history?.total ?? 0);
-const searchActive = computed(
-  () => Boolean(props.appliedQuery) && props.query.trim() === props.appliedQuery,
-);
+// Editing a failed query must not unmount the search field before submission.
+const searchActive = computed(() => Boolean(props.appliedQuery || props.query.trim()));
 
 function statusLabel(status: string): string {
   return billingStatusLabel(status, t);
@@ -71,7 +70,6 @@ function clearSearch(): void {
       :error="error"
       :empty="$t('billing.historyEmpty')"
       :search-active="searchActive"
-      :search-empty="t('billing.historyEmpty')"
       @clear-search="clearSearch"
       @retry="emit('search')"
     >
@@ -97,6 +95,15 @@ function clearSearch(): void {
         >
           {{ t('billing.historyFind') }}
         </AppButton>
+      </template>
+      <template #empty-action>
+        <AppButton
+          icon="restart"
+          show-label
+          :label="t('common.refresh')"
+          variant="secondary"
+          @click="emit('search')"
+        />
       </template>
       <template #cell-document="{ row }">
         <div class="billing__document-cell">

@@ -314,7 +314,7 @@ onBeforeUnmount(() => {
             >
               <component
                 :is="markRaw(toRaw(item.icon))"
-                :size="22"
+                size="var(--icon-brand)"
               />
               <span
                 v-if="item.badge && item.badge > 0"
@@ -341,7 +341,7 @@ onBeforeUnmount(() => {
   z-index: 800;
   width: min(calc(100% - var(--space-32)), 440px);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-badge-pill);
   box-shadow: var(--shadow-popover);
   backdrop-filter: blur(calc(16px * var(--ui-backdrop-blur-scale)));
@@ -391,9 +391,9 @@ onBeforeUnmount(() => {
   height: 100%;
   border-radius: var(--radius-badge-pill);
   background: var(--accent-soft);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   pointer-events: none;
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: var(--shadow-soft);
   transition:
     var(--theme-transition),
     transform var(--motion-control-duration) var(--motion-ease),
@@ -445,8 +445,8 @@ onBeforeUnmount(() => {
 }
 
 .app-bottom-nav__link:focus-visible {
-  outline: 2px solid var(--focus-border);
-  outline-offset: -2px;
+  outline: var(--focus-outline);
+  outline-offset: calc(-1 * var(--space-2));
 }
 
 .app-bottom-nav__link--active {
@@ -466,8 +466,8 @@ onBeforeUnmount(() => {
   position: absolute;
   top: -5px;
   right: -7px;
-  min-width: 16px;
-  min-height: 16px;
+  min-width: var(--icon-s);
+  min-height: var(--icon-s);
   padding: 0 var(--space-4);
   display: inline-flex;
   align-items: center;

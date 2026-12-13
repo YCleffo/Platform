@@ -89,7 +89,7 @@ const entries = (day: string) => byDay.value.get(day) ?? [];
 </template>
 <style scoped>
 .app-calendar-month {
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-card-m);
   background: var(--surface);
   padding: var(--space-8);
@@ -116,7 +116,7 @@ const entries = (day: string) => byDay.value.get(day) ?? [];
   gap: var(--space-4);
   min-width: 0;
   padding: var(--space-2) var(--space-4);
-  border-left: 2px solid var(--accent);
+  border-left: var(--control-stroke-strong) solid var(--accent);
   border-radius: var(--radius-control-s);
   background: var(--accent-soft);
   color: var(--text-1);

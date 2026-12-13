@@ -97,7 +97,7 @@ const statusText = computed(() =>
       >
         <AppIcon
           name="close"
-          :size="18"
+          size="var(--icon-control)"
         />
       </AppButton>
     </div>

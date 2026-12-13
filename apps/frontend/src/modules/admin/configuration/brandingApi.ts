@@ -1,3 +1,4 @@
+import { isUuid } from '@/shared/api/guards';
 import { hashBlobSha256, sendBinary } from '@/shared/api/binaryTransfer';
 import { isSignedObjectRequest, type SignedObjectRequest } from '@/shared/api/signedObjectRequest';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
@@ -16,12 +17,7 @@ class SignedIconRequestRejected extends Error {}
 function uploadSession(value: unknown): IconUpload {
   if (typeof value !== 'object' || value === null) throw new ApiResponseError('/branding/favicon');
   const item = value as Partial<IconUpload>;
-  if (
-    typeof item.id !== 'string' ||
-    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(item.id) ||
-    !isSignedObjectRequest(item.request) ||
-    item.request.method !== 'PUT'
-  ) {
+  if (!isUuid(item.id) || !isSignedObjectRequest(item.request) || item.request.method !== 'PUT') {
     throw new ApiResponseError('/branding/favicon');
   }
   return item as IconUpload;

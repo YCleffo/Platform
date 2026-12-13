@@ -93,7 +93,7 @@ function change(event: Event): void {
         <component
           v-if="option.icon"
           :is="option.icon"
-          :size="20"
+          size="var(--icon-m)"
           aria-hidden="true"
         />
         <span class="app-radio__copy">
@@ -191,9 +191,9 @@ function change(event: Event): void {
   position: relative;
   display: inline-grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
-  border: 1.5px solid var(--border-strong);
+  width: var(--icon-control);
+  height: var(--icon-control);
+  border: calc(1.5 * var(--control-stroke)) solid var(--border-strong);
   border-radius: var(--radius-circle);
   background: var(--surface);
   transition: var(--theme-transition);
@@ -202,8 +202,8 @@ function change(event: Event): void {
 
 .app-radio__control::after {
   content: '';
-  width: 8px;
-  height: 8px;
+  width: var(--space-8);
+  height: var(--space-8);
   border-radius: var(--radius-circle);
   background: var(--on-accent);
   transform: scale(0);
@@ -223,7 +223,7 @@ function change(event: Event): void {
 
 .app-radio input:focus-visible + .app-radio__control {
   outline: var(--focus-outline);
-  outline-offset: 2px;
+  outline-offset: var(--space-2);
 }
 
 .app-radio:hover:not(.app-radio--disabled) .app-radio__control {
@@ -284,6 +284,35 @@ function change(event: Event): void {
 
 .app-radio-group--cards.app-radio-group--inline .app-radio {
   flex: 1 1 max-content;
+  min-height: var(--control-size-m);
+  padding-block: var(--pad-input-m-vertical);
+  font-size: var(--type-body-medium-size);
+  line-height: var(--type-body-medium-line);
+  letter-spacing: var(--type-body-medium-tracking);
+  font-weight: var(--type-body-medium-weight);
+}
+
+.app-radio-group--cards.app-radio-group--inline legend {
+  margin-bottom: var(--space-6);
+  color: var(--text-2);
+}
+
+.app-radio-group--cards.app-radio-group--inline .app-radio-group__options {
+  gap: var(--space-8);
+}
+
+@media (max-width: 767px) {
+  .app-radio-group--cards.app-radio-group--inline {
+    container-type: inline-size;
+  }
+}
+
+@container (max-width: 24em) {
+  .app-radio-group--cards.app-radio-group--inline
+    .app-radio-group__options:has(> :nth-child(4):last-child) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .app-radio-group:is(.app-radio-group--cards, .app-radio-group--segmented) .app-radio input {

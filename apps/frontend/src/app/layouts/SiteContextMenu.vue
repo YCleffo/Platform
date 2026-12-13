@@ -379,7 +379,7 @@ async function shareViaNavigator(): Promise<void> {
 .share-dialog__qr-container {
   display: inline-flex;
   padding: var(--space-12);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-card-s);
   background: var(--overlay-surface);
   box-shadow: var(--shadow-soft);
@@ -391,7 +391,7 @@ async function shareViaNavigator(): Promise<void> {
   display: grid;
   gap: var(--space-4);
   padding: var(--space-12);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   background: var(--surface-2);
   transition: var(--theme-transition);

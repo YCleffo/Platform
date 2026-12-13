@@ -18,7 +18,7 @@ async function openEducation(): Promise<void> {
   <CoreSignInView
     :title="t('education.loginTitle')"
     field-prefix="education"
-    :additional-methods="false"
+    :external-providers="false"
     :on-signed-in="openEducation"
   />
 </template>

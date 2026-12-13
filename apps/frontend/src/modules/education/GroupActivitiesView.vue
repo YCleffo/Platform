@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { actT } from '@/modules/activity/activityI18n';
-import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
+import EducationStudentPicker from './EducationStudentPicker.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
-import { formatDateTime } from '@/shared/formatting/date';
+import { formatDate, formatDateTime } from '@/shared/formatting/date';
 import { addCalendarDays, zonedDay } from '@/shared/formatting/calendar';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -14,37 +16,45 @@ import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppDateRangeField from '@/shared/ui/fields/AppDateRangeField.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
-import { educationApi, type GroupActivityAttempt, type Student } from './api';
+import type { GroupActivityAttempt, ActivityAssignment } from './educationTypes';
+import { educationApi } from './api';
 import { activityApi } from './activityApi';
 import { defaultActivityConfig, type ActivityConfig } from './activityTypes';
 import { useEducationWorkspace } from './workspace';
 import { formatNumber, formatPercent } from '@/shared/formatting/number';
-import { useOrganizationMutation, useOrganizationResource } from './organizationResource';
-import { useEducationError } from './resources';
+import {
+  useOrganizationMutation,
+  useOrganizationResource,
+} from '@/shared/composables/useOrganizationResource';
+import { useEducationFeedback, useEducationResource } from './resources';
 import { useEducationI18n } from './i18n';
-import EducationState from './EducationState.vue';
 import ActivityConfigFields from './ActivityConfigFields.vue';
 import ActivityProgressPanel from './ActivityProgressPanel.vue';
 const route = useRoute();
 const workspace = useEducationWorkspace();
 const { t, locale } = useEducationI18n();
-const issue = useEducationError();
+const { issue, stateError } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? ''));
 const offset = ref(0);
 const activity = ref('platform-typing');
 const config = ref<ActivityConfig>({ ...defaultActivityConfig(), maxAttempts: 5 });
 const activityOptions = computed(() =>
-  (details.data.value?.catalog ?? []).map((item) => ({ value: item.code, label: item.name })),
+  (catalog.data.value ?? []).map((item) => ({ value: item.code, label: item.name })),
 );
-const studentOptions = computed(() => [
-  { value: '', label: t('education.wholeGroup') },
-  ...(details.data.value?.students ?? []).map((student) => ({
-    value: student.id,
-    label: student.name ?? student.id,
-  })),
-]);
-const studentId = ref('');
-const today = zonedDay(new Date().toISOString(), 'UTC');
+const assignmentOffset = ref(0);
+const assignmentsOpen = ref(false);
+const recipientId = ref('');
+const historyStudentId = ref('');
+const progressOffset = ref(0);
+watch(
+  historyStudentId,
+  () => {
+    progressOffset.value = 0;
+    offset.value = 0;
+  },
+  { flush: 'sync' },
+);
+const today = zonedDay(new Date().toISOString(), workspace.header?.timezone ?? 'UTC');
 const from = ref(addCalendarDays(today, -29));
 const to = ref(today);
 const period = ref({ from: from.value, to: to.value });
@@ -53,50 +63,39 @@ const periodValid = computed(() => !!from.value && !!to.value && from.value <= t
 watch(activity, (code) => {
   config.value = { ...defaultActivityConfig(code), maxAttempts: 5 };
   offset.value = 0;
+  progressOffset.value = 0;
   assigned.value = false;
 });
 watch(
   [id, () => workspace.organizationId, coreAdminSessionEpoch],
   () => {
     offset.value = 0;
-    studentId.value = '';
+    assignmentOffset.value = 0;
+    progressOffset.value = 0;
+    assignmentsOpen.value = false;
+    recipientId.value = '';
+    historyStudentId.value = '';
     assigned.value = false;
   },
   { flush: 'sync' },
 );
 const organization = () => workspace.organizationId;
-async function roster(org: string, signal: AbortSignal): Promise<Student[]> {
-  const students: Student[] = [];
-  let pageOffset = 0;
-  for (;;) {
-    const pageData = await educationApi.groupStudents(org, id.value, pageOffset, signal);
-    students.push(...pageData.items);
-    if (pageData.nextOffset === null) break;
-    if (pageData.nextOffset <= pageOffset) throw new Error('Invalid roster pagination');
-    pageOffset = pageData.nextOffset;
-  }
-  return students;
-}
-const details = useOrganizationResource(
-  organization,
-  async (org, signal) => {
-    const [students, assignments, catalog] = await Promise.all([
-      roster(org, signal),
-      educationApi.activityAssignments(org, 0, signal),
-      activityApi.catalog(org, signal),
-    ]);
-    return {
-      students,
-      catalog: catalog.items.filter(
-        (a) => a.enabled && ['platform-typing', 'platform-logic'].includes(a.code),
-      ),
-      assignments: assignments.items.filter(
-        (a) => a.groupId === id.value || students.some((s) => s.id === a.studentId),
-      ),
-    };
-  },
-  [id],
+const catalog = useEducationResource(async (org, signal) => {
+  const page = await activityApi.catalog(org, signal);
+  return page.items.filter(
+    (item) => item.enabled && ['platform-typing', 'platform-logic'].includes(item.code),
+  );
+});
+const assignments = useEducationResource(
+  (org, signal) => educationApi.activityAssignments(org, assignmentOffset.value, signal, id.value),
+  [id, assignmentOffset],
+  () => assignmentsOpen.value,
 );
+const assignmentColumns = computed<AppDataTableColumn<ActivityAssignment>[]>(() => [
+  { key: 'activityName', label: t('education.activity'), mobile: 'primary' },
+  { key: 'studentName', label: t('education.homeworkRecipients') },
+  { key: 'completion', label: t('education.results') },
+]);
 const results = useOrganizationResource(
   organization,
   (org, signal) =>
@@ -106,9 +105,11 @@ const results = useOrganizationResource(
       activity.value,
       offset.value,
       signal,
-      period.value,
+      historyStudentId.value
+        ? { ...period.value, studentId: historyStudentId.value }
+        : period.value,
     ),
-  [id, activity, offset, period],
+  [id, activity, offset, period, historyStudentId],
 );
 const analytics = useOrganizationResource(
   organization,
@@ -120,19 +121,36 @@ const analytics = useOrganizationResource(
       period.value.to,
       activity.value,
       signal,
+      progressOffset.value,
+      historyStudentId.value || undefined,
     ),
-  [id, activity, period],
+  [id, activity, period, progressOffset, historyStudentId],
 );
 const displayedProgress = computed(
   () =>
     analytics.data.value?.items.filter(
-      (s) => !studentId.value || studentId.value === s.studentId,
+      (s) => !historyStudentId.value || historyStudentId.value === s.studentId,
     ) ?? [],
 );
-const displayedResults = computed(
-  () =>
-    results.data.value?.items.filter((s) => !studentId.value || studentId.value === s.studentId) ??
-    [],
+const historyStudents = computed(() => [
+  ...(analytics.data.value?.items ?? []).map((student) => ({
+    id: student.studentId,
+    name: student.name,
+  })),
+  ...(results.data.value?.items ?? []).map((attempt) => ({
+    id: attempt.studentId,
+    name: attempt.name || attempt.studentId,
+  })),
+]);
+const canFilterHistory = computed(() =>
+  Boolean(
+    historyStudentId.value ||
+    historyStudents.value.length ||
+    progressOffset.value ||
+    analytics.data.value?.nextOffset != null ||
+    results.data.value?.nextOffset != null ||
+    offset.value,
+  ),
 );
 const attemptColumns = computed<AppDataTableColumn<GroupActivityAttempt>[]>(() => [
   { key: 'name', label: t('education.students'), mobile: 'primary' },
@@ -141,18 +159,19 @@ const attemptColumns = computed<AppDataTableColumn<GroupActivityAttempt>[]>(() =
 ]);
 const mutation = useOrganizationMutation(
   organization,
-  () => `${id.value}:${activity.value}:${studentId.value}`,
+  () => `${id.value}:${activity.value}:${recipientId.value}`,
 );
 const { busy, error: actionError, uncertain } = mutation;
 const revocation = useOrganizationMutation(
   organization,
-  () => `${id.value}:${activity.value}:${period.value.from}:${period.value.to}`,
+  () =>
+    `${id.value}:${activity.value}:${period.value.from}:${period.value.to}:${historyStudentId.value}`,
 );
 const pendingRevoke = ref<GroupActivityAttempt | null>(null);
 const revokeOpen = ref(false);
 const revokeSuccess = ref(false);
 watch(
-  [id, activity, period, organization, coreAdminSessionEpoch],
+  [id, activity, period, historyStudentId, organization, coreAdminSessionEpoch],
   () => {
     pendingRevoke.value = null;
     revokeOpen.value = false;
@@ -192,29 +211,32 @@ async function assign(): Promise<void> {
   await mutation.run(
     () =>
       educationApi.assignActivity(workspace.organizationId, activity.value, {
-        ...(studentId.value ? { studentId: studentId.value } : { groupId: id.value }),
+        ...(recipientId.value ? { studentId: recipientId.value } : { groupId: id.value }),
         config: { ...config.value },
       }),
     async () => {
       assigned.value = true;
-      await details.refresh();
+      if (assignmentOffset.value) assignmentOffset.value = 0;
+      else if (assignmentsOpen.value) await assignments.refresh();
     },
   );
 }
 function applyPeriod(): void {
   if (periodValid.value) {
     period.value = { from: from.value, to: to.value };
+    progressOffset.value = 0;
     offset.value = 0;
   }
 }
 </script>
 <template>
-  <EducationState
-    :loading="details.loading.value"
-    :error="details.error.value"
-    @retry="details.refresh"
+  <AppContentState
+    :loading="catalog.loading.value"
+    v-bind="stateError(catalog.error.value)"
+    retry
+    @retry="catalog.refresh"
   />
-  <template v-if="details.data.value">
+  <template v-if="catalog.data.value">
     <AppPageSection :title="t('education.assignActivity')">
       <AppFormPage
         width="full"
@@ -234,12 +256,12 @@ function applyPeriod(): void {
             show-label
             :disabled="busy"
           />
-          <AppDropdown
+          <EducationStudentPicker
             id="group-activity-student"
-            v-model="studentId"
+            v-model="recipientId"
             :label="t('education.homeworkRecipients')"
-            :options="studentOptions"
-            show-label
+            :group-id="id"
+            :all-label="t('education.wholeGroup')"
             :disabled="busy"
           />
         </div>
@@ -272,31 +294,42 @@ function applyPeriod(): void {
         </p>
       </AppFormPage>
     </AppPageSection>
-    <AppDisclosure :label="t('education.activityAssignments')">
-      <AppItemList flush>
-        <li
-          v-for="assignment in details.data.value.assignments"
-          :key="assignment.id"
-          class="app-item-list__row"
-        >
-          <strong>{{ assignment.activityName }}</strong>
-          <span>
-            {{
-              assignment.studentId
-                ? (details.data.value.students.find((s) => s.id === assignment.studentId)?.name ??
-                  assignment.studentId)
-                : t('education.wholeGroup')
-            }}
-          </span>
-          <span>
-            {{
-              assignment.completion
-                ? t('education.completedAssignments')
-                : t('education.attempt_running')
-            }}
-          </span>
-        </li>
-      </AppItemList>
+    <AppDisclosure
+      v-model="assignmentsOpen"
+      :label="t('education.activityAssignments')"
+    >
+      <AppContentState
+        :loading="assignments.loading.value && !assignments.data.value"
+        v-bind="stateError(assignments.error.value)"
+        retry
+        @retry="assignments.refresh"
+      />
+      <AppDataTable
+        v-if="assignments.data.value"
+        :rows="assignments.data.value.items"
+        :columns="assignmentColumns"
+        :pagination="{
+          offset: assignmentOffset,
+          limit: assignments.data.value.limit,
+          total: null,
+          nextOffset: assignments.data.value.nextOffset,
+          label: t('education.activityAssignments'),
+        }"
+        :label="t('education.activityAssignments')"
+        :refreshable="{ loading: assignments.loading.value }"
+        :empty="t('education.noGroupAssignments')"
+        row-key="id"
+        mobile-layout="list"
+        @update:offset="assignmentOffset = $event"
+        @retry="assignments.refresh"
+      >
+        <template #cell-studentName="{ row }">
+          {{ row.studentId ? (row.studentName ?? row.studentId) : t('education.wholeGroup') }}
+        </template>
+        <template #cell-completion="{ row }">
+          {{ t(row.completion ? 'education.completedAssignments' : 'education.attempt_running') }}
+        </template>
+      </AppDataTable>
     </AppDisclosure>
     <AppPageSection>
       <AppFormPage
@@ -318,15 +351,28 @@ function applyPeriod(): void {
       </AppFormPage>
     </AppPageSection>
     <AppPageSection :title="t('education.activityAnalytics')">
-      <p class="app-caption">{{ period.from }} — {{ period.to }}</p>
-      <EducationState
+      <EducationStudentPicker
+        v-if="canFilterHistory"
+        id="group-activity-history-student"
+        v-model="historyStudentId"
+        :label="t('education.activityHistoryStudent')"
+        :group-id="id"
+        :all-label="t('education.wholeGroup')"
+        :historical="historyStudents"
+        :disabled="revocation.busy.value"
+      />
+      <p class="app-caption">
+        {{ formatDate(period.from, locale, 'UTC') }} – {{ formatDate(period.to, locale, 'UTC') }}
+      </p>
+      <AppContentState
         :loading="analytics.loading.value"
-        :error="analytics.error.value"
+        v-bind="stateError(analytics.error.value)"
+        retry
         @retry="analytics.refresh"
       />
-      <EducationState
+      <AppContentState
         v-if="analytics.data.value && !displayedProgress.length"
-        :empty="t('education.noTrainingResults')"
+        :empty="t(historyStudentId ? 'education.noSearchResults' : 'education.noTrainingResults')"
       />
       <AppDisclosure
         v-for="student in displayedProgress"
@@ -346,6 +392,16 @@ function applyPeriod(): void {
           show-achievements
         />
       </AppDisclosure>
+      <AppPagination
+        v-if="analytics.data.value"
+        mode="offset"
+        :label="t('education.activityAnalytics')"
+        :offset="progressOffset"
+        :limit="analytics.data.value.limit"
+        :next-offset="analytics.data.value.nextOffset"
+        :loading="analytics.loading.value"
+        @update:offset="progressOffset = $event"
+      />
     </AppPageSection>
     <AppPageSection :title="t('education.trainingHistory')">
       <p
@@ -354,19 +410,23 @@ function applyPeriod(): void {
       >
         {{ t('education.activityAttemptRevoked') }}
       </p>
-      <EducationState
+      <AppContentState
         v-if="!revokeOpen"
-        :error="revocation.error.value"
+        v-bind="stateError(revocation.error.value)"
+        retry
         @retry="reconcileRevoke"
       />
-      <EducationState
+      <AppContentState
         :loading="results.loading.value"
-        :error="results.error.value"
+        v-bind="stateError(results.error.value)"
+        retry
         @retry="results.refresh"
       />
       <AppDataTable
         v-if="results.data.value"
-        :rows="displayedResults"
+        :refreshable="{ loading: results.loading.value }"
+        @retry="results.refresh"
+        :rows="results.data.value.items"
         :columns="attemptColumns"
         :pagination="
           results.data.value
@@ -382,6 +442,9 @@ function applyPeriod(): void {
         @update:offset="offset = $event"
         :label="t('education.trainingHistory')"
         :empty="t('education.noTrainingResults')"
+        :search-active="Boolean(historyStudentId)"
+        :search-empty="t('education.noSearchResults')"
+        @clear-search="historyStudentId = ''"
         row-key="id"
         mobile-layout="list"
       >
@@ -397,7 +460,8 @@ function applyPeriod(): void {
           {{ formatDateTime(attempt.startedAt, locale, workspace.header?.timezone) }}
         </template>
         <template #cell-status="{ row: attempt }">
-          <span v-if="attempt.wpm !== null && attempt.wpm !== undefined">
+          <span v-if="attempt.status === 'revoked'">{{ t('education.attempt_revoked') }}</span>
+          <span v-else-if="attempt.wpm !== null && attempt.wpm !== undefined">
             {{ formatNumber(attempt.wpm, locale) }} {{ actT('typingWpm') }} ·
             {{ formatPercent(attempt.accuracy, locale) }}
           </span>
@@ -411,6 +475,7 @@ function applyPeriod(): void {
         </template>
         <template #actions="{ row: attempt }">
           <AppButton
+            v-if="attempt.status !== 'revoked'"
             type="button"
             :disabled="revocation.busy.value || revocation.uncertain.value"
             variant="danger"

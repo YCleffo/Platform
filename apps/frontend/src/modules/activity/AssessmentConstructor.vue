@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, watch } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import QuestionBankDrawer from './components/QuestionBankDrawer.vue';
 import type { ActivityItem } from './activityApi';
@@ -38,6 +38,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const showVersions = ref(false);
 
 const model = useAssessmentEditorModel({ assessmentId: props.assessmentId });
 const questionActions = useAssessmentQuestions(model.questions, model.isReadOnly);
@@ -78,15 +79,12 @@ const {
   publishing,
   previewMode,
   showBankDrawer,
-  showVersions,
-  versions,
   toastMessage,
   errorMessage,
   loadAssessment,
   saveDraft,
   publishTest,
   duplicateAsDraft,
-  toggleVersionHistory,
   previewExercise,
   importFromBank,
   saveToBank,
@@ -125,7 +123,7 @@ onMounted(() => {
       :show-back-button="props.showBackButton"
       @back="emit('cancel')"
       @toggle-preview="previewMode = !previewMode"
-      @toggle-versions="toggleVersionHistory"
+      @toggle-versions="showVersions = !showVersions"
       @save-draft="saveDraft"
       @publish="publishTest"
     />
@@ -155,8 +153,9 @@ onMounted(() => {
     />
 
     <AssessmentVersionPanel
-      v-if="showVersions"
-      :versions="versions"
+      v-if="showVersions && currentId"
+      :organization-id="organizationId"
+      :activity-id="currentId"
       @close="showVersions = false"
     />
 

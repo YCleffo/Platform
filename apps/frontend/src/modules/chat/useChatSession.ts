@@ -1,7 +1,12 @@
 import { computed, nextTick, ref, type ComputedRef, type Ref } from 'vue';
 import { ApiError } from '@/shared/api/errors';
+import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { mediaController } from '@/shared/media/mediaController';
-import { realtimeClient, type RealtimeEventEnvelope } from '@/shared/realtime/realtimeClient';
+import {
+  realtimeClient,
+  type RealtimeEventEnvelope,
+  type PresenceEntry,
+} from '@/shared/realtime/realtimeClient';
 import { chatApi, type ChatMember, type ChatMessage, type ChatRoomSummary } from './chatApi';
 import { chatT } from './chatI18n';
 import type { ChatContext } from './chatTypes';
@@ -67,6 +72,7 @@ export function useChatSession(options: {
   const messagesError = ref('');
   let roomLoadGeneration = 0;
   let roomController: AbortController | null = null;
+  let reconnect: AbortController | null = null;
   let unsubRoom: (() => void) | null = null;
   let unsubUser: (() => void) | null = null;
   let unsubOrg: (() => void) | null = null;
@@ -108,7 +114,13 @@ export function useChatSession(options: {
     }
   }
 
+  function cancelReconnect(): void {
+    reconnect?.abort();
+    reconnect = null;
+  }
+
   function clearActiveRoom(revoked = false): void {
+    cancelReconnect();
     roomLoadGeneration++;
     roomController?.abort();
     roomController = null;
@@ -132,6 +144,7 @@ export function useChatSession(options: {
     const organizationId = options.organizationId.value;
     if (!roomId || !organizationId) return;
     options.onClearError();
+    cancelReconnect();
     roomController?.abort();
     const controller = new AbortController();
     roomController = controller;
@@ -237,7 +250,7 @@ export function useChatSession(options: {
       ) {
         return;
       }
-      messagesError.value = error instanceof Error ? error.message : chatT('roomUnavailable');
+      messagesError.value = resolveErrorMessage(error, chatT('roomUnavailable'));
       options.onError(messagesError.value);
       if (!aroundMessageId) {
         clearActiveRoom(error instanceof ApiError && [403, 404].includes(error.status));
@@ -386,17 +399,13 @@ export function useChatSession(options: {
       const status = event.payload.status === 'online' ? 'online' : 'offline';
       const lastSeenAt =
         typeof event.payload.lastSeenAt === 'string' ? event.payload.lastSeenAt : null;
-      for (const room of options.rooms.value) {
-        if (room.peerPersonId === personId && room.peerPresence) {
-          room.peerPresence = { personId, status, lastSeenAt };
+      if (personId && event.organizationId === options.organizationId.value) {
+        const presence = { personId, status, lastSeenAt } satisfies PresenceEntry;
+        for (const room of options.rooms.value) {
+          if (room.peerPersonId === personId && room.peerPresence) room.peerPresence = presence;
         }
-      }
-      if (options.roomDetails.value) {
-        for (const member of options.roomDetails.value.members) {
-          if (member.personId === personId) {
-            member.presence = { personId, status, lastSeenAt };
-          }
-        }
+        const detail = options.roomDetails.value;
+        if (detail) applyMemberPresence(detail, new Map([[personId, presence]]));
       }
     } else if (event.eventType === 'chat.draft.updated') {
       const roomId = String(event.payload.roomId ?? '');
@@ -436,26 +445,111 @@ export function useChatSession(options: {
     unsubOrg = realtimeClient.subscribe(`org:${organization}`, handleUserOrOrgEvent);
   }
 
-  async function syncActiveRoomOnReconnect(): Promise<void> {
-    const organization = options.organizationId.value;
-    if (!organization) return;
-    await options.loadRooms();
-    if (!options.activeRoomId.value) return;
-    if (options.hasNewerMessages.value) return;
-    const roomId = options.activeRoomId.value;
-    const generation = roomLoadGeneration;
+  function applyMemberPresence(
+    detail: ChatRoomDetails,
+    entries: ReadonlyMap<string, PresenceEntry>,
+    previous?: ReadonlyMap<string, PresenceEntry>,
+  ): void {
+    for (const member of detail.members) {
+      const entry = entries.get(member.personId);
+      if (!entry || !member.presence) continue;
+      // A newer live event or a removed participant takes precedence over a snapshot.
+      if (previous && member.presence !== previous.get(member.personId)) continue;
+      member.presence = entry;
+      if (detail.peerPersonId === member.personId && detail.peerPresence)
+        detail.peerPresence = entry;
+    }
+  }
+
+  async function refreshMemberPresence(
+    organization: string,
+    detail: ChatRoomDetails,
+    freshSummaries: readonly ChatRoomSummary[],
+    signal: AbortSignal,
+  ) {
+    // The room list already contains fresh direct-peer statuses. Only group members and
+    // peers outside the current list can have missed ephemeral updates while disconnected.
+    const refreshed = new Map<string, PresenceEntry>();
+    for (const room of freshSummaries) {
+      if (room.peerPresence && room.peerPersonId === room.peerPresence.personId) {
+        refreshed.set(room.peerPersonId, room.peerPresence);
+      }
+    }
+    applyMemberPresence(detail, refreshed);
+    const pending = new Map<string, PresenceEntry>();
+    for (const { personId, presence } of detail.members) {
+      if (!presence || presence.personId !== personId || personId === options.currentPersonId.value)
+        continue;
+      if (!refreshed.has(personId)) pending.set(personId, presence);
+    }
+    if (!pending.size) return;
     try {
-      const result = await chatApi.listMessages(
+      const entries = await realtimeClient.fetchPresences(
         organization,
-        roomId,
-        options.context.value ? { context: options.context.value } : undefined,
+        [...pending.keys()],
+        signal,
       );
       if (
-        generation !== roomLoadGeneration ||
+        signal.aborted ||
+        organization !== options.organizationId.value ||
+        detail !== options.roomDetails.value
+      )
+        return;
+      applyMemberPresence(
+        detail,
+        new Map(entries.map((entry) => [entry.personId, entry])),
+        pending,
+      );
+    } catch {
+      // Presence is ephemeral. Keep the last known statuses until the next live event.
+    }
+  }
+
+  async function syncActiveRoomOnReconnect(): Promise<void> {
+    cancelReconnect();
+    const organization = options.organizationId.value;
+    if (!organization || !options.currentPersonId.value) return;
+    const controller = new AbortController();
+    reconnect = controller;
+    const { signal } = controller;
+    try {
+      const previousRooms = options.rooms.value;
+      await options.loadRooms();
+      const summaries = previousRooms === options.rooms.value ? [] : options.rooms.value;
+      const detail = options.roomDetails.value;
+      if (
+        signal.aborted ||
+        !detail ||
+        detail.id !== options.activeRoomId.value ||
+        organization !== options.organizationId.value
+      )
+        return;
+      if (options.hasNewerMessages.value) {
+        if (!summaries.some((room) => room.id === detail.id)) return;
+      } else if (!(await syncLatestMessages(organization, detail.id, signal))) return;
+      if (!signal.aborted && detail === options.roomDetails.value)
+        await refreshMemberPresence(organization, detail, summaries, signal);
+    } finally {
+      if (reconnect === controller) reconnect = null;
+    }
+  }
+
+  async function syncLatestMessages(
+    organization: string,
+    roomId: string,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    try {
+      const result = await chatApi.listMessages(organization, roomId, {
+        context: options.context.value,
+        signal,
+      });
+      if (
+        signal.aborted ||
         organization !== options.organizationId.value ||
         roomId !== options.activeRoomId.value
       )
-        return;
+        return false;
       const latest = [...result.items].reverse();
       const cutoff = latest[0];
       const retained = options.messages.value.filter(
@@ -482,15 +576,13 @@ export function useChatSession(options: {
         );
       });
       options.timeline.markLoaded(result.hasMore, false);
+      return true;
     } catch (error) {
-      if (
-        generation === roomLoadGeneration &&
-        error instanceof ApiError &&
-        [403, 404].includes(error.status)
-      ) {
+      if (!signal.aborted && error instanceof ApiError && [403, 404].includes(error.status)) {
         clearActiveRoom(true);
         options.onCloseRoom();
       }
+      return false;
     }
   }
 
@@ -538,10 +630,7 @@ export function useChatSession(options: {
     if (!roomId) return;
     try {
       const result = await chatApi.pinMessage(organization, roomId, messageId);
-      if (
-        roomId !== options.activeRoomId.value ||
-        organization !== options.organizationId.value
-      )
+      if (roomId !== options.activeRoomId.value || organization !== options.organizationId.value)
         return;
       if (options.roomDetails.value)
         options.roomDetails.value.pinnedMessageId = result.pinnedMessageId;
@@ -565,6 +654,7 @@ export function useChatSession(options: {
   }
 
   function cleanup(): void {
+    cancelReconnect();
     roomLoadGeneration++;
     roomController?.abort();
     roomController = null;
@@ -587,6 +677,7 @@ export function useChatSession(options: {
     handleUserOrOrgEvent,
     bindIdentitySubscriptions,
     syncActiveRoomOnReconnect,
+    cancelReconnect,
     onReact,
     onDeleteMessage,
     onPin,

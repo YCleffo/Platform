@@ -14,8 +14,32 @@ use App\Activity\Application\ActivityPayload;
 final class EducationPage
 {
     /**
-     * @param list<array<string,mixed>> $items
-     * @return array{items:list<array<string,mixed>>,limit:50,offset:int,nextOffset:?int}
+     * Normalize named columns and timestamps consistently for family projections.
+     *
+     * @param list<array<array-key,mixed>> $rows
+     * @return list<array<string,mixed>>
+     */
+    public static function familyRows(array $rows): array
+    {
+        $items = [];
+        foreach ($rows as $row) {
+            $item = [];
+            foreach ($row as $key => $value) {
+                if (is_string($key)) {
+                    $item[$key] = str_ends_with($key, 'At') && is_string($value)
+                        ? (new \DateTimeImmutable($value))->format(DATE_ATOM)
+                        : $value;
+                }
+            }
+            $items[] = $item;
+        }
+        return $items;
+    }
+
+    /**
+     * @template TItem of array<string,mixed>
+     * @param list<TItem> $items
+     * @return array{items:list<TItem>,limit:50,offset:int,nextOffset:?int}
      */
     public static function page(array $items, int $offset): array
     {
@@ -65,14 +89,46 @@ final class EducationPage
     }
 
     /**
-     * @param list<array<string,mixed>> $items
+     * @param array<array-key,mixed> $query
+     * @param callable(int):list<array<string,mixed>> $load
      * @return array{items:list<NamedPerson>,limit:50,offset:int,nextOffset:?int}
      */
-    public static function peoplePage(EducationAccess $access, Scope $scope, array $items, int $offset): array
-    {
-        $page = self::page($items, $offset);
-        $page['items'] = self::namedPeople($access, $scope, array_slice($items, 0, 50));
-        return $page;
+    public static function studentsPage(
+        EducationAccess $access,
+        Scope $scope,
+        int $offset,
+        array $query,
+        callable $load,
+    ): array {
+        $search = self::optionalText($query['q'] ?? null, 160);
+        $scan = $search === null ? $offset : 0;
+        $remaining = $offset;
+        $rows = [];
+        do {
+            $page = self::page($load($scan), $scan);
+            $page['items'] = self::namedPeople($access, $scope, $page['items']);
+            if ($search === null) {
+                return $page;
+            }
+
+            // Search offsets count only visible matches. The extra match determines nextOffset.
+            foreach ($page['items'] as $student) {
+                if (mb_stripos($student['name'], $search) === false && stripos((string) $student['id'], $search) === false) {
+                    continue;
+                }
+                if ($remaining > 0) {
+                    $remaining--;
+                    continue;
+                }
+                $rows[] = $student;
+                if (count($rows) > $page['limit']) {
+                    break 2;
+                }
+            }
+            $scan = $page['nextOffset'];
+        } while ($scan !== null);
+
+        return self::page($rows, $offset);
     }
 
     /**

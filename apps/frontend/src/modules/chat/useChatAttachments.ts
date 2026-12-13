@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef, type Ref } from 'vue';
 import { mediaApi } from '@/shared/api/mediaApi';
 import { SupersededOperationError } from '@/shared/api/errors';
+import { resolveErrorMessage } from '@/shared/errors/humanize';
 import {
   useOperationsCenter,
   type UploadTrackerHandle,
@@ -102,7 +103,7 @@ export function useChatAttachments(options: {
       ) {
         tracker.markCancelled();
       } else {
-        const message = error instanceof Error ? error.message : chatT('uploadFailed');
+        const message = resolveErrorMessage(error, chatT('uploadFailed'));
         tracker.markFailed(message);
         failedAttachment.value = attachment;
         attachmentError.value = message;

@@ -4,11 +4,18 @@ import { ref } from 'vue';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
+import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import { formatDateTime } from '@/shared/formatting/date';
+import { educationApi } from '../api';
+import EducationGroupPicker from '../EducationGroupPicker.vue';
 import { actT } from '@/modules/activity/activityI18n';
 import { educationRoutes } from '../routes';
 import AssessmentListView from './AssessmentListView.vue';
 import AssessmentEditorView from './AssessmentEditorView.vue';
-import StudentAssessmentRunner from './StudentAssessmentRunner.vue';
+import ActivityRunnerView from '@/modules/activity/ActivityRunnerView.vue';
 
 vi.mock('@/shared/api/core/adminHttp', () => ({
   coreAdminHttp: {
@@ -26,8 +33,10 @@ vi.mock('@/shared/realtime/realtimeClient', () => ({
   },
 }));
 
-vi.mock('@/modules/activity/activityApi', () => ({
+vi.mock('@/modules/activity/activityApi', async (importOriginal) => ({
   activityApi: {
+    listAssignments: (await importOriginal<typeof import('@/modules/activity/activityApi')>())
+      .activityApi.listAssignments,
     listActivities: vi.fn(),
     getActivity: vi.fn(),
     createActivity: vi.fn(),
@@ -81,11 +90,12 @@ async function openRoute(path: string) {
 
 afterEach(() => {
   wrappers.splice(0).forEach((w) => w.unmount());
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
 describe('Assessment Studio Components', () => {
-  it('AssessmentListView renders list of assessments with correct badges and stats', async () => {
+  async function openAssessmentList() {
     const mockItems: ActivityItem[] = [
       {
         id: 'asm-1',
@@ -139,6 +149,11 @@ describe('Assessment Studio Components', () => {
     const { router, shell } = await openRoute('/assessments');
     const wrapper = shell.getComponent(AssessmentListView);
     await flushPromises();
+    return { wrapper, router };
+  }
+
+  it('AssessmentListView renders list of assessments with correct badges and stats', async () => {
+    const { wrapper, router } = await openAssessmentList();
 
     expect(wrapper.text()).toContain('Python Basics Test');
     expect(wrapper.text()).toContain('Algorithms & Data Structures');
@@ -155,6 +170,82 @@ describe('Assessment Studio Components', () => {
     expect(wrapper.emitted('create')).toBeTruthy();
     await flushPromises();
     expect(router.currentRoute.value.name).toBe('education-assessment-create');
+  });
+
+  it('checks the selected group only, discards stale reads and checks again after a lost assignment response', async () => {
+    vi.spyOn(educationApi, 'groups').mockResolvedValue({
+      items: ['a', 'b'].map((id) => ({ id, name: id, archivedAt: null })),
+      limit: 50,
+      offset: 0,
+      nextOffset: null,
+    });
+    const { wrapper } = await openAssessmentList();
+    const button = (label: string) =>
+      wrapper.findAllComponents(AppButton).find((component) => component.text() === label)!;
+    await button(actT('assignAssessment')).trigger('click');
+    await flushPromises();
+    const request = vi.mocked(coreAdminHttp.request);
+    expect(request).not.toHaveBeenCalled();
+    const picker = wrapper.getComponent(EducationGroupPicker).getComponent(AppDropdown);
+    const previous = {
+      id: 'record',
+      activityId: 'asm-1',
+      targetType: 'group',
+      targetId: 'b',
+      createdAt: '2026-11-22T10:00:00Z',
+    };
+    let stale!: (value: unknown) => void;
+    request
+      .mockReturnValueOnce(new Promise((resolve) => (stale = resolve)))
+      .mockResolvedValueOnce({ items: [] })
+      .mockResolvedValueOnce({ items: [previous] });
+    picker.vm.$emit('update:modelValue', 'a');
+    await flushPromises();
+    expect(button(actT('assignSubmit')).props('disabled')).toBe(true);
+    const signal = request.mock.calls[0]![1]?.signal;
+    picker.vm.$emit('update:modelValue', 'b');
+    await flushPromises();
+    expect(signal?.aborted).toBe(true);
+    expect(request).toHaveBeenLastCalledWith(
+      '/activity/assignments?targetId=b&activityId=asm-1',
+      expect.objectContaining({
+        method: 'GET',
+        headers: { 'X-Education-Organization': 'org-1' },
+      }),
+    );
+    stale({ items: [previous] });
+    await flushPromises();
+    const send = vi
+      .mocked(activityApi.assignActivity)
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce({ id: 'another' });
+    const submit = button(actT('assignSubmit'));
+    void submit.trigger('click');
+    await submit.trigger('click');
+    await flushPromises();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(submit.props('disabled')).toBe(true);
+    wrapper
+      .findAllComponents(AppErrorState)
+      .find((component) => component.props('retry'))!
+      .vm.$emit('retry');
+    await flushPromises();
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(document.body.textContent).toContain(
+      actT('assignPrevious', {
+        date: formatDateTime(previous.createdAt, i18n.global.locale.value, 'UTC'),
+      }),
+    );
+    expect(send).toHaveBeenCalledTimes(1);
+    await button(actT('assignAgain')).trigger('click');
+    await flushPromises();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith(
+      'org-1',
+      'asm-1',
+      expect.objectContaining({ targetId: 'b', targetType: 'group' }),
+    );
+    expect(wrapper.findComponent(EducationGroupPicker).exists()).toBe(false);
   });
 
   it('AssessmentEditorView allows adding questions and calculates total points', async () => {
@@ -277,7 +368,7 @@ describe('Assessment Studio Components', () => {
     expect(wrapper.get('.app-notice.app-notice--info').text()).toBe(actT('previewBanner'));
   });
 
-  it('StudentAssessmentRunner loads attempt and handles answer selection', async () => {
+  it('loads the student assessment with the common runner and handles answer selection', async () => {
     const mockAttempt = {
       id: 'att-100',
       activityId: 'asm-100',
@@ -335,7 +426,9 @@ describe('Assessment Studio Components', () => {
     vi.mocked(activityApi.saveDraft).mockResolvedValue({ saved: true, revision: 2 });
 
     const { shell } = await openRoute('/student/assessments/asm-100');
-    const wrapper = shell.getComponent(StudentAssessmentRunner);
+    const wrapper = shell.getComponent(ActivityRunnerView);
+    expect(wrapper.props('activityId')).toBe('asm-100');
+    expect(wrapper.props('embedded')).toBe(true);
     await flushPromises();
 
     expect(wrapper.text()).toContain('Operating Systems Quiz');

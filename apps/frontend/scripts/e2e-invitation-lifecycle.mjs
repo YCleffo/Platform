@@ -1,5 +1,4 @@
 import AxeBuilder from '@axe-core/playwright';
-import { createHmac } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +15,7 @@ import {
   revealTableRow,
   submitLogin,
   stableScreenshot,
+  totpFactory,
   verifySecuritySession,
   waitForMailToken,
 } from './e2e-support.mjs';
@@ -45,50 +45,6 @@ async function scanAccessibility(page, label) {
   if (result.violations.length) {
     throw new Error(`${label}: accessibility violations ${JSON.stringify(result.violations.map(item => ({ id: item.id, impact: item.impact, targets: item.nodes.map(node => node.target) })))}`);
   }
-}
-
-function base32Decode(secret) {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let bits = '';
-  for (const char of secret) bits += strPad(decToBin(alphabet.indexOf(char)), 5);
-  const bytes = [];
-  for (let index = 0; index + 8 <= bits.length; index += 8) {
-    bytes.push(parseInt(bits.slice(index, index + 8), 2));
-  }
-  return Buffer.from(bytes);
-}
-
-function strPad(value, width) {
-  return String(value).padStart(width, '0');
-}
-
-function decToBin(value) {
-  return value.toString(2);
-}
-
-function totp(secret, counter) {
-  const key = base32Decode(secret);
-  const buffer = Buffer.alloc(8);
-  buffer.writeBigUInt64BE(BigInt(counter));
-  const mac = createHmac('sha1', key).update(buffer).digest();
-  const offset = mac[mac.length - 1] & 15;
-  const value =
-    ((mac[offset] & 127) << 24) |
-    ((mac[offset + 1] & 255) << 16) |
-    ((mac[offset + 2] & 255) << 8) |
-    (mac[offset + 3] & 255);
-  return String(value % 1_000_000).padStart(6, '0');
-}
-
-function totpFactory(secret) {
-  let lastCounter = 0;
-  return async () => {
-    const counter = Math.max(Math.floor(Date.now() / 30_000), lastCounter + 1);
-    const readyAt = counter * 30_000 + 250;
-    if (readyAt > Date.now()) await new Promise((resolve) => setTimeout(resolve, readyAt - Date.now()));
-    lastCounter = counter;
-    return totp(secret, counter);
-  };
 }
 
 async function enrollMfa(page) {
@@ -162,11 +118,7 @@ async function main() {
     ),
   );
 
-  const browser = await launchBrowser(
-    process.env.E2E_LOOPBACK_ALIAS === '1'
-      ? { args: ['--host-resolver-rules=MAP e2e.platform.test 127.0.0.1'] }
-      : {},
-  );
+  const browser = await launchBrowser();
   const ownerErrors = [];
   const context = await browser.newContext({ viewport: { width: 393, height: 852 }, ignoreHTTPSErrors: true });
   await context.addInitScript(() => {

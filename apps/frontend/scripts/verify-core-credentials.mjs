@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { shellAction, launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
+import { virtualPasskey, shellAction, launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
 // WebAuthn RP IDs are DNS names, including the trustworthy localhost origin.
 // Chromium rejects a numeric RP ID even when the loopback origin is secure.
 const origin = new URL(process.env.BASE_URL ?? 'http://localhost:5173');
@@ -14,11 +14,15 @@ await context.addInitScript(origin => { if (location.origin !== origin) return; 
 const page = await context.newPage(); const errors = []; const states = []; const mutations = [];
 context.on('page', popup => popup.on('pageerror', error => errors.push(error.message)));
 page.on('pageerror', error => errors.push(error.message));
-const cdp = await context.newCDPSession(page); await cdp.send('WebAuthn.enable');
-const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+page.on('console', message => {
+  if (message.text().includes('Failed to resolve directive')) errors.push(message.text());
+});
+const { cdp, authenticatorId } = await virtualPasskey(page);
 const token = { status: 'authenticated', accessToken: 'fixture', refreshToken: 'fixture-refresh', sessionId: 'fixture-session', accessExpiresAt: '2099-01-01T00:00:00Z', sessionExpiresAt: '2099-01-01T00:00:00Z' };
 let keys = []; let identities = []; let lastMethod = false; let recent = false; let conflict = false; let cancelProvider = false; let pendingState;
 let providers = [{ code: 'google', loginEnabled: true }];
+const registration = Promise.withResolvers();
+let loseRenameResponse = false;
 const key = { id: '01900000-0000-7000-8000-000000000001', label: 'Personal laptop', createdAt: '2026-11-03T00:00:00Z', lastUsedAt: null, transports: ['internal'], backupEligible: false, backupState: false };
 const identity = provider => ({ provider, displayName: 'Fixture account', email: 'fixture@example.test', emailVerified: true, avatarUrl: null, linkedAt: '2026-11-03T00:00:00Z', lastLoginAt: null });
 const challenge = () => Buffer.from(randomUUID()).toString('base64url');
@@ -41,9 +45,14 @@ await context.route('**/api/**', async route => {
     data = { rp: { id: new URL(base).hostname, name: 'Platform' }, user: { id: 'AQIDBA', name: 'fixture', displayName: 'Fixture' }, challenge: challenge(), pubKeyCredParams: [{ type: 'public-key', alg: -7 }], timeout: 300000, authenticatorSelection: { residentKey: 'required', userVerification: 'required' }, attestation: 'none', excludeCredentials: [] };
   } else if (path === '/api/auth/passkeys/registration/complete') {
     const body = request.postDataJSON(); assert.ok(body.credential.response.attestationObject); assert.ok(body.credential.response.clientDataJSON); mutations.push(path); keys = [{ ...key, label: body.label }]; data = keys[0];
+    await registration.promise;
   } else if (path.startsWith('/api/auth/me/passkeys/')) {
     assert.equal(path, '/api/auth/me/passkeys/' + key.id);
-    if (request.method() === 'PATCH') { key.label = request.postDataJSON().label; keys[0] = { ...key }; data = key; }
+    if (request.method() === 'PATCH') {
+      mutations.push(path);
+      key.label = request.postDataJSON().label; keys[0] = { ...key }; data = key;
+      if (loseRenameResponse) return route.abort('failed');
+    }
     else { if (lastMethod) return fail('auth.identity.last_method'); keys = []; data = { status: 'revoked' }; }
   } else if (path === '/api/auth/passkeys/authentication/start') data = { challenge: challenge(), rpId: new URL(base).hostname, timeout: 300000, userVerification: 'required', allowCredentials: [] };
   else if (path === '/api/auth/passkeys/authentication/complete') { const body = request.postDataJSON(); assert.ok(body.credential.response.signature); mutations.push(path); data = { status: 'mfa_required', challengeToken: 'fixture-passkey-mfa' }; }
@@ -130,8 +139,26 @@ mkdirSync('screenshots', { recursive: true });
 try {
   await page.goto(base + '/admin/login?redirect=/admin/security/passkeys'); await page.locator('#admin-identifier').fill('fixture@example.test'); await page.locator('#admin-password').fill('fixture-password'); await page.locator('form button[type=submit]').click(); await page.getByText('No passkeys yet', { exact: true }).waitFor();
   await inspect('empty passkeys, basic Core account');
-  await page.getByRole('button', { name: 'Add a passkey', exact: true }).click(); await page.locator('#core-passkey-label').fill('Personal laptop'); await page.getByRole('dialog').getByRole('button', { name: 'Continue on this device', exact: true }).click(); await page.getByText('Passkey added.', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Rename Personal laptop', exact: true }).click(); await page.locator('#core-passkey-label').fill('Work laptop'); await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click(); await page.getByText('Passkey renamed.', { exact: true }).waitFor(); assert.equal(keys[0].label, 'Work laptop');
+  await page.getByRole('button', { name: 'Add a passkey', exact: true }).click();
+  await page.locator('#core-passkey-label').fill('Personal laptop');
+  const sent = page.waitForRequest(request => request.url().endsWith('/passkeys/registration/complete'));
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Continue on this device', exact: true }).click();
+  await sent;
+  assert.ok(await dialog.getByRole('button', { name: 'Cancel', exact: true }).isDisabled());
+  await page.keyboard.press('Escape');
+  assert.ok(await dialog.isVisible());
+  registration.resolve();
+  await page.getByText('Passkey added.', { exact: true }).waitFor();
+  loseRenameResponse = true;
+  await page.getByRole('button', { name: 'Rename Personal laptop', exact: true }).click();
+  await page.locator('#core-passkey-label').fill('Recovered laptop');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: 'Rename Recovered laptop', exact: true }).waitFor();
+  assert.equal(mutations.filter(path => path.endsWith('/' + key.id)).length, 1);
+  loseRenameResponse = false;
+  states.push('registration cannot be cancelled after POST, lost rename response reloads without repetition');
+  await page.getByRole('button', { name: 'Rename Recovered laptop', exact: true }).click(); await page.locator('#core-passkey-label').fill('Work laptop'); await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click(); await page.getByText('Passkey renamed.', { exact: true }).waitFor(); assert.equal(keys[0].label, 'Work laptop');
   for (const width of [320,393,768,1440]) {
     await page.setViewportSize({ width, height: 1100 });
     await inspect('passkeys EN dark ' + width);
@@ -161,7 +188,20 @@ try {
   await stableScreenshot(page, 'screenshots/core-credentials-identities-desktop-ru.png');
   await page.setViewportSize({ width:393, height:1100 }); await navigateClientSide(page, '/admin/security/passkeys'); await page.getByRole('button', { name: 'Добавить ключ доступа', exact: true }).click(); await inspect('passkey create RU mobile 140%'); await stableScreenshot(page, 'screenshots/core-credentials-passkey-mobile.png'); await page.getByRole('dialog').getByRole('button', { name: 'Отмена', exact: true }).click();
   await page.setViewportSize({ width:1440, height:1100 }); await shellAction(page, 'locale'); recent = true; await page.getByRole('button', { name: 'Add a passkey', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Continue on this device', exact: true }).click(); await page.getByRole('button', { name: 'Confirm your identity', exact: true }).click(); await page.getByRole('button', { name: 'Sign out and sign in again', exact: true }).click(); await page.waitForURL(url => url.pathname === '/admin/login'); recent = false;
-  await page.getByRole('button', { name: 'Other sign-in methods', exact: true }).click(); await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click(); await page.locator('#admin-totp').fill('123456'); await page.waitForURL(url => url.pathname.startsWith('/admin') && url.pathname !== '/admin/login'); states.push('recent-auth redirect and passkey sign-in through MFA continuation');
+  const passkey = page.getByRole('button', { name: 'Sign in with a passkey', exact: true });
+  await passkey.waitFor();
+  await cdp.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId, enabled: false });
+  await passkey.click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.locator('#admin-password:enabled').waitFor();
+  assert.ok(!mutations.includes('/api/auth/passkeys/authentication/complete'));
+  await cdp.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId, enabled: true });
+  await passkey.click();
+  await page.locator('#admin-totp').waitFor();
+  assert.equal(await passkey.count(), 0);
+  await page.locator('#admin-totp').fill('123456');
+  await page.waitForURL(url => url.pathname.startsWith('/admin') && url.pathname !== '/admin/login');
+  states.push('visible passkey sign-in, cancellation, retry and MFA continuation');
   assert.deepEqual(errors, []); writeFileSync('screenshots/core-credentials-ui-results.json', JSON.stringify({ passed:true, fixtureOnly:true, virtualAuthenticator:true, states }, null, 2)); console.log(JSON.stringify({ passed:true, fixtureOnly:true, states }));
 } catch (error) { await page.screenshot({ path:'screenshots/core-credentials-ui-failure.png' }).catch(()=>{}); throw error; }
-finally { await browser.close(); }
+finally { registration.resolve(); await browser.close(); }

@@ -96,7 +96,7 @@ const kinds = computed(() =>
 .config-value__child {
   display: grid;
   gap: var(--space-8);
-  border-inline-start: 2px solid var(--border);
+  border-inline-start: var(--control-stroke-strong) solid var(--border);
   padding-inline-start: var(--space-12);
   min-width: 0;
 }

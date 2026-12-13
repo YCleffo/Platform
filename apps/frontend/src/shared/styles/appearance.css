@@ -25,11 +25,13 @@
 
 :root {
   --app-shell-max-width: 2560px;
-  --app-header-desktop-min-height: 68px;
+  --app-header-mobile-min-height: calc(max(var(--action-touch-min), var(--control-size-m)) + var(--space-16));
+  --app-header-desktop-min-height: calc(max(var(--action-touch-min), var(--control-size-m)) + var(--space-24));
   --app-shell-gutter: var(--pad-page-mobile-horizontal);
   --page-width-narrow: 720px;
   --page-width-standard: 1120px;
   --page-width-wide: 1440px;
+  --table-max-block-size: min(65dvh, 42rem);
   --z-sticky-header: 900;
   --z-shell-overlay: 950;
   --z-modal: 1000;
@@ -57,18 +59,27 @@
   --motion-gesture-follow-duration: calc(var(--motion-fast-duration) / 2);
   --motion-page-offset: 64px;
   --motion-control-duration: calc(240ms * var(--ui-motion-scale));
+  --motion-tab-duration: var(--motion-control-duration);
   --motion-spring-ease: cubic-bezier(0.22, 1.35, 0.36, 1);
   --motion-enter-duration: calc(180ms * var(--ui-motion-scale));
   --motion-leave-duration: calc(120ms * var(--ui-motion-scale));
   --motion-spinner-duration: calc(800ms * var(--ui-motion-scale));
   --motion-skeleton-duration: calc(1400ms * var(--ui-motion-scale));
   --motion-caret-duration: calc(1000ms * var(--ui-motion-scale));
+  --motion-caret-ease: steps(2, start);
   --motion-ease: cubic-bezier(0.2, 0, 0, 1);
   --motion-segment-ease: cubic-bezier(0.35, 0, 0.35, 1);
   --motion-linear: linear;
   --motion-pulse-ease: ease-in-out;
   --action-touch-min: 44px;
   --control-stroke: 1px;
+  --control-stroke-strong: calc(2 * var(--control-stroke));
+  --selection-indicator-width: calc(3 * var(--control-stroke));
+  --status-stripe-width: calc(4 * var(--control-stroke));
+  --icon-xxs: calc(0.75 * var(--icon-s));
+  --icon-control: calc((var(--icon-s) + var(--icon-m)) / 2);
+  --icon-brand: calc((var(--icon-m) + var(--icon-l)) / 2);
+  --icon-feature: calc((var(--icon-l) + var(--icon-xl)) / 2);
   --radius-scroll-clip: var(--radius-control-m);
   --card-outline: transparent;
   --card-outline-hover: transparent;
@@ -81,7 +92,7 @@
   --control-size-s: var(--control-h-s);
   --control-size-m: var(--control-h-m);
   --control-size-l: var(--control-h-l);
-  --focus-outline: 2px solid var(--focus-border);
+  --focus-outline: var(--control-stroke-strong) solid var(--focus-border);
   --focus-inset: -3px;
   --theme-transition:
     background-color var(--motion-color-duration) var(--motion-ease),
@@ -134,8 +145,13 @@
 ::view-transition-group(root),
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: var(--motion-theme-duration);
+  animation-duration: var(--motion-tab-duration);
   animation-timing-function: var(--motion-ease);
+}
+:root[data-theme-changing]::view-transition-group(root),
+:root[data-theme-changing]::view-transition-old(root),
+:root[data-theme-changing]::view-transition-new(root) {
+  animation-duration: var(--motion-theme-duration);
 }
 
 :root[data-shadows='none'] {

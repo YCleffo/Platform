@@ -6,15 +6,15 @@ import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
-import { useOrganizationResource } from './organizationResource';
+import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
 import { studentSession } from './student/session';
 import { useEducationI18n } from './i18n';
-import { useEducationError } from './resources';
+import { useEducationFeedback } from './resources';
 
 const props = defineProps<{ attention?: boolean; student?: boolean }>();
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
-const issue = useEducationError();
+const { issue } = useEducationFeedback();
 const organizationId = computed(() =>
   props.student ? studentSession.organizationId : workspace.organizationId,
 );

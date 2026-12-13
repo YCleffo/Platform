@@ -74,6 +74,7 @@ function handlePointerUp(event: PointerEvent): void {
 <template>
   <div
     class="app-audio-waveform"
+    :style="{ columnGap: `min(var(--space-2), ${40 / Math.max(1, normalizedBars.length)}%)` }"
     :class="{
       'app-audio-waveform--interactive': interactive,
       'app-audio-waveform--dragging': isDragging,
@@ -110,9 +111,8 @@ function handlePointerUp(event: PointerEvent): void {
 .app-audio-waveform {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  height: 28px;
-  min-width: 100px;
+  height: var(--control-size-s);
+  min-inline-size: 0;
   width: 100%;
   padding: var(--space-2) 0;
   box-sizing: border-box;
@@ -128,19 +128,19 @@ function handlePointerUp(event: PointerEvent): void {
 }
 
 .app-audio-waveform:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--focus-outline);
+  outline-offset: var(--space-2);
   border-radius: var(--radius-card-s);
 }
 
 .app-audio-waveform__bar {
   flex: 1;
-  min-width: 2px;
+  min-inline-size: 0;
   border-radius: var(--radius-detail-xs);
   background-color: var(--border);
   transition:
-    background-color var(--theme-transition),
-    height var(--theme-transition);
+    var(--theme-transition),
+    height var(--motion-control-duration) var(--motion-ease);
 }
 
 .app-audio-waveform__bar--played {

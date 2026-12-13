@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { TEXT_LIMITS } from '@/shared/validation/textLimits';
+import { useAppearance } from '@/app/appearance';
 import { actT } from '../activityI18n';
 import {
   characterStateClass,
@@ -29,10 +30,11 @@ const emit = defineEmits<{
 }>();
 
 const inputId = useId();
+const { reducedMotion } = useAppearance();
 const inputRef = ref<HTMLTextAreaElement | null>(null);
 const viewportRef = ref<HTMLElement | null>(null);
 const focused = ref(false);
-const caretPos = ref({ x: 0, y: 0, height: 26 });
+const caretPos = ref({ x: 0, y: 0, height: 0 });
 let resizeObserver: ResizeObserver | null = null;
 
 function updateCaretPosition(): void {
@@ -45,14 +47,16 @@ function updateCaretPosition(): void {
 
   const x = targetEl.offsetLeft;
   const y = targetEl.offsetTop;
-  const height = targetEl.offsetHeight || 26;
+  const lineH = parseFloat(getComputedStyle(viewport).lineHeight);
+  const height = targetEl.offsetHeight || lineH;
   caretPos.value = { x, y, height };
 
-  const lineH = height + 8;
-  if (y < viewport.scrollTop + 4) {
-    viewport.scrollTo({ top: Math.max(0, y - 8), behavior: 'smooth' });
-  } else if (y + lineH > viewport.scrollTop + viewport.clientHeight - 4) {
-    viewport.scrollTo({ top: Math.max(0, y - lineH), behavior: 'smooth' });
+  const leading = Math.max(0, lineH - height) / 2;
+  const behavior = reducedMotion.value ? 'instant' : 'smooth';
+  if (y < viewport.scrollTop + leading) {
+    viewport.scrollTo({ top: Math.max(0, y - leading), behavior });
+  } else if (y + height + leading > viewport.scrollTop + viewport.clientHeight) {
+    viewport.scrollTo({ top: Math.max(0, y - lineH - leading), behavior });
   }
 }
 
@@ -192,7 +196,7 @@ onBeforeUnmount(() => {
   position: relative;
   border-radius: var(--radius-control-m);
   background: var(--card);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   padding: var(--space-16) var(--space-20);
   cursor: text;
   transition: var(--theme-transition);
@@ -204,7 +208,7 @@ onBeforeUnmount(() => {
 
 .uact-arena__viewport {
   position: relative;
-  height: calc(3 * 2.1em + 12px);
+  height: 3lh;
   overflow: hidden;
   font-family: var(--font-mono);
   font-size: var(--type-h1-size);
@@ -219,6 +223,8 @@ onBeforeUnmount(() => {
 
 .uact-arena__word {
   display: inline-flex;
+  max-inline-size: 100%;
+  flex-wrap: wrap;
   white-space: pre;
 }
 
@@ -234,18 +240,18 @@ onBeforeUnmount(() => {
 .uact-char--err {
   color: var(--danger);
   text-decoration: underline;
-  text-decoration-thickness: 2px;
+  text-decoration-thickness: var(--control-stroke-strong);
 }
 
 .uact-char--end {
-  width: 0.5ch;
+  inline-size: 1ch;
 }
 
 .uact-arena__caret {
   position: absolute;
   top: 0;
   left: 0;
-  width: 2.5px;
+  width: var(--control-stroke-strong);
   border-radius: var(--radius-detail-s);
   background: var(--accent);
   pointer-events: none;
@@ -256,7 +262,7 @@ onBeforeUnmount(() => {
 }
 
 .uact-arena__caret--idle {
-  animation: uact-blink var(--motion-caret-duration) steps(2, start) infinite;
+  animation: uact-blink var(--motion-caret-duration) var(--motion-caret-ease) infinite;
 }
 
 @keyframes uact-blink {
@@ -294,6 +300,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-inline: var(--space-12);
+  text-align: center;
   background: color-mix(
     in srgb,
     var(--card) calc(100% - 28% * var(--ui-backdrop-blur-scale)),

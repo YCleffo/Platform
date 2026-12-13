@@ -11,6 +11,7 @@ import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppNameDialog from '@/shared/ui/overlays/AppNameDialog.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppMetadataList, { type AppMetadataItem } from '@/shared/ui/surfaces/AppMetadataList.vue';
 import { mediaController } from '@/shared/media/mediaController';
 import { formatClockDuration } from '@/shared/formatting/duration';
@@ -100,12 +101,8 @@ const sizeText = computed(() =>
 const searchActive = computed(
   () => Boolean(searchQuery.value.trim()) || kindFilter.value !== 'all',
 );
-const showEmpty = computed(
-  () =>
-    !childFolders.value.length &&
-    !assets.value.length &&
-    (!currentFolder.value || searchActive.value),
-);
+const showEmpty = computed(() => !childFolders.value.length && !assets.value.length);
+const emptyFolder = computed(() => showEmpty.value && !searchActive.value && !offset.value);
 
 function clearFilters(): void {
   searchQuery.value = '';
@@ -205,6 +202,8 @@ const {
 
 const mutations = useDriveMutations({
   activeOrgId: () => activeOrgId.value,
+  // listAssets only returns files owned by the current person and organization.
+  isCurrentAsset: (asset) => !loading.value && assets.value.includes(asset),
   currentFolder,
   saving,
   changed,
@@ -300,6 +299,8 @@ const contextMenu = useDriveContextMenu({
   rename: openRenameModal,
   move: (asset) => openMoveModal([asset]),
   copy: handleCopyFile,
+  canReprocess: mutations.canReprocess,
+  reprocess: mutations.handleReprocess,
   delete: (asset) => openDeleteModal([asset]),
 });
 const { items: contextMenuItems, select: handleContextSelect } = contextMenu;
@@ -380,13 +381,7 @@ onMounted(() => {
     :loading-variant="viewMode === 'list' ? 'list' : 'card'"
     :loading-rows="5"
     :error="error || null"
-    :empty="
-      !activeOrgId
-        ? t('workspace.noOrganization')
-        : showEmpty && !searchActive
-          ? t('drive.noFiles')
-          : null
-    "
+    :empty="!activeOrgId ? t('workspace.noOrganization') : emptyFolder ? t('drive.noFiles') : null"
     :search-empty="showEmpty && searchActive ? t('menus.noResults') : null"
     @retry="reload"
     @clear-search="clearFilters"
@@ -394,6 +389,7 @@ onMounted(() => {
     <template #header>
       <DriveHeader
         v-model:view-mode="viewMode"
+        :empty="emptyFolder"
         :file-count="fileCount"
         :size-text="sizeText"
         @new-folder="openNewFolderModal"
@@ -423,6 +419,8 @@ onMounted(() => {
         />
 
         <DriveToolbar
+          v-if="!emptyFolder || currentFolder"
+          :empty="emptyFolder"
           v-model:search="searchQuery"
           v-model:kind="kindFilter"
           :sort="sort"
@@ -444,6 +442,19 @@ onMounted(() => {
           @open-folder="navigateTo"
         />
       </div>
+    </template>
+
+    <template
+      v-if="activeOrgId"
+      #empty-action
+    >
+      <AppButton
+        icon="restart"
+        show-label
+        :label="t('common.refresh')"
+        variant="secondary"
+        @click="reload"
+      />
     </template>
 
     <DriveFileTable

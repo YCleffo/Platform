@@ -66,6 +66,10 @@ export function isString(value: unknown): value is string {
   return typeof value === 'string';
 }
 
+export function isUuid(value: unknown): value is string {
+  return isString(value) && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
+}
+
 export function isNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
@@ -239,7 +243,10 @@ export function isControlSession(value: unknown): value is ControlSession {
     isNullableString(value.user_agent) &&
     (value.authentication_method === 'password' ||
       value.authentication_method === 'password_totp' ||
-      value.authentication_method === 'password_recovery') &&
+      value.authentication_method === 'password_recovery' ||
+      value.authentication_method === 'passkey' ||
+      value.authentication_method === 'passkey_totp' ||
+      value.authentication_method === 'passkey_recovery') &&
     isString(value.primary_authenticated_at) &&
     isNullableString(value.mfa_authenticated_at) &&
     isBoolean(value.current)

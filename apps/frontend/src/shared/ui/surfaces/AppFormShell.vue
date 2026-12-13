@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+
 interface Props {
   title: string;
   error?: string | null;
@@ -25,7 +27,7 @@ const emit = defineEmits<{ submit: [] }>();
     >
       <slot name="icon" />
     </div>
-    <h1 class="app-form-shell__title">{{ title }}</h1>
+    <AppPageHeader :title="title" />
     <p
       v-if="error"
       class="app-form-shell__error"
@@ -69,15 +71,6 @@ const emit = defineEmits<{ submit: [] }>();
   display: flex;
   justify-content: center;
   margin-bottom: var(--space-4);
-}
-
-.app-form-shell__title {
-  font-size: var(--type-h1-size);
-  line-height: var(--type-h1-line);
-  font-weight: var(--type-h1-weight);
-  letter-spacing: var(--type-h1-tracking);
-  color: var(--text-1);
-  transition: var(--theme-transition);
 }
 
 .app-form-shell__error {

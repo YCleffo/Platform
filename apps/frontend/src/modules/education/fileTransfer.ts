@@ -1,3 +1,4 @@
+import { isRecord as record } from '@/shared/api/guards';
 import { createSHA256 } from 'hash-wasm';
 import { watch } from 'vue';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
@@ -30,8 +31,6 @@ export const educationFileAccept =
 export const educationFileLimit = 10 * 1024 * 1024;
 // Stop a stalled object request without limiting the duration of an upload that is making progress.
 const objectUploadIdleMs = 15_000;
-const record = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 export function assertTransferCurrent(epoch: number, signal?: AbortSignal): void {
   if (epoch !== coreAdminSession.epoch()) throw new SupersededOperationError();
   signal?.throwIfAborted();

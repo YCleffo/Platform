@@ -7,6 +7,7 @@ namespace App\Education\Application;
 /** A parent actor remains the authenticated Core identity; no student account is used. */
 final readonly class ParentScope
 {
+    /** @param non-empty-string $timezone */
     public function __construct(
         public string $organizationId,
         public string $accountId,

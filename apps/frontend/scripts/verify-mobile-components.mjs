@@ -300,7 +300,7 @@ try {
       await page.waitForFunction(() => document.querySelector('.temporal-enter-active')?.getAnimations().some(animation => animation.playState === 'running'));
       // Use the keyboard so the nested menu opens before Playwright would consider the picker stationary.
       await calendar.locator('.app-temporal__navigation button[aria-expanded]').press('Enter');
-      const year = calendar.locator('.app-temporal__jump .app-dropdown__trigger').nth(1);
+      const year = calendar.getByRole('button', { name: /^Year/ });
       await year.focus();
       const pageScroll = await page.locator('[data-app-scroll]').evaluate(scroll => scroll.scrollTop);
       await page.keyboard.press('ArrowUp');
@@ -381,7 +381,7 @@ try {
     await calendar.waitFor();
     if (width === 320 && locale === 'en') {
       await calendar.locator('.app-temporal__navigation button[aria-expanded]').click();
-      await calendar.locator('.app-temporal__jump .app-dropdown__trigger').nth(1).press('ArrowUp');
+      await calendar.getByRole('button', { name: /^Year/ }).press('ArrowUp');
       const menu = calendar.getByRole('menu', { name: 'Year', exact: true });
       await menu.waitFor();
       // The field starts below the new viewport but is visible once its sheet has moved.

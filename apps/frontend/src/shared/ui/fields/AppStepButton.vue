@@ -26,7 +26,7 @@ withDefaults(
   >
     <AppIcon
       :name="direction === 'down' ? 'minus' : 'plus'"
-      :size="16"
+      size="var(--icon-s)"
       aria-hidden="true"
     />
   </AppIconButton>

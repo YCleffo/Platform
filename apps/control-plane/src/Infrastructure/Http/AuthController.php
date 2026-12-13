@@ -7,6 +7,7 @@ namespace ControlPlane\Infrastructure\Http;
 use ControlPlane\Identity\Application\AuthFailure;
 use ControlPlane\Identity\Application\AuthSecurityService;
 use ControlPlane\Identity\Application\AuthService;
+use ControlPlane\Identity\Application\PasskeyService;
 use ControlPlane\Identity\Security\ControlUserPrincipal;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -60,6 +61,66 @@ final class AuthController extends AbstractController
         $tokens = $this->security->login(ApiRequest::string($data, 'email'), ApiRequest::string($data, 'password'), $this->ip($request), (string) $request->headers->get('User-Agent', ''), ApiRequest::correlationId($request), $browser);
 
         return $browser ? BrowserSession::started($tokens) : new JsonResponse($tokens, headers: ['Cache-Control' => 'no-store']);
+    }
+
+    #[Route('/passkeys', name: 'passkeys', methods: ['GET'])]
+    public function passkeys(PasskeyService $keys): JsonResponse
+    {
+        return new JsonResponse(['items' => $keys->list($this->user())], headers: ['Cache-Control' => 'no-store']);
+    }
+
+    #[Route('/passkeys/registration/start', name: 'passkey_registration_start', methods: ['POST'])]
+    #[Route('/passkeys/authentication/start', name: 'passkey_authentication_start', methods: ['POST'])]
+    #[Route('/browser/passkeys/authentication/start', name: 'browser_passkey_authentication_start', methods: ['POST'])]
+    public function passkeyStart(Request $request, PasskeyService $keys): JsonResponse
+    {
+        ApiRequest::emptyObject($request);
+        $browser = $this->useBrowserSession($request);
+        $registration = $request->attributes->get('_route') === 'control_auth_passkey_registration_start';
+        $options = $keys->start(
+            $registration ? $this->user() : null, $request->headers->get('Origin'),
+            $this->ip($request), (string) $request->headers->get('User-Agent'), $browser,
+        );
+        return JsonResponse::fromJsonString($options, headers: ['Cache-Control' => 'no-store']);
+    }
+
+    #[Route('/passkeys/registration/complete', name: 'passkey_registration_complete', methods: ['POST'])]
+    #[Route('/passkeys/authentication/complete', name: 'passkey_authentication_complete', methods: ['POST'])]
+    #[Route('/browser/passkeys/authentication/complete', name: 'browser_passkey_authentication_complete', methods: ['POST'])]
+    public function passkeyComplete(Request $request, PasskeyService $keys): JsonResponse
+    {
+        $browser = $this->useBrowserSession($request);
+        if (strlen($request->getContent()) > 35000) {
+            throw new \InvalidArgumentException('Credential request is too large.');
+        }
+        $credential = ApiRequest::optionalObject($request, 'credential');
+        $origin = $request->headers->get('Origin');
+        $agent = (string) $request->headers->get('User-Agent');
+        $correlation = ApiRequest::correlationId($request);
+        if ($request->attributes->get('_route') === 'control_auth_passkey_registration_complete') {
+            $record = $keys->register($this->user(), $origin, $agent, $credential, ApiRequest::nullableString(ApiRequest::json($request), 'label'), $correlation);
+            return new JsonResponse($record, Response::HTTP_CREATED, ['Cache-Control' => 'no-store']);
+        }
+        $tokens = $keys->login($origin, $this->ip($request), $agent, $credential, $correlation, $browser);
+        return $browser ? BrowserSession::started($tokens) : new JsonResponse($tokens, headers: ['Cache-Control' => 'no-store']);
+    }
+
+    #[Route('/passkeys/{passkeyId}', name: 'passkey_rename', methods: ['PATCH'])]
+    public function renamePasskey(string $passkeyId, Request $request, PasskeyService $keys): JsonResponse
+    {
+        $body = ApiRequest::json($request);
+        if (!array_key_exists('label', $body)) {
+            throw new \InvalidArgumentException('The credential label is required.');
+        }
+        $row = $keys->rename($this->user(), $passkeyId, ApiRequest::nullableString($body, 'label'), ApiRequest::correlationId($request));
+        return new JsonResponse($row, headers: ['Cache-Control' => 'no-store']);
+    }
+
+    #[Route('/passkeys/{passkeyId}', name: 'passkey_revoke', methods: ['DELETE'])]
+    public function revokePasskey(string $passkeyId, Request $request, PasskeyService $keys): Response
+    {
+        $keys->revoke($this->user(), $passkeyId, ApiRequest::correlationId($request));
+        return new Response(status: Response::HTTP_NO_CONTENT);
     }
 
     #[Route('/refresh', name: 'refresh', methods: ['POST'])]

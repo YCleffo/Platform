@@ -2,7 +2,8 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/shared/api/errors';
-import { educationApi, type Lesson, type Participant } from './api';
+import type { Lesson, Participant } from './educationTypes';
+import { educationApi } from './api';
 import { useAttendanceMarking } from './attendance';
 import { summarizeJournal } from './journal';
 

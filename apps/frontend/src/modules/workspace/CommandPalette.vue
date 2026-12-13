@@ -178,7 +178,7 @@ onBeforeUnmount(() => {
           <template #icon>
             <component
               :is="cmd.id === 'nav-search' ? Search : ChevronRight"
-              :size="16"
+              size="var(--icon-s)"
             />
           </template>
           <template

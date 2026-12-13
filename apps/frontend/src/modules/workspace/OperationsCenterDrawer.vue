@@ -14,6 +14,7 @@ import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import { useOperationsCenter } from './useOperationsCenter';
+import { operationError, operationStatusLabel, operationTitle } from './workspaceLabels';
 
 const { t, locale } = useI18n();
 const operations = useOperationsCenter();
@@ -62,7 +63,7 @@ async function handleCancelOp(opId: string): Promise<void> {
 async function handleRetryOp(opId: string): Promise<void> {
   try {
     const op = await operations.retryOperation(opId);
-    if (op) toast.info(t(`workspace.operationStatus.${op.status}`));
+    if (op) toast.info(operationStatusLabel(op.status));
   } catch (caught) {
     const message = resolveErrorMessage(caught);
     if (message) toast.error(message);
@@ -71,6 +72,14 @@ async function handleRetryOp(opId: string): Promise<void> {
 
 async function handleCancelUpload(uploadId: string): Promise<void> {
   if (await operations.cancelUpload(uploadId)) toast.info(t('workspace.uploadCancelled'));
+}
+
+async function saveUpload(uploadId: string): Promise<void> {
+  try {
+    if (await operations.saveUpload(uploadId)) toast.success(t('workspace.savedToHistory'));
+  } catch (caught) {
+    toast.error(resolveErrorMessage(caught));
+  }
 }
 
 watch(
@@ -96,7 +105,7 @@ watch(
         @click="operations.syncOperations()"
       >
         <RotateCw
-          :size="18"
+          size="var(--icon-control)"
           aria-hidden="true"
         />
       </AppIconButton>
@@ -172,9 +181,11 @@ watch(
           data-testid="operations-running-item"
         >
           <div class="ops-drawer__card-head">
-            <strong class="ops-drawer__card-title">{{ op.title }}</strong>
+            <strong class="ops-drawer__card-title">
+              {{ operationTitle(op.actionCode, op.title) }}
+            </strong>
             <AppBadge variant="primary">
-              {{ $t(`workspace.operationStatus.${op.status}`) }}
+              {{ operationStatusLabel(op.status) }}
             </AppBadge>
           </div>
           <p
@@ -185,7 +196,7 @@ watch(
           </p>
           <AppProgress
             v-if="typeof op.progress === 'number'"
-            :label="`${t('common.progress')}: ${op.title}`"
+            :label="`${t('common.progress')}: ${operationTitle(op.actionCode, op.title)}`"
             :value="op.progress"
             size="s"
           />
@@ -219,10 +230,12 @@ watch(
           data-testid="operations-undoable-item"
         >
           <div class="ops-drawer__card-head">
-            <strong class="ops-drawer__card-title">{{ op.title }}</strong>
+            <strong class="ops-drawer__card-title">
+              {{ operationTitle(op.actionCode, op.title) }}
+            </strong>
             <AppBadge variant="warning">
               <Clock
-                :size="12"
+                size="var(--icon-xxs)"
                 aria-hidden="true"
               />
               {{
@@ -265,9 +278,11 @@ watch(
           data-testid="operations-scheduled-item"
         >
           <div class="ops-drawer__card-head">
-            <strong class="ops-drawer__card-title">{{ op.title }}</strong>
+            <strong class="ops-drawer__card-title">
+              {{ operationTitle(op.actionCode, op.title) }}
+            </strong>
             <AppBadge variant="neutral">
-              {{ $t(`workspace.operationStatus.${op.status}`) }}
+              {{ operationStatusLabel(op.status) }}
             </AppBadge>
           </div>
           <time
@@ -323,14 +338,16 @@ watch(
           data-testid="operations-failed-item"
         >
           <div class="ops-drawer__card-head">
-            <strong class="ops-drawer__card-title">{{ op.title }}</strong>
-            <AppBadge variant="danger">{{ $t(`workspace.operationStatus.${op.status}`) }}</AppBadge>
+            <strong class="ops-drawer__card-title">
+              {{ operationTitle(op.actionCode, op.title) }}
+            </strong>
+            <AppBadge variant="danger">{{ operationStatusLabel(op.status) }}</AppBadge>
           </div>
           <p
-            v-if="op.errorMessage"
+            v-if="op.errorCode || op.errorMessage"
             class="ops-drawer__error"
           >
-            {{ op.errorMessage }}
+            {{ operationError(op.errorCode) }}
           </p>
           <div
             v-if="op.canRetry !== false"
@@ -379,6 +396,15 @@ watch(
               }}
             </AppBadge>
           </div>
+          <AppButton
+            v-if="operations.canSaveUpload(upload)"
+            variant="secondary"
+            size="s"
+            :loading="operations.isOperationBusy(upload.id)"
+            @click="saveUpload(upload.id)"
+          >
+            {{ $t('workspace.saveToHistory') }}
+          </AppButton>
         </article>
         <article
           v-for="op in operations.completedOperations"
@@ -386,11 +412,19 @@ watch(
           class="ops-drawer__card"
         >
           <div class="ops-drawer__card-head">
-            <strong class="ops-drawer__card-title">{{ op.title }}</strong>
+            <strong class="ops-drawer__card-title">
+              {{ operationTitle(op.actionCode, op.title) }}
+            </strong>
             <AppBadge :variant="op.status === 'completed' ? 'success' : 'neutral'">
-              {{ $t(`workspace.operationStatus.${op.status}`) }}
+              {{ operationStatusLabel(op.status) }}
             </AppBadge>
           </div>
+          <span
+            v-if="op.entityType === 'workspace.upload'"
+            class="text-muted"
+          >
+            {{ formatDateTime(op.createdAt, locale, auth.identity?.timezone ?? undefined) }}
+          </span>
         </article>
       </section>
     </div>
@@ -432,7 +466,7 @@ watch(
   padding: var(--space-12);
   border-radius: var(--radius-control-m);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   transition: var(--theme-transition);
 }
 

@@ -1,3 +1,4 @@
+import { isUuid } from '@/shared/api/guards';
 export type FormValue = string | number | boolean | string[];
 export type FormData = Record<string, FormValue>;
 export interface Field {
@@ -40,7 +41,6 @@ export interface Operation {
   prepare?: string;
   blocked?: (row: Record<string, unknown>) => boolean;
 }
-export const uuidPattern = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 const codePattern = /^[a-z\d]+(?:[._-][a-z\d]+)*$/;
 export class FormValidationError extends Error {
   constructor(
@@ -116,7 +116,7 @@ export function serialize(
         fail();
       const list = value as string[];
       if (!field.optional && list.length === 0) fail('required');
-      if (field.rule === 'uuid' && list.some((v) => !uuidPattern.test(v))) fail();
+      if (field.rule === 'uuid' && list.some((v) => !isUuid(v))) fail();
       if (
         field.kind === 'codes' &&
         field.rule !== 'uuid' &&
@@ -128,7 +128,7 @@ export function serialize(
       if (typeof value !== 'string') fail();
       const text = value as string;
       if (text.length > (field.max ?? 512) || /[\u0000-\u001f]/.test(text)) fail();
-      if (field.rule === 'uuid' && !uuidPattern.test(text)) fail();
+      if (field.rule === 'uuid' && !isUuid(text)) fail();
       if (field.rule === 'code' && (text.length > 120 || !codePattern.test(text))) fail();
       if (field.rule === 'sha256' && !/^[a-f\d]{64}$/.test(text)) fail();
       if (field.rule === 'urn' && !/^urn:[^\s]{1,496}$/.test(text)) fail();
@@ -161,7 +161,7 @@ export function operationPath(op: Operation, row: Record<string, unknown>, data:
   };
   return op.path.replace(/\{(\w+)\}/g, (_, name: string) => {
     const value = params[name];
-    if (typeof value !== 'string' || !uuidPattern.test(value))
+    if (typeof value !== 'string' || !isUuid(value))
       throw new FormValidationError(name, 'required');
     return encodeURIComponent(value);
   });

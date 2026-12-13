@@ -2,10 +2,16 @@
 import { computed, ref, watch } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import { Eye, ShieldCheck, ShieldStar, UserId, UserMinus } from '@/shared/ui/icons';
+import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
+import AppContextMenuTrigger from '@/shared/ui/menus/AppContextMenuTrigger.vue';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
+import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import type { ChatContact, ChatMember } from './chatApi';
-import { chatT } from './chatI18n';
+import { chatContactLabel, chatRoleLabel, chatT } from './chatI18n';
 import type { ChatRoomDetails } from './useChatSession';
+import { canManageMember, canManageMembersIn } from './useChatRoomMembers';
 
 const open = defineModel<boolean>({ required: true });
 
@@ -13,21 +19,21 @@ const props = defineProps<{
   roomDetails: ChatRoomDetails;
   currentPersonId: string;
   contacts: ChatContact[];
+  busy?: boolean;
+  more?: { label: string; description?: string; disabled?: boolean };
 }>();
 
 const emit = defineEmits<{
   add: [personId: string];
   remove: [personId: string];
   'update-role': [member: ChatMember, role: 'member' | 'moderator' | 'readonly'];
-  leave: [];
+  search: [query: string];
+  more: [];
 }>();
 
 const selectedAddPersonId = ref('');
-
-const canManageMembers = computed(() => {
-  const role = props.roomDetails.myRole;
-  return role === 'owner' || role === 'admin' || role === 'moderator';
-});
+const pendingRemoval = ref('');
+const canManageMembers = computed(() => canManageMembersIn(props.roomDetails));
 
 const availableToAdd = computed(() => {
   const existing = new Set(props.roomDetails.members.map((member) => member.personId));
@@ -38,35 +44,80 @@ const addMemberOptions = computed(() => [
   { value: '', label: chatT('addMember') },
   ...availableToAdd.value.map((candidate) => ({
     value: candidate.personId,
-    label: `${candidate.name} (${candidate.role})`,
+    label: chatContactLabel(candidate),
   })),
 ]);
 
-function memberRoleOptions(member: ChatMember): Array<{ value: string; label: string }> {
-  const options: Array<{ value: string; label: string }> = [];
-  if (member.role === 'admin') options.push({ value: 'admin', label: chatT('roleAdmin') });
-  options.push(
-    { value: 'member', label: chatT('roleMember') },
-    { value: 'moderator', label: chatT('roleModerator') },
-    { value: 'readonly', label: chatT('roleReadonly') },
-  );
-  return options;
-}
-
 function addMember(): void {
-  if (!selectedAddPersonId.value) return;
+  if (!selectedAddPersonId.value || props.busy || !canManageMembers.value) return;
+  if (props.roomDetails.members.some((member) => member.personId === selectedAddPersonId.value))
+    return;
   emit('add', selectedAddPersonId.value);
   selectedAddPersonId.value = '';
 }
 
-function changeRole(member: ChatMember, value: string | string[]): void {
-  const role = Array.isArray(value) ? value[0] : value;
-  if (role !== 'member' && role !== 'moderator' && role !== 'readonly') return;
-  emit('update-role', member, role);
+function editableMember(id?: string) {
+  if (!id) return;
+  return props.roomDetails.members.find(
+    (member) =>
+      member.personId === id && canManageMember(props.roomDetails, member, props.currentPersonId),
+  );
 }
 
-watch(open, (value) => {
-  if (!value) selectedAddPersonId.value = '';
+function memberAt(target: HTMLElement | null) {
+  return editableMember(target?.closest<HTMLElement>('[data-member-id]')?.dataset.memberId);
+}
+
+const roleIcons = { admin: ShieldStar, member: UserId, moderator: ShieldCheck, readonly: Eye };
+
+function memberActions(target: HTMLElement): ContextMenuItem[] {
+  const member = memberAt(target);
+  if (!member || props.busy) return [];
+  const items: ContextMenuItem[] = [];
+  if (props.roomDetails.myRole === 'owner') {
+    items.push({ id: 'roles', kind: 'group', label: chatT('memberRole') });
+    for (const [id, icon] of Object.entries(roleIcons)) {
+      if (id === 'admin' && member.role !== id) continue;
+      items.push({
+        id,
+        icon,
+        label: chatRoleLabel(id),
+        checked: member.role === id,
+        checkType: 'radio',
+        disabled: member.role === id,
+      });
+    }
+    items.push({ id: 'divider', kind: 'separator', label: '' });
+  }
+  items.push({ id: 'remove', label: chatT('removeMember'), icon: UserMinus, danger: true });
+  return items;
+}
+
+function chooseMemberAction({ id }: MenuItem, target: HTMLElement | null): void {
+  const member = memberAt(target);
+  if (!member || props.busy) return;
+  if (id === 'remove') pendingRemoval.value = member.personId;
+  else if (
+    props.roomDetails.myRole === 'owner' &&
+    member.role !== id &&
+    (id === 'member' || id === 'moderator' || id === 'readonly')
+  )
+    emit('update-role', member, id);
+}
+
+const removalTarget = computed(() => editableMember(pendingRemoval.value));
+watch(removalTarget, (member) => {
+  if (!member) pendingRemoval.value = '';
+});
+
+function removeMember() {
+  if (removalTarget.value && !props.busy) emit('remove', removalTarget.value.personId);
+  pendingRemoval.value = '';
+}
+
+watch([open, canManageMembers, () => props.roomDetails.id], () => {
+  selectedAddPersonId.value = '';
+  pendingRemoval.value = '';
 });
 </script>
 
@@ -74,82 +125,77 @@ watch(open, (value) => {
   <AppDialog
     v-model="open"
     :title="`${chatT('membersTitle')} (${roomDetails.members.length})`"
-    size="l"
+    size="m"
   >
     <div
-      v-for="member in roomDetails.members"
-      :key="member.personId"
-      class="uchat__member-row"
-    >
-      <span>
-        <span
-          v-if="member.presence"
-          class="uchat__dot"
-          :class="{ 'uchat__dot--online': member.presence.status === 'online' }"
-        />
-        {{ member.name }} · {{ member.role }}
-      </span>
-      <AppDropdown
-        v-if="
-          roomDetails.myRole === 'owner' &&
-          roomDetails.roomType !== 'direct' &&
-          member.personId !== currentPersonId &&
-          member.role !== 'owner'
-        "
-        :id="`chat-member-role-${member.personId}`"
-        :label="chatT('memberRole') + ' ' + member.name"
-        :model-value="member.role"
-        :options="memberRoleOptions(member)"
-        size="s"
-        @update:model-value="changeRole(member, $event)"
-      />
-      <AppButton
-        v-if="canManageMembers && member.personId !== currentPersonId && member.role !== 'owner'"
-        type="button"
-        @click="emit('remove', member.personId)"
-        variant="secondary"
-        size="s"
-      >
-        {{ chatT('removeMember') }}
-      </AppButton>
-    </div>
-
-    <div
-      v-if="canManageMembers && roomDetails.roomType !== 'direct' && availableToAdd.length > 0"
-      class="uchat__composer-row"
+      v-if="canManageMembers"
+      class="uchat__member-add"
     >
       <AppDropdown
         id="chat-add-member"
         v-model="selectedAddPersonId"
-        class="uchat__member-picker"
         :label="chatT('addMember')"
         :options="addMemberOptions"
+        :more="more"
+        :disabled="busy"
+        searchable="remote"
+        @search="emit('search', $event)"
+        @more="emit('more')"
         size="s"
       />
       <AppButton
+        icon="user-plus"
+        :label="chatT('addMember')"
         size="s"
         variant="primary"
-        :disabled="!selectedAddPersonId"
+        :disabled="busy || !selectedAddPersonId"
         @click="addMember"
-      >
-        {{ chatT('addMember') }}
-      </AppButton>
+      />
     </div>
 
-    <template #footer>
-      <AppButton
-        v-if="roomDetails.roomType !== 'direct'"
-        variant="ghost"
-        @click="emit('leave')"
-      >
-        {{ chatT('leaveRoom') }}
-      </AppButton>
-      <AppButton
-        variant="ghost"
-        @click="open = false"
-      >
-        {{ chatT('close') }}
-      </AppButton>
-    </template>
+    <AppContextMenu
+      v-slot="{ triggerAttrs }"
+      :key="roomDetails.id"
+      :label="chatT('moreActions')"
+      :items-for="memberActions"
+      :disabled="busy || !canManageMembers"
+      @select="chooseMemberAction"
+    >
+      <ul class="uchat__member-list">
+        <li
+          v-for="member in roomDetails.members"
+          :key="member.personId"
+          :data-member-id="member.personId"
+          class="uchat__member-row"
+        >
+          <span>
+            <span
+              v-if="member.presence"
+              class="uchat__dot"
+              :class="{ 'uchat__dot--online': member.presence.status === 'online' }"
+            />
+            {{ member.name }} · {{ chatRoleLabel(member.role) }}
+          </span>
+          <AppContextMenuTrigger
+            v-if="canManageMember(roomDetails, member, currentPersonId)"
+            v-bind="triggerAttrs(member.personId)"
+            :label="`${chatT('moreActions')} · ${member.name}`"
+            :disabled="busy"
+            size="s"
+          />
+        </li>
+      </ul>
+    </AppContextMenu>
   </AppDialog>
+
+  <AppConfirmDialog
+    :model-value="Boolean(removalTarget)"
+    :title="chatT('confirmRemove')"
+    :description="removalTarget?.name"
+    :confirm-label="chatT('removeMember')"
+    :confirm-disabled="busy"
+    danger
+    @update:model-value="pendingRemoval = ''"
+    @confirm="removeMember"
+  />
 </template>

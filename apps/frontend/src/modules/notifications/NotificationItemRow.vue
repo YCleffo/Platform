@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { chatT } from '@/modules/chat/chatI18n';
 import type { NotificationItem } from '@/shared/api/notificationsApi';
@@ -6,7 +7,7 @@ import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 
-defineProps<{
+const props = defineProps<{
   item: NotificationItem;
   title: string;
   meta: string;
@@ -22,6 +23,11 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const fileName = computed(() =>
+  props.item.resourceAvailable && !props.item.parentStudentId && props.item.category === 'media'
+    ? props.item.fileName
+    : undefined,
+);
 </script>
 
 <template>
@@ -38,7 +44,7 @@ const { t } = useI18n();
         v-if="!preview"
         :id="`notif-select-${item.id}`"
         class="unotif__checkbox"
-        :label="title"
+        :label="fileName ? `${title} · ${fileName}` : title"
         hide-label
         :model-value="selected"
         data-testid="notif-item-checkbox"
@@ -70,6 +76,12 @@ const { t } = useI18n();
             {{ t('workspace.notificationsUnavailable') }}
           </AppBadge>
         </div>
+        <bdi
+          v-if="fileName"
+          class="unotif__file-name"
+        >
+          {{ fileName }}
+        </bdi>
         <p v-if="!preview && item.body && !item.parentStudentId">
           {{
             item.kind === 'achievement_unlocked' ? t('education.activityAwardNotice') : item.body
@@ -85,6 +97,7 @@ const { t } = useI18n();
       <AppButton
         icon="external-link"
         :label="t('workspace.notificationsOpenTarget')"
+        :aria-description="fileName"
         v-if="
           preview
             ? targetAvailable && item.resourceAvailable !== false
@@ -98,7 +111,8 @@ const { t } = useI18n();
       />
       <AppButton
         icon="check"
-        :label="t('education.markRead')"
+        :label="t('workspace.notificationsMarkRead')"
+        :aria-description="fileName"
         v-if="
           !item.readAt &&
           !item.archivedAt &&
@@ -115,7 +129,7 @@ const { t } = useI18n();
 
 <style scoped>
 .unotif__item {
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--control-stroke) solid var(--border);
   padding: var(--space-10) var(--space-8);
   display: flex;
   flex-wrap: wrap;
@@ -137,6 +151,8 @@ const { t } = useI18n();
   border-block-end: 0;
 }
 .unotif__unread-dot {
+  flex: none;
+  order: -1;
   inline-size: var(--space-6);
   block-size: var(--space-6);
   border-radius: var(--radius-circle);
@@ -168,8 +184,25 @@ const { t } = useI18n();
   gap: var(--space-6);
 }
 
+.unotif__item--preview .unotif__item-title-row {
+  flex-wrap: nowrap;
+  align-items: baseline;
+}
+
 .unotif__item-body p {
   margin: var(--space-4) 0;
+}
+
+.unotif__file-name {
+  display: block;
+  margin-block: var(--space-4);
+}
+
+.unotif__item--preview .unotif__file-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .unotif__item-meta {

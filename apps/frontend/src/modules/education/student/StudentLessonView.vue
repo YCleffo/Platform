@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import { resultStatusKey } from '../journal';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
@@ -13,16 +15,15 @@ import {
 } from '@/shared/formatting/calendar';
 import { studentPortalApi } from './api';
 import { studentSession } from './session';
-import { educationPageErrorKind, useEducationError } from '../resources';
-import { useOrganizationResource } from '../organizationResource';
+import { useEducationFeedback } from '../resources';
+import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
 import { educationMaterialFile } from '../downloads';
 import { useEducationI18n } from '../i18n';
-import EducationState from '../EducationState.vue';
 const route = useRoute();
 const { t, locale } = useEducationI18n();
 const id = computed(() => String(route.params.id ?? ''));
 const org = computed(() => studentSession.organizationId);
-const issue = useEducationError();
+const { issue } = useEducationFeedback();
 const { data, loading, error, refresh } = useOrganizationResource(
   () => org.value,
   (organization, signal) => studentPortalApi.lesson(organization, id.value, signal),
@@ -48,7 +49,7 @@ function date(value: string): string {
     :title="data?.title ?? t('education.lesson')"
     :loading="loading"
     :error="error ? issue(error) : null"
-    :error-kind="educationPageErrorKind(error)"
+    :error-kind="resolvePageErrorKind(error)"
     @retry="refresh"
   >
     <template
@@ -85,13 +86,13 @@ function date(value: string): string {
         >
           {{ data.resultComment }}
         </p>
-        <EducationState
+        <AppContentState
           v-if="data.resultStatus === 'pending' && !data.resultComment"
           :empty="t('education.noLessonResults')"
         />
       </AppPageSection>
       <AppPageSection :title="t('education.materials')">
-        <EducationState
+        <AppContentState
           v-if="!data.materials.length"
           :empty="t('education.noMaterials')"
         />

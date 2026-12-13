@@ -33,6 +33,21 @@ final readonly class HttpBillingNotificationFeedClient implements BillingNotific
         return BillingNotificationBinding::fromFeed($decoded['recipient']);
     }
 
+    public function proposal(string $controlPlaneUrl, string $authorization, array $identity): ?array
+    {
+        $decoded = $this->request($controlPlaneUrl, '/recipient/status', $authorization, $identity);
+        $proposal = $decoded['proposal'] ?? null;
+        if (array_key_exists('proposal', $decoded) && $proposal === null) {
+            return null;
+        }
+        $bindingId = is_array($proposal) ? ($proposal['binding_id'] ?? null) : null;
+        $confirmed = is_array($proposal) ? ($proposal['confirmed'] ?? null) : null;
+        if (!is_string($bindingId) || !BillingNotificationBinding::isUuid($bindingId) || !is_bool($confirmed)) {
+            throw new DomainException('Invalid billing recipient proposal.');
+        }
+        return ['binding_id' => $bindingId, 'confirmed' => $confirmed];
+    }
+
     public function changeRecipient(string $controlPlaneUrl, string $authorization, array $identity, bool $revoke): bool
     {
         $operation = $revoke ? 'revoke' : 'confirm';

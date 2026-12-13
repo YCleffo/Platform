@@ -1,16 +1,12 @@
 import { ApiResponseError } from '../errors';
 import { coreAdminHttp } from './adminHttp';
 import type { CoreExternalProvider, CoreExternalStart } from './adminAuth';
-import { isCreationOptions, type CreationOptionsJson } from '@/shared/webauthn';
-export interface CorePasskey {
-  id: string;
-  label: string | null;
-  createdAt: string;
-  lastUsedAt: string | null;
-  transports: string[];
-  backupEligible: boolean;
-  backupState: boolean;
-}
+import {
+  isCreationOptions,
+  isPasskey,
+  type Passkey,
+  type CreationOptionsJson,
+} from '@/shared/webauthn';
 export interface CoreExternalIdentity {
   provider: CoreExternalProvider;
   email: string | null;
@@ -29,19 +25,6 @@ const object = (v: unknown): v is Record<string, unknown> =>
 const text = (v: unknown) => typeof v === 'string' && v !== '';
 const nullable = (v: unknown) => v === null || typeof v === 'string';
 const provider = (v: unknown) => v === 'google' || v === 'telegram';
-export function isPasskey(v: unknown): v is CorePasskey {
-  return (
-    object(v) &&
-    text(v.id) &&
-    nullable(v.label) &&
-    text(v.createdAt) &&
-    nullable(v.lastUsedAt) &&
-    Array.isArray(v.transports) &&
-    v.transports.every(text) &&
-    typeof v.backupEligible === 'boolean' &&
-    typeof v.backupState === 'boolean'
-  );
-}
 function isIdentity(v: unknown): v is CoreExternalIdentity {
   return (
     object(v) &&
@@ -59,9 +42,9 @@ function checked<T>(value: unknown, valid: (v: unknown) => boolean, path: string
   return value as T;
 }
 export const coreCredentials = {
-  async passkeys(): Promise<CorePasskey[]> {
+  async passkeys(): Promise<Passkey[]> {
     const path = '/auth/me/passkeys';
-    return checked<{ items: CorePasskey[] }>(
+    return checked<{ items: Passkey[] }>(
       await coreAdminHttp.get(path),
       (v) => object(v) && Array.isArray(v.items) && v.items.every(isPasskey),
       path,
@@ -71,7 +54,7 @@ export const coreCredentials = {
     const path = '/auth/passkeys/registration/start';
     return checked(await coreAdminHttp.post(path), isCreationOptions, path);
   },
-  async register(credential: Record<string, unknown>, label: string | null): Promise<void> {
+  async registerPasskey(credential: Record<string, unknown>, label: string | null): Promise<void> {
     const path = '/auth/passkeys/registration/complete';
     checked(
       await coreAdminHttp.post(path, { credential, label }),
@@ -86,11 +69,11 @@ export const coreCredentials = {
       path,
     );
   },
-  async rename(id: string, label: string | null): Promise<CorePasskey> {
+  async renamePasskey(id: string, label: string | null): Promise<Passkey> {
     const path = `/auth/me/passkeys/${encodeURIComponent(id)}`;
     return checked(await coreAdminHttp.patch(path, { label }), isPasskey, path);
   },
-  async revoke(id: string): Promise<void> {
+  async revokePasskey(id: string): Promise<void> {
     const path = `/auth/me/passkeys/${encodeURIComponent(id)}`;
     checked(await coreAdminHttp.delete(path), (v) => object(v) && v.status === 'revoked', path);
   },

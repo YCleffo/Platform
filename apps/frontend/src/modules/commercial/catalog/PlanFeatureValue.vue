@@ -1,16 +1,8 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import type { PlanFeatureEntry } from './features';
+import { planFeatureValue, type PlanFeatureEntry } from './features';
 
 defineProps<{ entry: PlanFeatureEntry | null | undefined }>();
-const { n, t, te } = useI18n();
-
-function text({ code, value }: PlanFeatureEntry): string {
-  if (typeof value === 'number') return n(value);
-  const key = `planFeatures.${code}Values.${value}`;
-  return te(key) ? t(key) : value;
-}
 </script>
 
 <template>
@@ -25,7 +17,7 @@ function text({ code, value }: PlanFeatureEntry): string {
     v-else-if="entry"
     class="plan-feature-value"
   >
-    {{ text(entry) }}
+    {{ planFeatureValue(entry.code, entry.value) }}
   </span>
   <span v-else>{{ $t('plans.notIncluded') }}</span>
 </template>

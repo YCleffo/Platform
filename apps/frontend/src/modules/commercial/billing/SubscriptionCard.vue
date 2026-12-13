@@ -237,7 +237,7 @@ function statusLabel(status: string): string {
   justify-content: space-between;
   gap: var(--space-12);
   padding-top: var(--space-12);
-  border-top: 1px solid var(--border);
+  border-top: var(--control-stroke) solid var(--border);
 }
 
 .billing__actions {

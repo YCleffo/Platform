@@ -1,17 +1,25 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import en from '@/shared/i18n/messages/en';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppPagination from './AppPagination.vue';
 
 const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
 
 function mountPagination(props: Record<string, unknown>) {
-  return mount(AppPagination, {
+  const wrapper = mount(AppPagination, {
+    attachTo: document.body,
     props: { label: 'Results', ...props },
     global: { plugins: [i18n], stubs: { Teleport: true } },
   });
+  onTestFinished(() => wrapper.unmount());
+  const opener = wrapper.find('button[aria-haspopup="dialog"]');
+  if (opener.exists()) {
+    vi.spyOn(opener.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(320, 80, 96, 44));
+  }
+  return wrapper;
 }
 
 describe('AppPagination', () => {
@@ -34,18 +42,36 @@ describe('AppPagination', () => {
     expect(wrapper.find('nav').exists()).toBe(false);
   });
 
-  it('keeps a static position between the toolbar arrows on a single page', async () => {
-    const wrapper = mountPagination({ variant: 'toolbar', total: 6, limit: 25 });
-    const position = wrapper.get('.app-pagination-position--numeric [aria-live="polite"]');
-    expect(position.text()).toBe('1 / 1');
-    expect(position.element.tagName).toBe('SPAN');
-    expect(position.attributes('tabindex')).toBeUndefined();
-    const arrows = wrapper.findAll<HTMLButtonElement>('nav button');
-    expect(arrows).toHaveLength(2);
-    expect(arrows.every((button) => button.element.disabled)).toBe(true);
-    expect(wrapper.find('button[aria-label="Go to page"]').exists()).toBe(false);
-
+  it('omits idle toolbar controls and restores them when a second page appears', async () => {
+    const wrapper = mountPagination({
+      variant: 'toolbar',
+      total: 6,
+      limit: 25,
+      pageSize: 25,
+      pageSizeOptions: [10, 25, 50],
+    });
+    expect(wrapper.find('nav').exists()).toBe(false);
     await wrapper.setProps({ total: 50 });
+    expect(wrapper.get('button[aria-label="Go to page"]').text()).toBe('1 / 2');
+    await wrapper.setProps({ total: 0 });
+    expect(wrapper.find('nav').exists()).toBe(false);
+    await wrapper.setProps({ mode: 'pages', pageCount: 1, total: null });
+    expect(wrapper.find('nav').exists()).toBe(false);
+  });
+
+  it('can reduce the page size again without showing a pair of disabled arrows', async () => {
+    const wrapper = mountPagination({
+      variant: 'toolbar',
+      total: 40,
+      limit: 50,
+      pageSize: 50,
+      pageSizeOptions: [10, 25, 50],
+    });
+    expect(wrapper.find('.app-pagination__controls').exists()).toBe(false);
+    expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['50']);
+    wrapper.getComponent(AppDropdown).vm.$emit('update:modelValue', '25');
+    expect(wrapper.emitted('update:pageSize')).toEqual([[25]]);
+    await wrapper.setProps({ limit: 25, pageSize: 25 });
     expect(wrapper.get('button[aria-label="Go to page"]').text()).toBe('1 / 2');
   });
 
@@ -149,9 +175,81 @@ describe('AppPagination', () => {
       await field.setValue('7');
       await form.trigger('submit');
       expect(wrapper.emitted(event)).toEqual([[expected]]);
-      wrapper.unmount();
     },
   );
+
+  it('anchors the editor to the position and steps through a draft before one request', async () => {
+    const wrapper = mountPagination({ variant: 'toolbar', offset: 25, limit: 25, total: 100 });
+    const opener = wrapper.get('button[aria-label="Go to page"]');
+    expect(opener.attributes('aria-expanded')).toBe('false');
+    await opener.trigger('click');
+    expect(opener.attributes('aria-expanded')).toBe('true');
+    expect(wrapper.getComponent(AppDialog).props('anchor')).toBe(opener.element);
+    const form = wrapper.get('form');
+    const field = form.get('input');
+    const prev = form.get<HTMLButtonElement>('button[aria-label="Previous"]');
+    const next = form.get<HTMLButtonElement>('button[aria-label="Next"]');
+    expect(field.element.value).toBe('2');
+    await prev.trigger('click');
+    expect(field.element.value).toBe('1');
+    expect(prev.element.disabled).toBe(true);
+    await next.trigger('click');
+    await field.trigger('keydown', { key: 'ArrowUp' });
+    await field.trigger('keydown', { key: 'ArrowUp' });
+    expect(field.element.value).toBe('4');
+    expect(next.element.disabled).toBe(true);
+    await field.trigger('keydown', { key: 'ArrowDown' });
+    expect(field.element.value).toBe('3');
+    expect(wrapper.emitted('update:offset')).toBeUndefined();
+    await form.trigger('submit');
+    expect(wrapper.emitted('update:offset')).toEqual([[50]]);
+    expect(opener.attributes('aria-expanded')).toBe('false');
+  });
+
+  it.each([
+    ['First page', 1],
+    ['Last page', 198],
+  ] as const)('goes directly to %s from the footer editor', async (label, expected) => {
+    const wrapper = mountPagination({ mode: 'pages', page: 7, pageCount: 198 });
+    await wrapper.get('button[aria-label="Go to page"]').trigger('click');
+    await wrapper.get('input').setValue('88');
+    await wrapper
+      .get('form')
+      .findAll('button')
+      .find((button) => button.text() === label)!
+      .trigger('click');
+    expect(wrapper.emitted('update:page')).toEqual([[expected]]);
+    expect(wrapper.find('form').exists()).toBe(false);
+  });
+
+  it('discards changes on dismissal and drops the editor when totals become unknown', async () => {
+    const wrapper = mountPagination({ variant: 'toolbar', offset: 25, limit: 25, total: 50 });
+    const opener = wrapper.get('button[aria-label="Go to page"]');
+    await opener.trigger('click');
+    expect(wrapper.get('form').text()).not.toContain('First page');
+    await wrapper.get('input').setValue('1');
+    await wrapper.get('button[aria-label="Close"]').trigger('click');
+    await opener.trigger('click');
+    expect(wrapper.get('input').element.value).toBe('2');
+    await wrapper.get('input').setValue('3');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.get('input').attributes('aria-invalid')).toBe('true');
+    expect(wrapper.get<HTMLButtonElement>('form button[aria-label="Next"]').element.disabled).toBe(
+      true,
+    );
+    await wrapper.setProps({ total: null, hasMore: true });
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    expect(wrapper.find('button[aria-label="Go to page"]').exists()).toBe(false);
+    expect(wrapper.emitted('update:offset')).toBeUndefined();
+  });
+
+  it('offers the last available page when the current page has just disappeared', async () => {
+    const wrapper = mountPagination({ variant: 'toolbar', offset: 100, limit: 25, total: 80 });
+    await wrapper.get('button[aria-label="Go to page"]').trigger('click');
+    expect(wrapper.get('input').element.value).toBe('4');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('update:offset')).toEqual([[75]]);
+  });
 
   it('does not offer an arbitrary jump when only the next offset is known', () => {
     const wrapper = mountPagination({ offset: 50, limit: 50, hasMore: true });
@@ -197,6 +295,12 @@ describe('AppPagination', () => {
     await wrapper.get('button[aria-label="Next"]').trigger('click');
     expect(wrapper.emitted('update:page')).toEqual([[1], [3]]);
     expect(wrapper.emitted('update:offset')).toBeUndefined();
+    await wrapper.setProps({ page: 4, pageCount: 1, hasNext: false });
+    expect(wrapper.text()).not.toContain('Page 4 of 1');
+    await wrapper.get('button[aria-label="Previous"]').trigger('click');
+    expect(wrapper.emitted('update:page')?.at(-1)).toEqual([1]);
+    await wrapper.setProps({ page: 1, hasPrev: false });
+    expect(wrapper.find('nav').exists()).toBe(false);
   });
 
   it('shows only the continuation action for cursor-backed results', async () => {

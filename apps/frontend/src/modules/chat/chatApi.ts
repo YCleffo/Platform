@@ -1,11 +1,6 @@
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import type { PresenceEntry } from '@/shared/realtime/realtimeClient';
 import type { ChatContext } from './chatTypes';
-
-export interface ChatPresence {
-  personId: string;
-  status: 'online' | 'offline';
-  lastSeenAt: string | null;
-}
 
 export interface ChatRoomSummary {
   id: string;
@@ -26,7 +21,7 @@ export interface ChatRoomSummary {
   memberCount: number;
   peerPersonId: string | null;
   peerName: string | null;
-  peerPresence: ChatPresence | null;
+  peerPresence: PresenceEntry | null;
   lastMessageBody: string | null;
   lastMessageKind: string | null;
   lastMessageAt: string | null;
@@ -41,7 +36,7 @@ export interface ChatMember {
   canWrite: boolean;
   lastReadAt: string | null;
   joinedAt: string;
-  presence?: ChatPresence;
+  presence?: PresenceEntry;
 }
 
 export interface ChatMessage {
@@ -383,7 +378,8 @@ export const chatApi = {
       params.set('contextId', context.id);
     }
     if (options.limit !== undefined) params.set('limit', String(options.limit));
-    if (options.offset !== undefined && options.offset > 0) params.set('offset', String(options.offset));
+    if (options.offset !== undefined && options.offset > 0)
+      params.set('offset', String(options.offset));
     const qs = params.toString();
     return coreAdminHttp.request(`/chat/contacts${qs ? '?' + qs : ''}`, {
       method: 'GET',

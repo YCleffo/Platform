@@ -27,7 +27,7 @@ defineProps<{ ordered?: boolean; flush?: boolean }>();
   align-items: center;
   justify-content: space-between;
   padding: var(--space-12);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-card-m);
   color: var(--text-1);
   background: var(--surface-2);
@@ -56,7 +56,7 @@ defineProps<{ ordered?: boolean; flush?: boolean }>();
 .app-item-list--flush > .app-item-list__row {
   padding: var(--space-12) 0;
   border: 0;
-  border-top: 1px solid var(--border);
+  border-top: var(--control-stroke) solid var(--border);
   border-radius: 0;
   background: transparent;
 }

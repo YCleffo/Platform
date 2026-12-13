@@ -59,6 +59,31 @@ final readonly class AccountsCest
         ]);
     }
 
+    public function searchMatchesLabelsAndIdsBeforePagination(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        foreach (['One', 'Two'] as $suffix) {
+            $I->sendPOST('/api/core/accounts', ['accountType' => 'service', 'label' => 'Audit_% ' . $suffix]);
+            $I->seeResponseCodeIs(HttpCode::CREATED);
+        }
+        $id = (string) $this->response($I)['data']['id'];
+        $I->sendGET('/api/core/accounts', ['q' => '  AUDIT_% ', 'limit' => 1, 'offset' => 1]);
+        OpenApiResponse::see($I, self::CONTRACT, 'get', '/api/core/accounts', HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['items' => [['id' => $id]], 'pagination' => ['total' => 2]]]);
+        $I->sendGET('/api/core/accounts', ['q' => strtoupper($id)]);
+        $I->seeResponseContainsJson(['data' => ['items' => [['id' => $id]], 'pagination' => ['total' => 1]]]);
+        $I->sendGET('/api/core/accounts', ['q' => 'audit%']);
+        $I->seeResponseContainsJson(['data' => ['items' => [], 'pagination' => ['total' => 0]]]);
+        foreach (["bad\nlabel", str_repeat('a', 161), ['bad']] as $query) {
+            $I->sendGET('/api/core/accounts', ['q' => $query]);
+            $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        }
+        $I->amAuthenticatedWithPermissions([]);
+        $I->sendGET('/api/core/accounts', ['q' => $id]);
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+        $I->dontSeeResponseContains($id);
+    }
+
     public function rejectsHumanAccountWithoutPerson(ApiTester $I): void
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
@@ -93,6 +118,8 @@ final readonly class AccountsCest
         $I->sendPOST('/api/core/accounts/' . $target['accountId'] . '/archive');
         OpenApiResponse::see($I, self::CONTRACT, 'post', '/api/core/accounts/{id}/archive', HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['status' => 'archived']]);
+        $I->sendGET('/api/core/accounts', ['q' => $target['accountId']]);
+        $I->seeResponseContainsJson(['data' => ['items' => [], 'pagination' => ['total' => 0]]]);
     }
 
     /** @return array<string, mixed> */

@@ -35,7 +35,7 @@ const { t } = useI18n();
   >
     <div class="unotif__push-copy">
       <Bell
-        :size="16"
+        size="var(--icon-s)"
         aria-hidden="true"
       />
       <span class="unotif__push-title">{{ t('workspace.notificationsPushTitle') }}</span>
@@ -99,7 +99,7 @@ const { t } = useI18n();
             :disabled="changing"
             @click="emit('revoke', device.id)"
           >
-            <Trash2 :size="14" />
+            <Trash2 size="var(--icon-xs)" />
           </AppIconButton>
         </li>
       </ul>
@@ -114,7 +114,7 @@ const { t } = useI18n();
   gap: var(--space-8);
   padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-control-m);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   background: var(--surface);
 }
 
@@ -144,7 +144,7 @@ const { t } = useI18n();
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  border-top: 1px solid var(--border);
+  border-top: var(--control-stroke) solid var(--border);
   padding-top: var(--space-8);
 }
 
@@ -169,7 +169,7 @@ const { t } = useI18n();
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  min-height: 32px;
+  min-height: var(--control-size-s);
   min-width: 0;
   color: var(--text-2);
   font-family: var(--type-body-small-family);

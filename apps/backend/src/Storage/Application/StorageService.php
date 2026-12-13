@@ -182,11 +182,8 @@ final readonly class StorageService
             throw new StorageError(422, 'invalid_input');
         }
         $path = self::path($body['path'] ?? null);
-        $size = $body['expectedSize'] ?? null;
+        $size = isset($body['expectedSize']) ? $this->fileSize($body['expectedSize']) : null;
         $sha = isset($body['expectedSha256']) ? self::sha256($body['expectedSha256']) : null;
-        if ($size !== null && (!is_int($size) || $size < 0 || $size > $this->maxFileSize)) {
-            throw new StorageError(422, 'invalid_input');
-        }
         if (($size === null) !== ($sha === null)) {
             throw new StorageError(422, 'invalid_input');
         }
@@ -308,10 +305,7 @@ final readonly class StorageService
                 continue;
             }
             $sha256 = self::sha256($entry['sha256'] ?? null);
-            $size = $entry['size'] ?? null;
-            if (!is_int($size) || $size < 0 || $size > $this->maxFileSize) {
-                throw new StorageError(422, 'invalid_input');
-            }
+            $size = $this->fileSize($entry['size'] ?? null);
             $validated[] = ['path' => $path, 'op' => $operation, 'sha256' => $sha256, 'size' => $size,
                 'baseSha256' => empty($entry['baseSha256']) ? null : self::sha256($entry['baseSha256'])];
         }
@@ -343,10 +337,7 @@ final readonly class StorageService
         }
         $path = self::path($body['path'] ?? null);
         $sha256 = self::sha256($body['expectedSha256'] ?? null);
-        $size = $body['expectedSize'] ?? null;
-        if (!is_int($size) || $size < 0 || $size > $this->maxFileSize) {
-            throw new StorageError(422, 'invalid_input');
-        }
+        $size = $this->fileSize($body['expectedSize'] ?? null);
         if ($purpose === 'download') {
             $file = $this->store->fileVersionByIdentifier($scope, $path, $sha256, $size);
             if ($file === null) {
@@ -396,10 +387,7 @@ final readonly class StorageService
             if (!is_array($entry) || !isset($entry['path'], $entry['sha256'], $entry['size'])) {
                 throw new StorageError(422, 'invalid_input');
             }
-            $size = $entry['size'];
-            if (!is_int($size) || $size < 0 || $size > $this->maxFileSize) {
-                throw new StorageError(422, 'invalid_input');
-            }
+            $size = $this->fileSize($entry['size']);
             $snapshot[] = ['path' => self::path($entry['path']),
                 'sha256' => self::sha256($entry['sha256']), 'size' => $size];
         }
@@ -533,6 +521,14 @@ final readonly class StorageService
             throw new StorageError(422, 'invalid_input');
         }
         return trim($value);
+    }
+
+    private function fileSize(mixed $size): int
+    {
+        if (!is_int($size) || $size < 0 || $size > $this->maxFileSize) {
+            throw new StorageError(422, 'invalid_input');
+        }
+        return $size;
     }
 
     private static function sha256(mixed $value): string

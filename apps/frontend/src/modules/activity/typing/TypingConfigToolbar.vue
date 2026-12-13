@@ -183,7 +183,7 @@ const emit = defineEmits<{
   padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-control-m);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   align-items: center;
 }
 
@@ -205,13 +205,14 @@ const emit = defineEmits<{
 
 .uact-arena__assigned-banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-12);
   padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-control-m);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   color: var(--text-2);
   font-size: var(--type-body-large-size);
   font-weight: var(--type-body-large-weight);

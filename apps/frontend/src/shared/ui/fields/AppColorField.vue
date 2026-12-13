@@ -312,7 +312,7 @@ function endPointer(event: PointerEvent): void {
 }
 .app-color-field__swatch:focus-visible {
   outline: var(--focus-outline);
-  outline-offset: 2px;
+  outline-offset: var(--space-2);
 }
 .app-color-editor {
   --picker-hue: var(--accent);
@@ -321,8 +321,8 @@ function endPointer(event: PointerEvent): void {
   --picker-wheel-x: 93%;
   --picker-wheel-y: 50%;
   --picker-wheel-size: clamp(44px, 15vw, 64px);
-  --picker-thumb: 16px;
-  --picker-rail: 8px;
+  --picker-thumb: var(--icon-s);
+  --picker-rail: calc(var(--picker-thumb) / 2);
   gap: var(--space-12);
 }
 .app-color-editor__paint {
@@ -426,14 +426,14 @@ function endPointer(event: PointerEvent): void {
   margin-top: calc((var(--picker-rail) - var(--picker-thumb)) / 2);
   width: var(--picker-thumb);
   height: var(--picker-thumb);
-  border: 2px solid var(--focus-border);
+  border: var(--control-stroke-strong) solid var(--focus-border);
   border-radius: var(--radius-circle);
   background: var(--surface);
 }
 .app-color-editor__line input::-moz-range-thumb {
-  width: calc(var(--picker-thumb) - 4px);
-  height: calc(var(--picker-thumb) - 4px);
-  border: 2px solid var(--focus-border);
+  width: calc(var(--picker-thumb) - 2 * var(--control-stroke-strong));
+  height: calc(var(--picker-thumb) - 2 * var(--control-stroke-strong));
+  border: var(--control-stroke-strong) solid var(--focus-border);
   border-radius: var(--radius-circle);
   background: var(--surface);
 }
@@ -450,8 +450,8 @@ function endPointer(event: PointerEvent): void {
   color: var(--text-2);
 }
 .app-color-editor__sample {
-  width: 20px;
-  height: 20px;
+  width: var(--icon-m);
+  height: var(--icon-m);
   flex: none;
   border-radius: var(--radius-circle);
   border: var(--control-stroke) solid var(--border-strong);

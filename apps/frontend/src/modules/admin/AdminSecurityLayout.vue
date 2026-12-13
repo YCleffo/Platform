@@ -5,13 +5,11 @@ import { useI18n } from 'vue-i18n';
 import { coreSecurity, type CoreSecurityConfirmation } from '@/shared/api/core/security';
 import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppIdentityConfirmationDialog from '@/shared/ui/overlays/AppIdentityConfirmationDialog.vue';
 import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppSettingsPage from '@/shared/ui/settings/AppSettingsPage.vue';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
-import { coreAdminSession } from '@/core/admin/session';
+import { normalizeAdminRouteName } from './adminNavigation';
 import { useAdminOperation } from './useAdminOperation';
 import { requestSecurityConfirmation } from './securityConfirmation';
 
@@ -25,9 +23,40 @@ const error = ref('');
 const password = ref('');
 const loading = ref(true);
 const confirming = ref(false);
-const passwordField = ref<InstanceType<typeof AppPasswordInput> | null>(null);
 const unlocked = computed(() => Boolean(status.value?.confirmedUntil));
+// Nested security tabs have their own history entries. Keep the original workspace as the exit.
+const entry = router.options.history.state.back;
+const previous =
+  typeof entry === 'string' && /^\/(?![\\/])/.test(entry) ? router.resolve(entry) : null;
+const exitPath =
+  previous &&
+  (previous.meta.requiresAdminAuth || previous.meta.requiresEducationAuth) &&
+  normalizeAdminRouteName(previous.name) !== 'admin-security'
+    ? previous.fullPath
+    : null;
 let expiry: ReturnType<typeof setTimeout> | undefined;
+let request: AbortController | undefined;
+
+function beginRequest() {
+  request?.abort();
+  request = new AbortController();
+  return { version: operation.begin(), signal: request.signal };
+}
+
+function dismiss(open: boolean): void {
+  if (open || !status.value || unlocked.value) return;
+  operation.begin();
+  request?.abort();
+  clearTimeout(expiry);
+  password.value = '';
+  status.value = null;
+  error.value = '';
+  if (exitPath && router.options.history.state.back === exitPath) {
+    router.back();
+  } else {
+    void router.replace(exitPath ?? { name: 'admin-dashboard' });
+  }
+}
 
 function accept(result: CoreSecurityConfirmation): void {
   clearTimeout(expiry);
@@ -36,40 +65,44 @@ function accept(result: CoreSecurityConfirmation): void {
   if (remaining > 0) {
     expiry = setTimeout(() => {
       status.value = { ...result, confirmedUntil: null };
-      void nextTick(() => passwordField.value?.focus());
     }, remaining);
   }
 }
 
 async function load(): Promise<void> {
   if (confirming.value) return;
-  const version = operation.begin();
+  const { version, signal } = beginRequest();
   loading.value = !unlocked.value;
   error.value = '';
   try {
-    const result = await coreSecurity.confirmation();
+    const result = await coreSecurity.confirmation(signal);
     if (operation.current(version)) accept(result);
   } catch (caught) {
     if (!operation.current(version)) return;
+    clearTimeout(expiry);
     status.value = null;
     error.value = resolveErrorMessage(caught);
   } finally {
-    if (operation.current(version)) {
-      loading.value = false;
-      if (!unlocked.value) await nextTick(() => passwordField.value?.focus());
-    }
+    if (operation.current(version)) loading.value = false;
   }
 }
 
 async function confirm(): Promise<void> {
-  if (confirming.value || !password.value) return;
-  const version = operation.begin();
+  if (confirming.value || !status.value || unlocked.value) return;
+  if (!status.value.passwordRequired) {
+    // AdminLayout redirects to sign-in with this route when the session is cleared.
+    confirming.value = true;
+    await auth.logout();
+    return;
+  }
+  if (!password.value) return;
+  const { version, signal } = beginRequest();
   const credential = password.value;
   password.value = '';
   confirming.value = true;
   error.value = '';
   try {
-    const result = await coreSecurity.confirmPassword(credential);
+    const result = await coreSecurity.confirmPassword(credential, signal);
     if (operation.current(version)) accept(result);
   } catch (caught) {
     if (operation.current(version)) {
@@ -81,24 +114,15 @@ async function confirm(): Promise<void> {
   } finally {
     if (operation.current(version)) {
       confirming.value = false;
-      if (!unlocked.value) await nextTick(() => passwordField.value?.focus());
-      else {
+      if (unlocked.value) {
         await nextTick();
+        if (!operation.current(version)) return;
         document
           .querySelector<HTMLElement>('.core-security .app-tabs a[aria-current="page"]')
           ?.focus();
       }
     }
   }
-}
-
-async function signInAgain(): Promise<void> {
-  const redirect = route.fullPath;
-  const done = auth.logout();
-  const epoch = coreAdminSession.epoch();
-  await done;
-  if (coreAdminSession.epoch() === epoch)
-    await router.replace({ name: 'admin-login', query: { redirect } });
 }
 
 provide(requestSecurityConfirmation, async () => {
@@ -113,6 +137,7 @@ watch(
   },
 );
 onBeforeUnmount(() => {
+  request?.abort();
   clearTimeout(expiry);
   password.value = '';
 });
@@ -151,7 +176,7 @@ const active = computed(() => String(route.name ?? 'admin-security'));
 <template>
   <AppSettingsPage
     class="core-security"
-    :title="$t(unlocked ? 'admin.security' : 'coreSecurity.confirmIdentityTitle')"
+    :title="$t('admin.security')"
     :active="active"
     :items="unlocked ? items : []"
     :label="$t('admin.security')"
@@ -160,55 +185,32 @@ const active = computed(() => String(route.name ?? 'admin-security'));
     @retry="load"
   >
     <RouterView v-if="unlocked" />
-    <AppCard
-      v-else-if="status"
-      class="core-security__challenge"
-    >
-      <form
-        v-if="status.passwordRequired"
-        class="core-security__form"
-        @submit.prevent="confirm"
-      >
-        <AppPasswordInput
-          id="core-security-confirm-password"
-          ref="passwordField"
-          v-model="password"
-          :label="$t('security.currentPassword')"
-          :error="error || undefined"
-          autocomplete="current-password"
-          :disabled="confirming"
-          required
-        />
-        <AppButton
-          leading-icon="check"
-          type="submit"
-          :loading="confirming"
-          block
-        >
-          {{ $t('coreSecurity.confirmIdentitySubmit') }}
-        </AppButton>
-      </form>
-      <template v-else>
-        <p>{{ $t('coreSecurity.passwordlessConfirmation') }}</p>
-        <AppButton
-          leading-icon="login"
-          block
-          @click="signInAgain"
-        >
-          {{ $t('coreSecurity.signInAgain') }}
-        </AppButton>
-      </template>
-    </AppCard>
+    <AppIdentityConfirmationDialog
+      v-if="status"
+      :model-value="!unlocked"
+      v-model:password="password"
+      password-id="core-security-confirm-password"
+      :recovery-to="{ name: 'core-password-reset-request' }"
+      :description="
+        $t(
+          status.passwordRequired
+            ? 'coreSecurity.confirmIdentityDescription'
+            : 'coreSecurity.passwordlessConfirmation',
+        )
+      "
+      :passwordless="!status.passwordRequired"
+      :password-error="error"
+      :submitting="confirming"
+      :persistent="confirming && !status.passwordRequired"
+      :submit-label="
+        $t(
+          status.passwordRequired
+            ? 'coreSecurity.confirmIdentitySubmit'
+            : 'coreSecurity.signInAgain',
+        )
+      "
+      @update:model-value="dismiss"
+      @submit="confirm"
+    />
   </AppSettingsPage>
 </template>
-
-<style scoped>
-.core-security__challenge {
-  inline-size: min(100%, 28rem);
-  margin-inline: auto;
-}
-.core-security__form {
-  display: grid;
-  gap: var(--gap-m);
-}
-</style>

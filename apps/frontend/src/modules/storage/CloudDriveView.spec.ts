@@ -22,6 +22,7 @@ vi.mock('@/shared/api/mediaApi', async (importOriginal) => {
       renameAsset: vi.fn(),
       moveAsset: vi.fn(),
       copyAsset: vi.fn(),
+      reprocessAsset: vi.fn(),
     },
   };
 });
@@ -38,10 +39,11 @@ vi.mock('@/shared/api/workspaceApi', async (importOriginal) => {
 });
 
 const showSuccess = vi.hoisted(() => vi.fn());
+const showError = vi.hoisted(() => vi.fn());
 vi.mock('@/shared/composables/useToast', () => ({
   useToast: () => ({
     success: showSuccess,
-    error: vi.fn(),
+    error: showError,
     info: vi.fn(),
   }),
 }));
@@ -116,6 +118,29 @@ describe('CloudDriveView (Universal File Manager)', () => {
           ? listing([assetsData[1]!])
           : listing([assetsData[0]!], ['designs']),
       );
+  });
+
+  it('keeps upload, folder creation and refresh while hiding empty drive controls', async () => {
+    vi.mocked(mediaApi.listAssets).mockResolvedValueOnce(listing([]));
+    const wrapper = mount(CloudDriveView, {
+      props: { organizationId: 'org-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    try {
+      await flushPromises();
+      expect(wrapper.find('input[type="file"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="drive-new-folder-btn"]').exists()).toBe(true);
+      expect(
+        wrapper.find('#drive-search-input, table, [data-testid="drive-view-grid"]').exists(),
+      ).toBe(false);
+      await wrapper.get('.app-empty__action button').trigger('click');
+      await flushPromises();
+      expect(mediaApi.listAssets).toHaveBeenCalledTimes(2);
+      expect(wrapper.find('#drive-search-input').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="drive-file-row"]').exists()).toBe(true);
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('pages the whole drive, resets the offset on column sort and shares the file action menu', async () => {
@@ -455,6 +480,111 @@ describe('CloudDriveView (Universal File Manager)', () => {
         organizationId: 'org-1',
       });
       expect(wrapper.find('[data-drive-asset-id="asset-doc-1"]').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  function mountProcessingFile(file: MediaAsset) {
+    vi.mocked(mediaApi.listAssets).mockResolvedValueOnce(listing([file]));
+    return mount(CloudDriveView, {
+      attachTo: document.body,
+      props: { organizationId: 'org-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+  }
+
+  const reprocessButton = () =>
+    document.querySelector<HTMLButtonElement>('[data-menu-id="reprocess"]');
+  const failedImage: MediaAsset = { ...assetsData[1]!, mediaState: 'FAILED' };
+
+  it.each([
+    { ...assetsData[0]!, mediaState: 'FAILED' as const },
+    { ...failedImage, status: 'QUARANTINED' },
+    { ...failedImage, kind: 'unsupported' },
+    { ...failedImage, mediaState: 'PROCESSING' as const },
+    { ...failedImage, mediaState: 'READY' as const },
+    assetsData[1]!,
+  ])('hides retry for $kind with $status / $mediaState', async (file) => {
+    const wrapper = mountProcessingFile(file);
+    try {
+      await flushPromises();
+      await wrapper.get('[data-testid="drive-file-row"] [data-context-trigger]').trigger('click');
+      await flushPromises();
+      expect(document.querySelector('[data-menu-id="info"]')).not.toBeNull();
+      expect(reprocessButton()).toBeNull();
+      expect(mediaApi.reprocessAsset).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('retries failed preview processing once and refreshes the file badge', async () => {
+    const wrapper = mountProcessingFile(failedImage);
+    const pending: MediaAsset = { ...failedImage, mediaState: 'PENDING' };
+    let release!: (file: MediaAsset) => void;
+    vi.mocked(mediaApi.reprocessAsset).mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    vi.mocked(mediaApi.listAssets).mockResolvedValueOnce(listing([pending]));
+    try {
+      await flushPromises();
+      const open = async () => {
+        await wrapper.get('[data-testid="drive-file-row"] [data-context-trigger]').trigger('click');
+        await flushPromises();
+      };
+      await open();
+      expect(reprocessButton()?.textContent).toContain('Retry processing');
+      reprocessButton()!.click();
+      await flushPromises();
+      await open();
+      expect(reprocessButton()).toBeNull();
+      expect(mediaApi.reprocessAsset).toHaveBeenCalledExactlyOnceWith('org-1', failedImage.id);
+      release(pending);
+      await flushPromises();
+      expect(mediaApi.listAssets).toHaveBeenCalledTimes(2);
+      expect(wrapper.text()).toContain('Preparing preview');
+      expect(wrapper.text()).not.toContain('Preview unavailable');
+      expect(showSuccess).toHaveBeenCalledTimes(1);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('allows retry after a grid request fails and ignores a late response from another organization', async () => {
+    const wrapper = mountProcessingFile(failedImage);
+    let release!: (file: MediaAsset) => void;
+    vi.mocked(mediaApi.reprocessAsset)
+      .mockRejectedValueOnce(new Error('Request failed'))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      );
+    try {
+      await flushPromises();
+      await wrapper.get('[data-testid="drive-view-grid"]').trigger('click');
+      const retry = async () => {
+        await wrapper
+          .get('[data-drive-asset-id="asset-img-2"] [data-context-trigger]')
+          .trigger('click');
+        await flushPromises();
+        reprocessButton()!.click();
+        await flushPromises();
+      };
+      await retry();
+      expect(showError).toHaveBeenCalledTimes(1);
+      await retry();
+      expect(mediaApi.reprocessAsset).toHaveBeenCalledTimes(2);
+      await wrapper.setProps({ organizationId: 'org-2' });
+      await flushPromises();
+      release({ ...failedImage, mediaState: 'PENDING' });
+      await flushPromises();
+      expect(mediaApi.listAssets).toHaveBeenCalledTimes(2);
+      expect(showSuccess).not.toHaveBeenCalled();
+      expect(wrapper.text()).not.toContain(failedImage.originalName);
     } finally {
       wrapper.unmount();
     }

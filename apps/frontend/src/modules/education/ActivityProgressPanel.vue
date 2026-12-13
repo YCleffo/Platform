@@ -25,7 +25,7 @@ function series(entries: ActivityHistoryEntry[], metric: 'wpm' | 'accuracy' | 's
     </p>
     <div class="edu-activity-summary">
       <AppCard stacked>
-        <strong>Platform Typing</strong>
+        <strong>{{ t('education.platformTyping') }}</strong>
         <p>
           {{ actT('completedAttemptCount') }}: {{ formatNumber(progress.typing.attempts, locale) }}
         </p>
@@ -39,7 +39,7 @@ function series(entries: ActivityHistoryEntry[], metric: 'wpm' | 'accuracy' | 's
         </p>
       </AppCard>
       <AppCard stacked>
-        <strong>Platform Logic</strong>
+        <strong>{{ t('education.platformLogic') }}</strong>
         <p>
           {{ actT('completedAttemptCount') }}: {{ formatNumber(progress.logic.attempts, locale) }}
         </p>

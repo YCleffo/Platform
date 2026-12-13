@@ -121,6 +121,9 @@ try {
     await page.setViewportSize({ width: 1440, height: 1000 });
   }
   const initialFont = await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
+  const iconWidth = () => page.locator('.appearance-view svg[width="var(--icon-s)"]:visible').first()
+    .evaluate(icon => icon.getBoundingClientRect().width);
+  const initialIcon = await iconWidth();
   const initialSpacing = await page.evaluate(() => ({
     page: parseFloat(getComputedStyle(document.querySelector('.app-layout__main')).paddingLeft),
     card: parseFloat(getComputedStyle(document.querySelector('.appearance-view .app-settings-section')).paddingLeft),
@@ -155,6 +158,7 @@ try {
     check([spacing.realGap, spacing.sidebarGap, controlsGap].every(gap => Math.abs(gap - 12 * scale) < 0.1),
       `Density ${density} must scale page, column and settings gaps`);
     check(Math.abs(spacing.padding - initialSpacing.card * scale) < 0.1, 'Card padding follows density');
+    check(initialIcon > 0 && Math.abs(await iconWidth() - initialIcon * scale) < 0.1, `Icon width follows ${density} density`);
   }
   await page.evaluate(() => {
     window.__viewTransitionDurations = [];

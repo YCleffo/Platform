@@ -55,7 +55,7 @@ export const useNotifications = defineStore('notifications', () => {
   const scope = shallowRef<InboxScope | null>(null);
   const unreadCount = ref(0);
   const revision = ref(0);
-  const panelOpen = ref(false);
+  const panelAnchor = shallowRef<HTMLElement | null>(null);
   const deliverySettings = notificationSetting((org, signal) =>
     notificationsApi.deliverySettings(org, signal),
   );
@@ -198,7 +198,7 @@ export const useNotifications = defineStore('notifications', () => {
     activeSessionId = sessionId;
     scope.value = next;
     unreadCount.value = 0;
-    panelOpen.value = false;
+    panelAnchor.value = null;
     if (!next || !sessionId) return;
 
     const toast = useToast();
@@ -318,7 +318,7 @@ export const useNotifications = defineStore('notifications', () => {
     scope,
     unreadCount,
     revision,
-    panelOpen,
+    panelAnchor,
     setScope,
     matches,
     acceptCount,

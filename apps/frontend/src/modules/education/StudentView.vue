@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { educationStatusVariant } from './status';
+import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
-import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
@@ -15,17 +18,12 @@ import {
   formatZonedTime,
   zonedDay,
 } from '@/shared/formatting/calendar';
-import { educationApi, type StudentAttendanceEntry, type StudentResultEntry } from './api';
+import type { StudentAttendanceEntry, StudentResultEntry } from './educationTypes';
+import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
-import {
-  educationPageErrorKind,
-  useEducationError,
-  useEducationMutation,
-  useEducationResource,
-} from './resources';
+import { useEducationFeedback, useEducationMutation, useEducationResource } from './resources';
 import { useEducationI18n } from './i18n';
 import { resultStatusKey, resultStatusTone } from './journal';
-import EducationActionError from './EducationActionError.vue';
 import StudentCurriculumProgress from './StudentCurriculumProgress.vue';
 import HomeworkSummary from './homework/HomeworkSummary.vue';
 import StudentFamilyPanel from './parent/StudentFamilyPanel.vue';
@@ -36,7 +34,7 @@ const route = useRoute();
 const auth = useAdminAuthStore();
 const workspace = useEducationWorkspace();
 const { t, locale } = useEducationI18n();
-const issue = useEducationError();
+const { issue, actionFailure } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? ''));
 const attendanceOffset = ref(0);
 const resultsOffset = ref(0);
@@ -140,7 +138,7 @@ async function reconcileAccount(): Promise<void> {
     :back-to="'/people'"
     :loading="loading && !data"
     :error="error ? issue(error) : null"
-    :error-kind="educationPageErrorKind(error)"
+    :error-kind="resolvePageErrorKind(error)"
     @retry="refresh"
   >
     <template
@@ -239,10 +237,10 @@ async function reconcileAccount(): Promise<void> {
           {{ t('education.generatedInvite') }}:
           <strong>{{ inviteCode }}</strong>
         </p>
-        <EducationActionError
+        <AppErrorState
+          inline
           v-if="!confirmRevoke"
-          :error="actionError"
-          :uncertain="uncertain"
+          v-bind="actionFailure(actionError, uncertain)"
           @retry="reconcileAccount"
         />
       </AppPageSection>
@@ -255,9 +253,9 @@ async function reconcileAccount(): Promise<void> {
         danger
         @confirm="uncertain ? reconcileAccount() : revoke()"
       >
-        <EducationActionError
-          :error="actionError"
-          :uncertain="uncertain"
+        <AppErrorState
+          inline
+          v-bind="actionFailure(actionError, uncertain)"
           @retry="reconcileAccount"
         />
       </AppConfirmDialog>
@@ -346,15 +344,20 @@ async function reconcileAccount(): Promise<void> {
             </RouterLink>
           </template>
           <template #cell-attendance="{ row: entry }">
-            <EducationStatusBadge
-              :status="entry.status === 'cancelled' ? entry.status : entry.attendance"
+            <AppBadge
+              size="s"
+              :variant="
+                educationStatusVariant(
+                  entry.status === 'cancelled' ? entry.status : entry.attendance,
+                )
+              "
             >
               {{
                 t(
                   `education.${entry.status === 'cancelled' ? 'cancelled' : entry.attendance === 'absent' ? 'absentStatus' : entry.attendance}`,
                 )
               }}
-            </EducationStatusBadge>
+            </AppBadge>
           </template>
         </AppDataTable>
       </AppPageSection>
@@ -393,9 +396,12 @@ async function reconcileAccount(): Promise<void> {
             <p v-if="entry.comment">{{ entry.comment }}</p>
           </template>
           <template #cell-status="{ row: entry }">
-            <EducationStatusBadge :status="resultStatusTone(entry.status)">
+            <AppBadge
+              size="s"
+              :variant="educationStatusVariant(resultStatusTone(entry.status))"
+            >
               {{ statusLabel(entry.status) }}
-            </EducationStatusBadge>
+            </AppBadge>
           </template>
         </AppDataTable>
       </AppPageSection>

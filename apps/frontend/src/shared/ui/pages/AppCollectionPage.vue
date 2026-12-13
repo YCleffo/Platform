@@ -4,12 +4,13 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { AppErrorKind } from '@/shared/ui/feedback/AppErrorState.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import { paginationState, type PaginationOptions } from '@/shared/ui/navigation/pagination';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import type { AppPageWidth } from '@/shared/ui/pages/AppPage.vue';
 import type { Breadcrumb } from '@/shared/navigation/breadcrumbs';
 
-interface Props {
+interface Props extends PaginationOptions {
   title: string;
   width?: AppPageWidth;
   icon?: string;
@@ -35,18 +36,6 @@ interface Props {
   emptyDescription?: string;
   searchActive?: boolean;
   searchEmpty?: string | null;
-  mode?: 'offset' | 'pages' | 'cursor';
-  offset?: number;
-  limit?: number;
-  total?: number | null;
-  hasMore?: boolean;
-  nextOffset?: number | null;
-  page?: number;
-  pageCount?: number;
-  hasPrev?: boolean;
-  hasNext?: boolean;
-  pageSize?: number;
-  pageSizeOptions?: readonly number[];
   paginationLabel?: string;
   paginationNextLabel?: string;
   paginationLoading?: boolean;
@@ -106,6 +95,9 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const errorKind = computed(() => (props.accessDenied ? 'access-denied' : props.errorKind));
+const showPager = computed(
+  () => props.showPagination && !props.error && !errorKind.value && paginationState(props).visible,
+);
 </script>
 
 <template>
@@ -217,7 +209,7 @@ const errorKind = computed(() => (props.accessDenied ? 'access-denied' : props.e
     </template>
 
     <template
-      v-if="props.showPagination && !props.error && !errorKind"
+      v-if="showPager"
       #footer
     >
       <AppPagination

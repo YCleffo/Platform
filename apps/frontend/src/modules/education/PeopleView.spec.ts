@@ -4,7 +4,8 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { i18n } from '@/shared/i18n';
-import { educationApi, type Student } from './api';
+import type { Student } from './educationTypes';
+import { educationApi } from './api';
 import PeopleView from './PeopleView.vue';
 
 vi.mock('./workspace', () => ({

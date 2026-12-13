@@ -21,7 +21,7 @@ import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-import './credentials.css';
+import '@/shared/ui/settings/credentials.css';
 const { t, locale } = useI18n();
 const confirmAgain = inject(requestSecurityConfirmation);
 const reads = useAdminOperation();

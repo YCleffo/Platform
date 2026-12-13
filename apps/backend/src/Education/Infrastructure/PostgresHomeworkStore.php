@@ -17,7 +17,7 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
 
     public function transaction(callable $action): array
     {
-        return $this->db->transaction($action);
+        return $this->db->transaction(static fn(): array => $action());
     }
 
     public function journalReviews(Scope $scope, array $lessonIds, ?string $studentId): array
@@ -62,11 +62,13 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
 
     public function assignment(Scope $scope, string $id, bool $lock = false): array
     {
-        return $this->required(
+        $row = $this->required(
             'SELECT ' . self::ASSIGNMENT . ' FROM education.homework_assignments h
             WHERE h.organization_id=CAST(:org AS uuid) AND h.id=CAST(:id AS uuid)' . ($lock ? ' FOR UPDATE OF h' : ''),
             [':org' => $scope->organizationId, ':id' => $id],
         );
+        $row['dueAt'] = $row['dueAt'] === null ? null : PostgresValue::text($row['dueAt']);
+        return $row;
     }
 
     public function teacherAssignment(Scope $scope, string $id, bool $lock = false): array
@@ -98,9 +100,14 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
 
     public function submissionRecipient(Scope $scope, string $submissionId): array
     {
-        return $this->required('SELECT ' . self::RECIPIENT . ' FROM education.homework_recipients r
+        $row = $this->required('SELECT ' . self::RECIPIENT . ' FROM education.homework_recipients r
             JOIN education.homework_submissions s ON s.recipient_id=r.id AND s.organization_id=r.organization_id
             WHERE s.organization_id=CAST(:org AS uuid) AND s.id=CAST(:id AS uuid)', [':org' => $scope->organizationId, ':id' => $submissionId]);
+        $row['id'] = PostgresValue::text($row['id']);
+        $row['assignmentId'] = PostgresValue::text($row['assignmentId']);
+        $row['personId'] = PostgresValue::text($row['personId']);
+        $row['studentId'] = PostgresValue::text($row['studentId']);
+        return $row;
     }
 
     public function submission(Scope $scope, array $recipient, bool $lock = false): array
@@ -162,7 +169,7 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
 
     public function recipients(Scope $scope, string $assignmentId, int $offset): array
     {
-        return $this->all(
+        $rows = $this->all(
             'SELECT r.id::text AS "recipientId",r.student_id::text AS "studentId",r.person_id::text AS "personId",s.id::text AS "submissionId",
             COALESCE(s.state,\'NOT_STARTED\') AS state,COALESCE(s.version,0) AS version,sv.submitted_at::text AS "submittedAt",COALESCE(sv.late,false) AS late,rv.result_status AS "resultStatus"
             FROM education.homework_recipients r LEFT JOIN education.homework_submissions s ON s.recipient_id=r.id
@@ -171,6 +178,7 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
             WHERE r.organization_id=CAST(:org AS uuid) AND r.assignment_id=CAST(:id AS uuid) ORDER BY r.assigned_at,r.id LIMIT 51 OFFSET :offset',
             [':org' => $scope->organizationId, ':id' => $assignmentId, ':offset' => $offset],
         );
+        return array_map(static fn(array $r): array => [...$r, 'personId' => PostgresValue::text($r['personId'])], $rows);
     }
 
     public function summary(Scope $scope, array $filters, string $now, ?string $assignmentId = null): array
@@ -197,6 +205,7 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
             LEFT JOIN education.homework_submissions s ON s.recipient_id=r.id WHERE ' . $where, $params);
     }
 
+    /** @return array{string,array<string,mixed>} */
     private function where(Scope $scope, array $filters, string $now, bool $student): array
     {
         $params = [':org' => $scope->organizationId, ':now' => $now];
@@ -216,7 +225,7 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
         }
         if (isset($filters['search'])) {
             $where .= ' AND (h.title ILIKE :search OR h.description ILIKE :search)';
-            $params[':search'] = '%' . str_replace(['\\','%','_'], ['\\\\','\\%','\\_'], $filters['search']) . '%';
+            $params[':search'] = '%' . str_replace(['\\','%','_'], ['\\\\','\\%','\\_'], PostgresValue::text($filters['search'])) . '%';
         }
         if (isset($filters['studentId']) && !$student) {
             $where .= ' AND EXISTS(SELECT 1 FROM education.homework_recipients fr WHERE fr.assignment_id=h.id AND fr.student_id=CAST(:studentFilter AS uuid))';
@@ -248,13 +257,14 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
 
     public function createAssignment(Scope $scope, array $values, string $now): string
     {
-        return $this->required(
+        $row = $this->required(
             'INSERT INTO education.homework_assignments(organization_id,author_account_id,author_person_id,title,description,instructions,type,
             group_id,lesson_id,due_at,allow_late,activity_code,activity_config,max_attempts,attempt_policy,created_at)
             VALUES(CAST(:org AS uuid),CAST(:actor AS uuid),CAST(:person AS uuid),:title,:description,:instructions,:type,CAST(:groupId AS uuid),CAST(:lessonId AS uuid),
             CAST(:dueAt AS timestamptz),CAST(:allowLate AS boolean),:activityCode,CAST(:activityConfig AS jsonb),:maxAttempts,:attemptPolicy,CAST(:now AS timestamptz)) RETURNING id::text',
             [...self::teacher($scope), ':person' => $scope->personId, ':now' => $now, ...self::values($values)],
-        )['id'];
+        );
+        return PostgresValue::text($row['id']);
     }
 
     public function updateAssignment(Scope $scope, string $id, array $values): void
@@ -292,7 +302,8 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
 
     public function addRecipients(Scope $scope, string $id, array $students, string $now): void
     {
-        foreach ($students as $student) {
+        foreach ($students as $row) {
+            $student = PostgresValue::row($row);
             $this->execute(
                 'INSERT INTO education.homework_recipients(assignment_id,organization_id,student_id,person_id,assigned_at)
             VALUES(CAST(:id AS uuid),CAST(:org AS uuid),CAST(:student AS uuid),CAST(:person AS uuid),CAST(:now AS timestamptz)) ON CONFLICT(assignment_id,student_id) DO NOTHING',
@@ -303,9 +314,12 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
 
     public function groupRecipients(Scope $scope, string $groupId): array
     {
-        return $this->all('SELECT s.id::text,s.person_id::text AS "personId" FROM education.group_students gs JOIN education.students s ON s.id=gs.student_id AND s.organization_id=gs.organization_id
+        $rows = $this->all('SELECT s.id::text,s.person_id::text AS "personId" FROM education.group_students gs JOIN education.students s ON s.id=gs.student_id AND s.organization_id=gs.organization_id
             WHERE gs.organization_id=CAST(:org AS uuid) AND gs.group_id=CAST(:group AS uuid) AND education.can_teach_group(gs.organization_id,CAST(:actor AS uuid),gs.group_id)
             ORDER BY s.id FOR SHARE OF gs,s', [...self::teacher($scope), ':group' => $groupId]);
+        return array_map(static fn(array $r): array => [
+            'id' => PostgresValue::text($r['id']), 'personId' => PostgresValue::text($r['personId']),
+        ], $rows);
     }
 
     public function replaceDraftRecipients(Scope $scope, string $id, array $students, string $now): void
@@ -357,6 +371,9 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
 
     public function submit(Scope $scope, array $assignment, array $submission, ?string $attemptId, string $key, string $now, bool $late): void
     {
+        if (!is_array($submission['versions']) || !array_is_list($submission['versions'])) {
+            throw new \UnexpectedValueException('Expected a submission version list.');
+        }
         $sequence = count($submission['versions']) + 1;
         $this->execute(
             'INSERT INTO education.homework_submission_versions(submission_id,organization_id,sequence,assignment_version,assignment_snapshot,text,activity_attempt_id,submitted_at,late,idempotency_key)
@@ -376,7 +393,7 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
         $this->execute(
             'INSERT INTO education.homework_reviews(submission_id,submission_version_id,organization_id,teacher_account_id,decision,result_status,comment,created_at,idempotency_key)
             VALUES(CAST(:id AS uuid),CAST(:versionId AS uuid),CAST(:org AS uuid),CAST(:actor AS uuid),:decision,:resultStatus,:comment,CAST(:now AS timestamptz),CAST(:key AS uuid))',
-            [...self::teacher($scope), ':id' => $submission['id'], ':versionId' => $submission['currentVersion']['id'], ':decision' => $values['decision'], ':resultStatus' => $values['resultStatus'], ':comment' => $values['comment'], ':now' => $now, ':key' => $values['idempotencyKey']],
+            [...self::teacher($scope), ':id' => $submission['id'], ':versionId' => PostgresValue::row($submission['currentVersion'])['id'], ':decision' => $values['decision'], ':resultStatus' => $values['resultStatus'], ':comment' => $values['comment'], ':now' => $now, ':key' => $values['idempotencyKey']],
         );
         $this->execute(
             'UPDATE education.homework_submissions SET state=:state,version=version+1,updated_at=CAST(:now AS timestamptz)
@@ -395,10 +412,10 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
         if ($row === null) {
             return null;
         }
-        if ($row['resourceId'] !== $id || self::canonical($row['request']) !== self::canonical($request)) {
+        if ($row['resourceId'] !== $id || self::canonical(PostgresValue::row($row['request'])) !== self::canonical($request)) {
             throw new EducationError(409, 'idempotency_conflict');
         }
-        return $row['response'];
+        return PostgresValue::row($row['response']);
     }
 
     public function remember(Scope $scope, string $operation, string $key, string $id, array $request, array $response): void
@@ -424,28 +441,33 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
     {
         $this->db->createCommand($sql, $params)->execute();
     }
+    /** @return list<array<string,mixed>> */
     private function all(string $sql, array $params): array
     {
         return array_map(self::normalize(...), $this->db->createCommand($sql, $params)->queryAll());
     }
+    /** @return ?array<string,mixed> */
     private function one(string $sql, array $params): ?array
     {
         $row = $this->db->createCommand($sql, $params)->queryOne();
         return is_array($row) ? self::normalize($row) : null;
     }
+    /** @return array<string,mixed> */
     private function required(string $sql, array $params): array
     {
         return $this->one($sql, $params) ?? throw new EducationError(404, 'not_found');
     }
+    /** @return array<string,mixed> */
     private static function normalize(array $row): array
     {
+        $row = PostgresValue::row($row);
         foreach ($row as $key => $value) {
             if (in_array($key, ['activityConfig','assignmentSnapshot','payload','request','response'], true) && is_string($value)) {
                 $row[$key] = json_decode($value, true, 512, JSON_THROW_ON_ERROR);
                 if ($key === 'activityConfig' && $row[$key] === []) {
                     $row[$key] = (object) [];
                 } elseif (in_array($key, ['assignmentSnapshot','payload','response'], true)) {
-                    $row[$key] = self::restoreObjects($row[$key]);
+                    $row[$key] = self::restoreObjects(PostgresValue::row($row[$key]));
                 }
             } elseif ($key === 'overdue') {
                 $row[$key] = is_bool($value) ? $value : (in_array($value, ['t','f'], true) ? $value === 't' : (int) $value);
@@ -454,7 +476,7 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
             } elseif (in_array($key, ['version','sequence','assignmentVersion','submissionVersion','maxAttempts','assigned','submitted','pendingReview','returned','completed','notStarted','inProgress'], true)) {
                 $row[$key] = (int) $value;
             } elseif ($value !== null && in_array($key, ['dueAt','createdAt','publishedAt','closedAt','archivedAt','assignedAt','submittedAt','updatedAt'], true)) {
-                $row[$key] = (new DateTimeImmutable($value))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');
+                $row[$key] = (new DateTimeImmutable(PostgresValue::text($value)))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');
             }
         }
         return $row;

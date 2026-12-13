@@ -1,6 +1,6 @@
 import { actT } from '@/modules/activity/activityI18n';
 import { describe, expect, it } from 'vitest';
-import type { PortalLesson } from '../api';
+import type { PortalLesson } from '../educationTypes';
 import type { Achievement, ActivityProgress } from '../activityTypes';
 import { learningEvents } from './learningEvents';
 

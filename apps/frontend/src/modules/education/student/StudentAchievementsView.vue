@@ -1,12 +1,15 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { useEducationFeedback } from '../resources';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { studentSession } from './session';
 import { activityApi } from '../activityApi';
-import { useOrganizationResource } from '../organizationResource';
+import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
 import { useEducationI18n } from '../i18n';
-import EducationState from '../EducationState.vue';
 import AchievementList from '../AchievementList.vue';
+const { stateError } = useEducationFeedback();
+
 const { t } = useEducationI18n();
 const { data, loading, error, refresh } = useOrganizationResource(
   () => studentSession.organizationId,
@@ -30,9 +33,10 @@ const { data, loading, error, refresh } = useOrganizationResource(
         </template>
       </AppPageHeader>
     </template>
-    <EducationState
+    <AppContentState
       :loading="loading"
-      :error="error"
+      v-bind="stateError(error)"
+      retry
       @retry="refresh"
     />
     <AchievementList

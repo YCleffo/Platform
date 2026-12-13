@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
@@ -13,10 +15,9 @@ import { AppIcon } from '@/shared/ui/icons';
 import { formatDateTime } from '@/shared/formatting/date';
 import { formatFileSize } from '@/shared/formatting/fileSize';
 import { computed } from 'vue';
-import EducationState from '../EducationState.vue';
 import { useEducationI18n } from '../i18n';
 import { formatPercent } from '@/shared/formatting/number';
-import { educationPageErrorKind, useEducationError } from '../resources';
+import { useEducationFeedback } from '../resources';
 import type { StorageFile } from './storage';
 import StudentDocumentList from './StudentDocumentList.vue';
 import StudentDocumentsToolbar from './StudentDocumentsToolbar.vue';
@@ -24,7 +25,7 @@ import StudentDocumentVersionsDialog from './StudentDocumentVersionsDialog.vue';
 import { useStudentDocuments } from './useStudentDocuments';
 
 const { t, locale } = useEducationI18n();
-const issue = useEducationError();
+const { issue, stateError } = useEducationFeedback();
 const {
   data,
   loading,
@@ -83,7 +84,7 @@ function restoreSelectedVersion(version: number): void {
 const downloadBusy = computed(() => downloading.value !== null);
 const renameOpen = computed(() => Boolean(renameTarget.value));
 const versionsOpen = computed(() => Boolean(versionFile.value));
-const errorKind = computed(() => educationPageErrorKind(error.value));
+const errorKind = computed(() => resolvePageErrorKind(error.value));
 </script>
 
 <template>
@@ -109,7 +110,7 @@ const errorKind = computed(() => educationPageErrorKind(error.value));
           >
             <AppIcon
               name="restart"
-              :size="18"
+              size="var(--icon-control)"
             />
           </AppIconButton>
           <AppButton
@@ -147,10 +148,11 @@ const errorKind = computed(() => educationPageErrorKind(error.value));
       {{ actionMessage }}
     </p>
     <template v-if="data">
-      <EducationState
+      <AppContentState
         v-if="error"
-        :error="error"
-        :on-retry="refresh"
+        v-bind="stateError(error)"
+        retry
+        @retry="refresh"
       />
       <AppPageSection>
         <div class="edu-quota-info">
@@ -192,10 +194,10 @@ const errorKind = computed(() => educationPageErrorKind(error.value));
         @cancel-transfer="abortTransfer"
         @cancel-download="abortDownload"
       />
-      <EducationState
+      <AppContentState
         v-if="loading && !directory"
         loading
-        variant="list"
+        loading-variant="list"
       />
       <StudentDocumentList
         v-if="directory"
@@ -306,7 +308,7 @@ const errorKind = computed(() => educationPageErrorKind(error.value));
 }
 .edu-success-banner {
   color: var(--text-1);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   padding: var(--space-8) var(--space-16);
   overflow-wrap: anywhere;

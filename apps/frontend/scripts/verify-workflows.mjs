@@ -252,6 +252,17 @@ await context.route('**/api/**', async (route) => {
   }
   if (path === '/api/core/persons' && restricted)
     return send({ status: 'error', message: 'denied', code: 'auth.permission_denied' }, 403);
+  if (path === '/api/core/accounts' && method === 'GET' && new URL(page.url()).pathname === '/admin/audit') {
+    const params = new URL(req.url()).searchParams;
+    const offset = Number(params.get('offset') ?? 0);
+    const limit = Number(params.get('limit') ?? 25);
+    const query = params.get('q')?.toLowerCase() ?? '';
+    const accounts = Array.from({ length: 101 }, (_, index) => ({
+      id: id(index + 1),
+      label: index === 100 ? 'Remote actor' : 'Account ' + (index + 1),
+    })).filter(item => item.label.toLowerCase().includes(query));
+    return core({ items: accounts.slice(offset, offset + limit), pagination: { offset, limit, total: accounts.length } });
+  }
   if (path === '/api/core/accounts' && method === 'GET')
     return core({
       items: [
@@ -269,12 +280,21 @@ await context.route('**/api/**', async (route) => {
     const rows = [row, { ...row, id: id(2), name: 'Second record' }];
     return core({ items: rows.slice(offset, offset + limit), pagination: { offset, limit, total: rows.length } });
   }
+  if (path === '/api/core/audit-events' && method === 'GET') {
+    const params = new URL(req.url()).searchParams;
+    const offset = Number(params.get('offset') ?? 0);
+    const limit = Number(params.get('limit') ?? 25);
+    const actions = ['auth.session.refreshed', 'auth.session.device_changed'];
+    const rows = [...actions, ...Array.from({ length: 24 }, (_, i) => 'fixture.' + i)].map((action, index) => ({
+      id: id(index + 1), action, actorType: 'account', actorAccountId: id(1), success: true, occurredAt: row.createdAt,
+    }));
+    return core({ items: rows.slice(offset, offset + limit), pagination: { offset, limit, total: rows.length } });
+  }
   if (
     [
       '/api/core/persons',
       '/api/core/accounts',
       '/api/core/roles',
-      '/api/core/audit-events',
       '/api/core/privacy/legal-holds',
     ].includes(path) &&
     method === 'GET'
@@ -507,8 +527,30 @@ try {
             ? '.privacy-registry'
             : '.admin-resource',
     );
-    if (resource.key === 'permissions')
+    if (resource.key === 'permissions') {
+      const observe = await page.evaluate(() => {
+        if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+        const original = document.startViewTransition;
+        document.startViewTransition = function (update) {
+          document.startViewTransition = original;
+          const transition = original.call(document, update);
+          window.__tabFades = transition.ready.then(() => document.getAnimations()
+            .filter(animation => animation.animationName?.includes('view-transition-fade'))
+            .map(animation => ({ name: animation.animationName, duration: animation.effect.getTiming().duration })));
+          return transition;
+        };
+        return true;
+      });
       await page.locator('.app-tabs__tab').nth(1).click();
+      if (observe) {
+        const fades = await page.evaluate(() => window.__tabFades);
+        for (const direction of ['out', 'in']) {
+          assert.ok(fades?.some(fade => fade.name.endsWith(direction) && fade.duration > 0),
+            `The tab change needs a fade-${direction} animation: ${JSON.stringify(fades)}`);
+        }
+        states.push('switching role tabs fades out the previous content and fades in the new one');
+      }
+    }
     if (resource.key === 'legalHolds') await page.locator('.app-tabs__tab').nth(1).click();
     if (resource.key === 'representations') await page.locator('.app-tabs__tab').nth(0).click();
     if (resource.key === 'erasureCases') await page.locator('.app-tabs__tab').nth(1).click();
@@ -539,10 +581,52 @@ try {
       await fill(op);
     }
     if (resource.key === 'audit') {
-      const filters = page.locator('.admin-resource__filters');
-      await filters.locator('[data-field=action] input').fill('auth.');
-      await select(filters.locator('[data-field=success]'));
-      await select(filters.locator('[data-field=actorAccountId]'));
+      const audit = page.locator('.admin-resource tbody');
+      await audit.getByText(messages.audit.actions.auth.session.refreshed).waitFor();
+      await audit.getByText('auth.session.refreshed', { exact: true }).waitFor();
+      const filters = page.getByRole('form', { name: 'Audit filters', exact: true });
+      const picker = filters.locator('[data-field=actorAccountId]');
+      const action = page.getByRole('searchbox', { name: 'Action', exact: true });
+      const more = page.getByRole('button', { name: 'More table controls', exact: true });
+      await action.waitFor();
+      assert.equal(await more.getAttribute('aria-expanded'), 'false');
+      assert.equal(await filters.count(), 0);
+      const top = page.locator('.admin-resource__controls');
+      const row = await top.locator('#audit-action, .app-pagination, button[aria-label="More table controls"]').evaluateAll(items =>
+        items.map(el => el.getBoundingClientRect()).map(box => Math.round(box.y + box.height / 2)));
+      assert.equal(row.length, 3);
+      assert.equal(new Set(row).size, 1, 'Search, pagination and more actions share a row');
+      await more.press('Enter');
+      await filters.waitFor();
+      const boxes = await filters.locator('.app-dropdown__trigger, .app-radio, button[type=submit], button[aria-label="Reset"]').evaluateAll(
+        controls => controls.map(control => {
+          const { top, bottom } = control.matches('input')
+            ? control.closest('.app-input__control').getBoundingClientRect()
+            : control.getBoundingClientRect();
+          return [Math.round(top), Math.round(bottom)];
+        }),
+      );
+      assert.equal(boxes.length, 6);
+      assert.equal(new Set(boxes.map(box => box.join())).size, 1, 'Audit controls must share a baseline and height');
+      assert.equal(await picker.getByRole('button').count(), 1, 'Paging stays inside the actor menu');
+      const trigger = picker.getByRole('button', { name: /^Actor account/ });
+      await trigger.click();
+      const menu = page.getByRole('menu', { name: 'Actor account' });
+      await menu.getByRole('menuitem', { name: /Load next records/ }).click();
+      await menu.getByRole('menuitemradio', { name: /Remote actor/ }).waitFor();
+      await page.getByRole('searchbox', { name: 'Search…', exact: true }).fill('remote');
+      await page.waitForFunction(() => document.querySelectorAll('[role=menuitemradio]').length === 1);
+      assert.equal(calls.filter(c => c.path === '/api/core/accounts').at(-1).query.q, 'remote');
+      await menu.getByRole('menuitemradio', { name: /Remote actor/ }).click();
+      await picker.getByText('Remote actor', { exact: true }).waitFor();
+      await trigger.click();
+      await menu.getByRole('menuitemradio', { name: /^Account 1 / }).waitFor();
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'hidden' });
+      assert.match(await trigger.innerText(), /Remote actor/);
+      await action.fill('auth.');
+      await filters.getByRole('radio', { name: 'Success', exact: true }).check();
+      await select(picker);
       await filters.getByRole('button', { name: 'Apply filters', exact: true }).click();
       await page.waitForFunction(
         () => !document.querySelector('.admin-resource__controls [aria-busy=true]'),
@@ -551,6 +635,17 @@ try {
       assert.equal(request.query.action, 'auth.');
       assert.equal(request.query.success, 'true');
       assert.equal(request.query.actorAccountId, id(1));
+      const unfiltered = page.waitForRequest(req => {
+        const url = new URL(req.url());
+        return url.pathname === '/api/core/audit-events' &&
+          ['actorAccountId', 'success', 'action'].every(key => !url.searchParams.has(key));
+      });
+      await filters.getByRole('button', { name: 'Reset', exact: true }).click();
+      await unfiltered;
+      assert.ok(await filters.getByRole('radio', { name: 'All', exact: true }).isChecked());
+      await filters.getByRole('button', { name: 'Apply filters' }).press('Escape');
+      assert.equal(await more.getAttribute('aria-expanded'), 'false');
+      assert.ok(await more.evaluate(el => el === document.activeElement));
       states.push('audit authoritative filters');
     }
     for (const key of resource.actions) {
@@ -781,7 +876,8 @@ try {
   await page.getByRole('dialog', { name: 'Menu', exact: true }).getByRole('button', { name: opEn.signOut, exact: true }).click();
   await page.locator('.app-sign-in').waitFor();
   await navigateClientSide(page, '/accounts/' + id(1) + '/members');
-  await page.getByRole('button', { name: 'More table controls', exact: true }).click();
+  await page.getByText('No members yet.', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'More table controls', exact: true }).count(), 0);
   await page.getByRole('button', { name: opEn.addExisting, exact: true }).waitFor();
   assert.equal(new URL(page.url()).pathname, '/accounts/' + id(1) + '/members');
   states.push('operator logout preserves customer session');

@@ -12,7 +12,7 @@ import { Layers } from '@/shared/ui/icons';
       class="app-brand-link__mark"
       aria-hidden="true"
     >
-      <Layers :size="22" />
+      <Layers size="var(--icon-brand)" />
     </span>
     <span class="app-brand-link__name">{{ $t('app.name') }}</span>
   </RouterLink>

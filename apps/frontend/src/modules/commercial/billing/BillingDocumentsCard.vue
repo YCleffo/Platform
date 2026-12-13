@@ -239,7 +239,7 @@ function statusLabel(status: string): string {
   justify-content: space-between;
   gap: var(--space-12);
   padding-bottom: var(--space-8);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--control-stroke) solid var(--border);
   font-size: var(--type-body-medium-size);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
@@ -254,7 +254,7 @@ function statusLabel(status: string): string {
 
 .billing__error {
   padding: var(--space-12);
-  border: 1px solid var(--danger);
+  border: var(--control-stroke) solid var(--danger);
   border-radius: var(--radius-control-m);
   background: var(--danger-soft);
   color: var(--danger-text);

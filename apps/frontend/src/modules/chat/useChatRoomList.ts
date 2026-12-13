@@ -1,87 +1,11 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
 import { chatApi, type ChatMessageSearchHit, type ChatRoomSummary } from './chatApi';
-import { chatT } from './chatI18n';
+import { useChatPages } from './useChatPages';
 import type { ChatContext } from './chatTypes';
 
 export type RoomTab = 'all' | 'unread' | 'group' | 'archived';
 
 const PAGE_SIZE = 50;
-
-interface ChatPage<T> {
-  items: T[];
-  hasMore: boolean;
-  offset: number;
-}
-
-function useChatPages<T extends { id: string }>(
-  scopeKey: () => string | null,
-  fetchPage: (offset: number, signal: AbortSignal) => Promise<ChatPage<T>>,
-  onFailure: (message: string, appending: boolean) => void,
-) {
-  const items: Ref<T[]> = ref([]);
-  const loading = ref(false);
-  const loadingMore = ref(false);
-  const error = ref('');
-  const hasMore = ref(false);
-  let pending: AbortController | undefined;
-  let loadedScope: string | null = null;
-  let nextOffset = 0;
-
-  async function load(appending = false): Promise<void> {
-    const scope = scopeKey();
-    if (!scope) return;
-    if (appending && (pending || !hasMore.value || scope !== loadedScope)) return;
-
-    pending?.abort();
-    const request = new AbortController();
-    pending = request;
-    loading.value = !appending;
-    loadingMore.value = appending;
-    if (!appending) {
-      error.value = '';
-      if (scope !== loadedScope) hasMore.value = false;
-    }
-    const offset = appending ? nextOffset : 0;
-
-    try {
-      const page = await fetchPage(offset, request.signal);
-      if (request.signal.aborted || scope !== scopeKey()) return;
-      const merged = new Map((appending ? items.value : []).map((item) => [item.id, item]));
-      for (const item of page.items) {
-        if (!merged.has(item.id)) merged.set(item.id, item);
-      }
-      items.value = [...merged.values()];
-      loadedScope = scope;
-      nextOffset = page.offset + page.items.length;
-      hasMore.value = page.hasMore && nextOffset > offset;
-    } catch {
-      if (request.signal.aborted || scope !== scopeKey()) return;
-      const message = chatT('roomsUnavailable');
-      if (!appending) error.value = message;
-      onFailure(message, appending);
-    } finally {
-      if (pending === request) {
-        pending = undefined;
-        loading.value = false;
-        loadingMore.value = false;
-      }
-    }
-  }
-
-  function reset(): void {
-    pending?.abort();
-    pending = undefined;
-    loadedScope = null;
-    nextOffset = 0;
-    items.value = [];
-    error.value = '';
-    hasMore.value = false;
-    loading.value = false;
-    loadingMore.value = false;
-  }
-
-  return { items, loading, loadingMore, error, hasMore, load, reset };
-}
 
 export function useChatRoomList(options: {
   organizationId: Ref<string>;
@@ -113,7 +37,7 @@ export function useChatRoomList(options: {
         offset,
         signal,
       }),
-    options.onError,
+    { errorLabel: 'roomsUnavailable', onFailure: options.onError },
   );
   const messages = useChatPages<ChatMessageSearchHit>(
     () =>
@@ -128,8 +52,11 @@ export function useChatRoomList(options: {
         options.context.value,
         { limit: PAGE_SIZE, offset, signal },
       ),
-    (message, appending) => {
-      if (appending) options.onError(message);
+    {
+      errorLabel: 'roomsUnavailable',
+      onFailure(message, appending) {
+        if (appending) options.onError(message);
+      },
     },
   );
   const searchLoading = computed(() => searchScheduled.value || messages.loading.value);

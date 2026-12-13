@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import dns from 'node:dns';
-import { createHmac, randomBytes, createHash } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { evaluateMutationGate } from './e2e-guard.mjs';
-import { registerAndVerify } from './e2e-support.mjs';
+import { registerAndVerify, totp } from './e2e-support.mjs';
 
 export const env = process.env;
 export const APP = env.APP_URL;
@@ -165,14 +165,7 @@ export async function browserApi(page, actor, path, { method = 'GET', body, expe
   expectApiResponse(method, path, expected, status, value);
   return value;
 }
-export function totp(secret) {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  const bits = [...secret].map((c) => alphabet.indexOf(c).toString(2).padStart(5, '0')).join('');
-  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
-  const bytes = Buffer.alloc(8); bytes.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
-  const mac = createHmac('sha1', key).update(bytes).digest();
-  return String((mac.readUInt32BE(mac.at(-1) & 15) & 0x7fffffff) % 1000000).padStart(6, '0');
-}
+export { totp } from './e2e-support.mjs';
 export async function actor(name) {
   assert.match(name, /^[a-z0-9-]+$/);
   const email = `${name}-${suffix}@example.test`;
@@ -192,17 +185,20 @@ export async function actor(name) {
   const codes = await api('/api/control/auth/mfa/totp/confirm', { method: 'POST', token, body: { factor_id: setup.factor_id, code: totp(setup.secret) } });
   return { email, id: me.id, token, recovery: codes.recovery_codes };
 }
+export async function verifyOperatorRecovery(page, actor) {
+  await page.locator('#operator-code').waitFor();
+  await page.locator('#operator-recovery').click();
+  await page.locator('#operator-recovery-code').fill(actor.recovery.shift());
+  await page.locator('.app-sign-in button[type=submit]').click();
+  await page.locator('.operator-console__tabs').waitFor();
+}
 export async function uiLogin(page, actor, operator = false) {
   await page.goto(APP + (operator ? '/operator' : '/login'));
   await page.locator(operator ? '#operator-email' : '#login-email').fill(actor.email);
   await page.locator(operator ? '#operator-password' : '#login-password').fill(env.E2E_PASSWORD);
   await page.locator('.app-sign-in button[type=submit]').click();
   if (operator) {
-    await page.locator('#operator-code').waitFor();
-    await page.locator('#operator-recovery').click();
-    await page.locator('#operator-recovery-code').fill(actor.recovery.shift());
-    await page.locator('.app-sign-in button[type=submit]').click();
-    await page.locator('.operator-console__tabs').waitFor();
+    await verifyOperatorRecovery(page, actor);
   } else {
     const recoveryInput = page.locator('#mfa-recovery');
     if (!(await recoveryInput.isVisible())) {

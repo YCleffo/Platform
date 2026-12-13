@@ -459,6 +459,6 @@ onBeforeUnmount(clear);
   display: grid;
   gap: var(--space-8);
   padding-top: var(--space-16);
-  border-top: 1px solid var(--border);
+  border-top: var(--control-stroke) solid var(--border);
 }
 </style>

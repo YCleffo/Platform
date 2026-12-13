@@ -11,12 +11,12 @@ use Symfony\Component\Uid\Uuid;
 /** Delivers security events without placing tokens or addresses in outbox payloads. */
 final readonly class SecurityEmailProcessor implements EmailEventProcessor
 {
-    private const EVENTS = ['control_user.password_reset_requested', 'control_user.password_changed', 'control_user.mfa_enabled', 'control_user.mfa_disabled', 'control_user.recovery_codes_regenerated'];
+    private const EVENTS = ['control_user.password_reset_requested', 'control_user.password_changed', 'control_user.mfa_enabled', 'control_user.mfa_disabled', 'control_user.recovery_codes_regenerated', 'control_user.passkey_registered', 'control_user.passkey_revoked'];
     public function __construct(private Connection $connection, private TokenCodec $tokens, private EmailTransport $transport, private string $passwordResetUrl, private string $messageIdDomain) {}
     public function processOne(): bool
     {
         $row = $this->connection->transactional(function (Connection $db): ?array {
-            $row=$db->fetchAssociative("SELECT id,event_id,payload,event_type FROM commercial.outbox_events WHERE event_type IN ('control_user.password_reset_requested','control_user.password_changed','control_user.mfa_enabled','control_user.mfa_disabled','control_user.recovery_codes_regenerated') AND attempts < 5 AND ((status IN ('pending','failed') AND available_at<=now()) OR (status='processing' AND locked_at<now()-interval '60 seconds')) ORDER BY available_at,id FOR UPDATE SKIP LOCKED LIMIT 1");
+            $row=$db->fetchAssociative("SELECT id,event_id,payload,event_type FROM commercial.outbox_events WHERE event_type IN (?) AND attempts < 5 AND ((status IN ('pending','failed') AND available_at<=now()) OR (status='processing' AND locked_at<now()-interval '60 seconds')) ORDER BY available_at,id FOR UPDATE SKIP LOCKED LIMIT 1", [self::EVENTS], [\Doctrine\DBAL\ArrayParameterType::STRING]);
             if($row===false)return null; $lock=Uuid::v7()->toRfc4122(); $db->executeStatement("UPDATE commercial.outbox_events SET status='processing',attempts=attempts+1,locked_at=now(),lock_token=?,last_error=NULL WHERE id=?",[$lock,$row['id']]); $row['lock_token']=$lock; return $row;
         });
         if($row===null)return false;
@@ -57,6 +57,9 @@ final readonly class SecurityEmailProcessor implements EmailEventProcessor
             } elseif ($type === 'control_user.mfa_disabled') {
                 $subject = 'Двухфакторная аутентификация отключена';
                 $text = 'Двухфакторная аутентификация была отключена для вашего Platform customer account.';
+            } elseif ($type === 'control_user.passkey_registered' || $type === 'control_user.passkey_revoked') {
+                $subject = $type === 'control_user.passkey_registered' ? 'Добавлен ключ доступа' : 'Ключ доступа отозван';
+                $text = $subject.'. Если это сделали не вы, проверьте настройки безопасности в личном кабинете Platform.';
             } elseif ($type === 'control_user.recovery_codes_regenerated') {
                 $subject = 'Резервные коды созданы заново';
                 $text = 'Резервные коды для вашего Platform customer account были успешно обновлены.';
@@ -81,6 +84,9 @@ final readonly class SecurityEmailProcessor implements EmailEventProcessor
             } elseif ($type === 'control_user.mfa_disabled') {
                 $subject = 'Two-factor authentication disabled';
                 $text = 'Two-factor authentication was disabled for your Platform customer account.';
+            } elseif ($type === 'control_user.passkey_registered' || $type === 'control_user.passkey_revoked') {
+                $subject = $type === 'control_user.passkey_registered' ? 'Passkey added' : 'Passkey revoked';
+                $text = $subject.'. If this was not you, review the security settings of your Platform account.';
             } elseif ($type === 'control_user.recovery_codes_regenerated') {
                 $subject = 'Recovery codes regenerated';
                 $text = 'Your Platform recovery codes were regenerated.';

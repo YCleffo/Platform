@@ -1,6 +1,14 @@
 import type { HttpClient } from '../http';
 import { ApiError } from '../errors';
 import {
+  isCreationOptions,
+  isPasskey,
+  isRequestOptions,
+  type Passkey,
+  type PasskeyApi,
+  type RequestOptionsJson,
+} from '@/shared/webauthn';
+import {
   isAcceptedStatus,
   isControlSessionList,
   isMfaStatus,
@@ -61,7 +69,12 @@ function browserSessionChange<T>(action: () => Promise<T>, signal?: AbortSignal)
     : action();
 }
 
-export interface CommercialAuthApi {
+export interface CommercialAuthApi extends PasskeyApi {
+  authenticationOptions(signal: AbortSignal): Promise<RequestOptionsJson>;
+  authenticate(
+    credential: Record<string, unknown>,
+    signal: AbortSignal,
+  ): Promise<CommercialBrowserLogin>;
   register(email: string, password: string): Promise<RegisterResult>;
   resendVerification(email: string): Promise<StatusResult>;
   verifyEmail(token: string): Promise<StatusResult>;
@@ -84,6 +97,16 @@ export interface CommercialAuthApi {
 
 export function createCommercialAuthApi(http: HttpClient): CommercialAuthApi {
   const browserAuth = { auth: false, headers: commercialSessionHeaders } as const;
+  const startSession = (path: string, body: unknown, signal?: AbortSignal) =>
+    browserSessionChange(
+      () =>
+        http.post<CommercialBrowserLogin>(path, body, {
+          ...browserAuth,
+          validate: (value) => isBrowserAuthenticated(value) || isBrowserChallenge(value),
+          signal,
+        }),
+      signal,
+    );
 
   return {
     register: (email, password) =>
@@ -133,19 +156,38 @@ export function createCommercialAuthApi(http: HttpClient): CommercialAuthApi {
       http.delete<void>(`/auth/sessions/${encodeURIComponent(sessionId)}`),
     revokeOtherSessions: () => http.post<void>('/auth/sessions/revoke-others', {}),
     login: (email, password, signal) =>
-      browserSessionChange(
-        () =>
-          http.post<CommercialBrowserLogin>(
-            '/auth/browser/login',
-            { email, password },
-            {
-              ...browserAuth,
-              validate: (value) => isBrowserAuthenticated(value) || isBrowserChallenge(value),
-              signal,
-            },
-          ),
-        signal,
+      startSession('/auth/browser/login', { email, password }, signal),
+    authenticationOptions: (signal) =>
+      http.post(
+        '/auth/browser/passkeys/authentication/start',
+        {},
+        {
+          ...browserAuth,
+          signal,
+          validate: isRequestOptions,
+        },
       ),
+    authenticate: (credential, signal) =>
+      startSession('/auth/browser/passkeys/authentication/complete', { credential }, signal),
+    passkeys: async () => {
+      const response = await http.get<{ items: Passkey[] }>('/auth/passkeys', {
+        validate: (value) =>
+          isRecord(value) && Array.isArray(value.items) && value.items.every(isPasskey),
+      });
+      return response.items;
+    },
+    registrationOptions: () =>
+      http.post('/auth/passkeys/registration/start', {}, { validate: isCreationOptions }),
+    registerPasskey: async (credential, label) => {
+      await http.post(
+        '/auth/passkeys/registration/complete',
+        { credential, label },
+        { validate: isPasskey },
+      );
+    },
+    renamePasskey: (id, label) =>
+      http.patch(`/auth/passkeys/${encodeURIComponent(id)}`, { label }, { validate: isPasskey }),
+    revokePasskey: (id) => http.delete(`/auth/passkeys/${encodeURIComponent(id)}`),
     verifyMfaLogin: (input, signal) =>
       browserSessionChange(
         () =>

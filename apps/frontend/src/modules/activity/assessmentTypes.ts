@@ -25,6 +25,19 @@ export interface MatchingPair {
   right: string;
 }
 
+export interface AssessmentQuestionView {
+  id: string;
+  questionType: string;
+  points: number;
+  content: {
+    prompt?: string;
+    media?: unknown;
+    options?: Array<string | { id?: string; value?: string; label?: string }>;
+    pairs?: Array<{ left: string; right?: string }>;
+    items?: string[];
+  };
+}
+
 export interface AssessmentQuestion {
   id: string;
   type: QuestionType;
@@ -69,6 +82,7 @@ export interface QuestionBankItem {
   questionType: QuestionType;
   content: {
     prompt: string;
+    media?: AssessmentQuestion['media'];
     options?: AssessmentOption[];
     pairs?: MatchingPair[];
     items?: string[];

@@ -105,24 +105,15 @@ withDefaults(defineProps<Props>(), {
   gap: var(--space-12);
   padding: var(--space-12) var(--space-16);
   background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-s) var(--radius-control-s) 0 0;
-}
-
-.app-skeleton__table-th {
-  display: block;
-  height: 14px;
-  border-radius: var(--radius-control-s);
-  background: var(--surface-hover);
-  animation: app-skeleton-pulse var(--motion-skeleton-duration) var(--motion-pulse-ease) infinite;
-  transition: var(--theme-transition);
 }
 
 .app-skeleton__table-row {
   display: grid;
   gap: var(--space-12);
   padding: var(--space-12) var(--space-16);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--control-stroke) solid var(--border);
   align-items: center;
 }
 
@@ -130,15 +121,8 @@ withDefaults(defineProps<Props>(), {
   border-bottom: none;
 }
 
-.app-skeleton__table-cell {
-  display: block;
-  height: 14px;
-  border-radius: var(--radius-control-s);
-  background: var(--surface-hover);
-  animation: app-skeleton-pulse var(--motion-skeleton-duration) var(--motion-pulse-ease) infinite;
-  transition: var(--theme-transition);
-}
-
+.app-skeleton__table-th,
+.app-skeleton__table-cell,
 .app-skeleton__line,
 .app-skeleton__row,
 .app-skeleton__block {
@@ -149,17 +133,22 @@ withDefaults(defineProps<Props>(), {
   transition: var(--theme-transition);
 }
 
+.app-skeleton__table-th,
+.app-skeleton__table-cell {
+  height: var(--type-body-medium-size);
+}
+
 .app-skeleton__line {
-  height: 12px;
+  height: var(--type-body-small-size);
 }
 
 .app-skeleton__row {
-  height: 40px;
+  height: var(--control-size-m);
   border-radius: var(--radius-control-m);
 }
 
 .app-skeleton__block--tall {
-  height: 96px;
+  height: calc(2 * var(--control-size-l));
   border-radius: var(--radius-card-s);
 }
 

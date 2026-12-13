@@ -362,8 +362,8 @@ export const mediaApi = {
     });
   },
 
-  async getDownloadUrl(organizationId: string, assetId: string): Promise<string> {
-    const playback = await this.getPlaybackUrl(organizationId, assetId, undefined, undefined, true);
+  async getDownloadUrl(organizationId: string, assetId: string, signal?: AbortSignal): Promise<string> {
+    const playback = await this.getPlaybackUrl(organizationId, assetId, undefined, signal, true);
     const sep = playback.url.includes('?') ? '&' : '?';
     return `${playback.url}${sep}download=1`;
   },

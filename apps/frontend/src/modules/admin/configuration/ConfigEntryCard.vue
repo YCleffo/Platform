@@ -66,7 +66,7 @@ function select(item: MenuItem) {
           :label="$t('menus.actionsFor', { name: title })"
           size="s"
         >
-          <MoreHorizontal :size="18" />
+          <MoreHorizontal size="var(--icon-control)" />
         </AppIconButton>
       </header>
       <slot />

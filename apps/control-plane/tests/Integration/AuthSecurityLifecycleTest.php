@@ -5,6 +5,8 @@ use ControlPlane\Identity\Application\AuthFailure;
 use ControlPlane\Identity\Security\ControlUserPrincipal;
 final class AuthSecurityLifecycleTest extends DatabaseTestCase
 {
+    use GeneratesTotp;
+
     public function testPasswordSessionCanAcquireRecentMfaWithoutViolatingItsDatabaseContract(): void
     {
         $auth = $this->authService();
@@ -107,8 +109,4 @@ final class AuthSecurityLifecycleTest extends DatabaseTestCase
         $this->expectDatabaseRejection(fn()=>$this->connection->executeStatement("INSERT INTO commercial.control_user_totp_factors (id,control_user_id,secret_ciphertext,key_version,status,expires_at) VALUES (?, ?, decode(?,'hex'),'v1','pending',now()+interval '5 minutes')",[$this->uuid(),$user,bin2hex($cipher->encrypt('JBSWY3DPEHPK3PXP'))]));
     }
 
-    private function totp(string $secret, int $timestamp): string
-    {
-        $alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';$bits='';foreach(str_split($secret) as $char){$bits.=str_pad(decbin((int)strpos($alphabet,$char)),5,'0',STR_PAD_LEFT);}$key='';foreach(str_split(substr($bits,0,intdiv(strlen($bits),8)*8),8) as $part){$key.=chr(intval($part,2));}$counter=intdiv($timestamp,30);$mac=hash_hmac('sha1',pack('N2',intdiv($counter,4294967296),$counter%4294967296),$key,true);$offset=ord($mac[19])&15;$value=((ord($mac[$offset])&127)<<24)|(ord($mac[$offset+1])<<16)|(ord($mac[$offset+2])<<8)|ord($mac[$offset+3]);return str_pad((string)($value%1000000),6,'0',STR_PAD_LEFT);
-    }
 }

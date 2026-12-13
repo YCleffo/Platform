@@ -14,12 +14,7 @@ final readonly class S3StorageFileAdapter implements StorageObjectAdapter
 
     public function write(string $key, $stream): void
     {
-        if (!is_resource($stream)) {
-            throw new StorageError(422, 'invalid_stream');
-        }
-        if (stream_get_meta_data($stream)['seekable']) {
-            rewind($stream);
-        }
+        self::prepareStream($stream);
         $this->objects->put($this->config->bucketStorage, S3Objects::objectKey($key), $stream);
     }
 
@@ -46,16 +41,27 @@ final readonly class S3StorageFileAdapter implements StorageObjectAdapter
 
     public function hash($stream): string
     {
-        if (!is_resource($stream) || !stream_get_meta_data($stream)['seekable']) {
-            throw new StorageError(422, 'seekable_stream_required');
-        }
-        rewind($stream);
+        self::prepareStream($stream, true);
         $hash = hash_init('sha256');
-        if (hash_update_stream($hash, $stream) === false) {
+        hash_update_stream($hash, $stream);
+        if (!feof($stream) || !rewind($stream)) {
             throw new StorageError(503, 'stream_read_failed');
         }
-        rewind($stream);
         return hash_final($hash);
+    }
+
+    private static function prepareStream(mixed $stream, bool $requireSeekable = false): void
+    {
+        if (!is_resource($stream) || get_resource_type($stream) !== 'stream') {
+            throw new StorageError(422, $requireSeekable ? 'seekable_stream_required' : 'invalid_stream');
+        }
+        if (stream_get_meta_data($stream)['seekable']) {
+            if (!rewind($stream)) {
+                throw new StorageError(503, 'stream_read_failed');
+            }
+        } elseif ($requireSeekable) {
+            throw new StorageError(422, 'seekable_stream_required');
+        }
     }
 
     public function verify(string $key): array

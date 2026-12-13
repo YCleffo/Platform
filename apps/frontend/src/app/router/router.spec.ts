@@ -28,6 +28,31 @@ describe('router account guard', () => {
     expect(router.currentRoute.value.query.redirect).toBe('/accounts/' + accountId);
   });
 
+  it('focuses main on navigation unless the destination already received focus', async () => {
+    const router = createAppRouter(createMemoryHistory());
+    const main = document.createElement('main');
+    main.tabIndex = -1;
+    main.dataset.routeFocus = '';
+    const button = document.createElement('button');
+    main.append(button);
+    document.body.append(main);
+    const frames: FrameRequestCallback[] = [];
+    const scheduled = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(fn => frames.push(fn));
+    try {
+      await router.push('/operator');
+      expect(frames.length).toBeGreaterThan(0);
+      button.focus();
+      frames.splice(0).forEach(frame => frame(0));
+      expect(document.activeElement).toBe(button);
+      await router.push('/login');
+      frames.splice(0).forEach(frame => frame(1));
+      expect(document.activeElement).toBe(main);
+    } finally {
+      scheduled.mockRestore();
+      main.remove();
+    }
+  });
+
   it('only probes the Commercial session for destinations that use it', async () => {
     const router = createAppRouter(createMemoryHistory(), true);
     for (const path of ['/admin/', '/admin/login', '/drive', '/education/login', '/operator']) {

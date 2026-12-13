@@ -14,11 +14,66 @@ vi.mock('@/shared/api/workspaceApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/shared/api/workspaceApi')>();
   return {
     ...actual,
-    workspaceApi: { ...actual.workspaceApi, listOperations: vi.fn(), cancelOperation: vi.fn() },
+    workspaceApi: {
+      ...actual.workspaceApi,
+      listOperations: vi.fn(),
+      cancelOperation: vi.fn(),
+      saveUpload: vi.fn(),
+    },
   };
 });
 
 describe('OperationsCenterDrawer', () => {
+  it('replaces a completed local upload with one dated history card on explicit save', async () => {
+    const pinia = createPinia();
+    const store = useOperationsCenterStore(pinia);
+    store.setOrganizationId('org-1');
+    const upload = store.registerUpload({ organizationId: 'org-1', label: 'local-name.jpg' });
+    upload.markCompleted();
+    const when = '2026-12-12T10:00:00Z';
+    vi.mocked(workspaceApi.listOperations).mockResolvedValue({
+      items: [],
+      total: 0,
+      activeCount: 0,
+    });
+    vi.mocked(workspaceApi.saveUpload).mockImplementation(async (organizationId, entityId) => ({
+      id: 'history',
+      organizationId,
+      entityId,
+      entityType: 'workspace.upload',
+      status: 'completed',
+      title: 'media.upload',
+      actionCode: 'media.upload',
+      createdAt: when,
+      updatedAt: when,
+    }));
+    const wrapper = mount(OperationsCenterDrawer, {
+      attachTo: document.body,
+      global: { plugins: [pinia, i18n] },
+    });
+    try {
+      store.drawerOpen = true;
+      await flushPromises();
+      const drawer = document.querySelector<HTMLElement>('[data-testid="operations-drawer"]')!;
+      expect(drawer.textContent).toContain('local-name.jpg');
+      expect(workspaceApi.saveUpload).not.toHaveBeenCalled();
+      const save = [...drawer.querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === i18n.global.t('workspace.saveToHistory'),
+      )!;
+      save.click();
+      save.click();
+      await flushPromises();
+      expect(workspaceApi.saveUpload).toHaveBeenCalledTimes(1);
+      expect(drawer.textContent).not.toContain('local-name.jpg');
+      expect(drawer.textContent).toContain(formatDateTime(when, i18n.global.locale.value));
+      expect(store.completedOperations).toHaveLength(1);
+    } finally {
+      wrapper.unmount();
+      vi.clearAllMocks();
+      clearToasts();
+    }
+  });
+
   it('refreshes the feed and uses shared side dialog dismissal and focus restoration', async () => {
     const operation: WorkspaceOperation = {
       id: 'operations-fixture',
@@ -37,6 +92,15 @@ describe('OperationsCenterDrawer', () => {
       scheduledFor: '2026-12-12T10:00:00Z',
       canCancel: false,
     };
+    const failed: WorkspaceOperation = {
+      ...operation,
+      id: 'failed-fixture',
+      status: 'failed',
+      title: 'media.upload',
+      actionCode: 'media.upload',
+      errorCode: 'storage_unavailable',
+      errorMessage: 'Internal storage endpoint unavailable on node 42',
+    };
     const pinia = createPinia();
     useAdminAuthStore(pinia).identity = {
       account: { id: 'account-1', personId: 'person-1' },
@@ -47,7 +111,7 @@ describe('OperationsCenterDrawer', () => {
       sessionId: 'operations-session',
     };
     const list = vi.mocked(workspaceApi.listOperations);
-    list.mockResolvedValue({ items: [operation, scheduled], activeCount: 2, total: 2 });
+    list.mockResolvedValue({ items: [operation, scheduled, failed], activeCount: 2, total: 3 });
     const wrapper = mount(
       defineComponent({
         setup() {
@@ -81,13 +145,21 @@ describe('OperationsCenterDrawer', () => {
         return drawer!;
       };
       const drawer = await open();
+      const failedItem = drawer.querySelector('[data-testid="operations-failed-item"]');
+      expect(failedItem?.textContent).toContain(
+        i18n.global.t('workspace.operationName.media_upload'),
+      );
+      expect(failedItem?.textContent).toContain(i18n.global.t('workspace.operationFailed'));
+      expect(failedItem?.textContent).toContain('storage_unavailable');
+      expect(failedItem?.textContent).not.toContain(failed.errorMessage);
       expect(drawer.closest('.app-dialog--end')).not.toBeNull();
       expect(drawer.querySelector('.app-dialog__grip')).toBeNull();
       expect(
         drawer.querySelector('[data-testid="operations-running-item"]')?.textContent,
       ).toContain(operation.title);
-      expect(drawer.querySelector('[data-testid="operations-running-item"] .app-badge')?.textContent)
-        .toBe(i18n.global.t('workspace.operationStatus.running'));
+      expect(
+        drawer.querySelector('[data-testid="operations-running-item"] .app-badge')?.textContent,
+      ).toBe(i18n.global.t('workspace.operationStatus.running'));
       const time = drawer.querySelector('time');
       expect(time?.getAttribute('datetime')).toBe(scheduled.scheduledFor);
       expect(time?.textContent).toBe(
@@ -159,10 +231,15 @@ describe('OperationsCenterDrawer', () => {
     list.mockResolvedValue({ items: [first, second], activeCount: 2, total: 2 });
     const cancel = vi.mocked(workspaceApi.cancelOperation);
     const completions: Array<() => void> = [];
-    cancel.mockImplementation((id) => new Promise((resolve) => {
-      const operation = id === first.id ? first : second;
-      completions.push(() => resolve({ operation: { ...operation, status: 'cancelled' }, cancelled: true }));
-    }));
+    cancel.mockImplementation(
+      (id) =>
+        new Promise((resolve) => {
+          const operation = id === first.id ? first : second;
+          completions.push(() =>
+            resolve({ operation: { ...operation, status: 'cancelled' }, cancelled: true }),
+          );
+        }),
+    );
     const pinia = createPinia();
     const operations = useOperationsCenterStore(pinia);
     operations.setOrganizationId('org-1');
@@ -180,7 +257,10 @@ describe('OperationsCenterDrawer', () => {
       secondButton!.click();
       firstButton!.click();
       await flushPromises();
-      expect(cancel.mock.calls).toEqual([[first.id, 'org-1'], [second.id, 'org-1']]);
+      expect(cancel.mock.calls).toEqual([
+        [first.id, 'org-1'],
+        [second.id, 'org-1'],
+      ]);
       expect(firstButton!.getAttribute('aria-busy')).toBe('true');
       expect(secondButton!.getAttribute('aria-busy')).toBe('true');
 

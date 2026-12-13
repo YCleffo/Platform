@@ -70,13 +70,27 @@ test('Core and Commercial present recovery codes through the shared component', 
   );
 });
 
+test('Vue tooltip consumers import the shared directive in script setup', () => {
+  const consumers = matching('apps/frontend/src', /\bv-tooltip\b/).filter(path => path.endsWith('.vue'));
+  for (const path of consumers) {
+    assert.match(text(join(repo, path)), /import\s*\{[^}]*\bvTooltip\b[^}]*\}\s*from\s*['"][^'"]*\/tooltip['"]/, path);
+  }
+});
+
 test('workspace and authentication share the header and only the workspace owns primary navigation', () => {
   const frontend = 'apps/frontend/src';
   const workspace = `${frontend}/app/layouts/AppWorkspaceShell.vue`;
   const consumers = pattern => matching(frontend, pattern).filter(path => path.endsWith('.vue'));
   assert.deepEqual(consumers(/<AppHeader\b/), [workspace, `${frontend}/app/layouts/AuthLayout.vue`]);
   assert.deepEqual(consumers(/<AppBottomNav\b/), [workspace]);
+  assert.deepEqual(consumers(/<AppMobileMenu\b/), [workspace]);
   assert.deepEqual(consumers(/<AppWorkspaceSidebar\b/), [workspace]);
+  assert.deepEqual(consumers(/<h1\b/i), [], 'Page titles must go through AppPageHeader');
+  assert.deepEqual(consumers(/<select\b/i), [], 'Use the shared dropdown controls');
+  assert.deepEqual(consumers(/<input\b[^>]*\btype="range"/), [
+    `${frontend}/shared/ui/fields/AppColorField.vue`,
+    `${frontend}/shared/ui/fields/AppRange.vue`,
+  ]);
 });
 
 test('workspace shells share account controls and device preferences', () => {

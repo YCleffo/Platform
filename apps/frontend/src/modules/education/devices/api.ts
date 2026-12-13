@@ -1,6 +1,12 @@
+import {
+  isUuid as uuid,
+  isRecord as record,
+  isString as text,
+  isNullableString as nullableText,
+} from '@/shared/api/guards';
+import { type Guard, pageGuard, integer, instant } from '../educationGuards';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiResponseError } from '@/shared/api/errors';
-import type { Page } from '../api';
 
 export interface DeviceClassroom {
   id: string;
@@ -104,17 +110,6 @@ export interface DeviceEnrollment {
   expiresAt: string;
 }
 
-type Guard<T> = (value: unknown) => value is T;
-const record = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-const text = (value: unknown): value is string => typeof value === 'string';
-const uuid = (value: unknown): value is string =>
-  text(value) && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
-const instant = (value: unknown): value is string =>
-  text(value) && Number.isFinite(Date.parse(value)) && value.includes('T');
-const integer = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-const nullableText = (value: unknown): value is string | null => value === null || text(value);
 const sessionStates = [
   'AUTHORIZED',
   'PREPARING',
@@ -130,17 +125,6 @@ const sessionStates = [
   'RECOVERY_REQUIRED',
   'FAILED',
 ];
-const pageGuard =
-  <T>(item: Guard<T>): Guard<Page<T>> =>
-  (v): v is Page<T> =>
-    record(v) &&
-    Array.isArray(v.items) &&
-    v.items.length <= 50 &&
-    v.items.every(item) &&
-    integer(v.limit) &&
-    integer(v.offset) &&
-    (v.nextOffset === null || integer(v.nextOffset));
-
 const classroomGuard: Guard<DeviceClassroom> = (v): v is DeviceClassroom =>
   record(v) &&
   uuid(v.id) &&

@@ -9,6 +9,7 @@ import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import EntityPicker from './EntityPicker.vue';
+import { useWorkbenchPresentation } from './useWorkbenchPresentation';
 const props = defineProps<{
   fields: Field[];
   row?: Record<string, unknown>;
@@ -16,15 +17,13 @@ const props = defineProps<{
   errorField?: string;
 }>();
 const data = defineModel<FormData>({ required: true });
-const { t, te } = useI18n();
+const { t } = useI18n();
+const { option } = useWorkbenchPresentation();
 const uid = useId();
 const pending = ref<Record<string, string>>({});
 const visible = computed(() => props.fields.filter((f) => !f.when || f.when(data.value)));
 function set(name: string, value: FormValue): void {
   data.value = { ...data.value, [name]: value };
-}
-function label(key: string): string {
-  return te('workbench.options.' + key) ? t('workbench.options.' + key) : key;
 }
 function path(field: Field): string | undefined {
   return field.path?.replace(/\{(\w+)\}/g, (_, key: string) =>
@@ -76,13 +75,14 @@ function add(field: Field): void {
       />
       <AppDropdown
         v-else-if="field.kind === 'select' || field.kind === 'multi'"
+        show-label
         :model-value="selection(field.name)"
         @update:model-value="set(field.name, $event)"
         :label="t('workbench.fields.' + field.name)"
         :multiple="field.kind === 'multi'"
         :clearable="field.optional"
         :disabled="disabled"
-        :options="(field.options ?? []).map((v) => ({ value: v, label: label(v) }))"
+        :options="(field.options ?? []).map((v) => ({ value: v, label: option(v) }))"
       />
       <fieldset
         v-else-if="field.kind === 'codes'"
@@ -125,7 +125,7 @@ function add(field: Field): void {
             >
               <AppIcon
                 name="close"
-                :size="16"
+                size="var(--icon-s)"
               />
             </AppIconButton>
           </li>
@@ -169,7 +169,7 @@ function add(field: Field): void {
 .wb-fields__tokens {
   margin: 0;
   padding: var(--space-12);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   min-width: 0;
 }

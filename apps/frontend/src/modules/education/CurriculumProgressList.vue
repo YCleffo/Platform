@@ -2,7 +2,7 @@
 import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import { useEducationI18n } from './i18n';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
-import type { ProgramProgress } from './api';
+import type { ProgramProgress } from './educationTypes';
 
 defineProps<{ programs: readonly ProgramProgress[] }>();
 const { locale } = useEducationI18n();

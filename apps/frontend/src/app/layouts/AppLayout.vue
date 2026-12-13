@@ -9,7 +9,7 @@ import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.v
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
 import AppWorkspaceShell from './AppWorkspaceShell.vue';
-import AppMobileMenuAccount from './AppMobileMenuAccount.vue';
+import AccountCard from '@/modules/commercial/account/AccountCard.vue';
 import { useToast } from '@/shared/composables/useToast';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useMobileMenuLinks, type MenuGroup, type MenuLink } from './appNavigationLinks';
@@ -28,8 +28,7 @@ const nav = computed<MenuLink[]>(() => [
   { label: t('nav.drive'), icon: Inbox, routeName: 'drive' },
   { label: t('nav.settings'), icon: Settings, routeName: 'settings' },
 ]);
-const { accountId, detail, accountInitials, workspaceLinks, accountLinks, personalLinks } =
-  useMobileMenuLinks();
+const { detail, workspaceLinks, accountLinks, personalLinks } = useMobileMenuLinks();
 const groups = computed<MenuGroup[]>(() =>
   [
     { key: 'workspace', title: t('nav.workspace'), links: workspaceLinks.value },
@@ -98,14 +97,12 @@ async function logout(): Promise<void> {
       />
     </template>
     <template #menu-account="{ close }">
-      <AppMobileMenuAccount
-        v-if="accountId !== null && detail !== null"
-        :account-id="accountId"
-        :name="detail.display_name"
-        :initials="accountInitials"
-        :role="detail.role"
-        :status="detail.status"
-        @select="close"
+      <AccountCard
+        v-if="detail"
+        :account="detail"
+        compact
+        :current="route.name === 'account-overview'"
+        @activate="close"
       />
     </template>
     <RouterView />

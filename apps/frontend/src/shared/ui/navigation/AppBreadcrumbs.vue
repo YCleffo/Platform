@@ -62,7 +62,7 @@ function choose(item: MenuItem): void {
       >
         <ChevronRight
           v-if="!compact"
-          :size="12"
+          size="var(--icon-xxs)"
           aria-hidden="true"
         />
         <button
@@ -91,7 +91,7 @@ function choose(item: MenuItem): void {
         class="app-breadcrumbs__separator"
       >
         <ChevronRight
-          :size="12"
+          size="var(--icon-xxs)"
           aria-hidden="true"
         />
       </li>
@@ -163,7 +163,7 @@ function choose(item: MenuItem): void {
   background: var(--surface-hover);
 }
 .app-breadcrumbs__overflow button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-outline);
   outline-offset: 0;
 }
 .app-breadcrumbs .app-breadcrumbs__separator {

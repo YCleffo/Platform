@@ -2,17 +2,20 @@
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
-import { ApiError, NetworkError } from '@/shared/api/errors';
-import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { useOrganizationMutation } from '@/shared/composables/useOrganizationResource';
+import { useToast } from '@/shared/composables/useToast';
+import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
-import type { AppErrorKind } from '@/shared/ui/feedback/AppErrorState.vue';
+import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import { activityApi } from '../activityApi';
-import { actT } from '../activityI18n';
+import { assessmentMedia } from '../assessmentMedia';
+import QuestionBankImport from './QuestionBankImport.vue';
+import { actT, questionTypeLabel } from '../activityI18n';
 import {
   isAssessmentQuestionType,
   type AssessmentQuestion,
@@ -31,27 +34,45 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const toast = useToast();
+const archived = ref(false);
+const archive = useOrganizationMutation(
+  () => props.organizationId,
+  () => props.open,
+);
 const difficultyFilters = [null, 1, 2, 3] as const;
 const items = ref<QuestionBankItem[]>([]);
 const loading = ref(false);
 const error = shallowRef<unknown>(null);
+const failure = computed(() => error.value ?? archive.error.value);
 const search = ref('');
+const searchField = ref<InstanceType<typeof AppSearchField> | null>(null);
 const selectedDifficulty = ref<(typeof difficultyFilters)[number]>(null);
 const searchQuery = computed(() => search.value.trim());
 const filtered = computed(() => Boolean(searchQuery.value || selectedDifficulty.value !== null));
 const revision = ref(0);
-const errorKind = computed<AppErrorKind | undefined>(() => {
-  if (error.value instanceof ApiError) {
-    if (error.value.status === 403) return 'access-denied';
-    if (error.value.status === 404) return 'not-found';
-  }
-  if (error.value instanceof NetworkError) return navigator.onLine ? 'network' : 'offline';
-  return undefined;
-});
 
 function clearFilters(): void {
   search.value = '';
   selectedDifficulty.value = null;
+}
+
+function imported(): void {
+  clearFilters();
+  archived.value = false;
+  revision.value++;
+}
+
+function changeArchive(item: QuestionBankItem): void {
+  const restore = archived.value;
+  void archive.run(
+    () => activityApi.archiveQuestionBankItem(props.organizationId, item.id, restore),
+    () => {
+      revision.value++;
+      searchField.value?.focus();
+      toast.success(actT(restore ? 'bankRestored' : 'bankArchived'));
+    },
+  );
 }
 
 watch(
@@ -60,12 +81,14 @@ watch(
     () => props.organizationId,
     searchQuery,
     selectedDifficulty,
+    archived,
     revision,
     coreAdminSessionEpoch,
   ],
-  async ([open, organizationId, q, difficulty], _, onCleanup) => {
+  async ([open, organizationId, q, difficulty, showArchived], _, onCleanup) => {
     items.value = [];
     error.value = null;
+    archive.error.value = null;
     loading.value = Boolean(open && organizationId);
     if (!loading.value) return;
 
@@ -75,10 +98,15 @@ watch(
     try {
       const result = await activityApi.listQuestionBank(
         organizationId,
-        { q: q || undefined, difficulty: difficulty ?? undefined },
+        {
+          q: q || undefined,
+          difficulty: difficulty ?? undefined,
+          archived: showArchived || undefined,
+        },
         signal,
       );
       if (signal.aborted) return;
+      archive.uncertain.value = false;
       items.value = result.items.flatMap((item): QuestionBankItem[] => {
         if (!isAssessmentQuestionType(item.questionType)) return [];
         return [
@@ -88,6 +116,7 @@ watch(
             questionType: item.questionType,
             content: {
               prompt: String(item.content?.prompt ?? ''),
+              media: assessmentMedia(item.content?.media),
               options: Array.isArray(item.content?.options)
                 ? (item.content.options as QuestionBankItem['content']['options'])
                 : undefined,
@@ -143,11 +172,16 @@ function handleSelect(item: QuestionBankItem): void {
     <template #toolbar>
       <div class="question-bank__filters">
         <AppSearchField
+          ref="searchField"
           id="question-bank-search"
           v-model="search"
           :label="actT('quizPromptPlaceholder')"
           autofocus
         />
+      </div>
+    </template>
+    <div class="app-field-stack">
+      <div class="app-inline-actions">
         <div
           class="app-inline-actions"
           role="group"
@@ -165,15 +199,26 @@ function handleSelect(item: QuestionBankItem): void {
             {{ d === null ? t('common.all') : `${d} · ${actT(`difficulty${d}`)}` }}
           </AppButton>
         </div>
+        <AppCheckbox
+          id="question-bank-archived"
+          v-model="archived"
+          :disabled="archive.busy.value"
+          :label="actT('bankArchivedOnly')"
+        />
       </div>
-    </template>
-
+      <QuestionBankImport
+        v-if="open && organizationId"
+        :key="`${organizationId}:${coreAdminSessionEpoch}`"
+        :organization-id="organizationId"
+        @imported="imported"
+      />
+    </div>
     <AppContentState
       :loading="loading"
       loading-variant="list"
-      :error="error ? resolveErrorMessage(error) : null"
-      :error-kind="errorKind"
-      :empty="!items.length && !filtered ? t('menus.noResults') : null"
+      :error="failure ? resolveErrorMessage(failure) : null"
+      :error-kind="resolvePageErrorKind(failure)"
+      :empty="!items.length && !filtered ? actT(archived ? 'bankNoArchived' : 'bankEmpty') : null"
       :search-empty="!items.length && filtered ? t('menus.noResults') : null"
       :allow-global-search="false"
       compact
@@ -193,7 +238,7 @@ function handleSelect(item: QuestionBankItem): void {
                 variant="neutral"
                 size="s"
               >
-                {{ actT(`questionType_${item.questionType}`) }}
+                {{ questionTypeLabel(item.questionType) }}
               </AppBadge>
               <AppBadge
                 variant="neutral"
@@ -216,14 +261,27 @@ function handleSelect(item: QuestionBankItem): void {
               <em>{{ item.explanation }}</em>
             </p>
           </div>
-          <AppButton
-            type="button"
-            @click="handleSelect(item)"
-            variant="primary"
-            size="s"
-          >
-            + {{ actT('addQuestion') }}
-          </AppButton>
+          <div class="app-inline-actions">
+            <AppButton
+              v-if="!archived"
+              type="button"
+              @click="handleSelect(item)"
+              :disabled="archive.busy.value"
+              variant="primary"
+              size="s"
+              leading-icon="plus"
+            >
+              {{ actT('addQuestion') }}
+            </AppButton>
+            <AppButton
+              :icon="archived ? 'undo' : 'archive'"
+              :label="actT(archived ? 'restore' : 'archive')"
+              :disabled="archive.busy.value"
+              variant="secondary"
+              size="s"
+              @click="changeArchive(item)"
+            />
+          </div>
         </li>
       </AppItemList>
     </AppContentState>
@@ -232,10 +290,7 @@ function handleSelect(item: QuestionBankItem): void {
 
 <style scoped>
 .question-bank__filters {
-  display: flex;
   width: 100%;
-  flex-direction: column;
-  gap: var(--space-12);
 }
 
 .question-bank__badges {

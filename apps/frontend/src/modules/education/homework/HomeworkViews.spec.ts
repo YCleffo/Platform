@@ -3,8 +3,11 @@ import { defineComponent, reactive, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
+import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
+import ActivityRunnerView from '@/modules/activity/ActivityRunnerView.vue';
 import { i18n } from '@/shared/i18n';
-import { educationApi, type Group, type Page } from '../api';
+import type { Group, Page } from '../educationTypes';
+import { educationApi } from '../api';
 import { studentSession } from '../student/session';
 import { homeworkApi, type HomeworkAnswer, type SubmissionState } from './api';
 import StudentHomeworkView from './StudentHomeworkView.vue';
@@ -20,10 +23,6 @@ vi.mock('../workspace', () => ({ useEducationWorkspace: () => state.workspace })
 vi.mock('../i18n', () => ({
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en'), students: String }),
 }));
-vi.mock('../resources', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../resources')>()),
-  useEducationError: () => () => 'Request failed',
-}));
 vi.mock('./api', () => ({
   homeworkApi: {
     studentDetail: vi.fn(),
@@ -32,6 +31,7 @@ vi.mock('./api', () => ({
     answer: vi.fn(),
     review: vi.fn(),
     create: vi.fn(),
+    attachActivity: vi.fn(),
   },
 }));
 const id = '01900000-0000-7000-8000-000000000001',
@@ -60,7 +60,6 @@ const stubs = {
   AppButton: button,
   AppConfirmDialog: confirm,
   AppDropdown: dropdown,
-  EducationState: true,
   HomeworkFiles: true,
   HomeworkAnswerHistory: true,
   RouterLink: { template: '<a><slot /></a>' },
@@ -156,6 +155,40 @@ afterEach(() => {
 });
 
 describe('Homework learner view', () => {
+  it.each([
+    ['platform-math-sprint', 'education.platformMathSprint', 'education.homeworkRunActivity'],
+    ['platform-assessment', 'education.platformAssessment', 'education.takeAssessment'],
+  ] as const)(
+    'runs the assigned %s instead of redirecting to typing',
+    async (code, title, start) => {
+      const result = answer();
+      result.assignment.type = 'activity';
+      result.assignment.activityCode = code;
+      result.recipient.activityId = 'assigned-material';
+      result.recipient.activityAssignmentId = 'task';
+      vi.mocked(homeworkApi.studentDetail).mockResolvedValue(result);
+      vi.mocked(homeworkApi.attachActivity).mockResolvedValue(result);
+      const wrapper = mount(StudentHomeworkView, {
+        global: { plugins: [i18n], stubs: { ...stubs, ActivityRunnerView: true } },
+      });
+      wrappers.push(wrapper);
+      await flushPromises();
+      expect(wrapper.text()).toContain(title);
+      await findButton(wrapper, start).trigger('click');
+      const runner = wrapper.getComponent(ActivityRunnerView);
+      expect(runner.props()).toMatchObject({
+        organizationId: org,
+        activityId: 'assigned-material',
+        assignmentId: 'task',
+        embedded: true,
+      });
+      runner.vm.$emit('finished', { attemptId: 'completed', state: 'GRADED' });
+      await flushPromises();
+      expect(homeworkApi.attachActivity).toHaveBeenCalledWith(org, id, 'completed');
+      expect(wrapper.findComponent(ActivityRunnerView).exists()).toBe(false);
+    },
+  );
+
   it('shows submitted answers in the learner time zone', async () => {
     const result = answer();
     result.submission.versions = [result.submission.currentVersion!];
@@ -224,7 +257,7 @@ describe('Homework learner view', () => {
     await wrapper.find('textarea').setValue('Keep my unsent work');
     await findButton(wrapper, 'education.homeworkSaveDraft').trigger('click');
     await flushPromises();
-    expect(wrapper.text()).toContain('Request failed');
+    expect(wrapper.text()).toContain('education.invalid');
     expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe(
       'Keep my unsent work',
     );
@@ -242,6 +275,123 @@ describe('Homework learner view', () => {
 });
 
 describe('Homework teacher form', () => {
+  it('drops individual recipients from the prior roster when switching to a group', async () => {
+    const previousStudent = '01900000-0000-7000-8000-000000000003';
+    (state.route as { query: object }).query = { studentId: previousStudent };
+    const page = { limit: 50, offset: 0, nextOffset: null };
+    const groups = vi.spyOn(educationApi, 'groups').mockResolvedValue({
+      ...page,
+      items: [{ id, name: 'New group', archivedAt: null }],
+    });
+    const students = vi.spyOn(educationApi, 'students').mockResolvedValue({
+      ...page,
+      items: [{ id: previousStudent, personId: 'person', name: 'Old recipient' }],
+    });
+    const roster = vi
+      .spyOn(educationApi, 'groupStudents')
+      .mockResolvedValue({ ...page, items: [] });
+    const schedule = vi.spyOn(educationApi, 'schedule').mockImplementation(async (_, from, to) => ({
+      from,
+      to,
+      timezone: 'UTC',
+      lessons: [],
+      events: [],
+    }));
+    try {
+      vi.mocked(homeworkApi.create).mockResolvedValue(answer());
+      const wrapper = open(HomeworkForm);
+      await flushPromises();
+      expect(wrapper.text()).toContain('Old recipient');
+      await wrapper.get('#education-homework-group').setValue(id);
+      await flushPromises();
+      expect(roster).toHaveBeenCalledExactlyOnceWith(org, id, 0, expect.any(AbortSignal), '');
+      expect(wrapper.text()).not.toContain('Old recipient');
+      await wrapper.get('#homework-title').setValue('Practice');
+      await wrapper.get('#homework-instructions').setValue('Show the solution');
+      await wrapper.get('form').trigger('submit');
+      expect(homeworkApi.create).toHaveBeenCalledExactlyOnceWith(
+        org,
+        expect.objectContaining({ groupId: id, studentIds: [] }),
+      );
+    } finally {
+      groups.mockRestore();
+      students.mockRestore();
+      roster.mockRestore();
+      schedule.mockRestore();
+    }
+  });
+
+  it('shows only the relevant fields and selects a published assessment for homework', async () => {
+    (state.route as { query: object }).query = { studentId: id };
+    vi.mocked(homeworkApi.create).mockResolvedValue(answer());
+    const list = vi.spyOn(activityApi, 'listActivities').mockResolvedValue({
+      items: [
+        {
+          id: 'material',
+          title: 'Quiz',
+          status: 'PUBLISHED',
+          pluginCode: 'platform-assessment',
+          questionsCount: 2,
+        } as ActivityItem,
+      ],
+      nextOffset: null,
+      offset: 0,
+      limit: 25,
+    });
+    const page = { items: [], limit: 50, offset: 0, nextOffset: null };
+    const groups = vi.spyOn(educationApi, 'groups').mockResolvedValue(page);
+    const students = vi.spyOn(educationApi, 'students').mockResolvedValue(page);
+    const schedule = vi.spyOn(educationApi, 'schedule').mockImplementation(async (_, from, to) => ({
+      from,
+      to,
+      timezone: 'UTC',
+      lessons: [],
+      events: [],
+    }));
+    try {
+      const wrapper = open(HomeworkForm);
+      await flushPromises();
+      await wrapper.get('select:has(option[value="activity"])').setValue('activity');
+      await wrapper
+        .get('select:has(option[value="platform-typing"])')
+        .setValue('platform-math-sprint');
+      expect(wrapper.find('#activity-config-typing-mode').exists()).toBe(false);
+      expect(wrapper.find('#activity-config-min-accuracy').exists()).toBe(false);
+      expect(wrapper.find('option[value="platform-quiz"]').exists()).toBe(false);
+      await wrapper
+        .get('select:has(option[value="platform-typing"])')
+        .setValue('platform-assessment');
+      await flushPromises();
+      expect(list).toHaveBeenCalledWith(
+        org,
+        expect.objectContaining({
+          pluginCode: 'platform-assessment',
+          status: 'PUBLISHED',
+        }),
+        expect.any(AbortSignal),
+      );
+      expect(wrapper.get<HTMLSelectElement>('#activity-config-assessment').element.value).toBe(
+        'material',
+      );
+      expect(wrapper.find('#activity-config-attempts').exists()).toBe(false);
+      expect(wrapper.find('#homework-attempts').exists()).toBe(true);
+      await wrapper.get('#homework-title').setValue('Quiz');
+      await wrapper.get('#homework-instructions').setValue('Answer both questions');
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      const sent = vi.mocked(homeworkApi.create).mock.calls[0]?.[1];
+      expect(sent?.activityCode).toBe('platform-assessment');
+      expect(sent?.activityConfig).toMatchObject({ assessmentId: 'material', maxAttempts: 3 });
+      expect(sent?.activityConfig).not.toHaveProperty('language');
+      expect(sent?.activityConfig).not.toHaveProperty('gradingPolicy');
+    } finally {
+      students.mockRestore();
+      schedule.mockRestore();
+      groups.mockRestore();
+      list.mockRestore();
+    }
+  });
+
   it('keeps the draft and enables save once a deep-linked group has been verified', async () => {
     (state.route as { query: object }).query = { groupId: id };
     const page = { items: [], limit: 50, offset: 0, nextOffset: null };

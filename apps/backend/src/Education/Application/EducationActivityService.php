@@ -164,18 +164,34 @@ final readonly class EducationActivityService
     }
 
     /** @return array<string,mixed> */
-    public function assignments(Scope $scope, int $offset): array
+    public function assignments(Scope $scope, int $offset, ?string $groupId = null): array
     {
-        $items = $this->store->assignments($scope, $offset);
-        $page = EducationPage::page($items, $offset);
-        $visible = array_filter(array_slice($items, 0, 50), function (array $row) use ($scope): bool {
-            if ($row['studentPersonId'] !== null) {
-                return $this->access->member((string) $row['studentPersonId'], $scope->organizationId)
-                    && $this->access->resourceAllowed((string) $row['studentPersonId'], 'student', (string) $row['studentId']);
+        if ($groupId !== null) {
+            $this->lessons->group($scope, $groupId);
+        }
+        $page = EducationPage::page($this->store->assignments($scope, $offset, $groupId), $offset);
+        $students = [];
+        foreach ($page['items'] as $row) {
+            if ($row['studentId'] !== null && $row['studentPersonId'] !== null) {
+                $id = (string) $row['studentId'];
+                $students[$id] = ['id' => $id, 'personId' => (string) $row['studentPersonId']];
             }
-            return true;
-        });
-        $page['items'] = array_map(EducationPage::activityAssignmentPayload(...), array_values($visible));
+        }
+        $names = array_column(EducationPage::namedPeople($this->access, $scope, array_values($students)), 'name', 'id');
+        $visible = [];
+        foreach ($page['items'] as $row) {
+            if ($row['studentId'] !== null || $row['studentPersonId'] !== null) {
+                $id = (string) $row['studentId'];
+                if (!isset($names[$id])) {
+                    continue;
+                }
+                if ($groupId !== null) {
+                    $row['studentName'] = $names[$id];
+                }
+            }
+            $visible[] = EducationPage::activityAssignmentPayload($row);
+        }
+        $page['items'] = $visible;
         return $page;
     }
 
@@ -188,7 +204,8 @@ final readonly class EducationActivityService
         $this->lessons->group($scope, $groupId);
         $code = Input::text($query['activity'] ?? null, 60);
         $definition = $this->store->activityDefinition($code) ?? throw new EducationError(404, 'not_found');
-        [$from, $to, $start, $end] = $this->activityRange($scope, $query);
+        $studentId = isset($query['studentId']) ? Input::uuid($query['studentId']) : null;
+        [, , $start, $end] = $this->activityRange($scope, $query);
         $items = $this->store->groupActivityResults(
             $scope,
             $groupId,
@@ -196,6 +213,7 @@ final readonly class EducationActivityService
             $offset,
             isset($query['from']) || isset($query['to']) ? $start : null,
             isset($query['from']) || isset($query['to']) ? $end : null,
+            $studentId,
         );
         $page = EducationPage::page($items, $offset);
         $page['items'] = array_values(array_filter(array_map(function (array $row) use ($scope): ?array {
@@ -612,19 +630,15 @@ final readonly class EducationActivityService
         [$from, $to, $start, $end, $code] = $this->activityRange($scope, $query);
         $items = [];
         $offset = Input::page($query['offset'] ?? null);
-        foreach (array_slice($this->store->groupStudents($scope, $id, $offset), 0, 50) as $student) {
+        $selected = isset($query['studentId']) ? Input::uuid($query['studentId']) : null;
+        $page = EducationPage::page($this->store->groupStudents($scope, $id, $offset, $selected), $offset);
+        foreach (EducationPage::namedPeople($this->access, $scope, $page['items']) as $student) {
             $studentId = (string) $student['id'];
             $personId = (string) $student['personId'];
-            if (!$this->access->member($personId, $scope->organizationId) || !$this->access->resourceAllowed($personId, 'student', $studentId)) {
-                continue;
-            }
-            $name = $this->access->personName($personId);
-            if ($name === null) {
-                continue;
-            }
-            $items[] = ['studentId' => $studentId, 'name' => $name, ...($this->achievements?->progressForStudent($scope->organizationId, $studentId, $start, $end, $code, fn(string $type, string $resource): bool => $this->access->resourceAllowed($personId, $type, $resource) && $this->access->resourceAllowed($scope->personId, $type, $resource)) ?? [])];
+            $items[] = ['studentId' => $studentId, 'name' => $student['name'], ...($this->achievements?->progressForStudent($scope->organizationId, $studentId, $start, $end, $code, fn(string $type, string $resource): bool => $this->access->resourceAllowed($personId, $type, $resource) && $this->access->resourceAllowed($scope->personId, $type, $resource)) ?? [])];
         }
-        return ['items' => $items, 'from' => $from, 'to' => $to, 'offset' => $offset, 'limit' => 50];
+        $page['items'] = $items;
+        return [...$page, 'from' => $from, 'to' => $to];
     }
 
     /** @return array<string,mixed> */

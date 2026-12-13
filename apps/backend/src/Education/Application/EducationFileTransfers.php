@@ -7,7 +7,15 @@ namespace App\Education\Application;
 use App\Education\Infrastructure\S3FileStore;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
-/** Durable, actor-bound Education transfers. File business rules remain in the existing services. */
+/**
+ * Durable, actor-bound Education transfers. File business rules remain in the existing services.
+ *
+ * @psalm-type Transfer = array{
+ *   id:string, status:string, kind:string, resource_id:?string, lesson_id:?string, avatar:bool,
+ *   staging_key:string, final_key:string, name:string, expected_size:int, expected_sha256:string,
+ *   expires_at:\DateTimeImmutable, result:?array
+ * }
+ */
 final readonly class EducationFileTransfers
 {
     public function __construct(
@@ -27,10 +35,11 @@ final readonly class EducationFileTransfers
             throw new EducationError(422, 'invalid_input');
         }
         $lesson = isset($input['lessonId']) ? Input::uuid($input['lessonId']) : null;
-        if (!is_string($input['name'] ?? null)) {
+        $filename = $input['name'] ?? null;
+        if (!is_string($filename)) {
             throw new EducationError(422, 'invalid_input');
         }
-        $name = Input::text(basename(str_replace('\\', '/', $input['name'])), 240);
+        $name = Input::text(basename(str_replace('\\', '/', $filename)), 240);
         $size = $input['sizeBytes'] ?? null;
         $sha = $input['sha256'] ?? null;
         if (!is_int($size) || $size < 1 || $size > S3FileStore::limit($avatar)
@@ -100,7 +109,7 @@ final readonly class EducationFileTransfers
                 return $this->view($row);
             }
             $this->assertPending($row);
-            $avatar = self::boolean($row['avatar']);
+            $avatar = $row['avatar'];
             $this->authorizeTarget($scope, $row['kind'], $row['resource_id'], $row['lesson_id'], $avatar);
             $this->db->createCommand('SELECT pg_advisory_xact_lock_shared(hashtextextended(:backup,0)),
                 pg_advisory_xact_lock(hashtextextended(:object,0))', [':backup' => 'platform.storage.backup',
@@ -110,11 +119,11 @@ final readonly class EducationFileTransfers
                 $row['final_key'],
                 $row['name'],
                 $avatar,
-                (int) $row['expected_size'],
+                $row['expected_size'],
                 $row['expected_sha256'],
             );
             $result = $row['kind'] === 'homework'
-                ? $this->homework->uploadStored($scope, $row['resource_id'], $stored)
+                ? $this->homework->uploadStored($scope, Input::uuid($row['resource_id']), $stored)
                 : $this->education->uploadStored($scope, $stored, $row['lesson_id'], $avatar);
             $this->db->createCommand('UPDATE education.file_transfers SET status=\'confirmed\',result=CAST(:result AS jsonb),
                 confirmed_at=now() WHERE id=CAST(:id AS uuid)', [':id' => $id, ':result' => json_encode($result, JSON_THROW_ON_ERROR)])->execute();
@@ -143,10 +152,14 @@ final readonly class EducationFileTransfers
         $file = $homework ? $this->homework->fileForDownload($scope, $id) : $this->education->fileForDownload($scope, $id);
         $key = $homework ? $file['storage_key'] : $file['storageKey'];
         $size = (int) ($homework ? $file['size_bytes'] : $file['sizeBytes']);
+        if (!is_string($key) || !is_string($file['name']) || !is_string($file['mime'])) {
+            throw new EducationError(503, 'file_store_unavailable');
+        }
         return ['name' => $file['name'], 'mime' => $file['mime'], 'sizeBytes' => $size, 'sha256' => $file['sha256'],
             'request' => $this->files->downloadRequest($key, $file['name'], $file['mime'], $size)];
     }
 
+    /** @return Transfer */
     private function record(Scope $scope, string $id, bool $lock = false): array
     {
         $row = $this->db->createCommand(
@@ -159,7 +172,31 @@ final readonly class EducationFileTransfers
         if (!is_array($row)) {
             throw new EducationError(404, 'not_found');
         }
-        return $row;
+        $result = $row['result'];
+        if (is_string($result)) {
+            $result = json_decode($result, true, flags: JSON_THROW_ON_ERROR);
+        }
+        if ($result !== null && (!is_array($result) || !is_string($result['id'] ?? null))) {
+            throw new EducationError(503, 'file_store_unavailable');
+        }
+        if (($row['status'] === 'confirmed') !== ($result !== null)) {
+            throw new EducationError(503, 'file_store_unavailable');
+        }
+        return [
+            'id' => (string) $row['id'],
+            'status' => (string) $row['status'],
+            'kind' => (string) $row['kind'],
+            'resource_id' => $row['resource_id'] === null ? null : Input::uuid($row['resource_id']),
+            'lesson_id' => $row['lesson_id'] === null ? null : Input::uuid($row['lesson_id']),
+            'avatar' => self::boolean($row['avatar']),
+            'staging_key' => (string) $row['staging_key'],
+            'final_key' => Input::uuid($row['final_key']),
+            'name' => (string) $row['name'],
+            'expected_size' => (int) $row['expected_size'],
+            'expected_sha256' => (string) $row['expected_sha256'],
+            'expires_at' => new \DateTimeImmutable((string) $row['expires_at']),
+            'result' => $result,
+        ];
     }
 
     private function authorizeTarget(Scope $scope, string $kind, ?string $resource, ?string $lesson, bool $avatar): void
@@ -173,33 +210,35 @@ final readonly class EducationFileTransfers
         }
     }
 
+    /** @param Transfer $row */
     private function authorizeRecord(Scope $scope, array $row): void
     {
         if ($row['status'] === 'confirmed') {
-            $result = is_array($row['result']) ? $row['result'] : json_decode($row['result'], true, flags: JSON_THROW_ON_ERROR);
+            $fileId = Input::uuid($row['result']['id'] ?? null);
             if ($row['kind'] === 'homework') {
-                $this->homework->fileForDownload($scope, $result['id']);
+                $this->homework->fileForDownload($scope, $fileId);
             } else {
-                $this->education->fileForDownload($scope, $result['id']);
+                $this->education->fileForDownload($scope, $fileId);
             }
             return;
         }
-        $this->authorizeTarget($scope, $row['kind'], $row['resource_id'], $row['lesson_id'], self::boolean($row['avatar']));
+        $this->authorizeTarget($scope, $row['kind'], $row['resource_id'], $row['lesson_id'], $row['avatar']);
     }
 
+    /** @param Transfer $row */
     private function view(array $row): array
     {
-        $pending = $row['status'] === 'pending' && new \DateTimeImmutable($row['expires_at']) > new \DateTimeImmutable();
-        $result = $row['result'] === null ? null : (is_array($row['result']) ? $row['result'] : json_decode($row['result'], true, flags: JSON_THROW_ON_ERROR));
+        $pending = $row['status'] === 'pending' && $row['expires_at'] > new \DateTimeImmutable();
         return ['id' => $row['id'], 'status' => $row['status'] === 'pending' && !$pending ? 'expired' : $row['status'],
-            'expectedSize' => (int) $row['expected_size'], 'expectedSha256' => $row['expected_sha256'],
-            'expiresAt' => (new \DateTimeImmutable($row['expires_at']))->format(DATE_ATOM), 'result' => $result,
-            'request' => $pending ? $this->files->uploadRequest($row['staging_key'], (int) $row['expected_size'], $row['expected_sha256']) : null];
+            'expectedSize' => $row['expected_size'], 'expectedSha256' => $row['expected_sha256'],
+            'expiresAt' => $row['expires_at']->format(DATE_ATOM), 'result' => $row['result'],
+            'request' => $pending ? $this->files->uploadRequest($row['staging_key'], $row['expected_size'], $row['expected_sha256']) : null];
     }
 
+    /** @param Transfer $row */
     private function assertPending(array $row): void
     {
-        if ($row['status'] !== 'pending' || new \DateTimeImmutable($row['expires_at']) <= new \DateTimeImmutable()) {
+        if ($row['status'] !== 'pending' || $row['expires_at'] <= new \DateTimeImmutable()) {
             throw new EducationError(409, 'upload_expired');
         }
     }

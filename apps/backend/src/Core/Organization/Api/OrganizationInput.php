@@ -16,15 +16,10 @@ final class OrganizationInput
     /** @param array<array-key, mixed> $query */
     public static function page(array $query): OrganizationPageQuery
     {
-        $pagination = OffsetPagination::fromQuery($query + ['limit' => 25]);
+        $pagination = OffsetPagination::fromQuery($query + ['limit' => 25], withSearch: true);
         $result = new Result();
-        $search = $query['q'] ?? '';
         $sort = $query['sort'] ?? 'code';
         $direction = $query['direction'] ?? 'asc';
-        if (!is_string($search) || !mb_check_encoding($search, 'UTF-8') || mb_strlen($search) > 160
-            || preg_match('/[\x00-\x1F\x7F]/', $search)) {
-            $result->addError(ApiMessage::VALIDATION_STRING, valuePath: ['q']);
-        }
         if (!in_array($sort, OrganizationPageQuery::SORT_KEYS, true)) {
             $result->addError(ApiMessage::VALIDATION_STRING, valuePath: ['sort']);
         }
@@ -36,7 +31,7 @@ final class OrganizationInput
         return new OrganizationPageQuery(
             $pagination->limit,
             $pagination->offset,
-            trim((string) $search),
+            $pagination->search,
             (string) $sort,
             $direction === 'desc',
         );

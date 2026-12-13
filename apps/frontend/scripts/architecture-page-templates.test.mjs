@@ -321,7 +321,7 @@ test('route components adopt a canonical page or section template', () => {
   const allow = new Map([
     ['app/layouts/AuthLayout.vue', 'Shared public authentication frame'],
     ['modules/chat/UniversalChatPage.vue', 'Resizable master/detail conversation workspace'],
-    ['modules/education/assessment/StudentAssessmentRunner.vue', 'Timed assessment workflow'],
+    ['modules/activity/ActivityRunnerView.vue', 'Interactive activity and timed assessment runner'],
     ['modules/education/assessment/AssessmentEditorView.vue', 'Interactive assessment constructor'],
   ]);
   const offenders = [];

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
-import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
@@ -14,7 +13,6 @@ import PlanPrices from './PlanPrices.vue';
 
 const { plans, loading, errorMessage, load } = usePlanCatalog();
 const target = usePlanTarget();
-const { t, te } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const uid = useId();
@@ -24,12 +22,7 @@ const pair = computed(() => comparisonPair(offers.value, route.query.plan, route
 const planOptions = computed(() =>
   offers.value.map((plan) => ({ value: plan.id, label: plan.name })),
 );
-const rows = computed(() =>
-  comparisonRows(pair.value).map((row) => {
-    const key = `planFeatures.${row.code}`;
-    return { ...row, label: te(key) ? t(key) : row.label };
-  }),
-);
+const rows = computed(() => comparisonRows(pair.value));
 
 function selectPlan(column: number, value: string | string[]): void {
   const chosen = offers.value.find((item) => item.id === value);

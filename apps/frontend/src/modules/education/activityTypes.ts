@@ -1,11 +1,23 @@
+import type { Page } from './educationTypes';
 import type { AssessmentQuestion, AssessmentResult } from '@/modules/activity/assessmentTypes';
 
 export type ActivityLanguage = 'ru' | 'en';
+export const homeworkActivities = [
+  { code: 'platform-typing', label: 'education.platformTyping' },
+  { code: 'platform-logic', label: 'education.platformLogic' },
+  { code: 'platform-math-sprint', label: 'education.platformMathSprint' },
+  { code: 'platform-assessment', label: 'education.platformAssessment' },
+] as const;
+
+export function activityLabelKey(code: string | null): string {
+  return homeworkActivities.find((entry) => entry.code === code)?.label ?? 'education.activity';
+}
+
 export type TypingMode =
   'words' | 'sentences' | 'numbers' | 'code' | 'accuracy' | 'zen' | 'quote' | 'custom' | 'time';
 
 export interface ActivityConfig {
-  language: ActivityLanguage;
+  language?: ActivityLanguage;
   timeLimitSeconds?: number;
   rounds?: 5 | 10;
   mode?: TypingMode;
@@ -19,7 +31,6 @@ export interface ActivityConfig {
   shuffleQuestions?: boolean;
   shuffleOptions?: boolean;
   revealAnswersPolicy?: 'never' | 'immediate' | 'after_grading' | 'deadline';
-  gradingPolicy?: 'highest' | 'latest' | 'average';
 }
 
 export interface LogicAnswer {
@@ -138,8 +149,9 @@ export interface ActivityProgress {
   historyTruncated?: boolean;
 }
 
-export interface GroupActivityProgress {
-  items: (ActivityProgress & { studentId: string; name: string })[];
+export interface GroupActivityProgress extends Page<
+  ActivityProgress & { studentId: string; name: string }
+> {
   from: string;
   to: string;
 }
@@ -148,19 +160,14 @@ export function defaultActivityConfig(code = 'platform-typing'): ActivityConfig 
   if (code === 'platform-math-sprint') {
     return { language: 'ru', timeLimitSeconds: 60, difficulty: 1 };
   }
-  if (code === 'platform-quiz') {
-    return { language: 'ru', difficulty: 1, rounds: 5 };
-  }
   if (code === 'platform-assessment') {
     return {
-      language: 'ru',
       passingScorePercent: 60,
       timeLimitSeconds: 1800,
       shuffleQuestions: false,
       shuffleOptions: false,
       maxAttempts: 1,
       revealAnswersPolicy: 'after_grading',
-      gradingPolicy: 'highest',
     };
   }
   return code === 'platform-logic'

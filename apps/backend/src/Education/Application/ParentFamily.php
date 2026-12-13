@@ -23,7 +23,14 @@ use App\Education\Infrastructure\ParentNotifications;
 use DateTimeImmutable;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
-/** Family evidence is separate from Core account ownership and login activation. */
+/**
+ * Family evidence is separate from Core account ownership and login activation.
+ *
+ * @psalm-type Invitation = array{
+ *   id:string, guardian_person_id:string, student_id:string, organization_id:string,
+ *   created_by_account_id:string, expires_at:string
+ * }
+ */
 final readonly class ParentFamily
 {
     public function __construct(
@@ -62,19 +69,12 @@ final readonly class ParentFamily
             WHERE sg.student_id=CAST(:student AS uuid) AND sg.organization_id=CAST(:org AS uuid)
             ORDER BY sg.created_at,sg.guardian_person_id', [':student' => $studentId,':org' => $scope->organizationId])->queryAll();
         $items = [];
-        foreach ($rows as $row) {
-            if (!$this->access->member($row['personId'], $scope->organizationId)) {
-                continue;
-            }
-            $name = $this->access->personName($row['personId']);
-            if ($name === null) {
-                continue;
-            }
-            $items[] = ['personId' => $row['personId'],'name' => $name,'relationship' => $row['relationship'],'status' => $row['status'],
-                'confirmedAt' => self::instant($row['confirmedAt']),'revokedAt' => self::instant($row['revokedAt']),
-                'account' => $row['accountId'] === null ? null : ['accountId' => $row['accountId'],'activatedAt' => self::instant($row['activatedAt'])],
-                'invitation' => $row['inviteId'] === null ? null : ['id' => $row['inviteId'],'expiresAt' => self::instant($row['expiresAt']),
-                    'usedAt' => self::instant($row['usedAt']),'revokedAt' => self::instant($row['inviteRevokedAt'])]];
+        foreach (EducationPage::namedPeople($this->access, $scope, EducationPage::familyRows($rows)) as $row) {
+            $items[] = ['personId' => $row['personId'],'name' => $row['name'],'relationship' => $row['relationship'],'status' => $row['status'],
+                'confirmedAt' => $row['confirmedAt'],'revokedAt' => $row['revokedAt'],
+                'account' => $row['accountId'] === null ? null : ['accountId' => $row['accountId'],'activatedAt' => $row['activatedAt']],
+                'invitation' => $row['inviteId'] === null ? null : ['id' => $row['inviteId'],'expiresAt' => $row['expiresAt'],
+                    'usedAt' => $row['usedAt'],'revokedAt' => $row['inviteRevokedAt']]];
         }
         return ['items' => $items,'canManage' => $this->permissions->hasPermission($scope->actor(), 'education.family.manage'),
             'canConfirm' => $this->permissions->hasPermission($scope->actor(), 'education.family.confirm')];
@@ -91,10 +91,7 @@ final readonly class ParentFamily
             ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET :offset',
             [':student' => $studentId,':org' => $scope->organizationId,':offset' => $offset],
         )->queryAll();
-        foreach ($rows as &$row) {
-            $row['createdAt'] = self::instant($row['createdAt']);
-        }unset($row);
-        return self::page($rows, $offset);
+        return EducationPage::page(EducationPage::familyRows($rows), $offset);
     }
 
     public function candidates(Scope $scope, array $query = []): array
@@ -117,7 +114,7 @@ final readonly class ParentFamily
 
     public function write(string $operation, Scope $scope, string $studentId, ?string $personId, array $input = []): array
     {
-        $this->student($scope, $studentId);
+        $studentPerson = $this->student($scope, $studentId);
         $permission = $operation === 'confirm' ? 'education.family.confirm' : 'education.family.manage';
         if (!$this->permissions->hasPermission($scope->actor(), $permission)) {
             throw new EducationError(403, 'access_denied');
@@ -130,7 +127,7 @@ final readonly class ParentFamily
             || !$this->access->resourceAllowed($personId, 'family', $studentId)) {
             throw new EducationError(404, 'not_found');
         }
-        if ($this->education->student($scope, $studentId)['personId'] === $personId) {
+        if ($studentPerson === $personId) {
             throw new EducationError(422, 'invalid_guardian');
         }
         $relationship = in_array($operation, ['add','update'], true) ? self::relationship($input['relationship'] ?? null) : null;
@@ -192,15 +189,18 @@ final readonly class ParentFamily
                     $this->revokeInvites($params, $now);
                     $code = bin2hex(random_bytes(32));
                     $expires = $this->clock->now()->modify('+72 hours')->format(DATE_ATOM);
-                    $invite = $this->db->createCommand(
+                    $inviteId = $this->db->createCommand(
                         'INSERT INTO education.parent_invites(organization_id,student_id,guardian_person_id,
                         code_hash,expires_at,created_by_account_id,created_at) VALUES(CAST(:org AS uuid),CAST(:student AS uuid),CAST(:person AS uuid),
                         :hash,CAST(:expires AS timestamptz),CAST(:actor AS uuid),CAST(:now AS timestamptz)) RETURNING id::text',
                         [...$params,':hash' => hash('sha256', $code),':expires' => $expires,':actor' => $scope->actor(),':now' => $now],
-                    )->queryOne();
+                    )->queryScalar();
+                    if (!is_string($inviteId)) {
+                        throw new EducationError(409, 'invitation_invalid');
+                    }
                     $historyId = $this->record($params, $scope->actor(), 'invited');
                     $this->notifications->family($scope, $studentId, $personId, 'invited', $historyId);
-                    return ['id' => $invite['id'],'code' => $code,'expiresAt' => $expires,'studentId' => $studentId,'personId' => $personId];
+                    return ['id' => $inviteId,'code' => $code,'expiresAt' => $expires,'studentId' => $studentId,'personId' => $personId];
                 } elseif ($operation === 'revoke_invite') {
                     $this->revokeInvites($params, $now);
                 } else {
@@ -278,7 +278,7 @@ final readonly class ParentFamily
                 throw new EducationError(409, 'identity_conflict');
             }
             $token = $this->tokens->issue();
-            $expiresAt = new \DateTimeImmutable((string) $invite['expires_at']);
+            $expiresAt = new \DateTimeImmutable($invite['expires_at']);
             $now = new \DateTimeImmutable();
             if ($expiresAt <= $now) {
                 $expiresAt = $now->modify('+72 hours');
@@ -300,6 +300,7 @@ final readonly class ParentFamily
         });
     }
 
+    /** @return Invitation */
     private function invite(mixed $code): array
     {
         if ($this->modules->findByCode('education')?->enabled !== true) {
@@ -326,26 +327,39 @@ final readonly class ParentFamily
             throw new EducationError(404, 'invitation_invalid');
         }
         $row = $this->db->createCommand(
-            "SELECT i.* FROM education.parent_invites i
+            "SELECT i.id,i.guardian_person_id,i.student_id,i.organization_id,i.created_by_account_id,i.expires_at,
+                    s.person_id AS student_person_id
+            FROM education.parent_invites i
             JOIN education.student_guardians sg ON sg.student_id=i.student_id AND sg.guardian_person_id=i.guardian_person_id
                 AND sg.organization_id=i.organization_id
             JOIN education.students s ON s.id=i.student_id AND s.organization_id=i.organization_id
             WHERE i.code_hash=:hash AND sg.status='confirmed' AND i.used_at IS NULL AND i.revoked_at IS NULL FOR UPDATE OF i,sg",
             [':hash' => $hash],
         )->queryOne();
-        if (!is_array($row) || new DateTimeImmutable($row['expires_at']) <= $this->clock->now()) {
+        if (!is_array($row) || !is_string($row['expires_at']) || new DateTimeImmutable($row['expires_at']) <= $this->clock->now()) {
             throw new EducationError(404, 'invitation_invalid');
         }
-        $student = $this->db->createCommand('SELECT person_id::text FROM education.students WHERE id=CAST(:id AS uuid)', [':id' => $row['student_id']])->queryScalar();
-        if (!$this->access->member($row['guardian_person_id'], $row['organization_id']) || !is_string($student)
-            || !$this->access->member($student, $row['organization_id'])
-            || !$this->access->resourceAllowed($student, 'student', $row['student_id'])
-            || !$this->access->resourceAllowed($row['guardian_person_id'], 'family', $row['student_id'])) {
+        $student = Input::uuid($row['student_person_id']);
+        $guardian = Input::uuid($row['guardian_person_id']);
+        $organization = Input::uuid($row['organization_id']);
+        $studentId = Input::uuid($row['student_id']);
+        if (!$this->access->member($guardian, $organization)
+            || !$this->access->member($student, $organization)
+            || !$this->access->resourceAllowed($student, 'student', $studentId)
+            || !$this->access->resourceAllowed($guardian, 'family', $studentId)) {
             throw new EducationError(404, 'invitation_invalid');
         }
-        return $row;
+        return [
+            'id' => Input::uuid($row['id']),
+            'guardian_person_id' => $guardian,
+            'student_id' => $studentId,
+            'organization_id' => $organization,
+            'created_by_account_id' => Input::uuid($row['created_by_account_id']),
+            'expires_at' => $row['expires_at'],
+        ];
     }
 
+    /** @param Invitation $invite */
     private function accept(array $invite, string $account): array
     {
         $scope = new Scope($invite['organization_id'], $account, $invite['guardian_person_id'], 'ru-RU', 'UTC');
@@ -372,7 +386,7 @@ final readonly class ParentFamily
         });
     }
 
-    private function student(Scope $scope, string $student): void
+    private function student(Scope $scope, string $student): string
     {
         Input::uuid($student);
         $this->access->scope(
@@ -389,11 +403,13 @@ final readonly class ParentFamily
             throw new EducationError(403, 'access_denied');
         }
         $row = $this->education->student($scope, $student);
-        if ($row === null || !$this->access->member($row['personId'], $scope->organizationId)
-            || !$this->access->resourceAllowed($row['personId'], 'student', $student)) {
+        $personId = $row['personId'] ?? null;
+        if (!is_string($personId) || !$this->access->member($personId, $scope->organizationId)
+            || !$this->access->resourceAllowed($personId, 'student', $student)) {
             throw new EducationError(404, 'not_found');
         }
         $this->access->assertResource($scope, 'student', $student);
+        return $personId;
     }
 
     private function record(array $params, string $actor, string $event): string
@@ -423,18 +439,10 @@ final readonly class ParentFamily
             throw new EducationError(422, 'invalid_relationship');
         }return $value;
     }
-    public static function instant(?string $value): ?string
-    {
-        return $value === null ? null : (new DateTimeImmutable($value))->format(DATE_ATOM);
-    }
     private static function only(array $input, array $allowed): void
     {
         if (array_diff(array_keys($input), $allowed) !== []) {
             throw new EducationError(422, 'invalid_input');
         }
-    }
-    private static function page(array $items, int $offset): array
-    {
-        return ['items' => array_slice($items, 0, 50),'limit' => 50,'offset' => $offset,'nextOffset' => count($items) > 50 ? $offset + 50 : null];
     }
 }

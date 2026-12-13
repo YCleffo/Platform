@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import { computed, ref } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -9,13 +11,13 @@ import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { X } from '@/shared/ui/icons';
-import { educationApi, type Group } from './api';
-import EducationActionError from './EducationActionError.vue';
+import type { Group } from './educationTypes';
+import { educationApi } from './api';
 import EducationGroupPicker from './EducationGroupPicker.vue';
-import EducationState from './EducationState.vue';
 import { useEducationI18n } from './i18n';
-import { useEducationMutation, useEducationResource } from './resources';
+import { useEducationFeedback, useEducationMutation, useEducationResource } from './resources';
 import { useEducationWorkspace } from './workspace';
+const { stateError, actionFailure } = useEducationFeedback();
 
 const props = defineProps<{ groupId: string; archived: boolean; canManage: boolean }>();
 const { t } = useEducationI18n();
@@ -99,11 +101,12 @@ async function reconcile(): Promise<void> {
       </AppButton>
     </template>
     <p class="app-secondary-text">{{ t('education.groupLinkExplanation') }}</p>
-    <EducationState
+    <AppContentState
       v-if="loading || error || !data?.items.length"
       :loading="loading"
-      :error="error"
+      v-bind="stateError(error)"
       :empty="t('education.noRelatedGroups')"
+      retry
       @retry="refresh"
     />
     <AppItemList
@@ -176,10 +179,10 @@ async function reconcile(): Promise<void> {
         </AppButton>
       </template>
     </AppFormPage>
-    <EducationActionError
+    <AppErrorState
+      inline
       v-if="!unlinkOpen"
-      :error="actionError"
-      :uncertain="uncertain"
+      v-bind="actionFailure(actionError, uncertain)"
       @retry="reconcile"
     />
     <AppConfirmDialog
@@ -192,9 +195,9 @@ async function reconcile(): Promise<void> {
       :busy="busy"
       @confirm="save(false)"
     >
-      <EducationActionError
-        :error="actionError"
-        :uncertain="uncertain"
+      <AppErrorState
+        inline
+        v-bind="actionFailure(actionError, uncertain)"
         @retry="reconcile"
       />
     </AppConfirmDialog>

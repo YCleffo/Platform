@@ -5,7 +5,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { AppIcon } from '@/shared/ui/icons';
-import { actT } from '@/modules/activity/activityI18n';
+import { actT, questionTypeLabel } from '@/modules/activity/activityI18n';
 import type { AssessmentQuestion, QuestionType } from '@/modules/activity/assessmentTypes';
 import type { AssessmentQuestionActions } from '../composables/useAssessmentQuestions';
 import AssessmentQuestionMediaField from './AssessmentQuestionMediaField.vue';
@@ -53,7 +53,7 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
           variant="neutral"
           size="s"
         >
-          {{ actT(`questionType_${question.type}`) }}
+          {{ questionTypeLabel(question.type) }}
         </AppBadge>
       </div>
 
@@ -82,7 +82,7 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
         >
           <AppIcon
             name="arrow-up"
-            :size="18"
+            size="var(--icon-control)"
           />
         </AppButton>
         <AppButton
@@ -97,7 +97,7 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
         >
           <AppIcon
             name="arrow-down"
-            :size="18"
+            size="var(--icon-control)"
           />
         </AppButton>
         <AppButton
@@ -111,7 +111,7 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
         >
           <AppIcon
             name="copy"
-            :size="18"
+            size="var(--icon-control)"
           />
         </AppButton>
         <AppButton
@@ -124,7 +124,7 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
         >
           <AppIcon
             name="star"
-            :size="18"
+            size="var(--icon-control)"
           />
         </AppButton>
         <AppButton
@@ -138,7 +138,7 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
         >
           <AppIcon
             name="trash"
-            :size="18"
+            size="var(--icon-control)"
           />
         </AppButton>
       </div>
@@ -185,7 +185,7 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
   justify-content: space-between;
   align-items: center;
   gap: var(--space-8);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--control-stroke) solid var(--border);
   padding-bottom: var(--space-8);
 }
 

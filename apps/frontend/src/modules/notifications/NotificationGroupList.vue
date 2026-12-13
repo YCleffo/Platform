@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { NotificationGroup, NotificationItem } from '@/shared/api/notificationsApi';
+import type { NotificationItem } from '@/shared/api/notificationsApi';
+import type { InboxGroup } from './useNotificationInbox';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import NotificationItemRow from './NotificationItemRow.vue';
 
 const props = defineProps<{
-  groups: NotificationGroup[];
+  groups: InboxGroup[];
   groupedView: boolean;
   preview?: boolean;
   selectedIds: string[];
@@ -37,8 +38,8 @@ const hasItems = computed(() => props.groups.some((group) => group.items.length 
         v-if="groupedView"
         class="unotif__group-head"
       >
-        <strong>{{ group.label ?? group.key }}</strong>
-        <AppBadge variant="neutral">{{ group.count }}</AppBadge>
+        <strong>{{ group.label }}</strong>
+        <AppBadge variant="neutral">{{ group.items.length }}</AppBadge>
       </header>
 
       <ul class="unotif__list">
@@ -77,7 +78,7 @@ const hasItems = computed(() => props.groups.some((group) => group.items.length 
   align-items: center;
   gap: var(--space-8);
   padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--control-stroke) solid var(--border);
 }
 
 .unotif__list {

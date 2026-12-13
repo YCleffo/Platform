@@ -56,7 +56,7 @@ const emit = defineEmits<{
   gap: var(--space-12);
   padding: var(--space-12) var(--space-16);
   border-radius: var(--radius-control-s);
-  border: 1px solid var(--accent);
+  border: var(--control-stroke) solid var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, var(--surface));
 }
 

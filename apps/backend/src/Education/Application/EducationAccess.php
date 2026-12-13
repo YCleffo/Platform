@@ -128,9 +128,10 @@ final readonly class EducationAccess
             AND pa.account_id=CAST(:account AS uuid) AND a.status='active' AND a.archived_at IS NULL AND a.disabled_at IS NULL",
             [':student' => $studentId,':org' => $organizationId,':person' => $person,':account' => $identity->accountId],
         )->queryOne();
-        if (!is_array($row) || !$this->member($row['person_id'], $organizationId)
+        $childPersonId = $row['person_id'] ?? null;
+        if (!is_string($childPersonId) || !$this->member($childPersonId, $organizationId)
             || !$this->resourceAllowed($person, 'family', $studentId)
-            || !$this->resourceAllowed($row['person_id'], 'student', $studentId)) {
+            || !$this->resourceAllowed($childPersonId, 'student', $studentId)) {
             throw new EducationError(404, 'not_found');
         }
         return new ParentScope(
@@ -138,12 +139,13 @@ final readonly class EducationAccess
             $identity->accountId,
             $person,
             $studentId,
-            $row['person_id'],
+            $childPersonId,
             $identity->locale ?? 'ru-RU',
             $this->assertTimezone($identity),
         );
     }
 
+    /** @return non-empty-string */
     private function assertTimezone(AuthenticatedIdentity $identity): string
     {
         $timezone = $identity->timezone ?? 'UTC';

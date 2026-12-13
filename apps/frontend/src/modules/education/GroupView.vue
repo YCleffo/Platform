@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { educationStatusVariant } from './status';
+import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
-import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -14,17 +18,11 @@ import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import { Archive, Trash2 } from '@/shared/ui/icons';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
-import { educationApi, type Group, type Student } from './api';
+import type { Group, Student } from './educationTypes';
+import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
-import {
-  educationPageErrorKind,
-  useEducationError,
-  useEducationMutation,
-  useEducationResource,
-} from './resources';
+import { useEducationFeedback, useEducationMutation, useEducationResource } from './resources';
 import { useEducationI18n } from './i18n';
-import EducationState from './EducationState.vue';
-import EducationActionError from './EducationActionError.vue';
 import GroupCurriculumPanel from './GroupCurriculumPanel.vue';
 import GroupTeachersPanel from './GroupTeachersPanel.vue';
 import GroupNavigation from './GroupNavigation.vue';
@@ -39,7 +37,7 @@ const router = useRouter();
 const workspace = useEducationWorkspace();
 const auth = useAdminAuthStore();
 const { t, students } = useEducationI18n();
-const issue = useEducationError();
+const { issue, stateError, actionFailure } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? ''));
 const active = computed(() => {
   switch (route.name) {
@@ -426,7 +424,7 @@ async function reconcile(): Promise<void> {
     :back-label="t('education.groups')"
     :loading="groupResource.loading.value && !group"
     :error="groupResource.error.value ? issue(groupResource.error.value) : null"
-    :error-kind="educationPageErrorKind(groupResource.error.value)"
+    :error-kind="resolvePageErrorKind(groupResource.error.value)"
     @retry="groupResource.refresh"
   >
     <template
@@ -434,12 +432,13 @@ async function reconcile(): Promise<void> {
       #status
     >
       <span v-if="group.studentCount !== undefined">{{ students(group.studentCount) }}</span>
-      <EducationStatusBadge
+      <AppBadge
+        size="s"
         v-if="archived"
-        status="cancelled"
+        :variant="educationStatusVariant('cancelled')"
       >
         {{ t('education.archived') }}
-      </EducationStatusBadge>
+      </AppBadge>
     </template>
     <template
       v-if="group"
@@ -498,10 +497,11 @@ async function reconcile(): Promise<void> {
         padding="compact"
       >
         <p class="app-secondary-text">{{ t('education.archiveBlocked') }}</p>
-        <EducationState
+        <AppContentState
           :loading="scheduled.loading.value"
-          :error="scheduled.error.value"
+          v-bind="stateError(scheduled.error.value)"
           :empty="!scheduled.data.value?.items.length ? t('education.noLessons') : undefined"
+          retry
           @retry="scheduled.refresh"
         />
         <AppItemList
@@ -537,10 +537,10 @@ async function reconcile(): Promise<void> {
         :title="t('education.groupStudents')"
         padding="compact"
       >
-        <EducationActionError
+        <AppErrorState
+          inline
           v-if="!renameOpen && !archiveOpen && !removeOpen && !transferOpen && !openLessons"
-          :error="actionError"
-          :uncertain="uncertain"
+          v-bind="actionFailure(actionError, uncertain)"
           @retry="reconcile"
         />
         <p
@@ -557,6 +557,7 @@ async function reconcile(): Promise<void> {
           }}
         </p>
         <AppDataTable
+          :refreshable="{ loading: roster.loading.value }"
           :columns="rosterColumns"
           :pagination="
             rosterPage
@@ -637,9 +638,9 @@ async function reconcile(): Promise<void> {
             required
             :disabled="busy || uncertain"
           />
-          <EducationActionError
-            :error="actionError"
-            :uncertain="uncertain"
+          <AppErrorState
+            inline
+            v-bind="actionFailure(actionError, uncertain)"
             @retry="reconcile"
           />
         </AppFormPage>
@@ -656,9 +657,9 @@ async function reconcile(): Promise<void> {
       danger
       @confirm="archive"
     >
-      <EducationActionError
-        :error="actionError"
-        :uncertain="uncertain"
+      <AppErrorState
+        inline
+        v-bind="actionFailure(actionError, uncertain)"
         @retry="reconcile"
       />
     </AppConfirmDialog>
@@ -677,9 +678,9 @@ async function reconcile(): Promise<void> {
       danger
       @confirm="remove"
     >
-      <EducationActionError
-        :error="actionError"
-        :uncertain="uncertain"
+      <AppErrorState
+        inline
+        v-bind="actionFailure(actionError, uncertain)"
         @retry="reconcile"
       />
     </AppConfirmDialog>
@@ -715,9 +716,9 @@ async function reconcile(): Promise<void> {
           :disabled="busy || uncertain"
           @update:selection="targetGroup = $event"
         />
-        <EducationActionError
-          :error="actionError"
-          :uncertain="uncertain"
+        <AppErrorState
+          inline
+          v-bind="actionFailure(actionError, uncertain)"
           @retry="reconcile"
         />
       </AppFormPage>

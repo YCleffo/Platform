@@ -22,7 +22,7 @@ const text = computed(() => JSON.stringify(props.data, null, 2));
     >
       <slot name="actions" />
     </template>
-    <pre class="response-dialog__json app-scroll-surface--compact">{{ text }}</pre>
+    <pre class="response-dialog__json">{{ text }}</pre>
   </AppDialog>
 </template>
 
@@ -31,7 +31,6 @@ const text = computed(() => JSON.stringify(props.data, null, 2));
   min-height: 100%;
   margin: 0;
   padding: var(--space-16);
-  overflow: auto;
   background: var(--surface-2);
   color: var(--text-1);
   font-family: var(--font-mono);

@@ -7,18 +7,19 @@ import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import { isoToZonedDateTime, zonedDateTimeToIso } from '@/shared/formatting/calendar';
-import { educationApi, type Group } from './api';
+import type { Group } from './educationTypes';
+import { educationApi } from './api';
 import EducationGroupPicker from './EducationGroupPicker.vue';
 import { curriculumLessonOptions, curriculumSnapshotLabel } from './curriculum';
 import { useEducationWorkspace } from './workspace';
-import { useEducationError, useEducationMutation, useEducationResource } from './resources';
-import { useOrganizationResource } from './organizationResource';
+import { useEducationFeedback, useEducationMutation, useEducationResource } from './resources';
+import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
 import { useEducationI18n } from './i18n';
 const route = useRoute();
 const router = useRouter();
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
-const issue = useEducationError();
+const { issue } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? ''));
 const { data, loading, error, refresh } = useEducationResource(
   async (org, signal) => {

@@ -36,6 +36,7 @@ interface Props {
   max?: number | string;
   step?: number | string;
   stepper?: boolean;
+  align?: 'start' | 'center';
   multiline?: boolean;
   ruled?: boolean;
   maxlength?: number | string;
@@ -62,6 +63,7 @@ const props = withDefaults(defineProps<Props>(), {
   max: undefined,
   step: undefined,
   stepper: false,
+  align: 'start',
   multiline: false,
   ruled: false,
   maxlength: undefined,
@@ -163,7 +165,8 @@ function resizeTextarea(): void {
   const maxHeight = Math.max(lineHeight, lineHeight * props.maxRows + padding);
   const nextHeight = Math.min(element.scrollHeight, maxHeight);
   if (nextHeight > 0) element.style.height = `${nextHeight}px`;
-  element.style.overflowY = element.scrollHeight > maxHeight ? 'auto' : 'hidden';
+  // scrollHeight is an integer even when the configured line height is fractional.
+  element.style.overflowY = element.scrollHeight > Math.round(maxHeight) ? 'auto' : 'hidden';
 }
 
 function temporalShortcut(event: KeyboardEvent): void {
@@ -328,6 +331,7 @@ onBeforeUnmount(() => {
           'app-input__control--ruled': showRules,
           'app-input__control--autogrow': multiline && autoGrow,
           'app-input__control--stepper': showStepper,
+          'app-input__control--centered': showStepper || align === 'center',
         },
       ]"
     >
@@ -528,7 +532,8 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   --app-input-padding-block: var(--pad-input-s-vertical);
   --app-input-padding-inline: var(--pad-input-s-horizontal);
-  min-height: var(--control-size-s);
+  --app-input-height: var(--control-size-s);
+  min-height: var(--app-input-height);
   padding-inline: var(--app-input-padding-inline);
 }
 
@@ -540,7 +545,8 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   --app-input-padding-block: var(--pad-input-m-vertical);
   --app-input-padding-inline: var(--pad-input-m-horizontal);
-  min-height: var(--control-size-m);
+  --app-input-height: var(--control-size-m);
+  min-height: var(--app-input-height);
   padding-inline: var(--app-input-padding-inline);
 }
 
@@ -548,7 +554,8 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   --app-input-padding-block: var(--pad-input-l-vertical);
   --app-input-padding-inline: var(--pad-input-l-horizontal);
-  min-height: var(--control-size-l);
+  --app-input-height: var(--control-size-l);
+  min-height: var(--app-input-height);
   padding-inline: var(--app-input-padding-inline);
 }
 
@@ -577,7 +584,8 @@ onBeforeUnmount(() => {
 }
 
 .app-input__control--autogrow {
-  min-height: var(--control-h-l);
+  align-items: center;
+  padding-block: 0;
 }
 
 .app-input__control--ruled {
@@ -625,7 +633,10 @@ onBeforeUnmount(() => {
 }
 
 .app-input__native--autogrow {
-  min-height: 44px;
+  box-sizing: border-box;
+  min-height: var(--app-input-height);
+  margin-block: calc(-1 * var(--control-stroke));
+  padding-block: max(var(--space-2), (var(--app-input-height) - 1lh) / 2);
   resize: none;
 }
 
@@ -650,7 +661,8 @@ input.app-input__native {
   padding: var(--app-input-padding-block) 0;
 }
 
-.app-input__control--stepper {
+.app-input__control--stepper,
+.app-input__control--centered:has(> .app-input__affix) {
   gap: var(--space-4);
   padding-inline: var(--space-4);
 }
@@ -664,10 +676,13 @@ input.app-input__native {
   margin-block: calc(-1 * var(--control-stroke));
 }
 
-.app-input__control--stepper input {
-  appearance: textfield;
+.app-input__control--centered input {
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+.app-input__control--stepper input {
+  appearance: textfield;
 }
 
 .app-input__control--stepper input::-webkit-inner-spin-button,

@@ -164,6 +164,12 @@ onMounted(load);
         title-visually-hidden
         size="m"
       >
+        <template
+          v-if="!status.totpEnabled"
+          #description
+        >
+          {{ $t('security.mfaDescription') }}
+        </template>
         <template #status>
           <AppBadge :variant="status.totpEnabled ? 'success' : 'warning'">
             {{ $t(status.totpEnabled ? 'security.mfaEnabled' : 'security.mfaDisabled') }}

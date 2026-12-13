@@ -18,6 +18,7 @@ import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataT
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import { useOperationsCenter } from './useOperationsCenter';
+import { categoryLabel } from './workspaceLabels';
 import WorkspaceNavigation from './WorkspaceNavigation.vue';
 
 const TRASH_CATEGORIES = [
@@ -30,7 +31,7 @@ const TRASH_CATEGORIES = [
   'chats',
 ] as const;
 
-const { t, te, locale } = useI18n();
+const { t, locale } = useI18n();
 const toast = useToast();
 const operations = useOperationsCenter();
 
@@ -79,11 +80,6 @@ const categoryOptions = computed(() => {
   }
   return Array.from(dynamic);
 });
-
-function categoryLabel(cat: string): string {
-  const key = `workspace.cat_${cat}`;
-  return te(key) ? t(key) : cat;
-}
 
 const categoryFilterOptions = computed(() =>
   categoryOptions.value.map((cat) => ({ value: cat, label: categoryLabel(cat) })),
@@ -296,6 +292,7 @@ onBeforeUnmount(() => {
     </template>
 
     <AppDataTable
+      refreshable
       :columns="columns"
       :rows="items"
       row-key="id"
@@ -304,6 +301,8 @@ onBeforeUnmount(() => {
       :loading="loading"
       :error="error || null"
       :empty="needsOrganization ? t('workspace.noOrganization') : t('workspace.trashEmptyState')"
+      :search-active="!needsOrganization && category !== 'all'"
+      @clear-search="category = 'all'"
       :pagination="
         needsOrganization
           ? undefined
@@ -328,12 +327,6 @@ onBeforeUnmount(() => {
         />
       </template>
       <template #toolbar-actions>
-        <AppButton
-          icon="restart"
-          :label="t('common.refresh')"
-          :disabled="loading"
-          @click="loadTrash(true)"
-        />
         <AppButton
           v-if="items.length > 0"
           leading-icon="trash"
@@ -392,7 +385,7 @@ onBeforeUnmount(() => {
           :description="
             conflictDetails?.suggestedName
               ? $t('workspace.trashConflictDesc', { suggested: conflictDetails.suggestedName })
-              : conflictDetails?.message
+              : $t('workspace.trashConflictWithoutSuggestion')
           "
           :confirm-label="
             conflictDetails?.suggestedName

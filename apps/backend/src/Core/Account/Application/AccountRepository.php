@@ -6,7 +6,7 @@ namespace App\Core\Account\Application;
 
 interface AccountRepository
 {
-    public function findPage(int $limit, int $offset): AccountPage;
+    public function findPage(int $limit, int $offset, string $search = ''): AccountPage;
 
     public function findById(string $id): ?AccountView;
 

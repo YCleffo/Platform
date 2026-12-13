@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import {
   ANCHORED_PANEL_GAP,
   ANCHORED_PANEL_MARGIN,
   anchoredPanelWidth,
   isOverlayAnchorVisible,
+  observeOverlayViewport,
   readOverlayViewport,
 } from '@/shared/ui/overlays/overlayViewport';
 import { registerOverlay } from '@/shared/ui/overlays/overlayStack';
@@ -26,7 +28,6 @@ import {
 import {
   addCalendarMonths,
   firstWeekday as localeWeekStart,
-  formatCalendarDate,
   formatCalendarMonth,
 } from '@/shared/formatting/calendar';
 import AppCalendarGrid from './AppCalendarGrid.vue';
@@ -36,7 +37,7 @@ import AppIconButton from '../actions/AppIconButton.vue';
 
 // The advanced month/year jump loads on demand. Common date fields and menu
 // search share AppInput, so the picker must not pull the menu back in eagerly.
-const AppDropdown = defineAsyncComponent(() => import('./AppDropdown.vue'));
+const AppMonthYearPicker = defineAsyncComponent(() => import('./AppMonthYearPicker.vue'));
 const props = defineProps<{
   mode: TemporalMode;
   input: HTMLInputElement | null;
@@ -74,11 +75,7 @@ const grid = ref<InstanceType<typeof AppCalendarGrid> | null>(null);
 const point = ref({ left: 0, top: 0, width: 296, maxHeight: 600 });
 const today = () => isoDay(new Date());
 const selected = ref(today());
-const year = ref(new Date().getFullYear());
-const month = ref(new Date().getMonth() + 1);
-const monthKey = computed(
-  () => `${String(year.value).padStart(4, '0')}-${String(month.value).padStart(2, '0')}`,
-);
+const monthKey = ref(selected.value.slice(0, 7));
 const monthHeading = computed(() => formatCalendarMonth(monthKey.value, locale.value));
 const firstMonth = computed(() => monthBound(props.min, '0001-01'));
 const lastMonth = computed(() => monthBound(props.max, '9999-12'));
@@ -112,40 +109,10 @@ const draft = computed(() =>
 );
 const draftError = computed(() => validationMessage(draft.value));
 const weekStart = computed(() => localeWeekStart(locale.value));
-const months = computed(() =>
-  Array.from({ length: 12 }, (_, index) => ({
-    value: String(index + 1),
-    label: formatCalendarDate(`2026-${String(index + 1).padStart(2, '0')}-01`, locale.value, {
-      month: 'short',
-    }),
-  })).filter(({ value }) => {
-    const key = `${String(year.value).padStart(4, '0')}-${value.padStart(2, '0')}`;
-    return key >= firstMonth.value && key <= lastMonth.value;
-  }),
-);
-const years = computed(() => {
-  const first = Math.max(Number(firstMonth.value.slice(0, 4)), Math.min(1900, year.value - 10));
-  const last = Math.min(Number(lastMonth.value.slice(0, 4)), Math.max(2126, year.value + 10));
-  return Array.from({ length: last - first + 1 }, (_, index) => ({
-    value: String(first + index),
-    label: String(first + index),
-  }));
-});
-const monthValue = computed({
-  get: () => String(month.value),
-  set: (value: string) => {
-    setMonth(`${monthKey.value.slice(0, 4)}-${value.padStart(2, '0')}`);
-  },
-});
-const yearValue = computed({
-  get: () => String(year.value),
-  set: (value: string) => {
-    setMonth(`${value.padStart(4, '0')}-${monthKey.value.slice(5)}`);
-  },
-});
 const hours = Array.from({ length: 24 }, (_, index) => String(index).padStart(2, '0'));
 const minutes = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'));
 let observer: ResizeObserver | undefined;
+let stopViewport: (() => void) | undefined;
 let unregisterOverlay: (() => void) | undefined;
 let scrollLocked = false;
 let layoutFrame = 0;
@@ -179,8 +146,7 @@ function disabledDay(day: string): boolean {
   return !allowedDay(day);
 }
 function view(day: string): void {
-  year.value = Number(day.slice(0, 4));
-  month.value = Number(day.slice(5, 7));
+  monthKey.value = day.slice(0, 7);
 }
 function layout(): void {
   if (!open.value || !trigger.value || !panel.value || !content.value) return;
@@ -277,8 +243,7 @@ function setMonth(value: string): void {
   if (!/^\d{4}-\d{2}$/.test(value)) return;
   const bounded =
     value < firstMonth.value ? firstMonth.value : value > lastMonth.value ? lastMonth.value : value;
-  year.value = Number(bounded.slice(0, 4));
-  month.value = Number(bounded.slice(5, 7));
+  monthKey.value = bounded;
 }
 function changeMonth(delta: number): void {
   if (
@@ -316,10 +281,7 @@ watch(
         outside: (blocked) => close(blocked || centered.value),
         escape: () => close(),
       });
-      window.addEventListener('resize', scheduleLayout);
-      window.addEventListener('scroll', onScroll, true);
-      window.visualViewport?.addEventListener('resize', scheduleLayout);
-      window.visualViewport?.addEventListener('scroll', scheduleLayout);
+      stopViewport = observeOverlayViewport(scheduleLayout, onScroll);
       if (typeof ResizeObserver !== 'undefined') {
         observer = new ResizeObserver(layout);
         if (panel.value) observer.observe(panel.value);
@@ -339,10 +301,8 @@ function cleanup(): void {
     unlockScroll();
     scrollLocked = false;
   }
-  window.removeEventListener('resize', scheduleLayout);
-  window.removeEventListener('scroll', onScroll, true);
-  window.visualViewport?.removeEventListener('resize', scheduleLayout);
-  window.visualViewport?.removeEventListener('scroll', scheduleLayout);
+  stopViewport?.();
+  stopViewport = undefined;
   observer?.disconnect();
 }
 watch(centered, (value) => {
@@ -379,7 +339,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
     @click.stop="apply('')"
   >
     <X
-      :size="16"
+      size="var(--icon-s)"
       aria-hidden="true"
     />
   </AppIconButton>
@@ -397,12 +357,12 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
   >
     <Clock
       v-if="mode === 'time'"
-      :size="20"
+      size="var(--icon-m)"
       aria-hidden="true"
     />
     <Calendar
       v-else
-      :size="20"
+      size="var(--icon-m)"
       aria-hidden="true"
     />
   </button>
@@ -450,7 +410,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
               @click="changeMonth(-1)"
             >
               <ChevronLeft
-                :size="18"
+                size="var(--icon-control)"
                 aria-hidden="true"
               />
             </button>
@@ -472,101 +432,97 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
               @click="changeMonth(1)"
             >
               <ChevronRight
-                :size="18"
+                size="var(--icon-control)"
                 aria-hidden="true"
               />
             </button>
           </div>
-          <div
+          <AppMonthYearPicker
             v-if="selectingMonth"
-            class="app-temporal__jump"
-          >
-            <AppDropdown
-              v-model="monthValue"
-              :options="months"
-              :label="t('picker.month')"
-              size="s"
-            />
-            <AppDropdown
-              v-model="yearValue"
-              :options="years"
-              :label="t('picker.year')"
-              searchable
-              size="s"
-            />
-          </div>
+            :month="monthKey"
+            :first-month="firstMonth"
+            :last-month="lastMonth"
+            @update:month="setMonth"
+          />
         </div>
-        <div
-          ref="content"
-          class="app-temporal__content app-scroll-surface--compact"
+        <AppScrollArea
+          v-model:element="content"
+          v-slot="{ viewport }"
+          overlay
+          class="app-temporal__scroll"
         >
           <div
-            v-if="mode !== 'time'"
-            v-show="showDate"
-            class="app-temporal__step"
+            v-bind="viewport"
+            class="app-temporal__content"
           >
-            <AppCalendarGrid
-              ref="grid"
-              compact
-              :month="monthKey"
-              :selected="selected"
-              :min="min?.slice(0, 10)"
-              :max="max?.slice(0, 10)"
-              :first-day="weekStart"
-              :today="today()"
-              :locale="locale"
-              :label="monthHeading"
-              :is-disabled="disabledDay"
-              @select="selectDay"
-              @update:month="setMonth"
-            />
-            <AppButton
-              size="s"
-              variant="secondary"
-              block
-              :disabled="!allowedDay(today())"
-              @click="selectDay(today())"
-            >
-              {{ t('picker.today') }}
-            </AppButton>
-          </div>
-          <div
-            v-if="mode !== 'date'"
-            v-show="showTime"
-            class="app-temporal__step"
-          >
-            <output class="app-temporal__clock">{{ clock }}</output>
             <div
-              class="app-temporal__time"
-              :class="{ 'app-temporal__time--seconds': seconds }"
+              v-if="mode !== 'time'"
+              v-show="showDate"
+              class="app-temporal__step"
             >
-              <AppTimeWheel
-                v-model="hour"
-                :values="hours"
-                :label="t('picker.hours')"
+              <AppCalendarGrid
+                ref="grid"
+                compact
+                :month="monthKey"
+                :selected="selected"
+                :min="min?.slice(0, 10)"
+                :max="max?.slice(0, 10)"
+                :first-day="weekStart"
+                :today="today()"
+                :locale="locale"
+                :label="monthHeading"
+                :is-disabled="disabledDay"
+                @select="selectDay"
+                @update:month="setMonth"
               />
-              <AppTimeWheel
-                v-model="minute"
-                :values="minutes"
-                :label="t('picker.minutes')"
-              />
-              <AppTimeWheel
-                v-if="seconds"
-                v-model="second"
-                :values="minutes"
-                :label="t('picker.seconds')"
-              />
+              <AppButton
+                size="s"
+                variant="secondary"
+                block
+                :disabled="!allowedDay(today())"
+                @click="selectDay(today())"
+              >
+                {{ t('picker.today') }}
+              </AppButton>
             </div>
-            <p
-              v-if="draftError"
-              :id="draftErrorId"
-              class="app-temporal__error"
-              role="status"
+            <div
+              v-if="mode !== 'date'"
+              v-show="showTime"
+              class="app-temporal__step"
             >
-              {{ draftError }}
-            </p>
+              <output class="app-temporal__clock">{{ clock }}</output>
+              <div
+                class="app-temporal__time"
+                :class="{ 'app-temporal__time--seconds': seconds }"
+              >
+                <AppTimeWheel
+                  v-model="hour"
+                  :values="hours"
+                  :label="t('picker.hours')"
+                />
+                <AppTimeWheel
+                  v-model="minute"
+                  :values="minutes"
+                  :label="t('picker.minutes')"
+                />
+                <AppTimeWheel
+                  v-if="seconds"
+                  v-model="second"
+                  :values="minutes"
+                  :label="t('picker.seconds')"
+                />
+              </div>
+              <p
+                v-if="draftError"
+                :id="draftErrorId"
+                class="app-temporal__error"
+                role="status"
+              >
+                {{ draftError }}
+              </p>
+            </div>
           </div>
-        </div>
+        </AppScrollArea>
         <div
           v-if="mode !== 'date'"
           class="app-temporal__actions"
@@ -648,7 +604,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
   gap: var(--space-8);
   padding: var(--space-12);
   padding-bottom: calc(var(--space-12) + env(safe-area-inset-bottom, 0px));
-  border: 1px solid var(--border-strong);
+  border: var(--control-stroke) solid var(--border-strong);
   border-radius: var(--radius-control-l);
   background: var(--overlay-surface);
   color: var(--text-1);
@@ -668,7 +624,6 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
   align-content: start;
   gap: var(--space-8);
   min-height: 0;
-  overflow-y: auto;
   overscroll-behavior: contain;
   padding-inline: var(--space-2);
 }
@@ -687,7 +642,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
 .app-temporal__actions--split {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.app-temporal > :not(.app-temporal__content) {
+.app-temporal > :not(.app-temporal__scroll) {
   flex-shrink: 0;
 }
 .app-temporal__arrow {
@@ -711,11 +666,6 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-4);
-}
-.app-temporal__jump {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-8);
 }
 .app-temporal button:focus-visible {
   outline: var(--focus-outline);

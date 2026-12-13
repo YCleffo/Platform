@@ -30,7 +30,7 @@ interface EducationStore
     /** @return array<string,mixed> */
     public function archiveGroup(Scope $scope, string $id): array;
     /** @return list<array<string,mixed>> */
-    public function groupStudents(Scope $scope, string $groupId, int $offset): array;
+    public function groupStudents(Scope $scope, string $groupId, int $offset, ?string $studentId = null): array;
     /** @return list<array<string,mixed>> */
     public function students(Scope $scope, int $offset): array;
     /** @return array<string,mixed> */
@@ -174,7 +174,15 @@ interface EducationStore
     /** @return array<string,mixed>|null */
     public function bestTyping(Scope $scope): ?array;
     /** @return list<array<string,mixed>> */
-    public function assignments(Scope $scope, int $offset): array;
+    public function assignments(Scope $scope, int $offset, ?string $groupId = null): array;
     /** @return list<array<string,mixed>> */
-    public function groupActivityResults(Scope $scope, string $groupId, string $activityCode, int $offset, ?string $from = null, ?string $to = null): array;
+    public function groupActivityResults(
+        Scope $scope,
+        string $groupId,
+        string $activityCode,
+        int $offset,
+        ?string $from = null,
+        ?string $to = null,
+        ?string $studentId = null,
+    ): array;
 }

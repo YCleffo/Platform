@@ -60,7 +60,7 @@ function reset() {
         <template #leading="{ index }">
           <component
             :is="items[index]?.icon"
-            :size="20"
+            size="var(--icon-m)"
             aria-hidden="true"
           />
         </template>

@@ -1,22 +1,26 @@
 <script setup lang="ts">
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { educationStatusVariant } from '../status';
+import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import { resultStatusKey } from '../journal';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
-import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import { formatDateTime } from '@/shared/formatting/date';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import EducationStudentPicker from '../EducationStudentPicker.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
-import { educationApi } from '../api';
 import { useEducationWorkspace } from '../workspace';
 import { useEducationI18n } from '../i18n';
-import { educationPageErrorKind, useEducationError } from '../resources';
-import EducationState from '../EducationState.vue';
+import { useEducationFeedback } from '../resources';
 import HomeworkForm from './HomeworkForm.vue';
 import HomeworkFiles from './HomeworkFiles.vue';
+import HomeworkActivitySummary from './HomeworkActivitySummary.vue';
 import { homeworkApi } from './api';
-import { useOrganizationMutation, useOrganizationResource } from '../organizationResource';
+import {
+  useOrganizationMutation,
+  useOrganizationResource,
+} from '@/shared/composables/useOrganizationResource';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
@@ -42,11 +46,10 @@ const submissionColumns = computed<AppDataTableColumn<SubmissionRow>[]>(() => [
 const workspace = useEducationWorkspace(),
   route = useRoute(),
   { t, locale } = useEducationI18n(),
-  issue = useEducationError();
+  { issue } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? ''));
 const offset = ref(0),
   historyOffset = ref(0),
-  studentOffset = ref(0),
   editing = ref(false);
 const selected = ref<string[]>([]),
   confirm = ref(false),
@@ -62,11 +65,6 @@ const { data, loading, error, refresh } = useOrganizationResource(
     return { ...detail, submissions, history };
   },
   [id, offset, historyOffset],
-);
-const students = useOrganizationResource(
-  () => workspace.organizationId,
-  (org, signal) => educationApi.students(org, studentOffset.value, signal),
-  [studentOffset, id],
 );
 const {
   busy,
@@ -133,7 +131,7 @@ async function reconcile(): Promise<void> {
     :back-to="'/homework'"
     :loading="loading"
     :error="error ? issue(error) : null"
-    :error-kind="educationPageErrorKind(error)"
+    :error-kind="resolvePageErrorKind(error)"
     @retry="refresh"
   >
     <p
@@ -168,9 +166,12 @@ async function reconcile(): Promise<void> {
       <template v-else>
         <AppPageSection>
           <div class="app-inline-actions">
-            <EducationStatusBadge :status="data.assignment.status">
+            <AppBadge
+              size="s"
+              :variant="educationStatusVariant(data.assignment.status)"
+            >
               {{ t(`education.homework${data.assignment.status}`) }}
-            </EducationStatusBadge>
+            </AppBadge>
             <span>{{ t('education.homeworkVersion') }} {{ data.assignment.version }}</span>
           </div>
           <p class="app-multiline">{{ data.assignment.description }}</p>
@@ -185,17 +186,10 @@ async function reconcile(): Promise<void> {
             }}
             <span v-if="data.assignment.allowLate">· {{ t('education.homeworkLateAllowed') }}</span>
           </p>
-          <p v-if="data.assignment.type === 'typing' || data.assignment.type === 'activity'">
-            Platform Typing · {{ data.assignment.activityConfig.timeLimitSeconds }}
-            {{ t('education.seconds') }} ·
-            {{ data.assignment.activityConfig.language.toUpperCase() }} ·
-            {{ t('education.homeworkMaxAttempts') }}: {{ data.assignment.maxAttempts }} ·
-            {{
-              t(
-                `education.homework${data.assignment.attemptPolicy[0]!.toUpperCase()}${data.assignment.attemptPolicy.slice(1)}`,
-              )
-            }}
-          </p>
+          <HomeworkActivitySummary
+            v-if="data.assignment.type === 'typing' || data.assignment.type === 'activity'"
+            :assignment="data.assignment"
+          />
           <RouterLink
             v-if="data.assignment.lessonId"
             :to="`/lessons/${data.assignment.lessonId}`"
@@ -248,21 +242,14 @@ async function reconcile(): Promise<void> {
         </AppPageSection>
         <AppPageSection :title="t('education.homeworkRecipients')">
           <div
-            v-if="data.assignment.status === 'PUBLISHED' && students.data.value"
+            v-if="data.assignment.status === 'PUBLISHED'"
             class="app-field-stack"
           >
-            <AppDropdown
+            <EducationStudentPicker
               v-model="selected"
               multiple
-              searchable
               :label="t('education.students')"
-              show-label
-              :options="
-                students.data.value.items.map((student) => ({
-                  value: student.id,
-                  label: student.name ?? student.id,
-                }))
-              "
+              :disabled="busy || uncertain"
             />
             <div class="app-inline-actions">
               <AppButton
@@ -272,22 +259,8 @@ async function reconcile(): Promise<void> {
               >
                 {{ t('education.homeworkAddRecipients') }}
               </AppButton>
-              <AppPagination
-                mode="offset"
-                :label="t('education.students')"
-                :offset="students.data.value.offset"
-                :limit="students.data.value.limit"
-                :next-offset="students.data.value.nextOffset"
-                :loading="students.loading.value"
-                @update:offset="studentOffset = $event"
-              />
             </div>
           </div>
-          <EducationState
-            v-if="students.error.value"
-            :error="students.error.value"
-            @retry="students.refresh"
-          />
           <AppDataTable
             :columns="submissionColumns"
             :pagination="{
@@ -302,7 +275,8 @@ async function reconcile(): Promise<void> {
             :rows="data.submissions.items"
             row-key="recipientId"
             :label="t('education.homeworkRecipients')"
-            :empty="!data.submissions.items.length ? t('education.noHomework') : null"
+            :empty="t('education.noHomework')"
+            :refreshable="{ loading }"
             mobile-layout="accordion"
             @retry="refresh"
           >

@@ -18,7 +18,7 @@ const emit = defineEmits<{ toggle: [] }>();
   >
     <ChevronLeft
       class="app-sidebar-toggle__arrow"
-      :size="21"
+      size="var(--icon-m)"
       aria-hidden="true"
     />
   </AppIconButton>

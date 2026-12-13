@@ -4,7 +4,8 @@ import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { clearEducationCache, invalidateEducationCache, scopeEducationCache } from './cache';
 import { mediaController } from '@/shared/media/mediaController';
 import { applyContextLocale } from '@/shared/i18n';
-import { educationApi, type EducationContext, type Header } from './api';
+import type { EducationContext, Header } from './educationTypes';
+import { educationApi } from './api';
 
 export const useEducationWorkspace = defineStore('educationWorkspace', () => {
   const context = ref<EducationContext | null>(null);
@@ -60,7 +61,9 @@ export const useEducationWorkspace = defineStore('educationWorkspace', () => {
     headerError.value = null;
     organizationId.value = id;
   }
-  async function refreshHeader(force = false): Promise<void> {
+  async function refreshHeader(
+    mode: 'background' | 'settings' | 'reconcileProfile' = 'background',
+  ): Promise<void> {
     const org = organizationId.value;
     if (!org) return;
     if (
@@ -68,8 +71,8 @@ export const useEducationWorkspace = defineStore('educationWorkspace', () => {
       !context.value.organizations.some((item) => item.id === org && (item.teacher || item.student))
     )
       return;
-    if (headerController && !force) return;
-    if (force) invalidateEducationCache(['header', 'lessons', 'profile']);
+    if (mode === 'background' && headerController) return;
+    if (mode !== 'background') invalidateEducationCache(['header', 'lessons', 'profile']);
     headerController?.abort();
     const controller = new AbortController();
     headerController = controller;
@@ -79,7 +82,10 @@ export const useEducationWorkspace = defineStore('educationWorkspace', () => {
     headerLoading.value = true;
     headerError.value = null;
     try {
-      const result = await educationApi.header(org, controller.signal);
+      const result =
+        mode === 'reconcileProfile'
+          ? await educationApi.profile(org, controller.signal)
+          : await educationApi.header(org, controller.signal);
       if (
         controller.signal.aborted ||
         version !== revision.value ||

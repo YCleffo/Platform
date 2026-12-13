@@ -41,6 +41,7 @@ final readonly class NotificationAccess
         // Resolve the optional module only for family inbox requests.
         private ?\Closure $educationAccess = null,
         private ?BillingNotificationRecipientPolicy $billing = null,
+        private ?NotificationMediaLookup $media = null,
     ) {}
 
     public function assertAccess(AuthenticatedIdentity $identity, string $organizationId): string
@@ -136,11 +137,15 @@ final readonly class NotificationAccess
      * Batch-checks whether notification targets are still active and not trashed/deleted.
      *
      * @param list<array<string, mixed>> $rows
-     * @return array<string, bool>
+     * @return array{available: array<string, bool>, fileNames: array<string, string>}
      */
-    public function resolveResourceAvailability(string $orgId, array $rows): array
-    {
-        /** @var array<string, list<string>> $byType */
+    public function resolveResources(
+        string $orgId,
+        array $rows,
+        string $personId,
+        ?string $personalAccountId,
+    ): array {
+        /** @var array<string, array<string, string>> $byType */
         $byType = [];
         $allIds = [];
         foreach ($rows as $row) {
@@ -159,7 +164,7 @@ final readonly class NotificationAccess
             }
         }
         if ($allIds === []) {
-            return [];
+            return ['available' => [], 'fileNames' => []];
         }
 
         $result = [];
@@ -197,11 +202,24 @@ final readonly class NotificationAccess
             }
         }
 
+        $mediaIds = ($byType['media.asset'] ?? []) + ($byType['media'] ?? []);
+        $names = $personalAccountId !== null && $mediaIds !== []
+            ? ($this->media?->ownedNames($orgId, $personId, $personalAccountId, array_values($mediaIds)) ?? [])
+            : [];
+        $fileNames = [];
+        foreach (['media.asset', 'media'] as $type) {
+            foreach ($byType[$type] ?? [] as $id) {
+                $key = $type . ':' . $id;
+                $result[$key] = $result[$key] && isset($names[$id]);
+                if ($result[$key]) {
+                    $fileNames[$key] = $names[$id];
+                }
+            }
+        }
+
         $checks = [
             'storage.file' => 'SELECT id::text FROM storage.files WHERE id = ANY(CAST(:ids AS uuid[])) AND deleted_at IS NULL',
             'file' => 'SELECT id::text FROM storage.files WHERE id = ANY(CAST(:ids AS uuid[])) AND deleted_at IS NULL',
-            'media.asset' => "SELECT id::text FROM media.assets WHERE organization_id = CAST(:org AS uuid) AND id = ANY(CAST(:ids AS uuid[])) AND deleted_at IS NULL AND status <> 'CANCELLED'",
-            'media' => "SELECT id::text FROM media.assets WHERE organization_id = CAST(:org AS uuid) AND id = ANY(CAST(:ids AS uuid[])) AND deleted_at IS NULL AND status <> 'CANCELLED'",
             'activity' => "SELECT id::text FROM activity.items WHERE organization_id = CAST(:org AS uuid) AND id = ANY(CAST(:ids AS uuid[])) AND deleted_at IS NULL AND status <> 'ARCHIVED'",
             'activity.definition' => "SELECT id::text FROM activity.items WHERE organization_id = CAST(:org AS uuid) AND id = ANY(CAST(:ids AS uuid[])) AND deleted_at IS NULL AND status <> 'ARCHIVED'",
             'chat_room' => 'SELECT id::text FROM chat.rooms WHERE organization_id = CAST(:org AS uuid) AND id = ANY(CAST(:ids AS uuid[])) AND archived_at IS NULL',
@@ -249,7 +267,7 @@ final readonly class NotificationAccess
             }
         }
 
-        return $result;
+        return ['available' => $result, 'fileNames' => $fileNames];
     }
 
     /** @return list<string> */

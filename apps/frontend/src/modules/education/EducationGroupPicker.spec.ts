@@ -1,7 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '@/shared/i18n';
-import { educationApi, type Group } from './api';
+import type { Group } from './educationTypes';
+import { educationApi } from './api';
 import EducationGroupPicker from './EducationGroupPicker.vue';
 
 const work = vi.hoisted(() => ({ organizationId: 'school', revision: 1 }));

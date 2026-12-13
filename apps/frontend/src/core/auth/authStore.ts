@@ -5,7 +5,9 @@ import { SupersededOperationError } from '@/shared/api/errors';
 import {
   isCommercialUnauthorized,
   type CommercialBrowserChallenge,
+  type CommercialBrowserLogin,
 } from '@/shared/api/commercial/auth';
+import { authenticatePasskey } from '@/shared/webauthn';
 import {
   beginSession,
   endSession,
@@ -140,6 +142,25 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function login(email: string, password: string, signal?: AbortSignal): Promise<void> {
+    return signIn(() => commercialAuth.login(email, password, signal), signal);
+  }
+
+  async function loginWithPasskey(signal: AbortSignal, onSubmit?: () => void): Promise<void> {
+    return signIn(async (current) => {
+      const options = await commercialAuth.authenticationOptions(signal);
+      if (!current()) throw new SupersededOperationError();
+      const credential = await authenticatePasskey(options, signal);
+      if (!current()) throw new SupersededOperationError();
+      // Once submitted, the server may have issued the browser's session cookie.
+      onSubmit?.();
+      return commercialAuth.authenticate(credential, signal);
+    }, signal);
+  }
+
+  async function signIn(
+    start: (current: () => boolean) => Promise<CommercialBrowserLogin>,
+    signal?: AbortSignal,
+  ): Promise<void> {
     const operation = ++operationId;
     cancelRestore();
     if (hasSession()) endSession();
@@ -148,8 +169,9 @@ export const useAuthStore = defineStore('auth', () => {
     status.value = 'authenticating';
     mfaChallenge.value = null;
     try {
-      const result = await commercialAuth.login(email, password, signal);
-      if (operation !== operationId) {
+      const current = () => operation === operationId && !signal?.aborted;
+      const result = await start(current);
+      if (!current()) {
         throw new SupersededOperationError();
       }
       if (result.status === 'mfa_required') {
@@ -269,6 +291,7 @@ export const useAuthStore = defineStore('auth', () => {
     revokeSession,
     revokeOtherSessions,
     login,
+    loginWithPasskey,
     restoreBrowserSession,
     verifyMfa,
     refreshUser,

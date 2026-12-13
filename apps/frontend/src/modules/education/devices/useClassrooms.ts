@@ -1,7 +1,7 @@
 import { ref, watch, type Ref } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { useToast } from '@/shared/composables/useToast';
-import { useEducationError, useEducationResource } from '../resources';
+import { useEducationFeedback, useEducationResource } from '../resources';
 import { useEducationI18n } from '../i18n';
 import { useEducationWorkspace } from '../workspace';
 import { deviceApi, type DeviceClassroom } from './api';
@@ -16,7 +16,7 @@ export function useClassrooms(options: ClassroomOptions = {}) {
   const workspace = useEducationWorkspace();
   const { context } = useDeviceContext();
   const { t } = useEducationI18n();
-  const issue = useEducationError();
+  const { issue } = useEducationFeedback();
   const toast = useToast();
 
   const offset = ref(0);
@@ -27,7 +27,7 @@ export function useClassrooms(options: ClassroomOptions = {}) {
 
   const list = useEducationResource(
     (org, signal) =>
-      deviceApi.classrooms(org, signal, offset.value, search.value, showArchived.value),
+      deviceApi.classrooms(org, signal, offset.value, search.value.trim(), showArchived.value),
     [offset, search, showArchived],
   );
 

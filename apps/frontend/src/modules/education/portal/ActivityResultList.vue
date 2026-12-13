@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { actT } from '@/modules/activity/activityI18n';
 import { formatDateTime } from '@/shared/formatting/date';
-import { formatPercent } from '@/shared/formatting/number';
+import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
-import EducationState from '../EducationState.vue';
-import EducationStatusBadge from '../EducationStatusBadge.vue';
 import { useEducationI18n } from '../i18n';
 import type { ActivityAttemptSummary } from '../student/api';
 import type { ParentActivityResult } from '../parent/api';
@@ -18,7 +18,7 @@ const { t, locale } = useEducationI18n();
 </script>
 
 <template>
-  <EducationState
+  <AppContentState
     v-if="!items.length"
     :empty="empty"
   />
@@ -39,39 +39,46 @@ const { t, locale } = useEducationI18n();
         </time>
       </div>
       <div class="app-inline-actions">
-        <EducationStatusBadge
+        <AppBadge
+          size="s"
           v-if="item.wpm != null"
           variant="primary"
         >
-          {{ item.wpm }} {{ actT('typingWpm') }}
-        </EducationStatusBadge>
-        <EducationStatusBadge
+          {{ formatNumber(item.wpm, locale) }} {{ actT('typingWpm') }}
+        </AppBadge>
+        <AppBadge
+          size="s"
           v-if="item.rawScore != null && item.maxScore != null"
           variant="primary"
         >
-          {{ t('education.parentScore') }}: {{ item.rawScore }} / {{ item.maxScore }}
-        </EducationStatusBadge>
-        <EducationStatusBadge
+          {{ t('education.parentScore') }}: {{ formatNumber(item.rawScore, locale) }} /
+          {{ formatNumber(item.maxScore, locale) }}
+        </AppBadge>
+        <AppBadge
+          size="s"
           v-if="item.score != null"
           variant="primary"
         >
           <template v-if="item.correctAnswers != null && item.totalRounds != null">
-            {{ item.correctAnswers }} / {{ item.totalRounds }} ·
+            {{ formatNumber(item.correctAnswers, locale) }} /
+            {{ formatNumber(item.totalRounds, locale) }} ·
           </template>
-          {{ item.score }} {{ actT('score') }}
-        </EducationStatusBadge>
-        <EducationStatusBadge
+          {{ formatNumber(item.score, locale) }} {{ actT('score') }}
+        </AppBadge>
+        <AppBadge
+          size="s"
           v-if="item.accuracy != null"
           variant="primary"
         >
           {{ formatPercent(item.accuracy, locale) }}
-        </EducationStatusBadge>
-        <EducationStatusBadge
+        </AppBadge>
+        <AppBadge
+          size="s"
           v-if="item.passed != null"
           :variant="item.passed ? 'success' : 'danger'"
         >
           {{ t(item.passed ? 'education.parentPassed' : 'education.parentNotPassed') }}
-        </EducationStatusBadge>
+        </AppBadge>
         <RouterLink
           v-if="
             canResume &&

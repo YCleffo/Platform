@@ -21,7 +21,7 @@ final readonly class S3Objects
     public function put(string $bucket, string $key, $stream, string $contentType = 'application/octet-stream'): void
     {
         try {
-            $uploader = new ObjectUploader($this->clients->internal(), $bucket, $key, $stream, null, [
+            $uploader = new ObjectUploader($this->clients->internal(), $bucket, $key, $stream, options: [
                 'part_size' => $this->config->multipartPartSize,
                 'mup_threshold' => $this->config->multipartPartSize,
                 'concurrency' => $this->config->transferConcurrency,
@@ -36,22 +36,7 @@ final readonly class S3Objects
     /** @return resource */
     public function open(string $bucket, string $key)
     {
-        try {
-            $result = $this->clients->internal()->getObject([
-                'Bucket' => $bucket, 'Key' => $key, '@http' => ['stream' => true],
-            ]);
-            $body = $result['Body'] ?? null;
-            if (!$body instanceof StreamInterface) {
-                throw new StorageError(503, 's3_unavailable');
-            }
-            $stream = $body->detach();
-            if (!is_resource($stream)) {
-                throw new StorageError(503, 's3_unavailable');
-            }
-            return $stream;
-        } catch (Throwable $error) {
-            throw S3Failure::storage($error);
-        }
+        return $this->openStream($bucket, $key);
     }
 
     /**
@@ -61,13 +46,22 @@ final readonly class S3Objects
      */
     public function openRange(string $bucket, string $key, int $start, int $end)
     {
+        return $this->openStream($bucket, $key, "bytes=$start-$end");
+    }
+
+    /** @return resource */
+    private function openStream(string $bucket, string $key, ?string $range = null)
+    {
         try {
-            $result = $this->clients->internal()->getObject([
+            $params = [
                 'Bucket' => $bucket,
                 'Key' => $key,
-                'Range' => "bytes=$start-$end",
                 '@http' => ['stream' => true],
-            ]);
+            ];
+            if ($range !== null) {
+                $params['Range'] = $range;
+            }
+            $result = $this->clients->internal()->getObject($params);
             $body = $result['Body'] ?? null;
             if (!$body instanceof StreamInterface) {
                 throw new StorageError(503, 's3_unavailable');
@@ -133,8 +127,7 @@ final readonly class S3Objects
                 $this->clients->internal(),
                 ['Bucket' => $bucket, 'Key' => $sourceKey],
                 ['Bucket' => $bucket, 'Key' => $destinationKey],
-                null,
-                [
+                options: [
                     'part_size' => $this->config->multipartPartSize,
                     'concurrency' => $this->config->transferConcurrency,
                 ],
@@ -200,12 +193,7 @@ final readonly class S3Objects
                     if (!is_string($key)) {
                         throw new StorageError(503, 's3_unavailable');
                     }
-                    $time = $object['LastModified'] ?? null;
-                    $modified = match (true) {
-                        $time instanceof DateTimeInterface => DateTimeImmutable::createFromInterface($time),
-                        is_string($time) => new DateTimeImmutable($time),
-                        default => throw new StorageError(503, 's3_unavailable'),
-                    };
+                    $modified = self::timestamp($object['LastModified'] ?? null);
                     if ($modified < $cutoff) {
                         yield ['key' => $key, 'lastModified' => $modified];
                     }
@@ -214,6 +202,15 @@ final readonly class S3Objects
         } catch (Throwable $error) {
             throw S3Failure::storage($error);
         }
+    }
+
+    public static function timestamp(mixed $time): DateTimeImmutable
+    {
+        return match (true) {
+            $time instanceof DateTimeInterface => DateTimeImmutable::createFromInterface($time),
+            is_string($time) && $time !== '' => new DateTimeImmutable($time),
+            default => throw new StorageError(503, 's3_unavailable'),
+        };
     }
 
     public static function objectKey(string $key): string

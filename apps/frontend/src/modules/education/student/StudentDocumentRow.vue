@@ -58,7 +58,7 @@ function select(item: MenuItem): void {
       >
         <AppIcon
           name="eye"
-          :size="18"
+          size="var(--icon-control)"
         />
       </AppButton>
       <AppButton
@@ -72,7 +72,7 @@ function select(item: MenuItem): void {
       >
         <AppIcon
           :name="downloadingPath === props.file.path ? 'spinner' : 'download'"
-          :size="18"
+          size="var(--icon-control)"
         />
       </AppButton>
       <AppContextMenu

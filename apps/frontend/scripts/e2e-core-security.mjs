@@ -1,11 +1,10 @@
 // Real Core HTTP/PostgreSQL/Redis and authenticator codes on a proven disposable runtime.
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { request as playwrightRequest } from 'playwright';
 import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
-import { shellAction, launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
+import { totpFactory, shellAction, launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
 const env = process.env;
 if (process.argv.includes('--check-guard')) { const gate = await evaluateCoreMutationGate(env); assert.equal(gate.allowed, false); console.log('Core Security mutation guard refuses without a proven disposable runtime.'); process.exit(0); }
 // CI serves the disposable frontend with a self-signed certificate; scope that exception here.
@@ -38,16 +37,6 @@ async function request(path, { method = 'GET', body, token = access, status = 20
   if (status !== 200) return;
   return (await response.json()).data;
 }
-function totpGenerator(secret) {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; const bits = [...secret].map(char => alphabet.indexOf(char).toString(2).padStart(5, '0')).join('');
-  const key = Buffer.from(bits.match(/.{8}/g).map(byte => parseInt(byte, 2))); let previous = -1;
-  return async () => {
-    const counter = Math.max(Math.floor(Date.now() / 30000), previous + 1); const wait = counter * 30000 + 250 - Date.now();
-    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait)); previous = counter;
-    const buffer = Buffer.alloc(8); buffer.writeBigUInt64BE(BigInt(counter)); const mac = createHmac('sha1', key).update(buffer).digest();
-    return String((mac.readUInt32BE(mac.at(-1) & 15) & 0x7fffffff) % 1000000).padStart(6, '0');
-  };
-}
 async function login(code) {
   await page.goto(env.APP_URL + '/admin/login?redirect=/admin/security/mfa'); await page.locator('#admin-identifier').fill(actor.email); await page.locator('#admin-password').fill(actor.password);
   await page.locator('form button[type=submit]').click();
@@ -55,8 +44,9 @@ async function login(code) {
   await page.waitForURL(url => url.pathname === '/admin/security/mfa');
 }
 async function confirmIdentity(password = actor.password) {
-  await page.locator('#core-security-confirm-password').fill(password);
-  await page.getByRole('button', { name: 'Confirm password', exact: true }).click();
+  const challenge = page.getByRole('dialog', { name: 'Confirm your identity', exact: true });
+  await challenge.locator('#core-security-confirm-password').fill(password);
+  await challenge.getByRole('button', { name: 'Confirm password', exact: true }).click();
 }
 mkdirSync('screenshots', { recursive: true });
 try {
@@ -83,7 +73,7 @@ try {
   await page.getByText('Other sessions revoked.', { exact: true }).waitFor(); await request('/auth/me', { token: third.accessToken, status: 401 });
   states.push('addressed session and remaining other sessions revoked through UI; current session remains valid');
   await navigateClientSide(page, '/admin/security/mfa'); await page.getByRole('button', { name: 'Connect authenticator', exact: true }).click(); await page.locator('[data-testid="authenticator-setup-secret"]').waitFor();
-  const next = totpGenerator((await page.locator('[data-testid="authenticator-setup-secret"]').textContent()).trim()); const first = await next();
+  const next = totpFactory((await page.locator('[data-testid="authenticator-setup-secret"]').textContent()).trim()); const first = await next();
   await page.locator('#core-mfa-code').fill(first); await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click();
   const codes = page.getByTestId('recovery-codes');
   await codes.locator('li').first().waitFor(); assert.ok((await codes.locator('li').count()) > 0);

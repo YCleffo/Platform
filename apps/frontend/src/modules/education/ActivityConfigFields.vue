@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { actT } from '@/modules/activity/activityI18n';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { ApiError } from '@/shared/api/errors';
@@ -11,20 +12,22 @@ import { useEducationI18n } from './i18n';
 import type { ActivityConfig } from './activityTypes';
 import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
 import { useEducationWorkspace } from './workspace';
-import { useEducationResource } from './resources';
-import EducationState from './EducationState.vue';
+import { useEducationFeedback, useEducationResource } from './resources';
+const { stateError } = useEducationFeedback();
 
 const props = defineProps<{
   modelValue: ActivityConfig;
   activityCode?: string;
   disabled?: boolean;
   assignment?: boolean;
+  externalAttemptLimit?: boolean;
 }>();
 
 const emit = defineEmits<{ 'update:modelValue': [value: ActivityConfig] }>();
 const { t } = useEducationI18n();
 const workspace = useEducationWorkspace();
 
+const math = computed(() => props.activityCode === 'platform-math-sprint');
 const logic = computed(() => props.activityCode === 'platform-logic');
 const assessment = computed(() => props.activityCode === 'platform-assessment');
 const searchInput = ref('');
@@ -127,7 +130,7 @@ const typingModeOptions = computed(() =>
   })),
 );
 const durationOptions = computed(() =>
-  [15, 30, 60].map((seconds) => ({
+  (math.value ? [30, 60, 90, 120] : [15, 30, 60]).map((seconds) => ({
     value: String(seconds),
     label: `${seconds} ${t('education.seconds')}`,
   })),
@@ -178,14 +181,16 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
           show-label
           @update:model-value="setValue('assessmentId', $event)"
         />
-        <EducationState
+        <AppContentState
           v-if="published.error.value"
-          :error="published.error.value"
+          v-bind="stateError(published.error.value)"
+          retry
           @retry="published.refresh"
         />
-        <EducationState
+        <AppContentState
           v-else-if="selected.error.value"
-          :error="selected.error.value"
+          v-bind="stateError(selected.error.value)"
+          retry
           @retry="selected.refresh"
         />
         <p
@@ -203,7 +208,6 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
           {{ t(search ? 'education.noSearchResults' : 'education.noAssessments') }}
         </p>
         <AppPagination
-          v-if="offset > 0 || published.data.value?.nextOffset != null"
           :offset="offset"
           :limit="limit"
           :next-offset="published.data.value?.nextOffset"
@@ -236,19 +240,6 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
           @update:model-value="setNumber('timeLimitSeconds', $event)"
         />
       </AssessmentPolicyFields>
-
-      <AppInput
-        :disabled="disabled"
-        v-if="assignment"
-        id="activity-config-assessment-attempts"
-        :model-value="modelValue.maxAttempts ?? 1"
-        :label="t('education.homeworkMaxAttempts')"
-        type="number"
-        stepper
-        min="1"
-        max="20"
-        @update:model-value="setNumber('maxAttempts', $event)"
-      />
     </template>
 
     <!-- Standard Trainers Settings (Typing / Logic / Math) -->
@@ -256,7 +247,7 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
       <AppDropdown
         :disabled="disabled"
         id="activity-config-language"
-        :model-value="modelValue.language"
+        :model-value="modelValue.language ?? 'ru'"
         :label="t('education.language')"
         :options="languageOptions"
         show-label
@@ -276,6 +267,7 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
       <template v-if="!logic">
         <AppDropdown
           :disabled="disabled"
+          v-if="!math"
           id="activity-config-typing-mode"
           :model-value="modelValue.mode ?? 'words'"
           :label="t('education.typingMode')"
@@ -293,32 +285,6 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
           show-label
           @update:model-value="setNumber('timeLimitSeconds', $event)"
         />
-
-        <template v-if="assignment">
-          <AppInput
-            :disabled="disabled"
-            id="activity-config-min-accuracy"
-            :model-value="modelValue.minAccuracy ?? 0"
-            :label="t('education.minAccuracy')"
-            type="number"
-            stepper
-            min="0"
-            max="100"
-            step="1"
-            @update:model-value="setNumber('minAccuracy', $event)"
-          />
-          <AppInput
-            :disabled="disabled"
-            id="activity-config-target-wpm"
-            :model-value="modelValue.targetWpm ?? 0"
-            :label="t('education.targetWpm')"
-            type="number"
-            stepper
-            min="0"
-            max="500"
-            @update:model-value="setNumber('targetWpm', $event)"
-          />
-        </template>
       </template>
 
       <AppDropdown
@@ -333,18 +299,42 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
       />
 
       <AppInput
+        v-if="assignment && !math"
         :disabled="disabled"
-        v-if="assignment"
-        id="activity-config-attempts"
-        :model-value="modelValue.maxAttempts ?? 5"
-        :label="t('education.homeworkMaxAttempts')"
+        id="activity-config-min-accuracy"
+        :model-value="modelValue.minAccuracy"
+        :label="t('education.minAccuracy')"
         type="number"
         stepper
-        min="1"
-        max="20"
-        @update:model-value="setNumber('maxAttempts', $event)"
+        min="0"
+        max="100"
+        @update:model-value="setNumber('minAccuracy', $event)"
+      />
+      <AppInput
+        v-if="assignment && !logic && !math"
+        :disabled="disabled"
+        id="activity-config-target-wpm"
+        :model-value="modelValue.targetWpm"
+        :label="t('education.targetWpm')"
+        type="number"
+        stepper
+        min="0"
+        max="500"
+        @update:model-value="setNumber('targetWpm', $event)"
       />
     </template>
+    <AppInput
+      v-if="assignment && !externalAttemptLimit"
+      :disabled="disabled"
+      id="activity-config-attempts"
+      :model-value="modelValue.maxAttempts ?? (assessment ? 1 : 5)"
+      :label="t('education.homeworkMaxAttempts')"
+      type="number"
+      stepper
+      min="1"
+      max="20"
+      @update:model-value="setNumber('maxAttempts', $event)"
+    />
   </fieldset>
 </template>
 

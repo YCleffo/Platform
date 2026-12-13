@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Storage\Infrastructure;
 
+use Aws\CommandInterface;
+use Aws\Middleware;
 use Aws\S3\S3Client;
 
 /** Public URLs are signed against the endpoint the client will actually use. */
@@ -39,7 +41,7 @@ final class S3ClientFactory
 
     private function create(string $endpoint): S3Client
     {
-        return new S3Client([
+        $client = new S3Client([
             'version' => 'latest',
             'region' => $this->config->region,
             'endpoint' => $endpoint,
@@ -52,5 +54,14 @@ final class S3ClientFactory
             ],
             'retries' => ['mode' => 'standard', 'max_attempts' => $this->config->maxAttempts],
         ]);
+        // ObjectUploader and ObjectCopier default to an explicit private ACL.
+        // Keep permissions bucket-managed as required by ACL-disabled stores.
+        $client->getHandlerList()->appendInit(Middleware::mapCommand(static function (CommandInterface $command): CommandInterface {
+            if (($command['ACL'] ?? null) === 'private') {
+                unset($command['ACL']);
+            }
+            return $command;
+        }));
+        return $client;
     }
 }

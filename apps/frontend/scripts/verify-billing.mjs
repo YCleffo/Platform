@@ -219,8 +219,11 @@ try {
 
   renewalFailure = 'recent_authentication_required';
   await selectBillingAction(renewalAction);
-  await page.locator('#reauth-password').fill('Fixture-only-password');
-  await page.locator('#reauth-password').locator('xpath=ancestor::form').locator('button[type="submit"]').click();
+  const reauth = page.getByRole('dialog', { name: 'Confirm your identity', exact: true });
+  await reauth.locator('#reauth-password').waitFor();
+  assert.equal(await reauth.getByRole('link', { name: 'Recover access', exact: true }).getAttribute('href'), '/forgot-password');
+  await reauth.locator('#reauth-password').fill('Fixture-only-password');
+  await reauth.locator('form button[type="submit"]').click();
   await page.getByText('Auto-renewal is disabled.', { exact: true }).waitFor(); assert.equal(subscription.status, 'active');
   assert.equal(renewalWrites, 1);
   assert.ok(renewalKeys.at(-1));

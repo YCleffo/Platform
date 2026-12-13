@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import { isTerminalPageError } from '@/shared/ui/feedback/AppErrorState.vue';
+import AppErrorState, { isTerminalPageError } from '@/shared/ui/feedback/AppErrorState.vue';
+import { useToast } from '@/shared/composables/useToast';
+import { formatDateTime } from '@/shared/formatting/date';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -14,10 +18,10 @@ import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useEducationI18n } from '../i18n';
 import { useEducationWorkspace } from '../workspace';
-import { educationPageErrorKind, useEducationError, useEducationResource } from '../resources';
-import { educationApi, type Group } from '../api';
+import { useEducationFeedback, useEducationMutation, useEducationResource } from '../resources';
+import type { Group } from '../educationTypes';
 import EducationGroupPicker from '../EducationGroupPicker.vue';
-import EducationState from '../EducationState.vue';
+import EducationStudentPicker from '../EducationStudentPicker.vue';
 import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
 import { actT } from '@/modules/activity/activityI18n';
 
@@ -30,8 +34,9 @@ const emit = defineEmits<{
 const router = useRouter();
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
-const { n } = useI18n();
-const issue = useEducationError();
+const { n, locale } = useI18n();
+const { issue, stateError, actionFailure } = useEducationFeedback();
+const toast = useToast();
 
 function handleCreate(): void {
   emit('create');
@@ -73,7 +78,7 @@ const { loading } = assessments;
 const error = computed(() =>
   assessments.error.value ? issue(assessments.error.value) : actionError.value,
 );
-const errorKind = computed(() => educationPageErrorKind(assessments.error.value));
+const errorKind = computed(() => resolvePageErrorKind(assessments.error.value));
 const pagination = computed(() => ({
   offset: offset.value,
   limit,
@@ -137,31 +142,22 @@ const assignOpensAt = ref('');
 const assignDueAt = ref('');
 const assignAllowLate = ref(false);
 const assignGroup = ref<Group | null>(null);
-const assignStudents = useEducationResource(
-  (org, signal) =>
-    showAssignModal.value && assignTargetType.value === 'student'
-      ? educationApi.students(org, 0, signal)
-      : Promise.resolve(null),
-  [showAssignModal, assignTargetType],
-);
-const assignTargetTypeOptions = [
+const assignTargetTypeOptions = computed(() => [
   { value: 'group', label: actT('assignGroup') },
   { value: 'student', label: actT('assignStudent') },
-];
-const assignTargetOptions = computed(() =>
-  (assignStudents.data.value?.items ?? []).map((item) => ({
-    value: item.id,
-    label: item.name ?? item.id,
-  })),
-);
+]);
 function setAssignTargetType(value: string | string[]): void {
   const next = Array.isArray(value) ? value[0] : value;
   assignTargetType.value = next === 'student' ? 'student' : 'group';
   assignTargetId.value = '';
   assignGroup.value = null;
 }
-const assigning = ref(false);
-const assignMessage = ref('');
+const assignment = useEducationMutation(() => [
+  showAssignModal.value,
+  assignTargetType.value,
+  assignTargetId.value,
+]);
+const { busy: assigning, uncertain, error: assignmentError } = assignment;
 
 function openAssignModal(item: ActivityItem): void {
   assignAssessment.value = item;
@@ -171,49 +167,71 @@ function openAssignModal(item: ActivityItem): void {
   assignOpensAt.value = '';
   assignDueAt.value = '';
   assignAllowLate.value = false;
-  assignMessage.value = '';
   showAssignModal.value = true;
 }
 const assignReady = computed(
   () =>
+    showAssignModal.value &&
     !!assignTargetId.value &&
     (assignTargetType.value === 'student' || assignGroup.value?.id === assignTargetId.value),
+);
+const history = useEducationResource(
+  (org, signal) =>
+    activityApi.listAssignments(org, assignTargetId.value, assignAssessment.value?.id, signal),
+  [assignTargetId, assignTargetType, () => assignAssessment.value?.id],
+  () => assignReady.value && !!assignAssessment.value,
+);
+const previousAssignment = computed(() =>
+  history.data.value?.items.find(
+    (item) =>
+      item.activityId === assignAssessment.value?.id &&
+      item.targetId === assignTargetId.value &&
+      item.targetType === assignTargetType.value,
+  ),
+);
+const canAssign = computed(
+  () =>
+    assignReady.value &&
+    !!history.data.value &&
+    !history.loading.value &&
+    !history.error.value &&
+    !assigning.value &&
+    !uncertain.value,
 );
 watch(
   () => workspace.revision,
   () => {
     actionError.value = '';
     showAssignModal.value = false;
-    assigning.value = false;
     assignTargetId.value = '';
     assignGroup.value = null;
   },
 );
 
-async function submitAssign(): Promise<void> {
-  const org = workspace.organizationId;
-  if (!org || !assignAssessment.value || !assignReady.value || assigning.value) return;
-  const revision = workspace.revision;
-  assigning.value = true;
-  assignMessage.value = '';
-  try {
-    await activityApi.assignActivity(org, assignAssessment.value.id, {
-      targetType: assignTargetType.value,
-      targetId: assignTargetId.value,
-      opensAt: assignOpensAt.value ? new Date(assignOpensAt.value).toISOString() : undefined,
-      dueAt: assignDueAt.value ? new Date(assignDueAt.value).toISOString() : undefined,
-      allowLate: assignAllowLate.value,
-    });
-    if (revision !== workspace.revision) return;
-    assignMessage.value = actT('assignSuccess');
-    setTimeout(() => {
-      if (revision === workspace.revision) showAssignModal.value = false;
-    }, 600);
-  } catch (caught) {
-    if (revision === workspace.revision) assignMessage.value = issue(caught);
-  } finally {
-    if (revision === workspace.revision) assigning.value = false;
+async function checkAssignments(): Promise<void> {
+  await history.refresh();
+  if (!history.loading.value && !history.error.value && history.data.value) {
+    uncertain.value = false;
+    assignmentError.value = null;
   }
+}
+function submitAssign(): void {
+  const assessmentId = assignAssessment.value?.id;
+  if (!assessmentId || !canAssign.value) return;
+  void assignment.run(
+    () =>
+      activityApi.assignActivity(workspace.organizationId, assessmentId, {
+        targetType: assignTargetType.value,
+        targetId: assignTargetId.value,
+        opensAt: assignOpensAt.value ? new Date(assignOpensAt.value).toISOString() : undefined,
+        dueAt: assignDueAt.value ? new Date(assignDueAt.value).toISOString() : undefined,
+        allowLate: assignAllowLate.value,
+      }),
+    () => {
+      toast.success(actT('assignSuccess'));
+      showAssignModal.value = false;
+    },
+  );
 }
 
 function viewAttempts(assessment: ActivityItem): void {
@@ -249,13 +267,14 @@ async function quickPublish(item: ActivityItem): Promise<void> {
     @retry="assessments.refresh"
   >
     <AppDataTable
+      refreshable
       :columns="columns"
       :rows="items"
       :label="t('education.assessments')"
       :loading="loading"
       :error="error || null"
       :empty="t('education.noAssessments')"
-      :search-active="Boolean(submittedSearch || statusFilter)"
+      :search-active="Boolean(submittedSearch || search.trim() || statusFilter)"
       :search-empty="t('education.noSearchResults')"
       mobile-layout="accordion"
       :pagination="pagination"
@@ -284,17 +303,7 @@ async function quickPublish(item: ActivityItem): Promise<void> {
           @update:model-value="submitSearch"
         />
       </template>
-      <template #toolbar-actions="{ compact }">
-        <AppButton
-          :label="t('education.refresh')"
-          :icon="compact ? undefined : 'restart'"
-          :leading-icon="compact ? 'restart' : undefined"
-          :loading="loading"
-          variant="secondary"
-          @click="assessments.refresh"
-        >
-          <template v-if="compact">{{ t('education.refresh') }}</template>
-        </AppButton>
+      <template #toolbar-actions>
         <AppButton
           type="button"
           leading-icon="plus"
@@ -366,6 +375,7 @@ async function quickPublish(item: ActivityItem): Promise<void> {
     <template #overlays>
       <AppDialog
         v-model="showAssignModal"
+        :persistent="assigning"
         :title="actT('assignAssessment')"
         :description="assignAssessment?.title"
       >
@@ -375,6 +385,7 @@ async function quickPublish(item: ActivityItem): Promise<void> {
             v-model="assignTargetType"
             :label="actT('assignTargetType')"
             :options="assignTargetTypeOptions"
+            :disabled="assigning"
             show-label
             @update:model-value="setAssignTargetType"
           />
@@ -386,30 +397,48 @@ async function quickPublish(item: ActivityItem): Promise<void> {
             :disabled="assigning"
             @update:selection="assignGroup = $event"
           />
-          <EducationState
-            v-else-if="assignStudents.error.value || assignStudents.loading.value"
-            :error="assignStudents.error.value"
-            :loading="assignStudents.loading.value"
-            @retry="assignStudents.refresh"
-          />
-          <AppDropdown
+          <EducationStudentPicker
             v-else
             id="assessment-assign-target"
             v-model="assignTargetId"
             :label="actT('assignTarget')"
-            :options="assignTargetOptions"
-            show-label
+            :disabled="assigning"
           />
+          <AppContentState
+            v-if="assignReady"
+            compact
+            :loading="history.loading.value"
+            v-bind="stateError(history.error.value)"
+            retry
+            @retry="checkAssignments"
+          >
+            <p
+              v-if="previousAssignment"
+              role="status"
+            >
+              {{
+                actT('assignPrevious', {
+                  date: formatDateTime(
+                    previousAssignment.createdAt,
+                    locale,
+                    workspace.header?.timezone,
+                  ),
+                })
+              }}
+            </p>
+          </AppContentState>
           <div class="edu-grid-2">
             <AppInput
               id="assessment-assign-opens-at"
               v-model="assignOpensAt"
+              :disabled="assigning"
               :label="actT('opensAtLabel')"
               type="datetime-local"
             />
             <AppInput
               id="assessment-assign-due-at"
               v-model="assignDueAt"
+              :disabled="assigning"
               :label="actT('dueAtLabel')"
               type="datetime-local"
             />
@@ -417,17 +446,24 @@ async function quickPublish(item: ActivityItem): Promise<void> {
           <AppCheckbox
             id="assessment-assign-allow-late"
             v-model="assignAllowLate"
+            :disabled="assigning"
             :label="actT('allowLateLabel')"
           />
-          <p v-if="assignMessage">{{ assignMessage }}</p>
+          <AppErrorState
+            v-if="!history.loading.value && !history.error.value"
+            inline
+            v-bind="actionFailure(assignmentError, uncertain)"
+            @retry="checkAssignments"
+          />
           <div class="app-inline-actions">
             <AppButton
               type="button"
-              :disabled="assigning || !assignReady"
+              :disabled="!canAssign"
+              :loading="assigning"
               @click="submitAssign"
               variant="primary"
             >
-              {{ actT('assignSubmit') }}
+              {{ actT(previousAssignment ? 'assignAgain' : 'assignSubmit') }}
             </AppButton>
           </div>
         </div>

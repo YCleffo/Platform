@@ -1,3 +1,5 @@
+import { isUuid as uuid, isRecord as record, isString as string } from '@/shared/api/guards';
+import { type Guard, integer, instant, pageGuard } from '../educationGuards';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import {
   educationUpload,
@@ -7,7 +9,7 @@ import {
 } from '../fileTransfer';
 import { ApiError, ApiResponseError } from '@/shared/api/errors';
 import { invalidateEducationCache } from '../cache';
-import type { Page, ResultStatus } from '../api';
+import type { Page, ResultStatus } from '../educationTypes';
 import type { ActivityConfig } from '../activityTypes';
 
 export const assignmentStates = ['DRAFT', 'PUBLISHED', 'CLOSED', 'ARCHIVED'] as const;
@@ -153,16 +155,6 @@ export interface HomeworkSummaryData {
   recent: { items: HomeworkStudentRow[] } | null;
 }
 
-type Guard<T> = (value: unknown) => value is T;
-const record = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
-const string = (v: unknown): v is string => typeof v === 'string';
-const integer = (v: unknown): v is number =>
-  typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
-const uuid = (v: unknown): v is string =>
-  string(v) && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
-const instant = (v: unknown): v is string =>
-  string(v) && v.includes('T') && Number.isFinite(Date.parse(v));
 const fileGuard: Guard<HomeworkFile> = (v): v is HomeworkFile =>
   record(v) && uuid(v.id) && string(v.name) && string(v.mime) && integer(v.sizeBytes);
 export const homeworkAssignmentGuard: Guard<HomeworkAssignment> = (v): v is HomeworkAssignment =>
@@ -229,17 +221,10 @@ const historyGuard: Guard<HomeworkHistory> = (v): v is HomeworkHistory =>
 const progressGuard: Guard<HomeworkProgress> = (v): v is HomeworkProgress =>
   record(v) &&
   ['assigned', 'completed', 'pendingReview', 'returned', 'overdue'].every((k) => integer(v[k]));
-const pageGuard =
-  <T>(item: Guard<T>): Guard<HomeworkPage<T>> =>
-  (v): v is HomeworkPage<T> =>
-    record(v) &&
-    Array.isArray(v.items) &&
-    v.items.length <= 50 &&
-    v.items.every(item) &&
-    integer(v.limit) &&
-    integer(v.offset) &&
-    (v.nextOffset === null || integer(v.nextOffset)) &&
-    instant(v.now);
+function homeworkPageGuard<T>(item: Guard<T>): Guard<HomeworkPage<T>> {
+  const page = pageGuard(item);
+  return (v): v is HomeworkPage<T> => page(v) && 'now' in v && instant(v.now);
+}
 const studentRowGuard: Guard<HomeworkStudentRow> = (v): v is HomeworkStudentRow =>
   homeworkAssignmentGuard(v) ||
   (record(v) &&
@@ -306,7 +291,7 @@ export const homeworkApi = {
     request(
       org,
       `/homework?${homeworkQuery(filters)}`,
-      pageGuard(homeworkAssignmentGuard),
+      homeworkPageGuard(homeworkAssignmentGuard),
       'GET',
       undefined,
       signal,
@@ -328,7 +313,7 @@ export const homeworkApi = {
     request(
       org,
       `/homework/${pathId(id)}/history?offset=${offset}`,
-      pageGuard(historyGuard),
+      homeworkPageGuard(historyGuard),
       'GET',
       undefined,
       signal,
@@ -337,7 +322,7 @@ export const homeworkApi = {
     request(
       org,
       `/homework/${pathId(id)}/submissions?offset=${offset}`,
-      pageGuard(recipientGuard),
+      homeworkPageGuard(recipientGuard),
       'GET',
       undefined,
       signal,
@@ -377,7 +362,7 @@ export const homeworkApi = {
     request(
       org,
       `/student/homework?${homeworkQuery(filters)}`,
-      pageGuard(studentRowGuard),
+      homeworkPageGuard(studentRowGuard),
       'GET',
       undefined,
       signal,

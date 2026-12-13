@@ -16,7 +16,7 @@ defineProps<{
     :variant="variant"
   >
     <MoreHorizontal
-      :size="18"
+      size="var(--icon-control)"
       aria-hidden="true"
     />
   </AppIconButton>

@@ -2,7 +2,9 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '@/shared/i18n';
-import type { JournalEntry } from './api';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import EducationStudentPicker from './EducationStudentPicker.vue';
+import type { JournalEntry } from './educationTypes';
 import JournalView from './JournalView.vue';
 
 const mocks = vi.hoisted(() => ({
@@ -56,7 +58,9 @@ beforeEach(() => {
   media = new EventTarget();
   Object.defineProperty(media, 'matches', { get: () => compact });
   vi.stubGlobal('matchMedia', () => media);
-  mocks.api.groupStudents.mockReset().mockResolvedValue({ items: [] });
+  mocks.api.groupStudents
+    .mockReset()
+    .mockResolvedValue({ items: [], offset: 0, limit: 50, nextOffset: null });
   mocks.api.groupPrograms.mockReset().mockResolvedValue({ items: [] });
   mocks.api.journal.mockReset().mockResolvedValue({ items: [lesson], nextOffset: null });
 });
@@ -94,6 +98,18 @@ describe('responsive journal', () => {
     await flushPromises();
     expect(wrapper.find('.edu-journal-matrix').exists()).toBe(false);
     expect(wrapper.find('#education-journal-student').exists()).toBe(true);
+    const students = wrapper.getComponent(EducationStudentPicker).getComponent(AppDropdown);
+    expect(students.props()).toMatchObject({
+      searchable: 'remote',
+      options: expect.arrayContaining([{ label: 'Ada', value: 'student-a' }]),
+    });
+    expect(mocks.api.groupStudents).toHaveBeenCalledWith(
+      'school',
+      'group',
+      0,
+      expect.any(AbortSignal),
+      '',
+    );
     expect(wrapper.get('#education-journal-preset').text()).toBe(
       i18n.global.t('education.quarter2'),
     );

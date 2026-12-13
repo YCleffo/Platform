@@ -65,11 +65,7 @@ async function main() {
   const resendEmail = `e2e-resend-${runId}@example.test`;
   const resetEmail = `e2e-reset-${runId}@example.test`;
   const oldPassword = `${PASSWORD}-old`;
-  const browser = await launchBrowser(
-    process.env.E2E_LOOPBACK_ALIAS === '1'
-      ? { args: ['--host-resolver-rules=MAP e2e.platform.test 127.0.0.1'] }
-      : {},
-  );
+  const browser = await launchBrowser();
   const pageErrors = [];
   const context = await browser.newContext({ viewport: { width: 393, height: 852 }, ignoreHTTPSErrors: true });
   await context.addInitScript(() => localStorage.setItem('platform.locale', 'en'));

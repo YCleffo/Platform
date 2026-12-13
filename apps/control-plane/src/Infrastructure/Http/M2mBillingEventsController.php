@@ -58,6 +58,20 @@ final readonly class M2mBillingEventsController
             : new JsonResponse(['recipient' => $this->recipient->active($identity->deploymentId)], headers: ['Cache-Control' => 'no-store']);
     }
 
+    #[Route('/api/m2m/billing/recipient/status', name: 'm2m_billing_recipient_status', methods: ['POST'])]
+    public function recipientStatus(Request $request): JsonResponse
+    {
+        $identity = $this->identity($request, true);
+        if ($identity instanceof JsonResponse) {
+            return $identity;
+        }
+        $data = ApiRequest::json($request);
+        $recipient = $this->recipient->proposal($identity->deploymentId,
+            ApiRequest::string($data, 'installation_id'), ApiRequest::string($data, 'organization_id'),
+            ApiRequest::string($data, 'account_id'));
+        return new JsonResponse(['proposal' => $recipient], headers: ['Cache-Control' => 'no-store']);
+    }
+
     #[Route('/api/m2m/billing/recipient/confirm', name: 'm2m_billing_recipient_confirm', methods: ['POST'])]
     public function confirm(Request $request): JsonResponse
     {

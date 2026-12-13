@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import { computed, ref } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
@@ -10,11 +12,10 @@ import { studentPortalApi } from '../student/api';
 import { parentApi } from '../parent/api';
 import { useParentResource } from '../parent/resources';
 import { homeworkApi, studentAssignment, studentState } from '../homework/api';
-import { useOrganizationResource } from '../organizationResource';
+import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
 import { activityApi } from '../activityApi';
-import { educationPageErrorKind, useEducationError } from '../resources';
+import { useEducationFeedback } from '../resources';
 import { useEducationI18n } from '../i18n';
-import EducationState from '../EducationState.vue';
 import { learningEvents } from './learningEvents';
 
 const props = defineProps<{
@@ -25,7 +26,7 @@ const props = defineProps<{
   lessonLink?: (id: string) => RouteLocationRaw;
 }>();
 const { t } = useEducationI18n();
-const issue = useEducationError();
+const { issue, stateError } = useEducationFeedback();
 const period = ref<AppCalendarPeriod>({ mode: 'month', date: props.initialDate });
 const today = computed(() => zonedDay(new Date().toISOString(), props.timezone));
 // Each cabinet accepts at most 31 civil days, including both endpoints.
@@ -112,7 +113,7 @@ const calendar = computed(() =>
     :loading="lessons.loading.value"
     :refreshing="progress.loading.value || homework.loading.value"
     :error="lessons.error.value ? issue(lessons.error.value) : null"
-    :error-kind="educationPageErrorKind(lessons.error.value)"
+    :error-kind="resolvePageErrorKind(lessons.error.value)"
     :empty="t('education.learningCalendarEmpty')"
     @retry="lessons.refresh"
   />
@@ -152,14 +153,16 @@ const calendar = computed(() =>
       {{ t('education.calendarMoreHomework') }}
     </RouterLink>
   </template>
-  <EducationState
+  <AppContentState
     v-if="progress.error.value"
-    :error="progress.error.value"
+    v-bind="stateError(progress.error.value)"
+    retry
     @retry="progress.refresh"
   />
-  <EducationState
+  <AppContentState
     v-if="homework.error.value"
-    :error="homework.error.value"
+    v-bind="stateError(homework.error.value)"
+    retry
     @retry="homework.refresh"
   />
 </template>

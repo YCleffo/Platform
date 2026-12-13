@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError } from '@/shared/api/errors';
+import { ApiError, ApiResponseError } from '@/shared/api/errors';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import {
   extractRestoreConflict,
@@ -17,6 +17,30 @@ vi.mock('@/shared/api/core/adminHttp', () => ({
 describe('workspaceApi', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('saves a single completed upload without local file metadata and validates the receipt', async () => {
+    const body = {
+      actionKey: 'media.upload',
+      status: 'completed',
+      entityType: 'workspace.upload',
+      entityId: 'batch',
+    };
+    const op = { ...body, id: 'op', organizationId: 'org-1' };
+    vi.mocked(coreAdminHttp.request).mockResolvedValueOnce(op);
+    expect(await workspaceApi.saveUpload('org-1', 'batch')).toMatchObject({
+      id: 'op',
+      actionCode: 'media.upload',
+    });
+    expect(coreAdminHttp.request).toHaveBeenCalledWith('/workspace/operations', {
+      method: 'POST',
+      headers: { 'X-Education-Organization': 'org-1' },
+      body,
+    });
+    vi.mocked(coreAdminHttp.request).mockResolvedValueOnce({ ...op, organizationId: 'org-2' });
+    await expect(workspaceApi.saveUpload('org-1', 'batch')).rejects.toBeInstanceOf(
+      ApiResponseError,
+    );
   });
 
   it('requests workspace dashboard with organization header', async () => {
@@ -77,7 +101,7 @@ describe('workspaceApi', () => {
     });
   });
 
-  it('executes actions, manages operations, trash, and preferences', async () => {
+  it('executes actions, manages operations and trash', async () => {
     vi.mocked(coreAdminHttp.request).mockResolvedValue({ ok: true });
 
     await workspaceApi.executeAction({
@@ -132,13 +156,49 @@ describe('workspaceApi', () => {
       body: {},
       headers: { 'X-Education-Organization': 'org-1' },
     });
+  });
 
-    await workspaceApi.updatePreferences({ defaultScope: 'all' });
+  it('sends one preference and preserves organization overrides alongside global values', async () => {
+    const headers = { 'X-Education-Organization': 'org-1' };
+    const signal = new AbortController().signal;
+    const key = 'defaultScope';
+    const updatedAt = '2026-12-13T12:00:00Z';
+    const result = {
+      preferences: { defaultScope: 'all' },
+      items: [
+        { key, updatedAt, value: 'all', organizationId: 'org-1' },
+        { key, updatedAt, value: 'current', organizationId: null },
+      ],
+    };
+    vi.mocked(coreAdminHttp.request)
+      .mockResolvedValueOnce({ preferences: [], items: [] })
+      .mockResolvedValueOnce(result);
+    await expect(workspaceApi.getPreferences('org-1', signal)).resolves.toEqual({
+      preferences: {},
+      items: [],
+    });
+    expect(coreAdminHttp.request).toHaveBeenCalledWith('/workspace/preferences', {
+      method: 'GET',
+      headers,
+      signal,
+    });
+    const preference = { key, value: 'all', scope: 'organization' } as const;
+    await expect(workspaceApi.updatePreferences(preference, 'org-1')).resolves.toEqual(result);
     expect(coreAdminHttp.request).toHaveBeenCalledWith('/workspace/preferences', {
       method: 'PUT',
-      body: { defaultScope: 'all' },
-      headers: undefined,
+      body: { key: 'defaultScope', value: 'all', scope: 'organization' },
+      headers,
     });
+  });
+
+  it('rejects preferences from another organization', async () => {
+    vi.mocked(coreAdminHttp.request).mockResolvedValueOnce({
+      preferences: { theme: 'dark' },
+      items: [
+        { key: 'theme', value: 'dark', updatedAt: '2026-12-13T12:00:00Z', organizationId: 'org-2' },
+      ],
+    });
+    await expect(workspaceApi.getPreferences('org-1')).rejects.toBeInstanceOf(ApiResponseError);
   });
 
   it('extracts restore conflict, confirmation required, and undo window expired errors', () => {

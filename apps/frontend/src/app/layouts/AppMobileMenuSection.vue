@@ -36,13 +36,13 @@ const emit = defineEmits<{
       >
         <component
           :is="link.icon"
-          :size="18"
+          size="var(--icon-control)"
         />
       </span>
       <span class="mobile-menu__link-label">{{ link.label }}</span>
       <ChevronRight
         class="mobile-menu__link-arrow"
-        :size="16"
+        size="var(--icon-s)"
         aria-hidden="true"
       />
     </AppNavLink>

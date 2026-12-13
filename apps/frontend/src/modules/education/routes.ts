@@ -1,8 +1,11 @@
 import { interfaceRoutes } from '@/modules/settings/interfaceRoutes';
 import type { RouteRecordRaw } from 'vue-router';
 import AuthLayout from '@/app/layouts/AuthLayout.vue';
+import { studentRunnerContext } from './student/session';
 
 const portalSection = () => import('./portal/PortalSectionView.vue');
+const invitationActivation = () => import('./InvitationActivationView.vue');
+const studentActivity = () => import('./student/StudentActivityView.vue');
 const create = () => import('./CreateView.vue');
 export const educationRoutes: RouteRecordRaw[] = [
   {
@@ -10,7 +13,11 @@ export const educationRoutes: RouteRecordRaw[] = [
     component: AuthLayout,
     meta: { requiresEducationAuth: true },
     children: [
-      { path: '', name: 'education-contexts', component: () => import('./EducationContextView.vue') },
+      {
+        path: '',
+        name: 'education-contexts',
+        component: () => import('./EducationContextView.vue'),
+      },
     ],
   },
   {
@@ -20,7 +27,8 @@ export const educationRoutes: RouteRecordRaw[] = [
       {
         path: '',
         name: 'education-parent-activate',
-        component: () => import('./parent/ParentActivationView.vue'),
+        component: invitationActivation,
+        props: { audience: 'parent' },
       },
     ],
   },
@@ -32,7 +40,8 @@ export const educationRoutes: RouteRecordRaw[] = [
       {
         path: '',
         name: 'education-student-activate',
-        component: () => import('./student/StudentActivationView.vue'),
+        component: invitationActivation,
+        props: { audience: 'student' },
       },
     ],
   },
@@ -57,7 +66,9 @@ export const educationRoutes: RouteRecordRaw[] = [
   {
     path: '/education/login',
     component: AuthLayout,
-    children: [{ path: '', name: 'education-login', component: () => import('./EducationLoginView.vue') }],
+    children: [
+      { path: '', name: 'education-login', component: () => import('./EducationLoginView.vue') },
+    ],
   },
   {
     path: '/education',
@@ -317,9 +328,10 @@ export const educationRoutes: RouteRecordRaw[] = [
           {
             path: 'assessments/:id',
             name: 'education-student-assessment-runner',
-            component: () => import('./assessment/StudentAssessmentRunner.vue'),
+            component: () => import('@/modules/activity/ActivityRunnerView.vue'),
             props: (route) => ({
-              assessmentId: typeof route.params.id === 'string' ? route.params.id : undefined,
+              ...studentRunnerContext.value,
+              activityId: typeof route.params.id === 'string' ? route.params.id : undefined,
               attemptId:
                 typeof route.query.attemptId === 'string' ? route.query.attemptId : undefined,
               assignmentId:
@@ -330,13 +342,15 @@ export const educationRoutes: RouteRecordRaw[] = [
           {
             path: 'typing/:code',
             name: 'education-student-typing',
-            component: () => import('./student/StudentTypingView.vue'),
+            component: studentActivity,
+            props: { plugin: 'platform-typing' },
             meta: { educationTab: 'none', studentNavigation: 'education-student-activities' },
           },
           {
             path: 'logic/:code',
             name: 'education-student-logic',
-            component: () => import('./student/StudentLogicView.vue'),
+            component: studentActivity,
+            props: { plugin: 'platform-logic' },
             meta: { educationTab: 'none', studentNavigation: 'education-student-activities' },
           },
           {

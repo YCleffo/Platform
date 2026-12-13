@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { matchesShortcut, shortcutAria } from '@/shared/navigation/shortcuts';
+import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
+import { shortcutAria } from '@/shared/navigation/shortcuts';
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatPercent } from '@/shared/formatting/number';
-import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import type { PDFDocumentLoadingTask } from 'pdfjs-dist';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
@@ -32,7 +33,7 @@ import {
 import { PreviewLimitError, previewText, readPreviewBytes } from '@/shared/media/documentBytes';
 import type { OfficeSection } from '@/shared/media/officePreview';
 import type { TextRun } from '@/shared/media/textHighlight';
-
+import { usePdfPages } from './usePdfPages';
 const props = defineProps<{ file: ViewerFile }>();
 const emit = defineEmits<{ focusActions: [] }>();
 const { t, locale } = useI18n();
@@ -43,9 +44,30 @@ const toolPanel = ref<HTMLElement>();
 const capability = computed(() => fileCapability(props.file));
 const state = ref<'loading' | 'ready' | 'unsupported' | 'error' | 'limited'>('loading');
 const retry = ref(0);
-const canvas = ref<HTMLCanvasElement>();
-const scrollArea = ref<HTMLElement>();
-const canvasWidth = ref(720);
+const {
+  canvas,
+  scrollArea,
+  pdf,
+  page,
+  pageInput,
+  zoom,
+  query,
+  searching,
+  renderPending,
+  searchMessage,
+  pageText,
+  matches,
+  match,
+  resetPdf,
+  go,
+  changeZoom,
+  find,
+  nextMatch,
+  documentSearchShortcut,
+  pageKey,
+} = usePdfPages(() => {
+  state.value = 'error';
+});
 const runs = shallowRef<TextRun[]>([]);
 const text = ref('');
 const narrow = useMediaQuery('(max-width: 767px)');
@@ -53,19 +75,7 @@ const wrapCode = ref(narrow.value);
 const sections = shallowRef<OfficeSection[]>([]);
 const section = ref(0);
 const truncated = ref(false);
-const pdf = shallowRef<PDFDocumentProxy>();
-const page = ref(1);
-const pageInput = ref(1);
-const zoom = ref(100);
-const query = ref('');
-const searching = ref(false);
-const renderPending = ref(false);
-const searchMessage = ref('');
 const copyMessage = ref('');
-const pageText = ref('');
-const matches = ref<number[]>([]);
-const match = ref(0);
-let search: AbortController | undefined;
 
 const activeSection = computed(() => sections.value[section.value]);
 const codeLines = computed(() => {
@@ -109,21 +119,17 @@ watch(
     };
     cleanup(() => {
       controller.abort();
-      search?.abort();
       destroy();
     });
     state.value = 'loading';
-    pdf.value = undefined;
+    resetPdf();
     runs.value = [];
     sections.value = [];
-    text.value = pageText.value = query.value = searchMessage.value = copyMessage.value = '';
-    page.value = pageInput.value = 1;
-    zoom.value = 100;
+    text.value = copyMessage.value = '';
     section.value = 0;
     truncated.value = false;
     wrapCode.value = narrow.value;
     tool.value = null;
-    matches.value = [];
 
     const fail = (error: unknown) => {
       if (signal.aborted) return;
@@ -180,198 +186,11 @@ watch(
   { immediate: true },
 );
 
-function go(value: number) {
-  page.value = pageInput.value = Math.max(
-    1,
-    Math.min(pdf.value?.numPages ?? 1, Math.trunc(value) || 1),
-  );
-}
-
-function changeZoom(delta: number) {
-  zoom.value = Math.max(50, Math.min(300, zoom.value + delta));
-}
-
-async function extractPageText(document: PDFDocumentProxy, number: number) {
-  const reader = (await document.getPage(number)).streamTextContent().getReader();
-  const limit = 512_000;
-  let text = '';
-  try {
-    while (text.length < limit) {
-      const { done, value } = await reader.read();
-      if (done) return text;
-      for (const item of value.items) {
-        if ('str' in item)
-          text += item.str.slice(0, limit - text.length) + (item.hasEOL ? '\n' : ' ');
-        if (text.length >= limit) break;
-      }
-    }
-    await reader.cancel();
-    return text;
-  } finally {
-    reader.releaseLock();
-  }
-}
-
-watch(scrollArea, (element, _old, cleanup) => {
-  if (!element) return;
-  const resize = () => {
-    const style = getComputedStyle(element);
-    canvasWidth.value = Math.max(
-      100,
-      element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
-    );
-  };
-  resize();
-  if (typeof ResizeObserver === 'undefined') return;
-  const observer = new ResizeObserver(resize);
-  observer.observe(element);
-  cleanup(() => observer.disconnect());
-});
-
-watch(
-  [pdf, page, zoom, canvas, canvasWidth],
-  ([document, number, scale, target, available], _old, cleanup) => {
-    let cancelled = false;
-    let task: RenderTask | undefined;
-    cleanup(() => {
-      cancelled = true;
-      task?.cancel();
-    });
-    pageText.value = '';
-    renderPending.value = false;
-    if (!document || !target) return;
-    renderPending.value = true;
-    void (async () => {
-      const current = await document.getPage(number);
-      if (cancelled) return;
-      const base = current.getViewport({ scale: 1 });
-      if (
-        !Number.isFinite(base.height) ||
-        !Number.isFinite(base.width) ||
-        base.height <= 0 ||
-        base.width <= 0
-      ) {
-        throw new Error('Invalid PDF page dimensions');
-      }
-      const viewport = current.getViewport({
-        scale: Math.min(
-          8192 / Math.max(base.width, base.height),
-          (Math.min(1.5, available / base.width) * scale) / 100,
-        ),
-      });
-      const density = Math.min(
-        window.devicePixelRatio || 1,
-        2,
-        Math.sqrt(8_000_000 / (viewport.width * viewport.height)),
-      );
-      target.width = Math.max(1, Math.floor(viewport.width * density));
-      target.height = Math.max(1, Math.floor(viewport.height * density));
-      target.style.width = Math.round(viewport.width) + 'px';
-      target.style.height = Math.round(viewport.height) + 'px';
-      task = current.render({
-        canvas: target,
-        viewport,
-        transform: [density, 0, 0, density, 0, 0],
-      });
-      await task.promise;
-      if (cancelled) return;
-      renderPending.value = false;
-      const value = await extractPageText(document, number);
-      if (!cancelled) pageText.value = value;
-    })().catch(() => {
-      if (!cancelled) {
-        renderPending.value = false;
-        state.value = 'error';
-      }
-    });
-  },
-  { flush: 'post' },
-);
-
-watch(query, () => {
-  search?.abort();
-  searching.value = false;
-  searchMessage.value = '';
-  matches.value = [];
-});
-
-async function find() {
-  const document = pdf.value;
-  const needle = query.value.trim().toLocaleLowerCase();
-  if (!document || !needle) return;
-  search?.abort();
-  const controller = new AbortController();
-  search = controller;
-  searching.value = true;
-  matches.value = [];
-  searchMessage.value = '';
-  const normalize = (value: string) => value.toLocaleLowerCase().replace(/\s+/g, ' ');
-  const start = page.value;
-  try {
-    for (let offset = 0; offset < document.numPages; offset++) {
-      const number = ((start - 1 + offset) % document.numPages) + 1;
-      const value = await extractPageText(document, number);
-      if (controller.signal.aborted) return;
-      if (normalize(value).includes(normalize(needle))) {
-        if (!matches.value.length) {
-          match.value = 0;
-          go(number);
-        }
-        matches.value.push(number);
-      }
-    }
-    if (!matches.value.length) searchMessage.value = 'media.searchEmpty';
-  } catch {
-    if (!controller.signal.aborted) searchMessage.value = 'media.unavailable';
-  } finally {
-    if (search === controller) searching.value = false;
-  }
-}
-
-function nextMatch(direction: number) {
-  const count = matches.value.length;
-  if (!count) return;
-  match.value = (match.value + direction + count) % count;
-  go(matches.value[match.value]!);
-}
-
-function documentSearchShortcut(event: KeyboardEvent): void {
-  const direction = matchesShortcut(event, 'documentNext')
-    ? 1
-    : matchesShortcut(event, 'documentPrevious')
-      ? -1
-      : 0;
-  if (!direction) return;
-  event.preventDefault();
-  nextMatch(direction);
-}
-
 async function copy() {
   const current = props.file;
   const copied = await writeClipboardText(copyText.value);
   if (props.file === current) copyMessage.value = copied ? 'media.copiedText' : 'media.unavailable';
 }
-
-function pageKey(event: KeyboardEvent) {
-  if (event.altKey || event.ctrlKey || event.metaKey) return;
-  const destination: Record<string, number> = {
-    ArrowLeft: page.value - 1,
-    ArrowRight: page.value + 1,
-    PageUp: page.value - 1,
-    PageDown: page.value + 1,
-    Home: 1,
-    End: pdf.value?.numPages ?? 1,
-  };
-  const number = destination[event.key];
-  if (number === undefined) return;
-  event.preventDefault();
-  go(number);
-}
-
-watch(page, async () => {
-  await nextTick();
-  if (scrollArea.value) scrollArea.value.scrollTop = 0;
-});
 
 const actions = computed<MenuItem[]>(() => {
   if (state.value !== 'ready') return [];
@@ -625,31 +444,47 @@ defineExpose({ actions, action });
             required
           />
         </form>
-        <pre
+        <AppScrollArea
           v-else
-          class="document-content document-extracted app-scroll-surface"
-          tabindex="0"
-          >{{ pageText }}</pre>
-      </section>
-      <div
-        v-if="pdf"
-        ref="scrollArea"
-        class="document-canvas app-scroll-surface"
-        tabindex="0"
-        :aria-label="t('media.page')"
-        @keydown="pageKey"
-      >
-        <p
-          v-if="renderPending"
-          role="status"
+          v-slot="{ viewport }"
+          overlay
+          horizontal
+          :label="file.name"
         >
-          {{ t('media.loading') }}
-        </p>
-        <canvas
-          ref="canvas"
-          :aria-label="t('media.page') + ' ' + page"
-        />
-      </div>
+          <pre
+            v-bind="viewport"
+            class="document-content document-extracted"
+            tabindex="0"
+            >{{ pageText }}</pre>
+        </AppScrollArea>
+      </section>
+      <AppScrollArea
+        v-if="pdf"
+        v-model:element="scrollArea"
+        v-slot="{ viewport }"
+        overlay
+        horizontal
+        :label="file.name"
+      >
+        <div
+          v-bind="viewport"
+          class="document-canvas"
+          tabindex="0"
+          :aria-label="t('media.page')"
+          @keydown="pageKey"
+        >
+          <p
+            v-if="renderPending"
+            role="status"
+          >
+            {{ t('media.loading') }}
+          </p>
+          <canvas
+            ref="canvas"
+            :aria-label="t('media.page') + ' ' + page"
+          />
+        </div>
+      </AppScrollArea>
       <template v-else-if="capability === 'office'">
         <div
           v-if="sections.length > 1"
@@ -664,59 +499,68 @@ defineExpose({ actions, action });
         >
           {{ t('media.previewTruncated') }}
         </p>
-        <div
+        <AppScrollArea
           v-if="copyText.trim()"
-          class="document-content document-office app-scroll-surface"
-          tabindex="0"
-          :aria-label="file.name"
+          v-slot="{ viewport }"
+          overlay
+          horizontal
+          :label="file.name"
         >
-          <template
-            v-for="(block, blockIndex) in activeSection?.blocks"
-            :key="blockIndex"
+          <div
+            v-bind="viewport"
+            class="document-content document-office"
+            tabindex="0"
+            :aria-label="file.name"
           >
-            <AppDataTable
-              v-if="block.kind === 'table'"
-              class="document-office__table"
-              :label="activeSection?.label || file.name"
-              :focusable="false"
-              inner-rules
+            <template
+              v-for="(block, blockIndex) in activeSection?.blocks"
+              :key="blockIndex"
             >
-              <template #structure>
-                <tbody>
-                  <tr
-                    v-for="(row, rowIndex) in block.rows"
-                    :key="rowIndex"
-                  >
-                    <td
-                      v-for="(cell, columnIndex) in row"
-                      :key="columnIndex"
-                      class="document-office__cell"
-                    >
-                      {{ cell }}
-                    </td>
-                  </tr>
-                </tbody>
-              </template>
-            </AppDataTable>
-            <component
-              :is="block.heading ? `h${Math.min(block.heading + 2, 6)}` : 'p'"
-              v-else
-              class="document-office__paragraph"
-            >
-              <span
-                v-for="(run, runIndex) in block.runs"
-                :key="runIndex"
-                :class="{
-                  'document-office__bold': run.bold,
-                  'document-office__italic': run.italic,
-                  'document-office__underline': run.underline,
-                }"
+              <AppDataTable
+                v-if="block.kind === 'table'"
+                class="document-office__table"
+                :label="activeSection?.label || file.name"
+                max-height="none"
+                :focusable="false"
+                inner-rules
               >
-                {{ run.text }}
-              </span>
-            </component>
-          </template>
-        </div>
+                <template #structure>
+                  <tbody>
+                    <tr
+                      v-for="(row, rowIndex) in block.rows"
+                      :key="rowIndex"
+                    >
+                      <td
+                        v-for="(cell, columnIndex) in row"
+                        :key="columnIndex"
+                        class="document-office__cell"
+                      >
+                        {{ cell }}
+                      </td>
+                    </tr>
+                  </tbody>
+                </template>
+              </AppDataTable>
+              <component
+                :is="block.heading ? `h${Math.min(block.heading + 2, 6)}` : 'p'"
+                v-else
+                class="document-office__paragraph"
+              >
+                <span
+                  v-for="(run, runIndex) in block.runs"
+                  :key="runIndex"
+                  :class="{
+                    'document-office__bold': run.bold,
+                    'document-office__italic': run.italic,
+                    'document-office__underline': run.underline,
+                  }"
+                >
+                  {{ run.text }}
+                </span>
+              </component>
+            </template>
+          </div>
+        </AppScrollArea>
         <p
           v-else
           role="status"
@@ -725,12 +569,20 @@ defineExpose({ actions, action });
         </p>
       </template>
       <template v-else-if="text">
-        <pre
-          class="document-content document-code app-scroll-surface"
-          :class="{ 'document-code--wrap': wrapCode }"
-          tabindex="0"
-          :aria-label="file.name"
-        ><code v-if="codeLines"><span v-for="(line, lineIndex) in codeLines" :key="lineIndex" class="document-code__line"><span v-for="(run, idx) in line" :key="idx" :class="run.tone">{{ run.text }}</span>{{ lineIndex < codeLines.length - 1 ? '\n' : '' }}</span></code><code v-else>{{ text }}</code></pre>
+        <AppScrollArea
+          v-slot="{ viewport }"
+          overlay
+          horizontal
+          :label="file.name"
+        >
+          <pre
+            v-bind="viewport"
+            class="document-content document-code"
+            :class="{ 'document-code--wrap': wrapCode }"
+            tabindex="0"
+            :aria-label="file.name"
+          ><code v-if="codeLines"><span v-for="(line, lineIndex) in codeLines" :key="lineIndex" class="document-code__line"><span v-for="(run, idx) in line" :key="idx" :class="run.tone">{{ run.text }}</span>{{ lineIndex < codeLines.length - 1 ? '\n' : '' }}</span></code><code v-else>{{ text }}</code></pre>
+        </AppScrollArea>
       </template>
       <p
         v-else
@@ -778,11 +630,10 @@ defineExpose({ actions, action });
 .document-canvas {
   min-width: 0;
   max-height: 65dvh;
-  overflow: auto;
   margin: 0;
   padding: var(--space-12);
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
 }
 .document-canvas canvas {
   display: block;
@@ -792,7 +643,7 @@ defineExpose({ actions, action });
 }
 .document-code {
   background: var(--surface);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--type-body-small-size);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-weight);
@@ -817,7 +668,7 @@ defineExpose({ actions, action });
   inset-inline-start: 0;
   width: var(--source-line-number-width);
   padding-inline-end: var(--space-4);
-  border-inline-end: 1px solid var(--border);
+  border-inline-end: var(--control-stroke) solid var(--border);
   color: var(--text-3);
   text-align: end;
   user-select: none;

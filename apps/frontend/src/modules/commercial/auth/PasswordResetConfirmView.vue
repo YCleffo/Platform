@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { CircleAlert } from '@/shared/ui/icons';
+
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAsyncAction } from '@/shared/composables/useAsyncAction';
 import { useForm } from '@/shared/composables/useForm';
 import { password as passwordRule, required } from '@/shared/validation/rules';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppStatusIcon from '@/shared/ui/feedback/AppStatusIcon.vue';
 import AppFormShell from '@/shared/ui/surfaces/AppFormShell.vue';
 import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
 
@@ -50,12 +51,7 @@ async function onSubmit(): Promise<void> {
   >
     <p role="alert">{{ $t('auth.resetTokenMissing') }}</p>
     <template #icon>
-      <span
-        class="reset-view__icon reset-view__icon--error"
-        aria-hidden="true"
-      >
-        <CircleAlert :size="28" />
-      </span>
+      <AppStatusIcon state="error" />
     </template>
     <div class="reset-view__actions">
       <RouterLink
@@ -129,17 +125,5 @@ async function onSubmit(): Promise<void> {
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--space-16);
-}
-
-.reset-view__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius-badge-module-tile);
-  background: var(--danger-soft);
-  color: var(--danger);
-  transition: var(--theme-transition);
 }
 </style>

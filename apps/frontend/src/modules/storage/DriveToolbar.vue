@@ -13,6 +13,7 @@ import type { DropdownOption } from '@/shared/ui/menus/types';
 import type { DriveBreadcrumb, DriveKindFilter } from './driveModel';
 
 defineProps<{
+  empty?: boolean;
   breadcrumbs: DriveBreadcrumb[];
   currentFolder: string;
   sort: AppTableSort;
@@ -100,6 +101,7 @@ const sortColumns = computed(
       </template>
     </nav>
     <AppTableToolbar
+      v-if="!empty"
       :label="t('drive.title')"
       :sort="sort"
       :pagination="pagination"
@@ -133,15 +135,13 @@ const sortColumns = computed(
       </template>
       <template #actions="{ compact }">
         <AppButton
-          :icon="compact ? undefined : 'restart'"
-          :leading-icon="compact ? 'restart' : undefined"
-          :label="compact ? undefined : t('configuration.refresh')"
+          icon="restart"
+          :show-label="compact"
+          :label="t('configuration.refresh')"
           variant="secondary"
           :loading="pagination.loading"
           @click="emit('refresh')"
-        >
-          <template v-if="compact">{{ t('configuration.refresh') }}</template>
-        </AppButton>
+        />
       </template>
     </AppTableToolbar>
   </div>

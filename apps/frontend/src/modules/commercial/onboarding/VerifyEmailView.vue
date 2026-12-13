@@ -2,10 +2,11 @@
 import { onMounted, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { CircleAlert, CircleCheck, LoaderCircle } from '@/shared/ui/icons';
+
 import { useAuthStore } from '@/core/auth/authStore';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppStatusIcon from '@/shared/ui/feedback/AppStatusIcon.vue';
 import AppFormShell from '@/shared/ui/surfaces/AppFormShell.vue';
 
 const auth = useAuthStore();
@@ -44,12 +45,7 @@ onMounted(async () => {
     >
       <p role="status">{{ $t('auth.verifyIntro') }}</p>
       <template #icon>
-        <span class="verify-view__icon verify-view__icon--loading">
-          <LoaderCircle
-            :size="28"
-            aria-hidden="true"
-          />
-        </span>
+        <AppStatusIcon state="loading" />
       </template>
     </AppFormShell>
 
@@ -59,12 +55,7 @@ onMounted(async () => {
       centered
     >
       <template #icon>
-        <span class="verify-view__icon verify-view__icon--success">
-          <CircleCheck
-            :size="28"
-            aria-hidden="true"
-          />
-        </span>
+        <AppStatusIcon state="success" />
       </template>
       <AppButton
         leading-icon="login"
@@ -82,12 +73,7 @@ onMounted(async () => {
       centered
     >
       <template #icon>
-        <span class="verify-view__icon verify-view__icon--error">
-          <CircleAlert
-            :size="28"
-            aria-hidden="true"
-          />
-        </span>
+        <AppStatusIcon state="error" />
       </template>
       <div class="verify-view__actions">
         <RouterLink
@@ -108,35 +94,9 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.verify-view__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius-badge-module-tile);
-}
-
-.verify-view__icon--loading {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  transition: var(--theme-transition);
-}
-
-.verify-view__icon--success {
-  background: var(--success-soft);
-  color: var(--success);
-  transition: var(--theme-transition);
-}
-
-.verify-view__icon--error {
-  background: var(--danger-soft);
-  color: var(--danger);
-  transition: var(--theme-transition);
-}
-
 .verify-view__actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--space-16);

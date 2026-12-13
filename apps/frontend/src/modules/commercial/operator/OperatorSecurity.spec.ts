@@ -4,18 +4,38 @@ import { i18n } from '@/shared/i18n';
 import { operatorEn } from '@/shared/i18n/operator';
 import OperatorSecurity from './OperatorSecurity.vue';
 
-const { beginTotpSetup, confirmTotpSetup, reauthenticate } = vi.hoisted(() => ({
+const { beginTotpSetup, confirmTotpSetup, reauthenticate, passkeys } = vi.hoisted(() => ({
   beginTotpSetup: vi.fn(),
   confirmTotpSetup: vi.fn(),
   reauthenticate: vi.fn(),
+  passkeys: vi.fn(),
 }));
 
 vi.mock('@/shared/api/commercial/auth', () => ({
-  createCommercialAuthApi: () => ({ beginTotpSetup, confirmTotpSetup, reauthenticate }),
+  createCommercialAuthApi: () => ({ beginTotpSetup, confirmTotpSetup, reauthenticate, passkeys }),
 }));
 vi.mock('./session', async () => {
   const { ref } = await import('vue');
   return { operatorHttp: {}, operatorEpoch: ref(0) };
+});
+
+it('only requests credentials when opening security on the main operator page', async () => {
+  passkeys.mockResolvedValue([]);
+  const wrapper = mount(OperatorSecurity, {
+    props: { managePasskeys: true },
+    global: { plugins: [i18n] },
+  });
+  try {
+    expect(passkeys).not.toHaveBeenCalled();
+    await wrapper.get('button[aria-expanded]').trigger('click');
+    await flushPromises();
+    expect(passkeys).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain(i18n.global.t('coreCredentials.add'));
+    await wrapper.setProps({ managePasskeys: false });
+    expect(wrapper.text()).not.toContain(i18n.global.t('coreCredentials.add'));
+  } finally {
+    wrapper.unmount();
+  }
 });
 
 it('submits the code from each operator security form independently', async () => {

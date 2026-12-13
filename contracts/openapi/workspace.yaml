@@ -148,16 +148,34 @@ paths:
         "403":
           description: Доступ запрещён
   /api/workspace/preferences:
+    parameters:
+      - in: header
+        name: X-Education-Organization
+        required: true
+        schema: { type: string, format: uuid }
     get:
       summary: Прочитать настройки рабочего пространства пользователя
       responses:
         "200":
-          description: Предпочтения пользователя
+          $ref: '#/components/responses/Preferences'
     put:
       summary: Сохранить настройку рабочего пространства пользователя
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, value]
+              properties:
+                key: { type: string, maxLength: 120, pattern: '^[a-zA-Z0-9._-]+$' }
+                value: {}
+                scope: { type: string, enum: [organization, global], default: organization }
       responses:
         "200":
-          description: Обновлённые предпочтения
+          $ref: '#/components/responses/Preferences'
+        "422":
+          description: Некорректный ключ настройки
   /api/workspace/actions/execute:
     post:
       summary: Выполнить действие через Universal Action Engine
@@ -174,9 +192,32 @@ paths:
           description: Список операций
     post:
       summary: Зарегистрировать или обновить фоновую операцию
+      description: >-
+        Для сохранения завершённой загрузки из центра операций клиент по выбору пользователя
+        передаёт media.upload, workspace.upload, completed и один UUID в entityId на всю партию.
+        Повтор с тем же UUID для той же организации и учётной записи возвращает прежнюю запись.
+        Это запись в личной истории. Имена файлов, payload и result для неё не сохраняются.
+        Обновление такой записи через operationId недоступно.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                actionKey: { type: string }
+                entityType: { type: string }
+                entityId: { type: string, format: uuid, nullable: true }
+                operationId: { type: string, format: uuid }
+                status: { type: string, enum: [pending, running, completed, cancelled, failed] }
+                payload: { type: object }
+                result: { type: object }
+                errorCode: { type: string }
+                errorMessage: { type: string }
       responses:
         "201":
           description: Операция создана/обновлена
+        "422":
+          description: Некорректная запись истории загрузки
   /api/workspace/operations/{id}/undo:
     post:
       summary: Атомарно отменить обратимую операцию в окне Undo (CAS)
@@ -257,6 +298,35 @@ paths:
         "200":
           description: Статус Web Push
 components:
+  responses:
+    Preferences:
+      description: Настройки организации имеют приоритет над глобальными. В items сохранены оба значения.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status, data]
+            properties:
+              status: { type: string, enum: [success] }
+              data:
+                type: object
+                required: [preferences, items]
+                properties:
+                  preferences:
+                    description: Словарь по ключам. Пустой словарь или последовательные числовые ключи могут сериализоваться массивом.
+                    oneOf:
+                      - { type: object, additionalProperties: true }
+                      - { type: array, items: {} }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [key, value, organizationId, updatedAt]
+                      properties:
+                        key: { type: string }
+                        value: {}
+                        organizationId: { type: string, format: uuid, nullable: true }
+                        updatedAt: { type: string }
   securitySchemes:
     bearerAuth:
       type: http

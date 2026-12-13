@@ -56,7 +56,7 @@ paths:
     get:
       operationId: realtimePresence
       parameters:
-        - { in: query, name: personIds, description: Comma-separated person UUIDs, schema: { type: string } }
+        - { in: query, name: personIds, description: "Comma-separated person UUIDs. The server uses at most 100 valid UUIDs per request.", schema: { type: string } }
       responses:
         '200': { description: Data contains presence for this organization. }
         '403': { description: The active account cannot access this organization. }

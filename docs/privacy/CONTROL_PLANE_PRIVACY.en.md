@@ -6,6 +6,7 @@
 
 | Storage | Personal data | Output: Export and storage |
 | --- | --- | --- |
+| `control_user_passkeys` | Label, WebAuthn credential ID and public key, timestamps | Export includes only the internal ID, label and timestamps. Erasure removes the record subject to applicable holds |
 | `control_users` | Email, status, identity timestamps, password hash | Only secure personal fields; hash is not exported. Pseudonymization requires approved policy and no financial relationship |
 | `control_sessions`, update history | Hashes of tokens and IP, User-Agent, security timestamps | Only safe statuses and times. Expired sessions and associated history are cleared in batches after the approved time and check of destruction restrictions |
 | Email confirmations | Token hash and duration | Hash not uploaded. Clearing after expiration and additional approved time |

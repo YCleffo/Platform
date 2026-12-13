@@ -84,7 +84,7 @@ const { t } = useI18n();
           @click="emit('bulk-read')"
         >
           <Check
-            :size="14"
+            size="var(--icon-xs)"
             aria-hidden="true"
           />
           {{ t('workspace.notificationsBulkRead') }}
@@ -116,7 +116,7 @@ const { t } = useI18n();
           @click="emit('bulk-archive')"
         >
           <Archive
-            :size="14"
+            size="var(--icon-xs)"
             aria-hidden="true"
           />
           {{ t('workspace.notificationsBulkArchive') }}

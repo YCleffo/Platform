@@ -25,13 +25,12 @@ final readonly class LegacyObjectMigration
         $references = $this->references($module);
         $items = [];
         $errors = [];
-        foreach ($references as $row) {
-            $key = $row['key'];
+        foreach ($references as $key => $row) {
             try {
                 $path = $this->source($root, $key);
                 $size = filesize($path);
                 $hash = hash_file('sha256', $path);
-                if ($size !== (int) $row['size'] || !is_string($hash) || !hash_equals($row['sha256'], $hash)) {
+                if ($size === false || $size !== $row['size'] || !is_string($hash) || !hash_equals($row['sha256'], $hash)) {
                     $errors[] = ['key' => $key, 'error' => 'source_checksum_or_size_mismatch'];
                     continue;
                 }
@@ -41,13 +40,12 @@ final readonly class LegacyObjectMigration
                 $errors[] = ['key' => $key, 'error' => 'source_missing_or_unsafe'];
             }
         }
-        $keys = array_fill_keys(array_column($references, 'key'), true);
         $untracked = [];
         foreach (new \DirectoryIterator($root) as $file) {
             if ($file->isDot()) {
                 continue;
             }
-            if (!isset($keys[$file->getFilename()])) {
+            if (!isset($references[$file->getFilename()])) {
                 $untracked[] = ['name' => $file->getFilename(), 'regularFile' => $file->isFile() && !$file->isLink()];
             }
         }
@@ -61,7 +59,8 @@ final readonly class LegacyObjectMigration
             return [...$report, 'success' => false];
         }
         if (!$apply) {
-            return [...$report, 'success' => true, 'objects' => $items];
+            $report['objects'] = $items;
+            return [...$report, 'success' => true];
         }
         if ($this->db->getTransaction() !== null) {
             throw new DomainException('Object migration requires committed source metadata.');
@@ -78,6 +77,7 @@ final readonly class LegacyObjectMigration
         return [...$report, 'success' => true];
     }
 
+    /** @param array{key:string,sizeBytes:int,sha256:string,sourceFingerprint:string} $item */
     private function migrate(string $module, string $root, array $item): void
     {
         $this->db->transaction(function () use ($module, $root, $item): void {
@@ -113,6 +113,7 @@ final readonly class LegacyObjectMigration
         });
     }
 
+    /** @return array<string,array{size:int,sha256:string}> */
     private function references(string $module): array
     {
         $sql = $module === 'storage'
@@ -122,13 +123,17 @@ final readonly class LegacyObjectMigration
         $rows = $this->db->createCommand($sql)->queryAll();
         $byKey = [];
         foreach ($rows as $row) {
-            if (isset($byKey[$row['key']]) && ((int) $byKey[$row['key']]['size'] !== (int) $row['size']
-                || $byKey[$row['key']]['sha256'] !== $row['sha256'])) {
+            $key = $row['key'];
+            if (!is_string($key) || !is_numeric($row['size']) || !is_string($row['sha256'])) {
+                throw new DomainException('Incomplete legacy object metadata.');
+            }
+            $metadata = ['size' => (int) $row['size'], 'sha256' => $row['sha256']];
+            if (isset($byKey[$key]) && $byKey[$key] !== $metadata) {
                 throw new DomainException('Conflicting metadata references the same object key.');
             }
-            $byKey[$row['key']] = $row;
+            $byKey[$key] = $metadata;
         }
-        return array_values($byKey);
+        return $byKey;
     }
 
     private function source(string $root, string $key): string

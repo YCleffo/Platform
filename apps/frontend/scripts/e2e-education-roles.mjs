@@ -708,7 +708,8 @@ async function verifyParent(teacher, first) {
 async function verifyDevice(teacher, student, next) {
   const { page, api } = teacher;
   await navigateClientSide(page, '/devices');
-  await page.locator('#search-filter').waitFor({ state: 'attached' });
+  await page.getByText('Компьютеров пока нет', { exact: true }).waitFor();
+  assert.equal(await page.locator('#search-filter').count(), 0);
   await openTableControls(page);
   if (next) {
     await page.getByRole('button', { name: 'Управление классами', exact: true }).click();
@@ -749,6 +750,7 @@ async function verifyDevice(teacher, student, next) {
   await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
   const card = page.getByTestId('device-row').filter({ hasText: 'Учебный компьютер' });
   await revealTableRow(card);
+  await page.locator('#search-filter').waitFor({ state: 'attached' });
   await card.getByText('нет на связи', { exact: true }).waitFor();
 
   const resource = 'device-management';
@@ -846,6 +848,7 @@ async function verifyDevice(teacher, student, next) {
 try {
   const teacher = await login(fixture.accounts.teacher, '/today');
   if (role === 'teacher') {
+    await verifyQuestionBank(teacher.page);
     const { verifyEnrollmentToJournal, verifyGroupLifecycle } = await import('./e2e-education-teacher.mjs');
     const first = await verifyEnrollmentToJournal(teacher, { otherOrganizationId: fixture.otherOrganizationId });
     await verifyGroupLifecycle(teacher, first, {
@@ -945,4 +948,49 @@ try {
   assert.deepEqual(errors, [], 'Uncaught browser errors');
 } finally {
   await browser.close();
+}
+
+async function verifyQuestionBank(page) {
+  const viewport = page.viewportSize();
+  await navigateClientSide(page, '/assessments/new');
+  await page.getByRole('button', { name: /Выбрать из банка вопросов/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Банк вопросов' });
+  await dialog.getByRole('button', { name: 'Импорт JSON' }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    dialog.getByRole('button', { name: 'Скачать пример' }).click(),
+  ]);
+  const sample = JSON.parse(readFileSync(await download.path(), 'utf8')).items[0];
+  await download.delete();
+  const prompt = sample.content.prompt;
+  async function submit(items, status) {
+    await dialog.locator('input[type=file]').setInputFiles({
+      name: 'bank.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ items })),
+    });
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => new URL(r.url()).pathname === '/api/activity/question-bank/import'),
+      dialog.getByRole('button', { name: `Импортировать (${items.length})` }).click(),
+    ]);
+    assert.equal(response.status(), status);
+    return response.json();
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  const invalid = await submit([sample, { ...sample, answerKey: null }], 422);
+  assert.equal(invalid.error.meta.itemNumber, 2);
+  await dialog.getByRole('alert').filter({ hasText: '№ 2' }).waitFor();
+  assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1));
+  const first = (await submit([sample, sample], 200)).data;
+  assert.equal(first.importedCount, 1);
+  assert.equal(first.skippedCount, 1);
+  await dialog.getByText(prompt, { exact: true }).waitFor();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const replay = (await submit([sample], 200)).data;
+  assert.deepEqual([replay.importedCount, replay.skippedCount], [0, 1]);
+  await dialog.getByText(prompt, { exact: true }).waitFor();
+  assert.equal(await dialog.getByText(prompt, { exact: true }).count(), 1);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  await page.setViewportSize(viewport);
+  await navigateClientSide(page, '/today');
+  console.log('Question bank template, atomic rejection, import and replay verified.');
 }

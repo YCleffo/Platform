@@ -3,7 +3,8 @@ import type { RouteLocationRaw } from 'vue-router';
 import type { ShortcutAction } from '@/shared/navigation/shortcuts';
 
 export const MENU_PANEL_WIDTH = 280;
-export const CONTEXT_MENU_MODAL_QUERY = '(max-width: 767px)';
+export const MENU_DESKTOP_WIDTH = 768;
+export const CONTEXT_MENU_MODAL_QUERY = `(max-width: ${MENU_DESKTOP_WIDTH - 1}px)`;
 export const CONTEXT_MENU_LONG_PRESS_MS = 500;
 export const CONTEXT_MENU_PRESS_SLOP = 10;
 export const SEARCH_CONTEXT_TARGET = 'input[type="search"][data-app-search-context]';
@@ -39,6 +40,15 @@ export interface MenuItem {
   checked?: boolean;
   checkType?: 'radio' | 'checkbox';
   children?: readonly MenuItem[];
+}
+
+/** One visible level of the same menu tree, in a cascade or a drill-down view. */
+export interface MenuLevel {
+  items: readonly MenuItem[];
+  label: string;
+  depth: number;
+  choices: boolean;
+  links: ReadonlyMap<string, string>;
 }
 
 /** Context menu actions always have a Solar icon. Headings and separators are not actions. */

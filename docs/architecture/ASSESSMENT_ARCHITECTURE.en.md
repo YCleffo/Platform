@@ -15,8 +15,11 @@ Frontend and API clients use `/api/activity`:
 - `GET /api/activity/items/{id}/versions`, `POST /api/activity/items/{id}/duplicate` for immutable
   version history.
 - `POST /api/activity/items/{id}/assignments` for assignment to a group, student or homework.
+- Selecting a group or student queries `GET /api/activity/assignments?activityId=…&targetId=…`. The form shows the last visible assignment for that recipient and allows the teacher to assign the assessment again.
+- The question bank's archived-only filter opens the archive. Archiving and restoring use `POST /api/activity/question-bank/{id}/archive`. Restore an archived question before adding it to an assessment.
 - `POST /api/activity/items/{id}/attempts`, draft, submit and result endpoints for delivery.
 - `/api/activity/question-bank` for the reusable question bank.
+- `POST /api/activity/question-bank/import` accepts 1–200 questions under the [Activity contract](../../contracts/openapi/activity.yaml). Membership and `activity.create` are required. All questions are validated before insertion in one transaction under an organization and author lock. Matching compares every normalized field including the answer and metadata, ignoring JSON object key order and preserving array order. Matching archived entries stay archived. The response contains `importedCount`, `skippedCount` and the inserted `items`. Row validation errors include a one-based `error.meta.itemNumber`.
 - `/api/activity/attempts/{id}/review` for manual grading overrides.
 
 The Education plugin is selected with `pluginCode: "platform-assessment"`. The Activity Engine applies

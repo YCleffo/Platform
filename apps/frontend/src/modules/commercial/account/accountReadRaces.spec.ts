@@ -103,14 +103,22 @@ it('keeps Commercial usage loading when an earlier account response finishes', a
     });
     await flushPromises();
     expect(wrapper.findComponent({ name: 'AppSkeleton' }).exists()).toBe(true);
+    expect(wrapper.text()).not.toContain('old-feature');
     latest.resolve({
       commercial_account_id: 'b',
       subscription: null,
       features: { 'new-feature': true },
     });
     await flushPromises();
-    expect(wrapper.get('dl dt').text()).toBe('new-feature');
+    expect(wrapper.get('dl dt').text()).toBe('Other plan feature (new-feature)');
+    expect(wrapper.text()).not.toContain('old-feature');
+    i18n.global.locale.value = 'ru';
+    await nextTick();
+    expect(wrapper.get('dl dt').text()).toBe('Другой параметр тарифа (new-feature)');
+    expect(api.entitlements).toHaveBeenCalledTimes(2);
+    expect(api.usage).toHaveBeenCalledTimes(2);
   } finally {
+    i18n.global.locale.value = 'en';
     wrapper.unmount();
   }
 });
@@ -139,6 +147,28 @@ describe('account analytics request scope', () => {
         formatMoney(2222, 'USD', 'en'),
       ]);
       expect(paid?.textContent).not.toContain(formatMoney(5555, 'USD', 'en'));
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('relocalizes analytics status and outcome codes without another API request', async () => {
+    const summary = analytics(30, 5);
+    summary.billing.subscription_status = 'active';
+    summary.billing.billing_status = 'past_due';
+    summary.audit.by_outcome = { denied: 1 };
+    api.get.mockResolvedValueOnce(summary);
+    const wrapper = mount(Analytics, options);
+    try {
+      await flushPromises();
+      for (const language of ['en', 'ru'] as const) {
+        i18n.global.locale.value = language;
+        await flushPromises();
+        for (const key of ['billing.status.active', 'billing.status.past_due', 'audit.denied']) {
+          expect(wrapper.text()).toContain(i18n.global.t(key));
+        }
+      }
+      expect(api.get).toHaveBeenCalledTimes(1);
     } finally {
       wrapper.unmount();
     }
@@ -194,6 +224,69 @@ describe('account analytics request scope', () => {
 });
 
 describe('account audit cursor and filter scope', () => {
+  it('translates known actions and keeps literal codes available for filtering', async () => {
+    api.events.mockResolvedValueOnce({
+      items: [
+        event('commercial_account.created'),
+        event('extension.custom_action'),
+        { ...event('diagnostic'), action: 'Internal server diagnostic' },
+      ],
+      next_cursor: null,
+    });
+    const wrapper = mount(Audit, options);
+    try {
+      await flushPromises();
+      for (const locale of ['en', 'ru'] as const) {
+        i18n.global.locale.value = locale;
+        await flushPromises();
+        expect(wrapper.text()).toContain(i18n.global.t('audit.actions.commercial_account.created'));
+        expect(wrapper.text()).toContain('commercial_account.created');
+        expect(wrapper.text()).toContain('extension.custom_action');
+        expect(wrapper.text()).toContain(i18n.global.t('audit.otherAction'));
+        expect(wrapper.text()).not.toContain('Internal server diagnostic');
+      }
+      expect(wrapper.get('#audit-action').attributes('maxlength')).toBe('160');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('keeps filters on a zero result and clears them when moving to an empty account', async () => {
+    api.events
+      .mockResolvedValueOnce({ items: [event('first')], next_cursor: null })
+      .mockResolvedValueOnce({ items: [], next_cursor: null })
+      .mockResolvedValueOnce({ items: [], next_cursor: null });
+    const wrapper = mount(Audit, options);
+    try {
+      await flushPromises();
+      await wrapper.get('#audit-action').setValue('missing');
+      await wrapper
+        .get(`button[aria-label="${i18n.global.t('dataTable.moreControls')}"]`)
+        .trigger('click');
+      await wrapper.get('input[value="denied"]').setValue(true);
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(api.events).toHaveBeenLastCalledWith(
+        'a',
+        expect.objectContaining({ action: 'missing', outcome: 'denied' }),
+        expect.any(AbortSignal),
+      );
+      expect(wrapper.text()).toContain(i18n.global.t('audit.noMatches'));
+      expect(wrapper.find('#audit-action').exists()).toBe(true);
+      route.params.accountId = 'b';
+      await flushPromises();
+      expect(api.events).toHaveBeenLastCalledWith(
+        'b',
+        expect.objectContaining({ action: '', outcome: '' }),
+        expect.any(AbortSignal),
+      );
+      expect(wrapper.find('#audit-action').exists()).toBe(false);
+      expect(wrapper.text()).toContain(i18n.global.t('audit.emptyTitle'));
+      expect(wrapper.text()).toContain(i18n.global.t('common.refresh'));
+    } finally {
+      wrapper.unmount();
+    }
+  });
   it('discards an old page after applying new filters and keeps loading until the new result', async () => {
     api.events.mockResolvedValueOnce({ items: [event('old-first')], next_cursor: 'old-cursor' });
     const wrapper = mount(Audit, options);
@@ -204,12 +297,17 @@ describe('account audit cursor and filter scope', () => {
     await wrapper.get('.app-pagination button').trigger('click');
     await flushPromises();
     await wrapper.find('#audit-action').setValue('filtered');
+    await wrapper
+      .get(`button[aria-label="${i18n.global.t('dataTable.moreControls')}"]`)
+      .trigger('click');
     const apply = wrapper
       .findAll('button')
       .find((button) => button.text() === i18n.global.t('audit.apply'));
     expect(apply).toBeDefined();
-    await apply!.trigger('click');
+    expect(apply!.attributes('type')).toBe('submit');
+    await wrapper.get('form').trigger('submit');
     await flushPromises();
+    expect(api.events.mock.calls[1]?.[2]?.aborted).toBe(true);
     more.resolve({ items: [event('old-tail')], next_cursor: null });
     await flushPromises();
     expect(wrapper.findComponent({ name: 'AppSkeleton' }).exists()).toBe(true);
@@ -231,6 +329,7 @@ describe('account audit cursor and filter scope', () => {
     expect(api.events).toHaveBeenLastCalledWith(
       'a',
       expect.objectContaining({ cursor: 'cursor', action: '' }),
+      expect.any(AbortSignal),
     );
     expect(wrapper.get('[data-row-key="first"]').text()).toContain('first');
     expect(wrapper.find('.app-pagination [role=alert]').exists()).toBe(true);

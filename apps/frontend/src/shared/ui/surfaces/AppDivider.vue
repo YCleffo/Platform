@@ -12,14 +12,14 @@ withDefaults(defineProps<{ vertical?: boolean }>(), { vertical: false });
 
 <style scoped>
 .app-divider {
-  height: 1px;
+  height: var(--control-stroke);
   width: 100%;
   background: var(--border);
   transition: var(--theme-transition);
 }
 
 .app-divider--vertical {
-  width: 1px;
+  width: var(--control-stroke);
   height: auto;
   align-self: stretch;
 }

@@ -9,6 +9,7 @@ import { ArrowDown, ArrowUp } from '@/shared/ui/icons';
 import AppMenu from '@/shared/ui/menus/AppMenu.vue';
 import { CONTEXT_MENU_MODAL_QUERY, type DropdownOption } from '@/shared/ui/menus/types';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import { paginationState } from '@/shared/ui/navigation/pagination';
 import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 
 export interface AppTablePagination {
@@ -51,6 +52,7 @@ const props = defineProps<{
   sortOptions?: readonly AppTableSortOption[];
   sort?: AppTableSort | null;
   sortDescription?: string;
+  advancedActive?: boolean;
 }>();
 const emit = defineEmits<{
   'update:offset': [offset: number];
@@ -64,6 +66,17 @@ const { t, n } = useI18n();
 const slots = useSlots();
 const narrow = useMediaQuery(CONTEXT_MENU_MODAL_QUERY);
 const pageSizes = [10, 25, 50, 100];
+const pager = computed(() => {
+  if (!props.pagination) return;
+  const { label, selectPageSize, ...options } = props.pagination;
+  const controls = {
+    ...options,
+    label: label ?? t('common.pagination'),
+    pageSize: selectPageSize ? options.limit : undefined,
+    pageSizeOptions: selectPageSize ? pageSizes : undefined,
+  };
+  return paginationState(controls).visible ? controls : undefined;
+});
 const id = `table-toolbar-${useId()}`;
 const selectionButton = ref<InstanceType<typeof AppButton> | null>(null);
 const moreButton = ref<InstanceType<typeof AppButton> | null>(null);
@@ -134,7 +147,7 @@ function hasActions(): boolean {
 }
 
 function isCompact(): boolean {
-  return narrow.value && Boolean(hasActions() || props.pagination || slots.filters);
+  return narrow.value && Boolean(hasActions() || pager.value || slots.filters || slots.advanced);
 }
 
 function showDetails(): boolean {
@@ -145,20 +158,33 @@ function showBulk(): boolean {
   return showDetails() && Boolean(props.selection?.count);
 }
 
+function hasFilters(): boolean {
+  return Boolean(
+    slots.search ||
+    slots.filters ||
+    desktopSort.value ||
+    hasSort.value ||
+    isCompact() ||
+    showBulk(),
+  );
+}
+
+function deactivateSelectAll(control: Element): void {
+  control.setAttribute('inert', '');
+}
+
 function selectSort(id: string): void {
   const choice = sortChoices.value.find((entry) => entry.id === id);
   if (choice) emit('update:sort', choice.sort);
 }
 
-watch(narrow, (mobile) => {
-  if (!mobile) {
-    expanded.value = false;
-    sortOpen.value = false;
-  }
+watch(narrow, () => {
+  if (!slots.advanced) expanded.value = false;
+  sortOpen.value = false;
 });
 
 function closeDetails(event: KeyboardEvent): void {
-  if (!isCompact() || !expanded.value || event.defaultPrevented) return;
+  if (!expanded.value || event.defaultPrevented) return;
   event.preventDefault();
   event.stopPropagation();
   expanded.value = false;
@@ -172,16 +198,17 @@ defineExpose({
 
 <template>
   <AppToolbar
+    v-if="hasFilters() || hasActions() || $slots.advanced || pager"
     :label="label"
     :navigation-below="narrow"
-    :animate-overflow="Boolean(pagination || selection)"
+    :animate-overflow="Boolean(pager || selection)"
     :inline-filters="
       !narrow && (desktopSort || ($slots.filters && $slots.search)) ? 'grouped' : !narrow
     "
     @keydown.esc="closeDetails"
   >
     <template
-      v-if="$slots.search || $slots.filters || desktopSort || hasSort || isCompact() || showBulk()"
+      v-if="hasFilters()"
       #filters
     >
       <div
@@ -219,14 +246,15 @@ defineExpose({
             ref="moreButton"
             icon="more-horizontal"
             :label="t('dataTable.moreControls')"
-            :variant="expanded || selection?.active ? 'soft' : 'secondary'"
+            :variant="expanded || selection?.active || advancedActive ? 'soft' : 'secondary'"
             :aria-expanded="expanded"
             :aria-controls="
               expanded
                 ? [
                     $slots.filters && `${id}-options`,
                     hasActions() && `${id}-details`,
-                    pagination && `${id}-pagination`,
+                    pager && `${id}-pagination`,
+                    $slots.advanced && `${id}-advanced`,
                   ]
                     .filter(Boolean)
                     .join(' ')
@@ -260,7 +288,7 @@ defineExpose({
               <span class="app-table-toolbar__sort-short">
                 <component
                   :is="sort?.direction === 'asc' ? ArrowUp : ArrowDown"
-                  :size="18"
+                  size="var(--icon-control)"
                 />
                 {{ selectedColumn.label }}
               </span>
@@ -292,30 +320,21 @@ defineExpose({
       />
     </template>
     <template
-      v-if="pagination && showDetails()"
+      v-if="pager && showDetails()"
       #navigation
     >
       <AppPagination
+        v-bind="pager"
         :id="isCompact() ? `${id}-pagination` : undefined"
         variant="toolbar"
-        :label="pagination.label ?? t('common.pagination')"
-        :offset="pagination.offset"
-        :limit="pagination.limit"
-        :total="pagination.total"
-        :has-more="pagination.hasMore"
-        :next-offset="pagination.nextOffset"
-        :loading="pagination.loading"
-        :page-size="pagination.selectPageSize ? pagination.limit : undefined"
-        :page-size-options="pagination.selectPageSize ? pageSizes : undefined"
         :show-page-size-label="isCompact()"
         :stretch-controls="isCompact()"
-        :show-navigation="pagination.showNavigation"
         @update:offset="emit('update:offset', $event)"
         @update:page-size="emit('update:pageSize', $event)"
       />
     </template>
     <template
-      v-if="hasActions() && showDetails()"
+      v-if="(hasActions() && showDetails()) || (!narrow && $slots.advanced)"
       #actions
     >
       <div
@@ -326,29 +345,53 @@ defineExpose({
         <AppButton
           v-if="selection"
           ref="selectionButton"
-          :icon="isCompact() ? undefined : selection.active ? 'close' : 'check'"
-          :leading-icon="isCompact() ? (selection.active ? 'close' : 'check') : undefined"
+          :icon="selection.active ? 'close' : 'check'"
+          :show-label="isCompact()"
           :variant="selection.active ? 'soft' : 'secondary'"
-          :label="isCompact() ? undefined : selectionLabel"
+          :label="selectionLabel"
           :aria-pressed="selection.active"
           :disabled="selection.disabled"
           @click="emit('update:selection', !selection.active)"
-        >
-          <template v-if="isCompact()">{{ selectionLabel }}</template>
-        </AppButton>
-        <AppCheckbox
-          v-if="narrow && selectAll"
-          :id="`${id}-select-all`"
-          :label="t('common.selectAll')"
-          :model-value="selectAll.checked"
-          :indeterminate="selectAll.indeterminate"
-          :disabled="selectAll.disabled"
-          @update:model-value="emit('select-all')"
         />
+        <Transition
+          name="table-select-all"
+          @before-leave="deactivateSelectAll"
+        >
+          <AppCheckbox
+            v-if="narrow && selectAll"
+            :id="`${id}-select-all`"
+            :label="t('common.selectAll')"
+            :model-value="selectAll.checked"
+            :indeterminate="selectAll.indeterminate"
+            :disabled="selectAll.disabled"
+            @update:model-value="emit('select-all')"
+          />
+        </Transition>
         <slot
           name="actions"
           :compact="isCompact()"
         />
+        <AppButton
+          v-if="!narrow && $slots.advanced"
+          ref="moreButton"
+          icon="more-horizontal"
+          :label="t('dataTable.moreControls')"
+          :variant="expanded || advancedActive ? 'soft' : 'secondary'"
+          :aria-expanded="expanded"
+          :aria-controls="expanded ? `${id}-advanced` : undefined"
+          @click="expanded = !expanded"
+        />
+      </div>
+    </template>
+    <template
+      v-if="$slots.advanced && (expanded || advancedActive)"
+      #summary
+    >
+      <div
+        :hidden="!expanded"
+        :id="`${id}-advanced`"
+      >
+        <slot name="advanced" />
       </div>
     </template>
   </AppToolbar>
@@ -444,5 +487,17 @@ defineExpose({
 .app-table-toolbar__actions--compact > button,
 .app-table-toolbar__actions--compact > :slotted(:is(button, a)) {
   flex: 1 1 max-content;
+}
+
+.table-select-all-enter-active,
+.table-select-all-leave-active {
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-control-duration) var(--motion-segment-ease);
+}
+
+.table-select-all-enter-from,
+.table-select-all-leave-to {
+  opacity: 0;
 }
 </style>

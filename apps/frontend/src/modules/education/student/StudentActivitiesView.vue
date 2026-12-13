@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { useEducationFeedback } from '../resources';
 import { actT } from '@/modules/activity/activityI18n';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
@@ -9,10 +11,11 @@ import { computed } from 'vue';
 import { studentPortalApi } from './api';
 import { studentSession } from './session';
 import { activityApi } from '../activityApi';
-import { useOrganizationResource } from '../organizationResource';
+import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
 import { useEducationI18n } from '../i18n';
 import { formatNumber, formatPercent } from '@/shared/formatting/number';
-import EducationState from '../EducationState.vue';
+const { stateError } = useEducationFeedback();
+
 const { t, locale } = useEducationI18n();
 const organization = () => studentSession.organizationId;
 const { data, loading, error, refresh } = useOrganizationResource(
@@ -58,12 +61,13 @@ function latest(code: string): string {
         </template>
       </AppPageHeader>
     </template>
-    <EducationState
+    <AppContentState
       :loading="loading"
-      :error="error"
+      v-bind="stateError(error)"
+      retry
       @retry="refresh"
     />
-    <EducationState
+    <AppContentState
       v-if="data && !available.length"
       :empty="t('education.noActivities')"
     />
@@ -97,7 +101,7 @@ function latest(code: string): string {
           }}
         </p>
         <p class="app-caption">
-          RU / EN ·
+          {{ t('education.activityLanguages') }} ·
           {{
             activity.code === 'platform-logic'
               ? t('education.logicModes')
@@ -121,8 +125,9 @@ function latest(code: string): string {
         </AppButton>
       </AppCard>
     </ul>
-    <EducationState
-      :error="progress.error.value"
+    <AppContentState
+      v-bind="stateError(progress.error.value)"
+      retry
       @retry="progress.refresh"
     />
   </AppPage>

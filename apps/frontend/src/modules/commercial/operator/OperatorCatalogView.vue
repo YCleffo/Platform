@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { codeLabel } from '@/shared/i18n/codeLabel';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
@@ -270,7 +271,7 @@ function removeFeature(index: number): void {
   form.features.splice(index, 1);
 }
 function statusLabel(status: string): string {
-  return t('operator.catalogEditor.status.' + status);
+  return codeLabel('operator.catalogEditor.status.' + status, status);
 }
 function statusVariant(status: string): 'neutral' | 'success' | 'danger' {
   if (status === 'published') return 'success';
@@ -315,6 +316,7 @@ onMounted(load);
           :loading="loading"
           :error="loadError"
           :empty="$t('operator.catalogEditor.empty')"
+          :refreshable="{ disabled: busy }"
           local-search
           :local-pagination="plans.length > 25"
           @retry="load"
@@ -551,7 +553,7 @@ onMounted(load);
   gap: var(--space-8);
   margin: 0;
   padding: var(--space-12);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-card-s);
 }
 

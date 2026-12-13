@@ -3,6 +3,7 @@ import { onSessionReset } from '@/shared/session/resetHooks';
 const DB_NAME = 'platform_activity_drafts_v1';
 const STORE_NAME = 'drafts';
 const SESSION_PREFIX = 'uact_draft:';
+const ACTIVE_PREFIX = 'uact_active:';
 let draftGeneration = 0;
 
 interface DraftRecord {
@@ -201,7 +202,7 @@ export async function clearAllActivityDrafts(): Promise<void> {
   try {
     for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
       const key = sessionStorage.key(index);
-      if (key && (key.startsWith(SESSION_PREFIX) || key.startsWith('uact_active:'))) {
+      if (key && (key.startsWith(SESSION_PREFIX) || key.startsWith(ACTIVE_PREFIX))) {
         sessionStorage.removeItem(key);
       }
     }
@@ -226,3 +227,51 @@ export async function clearAllActivityDrafts(): Promise<void> {
 onSessionReset(() => {
   void clearAllActivityDrafts();
 });
+
+function activeSessionKey(oid: string, pid: string, aid: string, asgnId?: string): string {
+  return `${ACTIVE_PREFIX}${oid}:${pid}:${aid}:${asgnId ?? 'practice'}`;
+}
+
+export function readStoredAttemptId(
+  oid: string,
+  pid: string,
+  aid: string,
+  asgnId?: string,
+): string | null {
+  try {
+    return sessionStorage.getItem(activeSessionKey(oid, pid, aid, asgnId));
+  } catch {
+    return null;
+  }
+}
+
+export function storeActiveAttemptId(
+  oid: string,
+  pid: string,
+  aid: string,
+  attId: string,
+  asgnId?: string,
+): void {
+  try {
+    sessionStorage.setItem(activeSessionKey(oid, pid, aid, asgnId), attId);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export async function clearAttemptDraft(
+  oid: string,
+  pid: string,
+  aid: string,
+  attId: string,
+  asgnId?: string,
+): Promise<void> {
+  // Viewing history must not discard a newer attempt for the same exercise.
+  try {
+    const key = activeSessionKey(oid, pid, aid, asgnId);
+    if (sessionStorage.getItem(key) === attId) sessionStorage.removeItem(key);
+  } catch {
+    // IndexedDB may still be available when session storage is blocked.
+  }
+  await removeLocalDraft(oid, pid, attId);
+}

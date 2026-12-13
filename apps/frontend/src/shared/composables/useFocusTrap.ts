@@ -21,13 +21,15 @@ export function useFocusTrap(container: Ref<HTMLElement | null>, activationFocus
     return activeTraps.at(-1) === focusFirst;
   }
 
-  function focusFirst(): void {
+  function focusFirst(fallback: 'control' | 'panel' = 'control'): void {
     const el = container.value;
     if (el === null) {
       return;
     }
     const items = focusableItems(el);
-    const first = items.find((node) => node.hasAttribute('autofocus')) ?? items[0] ?? el;
+    const first =
+      items.find((node) => node.hasAttribute('autofocus')) ??
+      (fallback === 'panel' ? el : (items[0] ?? el));
     first.focus(activationFocus);
   }
 
@@ -57,12 +59,12 @@ export function useFocusTrap(container: Ref<HTMLElement | null>, activationFocus
     }
   }
 
-  function activate(): void {
+  function activate(fallback: 'control' | 'panel' = 'control'): void {
     if (container.value === null || activeTraps.includes(focusFirst)) return;
     lastActive = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     activeTraps.push(focusFirst);
     document.addEventListener('keydown', onKeydown);
-    focusFirst();
+    focusFirst(fallback);
   }
 
   function deactivate(restore = true): void {

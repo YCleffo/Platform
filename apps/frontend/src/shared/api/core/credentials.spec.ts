@@ -45,12 +45,12 @@ describe('Core credential contracts', () => {
   });
   it('escapes IDs, preserves a null label and checks mutation acknowledgements', async () => {
     vi.mocked(coreAdminHttp.patch).mockResolvedValue(key);
-    await coreCredentials.rename('id/other', null);
+    await coreCredentials.renamePasskey('id/other', null);
     expect(coreAdminHttp.patch).toHaveBeenCalledWith('/auth/me/passkeys/id%2Fother', {
       label: null,
     });
     vi.mocked(coreAdminHttp.delete).mockResolvedValue({ status: 'wrong' });
-    await expect(coreCredentials.revoke('key')).rejects.toBeInstanceOf(ApiResponseError);
+    await expect(coreCredentials.revokePasskey('key')).rejects.toBeInstanceOf(ApiResponseError);
   });
   it('rejects a callback for the wrong provider and URL-encodes the authorization code', async () => {
     vi.mocked(coreAdminHttp.get).mockResolvedValue({ ...identity, provider: 'telegram' });

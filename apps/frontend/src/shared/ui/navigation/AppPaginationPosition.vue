@@ -1,15 +1,74 @@
 <script setup lang="ts">
+import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 
-defineProps<{
+const props = defineProps<{
   text: string;
   description?: string;
   numeric?: boolean;
-  jumpLabel?: string;
+  page: number;
+  /** Omitted for read-only positions, such as an unknown total. */
+  pageCount?: number;
   loading?: boolean;
 }>();
 
-defineEmits<{ jump: [] }>();
+const emit = defineEmits<{ jump: [page: number] }>();
+const { t, n } = useI18n();
+const fieldId = `pagination-jump-${useId()}`;
+const field = ref<InstanceType<typeof AppInput> | null>(null);
+const anchor = shallowRef<HTMLElement | null>(null);
+const open = ref(false);
+const draft = ref<string | number>('');
+const invalid = ref(false);
+const target = computed(() => {
+  const raw = String(draft.value).trim();
+  const page = Number(raw);
+  return /^\d+$/.test(raw) &&
+    Number.isSafeInteger(page) &&
+    page >= 1 &&
+    page <= (props.pageCount ?? 0)
+    ? page
+    : null;
+});
+
+watch(
+  () => props.pageCount,
+  (count) => {
+    if (!count) open.value = false;
+  },
+);
+
+function showJump(event: MouseEvent): void {
+  if (props.loading || !props.pageCount || !(event.currentTarget instanceof HTMLElement)) return;
+  anchor.value = event.currentTarget;
+  draft.value = String(Math.min(props.page, props.pageCount));
+  invalid.value = false;
+  open.value = true;
+}
+
+function step(direction: -1 | 1): void {
+  if (props.loading || !props.pageCount || target.value == null) return;
+  const next = target.value + direction;
+  if (next < 1 || next > props.pageCount) return;
+  draft.value = String(next);
+  if (next === 1 || next === props.pageCount) field.value?.focus();
+}
+
+async function submit(page: number | null): Promise<void> {
+  if (!open.value || props.loading || !props.pageCount) return;
+  if (page === null) {
+    invalid.value = true;
+    await nextTick();
+    field.value?.focus();
+    return;
+  }
+  open.value = false;
+  await nextTick();
+  emit('jump', page);
+}
 </script>
 
 <template>
@@ -18,16 +77,17 @@ defineEmits<{ jump: [] }>();
     :class="{ 'app-pagination-position--numeric': numeric }"
   >
     <AppButton
-      v-if="jumpLabel"
+      v-if="pageCount"
       :variant="numeric ? 'secondary' : 'ghost'"
       :size="numeric ? 'm' : 's'"
       block
       tooltip
-      :label="jumpLabel"
+      :label="t('common.paginationJump')"
       :aria-description="description ?? text"
       :aria-disabled="loading || undefined"
+      :aria-expanded="open"
       aria-haspopup="dialog"
-      @click="!loading && $emit('jump')"
+      @click="showJump"
     >
       <span
         class="app-pagination-position__text"
@@ -43,10 +103,107 @@ defineEmits<{ jump: [] }>();
     >
       {{ text }}
     </span>
+    <AppDialog
+      v-if="pageCount"
+      v-model="open"
+      :anchor="anchor"
+      :title="t('common.paginationJump')"
+      size="s"
+      centered
+    >
+      <form
+        class="app-pagination-position__form"
+        novalidate
+        @submit.prevent="submit(target)"
+      >
+        <AppInput
+          :id="fieldId"
+          ref="field"
+          v-model="draft"
+          :label="t('common.paginationJumpLabel')"
+          :hint="t('common.paginationJumpHint', { pages: n(pageCount) })"
+          :error="
+            invalid && target === null
+              ? t('common.paginationJumpInvalid', { pages: n(pageCount) })
+              : undefined
+          "
+          align="center"
+          inputmode="numeric"
+          autocomplete="off"
+          :maxlength="16"
+          :disabled="loading"
+          autofocus
+          aria-keyshortcuts="ArrowUp ArrowDown"
+          @focus="($event.target as HTMLInputElement).select()"
+          @update:model-value="invalid = false"
+          @keydown.up.exact.prevent="step(1)"
+          @keydown.down.exact.prevent="step(-1)"
+        >
+          <template #leading>
+            <AppButton
+              icon="chevron-left"
+              variant="ghost"
+              :label="t('common.previous')"
+              :disabled="loading || target === null || target <= 1"
+              @click="step(-1)"
+            />
+          </template>
+          <template #trailing>
+            <AppButton
+              icon="chevron-right"
+              variant="ghost"
+              :label="t('common.next')"
+              :disabled="loading || target === null || target >= pageCount"
+              @click="step(1)"
+            />
+          </template>
+        </AppInput>
+        <div class="app-pagination-position__actions">
+          <template v-if="pageCount > 2">
+            <AppButton
+              variant="secondary"
+              :disabled="loading || page === 1"
+              @click="submit(1)"
+            >
+              {{ t('common.paginationFirst') }}
+            </AppButton>
+            <AppButton
+              variant="secondary"
+              :disabled="loading || page === pageCount"
+              @click="submit(pageCount)"
+            >
+              {{ t('common.paginationLast') }}
+            </AppButton>
+          </template>
+          <AppButton
+            type="submit"
+            :disabled="loading"
+          >
+            {{ t('common.paginationJumpSubmit') }}
+          </AppButton>
+        </div>
+      </form>
+    </AppDialog>
   </div>
 </template>
 
 <style scoped>
+.app-pagination-position__form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+}
+
+.app-pagination-position__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.app-pagination-position__actions > * {
+  flex: 1 1 auto;
+}
+
 .app-pagination-position {
   display: grid;
   inline-size: 21ch;

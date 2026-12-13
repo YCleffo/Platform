@@ -1,0 +1,182 @@
+openapi: 3.1.0
+info:
+  title: Состояние и обслуживание установки Core
+  version: 1.0.0
+paths:
+  /:
+    get:
+      operationId: coreIndex
+      summary: Получить название приложения и версию
+      responses:
+        '200':
+          description: Метаданные приложения.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+  /health/live:
+    get:
+      operationId: coreLiveness
+      summary: Проверить работу процесса
+      responses:
+        '200': { $ref: '#/components/responses/Ready' }
+  /health/ready:
+    get:
+      operationId: coreReadiness
+      summary: Проверить готовность зависимостей и фоновых задач
+      responses:
+        '200': { $ref: '#/components/responses/Ready' }
+        '503':
+          description: Есть неготовые зависимости.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotReady' }
+  /health/storage:
+    get:
+      operationId: coreStorageReadiness
+      summary: Проверить готовность хранилища
+      responses:
+        '200': { $ref: '#/components/responses/Ready' }
+        '503':
+          description: Хранилище недоступно.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorageFailure' }
+  /health:
+    get:
+      operationId: coreHealth
+      summary: Проверить подключение к БД и наличие обязательных таблиц
+      responses:
+        '200':
+          description: База и схема доступны.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DatabaseReady' }
+        '503': { description: База или схема не готова. }
+  /api/health/isolation:
+    get:
+      operationId: coreIsolation
+      summary: Проверить изоляцию одноразового тестового окружения
+      responses:
+        '200':
+          description: Контрольная сумма одноразового значения тестового окружения.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IsolationProof' }
+        '404': { description: Доказательство изоляции недоступно. }
+  /metrics:
+    get:
+      operationId: coreMetrics
+      summary: Выгрузить метрики в формате Prometheus
+      security: [{ MetricsBearer: [] }]
+      responses:
+        '200':
+          description: Текстовый формат Prometheus 0.0.4.
+          content:
+            text/plain:
+              schema: { type: string }
+        '404': { description: Метрики отключены либо доступ не разрешён. }
+  /api/m2m/runtime/entitlements/apply:
+    post:
+      operationId: applyCoreRuntimeEntitlements
+      summary: Применить подписанный документ прав установки
+      description: Необходим scope runtime.entitlements.apply. Размер JSON до 1 500 000 байт.
+      security: [{ ServiceCredential: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EntitlementEnvelope' }
+      responses:
+        '200':
+          description: Документ принят.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Applied' }
+        '401': { description: Сервисная аутентификация не пройдена. }
+        '403': { description: Недостаточно прав. }
+        '422': { description: Неприемлемый формат или документ не прошёл проверку. }
+components:
+  securitySchemes:
+    MetricsBearer:
+      type: http
+      scheme: bearer
+      description: Отдельный ключ сборщика метрик.
+    ServiceCredential:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: Service <credentialId>.<secret>
+  responses:
+    Ready:
+      description: Проверка пройдена.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Ok' }
+  schemas:
+    Application:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          type: object
+          additionalProperties: false
+          required: [name, version]
+          properties:
+            name: { type: string }
+            version: { type: string }
+    Ok:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { const: ok }
+    NotReady:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { const: not_ready }
+    StorageFailure:
+      type: object
+      additionalProperties: false
+      required: [status, reason]
+      properties:
+        status: { const: not_ready }
+        reason: { type: string }
+    DatabaseReady:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data: { $ref: '#/components/schemas/Ok' }
+    IsolationProof:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          type: object
+          additionalProperties: false
+          required: [nonce]
+          properties:
+            nonce: { type: string, pattern: '^[a-f0-9]{64}$' }
+    EntitlementEnvelope:
+      type: object
+      additionalProperties: false
+      required: [documentBase64, signatureBase64, keyId]
+      properties:
+        documentBase64: { type: string, contentEncoding: base64 }
+        signatureBase64: { type: string, contentEncoding: base64 }
+        keyId: { type: string, pattern: '^[a-z0-9]+(?:[._-][a-z0-9]+)*$' }
+    Applied:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          type: object
+          additionalProperties: false
+          required: [applied]
+          properties:
+            applied: { const: true }

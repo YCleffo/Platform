@@ -16,6 +16,8 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasher;
 
 final class MfaConcurrencyTest extends TestCase
 {
+    use GeneratesTotp;
+
     private Connection $db;
     protected function setUp(): void { $url=getenv('CONTROL_DATABASE_URL'); if(getenv('APP_ENV')!=='test'||getenv('CONTROL_TEST_ISOLATED')!=='1'||!is_string($url))throw new \RuntimeException('Requires isolated Control test database.'); $this->db=DriverManager::getConnection((new DsnParser(['postgresql'=>'pdo_pgsql']))->parse($url)); }
     protected function tearDown(): void { $this->db->close(); }
@@ -54,5 +56,4 @@ final class MfaConcurrencyTest extends TestCase
     private function race(string $mode,string $value,string $extra): void { $start=(string)(microtime(true)+.4);$workers=[$this->launch($mode,$value,$extra,$start),$this->launch($mode,$value,$extra,$start)];$codes=[$this->finish($workers[0]),$this->finish($workers[1])];sort($codes);self::assertSame([0,2],$codes); }
     /** @return array{resource,array<resource>} */ private function launch(string $mode,string $value,string $extra,string $start): array {$pipes=[];$process=proc_open([PHP_BINARY,__DIR__.'/race-worker.php',$mode,$value,$extra,$start],[1=>['pipe','w'],2=>['pipe','w']],$pipes);if(!is_resource($process))throw new \RuntimeException('Cannot launch worker.');return[$process,$pipes];}
     /** @param array{resource,array<resource>} $worker */ private function finish(array $worker): int {[$process,$pipes]=$worker;foreach($pipes as $pipe){stream_get_contents($pipe);fclose($pipe);}return proc_close($process);}
-    private function totp(string $secret,int $time): string {$a='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';$bits='';foreach(str_split($secret)as$c){$bits.=str_pad(decbin((int)strpos($a,$c)),5,'0',STR_PAD_LEFT);}$key='';foreach(str_split(substr($bits,0,intdiv(strlen($bits),8)*8),8)as$b){$key.=chr(intval($b,2));}$n=intdiv($time,30);$m=hash_hmac('sha1',pack('N2',intdiv($n,4294967296),$n%4294967296),$key,true);$o=ord($m[19])&15;$v=((ord($m[$o])&127)<<24)|(ord($m[$o+1])<<16)|(ord($m[$o+2])<<8)|ord($m[$o+3]);return str_pad((string)($v%1000000),6,'0',STR_PAD_LEFT);}
 }

@@ -436,7 +436,7 @@ function submit() {
 .privacy-operator__edit {
   display: grid;
   gap: var(--space-12);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   padding: var(--space-16);
   border-radius: var(--radius-control-m);
 }

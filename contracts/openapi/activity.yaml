@@ -198,6 +198,13 @@ paths:
     get:
       operationId: listActivityAssignments
       summary: List assignments visible to the caller
+      parameters:
+        - in: query
+          name: targetId
+          schema: { type: string, format: uuid }
+        - in: query
+          name: activityId
+          schema: { type: string, format: uuid }
       responses:
         '200':
           description: Authorized Activity result.
@@ -421,6 +428,7 @@ paths:
       operationId: listActivityQuestionBank
       summary: List question bank entries available to the author
       parameters:
+        - { in: query, name: archived, schema: { type: string, enum: ['0', '1'] } }
         - { in: query, name: category, schema: { type: string } }
         - { in: query, name: difficulty, schema: { type: integer } }
         - { in: query, name: type, schema: { type: string } }
@@ -436,7 +444,20 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/ActivityList'
+                        type: object
+                        required: [items]
+                        properties:
+                          items:
+                            type: array
+                            maxItems: 200
+                            items:
+                              allOf:
+                                - $ref: '#/components/schemas/QuestionRecord'
+                                - type: object
+                                  required: [archivedAt, updatedAt]
+                                  properties:
+                                    archivedAt: { type: string, nullable: true }
+                                    updatedAt: { type: string }
         default:
           $ref: '#/components/responses/ActivityError'
     post:
@@ -458,7 +479,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/Record'
+                        $ref: '#/components/schemas/QuestionRecord'
         default:
           $ref: '#/components/responses/ActivityError'
   /api/activity/question-bank/import:
@@ -467,12 +488,23 @@ paths:
     post:
       operationId: importActivityQuestions
       summary: Import question bank entries
+      description: >-
+        Requires activity.create and current organization membership. All rows are validated
+        before insertion. A malformed row rejects the entire request (422 with one-based
+        error.meta.itemNumber). Concurrent and repeated imports skip identical normalized
+        rows in this batch or in this author's bank in this organization, including archived
+        rows. Object key order is ignored. Array order and values are significant.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/QuestionImport'
+            example:
+              items:
+                - questionType: true_false
+                  content: { prompt: 'An hour has 60 minutes.' }
+                  answerKey: true
       responses:
         '200':
           description: Authorized Activity result.
@@ -484,7 +516,15 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/Record'
+                        type: object
+                        required: [importedCount, skippedCount, items]
+                        properties:
+                          importedCount: { type: integer, minimum: 0, maximum: 200 }
+                          skippedCount: { type: integer, minimum: 0, maximum: 200 }
+                          items:
+                            description: Newly inserted questions in first occurrence order.
+                            type: array
+                            items: { $ref: '#/components/schemas/QuestionRecord' }
         default:
           $ref: '#/components/responses/ActivityError'
   /api/activity/question-bank/{id}/archive:
@@ -662,6 +702,10 @@ components:
                   code: { type: string }
                   message: { type: string }
                   requestId: { type: string }
+                  meta:
+                    type: object
+                    properties:
+                      itemNumber: { type: integer, minimum: 1, maximum: 200 }
   schemas:
     Success:
       type: object
@@ -796,16 +840,67 @@ components:
     QuestionWrite:
       type: object
       properties:
-        questionType: { type: string }
-        category: { type: string }
+        questionType:
+          type: string
+          enum: [single_choice, multi_choice, true_false, short_text, long_text, numeric, matching, ordering]
+          default: single_choice
+        category: { type: string, maxLength: 100, default: general }
+        tags: { type: array, items: { type: string } }
+        explanation: { type: string }
         difficulty: { type: integer, minimum: 1, maximum: 3 }
         content: { $ref: '#/components/schemas/Record' }
         answerKey: {}
         defaultPoints: { type: integer, minimum: 1, maximum: 100 }
+    QuestionRecord:
+      allOf:
+        - $ref: '#/components/schemas/QuestionWrite'
+        - type: object
+          required: [id, questionType, category, tags, explanation, difficulty, content, answerKey, defaultPoints]
+          properties:
+            id: { type: string, format: uuid }
     QuestionImport:
       type: object
       required: [items]
       properties:
         items:
           type: array
-          items: { $ref: '#/components/schemas/QuestionWrite' }
+          minItems: 1
+          maxItems: 200
+          items:
+            allOf:
+              - $ref: '#/components/schemas/QuestionWrite'
+              - type: object
+                description: >-
+                  A constructor question with a non-empty prompt. Choice options are objects
+                  with string id and label. answerKey is an option ID, a list of selected IDs,
+                  a boolean, a short string, a number, a map of left to right or the ordered list
+                  of items. It can be omitted for long_text. Matching and ordering require
+                  at least two pairs or items respectively.
+                anyOf:
+                  - required: [content]
+                  - required: [prompt]
+                properties:
+                  prompt: { type: string, minLength: 1, maxLength: 4000 }
+                  content:
+                    type: object
+                    required: [prompt]
+                    properties:
+                      prompt: { type: string, minLength: 1, maxLength: 4000 }
+                      tolerance: { type: number, minimum: 0 }
+                      options:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, label]
+                          properties:
+                            id: { type: string }
+                            label: { type: string }
+                      pairs:
+                        type: array
+                        items:
+                          type: object
+                          required: [left, right]
+                          properties:
+                            left: { type: string }
+                            right: { type: string }
+                      items: { type: array, items: { type: string } }

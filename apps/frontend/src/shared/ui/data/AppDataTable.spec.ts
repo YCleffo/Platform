@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { defineComponent } from 'vue';
+import { defineComponent, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import en from '@/shared/i18n/messages/en';
@@ -112,6 +112,66 @@ describe('AppDataTable', () => {
     expect(wrapper.emitted('exit-selection')).toHaveLength(1);
   });
 
+  it.each(['table', 'list', 'accordion'])(
+    'keeps %s checkboxes inert until the shared column transition finishes',
+    async (mobileLayout) => {
+      const media = vi.spyOn(window, 'matchMedia').mockReturnValue({
+        matches: mobileLayout !== 'table',
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      } as unknown as MediaQueryList);
+      const wrapper = mountTable({ selectable: true, animatedSelection: true, mobileLayout });
+      const checks = () => wrapper.findAll('.app-data-table__selection-cell input');
+      let cancelFirst!: (reason: Error) => void;
+      let finishSecond!: () => void;
+      const first = new Promise<void>((_, reject) => {
+        cancelFirst = reject;
+      });
+      const second = new Promise<void>((resolve) => {
+        finishSecond = resolve;
+      });
+      const collapse = (finished: Promise<void>) => [
+        { transitionProperty: '--app-table-selection-reveal', finished },
+      ];
+      Object.defineProperty(wrapper.element, 'getAnimations', {
+        value: vi.fn().mockReturnValueOnce(collapse(first)).mockReturnValueOnce(collapse(second)),
+      });
+      try {
+        const count = mobileLayout === 'table' ? 3 : 2;
+        expect(checks()).toHaveLength(count);
+        await wrapper.setProps({ selectable: false });
+        expect(checks()).toHaveLength(count);
+        expect(
+          checks().every((input) => input.element.closest('[inert][aria-hidden="true"]')),
+        ).toBe(true);
+        await wrapper.setProps({ selectable: true });
+        expect(checks()).toHaveLength(count);
+        expect(checks().some((input) => input.element.closest('[inert]'))).toBe(false);
+        await wrapper.setProps({ selectable: false });
+        cancelFirst(new Error('Transition reversed'));
+        await first.catch(() => undefined);
+        await nextTick();
+        expect(checks()).toHaveLength(count);
+        finishSecond();
+        await second;
+        await nextTick();
+        expect(checks()).toHaveLength(0);
+      } finally {
+        wrapper.unmount();
+        media.mockRestore();
+      }
+    },
+  );
+
+  it('unmounts immediately when selection motion is disabled despite other transitions', async () => {
+    const wrapper = mountTable({ selectable: true, animatedSelection: true });
+    Object.defineProperty(wrapper.element, 'getAnimations', {
+      value: () => [{ transitionProperty: 'color', finished: Promise.resolve() }],
+    });
+    await wrapper.setProps({ selectable: false });
+    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false);
+  });
+
   it('does not carry the range anchor into a new selection session', async () => {
     const wrapper = mountTable({ selectable: true, animatedSelection: true });
     const checkbox = (id: string) => wrapper.get(`tr[data-row-key="${id}"] input[type="checkbox"]`);
@@ -124,11 +184,70 @@ describe('AppDataTable', () => {
     expect(wrapper.emitted('update:selected')?.at(-1)).toEqual([['b']]);
   });
 
+  it('does not hijack Shift+Space on checkboxes rendered by a cell slot', async () => {
+    const wrapper = mountTable(
+      { selectable: true, animatedSelection: true },
+      { 'cell-status': '<input type="checkbox" aria-label="Enabled" />' },
+    );
+    const control = wrapper.get('tbody input[aria-label="Enabled"]');
+    await control.trigger('keydown', { key: ' ', code: 'Space', shiftKey: true });
+    expect(wrapper.emitted('update:selected')).toBeUndefined();
+  });
+
+  it('does not build a row menu for every column', () => {
+    const rowMenu = vi.fn(() => [{ id: 'info', label: 'Details' }]);
+    const wrapper = mountTable({ rowMenu });
+    expect(wrapper.findAll('tbody [data-context-trigger]')).toHaveLength(rows.length);
+    expect(rowMenu).toHaveBeenCalledTimes(rows.length);
+  });
+
   it('emits sorting changes from sortable headers', async () => {
     const wrapper = mountTable();
     const sortButton = wrapper.findAll('thead button').at(-1)!;
     await sortButton.trigger('click');
     expect(wrapper.emitted('update:sort')).toEqual([[{ key: 'status', direction: 'asc' }]]);
+  });
+
+  it('keeps the same search field and releases the navigation slot on short result sets', async () => {
+    const wrapper = mountTable({ localSearch: true, localPagination: true });
+    const search = wrapper.get('.app-table-toolbar__search input');
+    expect(wrapper.find('.app-toolbar__navigation').exists()).toBe(false);
+    await wrapper.setProps({
+      rows: Array.from({ length: 26 }, (_, id) => ({ ...rows[0], name: `Person ${id}`, id })),
+    });
+    expect(wrapper.get('.app-toolbar__navigation').text()).toContain('1 / 2');
+    await search.setValue('Person 24');
+    expect(wrapper.find('.app-toolbar__navigation').exists()).toBe(false);
+    expect(wrapper.get('.app-table-toolbar__search input').element).toBe(search.element);
+    await search.setValue('');
+    expect(wrapper.get('.app-toolbar__navigation').text()).toContain('1 / 2');
+    wrapper.unmount();
+  });
+
+  it('shows mobile pagination only with a continuation or a return path', async () => {
+    const media = vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList);
+    const page = { offset: 0, limit: 20, total: null, nextOffset: null };
+    const wrapper = mountTable({ columns: columns.slice(0, 1), pagination: page });
+    try {
+      expect(wrapper.find('.app-toolbar').exists()).toBe(false);
+      await wrapper.setProps({ pagination: { ...page, nextOffset: 20 } });
+      const more = wrapper.get('button[aria-label="More table controls"]');
+      await more.trigger('click');
+      expect(more.attributes('aria-controls')).toBe(wrapper.get('nav').attributes('id'));
+      await wrapper.get('button[aria-label="Next"]').trigger('click');
+      await wrapper.setProps({ pagination: { ...page, offset: 20 } });
+      await wrapper.get('button[aria-label="Previous"]').trigger('click');
+      expect(wrapper.emitted('update:offset')).toEqual([[20], [0]]);
+      await wrapper.setProps({ pagination: page });
+      expect(wrapper.find('.app-toolbar').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+      media.mockRestore();
+    }
   });
 
   it('sorts a local collection before taking a page and uses the toolbar pagination', async () => {
@@ -204,8 +323,17 @@ describe('AppDataTable', () => {
   it('scrolls a contained table without replacing its header or sort controls', async () => {
     const wrapper = mountTable();
     const header = wrapper.get('thead').element;
+    const frame = wrapper.get<HTMLElement>('.app-table-frame').element;
+    const rail = wrapper.get('[role="scrollbar"][aria-orientation="vertical"]');
+    expect(rail.attributes('aria-controls')).toBe(frame.id);
+    expect(rail.element.previousElementSibling).toBe(frame);
+    expect(frame.style.maxBlockSize).toBe('var(--table-max-block-size)');
+    expect(wrapper.get('table').classes()).toContain('app-table--sticky');
     expect(wrapper.find('[data-app-scroll-panel]').exists()).toBe(false);
-    await wrapper.setProps({ scrollRows: true, routePanel: true });
+    await wrapper.setProps({ minWidth: '48em', routePanel: true });
+    expect(wrapper.get('[aria-orientation="vertical"]').element).toBe(rail.element);
+    expect(wrapper.get('[data-app-scroll-panel]').element).toBe(frame);
+    expect(frame.style.maxBlockSize).toBe('');
     expect(wrapper.get('[data-app-scroll-panel]').get('table').classes()).toContain(
       'app-table--sticky',
     );
@@ -246,6 +374,69 @@ describe('AppDataTable', () => {
     expect(contextMenu).toHaveBeenCalledOnce();
     await wrapper.get('thead input[type="checkbox"]').setValue(true);
     expect(wrapper.emitted('update:selected')).toEqual([[['b']]]);
+  });
+
+  it('retains actions without idle filters in an empty collection and allows clearing a filter', async () => {
+    const wrapper = mountTable(
+      { rows: [], localSearch: true, localPagination: true },
+      {
+        filters: '<button data-test="filter">Filter</button>',
+        'toolbar-actions': '<button data-test="create">Create</button>',
+      },
+    );
+    expect(wrapper.get('.app-empty__title').text()).toBe(i18n.global.t('common.empty'));
+    expect(wrapper.get('.app-empty__action [data-test="create"]').text()).toBe('Create');
+    expect(
+      wrapper
+        .find('table, .app-data-table__toolbar, .app-pagination, [data-test="filter"]')
+        .exists(),
+    ).toBe(false);
+    await wrapper.setProps({ loading: true });
+    expect(wrapper.attributes('aria-busy')).toBe('true');
+    expect(wrapper.find('.app-empty__action').exists()).toBe(false);
+    await wrapper.setProps({ loading: false });
+
+    await wrapper.setProps({ searchActive: true, searchEmpty: 'No matches' });
+    expect(wrapper.get('.app-empty__title').text()).toBe('No matches');
+    expect(wrapper.get('.app-data-table__toolbar [data-test="filter"]').text()).toBe('Filter');
+    await wrapper.get('.app-empty__action button').trigger('click');
+    expect(wrapper.emitted('clear-search')).toHaveLength(1);
+
+    await wrapper.setProps({ rows, searchActive: false });
+    expect(wrapper.find('table').exists()).toBe(true);
+    expect(wrapper.findAll('[data-test="create"]')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('shares the same refresh handler between empty and populated collections', async () => {
+    const wrapper = mountTable({ rows: [], refreshable: true });
+    const refresh = () => wrapper.get('button[aria-label="Refresh"]');
+    expect(refresh().text()).toBe('Refresh');
+    await refresh().trigger('click');
+    expect(wrapper.emitted('retry')).toHaveLength(1);
+    await wrapper.setProps({ rows });
+    expect(refresh().classes()).toContain('app-button--icon');
+    await refresh().trigger('click');
+    expect(wrapper.emitted('retry')).toHaveLength(2);
+    await wrapper.setProps({ refreshable: { disabled: true } });
+    expect(refresh().attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+
+  it('allows a dedicated empty action and keeps the way back from an empty remote page', async () => {
+    const wrapper = mountTable(
+      { rows: [], pagination: { offset: 0, limit: 25, total: 0 } },
+      {
+        'toolbar-actions': '<button>Export</button>',
+        'empty-action': '<button>Refresh</button>',
+      },
+    );
+    expect(wrapper.text()).toContain('Refresh');
+    expect(wrapper.text()).not.toContain('Export');
+    await wrapper.setProps({ pagination: { offset: 25, limit: 25, total: 25 } });
+    await wrapper.get('.app-pagination button').trigger('click');
+    expect(wrapper.emitted('update:offset')).toEqual([[0]]);
+    wrapper.unmount();
   });
 
   it('renders error, empty and search-empty states canonically', async () => {

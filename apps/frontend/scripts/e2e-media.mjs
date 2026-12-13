@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import { selectDropdown } from './e2e-support.mjs';
 import { viewerFixtureData } from './fixtures/file-viewer-data.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -297,6 +298,27 @@ try {
   const mini = page.getByTestId('global-mini-player');
   const controls = mini.getByRole('button');
   const inlineVoice = page.locator('.app-voice-message-player');
+  async function checkGeometry(width, selector, density = 'spacious') {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate((value) => {
+      const key = 'platform.appearance.v1';
+      localStorage.setItem(key, JSON.stringify({ density: value, fontScale: 1.4, animations: false }));
+      window.dispatchEvent(new StorageEvent('storage', { key }));
+    }, density);
+    await page.waitForFunction(
+      (value) =>
+        document.documentElement.dataset.density === value &&
+        getComputedStyle(document.documentElement).getPropertyValue('--ui-font-scale').trim() === '1.4',
+      density,
+    );
+    await page.evaluate(() => document.fonts.ready);
+    const overflowing = await page.locator(selector).evaluateAll((nodes) =>
+      nodes.filter((element) => element.scrollWidth > element.clientWidth + 1)
+        .map((element) => element.className),
+    );
+    assert.deepEqual(overflowing, [], `Elements overflow at ${width}px, ${density} and 140% text`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  }
   await inlineVoice
     .first()
     .waitFor()
@@ -310,6 +332,24 @@ try {
       throw error;
     });
   assert.equal(await inlineVoice.count(), 2);
+  const initialViewport = page.viewportSize();
+  const initialAppearance = await page.evaluate(() => localStorage.getItem('platform.appearance.v1'));
+  async function restoreAppearance() {
+    await page.evaluate((previous) => {
+      const key = 'platform.appearance.v1';
+      if (previous === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, previous);
+      window.dispatchEvent(new StorageEvent('storage', { key }));
+    }, initialAppearance);
+    await page.setViewportSize(initialViewport);
+  }
+  await checkGeometry(320, '.app-audio-player, .app-audio-player__meta, .app-audio-waveform');
+  await inlineVoice.first().scrollIntoViewIfNeeded();
+  await page.locator('.uchat__jump').waitFor();
+  assert.ok(await page.locator('.uchat__timeline > .uchat__scroller').evaluate((el) =>
+    el.clientWidth >= el.parentElement.clientWidth - 1,
+  ), 'Jump to latest must not shrink messages or media controls');
+  await restoreAppearance();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
   assert.ok(
     ['first', 'second', 'note', 'pdf'].every((id) => !tickets.has(id)),
@@ -329,7 +369,8 @@ try {
   await page.getByRole('link', { name: 'Other section' }).click();
   await mini.waitFor();
   await mini.getByRole('button', { name: 'Expand player' }).click();
-  await mini.getByRole('combobox', { name: 'Speed' }).selectOption('2');
+  await mini.getByRole('button', { name: /^Speed / }).waitFor();
+  await selectDropdown(page, 'mini-player-speed', '2');
   await mini.getByRole('slider', { name: 'Volume' }).fill('0.4');
   await mini.getByRole('slider', { name: 'Seek' }).fill('5.8');
   await page.waitForFunction(() => {
@@ -350,7 +391,8 @@ try {
   );
   await mini.getByRole('button', { name: 'Previous' }).click();
   await page.waitForFunction(() => navigator.mediaSession.metadata?.title === 'first voice');
-  await mini.getByRole('combobox', { name: 'Speed' }).selectOption('0.5');
+  await selectDropdown(page, 'mini-player-speed', '0.5');
+  await mini.getByRole('button', { name: 'Speed 0.5×', exact: true }).waitFor();
 
   await page.getByRole('link', { name: 'Messenger' }).click();
   await inlineVoice.first().getByRole('button', { name: 'Pause', exact: true }).waitFor();
@@ -465,6 +507,9 @@ try {
     await zoom.getByRole('menuitem', { name, exact: true }).click();
     await zoom.waitFor({ state: 'hidden' });
   };
+  await dialog.locator('.app-video-player').waitFor();
+  await checkGeometry(320, '.app-video-player, .app-video-player__controls');
+  await restoreAppearance();
   await dialog.getByRole('button', { name: 'Play', exact: true }).click();
   await dialog.locator('.app-global-media-video').waitFor();
   await page.waitForFunction(
@@ -624,6 +669,19 @@ try {
   await dialog.getByText('Page 1 of 2', { exact: true }).waitFor();
   await useZoomAction(100, 'Zoom in');
   await dialog.getByText('125%', { exact: true }).waitFor();
+  const documentViewport = dialog.locator('.document-canvas');
+  await page.waitForFunction(() => {
+    const viewport = document.querySelector('.document-canvas');
+    return viewport && viewport.scrollWidth > viewport.clientWidth;
+  });
+  assert.notEqual(await documentViewport.evaluate(el => getComputedStyle(el).scrollbarWidth), 'none');
+  await documentViewport.press('ArrowRight');
+  await page.waitForFunction(() => document.querySelector('.document-canvas').scrollLeft > 0);
+  await dialog.getByText('Page 1 of 2', { exact: true }).waitFor();
+  await documentViewport.press('PageDown');
+  await dialog.getByText('Page 2 of 2', { exact: true }).waitFor();
+  await documentViewport.press('PageUp');
+  await dialog.getByText('Page 1 of 2', { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1), false);
   await mkdir('screenshots/file-viewer-e2e', { recursive: true });
   await page.screenshot({ path: 'screenshots/file-viewer-e2e/pdf-mobile.png' });
@@ -744,6 +802,24 @@ try {
     await page.evaluate(() => document.querySelector('audio[hidden]').getAttribute('src')),
     null,
   );
+  await page.getByRole('link', { name: 'Training' }).click();
+  const cells = page.locator('.uact-mem__grid button');
+  await cells.last().waitFor();
+  assert.equal(await cells.count(), 36);
+  await cells.last().click();
+  assert.equal(await cells.last().getAttribute('aria-pressed'), 'true');
+  assert.ok(await cells.last().getAttribute('aria-label'));
+  await page.locator('.app-time-series summary').click();
+  await page.locator('.uact-arena__input').fill('полупрофессионально');
+  const scope = '.uact-arena__viewport, .uact-arena__results, .uact-arena__metric-val, .app-time-series, .uact-mem';
+  for (const width of [320, 393, 768, 1440]) {
+    await checkGeometry(width, scope);
+    const cell = await cells.last().boundingBox();
+    assert.ok(cell && Math.abs(cell.width - cell.height) <= 1, 'Memory cells must remain square');
+  }
+  const spacious = await cells.last().boundingBox();
+  await checkGeometry(1440, scope, 'compact');
+  assert.ok((await cells.last().boundingBox()).width < spacious.width, 'Training board must follow density');
   assert.deepEqual(errors, []);
   await writeFile(
     'screenshots/file-viewer-e2e/result.json',

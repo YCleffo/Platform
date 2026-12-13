@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { computed, ref, watch } from 'vue';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
@@ -21,16 +22,18 @@ import {
   formatZonedTime,
   isoToZonedDateTime,
 } from '@/shared/formatting/calendar';
-import { educationApi, type Lesson, type Participant } from './api';
+import type { Lesson, Participant } from './educationTypes';
+import { educationApi } from './api';
 import { validDate } from '@/shared/formatting/temporal';
 import { useEducationWorkspace } from './workspace';
-import { useEducationResource } from './resources';
+import { useEducationFeedback, useEducationResource } from './resources';
 import { useEducationI18n } from './i18n';
 import { attendanceStatuses, attendanceStatusKey, useAttendanceMarking } from './attendance';
-import EducationState from './EducationState.vue';
 import EducationAttendanceCell from './EducationAttendanceCell.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
+const { stateError } = useEducationFeedback();
+
 const route = useRoute();
 const router = useRouter();
 const workspace = useEducationWorkspace();
@@ -239,7 +242,7 @@ function markFromRow(item: MenuItem, person: Participant): void {
           >
             <AppIcon
               name="chevron-left"
-              :size="18"
+              size="var(--icon-control)"
             />
           </AppIconButton>
           <AppInput
@@ -255,7 +258,7 @@ function markFromRow(item: MenuItem, person: Participant): void {
           >
             <AppIcon
               name="chevron-right"
-              :size="18"
+              size="var(--icon-control)"
             />
           </AppIconButton>
         </div>
@@ -269,12 +272,12 @@ function markFromRow(item: MenuItem, person: Participant): void {
           @update:model-value="selectLesson"
         />
         <AppSearchField
+          v-if="studentSearch || (compact ? compactRoster.length : roster.length)"
           header-search="local"
           id="attendance-student-search"
           v-model="studentSearch"
           :label="t('education.students')"
           :placeholder="$t('dataTable.search')"
-          :disabled="!data?.page.items.length"
         />
       </template>
       <template
@@ -290,10 +293,11 @@ function markFromRow(item: MenuItem, person: Participant): void {
         </AppButton>
       </template>
     </AppToolbar>
-    <EducationState
+    <AppContentState
       :loading="loading && !data"
-      :error="error"
-      :variant="compact ? 'list' : 'table'"
+      v-bind="stateError(error)"
+      :loading-variant="compact ? 'list' : 'table'"
+      retry
       @retry="refresh"
     />
     <AppTableToolbar
@@ -308,11 +312,11 @@ function markFromRow(item: MenuItem, person: Participant): void {
       }"
       @update:offset="offset = $event"
     />
-    <EducationState
+    <AppContentState
       v-if="data && !data.page.items.length"
       :empty="t('education.noAttendanceLessons')"
     />
-    <EducationState
+    <AppContentState
       v-else-if="data && !compact && data.page.items.length && !roster.length"
       :empty="t('education.noGroupStudents')"
     />
@@ -351,7 +355,7 @@ function markFromRow(item: MenuItem, person: Participant): void {
           />
         </template>
       </AppDataTable>
-      <EducationState
+      <AppContentState
         v-else
         :empty="t('education.noLessons')"
       />
@@ -366,8 +370,6 @@ function markFromRow(item: MenuItem, person: Participant): void {
       v-else-if="!compact && data?.page.items.length && matchingRoster.length"
       table-class="edu-attendance-matrix"
       :label="t('education.attendance')"
-      max-height="min(65dvh, 42rem)"
-      sticky-header
       sticky-first-column
     >
       <template #structure>

@@ -30,19 +30,19 @@ const { toasts, dismiss, takeAction } = useToast();
           >
             <CircleAlert
               v-if="toast.kind === 'error' || toast.kind === 'accent'"
-              :size="18"
+              size="var(--icon-control)"
             />
             <TriangleAlert
               v-else-if="toast.kind === 'warning'"
-              :size="18"
+              size="var(--icon-control)"
             />
             <CircleCheck
               v-else-if="toast.kind === 'success'"
-              :size="18"
+              size="var(--icon-control)"
             />
             <Info
               v-else
-              :size="18"
+              size="var(--icon-control)"
             />
           </span>
           <span class="app-toast__message">{{ toast.message }}</span>
@@ -61,7 +61,7 @@ const { toasts, dismiss, takeAction } = useToast();
             @click="dismiss(toast.id)"
           >
             <X
-              :size="16"
+              size="var(--icon-s)"
               aria-hidden="true"
             />
           </AppIconButton>
@@ -93,7 +93,7 @@ const { toasts, dismiss, takeAction } = useToast();
   gap: var(--space-8);
   padding: var(--space-12);
   background: var(--card);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   box-shadow: var(--shadow-popover);
 }

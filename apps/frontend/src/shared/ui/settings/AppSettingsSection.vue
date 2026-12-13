@@ -117,7 +117,7 @@ const props = withDefaults(defineProps<Props>(), {
 }
 
 .app-settings-section__body :slotted(.app-settings-row) {
-  border-top: 1px solid var(--border);
+  border-top: var(--control-stroke) solid var(--border);
   transition: var(--theme-transition);
 }
 

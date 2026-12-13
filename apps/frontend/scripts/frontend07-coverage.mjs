@@ -50,6 +50,15 @@ const scenariosForEndpoint = new Map([
   ]],
 ]);
 const alternativeEndpoints = new Map([
+  ['GET /api/core/organizations', 'GET /api/core/organizations/page'],
+  ['GET /api/notifications/push-status', 'GET /api/notifications'],
+  ['HEAD /api/media/stream/{}', 'GET /api/media/stream/{}'],
+  ['POST /api/activity/typing/bootstrap', 'POST /api/activity/plugins/{}/bootstrap'],
+  ['GET /api/education/student/attempts/{}', 'GET /api/activity/attempts/{}'],
+  ['POST /api/education/student/activities/{}/attempts', 'POST /api/activity/items/{}/attempts'],
+  ['POST /api/education/student/homework/{}/activity/start', 'POST /api/activity/items/{}/attempts'],
+  ['PUT /api/education/student/attempts/{}/state', 'PUT /api/activity/attempts/{}/draft'],
+  ['PUT /api/education/student/attempts/{}/finish', 'POST /api/activity/attempts/{}/submit'],
   ['GET /api/education/curriculum-modules/{}', 'GET /api/education/programs/{}'],
   ['GET /api/education/curriculum-lessons/{}', 'GET /api/education/programs/{}'],
   ['GET /api/education/parent/children/{}', 'GET /api/education/parent/context'],
@@ -105,17 +114,18 @@ function currentOperation(row, previous, findings) {
   const available = [...scenariosForEndpoint].filter(([, endpoints]) => endpoints.includes(endpoint)).map(([id]) => id);
   const evidence = findings.filter(finding => available.includes(finding.id));
   const passed = evidence.find(finding => finding.status === 'PASS');
-  const alternate = alternativeEndpoints.get(endpoint);
+  const alternate = !row.frontendApi.length && alternativeEndpoints.get(endpoint);
   const coverage = row.coverage === 'INTERNAL' || row.coverage === 'DEPRECATED' ? row.coverage
     : row.ui.length && passed ? 'FULL'
-      : alternate && !row.frontendApi.length ? 'NOT_UI_REQUIRED'
+      : alternate || row.transport ? 'NOT_UI_REQUIRED'
         : row.frontendApi.length ? 'PARTIAL' : 'MISSING';
   const stage = finding => finding ? 'VERIFIED' : evidence.some(item => item.status === 'FAIL') ? 'FAILED_RUN' : 'NOT_VERIFIED';
   const proofs = {
     backendRouteExists: true,
     contractDocumented: row.contracts.length > 0,
     clientCallExists: row.frontendApi.length > 0,
-    routedUiConsumerExists: row.ui.length > 0,
+    routedUiConsumerExists: row.ui.some(site => site.routes.length),
+    ...(row.ui.some(site => site.appRoot) && { applicationConsumerExists: true }),
     userActionReachable: stage(passed?.userActionReachable),
     realBrowserE2ePassed: stage(passed),
     persistentBackendResultVerified: stage(passed?.persistentResultVerified),
@@ -149,9 +159,16 @@ function buildSnapshot(output, check, evidence) {
   const key = row => `${row.plane} ${row.endpoint}`;
   const old = new Map(baseline.operations.map(row => [key(row), row]));
   const operations = live.operations.map(row => currentOperation(row, old.get(key(row)), evidence?.scenarios ?? []));
+  const clientRoutes = new Set(operations.filter(row => row.frontendApi.length && row.contracts.length)
+    .map(row => operationKey(row.endpoint)));
   const provedRoutes = new Set(operations.filter(row => row.coverage === 'FULL').map(row => operationKey(row.endpoint)));
   for (const row of operations) {
-    if (row.coverage === 'NOT_UI_REQUIRED' && provedRoutes.has(row.alternative.endpoint)) row.coverage = 'ALTERNATIVE_VERIFIED';
+    if (row.coverage !== 'NOT_UI_REQUIRED' || !row.alternative) continue;
+    // Fail instead of hiding a missing client behind a stale alternate operation.
+    if (!clientRoutes.has(row.alternative.endpoint)) {
+      throw new Error(`Missing client or contract for ${row.endpoint} alternative: ${row.alternative.endpoint}`);
+    }
+    if (provedRoutes.has(row.alternative.endpoint)) row.coverage = 'ALTERNATIVE_VERIFIED';
   }
   const totals = {};
   for (const row of operations) {
@@ -164,6 +181,13 @@ function buildSnapshot(output, check, evidence) {
       endpoint: row.endpoint, category: coreCategory(row), permission: row.permission,
       source: row.backend.source, action: row.backend.action,
     }));
+  if (check) {
+    const missingContracts = operations.filter(row => !row.contracts.length).map(row => row.plane + ' ' + row.endpoint);
+    const staleContracts = live.contractOnly.map(row => row.file + ' ' + row.endpoint);
+    if (missingContracts.length || staleContracts.length) {
+      throw new Error('OpenAPI and registered routes disagree:\n' + [...missingContracts, ...staleContracts].join('\n'));
+    }
+  }
   const result = {
     version: 1,
     baseline: { file: 'apps/frontend/scripts/fixtures/frontend06-coverage.json', totals: baseline.totals },
@@ -172,7 +196,12 @@ function buildSnapshot(output, check, evidence) {
       registered: operations.length,
       hasContract: operations.filter(row => row.contracts.length).length,
       hasClient: operations.filter(row => row.frontendApi.length).length,
-      hasRoutedConsumer: operations.filter(row => row.ui.length).length,
+      hasRoutedConsumer: operations.filter(row => row.evidenceStages.routedUiConsumerExists).length,
+      hasApplicationConsumer: operations.filter(row => row.evidenceStages.applicationConsumerExists).length,
+      clientWithoutConsumer: operations.filter(row => row.frontendApi.length && !row.ui.length).length,
+      alternateHttp: operations.filter(row => row.alternative).length,
+      alternateTransport: operations.filter(row => row.transport).length,
+      missingClient: operations.filter(row => row.coverage === 'MISSING').length,
     },
     provenance: evidence ? {
       runIds: evidence.runIds, testedSha: evidence.testedSha, sourceDigest: evidence.sourceDigest,

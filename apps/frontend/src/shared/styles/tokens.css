@@ -219,11 +219,11 @@
   --control-h-s: calc(32px * var(--ui-density-scale, 1));
   --control-h-m: calc(44px * var(--ui-density-scale, 1));
   --control-h-l: calc(48px * var(--ui-density-scale, 1));
-  --icon-xs: 14px;
-  --icon-s: 16px;
-  --icon-m: 20px;
-  --icon-l: 24px;
-  --icon-xl: 32px;
+  --icon-xs: calc(14px * var(--ui-density-scale, 1));
+  --icon-s: calc(16px * var(--ui-density-scale, 1));
+  --icon-m: calc(20px * var(--ui-density-scale, 1));
+  --icon-l: calc(24px * var(--ui-density-scale, 1));
+  --icon-xl: calc(32px * var(--ui-density-scale, 1));
   --bottom-nav-h: max(72px, calc(72px * var(--ui-font-scale, 1)));
 }
 

@@ -52,6 +52,9 @@ const items = computed<MenuItem[]>(() => [
       to: { name: 'admin-profile-preferences' },
     },
   ]),
+  ...(props.core
+    ? [{ id: 'security', label: t('admin.security'), icon: 'lock', to: { name: 'admin-security' } }]
+    : []),
   { id: 'preferences', label: '', kind: 'separator' },
   {
     id: 'interface',
@@ -133,7 +136,10 @@ function toggle(event: MouseEvent): void {
     :aria-controls="open ? id : undefined"
     @click="toggle"
   >
-    <AppAvatar :src="avatarSrc" />
+    <AppAvatar
+      :src="avatarSrc"
+      size="s"
+    />
   </AppIconButton>
   <AppMenu
     :id="id"
@@ -147,7 +153,7 @@ function toggle(event: MouseEvent): void {
       <div class="app-shell-profile">
         <AppAvatar
           :src="avatarSrc"
-          large
+          size="l"
         />
         <strong>{{ identity || menu?.label || $t('coreProfile.title') }}</strong>
       </div>

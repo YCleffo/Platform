@@ -91,7 +91,7 @@ function metadata(item: AppSessionItem): AppMetadataItem[] {
   gap: var(--space-8);
   min-width: 0;
   padding-block: var(--space-12);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--control-stroke) solid var(--border);
   transition: var(--theme-transition);
 }
 

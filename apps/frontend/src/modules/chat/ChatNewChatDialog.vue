@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
@@ -6,8 +7,9 @@ import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import { chatApi, type ChatContact } from './chatApi';
+import { useChatContacts } from './useChatContacts';
 import { roomTypeLabel } from './chatLabels';
-import { chatT } from './chatI18n';
+import { chatContactLabel, chatT } from './chatI18n';
 
 const open = defineModel<boolean>({ required: true });
 
@@ -26,7 +28,6 @@ const emit = defineEmits<{
   error: [message: string];
 }>();
 
-const CONTACT_PAGE_SIZE = 100;
 const context = computed(() =>
   props.contextType && props.contextId
     ? { type: props.contextType, id: props.contextId }
@@ -35,20 +36,17 @@ const context = computed(() =>
 const newRoomType = ref<'direct' | 'group' | 'organization' | 'support'>('direct');
 const newRoomTitle = ref('');
 const newRoomFirstBody = ref('');
-const contactQuery = ref('');
 const selectedContacts = ref<ChatContact[]>([]);
-const contacts = ref<ChatContact[]>([]);
-const contactsLoading = ref(false);
-const contactsError = ref('');
-const hasMoreContacts = ref(false);
+const { contacts, contactQuery, contactsLoading, contactsError, hasMoreContacts, loadContacts } =
+  useChatContacts({
+    enabled: () => open.value,
+    organization: () => props.organizationId,
+    context: () => context.value,
+  });
 const creatingRoom = ref(false);
 let clientKey = '';
 let dialogGeneration = 0;
-let contactsGeneration = 0;
-let contactsController: AbortController | null = null;
 let createController: AbortController | null = null;
-let searchTimer: ReturnType<typeof setTimeout> | undefined;
-let resettingSearch = false;
 let initialRecipientApplied = false;
 
 const selectedContactIds = computed(() =>
@@ -92,29 +90,11 @@ function toggleContact(contact: ChatContact, selected: boolean): void {
   );
 }
 
-function cancelContactsLoad(): void {
-  contactsController?.abort();
-  contactsController = null;
-  contactsGeneration += 1;
-  contactsLoading.value = false;
-}
-
-function clearContactResults(): void {
-  contacts.value = [];
-  contactsError.value = '';
-  hasMoreContacts.value = false;
-}
-
 function resetDialogState(): void {
-  if (searchTimer !== undefined) {
-    clearTimeout(searchTimer);
-    searchTimer = undefined;
-  }
-  cancelContactsLoad();
-  clearContactResults();
-  resettingSearch = true;
-  contactQuery.value = '';
-  resettingSearch = false;
+  dialogGeneration += 1;
+  createController?.abort();
+  createController = null;
+  creatingRoom.value = false;
   selectedContacts.value = [];
   newRoomType.value = 'direct';
   newRoomTitle.value = '';
@@ -122,84 +102,13 @@ function resetDialogState(): void {
   initialRecipientApplied = false;
 }
 
-async function loadContacts(
-  options: { q?: string; offset?: number; append?: boolean } = {},
-): Promise<void> {
-  const organization = props.organizationId;
-  if (!open.value || !organization) {
-    cancelContactsLoad();
-    clearContactResults();
-    return;
-  }
-  cancelContactsLoad();
-  const generation = contactsGeneration;
-  const controller = new AbortController();
-  contactsController = controller;
-  const offset = options.offset ?? 0;
-  const append = options.append === true && offset > 0;
-  contactsLoading.value = true;
-  contactsError.value = '';
-  try {
-    const result = await chatApi.listContacts(
-      organization,
-      options.q?.trim() || undefined,
-      context.value,
-      { limit: CONTACT_PAGE_SIZE, offset, signal: controller.signal },
-    );
-    if (
-      controller.signal.aborted ||
-      generation !== contactsGeneration ||
-      organization !== props.organizationId ||
-      !open.value
-    )
-      return;
-    if (append) {
-      const known = new Set(contacts.value.map((contact) => contact.personId));
-      contacts.value = [
-        ...contacts.value,
-        ...result.items.filter((contact) => !known.has(contact.personId)),
-      ];
-    } else {
-      contacts.value = result.items;
-    }
-    hasMoreContacts.value = result.hasMore ?? result.items.length >= CONTACT_PAGE_SIZE;
-    if (!append && !initialRecipientApplied && !options.q && props.initialRecipientId) {
-      initialRecipientApplied = true;
-      const recipient = result.items.find(
-        (contact) => contact.personId === props.initialRecipientId,
-      );
-      if (recipient && selectedContacts.value.length === 0) {
-        selectedContacts.value = [recipient];
-      }
-    }
-  } catch {
-    if (controller.signal.aborted || generation !== contactsGeneration) return;
-    contactsError.value = chatT('contactsUnavailable');
-    if (!append) clearContactResults();
-  } finally {
-    if (generation === contactsGeneration) {
-      contactsLoading.value = false;
-      if (contactsController === controller) contactsController = null;
-    }
-  }
-}
-
-function scheduleContactSearch(): void {
-  if (searchTimer !== undefined) clearTimeout(searchTimer);
-  if (!open.value) return;
-  cancelContactsLoad();
-  clearContactResults();
-  contactsLoading.value = true;
-  searchTimer = setTimeout(() => {
-    searchTimer = undefined;
-    if (open.value) void loadContacts({ q: contactQuery.value });
-  }, 250);
-}
-
-function loadMoreContacts(): void {
-  if (contactsLoading.value || !hasMoreContacts.value) return;
-  void loadContacts({ q: contactQuery.value, offset: contacts.value.length, append: true });
-}
+watch(contacts, (items) => {
+  if (initialRecipientApplied || !props.initialRecipientId || contactQuery.value.trim()) return;
+  const recipient = items.find((item) => item.personId === props.initialRecipientId);
+  if (!recipient) return;
+  initialRecipientApplied = true;
+  if (!selectedContacts.value.length) selectedContacts.value = [recipient];
+});
 
 async function submit(): Promise<void> {
   if (!props.organizationId || creatingRoom.value) return;
@@ -253,68 +162,14 @@ async function submit(): Promise<void> {
 }
 
 watch(
-  open,
-  (value, previous) => {
-    if (!value) {
-      dialogGeneration += 1;
-      createController?.abort();
-      createController = null;
-      creatingRoom.value = false;
-      resetDialogState();
-      return;
-    }
-    dialogGeneration += 1;
-    if (!previous) clientKey = crypto.randomUUID();
+  [open, () => props.organizationId, context],
+  () => {
     resetDialogState();
-    void loadContacts({ q: '' });
+    if (open.value) clientKey = crypto.randomUUID();
   },
   { immediate: true },
 );
-
-watch(
-  contactQuery,
-  () => {
-    if (!resettingSearch) scheduleContactSearch();
-  },
-  { flush: 'sync' },
-);
-
-watch(
-  () => props.organizationId,
-  (organizationId) => {
-    if (!open.value) return;
-    dialogGeneration += 1;
-    createController?.abort();
-    createController = null;
-    creatingRoom.value = false;
-    resetDialogState();
-    if (organizationId) void loadContacts({ q: '' });
-  },
-);
-
-watch(
-  () => [props.contextType, props.contextId],
-  () => {
-    if (!open.value) return;
-    dialogGeneration += 1;
-    createController?.abort();
-    createController = null;
-    creatingRoom.value = false;
-    selectedContacts.value = [];
-    if (searchTimer !== undefined) {
-      clearTimeout(searchTimer);
-      searchTimer = undefined;
-    }
-    void loadContacts({ q: contactQuery.value });
-  },
-);
-
-onBeforeUnmount(() => {
-  dialogGeneration += 1;
-  createController?.abort();
-  createController = null;
-  resetDialogState();
-});
+onBeforeUnmount(resetDialogState);
 </script>
 
 <template>
@@ -347,54 +202,63 @@ onBeforeUnmount(() => {
         :placeholder="chatT('searchContacts')"
         hide-label
       />
-      <div
-        class="uchat__contact-list app-scroll-surface--compact"
-        :aria-busy="contactsLoading"
+      <AppScrollArea
+        v-slot="{ viewport }"
+        overlay
+        :label="chatT('selectParticipants')"
       >
-        <p
-          v-if="contactsLoading && visibleContacts.length === 0"
-          class="uchat__empty"
-          role="status"
+        <div
+          v-bind="viewport"
+          class="uchat__contact-list"
+          :aria-busy="contactsLoading"
         >
-          {{ contactQuery.trim() ? chatT('searchingContacts') : chatT('contactsLoading') }}
-        </p>
-        <AppCheckbox
-          v-for="contact in visibleContacts"
-          :id="`chat-contact-${contact.personId}`"
-          :key="contact.personId"
-          :label="`${contact.name} (${contact.role})`"
-          :model-value="selectedContactIds.includes(contact.personId)"
-          @update:model-value="toggleContact(contact, $event)"
-        />
-        <p
-          v-if="contactsError"
-          class="uchat__empty"
-          role="alert"
-        >
-          {{ contactsError }}
-        </p>
-        <p
-          v-else-if="visibleContacts.length === 0 && !contactsLoading"
-          class="uchat__empty"
-        >
-          {{ contactQuery.trim() ? chatT('noSearchResults') : chatT('noContacts') }}
-        </p>
-        <AppButton
-          v-if="contactsError"
-          variant="ghost"
-          @click="loadContacts({ q: contactQuery })"
-        >
-          {{ chatT('retry') }}
-        </AppButton>
-        <AppButton
-          v-if="!contactsError && hasMoreContacts"
-          variant="ghost"
-          :disabled="contactsLoading"
-          @click="loadMoreContacts"
-        >
-          {{ chatT('loadMoreContacts') }}
-        </AppButton>
-      </div>
+          <p
+            v-if="contactsLoading && visibleContacts.length === 0"
+            class="uchat__empty"
+            role="status"
+          >
+            {{ contactQuery.trim() ? chatT('searchingContacts') : chatT('contactsLoading') }}
+          </p>
+          <AppCheckbox
+            v-for="contact in visibleContacts"
+            :id="`chat-contact-${contact.personId}`"
+            :key="contact.personId"
+            :label="chatContactLabel(contact)"
+            :model-value="selectedContactIds.includes(contact.personId)"
+            @update:model-value="toggleContact(contact, $event)"
+          />
+          <p
+            v-if="contactsError"
+            class="uchat__empty"
+            role="alert"
+          >
+            {{ contactsError }}
+          </p>
+          <p
+            v-else-if="visibleContacts.length === 0 && !contactsLoading"
+            class="uchat__empty"
+          >
+            {{ contactQuery.trim() ? chatT('noSearchResults') : chatT('noContacts') }}
+          </p>
+          <AppButton
+            v-if="contactsError"
+            variant="ghost"
+            icon="restart"
+            class="uchat__list-action"
+            :label="chatT('retry')"
+            @click="loadContacts"
+          />
+          <AppButton
+            v-if="!contactsError && hasMoreContacts"
+            variant="ghost"
+            icon="chevron-down"
+            class="uchat__list-action"
+            :label="chatT('loadMoreContacts')"
+            :loading="contactsLoading"
+            @click="loadContacts"
+          />
+        </div>
+      </AppScrollArea>
     </div>
     <AppInput
       id="uchat-new-body"
@@ -403,22 +267,17 @@ onBeforeUnmount(() => {
     />
     <template #footer>
       <AppButton
+        :loading="creatingRoom"
+        leading-icon="check"
         :disabled="
-          creatingRoom ||
-          (newRoomType !== 'organization' &&
-            (selectedContactIds.length === 0 ||
-              (newRoomType === 'direct' && selectedContactIds.length !== 1)))
+          newRoomType !== 'organization' &&
+          (selectedContactIds.length === 0 ||
+            (newRoomType === 'direct' && selectedContactIds.length !== 1))
         "
         variant="primary"
         @click="submit"
       >
         {{ chatT('createRoom') }}
-      </AppButton>
-      <AppButton
-        variant="ghost"
-        @click="open = false"
-      >
-        {{ chatT('cancelEdit') }}
       </AppButton>
     </template>
   </AppDialog>

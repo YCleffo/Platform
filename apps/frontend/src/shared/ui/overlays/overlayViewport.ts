@@ -9,12 +9,54 @@ export function readOverlayViewport() {
   return { left, top, width, height, right: left + width, bottom: top + height };
 }
 
+/** Observe zoom, soft-keyboard and viewport changes. Anchored panels also follow scrollports. */
+export function observeOverlayViewport(onChange: EventListener, onScroll?: EventListener) {
+  const viewport = window.visualViewport;
+  window.addEventListener('resize', onChange);
+  viewport?.addEventListener('resize', onChange);
+  viewport?.addEventListener('scroll', onChange);
+  if (onScroll) window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+  return () => {
+    window.removeEventListener('resize', onChange);
+    viewport?.removeEventListener('resize', onChange);
+    viewport?.removeEventListener('scroll', onChange);
+    if (onScroll) window.removeEventListener('scroll', onScroll, true);
+  };
+}
+
 export const ANCHORED_PANEL_MARGIN = 12;
 export const ANCHORED_PANEL_GAP = 6;
 
 /** At least as wide as its anchor when viewport gutters permit it. */
 export function anchoredPanelWidth(anchor: number, minimum: number, viewport: number): number {
   return Math.max(0, Math.min(Math.max(anchor, minimum), viewport - 2 * ANCHORED_PANEL_MARGIN));
+}
+
+/** Coordinates relative to an overlay covering the visual viewport. */
+export function anchoredPanelPosition(
+  viewport: ReturnType<typeof readOverlayViewport>,
+  anchor: DOMRect,
+  panel: HTMLElement,
+  align: 'center' | 'end',
+  scrollport: HTMLElement | null = null,
+) {
+  const margin = ANCHORED_PANEL_MARGIN;
+  const gap = ANCHORED_PANEL_GAP;
+  const width = Math.min(panel.offsetWidth, viewport.width - 2 * margin);
+  const x = anchor.right - viewport.left - (align === 'end' ? width : (width + anchor.width) / 2);
+  const below = viewport.bottom - anchor.bottom - margin - gap;
+  const above = anchor.top - viewport.top - margin - gap;
+  // An asynchronously populated list can grow after a previous layout capped the panel.
+  const overflow = scrollport ? Math.max(0, scrollport.scrollHeight - scrollport.clientHeight) : 0;
+  const flip = below < panel.offsetHeight + overflow && above > below;
+  const available = flip ? above : below;
+  return {
+    left: Math.max(margin, Math.min(x, viewport.width - width - margin)) + 'px',
+    top: flip ? 'auto' : anchor.bottom - viewport.top + gap + 'px',
+    bottom: flip ? viewport.bottom - anchor.top + gap + 'px' : 'auto',
+    width: width + 'px',
+    maxHeight: Math.max(0, available) + 'px',
+  };
 }
 
 /** Fixed or sticky shell elements in the same modal and fullscreen scope. */

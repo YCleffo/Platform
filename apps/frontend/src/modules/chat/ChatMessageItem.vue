@@ -5,12 +5,14 @@ import { AppIcon } from '@/shared/ui/icons';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppContextMenuTrigger from '@/shared/ui/menus/AppContextMenuTrigger.vue';
 import type { ContextMenuTriggerAttrs } from '@/shared/ui/menus/types';
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import MediaPlayer from '@/shared/ui/media/MediaPlayer.vue';
 import type { ViewerFile } from '@/shared/media/fileViewer';
 import type { ChatMessage } from './chatApi';
 import { chatT } from './chatI18n';
 import type { MessageMeta } from './chatTypes';
 import { kindLabel } from './chatLabels';
+import { messageActionsAvailable, quickReactions } from './useChatMessageMenu';
 
 const props = defineProps<{
   message: ChatMessage;
@@ -25,7 +27,6 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  reply: [];
   react: [emoji: string];
   jump: [messageId: string];
   retry: [];
@@ -34,10 +35,7 @@ const emit = defineEmits<{
 
 const mine = computed(() => props.message.senderPersonId === props.currentPersonId);
 
-const quickReactions = [
-  { key: '\u{1f44d}', icon: 'like', label: 'reactionLike' },
-  { key: '\u2764\ufe0f', icon: 'heart', label: 'reactionHeart' },
-] as const;
+const actionable = computed(() => messageActionsAvailable(props.message));
 
 const savedReactionIcons: Record<string, { icon: string; label: Parameters<typeof chatT>[0] }> = {
   [quickReactions[0].key]: quickReactions[0],
@@ -85,13 +83,13 @@ function mediaStart(): void {
     </div>
 
     <AppButton
-      v-if="message.replyTo"
+      v-if="!message.deletedAt && message.replyTo"
       variant="ghost"
       size="s"
       block
       @click="emit('jump', message.replyTo.id)"
     >
-      {{ message.replyTo.body || '...' }}
+      {{ message.replyTo.body || chatT('reply') }}
     </AppButton>
 
     <div
@@ -106,6 +104,7 @@ function mediaStart(): void {
         :key="JSON.stringify([organizationId, currentPersonId, message.roomId, message.id])"
         :file="attachmentFile"
         :collection="attachmentFiles"
+        compact-actions
         @start="mediaStart"
       />
       <div
@@ -126,7 +125,7 @@ function mediaStart(): void {
       >
         <AppIcon
           name="file-text"
-          :size="18"
+          size="var(--icon-control)"
         />
         <span>{{ message.media?.name || kindLabel(message.kind) }}</span>
         <small>{{ chatT('attachmentUnavailable') }}</small>
@@ -140,13 +139,13 @@ function mediaStart(): void {
     </template>
 
     <div
-      v-if="message.reactions?.length"
+      v-if="actionable && message.reactions?.length"
       class="uchat__reactions"
     >
       <AppButton
         v-for="r in message.reactions"
         :key="r.emoji"
-        variant="secondary"
+        :variant="r.reacted ? 'soft' : 'secondary'"
         size="s"
         tooltip
         :label="chatT(reactionAppearance(r.emoji).label) + ': ' + r.count"
@@ -155,7 +154,7 @@ function mediaStart(): void {
       >
         <AppIcon
           :name="reactionAppearance(r.emoji).icon"
-          :size="16"
+          size="var(--icon-s)"
         />
         {{ r.count }}
       </AppButton>
@@ -174,11 +173,12 @@ function mediaStart(): void {
         >
           <AppIcon
             name="restart"
-            :size="18"
+            size="var(--icon-control)"
           />
         </AppIconButton>
-        <template v-if="mine && !message.optimisticPending">
+        <template v-if="mine && actionable">
           <span
+            v-tooltip="true"
             role="img"
             :class="{ uchat__read: message.isReadByPeer }"
             :aria-label="
@@ -193,49 +193,18 @@ function mediaStart(): void {
           >
             <AppIcon
               :name="message.isReadByPeer || message.isDeliveredToPeer ? 'read-all' : 'check'"
-              :size="16"
+              size="var(--icon-s)"
             />
           </span>
         </template>
       </span>
 
-      <div
-        v-if="!message.deletedAt && !message.optimisticPending"
-        class="uchat__msg-actions"
-      >
-        <AppIconButton
-          v-for="reaction in quickReactions"
-          :key="reaction.key"
-          size="s"
-          :label="chatT(reaction.label)"
-          :aria-pressed="
-            message.reactions.some((item) => item.emoji === reaction.key && item.reacted)
-          "
-          @click="emit('react', reaction.key)"
-        >
-          <AppIcon
-            :name="reaction.icon"
-            :size="18"
-          />
-        </AppIconButton>
-        <AppIconButton
-          :label="chatT('reply')"
-          @click="emit('reply')"
-          variant="secondary"
-          size="s"
-        >
-          <AppIcon
-            name="reply"
-            :size="18"
-          />
-        </AppIconButton>
-        <AppContextMenuTrigger
-          v-bind="menuTriggerAttrs"
-          :label="chatT('moreActions')"
-          variant="secondary"
-          size="s"
-        />
-      </div>
+      <AppContextMenuTrigger
+        v-if="actionable"
+        v-bind="menuTriggerAttrs"
+        :label="chatT('messageActions')"
+        size="s"
+      />
     </div>
   </article>
 </template>

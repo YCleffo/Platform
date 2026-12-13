@@ -217,6 +217,115 @@ final class WorkspaceTest extends TestCase
         $this->assertError(409, fn() => $this->service->write('transfer_student', $this->scope, ['groupId' => $group['id']], $target['id'], $secondStudent['id']), 'group_archived');
     }
 
+    public function testStudentSearchUsesVisibleNamesAndStudentIdsWithinTheTeacherRoster(): void
+    {
+        $group = $this->service->write('create_group', $this->scope, ['name' => 'Lab']);
+        $person = $this->person('Светлана');
+        $this->member($person);
+        $student = $this->service->write('enroll_student', $this->scope, ['groupId' => $group['id'], 'personId' => $person]);
+        $id = (string) $student['id'];
+        $other = $this->access->scope($this->teacher('Other'), $this->organization, 'education.access');
+        foreach (['  свЕТ  ', $id, strtoupper(substr($id, -17))] as $query) {
+            $page = $this->service->read('students', $this->scope, ['q' => $query]);
+            self::assertSame([$id], array_column($page['items'], 'id'));
+            self::assertNull($page['nextOffset']);
+            self::assertSame([], $this->service->read('students', $this->scope, ['q' => $query, 'offset' => '1'])['items']);
+            self::assertSame([], $this->service->read('students', $other, ['q' => $query])['items']);
+        }
+        self::assertSame([], $this->service->read('students', $this->scope, ['q' => $person])['items']);
+        $this->assertError(422, fn() => $this->service->read('students', $this->scope, ['q' => str_repeat('Я', 161)]), 'invalid_input');
+    }
+
+    public function testGroupStudentSearchCrossesPagesAndRespectsGroupScope(): void
+    {
+        $group = $this->service->write('create_group', $this->scope, ['name' => 'Large class']);
+        $id = (string) $group['id'];
+        for ($i = 100; $i <= 150; $i++) {
+            $person = $this->person('Ученик ' . $i);
+            $this->member($person);
+            $this->service->write('enroll_student', $this->scope, ['groupId' => $id, 'personId' => $person]);
+        }
+        $search = fn(array $query) => $this->service->read('group_students', $this->scope, $query, $id);
+        $second = $search(['offset' => '50']);
+        self::assertCount(1, $second['items']);
+        $last = $second['items'][0];
+        foreach (['  ' . mb_strtoupper($last['name']) . '  ', strtoupper(substr($last['id'], -17))] as $term) {
+            $result = $search(['q' => $term]);
+            self::assertSame([$last], $result['items']);
+            self::assertNull($result['nextOffset']);
+            self::assertSame([], $search(['q' => $term, 'offset' => '1'])['items']);
+        }
+        $first = $search(['q' => 'ученик']);
+        self::assertCount(50, $first['items']);
+        self::assertSame(50, $first['nextOffset']);
+        self::assertSame($second, $search(['q' => 'ученик', 'offset' => '50']));
+        $this->assertError(422, fn() => $search(['q' => str_repeat('Я', 161)]), 'invalid_input');
+
+        $progress = fn(string $groupId, array $query) => $this->service->read('group_activity_progress', $this->scope, $query, $groupId);
+        $selection = ['studentId' => $last['id']];
+        self::assertSame([$last['id']], array_column($progress($id, $selection)['items'], 'studentId'));
+        self::assertSame([$last['id']], array_column($progress($id, ['offset' => '50'])['items'], 'studentId'));
+        self::assertSame([], $progress($id, $selection + ['offset' => '50'])['items']);
+        $this->assertError(422, fn() => $progress($id, ['studentId' => 'invalid']), 'invalid_id');
+
+        $empty = $this->service->write('create_group', $this->scope, ['name' => 'Other class']);
+        self::assertSame([], $progress($empty['id'], $selection)['items']);
+        self::assertSame([], $this->service->read('group_students', $this->scope, ['q' => $last['id']], $empty['id'])['items']);
+        $other = $this->access->scope($this->teacher('Other'), $this->organization, 'education.access');
+        $this->assertError(404, fn() => $this->service->read('group_students', $other, ['q' => $last['id']], $id));
+    }
+
+    public function testGroupAssignmentFilterPrecedesPaginationAndLimitsStudentNames(): void
+    {
+        $group = $this->service->write('create_group', $this->scope, ['name' => 'Target group']);
+        $other = $this->service->write('create_group', $this->scope, ['name' => 'Separate group']);
+        $person = $this->person('Group student');
+        $this->member($person);
+        $student = $this->service->write('enroll_student', $this->scope, [
+            'groupId' => $group['id'], 'personId' => $person,
+        ]);
+        $this->db->createCommand(
+            "WITH item AS (
+                 INSERT INTO activity.items (organization_id, plugin_code, author_person_id, title)
+                 VALUES (:org::uuid, 'platform-typing', :author::uuid, 'Typing') RETURNING id
+             ), version AS (
+                 INSERT INTO activity.versions (activity_id, version_number, title)
+                 SELECT id, 1, 'Typing' FROM item RETURNING id, activity_id
+             )
+             INSERT INTO activity.assignments
+                 (organization_id, activity_id, version_id, assigned_by_person_id, target_type, target_id, created_at)
+             SELECT :org::uuid, activity_id, id, :author::uuid, CASE WHEN n=1 THEN 'student' ELSE 'group' END,
+                    CASE WHEN n=1 THEN :student::uuid WHEN n=2 THEN :target::uuid ELSE :other::uuid END,
+                    now() + n * interval '1 second'
+             FROM version CROSS JOIN generate_series(1, 53) n",
+            [':org' => $this->organization, ':author' => $this->actor->personId, ':student' => $student['id'],
+                ':target' => $group['id'], ':other' => $other['id']],
+        )->execute();
+        $list = fn(string $id, int $offset = 0) => $this->service->read('activity_assignments', $this->scope, [
+            'groupId' => $id, 'offset' => (string) $offset,
+        ]);
+        $rows = $list($group['id'])['items'];
+        self::assertCount(2, $rows);
+        self::assertSame($group['id'], $rows[0]['groupId']);
+        self::assertArrayNotHasKey('studentName', $rows[0]);
+        self::assertSame($student['id'], $rows[1]['studentId']);
+        self::assertSame('Group student Test', $rows[1]['studentName']);
+        self::assertSame(50, $list($other['id'])['nextOffset']);
+        self::assertCount(1, $list($other['id'], 50)['items']);
+        self::assertSame(50, $this->service->read('activity_assignments', $this->scope, [])['nextOffset']);
+        $foreign = $this->access->scope($this->teacher('Other'), $this->organization, 'education.access');
+        $this->assertError(404, fn() => $this->service->read('activity_assignments', $foreign, ['groupId' => $group['id']]));
+        $this->db->createCommand(
+            "UPDATE core.organization_memberships SET status='left',left_at=now()
+             WHERE person_id=:person::uuid AND organization_id=:org::uuid",
+            [':person' => $person, ':org' => $this->organization],
+        )->execute();
+        self::assertSame(
+            json_encode([$rows[0]], JSON_THROW_ON_ERROR),
+            json_encode($list($group['id'])['items'], JSON_THROW_ON_ERROR),
+        );
+    }
+
     public function testGroupSearchAndLinksRespectPagesOwnersAndArchive(): void
     {
         $service = $this->container->get(EducationService::class);

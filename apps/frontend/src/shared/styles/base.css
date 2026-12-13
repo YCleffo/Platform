@@ -50,8 +50,8 @@ html[data-theme='dark'] {
 
 @supports selector(::-webkit-scrollbar) {
   :where(*)::-webkit-scrollbar {
-    width: 12px;
-    height: 12px;
+    width: var(--space-12);
+    height: var(--space-12);
     background: transparent;
   }
 
@@ -63,7 +63,7 @@ html[data-theme='dark'] {
   :where(*)::-webkit-scrollbar-thumb {
     background-color: color-mix(in srgb, var(--focus-border) var(--app-scroll-reveal, 100%), transparent);
     background-clip: padding-box;
-    border: 4px solid transparent;
+    border: var(--space-4) solid transparent;
     border-radius: var(--radius-circle);
   }
 
@@ -282,7 +282,7 @@ code,
 .app-notice {
   margin: var(--space-12) 0;
   padding: var(--space-12) var(--space-16);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-s);
   background: var(--surface-2);
   color: var(--text-1);

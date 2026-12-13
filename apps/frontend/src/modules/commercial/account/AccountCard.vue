@@ -1,48 +1,82 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppAvatar from '@/shared/ui/surfaces/AppAvatar.vue';
+import AppNavLink from '@/shared/ui/navigation/AppNavLink.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AccountStatus from './AccountStatus.vue';
-import { accountInitials, roleVariant } from './accountPresentation';
+import { roleVariant } from './accountPresentation';
 import type { CommercialAccountSummary } from '@/shared/types';
 
-defineProps<{ account: CommercialAccountSummary }>();
+defineProps<{ account: CommercialAccountSummary; current: boolean; compact?: boolean }>();
+const emit = defineEmits<{ activate: [] }>();
 
 const { t } = useI18n();
 </script>
 
 <template>
-  <AppCard
-    padding="default"
-    interactive
-    class="account"
+  <AppNavLink
+    class="account-link"
+    :to="{ name: 'account-overview', params: { accountId: account.id } }"
+    :current="current"
+    @activate="emit('activate')"
   >
-    <div class="account__head">
-      <span
-        class="account__avatar"
-        aria-hidden="true"
-      >
-        {{ accountInitials(account) }}
-      </span>
-      <div class="account__identity">
-        <p class="account__name">{{ account.display_name }}</p>
-        <p class="account__code">{{ account.code }}</p>
+    <AppCard
+      :padding="compact ? 'compact' : 'default'"
+      interactive
+      class="account"
+    >
+      <div class="account__head">
+        <AppAvatar :name="account.display_name" />
+        <div class="account__identity">
+          <p class="account__name">{{ account.display_name }}</p>
+          <p
+            v-if="!compact"
+            class="account__code"
+          >
+            {{ account.code }}
+          </p>
+        </div>
       </div>
-      <AppBadge :variant="roleVariant(account.role)">
-        {{ t(`cabinet.role_${account.role}`) }}
-      </AppBadge>
-    </div>
-    <AccountStatus
-      :status="account.status"
-      :onboarding-state="account.onboarding_state"
-    />
-  </AppCard>
+      <div class="account__meta">
+        <AppBadge :variant="roleVariant(account.role)">
+          {{ t(`cabinet.role_${account.role}`) }}
+        </AppBadge>
+        <AccountStatus
+          :status="account.status"
+          :onboarding-state="compact ? undefined : account.onboarding_state"
+        />
+      </div>
+    </AppCard>
+  </AppNavLink>
 </template>
 
 <style scoped>
+.account-link {
+  display: block;
+  color: inherit;
+  border-radius: var(--radius-card-m);
+  transition: var(--theme-transition);
+}
+
+.account-link:hover {
+  text-decoration: none;
+}
+
+.account-link[aria-current='page'] {
+  outline: var(--control-stroke) solid var(--accent);
+  outline-offset: var(--focus-inset);
+}
+
+.account-link:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-inset);
+}
+
 .account {
   display: grid;
-  gap: var(--space-16);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-m);
 }
 
 .account__head {
@@ -52,21 +86,11 @@ const { t } = useI18n();
   gap: var(--space-12);
 }
 
-.account__avatar {
-  display: inline-flex;
+.account__meta {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-badge-module-tile);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  font-size: var(--type-h2-size);
-  letter-spacing: var(--type-h2-tracking);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-  flex: 0 0 auto;
-  transition: var(--theme-transition);
+  flex-wrap: wrap;
+  gap: var(--space-8);
 }
 
 .account__identity {

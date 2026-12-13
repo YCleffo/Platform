@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, watch } from 'vue';
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { commercialAuth } from '@/core/api';
 import { sessionEpoch } from '@/core/auth/session';
 import { useCommercialSessionRead } from '@/core/auth/useCommercialSessionRead';
 import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
+import AppIdentityConfirmationDialog from '@/shared/ui/overlays/AppIdentityConfirmationDialog.vue';
 import AppMfaFields from '@/shared/ui/fields/AppMfaFields.vue';
-import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
 
 const open = defineModel<boolean>({ default: false });
 
@@ -31,6 +29,7 @@ const submitting = ref(false);
 const formError = ref<string | null>(null);
 const passwordError = ref<string | null>(null);
 const codeError = ref<string | null>(null);
+const mfaFields = ref<InstanceType<typeof AppMfaFields> | null>(null);
 let succeeded = false;
 let generation = 0;
 onScopeDispose(() => {
@@ -72,6 +71,15 @@ watch(
   { flush: 'sync' },
 );
 
+function rejectCode(): void {
+  codeError.value = t('auth.mfaInvalid');
+  const request = generation;
+  // The server can reveal the challenge for the first time. Wait for enabled inputs.
+  void nextTick(() => {
+    if (request === generation && open.value && codeError.value) mfaFields.value?.focus();
+  });
+}
+
 async function submit(): Promise<void> {
   if (submitting.value) {
     return;
@@ -79,14 +87,10 @@ async function submit(): Promise<void> {
   formError.value = null;
   passwordError.value = null;
   codeError.value = null;
-  if (password.value === '') {
-    passwordError.value = t('validation.required');
-    return;
-  }
   const hasCode = mode.value === 'totp' && code.value.trim() !== '';
   const hasRecovery = mode.value === 'recovery' && recoveryCode.value.trim() !== '';
   if (mfaEnabled.value && !hasCode && !hasRecovery) {
-    codeError.value = t('auth.mfaInvalid');
+    rejectCode();
     return;
   }
   submitting.value = true;
@@ -106,12 +110,10 @@ async function submit(): Promise<void> {
     if (failure instanceof ApiError) {
       if (failure.code === 'invalid_credentials' || failure.code === 'current_password_invalid') {
         passwordError.value = t('auth.invalidCredentials');
-      } else if (failure.code === 'mfa_code_invalid') {
-        codeError.value = t('auth.mfaInvalid');
-      } else if (failure.code === 'mfa_method_required') {
+      } else if (failure.code === 'mfa_code_invalid' || failure.code === 'mfa_method_required') {
         // The status probe may have failed while MFA is actually enabled; reveal the code field.
-        mfaOverride.value = true;
-        codeError.value = t('auth.mfaInvalid');
+        if (failure.code === 'mfa_method_required') mfaOverride.value = true;
+        rejectCode();
       } else if (failure.code === 'mfa_not_enabled') {
         mfaOverride.value = false;
         formError.value = resolveErrorMessage(failure);
@@ -128,43 +130,31 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <AppDialog
+  <AppIdentityConfirmationDialog
     v-model="open"
-    :title="$t('security.reauthTitle')"
+    v-model:password="password"
+    password-id="reauth-password"
+    :recovery-to="{ name: 'password-reset-request' }"
     :description="$t('security.reauthDescription')"
     :persistent="submitting"
+    :submitting="submitting"
+    :password-error="passwordError"
+    :action-error="formError ?? codeError"
+    :submit-label="$t('security.reauthButton')"
+    @submit="submit"
   >
-    <AppFormPage
-      width="full"
-      :native-validation="false"
-      :submitting="submitting"
-      :action-error="formError ?? codeError"
-      :submit-label="$t('security.reauthButton')"
-      @submit="submit"
-      @cancel="open = false"
-    >
-      <AppPasswordInput
-        id="reauth-password"
-        v-model="password"
-        :label="$t('auth.password')"
-        :error="passwordError ?? undefined"
-        autocomplete="current-password"
-        autofocus
-        required
-      />
-
-      <AppMfaFields
-        v-if="mfaEnabled"
-        v-model:mode="mode"
-        v-model:code="code"
-        v-model:recovery="recoveryCode"
-        totp-id="reauth-code"
-        recovery-id="reauth-recovery"
-        :autofocus="false"
-        :disabled="submitting"
-        :invalid="Boolean(codeError)"
-        @edit="codeError = null"
-      />
-    </AppFormPage>
-  </AppDialog>
+    <AppMfaFields
+      v-if="mfaEnabled"
+      ref="mfaFields"
+      v-model:mode="mode"
+      v-model:code="code"
+      v-model:recovery="recoveryCode"
+      totp-id="reauth-code"
+      recovery-id="reauth-recovery"
+      :autofocus="false"
+      :disabled="submitting"
+      :invalid="Boolean(codeError)"
+      @edit="codeError = null"
+    />
+  </AppIdentityConfirmationDialog>
 </template>

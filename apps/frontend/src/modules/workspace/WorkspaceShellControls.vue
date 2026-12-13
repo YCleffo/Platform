@@ -49,11 +49,11 @@ const notificationsOffline = computed(
     !!operations.organizationId,
 );
 
-function openNotifications(): void {
+function openNotifications(event: MouseEvent): void {
   if (notificationsOffline.value) {
     toast.show(t('workspace.notificationServiceUnavailable'), 'warning');
-  } else {
-    notifications.panelOpen = true;
+  } else if (event.currentTarget instanceof HTMLElement) {
+    notifications.panelAnchor = event.currentTarget;
   }
 }
 
@@ -106,7 +106,7 @@ function startSearch(event: MouseEvent): void {
       @click="goBack"
     >
       <ChevronLeft
-        :size="18"
+        size="var(--icon-control)"
         aria-hidden="true"
       />
     </AppIconButton>
@@ -139,7 +139,7 @@ function startSearch(event: MouseEvent): void {
       @click="operations.drawerOpen = true"
     >
       <Clock
-        :size="18"
+        size="var(--icon-control)"
         aria-hidden="true"
       />
       <span
@@ -155,6 +155,7 @@ function startSearch(event: MouseEvent): void {
     <AppIconButton
       v-if="showNotifications && (notifications.scope || notificationsOffline)"
       :aria-haspopup="notificationsOffline ? undefined : 'dialog'"
+      :aria-expanded="notificationsOffline ? undefined : !!notifications.panelAnchor"
       class="ws-shell-controls__icon-btn"
       :label="
         notificationsOffline
@@ -168,7 +169,7 @@ function startSearch(event: MouseEvent): void {
       @click="openNotifications"
     >
       <Bell
-        :size="18"
+        size="var(--icon-control)"
         aria-hidden="true"
       />
       <span
@@ -189,7 +190,7 @@ function startSearch(event: MouseEvent): void {
       data-testid="shell-modules-link"
     >
       <LayoutGrid
-        :size="18"
+        size="var(--icon-control)"
         aria-hidden="true"
       />
     </AppIconButton>
@@ -203,7 +204,7 @@ function startSearch(event: MouseEvent): void {
       data-testid="shell-workspace-link"
     >
       <Layers
-        :size="18"
+        size="var(--icon-control)"
         aria-hidden="true"
       />
     </AppIconButton>
@@ -217,7 +218,7 @@ function startSearch(event: MouseEvent): void {
       data-testid="shell-trash-link"
     >
       <Trash2
-        :size="18"
+        size="var(--icon-control)"
         aria-hidden="true"
       />
     </AppIconButton>
@@ -239,10 +240,10 @@ function startSearch(event: MouseEvent): void {
 
 .ws-shell-controls__badge {
   position: absolute;
-  top: 2px;
-  right: 2px;
-  min-width: 16px;
-  height: 16px;
+  top: var(--space-2);
+  right: var(--space-2);
+  min-width: var(--icon-s);
+  height: var(--icon-s);
   padding: 0 var(--space-4);
   border-radius: var(--radius-badge-pill);
   background: var(--accent);

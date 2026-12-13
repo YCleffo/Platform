@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import { coreAdminSession } from '@/core/admin/session';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -13,10 +13,25 @@ const props = defineProps<{ field: Field; path?: string; disabled?: boolean }>()
 const model = defineModel<string | string[]>({ required: true });
 const { t } = useI18n();
 const auth = useAdminAuthStore();
+const path = computed(() => props.path ?? '/core/' + props.field.source);
+const remote = computed(() => path.value === '/core/accounts');
+const query = ref('');
 const entries = ref<Record<string, unknown>[]>([]);
 const error = ref('');
 const loading = ref(false);
 const total = ref(0);
+const more = computed(() => {
+  if (loading.value) return { label: t('common.loading'), disabled: true };
+  if (error.value) return { label: t('common.retry'), description: error.value };
+  if (entries.value.length >= total.value) return undefined;
+  return {
+    label: t('workbench.loadMore'),
+    description: t(remote.value ? 'workbench.resultsLoaded' : 'workbench.loaded', {
+      count: entries.value.length,
+      total: total.value,
+    }),
+  };
+});
 const manualValue = ref('');
 function addManual(): void {
   const value = manualValue.value.trim();
@@ -28,6 +43,7 @@ function addManual(): void {
 }
 let generation = 0;
 let controller: AbortController | undefined;
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
 const permissions: Record<string, string> = {
   persons: 'core.persons.read',
   accounts: 'core.accounts.read',
@@ -57,68 +73,86 @@ const options = computed(() =>
       : [];
   }),
 );
-async function load(reset = false): Promise<void> {
-  if (!canLoad.value || loading.value) return;
+async function load(): Promise<void> {
+  if (!canLoad.value || controller) return;
   const version = ++generation;
-  const epoch = coreAdminSession.epoch();
-  controller?.abort();
-  controller = new AbortController();
+  const epoch = coreAdminSessionEpoch.value;
+  const request = new AbortController();
+  controller = request;
   loading.value = true;
   error.value = '';
-  const path = props.path ?? '/core/' + props.field.source;
   const paged =
     ['persons', 'accounts', 'roles', 'permissions'].includes(props.field.source ?? '') ||
-    path.includes('/privacy/work-items/');
-  const offset = reset ? 0 : entries.value.length;
-  const timeout = setTimeout(() => controller?.abort(), 10000);
+    path.value.includes('/privacy/work-items/');
+  const params = new URLSearchParams({ limit: '100', offset: String(entries.value.length) });
+  if (remote.value && query.value) params.set('q', query.value);
+  const timeout = setTimeout(() => request.abort(), 10000);
   try {
     const data = await coreAdminHttp.get<unknown>(
-      path + (paged ? `?limit=100&offset=${offset}` : ''),
-      controller.signal,
+      path.value + (paged ? '?' + params : ''),
+      request.signal,
     );
-    if (version !== generation || epoch !== coreAdminSession.epoch()) return;
+    if (version !== generation || epoch !== coreAdminSessionEpoch.value) return;
     const result = rowsFrom(data);
-    entries.value = reset ? result.items : [...entries.value, ...result.items];
+    entries.value = [...entries.value, ...result.items];
     total.value = result.total;
   } catch (e) {
-    if (version === generation) {
-      entries.value = [];
-      error.value = resolveErrorMessage(e);
-    }
+    if (version === generation)
+      error.value = request.signal.aborted ? t('errors.network') : resolveErrorMessage(e);
   } finally {
     clearTimeout(timeout);
-    if (version === generation) loading.value = false;
+    if (version === generation) {
+      controller = undefined;
+      loading.value = false;
+    }
   }
 }
+function clearResults(): void {
+  generation++;
+  clearTimeout(searchTimer);
+  controller?.abort();
+  controller = undefined;
+  loading.value = false;
+  entries.value = [];
+  error.value = '';
+  total.value = 0;
+}
+function search(value: string): void {
+  if (!remote.value || query.value === value.trim()) return;
+  clearResults();
+  query.value = value.trim();
+  loading.value = true;
+  searchTimer = setTimeout(load, query.value ? 250 : 0);
+}
 watch(
-  () => [props.path, props.field.source],
+  [path, canLoad, coreAdminSessionEpoch],
   () => {
-    generation++;
-    controller?.abort();
-    loading.value = false;
-    entries.value = [];
-    void load(true);
+    clearResults();
+    query.value = '';
+    void load();
   },
   { immediate: true },
 );
-onBeforeUnmount(() => {
-  generation++;
-  controller?.abort();
-  entries.value = [];
-});
+onBeforeUnmount(clearResults);
 </script>
 <template>
   <div class="wb-picker">
     <AppDropdown
       v-if="canLoad"
+      :key="coreAdminSessionEpoch + path"
+      show-label
       :model-value="model"
       @update:model-value="model = $event"
       :label="t('workbench.fields.' + field.name)"
       :options="options"
       :multiple="field.kind === 'multi'"
-      :searchable="true"
+      :searchable="remote ? 'remote' : true"
+      :search-max-length="remote ? 160 : undefined"
       :clearable="field.optional"
-      :disabled="disabled || loading"
+      :disabled="disabled"
+      :more="more"
+      @search="search"
+      @more="load"
     />
     <div
       v-else-if="field.kind === 'multi'"
@@ -168,28 +202,6 @@ onBeforeUnmount(() => {
       :hint="t('workbench.manualId')"
       :disabled="disabled"
     />
-    <p
-      v-if="error"
-      role="alert"
-    >
-      {{ error }}
-    </p>
-    <AppButton
-      v-if="error || (canLoad && entries.length < total)"
-      size="s"
-      variant="secondary"
-      :loading="loading"
-      :disabled="disabled"
-      @click="load(!!error)"
-    >
-      {{ t(error ? 'common.retry' : 'workbench.loadMore') }}
-    </AppButton>
-    <p
-      v-if="canLoad && entries.length"
-      class="wb-picker__hint"
-    >
-      {{ t('workbench.loaded', { count: entries.length, total }) }}
-    </p>
   </div>
 </template>
 <style scoped>
@@ -197,11 +209,5 @@ onBeforeUnmount(() => {
   display: grid;
   gap: var(--space-8);
   min-width: 0;
-}
-.wb-picker__hint {
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
-  color: var(--text-2);
 }
 </style>

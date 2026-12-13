@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { EducationContext } from '../api';
+import type { EducationContext } from '../educationTypes';
 import { educationContexts, educationLanding } from '../contexts';
 
 const context = (organizations: EducationContext['organizations']): EducationContext => ({

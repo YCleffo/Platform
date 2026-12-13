@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { useEducationFeedback } from './resources';
 import AppWorkspaceShell from '@/app/layouts/AppWorkspaceShell.vue';
 import type { MenuGroup, MenuLink } from '@/app/layouts/appNavigationLinks';
 import type { WorkspaceSidebar } from '@/app/layouts/AppWorkspaceSidebar.vue';
@@ -20,15 +22,17 @@ import {
   User,
 } from '@/shared/ui/icons';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { useEducationWorkspace } from './workspace';
 import { useEducationI18n } from './i18n';
-import EducationState from './EducationState.vue';
 import { educationApi } from './api';
 import { calendarWeek } from '@/shared/formatting/calendar';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import { teacherCourseLinks, teacherResourceLinks } from './secondaryNavigation';
 import { educationContexts } from './contexts';
+const { stateError } = useEducationFeedback();
+
 const workspace = useEducationWorkspace();
 const operations = useOperationsCenter();
 watch(
@@ -228,11 +232,11 @@ onBeforeUnmount(() => {
     @prefetch="prefetch"
     @sign-out="auth.logout()"
   >
-    <template #header-meta>
+    <template #header-meta="{ desktop }">
       <AppDropdown
         v-if="workspaceOrganizations.length > 1"
         id="education-organization"
-        class="edu-topbar__picker"
+        :class="{ 'edu-topbar__picker': desktop }"
         :label="t('education.organization')"
         :model-value="workspace.organizationId"
         :options="workspaceOrganizations.map((item) => ({ value: item.id, label: item.name }))"
@@ -240,7 +244,8 @@ onBeforeUnmount(() => {
       />
       <span
         v-else
-        class="edu-topbar__organization"
+        v-tooltip.bottom.overflow="currentOrganization?.name"
+        :class="desktop ? 'edu-topbar__organization' : 'app-secondary-text'"
       >
         {{ currentOrganization?.name }}
       </span>
@@ -253,10 +258,11 @@ onBeforeUnmount(() => {
       />
     </template>
     <RouterView v-if="route.meta.interfaceSettings" />
-    <EducationState
+    <AppContentState
       v-else-if="workspace.loading || workspace.error"
       :loading="workspace.loading"
-      :error="workspace.error"
+      v-bind="stateError(workspace.error)"
+      retry
       @retry="workspace.loadContext"
     />
     <template v-else-if="workspace.context">
@@ -265,14 +271,15 @@ onBeforeUnmount(() => {
         :title="t('education.noOrganizations')"
         :description="t('education.noOrganizationsHint')"
       />
-      <EducationState
+      <AppContentState
         v-else-if="!workspace.organizationId"
         :empty="t('education.chooseOrganization')"
       />
-      <EducationState
+      <AppContentState
         v-else-if="!workspace.header"
         :loading="workspace.headerLoading"
-        :error="workspace.headerError"
+        v-bind="stateError(workspace.headerError)"
+        retry
         @retry="workspace.refreshHeader()"
       />
       <template v-else>

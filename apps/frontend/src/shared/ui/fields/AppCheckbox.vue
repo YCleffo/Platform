@@ -96,7 +96,7 @@ onBeforeUnmount(() => {
       >
         <Check
           class="app-checkbox__mark"
-          :size="17"
+          size="var(--icon-control)"
         />
         <span class="app-checkbox__dash" />
       </span>
@@ -125,7 +125,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .app-checkbox {
   --app-checkbox-height: var(--control-size-m);
-  --checkbox-size: calc(18px * var(--ui-density-scale, 1));
+  --checkbox-size: var(--icon-control);
   display: flex;
   align-items: center;
   gap: var(--space-12);
@@ -166,7 +166,7 @@ onBeforeUnmount(() => {
   place-items: center;
   width: var(--checkbox-size);
   height: var(--checkbox-size);
-  border: 2px solid var(--text-2);
+  border: var(--control-stroke-strong) solid var(--text-2);
   border-radius: var(--radius-control-xs);
   background: var(--surface);
   color: var(--on-accent);
@@ -180,8 +180,8 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   margin: auto;
-  width: calc(12px * var(--ui-density-scale, 1));
-  height: calc(12px * var(--ui-density-scale, 1));
+  width: var(--icon-xxs);
+  height: var(--icon-xxs);
   transform-origin: center;
   opacity: 0;
   clip-path: inset(0 100% 0 0);
@@ -196,8 +196,8 @@ onBeforeUnmount(() => {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: calc(8px * var(--ui-density-scale, 1));
-  height: calc(2px * var(--ui-density-scale, 1));
+  width: calc(var(--icon-s) / 2);
+  height: var(--control-stroke-strong);
   border-radius: var(--radius-detail-xs);
   background: currentColor;
   opacity: 0;
@@ -226,7 +226,7 @@ onBeforeUnmount(() => {
 }
 .app-checkbox input:focus-visible + .app-checkbox__box {
   outline: var(--focus-outline);
-  outline-offset: 4px;
+  outline-offset: var(--space-4);
 }
 .app-checkbox:active:not(.app-checkbox--disabled) .app-checkbox__box {
   transform: scale(0.9);

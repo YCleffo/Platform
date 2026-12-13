@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
+import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import { i18n } from '@/shared/i18n';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
@@ -13,8 +14,15 @@ import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { activityApi, type ActivityAttempt, type ActivityFinishedResult } from './activityApi';
-import { actT } from './activityI18n';
-import { loadLocalDraft, removeLocalDraft, saveLocalDraft } from './draftStorage';
+import { actT, attemptStateLabel } from './activityI18n';
+import { createAttemptTabSync } from './attemptTabSync';
+import {
+  loadLocalDraft,
+  clearAttemptDraft,
+  storeActiveAttemptId,
+  readStoredAttemptId,
+  saveLocalDraft,
+} from './draftStorage';
 import ActivityRunnerStage from './ActivityRunnerStage.vue';
 import { isActiveAttempt, useActivityCountdown } from './useActivityCountdown';
 
@@ -60,12 +68,13 @@ let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 let draftInFlight: Promise<void> | null = null;
 let draftDirty = false;
 let unsubRealtime: (() => void) | null = null;
-let tabChannel: BroadcastChannel | null = null;
 let submitIdempotencyKey: string | null = null;
 let generation = 0;
 let finishedRevision: number | null = null;
-const tabId =
-  typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Math.random());
+const tabSync = createAttemptTabSync((attemptId) => {
+  saveState.value = 'conflict';
+  void syncAttemptStateFromServer(attemptId).catch(reportSyncFailure);
+});
 
 const resolvedAssignmentId = computed<string | undefined>(() => {
   if (props.assignmentId) return props.assignmentId;
@@ -112,60 +121,6 @@ const isReadonly = computed(
   () => attempt.value !== null && (!isActiveAttempt(attempt.value) || isDeadlineReached.value),
 );
 
-function activeSessionKey(oid: string, pid: string, aid: string, asgnId?: string): string {
-  return `uact_active:${oid}:${pid}:${aid}:${asgnId ?? 'practice'}`;
-}
-
-function readStoredAttemptId(
-  oid: string,
-  pid: string,
-  aid: string,
-  asgnId?: string,
-): string | null {
-  try {
-    return sessionStorage.getItem(activeSessionKey(oid, pid, aid, asgnId));
-  } catch {
-    return null;
-  }
-}
-
-function storeActiveAttemptId(
-  oid: string,
-  pid: string,
-  aid: string,
-  attId: string,
-  asgnId?: string,
-): void {
-  try {
-    sessionStorage.setItem(activeSessionKey(oid, pid, aid, asgnId), attId);
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-function clearStoredAttemptId(oid: string, pid: string, aid: string, asgnId?: string): void {
-  try {
-    sessionStorage.removeItem(activeSessionKey(oid, pid, aid, asgnId));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-function setupTabChannel(attId: string): void {
-  tabChannel?.close();
-  tabChannel = null;
-  if (typeof BroadcastChannel === 'undefined') return;
-  tabChannel = new BroadcastChannel(`uact_attempt_${attId}`);
-  tabChannel.onmessage = (ev: MessageEvent) => {
-    const msg = ev.data as { type?: string; tabId?: string; revision?: number } | null;
-    if (!msg || msg.tabId === tabId) return;
-    if (msg.type === 'revision_updated' || msg.type === 'attempt_submitted') {
-      saveState.value = 'conflict';
-      void syncAttemptStateFromServer(attId).catch(reportSyncFailure);
-    }
-  };
-}
-
 function emitFinishedIfFinalized(att: ActivityAttempt): void {
   if (
     finishedRevision !== att.revision &&
@@ -187,7 +142,7 @@ function emitFinishedIfFinalized(att: ActivityAttempt): void {
 
 function reportSyncFailure(error: unknown): void {
   saveState.value = navigator.onLine ? 'error' : 'offline';
-  errorMsg.value = error instanceof Error ? error.message : actT('saveError');
+  errorMsg.value = resolveErrorMessage(error, actT('saveError'));
 }
 
 async function syncAttemptStateFromServer(attId: string): Promise<void> {
@@ -210,13 +165,13 @@ async function syncAttemptStateFromServer(attId: string): Promise<void> {
   countdown.syncMonotonicDeadline(fresh);
   restoreSubmission(fresh);
   if (!isActiveAttempt(fresh) && personId.value) {
-    clearStoredAttemptId(
+    void clearAttemptDraft(
       orgId.value,
       personId.value,
       fresh.activityId,
+      fresh.id,
       fresh.assignmentId ?? undefined,
     );
-    void removeLocalDraft(orgId.value, personId.value, fresh.id);
     if (fresh.pluginCode === 'platform-typing') void refreshTypingHistory();
     emitFinishedIfFinalized(fresh);
   }
@@ -230,8 +185,7 @@ function clearAttemptResources(): void {
   draftDirty = false;
   unsubRealtime?.();
   unsubRealtime = null;
-  tabChannel?.close();
-  tabChannel = null;
+  tabSync.close();
 }
 
 async function initAttempt(restartConfig?: Record<string, unknown>): Promise<void> {
@@ -279,7 +233,8 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
           if (!(error instanceof ApiError && error.status === 404)) throw error;
         }
         if (operation !== generation) return;
-        if (!current) clearStoredAttemptId(organization, person, activityId, assignmentId);
+        if (!current)
+          void clearAttemptDraft(organization, person, activityId, storedId, assignmentId);
       }
 
       if (!current) {
@@ -312,7 +267,7 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
       local && local.revision >= current.revision ? local.answers : undefined,
     );
     countdown.syncMonotonicDeadline(current);
-    setupTabChannel(current.id);
+    tabSync.open(current.id);
 
     if (person) {
       if (isActiveAttempt(current)) {
@@ -324,13 +279,13 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
           current.assignmentId ?? undefined,
         );
       } else {
-        clearStoredAttemptId(
+        void clearAttemptDraft(
           organization,
           person,
           current.activityId,
+          current.id,
           current.assignmentId ?? undefined,
         );
-        void removeLocalDraft(organization, person, current.id);
       }
       unsubRealtime = realtimeClient.subscribe(`user:${person}`, (event) => {
         const currentId = attempt.value?.id;
@@ -356,7 +311,7 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
     if (current.pluginCode === 'platform-typing') void refreshTypingHistory();
   } catch (error) {
     if (operation === generation) {
-      errorMsg.value = error instanceof Error ? error.message : 'Failed to load activity';
+      errorMsg.value = resolveErrorMessage(error, actT('loadError'));
     }
   } finally {
     if (operation === generation) loading.value = false;
@@ -458,7 +413,7 @@ async function saveDraftNow(): Promise<void> {
       }
       saveState.value = 'saved';
       statusMsg.value = actT('revisionSynced');
-      tabChannel?.postMessage({ type: 'revision_updated', revision: response.revision, tabId });
+      tabSync.publish({ type: 'revision_updated', revision: response.revision });
       if (draftDirty && !submitting.value) queueDraftSave();
     } catch (error) {
       if (operation !== generation) return;
@@ -530,15 +485,15 @@ async function submitNow(
     attempt.value = submitted;
     restoreSubmission(submitted);
     countdown.syncMonotonicDeadline(attempt.value);
-    tabChannel?.postMessage({ type: 'attempt_submitted', tabId });
+    tabSync.publish({ type: 'attempt_submitted' });
     if (personId.value) {
-      clearStoredAttemptId(
+      void clearAttemptDraft(
         orgId.value,
         personId.value,
         attempt.value.activityId,
+        attempt.value.id,
         attempt.value.assignmentId ?? undefined,
       );
-      void removeLocalDraft(orgId.value, personId.value, attempt.value.id);
     }
     if (attempt.value.pluginCode === 'platform-typing') {
       void refreshTypingHistory();
@@ -556,7 +511,7 @@ async function submitNow(
         return;
       }
     }
-    errorMsg.value = err instanceof Error ? err.message : 'Submit failed';
+    errorMsg.value = resolveErrorMessage(err, actT('submitError'));
   } finally {
     if (operation === generation) submitting.value = false;
   }
@@ -661,7 +616,7 @@ onBeforeUnmount(() => {
         size="m"
       >
         <template #status>
-          <AppBadge variant="primary">{{ attempt.state }}</AppBadge>
+          <AppBadge variant="primary">{{ attemptStateLabel(attempt.state) }}</AppBadge>
           <span
             v-if="formattedTimeLeft !== null"
             class="uact-runner__timer"
@@ -780,7 +735,7 @@ onBeforeUnmount(() => {
 .uact-runner__timer {
   padding: var(--space-4) var(--space-10);
   border-radius: var(--radius-control-s);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   background: var(--surface);
   font-variant-numeric: tabular-nums;
 }
@@ -795,7 +750,7 @@ onBeforeUnmount(() => {
 }
 .uact-result {
   padding: var(--space-12);
-  border: 1px solid var(--accent);
+  border: var(--control-stroke) solid var(--accent);
   border-radius: var(--radius-control-m);
   background: var(--surface);
 }

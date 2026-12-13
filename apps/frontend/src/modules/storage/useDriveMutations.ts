@@ -5,9 +5,11 @@ import { workspaceApi } from '@/shared/api/workspaceApi';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
 import { downloadFromUrl } from '@/shared/browser/download';
+import { didPreviewFail, isReady } from './driveModel';
 
 export interface DriveMutationsContext {
   activeOrgId: () => string;
+  isCurrentAsset: (asset: MediaAsset) => boolean;
   currentFolder: Ref<string>;
   saving: Ref<boolean>;
   changed: (deletedId?: string) => void;
@@ -128,6 +130,25 @@ export function useDriveMutations(context: DriveMutationsContext) {
     });
   }
 
+  function canReprocess(asset: MediaAsset): boolean {
+    return (
+      isReady(asset) &&
+      didPreviewFail(asset) &&
+      ['image', 'audio', 'voice', 'video', 'video_note'].includes(asset.kind) &&
+      !context.saving.value &&
+      context.isCurrentAsset(asset)
+    );
+  }
+
+  async function handleReprocess(asset: MediaAsset): Promise<void> {
+    // Mobile selections can arrive after a list refresh or an organization change.
+    if (!canReprocess(asset)) return;
+    await save('drive.reprocessRequested', async ({ orgId, current }) => {
+      await mediaApi.reprocessAsset(orgId, asset.id);
+      if (current()) context.changed();
+    });
+  }
+
   function openDeleteModal(targets: MediaAsset[]): void {
     deletingAssets.value = targets;
     showDeleteModal.value = true;
@@ -170,6 +191,8 @@ export function useDriveMutations(context: DriveMutationsContext) {
     handleDeleteFiles,
     downloadAsset,
     handleCopyFile,
+    canReprocess,
+    handleReprocess,
     reset,
   };
 }

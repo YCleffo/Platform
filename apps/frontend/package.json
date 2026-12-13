@@ -20,6 +20,7 @@
     "test:e2e:core-privacy": "node scripts/e2e-core-privacy.mjs",
     "test:e2e:core-privacy-operator": "node scripts/e2e-core-privacy-operator.mjs",
     "test:e2e:billing": "node scripts/e2e-billing-recovery.mjs",
+    "test:e2e:commercial-passkeys": "node scripts/e2e-commercial-passkeys.mjs",
     "test:e2e:paid-billing": "node scripts/e2e-paid-billing.mjs",
     "test:e2e:periodic-billing": "node scripts/e2e-periodic-billing.mjs",
     "test:e2e:operators": "node scripts/e2e-commercial-operators.mjs",

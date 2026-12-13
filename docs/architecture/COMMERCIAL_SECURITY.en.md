@@ -16,6 +16,18 @@ The TOTP secret is encrypted with a 32-byte key. Connection switch from `pending
 
 Fresh TOTP or backup code raises the password session to `password_totp`/`password_recovery` and atomically writes `mfa_authenticated_at`. Token update preserves the certificate, but does not create a new MFA verification.
 
+## Commercial passkeys
+
+Commercial users can sign in with a browser passkey. Commercial stores credentials independently of Core and uses a separate WebAuthn user handle namespace even on a shared domain. The browser discovers the credential and verifies the user on the device. The server validates the signature and requires the UV flag through WebAuthn Framework.
+
+The sign-in origin must match the scheme, host and port in `CONTROL_VERIFICATION_URL`. Its host defines the RP ID. Use HTTPS or HTTP on `localhost` for local development. `CONTROL_MFA_CHALLENGE_TTL_SECONDS` controls single-use challenges and must be between 1 and 600 seconds. Registration binds each challenge to the current user and session.
+
+When MFA is enabled, the server issues a session only after verifying a TOTP or a recovery code. The recorded sign-in methods are `passkey`, `passkey_totp` and `passkey_recovery`. Only the owner with recent primary authentication and, if enabled, recent MFA can register, rename or revoke a credential. Revocation invalidates its pending MFA checks. Use session management to end existing sessions. Password reset via a recovery link revokes all passkeys and sessions.
+
+Passkeys belong to a Commercial account. The operator console uses `POST /api/control/auth/passkeys/authentication/start` and `complete` to obtain tokens. It keeps tokens in memory and sends requests without cookies. The customer workspace uses `/api/control/auth/browser/passkeys/authentication/` and HttpOnly cookies. WebAuthn and MFA challenges are bound to the session transport. An in-progress login may need to restart during an upgrade. Existing sessions remain valid.
+
+The operator workspace opens after a successful `GET /api/control/operator/me` check. A credential grants no operator rights. The server checks permissions on each operation.
+
 ## Platform owner access
 
 Verify the Platform owner's Core identity and their separate, active Commercial user. The Commercial database administrator runs the grant with the two verified UUIDs.

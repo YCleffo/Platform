@@ -141,6 +141,7 @@ final class Platform12WorkspaceTest extends TestCase
             $this->db->createCommand('DELETE FROM activity.attempts WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
             $this->db->createCommand('DELETE FROM activity.assignments WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
             $this->db->createCommand('DELETE FROM activity.items WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
+            $this->db->createCommand('DELETE FROM activity.question_bank WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
             $this->db->createCommand('DELETE FROM device_management.devices WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
             $this->db->createCommand('DELETE FROM education.lessons WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
             $this->db->createCommand('DELETE FROM education.group_students WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
@@ -307,6 +308,10 @@ final class Platform12WorkspaceTest extends TestCase
 
     public function testUniversalSearchRuEnAndZeroCrossTenantAndAclLeakage(): void
     {
+        // Exercise all three providers even on a fresh installation with optional modules disabled.
+        $this->enableModule('education');
+        $this->enableModule('chat');
+        $this->enableModule('activity');
         $orgA = $this->createOrg('srchA');
         $orgB = $this->createOrg('srchB');
         $teacher = $this->createMember($orgA, 'Преподаватель Алгебры', 'education.teacher');
@@ -535,6 +540,74 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertSame(42, $this->preferences->getAll($user['identity'], $orgId)['preferences']['deferredDone']);
     }
 
+    public function testConcurrentQuestionImportsInsertEachRowOnce(): void
+    {
+        $org = $this->createOrg('bank-race');
+        $teacher = $this->createMember($org, 'Question Author', 'education.teacher');
+        $questions = [
+            ['questionType' => 'true_false', 'content' => ['prompt' => 'The earth rotates'], 'answerKey' => true],
+            ['questionType' => 'long_text', 'content' => ['prompt' => 'Explain your reasoning']],
+        ];
+        $this->assertConcurrentWrite(
+            $org,
+            $teacher,
+            fn() => $this->activity->importQuestionBank($teacher['identity'], $org, ['items' => $questions]),
+            [json_encode(['items' => array_reverse($questions)], JSON_THROW_ON_ERROR), '', 'import'],
+            '0 imported, 2 skipped',
+        );
+        self::assertCount(2, $this->activity->listQuestionBank($teacher['identity'], $org)['items']);
+    }
+
+    /** @param list<string> $arguments */
+    private function assertConcurrentWrite(string $org, array $teacher, callable $writeFirst, array $arguments, string $expected): array
+    {
+        $transaction = $this->db->beginTransaction();
+        $worker = null;
+        try {
+            $winner = $writeFirst();
+            $worker = proc_open([
+                PHP_BINARY, dirname(__DIR__) . '/Support/workspace-write-race-worker.php',
+                $org, $teacher['accountId'], $teacher['personId'], $teacher['sessionId'],
+                ...$arguments,
+            ], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            self::assertIsResource($worker);
+            $read = [$pipes[1]];
+            $write = $except = null;
+            self::assertSame(1, stream_select($read, $write, $except, 10), 'Worker did not connect');
+            $pid = (int) fgets($pipes[1]);
+            self::assertGreaterThan(0, $pid);
+
+            // Release the first writer only after PostgreSQL confirms real contention.
+            $deadline = microtime(true) + 10;
+            do {
+                $blocked = (int) $this->db->createCommand(
+                    'SELECT 1 WHERE pg_backend_pid() = ANY(pg_blocking_pids(CAST(:pid AS integer)))',
+                    [':pid' => $pid],
+                )->queryScalar();
+                if ($blocked === 1 || feof($pipes[1])) {
+                    break;
+                }
+                usleep(10000);
+            } while (microtime(true) < $deadline);
+            self::assertSame(1, $blocked, 'Second writer did not wait for the first transaction');
+            $transaction->commit();
+
+            $result = stream_get_contents($pipes[1]);
+            $errors = stream_get_contents($pipes[2]);
+            self::assertSame(0, proc_close($worker), (string) $errors);
+            self::assertSame($expected, $result);
+            return $winner;
+        } finally {
+            if ($transaction->isActive()) {
+                $transaction->rollBack();
+            }
+            if (is_resource($worker)) {
+                proc_terminate($worker);
+                proc_close($worker);
+            }
+        }
+    }
+
     public function testConcurrentActivitySaveAndPublishRejectStaleWriterInBothOrders(): void
     {
         $org = $this->createOrg('activity-race');
@@ -547,54 +620,17 @@ final class Platform12WorkspaceTest extends TestCase
                 'title' => 'Initial draft',
             ]);
             $id = (string) $draft['id'];
-            $transaction = $this->db->beginTransaction();
-            $worker = null;
-            try {
-                $winner = $this->activity->updateActivity($identity, $org, $id, [
+            $winner = $this->assertConcurrentWrite(
+                $org,
+                $teacher,
+                fn() => $this->activity->updateActivity($identity, $org, $id, [
                     'title' => 'First edit',
                     'publish' => $publishFirst,
                     'expectedUpdatedAt' => $draft['updatedAt'],
-                ]);
-                $worker = proc_open([
-                    PHP_BINARY, dirname(__DIR__) . '/Support/activity-update-race-worker.php',
-                    $org, $teacher['accountId'], $teacher['personId'], $teacher['sessionId'],
-                    $id, (string) $draft['updatedAt'], $publishFirst ? 'save' : 'publish',
-                ], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-                self::assertIsResource($worker);
-                $read = [$pipes[1]];
-                $write = $except = null;
-                self::assertSame(1, stream_select($read, $write, $except, 10), 'Worker did not connect');
-                $pid = (int) fgets($pipes[1]);
-                self::assertGreaterThan(0, $pid);
-
-                // Release the first writer only after PostgreSQL confirms real contention.
-                $deadline = microtime(true) + 10;
-                do {
-                    $blocked = (int) $this->db->createCommand(
-                        'SELECT 1 WHERE pg_backend_pid() = ANY(pg_blocking_pids(CAST(:pid AS integer)))',
-                        [':pid' => $pid],
-                    )->queryScalar();
-                    if ($blocked === 1 || feof($pipes[1])) {
-                        break;
-                    }
-                    usleep(10000);
-                } while (microtime(true) < $deadline);
-                self::assertSame(1, $blocked, 'Second writer did not wait for the first transaction');
-                $transaction->commit();
-
-                $result = stream_get_contents($pipes[1]);
-                $errors = stream_get_contents($pipes[2]);
-                self::assertSame(0, proc_close($worker), (string) $errors);
-                self::assertSame('409 activity_changed', $result);
-            } finally {
-                if ($transaction->isActive()) {
-                    $transaction->rollBack();
-                }
-                if (is_resource($worker)) {
-                    proc_terminate($worker);
-                    proc_close($worker);
-                }
-            }
+                ]),
+                [$id, (string) $draft['updatedAt'], $publishFirst ? 'save' : 'publish'],
+                '409 activity_changed',
+            );
 
             $saved = $this->activity->getActivity($identity, $org, $id);
             self::assertSame($publishFirst ? 'PUBLISHED' : 'DRAFT', $saved['status']);
@@ -947,6 +983,47 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertSame(403, $action('playback', $playback($org, $viewer['identity']))->getStatusCode());
     }
 
+    public function testCompletedUploadHistoryIsIdempotentPrivateAndScoped(): void
+    {
+        $org = $this->createOrg('upload-history');
+        $member = $this->createMember($org, 'Uploader', 'education.teacher');
+        $owner = $member['identity'];
+        $other = $this->createMember($org, 'Another member', 'education.teacher')['identity'];
+        $batch = (string) $this->db->createCommand('SELECT uuidv7()::text')->queryScalar();
+        $input = [
+            'actionKey' => 'media.upload', 'status' => 'completed',
+            'entityType' => 'workspace.upload', 'entityId' => $batch,
+            'payload' => ['filename' => 'private.jpg'], 'result' => ['name' => 'private.jpg'],
+        ];
+        $saved = $this->assertConcurrentWrite(
+            $org,
+            $member,
+            fn() => $this->operations->trackOperation($owner, $org, $input),
+            [json_encode($input, JSON_THROW_ON_ERROR), '', 'upload-history'],
+            $batch,
+        );
+        self::assertSame(1, (int) $this->db->createCommand(
+            "SELECT count(*) FROM workspace.operations WHERE entity_type='workspace.upload' AND entity_id=CAST(:batch AS uuid)",
+            [':batch' => $batch],
+        )->queryScalar());
+        self::assertSame([], $saved['payload']);
+        self::assertSame([], $saved['result']);
+        self::assertSame($saved, $this->operations->trackOperation($owner, $org, $input));
+        self::assertNotSame($saved['id'], $this->operations->trackOperation($other, $org, $input)['id']);
+        foreach ([
+            [422, $org, ['status' => 'running'] + $input],
+            [404, $org, ['operationId' => $saved['id'], 'status' => 'failed']],
+            [403, $this->createOrg('unrelated-upload'), $input],
+        ] as [$status, $target, $request]) {
+            try {
+                $this->operations->trackOperation($owner, $target, $request);
+                self::fail('Unexpected upload history write.');
+            } catch (HttpError $error) {
+                self::assertSame($status, $error->status);
+            }
+        }
+    }
+
     public function testMediaUploadCancelPurgesS3AndRejectsLateConfirm(): void
     {
         $orgId = $this->createOrg('mediacancel');
@@ -1213,6 +1290,108 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertSame(0, $opCount);
 
         $this->db->createCommand('DELETE FROM workspace.privacy_receipts WHERE item_id = CAST(:i AS uuid)', [':i' => $itemId])->execute();
+    }
+
+    public function testDriveReprocessingIsOwnerOnlyAndPreservesRunningWork(): void
+    {
+        $org = $this->createOrg('drive-retry');
+        $owner = $this->createMember($org, 'Owner', 'education.teacher');
+        $other = $this->createMember($org, 'Another user', 'education.teacher');
+        $scope = new MediaScope($org, $owner['accountId'], $owner['personId']);
+        $id = (string) $this->db->createCommand(
+            "INSERT INTO media.assets (organization_id, owner_person_id, owner_account_id, kind, original_name,
+                original_mime, size_bytes, sha256, storage_key, status, media_state)
+             VALUES (:org::uuid, :person::uuid, :account::uuid, 'image', 'retry.jpg', 'image/jpeg',
+                42, repeat('a',64), uuidv7(), 'READY', 'FAILED') RETURNING id::text",
+            [':org' => $org, ':person' => $owner['personId'], ':account' => $owner['accountId']],
+        )->queryScalar();
+        try {
+            $this->media->reprocess(new MediaScope($org, $other['accountId'], $other['personId']), $id);
+            self::fail('Another user must not be able to start processing.');
+        } catch (MediaError $error) {
+            self::assertSame(403, $error->status);
+        }
+        self::assertSame('FAILED', $this->media->listAssets($scope)['items'][0]['mediaState']);
+        self::assertSame('PENDING', $this->media->reprocess($scope, $id)['mediaState']);
+        self::assertSame('PENDING', $this->media->reprocess($scope, $id)['mediaState']);
+        $params = [':id' => $id];
+        self::assertSame(1, $this->db->createCommand(
+            "UPDATE media.processing_jobs SET state='RUNNING', worker_id='test-worker',
+                lease_expires_at=now()+interval '1 minute' WHERE asset_id=:id::uuid",
+            $params,
+        )->execute());
+        $this->db->createCommand(
+            "UPDATE media.assets SET media_state='PROCESSING' WHERE id=:id::uuid",
+            $params,
+        )->execute();
+        self::assertSame('PROCESSING', $this->media->reprocess($scope, $id)['mediaState']);
+        self::assertSame('test-worker', $this->db->createCommand(
+            "SELECT worker_id FROM media.processing_jobs WHERE asset_id=:id::uuid AND state='RUNNING'",
+            $params,
+        )->queryScalar());
+    }
+
+    public function testMediaInboxResolvesCurrentFileNamesOnlyForLivePersonalTargets(): void
+    {
+        $org = $this->createOrg('media-inbox');
+        $owner = $this->createMember($org, 'Owner', 'education.student');
+        $other = $this->createMember($org, 'Other', 'education.student');
+        $foreign = $this->createOrg('foreign-inbox');
+        $scope = new MediaScope($org, $owner['accountId'], $owner['personId']);
+        $ids = [];
+        foreach ([
+            ['one.jpg', $org, $owner, 'READY'],
+            ['two.jpg', $org, $owner, 'FAILED'],
+            ['private.jpg', $org, $other, 'READY'],
+            ['foreign.jpg', $foreign, $owner, 'READY'],
+            ['cancelled.jpg', $org, $owner, 'CANCELLED'],
+        ] as [$name, $organization, $member, $status]) {
+            $id = (string) $this->db->createCommand(
+                "INSERT INTO media.assets (organization_id, owner_person_id, owner_account_id, kind,
+                   original_name, original_mime, size_bytes, sha256, storage_key, status, media_state)
+                 VALUES (:org::uuid, :person::uuid, :account::uuid, 'image', :name, 'image/jpeg',
+                   42, :hash, uuidv7(), :status, :state) RETURNING id::text",
+                [':org' => $organization, ':person' => $member['personId'], ':account' => $member['accountId'],
+                    ':name' => $name, ':hash' => hash('sha256', $name),
+                    ':status' => $status === 'CANCELLED' ? 'CANCELLED' : 'READY', ':state' => $status],
+            )->queryScalar();
+            $ids[$name] = $id;
+            $kind = $status === 'FAILED' ? 'media_processing_failed' : 'media_processing_completed';
+            $notice = $this->notifications->notify(
+                $org,
+                $owner['personId'],
+                'media',
+                $kind,
+                'Processing status',
+                resourceType: 'media.asset',
+                resourceId: $id,
+                resourcePath: '/drive',
+                accountId: $owner['accountId'],
+                groupKey: 'media:' . $id,
+            );
+            self::assertNotNull($notice);
+            self::assertArrayNotHasKey('fileName', $notice);
+        }
+
+        $list = fn() => $this->notifications->listNotifications($owner['identity'], $org, ['grouped' => '1']);
+        $inbox = $list();
+        $entries = array_column($inbox['items'], null, 'resourceId');
+        self::assertCount(5, $entries);
+        self::assertSame('one.jpg', $entries[$ids['one.jpg']]['fileName']);
+        self::assertSame('two.jpg', $entries[$ids['two.jpg']]['fileName']);
+        foreach (['private.jpg', 'foreign.jpg', 'cancelled.jpg'] as $unavailable) {
+            self::assertFalse($entries[$ids[$unavailable]]['resourceAvailable']);
+            self::assertStringNotContainsString($unavailable, json_encode($inbox, JSON_THROW_ON_ERROR));
+        }
+        foreach ($inbox['groups'] as $group) {
+            self::assertSame($entries[$group['items'][0]['resourceId']], $group['items'][0]);
+        }
+        self::assertSame([], $this->notifications->listNotifications($other['identity'], $org)['items']);
+        $this->media->renameAsset($scope, $ids['one.jpg'], 'renamed.jpg');
+        $this->trash->moveToTrash($owner['identity'], $org, 'media.asset', $ids['two.jpg']);
+        $after = $list();
+        self::assertSame(['renamed.jpg'], array_column($after['items'], 'fileName'));
+        self::assertStringNotContainsString('two.jpg', json_encode($after, JSON_THROW_ON_ERROR));
     }
 
     public function testMediaCompletionsOnlyRefreshTheInboxAndFailuresNeverExposeFileInformation(): void

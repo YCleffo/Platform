@@ -67,6 +67,9 @@ const states = [];
 const navigation = [];
 let access;
 page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', message => {
+  if (message.text().includes('Failed to resolve directive')) errors.push(message.text());
+});
 async function cardAction(card, name) {
   await card.getByRole('button', { name: /^Actions for / }).click();
   await page.getByRole('menuitem', { name, exact: true }).click();
@@ -120,6 +123,52 @@ async function api(path, { method = 'GET', data, token = access, status = 200 } 
   return r;
 }
 
+async function verifyAuditFilters() {
+  await page.locator('.admin-resource tbody [data-row-key]').first().waitFor();
+  const filters = page.getByRole('form', { name: 'Audit filters', exact: true });
+  const more = page.getByRole('button', { name: 'More table controls', exact: true });
+  assert.equal(await more.getAttribute('aria-expanded'), 'false');
+  await more.press('Enter');
+  const picker = filters.locator('[data-field=actorAccountId]');
+  await picker.getByRole('button', { name: /^Actor account/ }).click();
+  const menu = page.getByRole('menu', { name: 'Actor account' });
+  const search = page.getByRole('searchbox', { name: 'Search…', exact: true });
+  await search.waitFor();
+  const [response] = await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/core/accounts' && url.searchParams.has('q');
+    }),
+    search.fill(actor.id),
+  ]);
+  assert.equal(new URL(response.url()).searchParams.get('q'), actor.id);
+  assert.equal(response.status(), 200);
+  const { items } = (await response.json()).data;
+  assert.deepEqual(items.map(account => account.id), [actor.id]);
+  await page.waitForFunction(() => document.querySelectorAll('[role=menuitemradio]').length === 1);
+  await menu.getByRole('menuitemradio', { name: /Core browser fixture operator/ }).click();
+  await page.getByRole('searchbox', { name: 'Action', exact: true }).fill('auth.');
+  await filters.getByRole('radio', { name: 'Success', exact: true }).check();
+  const events = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/core/audit-events' && url.searchParams.get('actorAccountId') === actor.id;
+  });
+  await filters.getByRole('button', { name: 'Apply filters', exact: true }).click();
+  const filtered = await events;
+  assert.equal(filtered.status(), 200);
+  const rows = (await filtered.json()).data.items;
+  assert.ok(rows.length > 0 && rows.every(row => row.actorAccountId === actor.id &&
+    row.action.startsWith('auth.') && row.success === true));
+  const unfiltered = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/core/audit-events' &&
+      ['actorAccountId', 'action', 'success'].every(key => !url.searchParams.has(key));
+  });
+  await filters.getByRole('button', { name: 'Reset', exact: true }).click();
+  assert.equal((await unfiltered).status(), 200);
+  states.push('real server account lookup, filtered audit events and reset');
+}
+
 async function auditWorkspace() {
   await observeAuthenticated(page);
   const sidebar = page.locator('.admin .app-workspace-sidebar nav');
@@ -166,10 +215,24 @@ async function auditWorkspace() {
     if ((await page.locator('html').getAttribute('data-theme')) !== value) await changePreference('theme');
     await page.waitForFunction((expected) => document.documentElement.dataset.theme === expected && !document.documentElement.hasAttribute('data-theme-changing'), value);
   }
+  const sessions = '/admin/security/sessions';
+  const mfa = '/admin/security/mfa';
+  const securityLink = sidebarLink('/admin/security');
+  const securityTab = (path) => main.getByRole('link').and(page.locator(`a[href="${path}"]`));
+  const challenge = page.getByRole('dialog', { name: 'Confirm your identity', exact: true });
   for (const path of sections) {
     const link = sidebarLink(path);
     await link.focus();
     await link.press('Enter');
+    if (path === '/admin/security') {
+      const confirmation = challenge.locator('#core-security-confirm-password');
+      await confirmation.waitFor();
+      assert.equal(await main.locator(`a[href="${sessions}"]`).count(), 0, 'Security settings opened without password confirmation');
+      await confirmation.fill(actor.password);
+      await challenge.locator('form button[type=submit]').click();
+      await challenge.waitFor({ state: 'hidden' });
+      await securityTab(sessions).waitFor();
+    }
     await check(path, link);
     await setLanguage('ru');
     await setTheme('light');
@@ -178,22 +241,25 @@ async function auditWorkspace() {
     await setLanguage('en');
     await setTheme('dark');
     await check(path, link);
+    if (path === '/admin/audit') await verifyAuditFilters();
     navigation.push({ path, action: 'keyboard, active link, heading, locale and theme' });
   }
   await page.goBack();
   await check('/admin/privacy', sidebarLink('/admin/privacy'));
   await page.goForward();
   await check('/admin/audit', sidebarLink('/admin/audit'));
-  const sessions = '/admin/security/sessions';
-  const mfa = '/admin/security/mfa';
-  const securityLink = sidebarLink('/admin/security');
-  const securityTab = (path) => main.getByRole('link').and(page.locator(`a[href="${path}"]`));
-  await sidebarLink('/admin/security').click();
-  const confirmation = main.locator('#core-security-confirm-password');
-  await confirmation.waitFor();
-  assert.equal(await securityTab(sessions).count(), 0, 'Security settings opened without password confirmation');
-  await confirmation.fill(actor.password);
-  await main.locator('form button[type=submit]').click();
+  const actorTrigger = page.getByRole('form', { name: 'Audit filters' }).getByRole('button', { name: /^Actor account/ });
+  await page.locator('.admin-resource tbody [data-row-key]').first().waitFor();
+  await page.getByRole('button', { name: 'More table controls', exact: true }).click();
+  await actorTrigger.click();
+  const actorSearch = page.getByRole('searchbox', { name: 'Search…', exact: true });
+  await actorSearch.waitFor();
+  await page.keyboard.press('Escape');
+  await actorSearch.waitFor({ state: 'hidden' });
+  assert.ok(await actorTrigger.evaluate(button => document.activeElement === button), 'Actor menu returns focus after browser Forward');
+  await securityLink.click();
+  await securityTab(sessions).waitFor();
+  assert.equal(await challenge.count(), 0, 'A valid confirmation should persist in this session');
   await securityTab(sessions).click();
   await check(sessions, securityLink);
   await securityTab(mfa).press('Enter');
@@ -440,8 +506,11 @@ try {
   await assertLoginRedirect('/admin/security/sessions');
   await loginOperator(actor.recoveryCodes[1]);
   await page.waitForURL((u) => u.pathname === '/admin/security/sessions');
-  await page.locator('#core-security-confirm-password').waitFor();
+  const challenge = page.getByRole('dialog', { name: 'Confirm your identity', exact: true });
+  await challenge.locator('#core-security-confirm-password').waitFor();
   assert.equal(await page.locator('main a[href="/admin/security/sessions"]').count(), 0);
+  await challenge.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.waitForURL((u) => u.pathname === '/admin');
   await shellAction(page, 'logout', 'Sign out');
   await page.waitForURL((u) => u.pathname === '/admin/login');
   states.push('signed-out deep link requires MFA again; a new session does not inherit password confirmation');

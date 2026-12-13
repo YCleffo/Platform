@@ -127,6 +127,8 @@ async function session(actor, width = 393) {
   });
   const emailInput = page.locator('#education-email');
   await emailInput.waitFor({ state: 'visible', timeout: 30000 });
+  const passkey = page.getByRole('button', { name: 'Войти с ключом доступа', exact: true });
+  assert.ok(await passkey.isVisible() && await passkey.isEnabled(), 'Education offers Core passkeys directly');
   await emailInput.fill(actor.email);
   await page.locator('#education-password').fill(actor.password);
   await page.locator('form button[type=submit]').click();
@@ -712,7 +714,7 @@ try {
     page.getByRole('dialog').getByRole('button', { name: 'Архивировать группу', exact: true }).click(),
   ]);
   assert.ok(archiveResponse.ok(), 'The group archive request failed.');
-  await page.getByRole('main').locator('.edu-status').filter({ hasText: /^Архив$/ }).waitFor();
+  await page.getByRole('main').locator('.app-badge').filter({ hasText: /^Архив$/ }).waitFor();
   const archivedGroup = (await api('/groups')).items.find((item) => item.id === group.id);
   assert.ok(archivedGroup.archivedAt);
   assert.equal((await api(`/groups/${group.id}/students`)).items.length, 12);
@@ -803,6 +805,15 @@ try {
     'two real Core users exchange messages; own inbox badge, organization/member isolation and no implicit teacher role',
   );
 
+  const returnTo = new URL(page.url()).pathname;
+  await page.getByTestId('education-account-menu').click();
+  await page.getByRole('menuitem', { name: 'Безопасность', exact: true }).click();
+  const confirmation = page.getByRole('dialog', { name: 'Подтвердите личность', exact: true });
+  await confirmation.locator('#core-security-confirm-password').waitFor();
+  await page.keyboard.press('Escape');
+  await page.waitForURL(url => url.pathname === returnTo);
+  await confirmation.waitFor({ state: 'hidden' });
+  report('Teacher can reach Core security and dismiss the password gate back to Education');
   await openTeacherProfile(page);
   const avatarData = readFileSync(new URL('../design/мобайл.svg', import.meta.url), 'utf8').match(
     /data:image\/png;base64,([A-Za-z0-9+/=\s]+)/,

@@ -90,7 +90,7 @@ function seekVideo(event: Event): void {
       <AppIcon
         v-if="!loaded || failed"
         :name="icon"
-        :size="thumbnailOnly ? 20 : 32"
+        :size="thumbnailOnly ? 'var(--icon-m)' : 'var(--icon-xl)'"
       />
       <video
         v-if="src && !failed && videoFrame"
@@ -154,7 +154,7 @@ function seekVideo(event: Event): void {
   aspect-ratio: 1;
   inline-size: 100%;
   min-inline-size: 0;
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   background: var(--surface);
   transition: var(--theme-transition);

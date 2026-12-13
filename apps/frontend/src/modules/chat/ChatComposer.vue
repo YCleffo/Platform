@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { matchesShortcut, shortcutAria } from '@/shared/navigation/shortcuts';
-import { AppIcon } from '@/shared/ui/icons';
+import { AppIcon, Microphone, Paperclip, VideoCamera } from '@/shared/ui/icons';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AudioRecorder from '@/shared/ui/media/AudioRecorder.vue';
 import VideoNoteRecorder from '@/shared/ui/media/VideoNoteRecorder.vue';
+import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
+import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import type { ChatMessage } from './chatApi';
 import { chatT } from './chatI18n';
 
-defineProps<{
+const props = defineProps<{
   modelValue: string;
   replyTo: ChatMessage | null;
   editing: ChatMessage | null;
@@ -35,9 +38,27 @@ const emit = defineEmits<{
   'video-note-recorded': [payload: { blob: Blob; durationSeconds: number }];
 }>();
 
-const showAttachmentPanel = ref(false);
-const recordingVoice = ref(false);
-const recordingVideo = ref(false);
+const dropzone = ref<InstanceType<typeof AppFileDropzone>>();
+const recording = ref<'voice' | 'video' | null>(null);
+const canSend = computed(() => props.canWrite && Boolean(props.modelValue.trim()));
+const attachments = computed<ContextMenuItem[]>(() => [
+  { id: 'file', label: chatT('attachFile'), icon: Paperclip, disabled: props.uploadBusy },
+  { id: 'voice', label: chatT('voiceMessage'), icon: Microphone },
+  { id: 'video', label: chatT('videoNote'), icon: VideoCamera },
+]);
+
+watch(
+  () => props.canWrite,
+  (allowed) => {
+    if (!allowed) recording.value = null;
+  },
+);
+
+function selectAttachment({ id }: MenuItem): void {
+  if (!props.canWrite) return;
+  if (id === 'file') dropzone.value?.openPicker();
+  if (id === 'voice' || id === 'video') recording.value = id;
+}
 
 function onModelValue(value: string | number): void {
   emit('update:modelValue', value === undefined || value === null ? '' : String(value));
@@ -50,7 +71,6 @@ function onNativeInput(event: Event): void {
 
 function onFilesSelected(files: File[]): void {
   if (files.length === 0) return;
-  showAttachmentPanel.value = false;
   emit('attach-files', files);
 }
 
@@ -85,16 +105,16 @@ function onComposerKey(event: KeyboardEvent): void {
 function onEnter(event: KeyboardEvent): void {
   if (event.isComposing || event.defaultPrevented) return;
   event.preventDefault();
-  emit('send');
+  if (canSend.value) emit('send');
 }
 
 function onVoiceRecorded(payload: { blob: Blob; durationSeconds: number }): void {
-  recordingVoice.value = false;
+  recording.value = null;
   emit('voice-recorded', payload);
 }
 
 function onVideoNoteRecorded(payload: { blob: Blob; durationSeconds: number }): void {
-  recordingVideo.value = false;
+  recording.value = null;
   emit('video-note-recorded', payload);
 }
 </script>
@@ -110,7 +130,7 @@ function onVideoNoteRecorded(payload: { blob: Blob; durationSeconds: number }): 
       v-if="editing || replyTo"
       class="uchat__pin-bar"
     >
-      <span>
+      <span class="uchat__composer-context">
         <strong>{{ editing ? chatT('editingTitle') : chatT('replyingTitle') }}</strong>
         :
         {{ (editing || replyTo)?.body || '...' }}
@@ -123,25 +143,32 @@ function onVideoNoteRecorded(payload: { blob: Blob; durationSeconds: number }): 
       >
         <AppIcon
           name="close"
-          :size="18"
+          size="var(--icon-control)"
         />
       </AppIconButton>
     </div>
 
-    <AudioRecorder
-      v-if="recordingVoice"
-      auto-start
-      @record-complete="onVoiceRecorded"
-      @cancel="recordingVoice = false"
-    />
-    <VideoNoteRecorder
-      v-else-if="recordingVideo"
-      @record-complete="onVideoNoteRecorded"
-      @cancel="recordingVideo = false"
-    />
+    <AppDialog
+      :model-value="Boolean(recording)"
+      :title="chatT(recording === 'voice' ? 'voiceMessage' : 'videoNote')"
+      @update:model-value="recording = null"
+    >
+      <AudioRecorder
+        v-if="recording === 'voice'"
+        auto-start
+        @record-complete="onVoiceRecorded"
+        @cancel="recording = null"
+      />
+      <VideoNoteRecorder
+        v-else-if="recording === 'video'"
+        @record-complete="onVideoNoteRecorded"
+        @cancel="recording = null"
+      />
+    </AppDialog>
 
     <AppFileDropzone
-      v-if="showAttachmentPanel || uploadBusy || uploadFiles.length || failedAttachmentName"
+      ref="dropzone"
+      v-show="uploadBusy || uploadFiles.length || failedAttachmentName"
       compact
       multiple
       :model-value="uploadFiles"
@@ -159,32 +186,19 @@ function onVideoNoteRecorded(payload: { blob: Blob; durationSeconds: number }): 
     />
 
     <div class="uchat__composer-row">
-      <div class="uchat__composer-actions">
-        <AppButton
-          size="s"
-          variant="secondary"
-          icon="microphone"
-          :label="chatT('voiceMessage')"
-          :aria-pressed="recordingVoice"
-          @click="recordingVoice = !recordingVoice"
-        />
-        <AppButton
-          size="s"
-          variant="secondary"
-          icon="video-camera"
-          :label="chatT('videoNote')"
-          :aria-pressed="recordingVideo"
-          @click="recordingVideo = !recordingVideo"
-        />
-        <AppButton
-          size="s"
-          variant="secondary"
-          icon="paperclip"
-          :label="chatT('attachFile')"
-          :aria-pressed="showAttachmentPanel || uploadBusy"
-          @click="showAttachmentPanel = !showAttachmentPanel"
-        />
-      </div>
+      <AppContextMenu
+        v-slot="{ triggerAttrs }"
+        :label="chatT('attachments')"
+        :items="attachments"
+        @select="selectAttachment"
+      >
+        <AppIconButton
+          v-bind="triggerAttrs()"
+          :label="chatT('attachments')"
+        >
+          <Paperclip size="var(--icon-control)" />
+        </AppIconButton>
+      </AppContextMenu>
       <AppInput
         id="uchat-composer"
         :model-value="modelValue"
@@ -206,6 +220,7 @@ function onVideoNoteRecorded(payload: { blob: Blob; durationSeconds: number }): 
       <AppButton
         :icon="editing ? 'check' : 'send'"
         :label="editing ? chatT('saveEdit') : chatT('send')"
+        :disabled="!canSend"
         variant="primary"
         @click="emit('send')"
       />

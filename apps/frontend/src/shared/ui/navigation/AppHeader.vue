@@ -70,7 +70,7 @@ withDefaults(
   margin-inline-end: auto;
   align-items: center;
   gap: var(--space-12);
-  min-height: 60px;
+  min-height: var(--app-header-mobile-min-height);
   padding: var(--space-8) var(--app-shell-gutter);
 }
 

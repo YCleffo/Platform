@@ -2,7 +2,6 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { CircleCheck } from '@/shared/ui/icons';
 import { ApiError } from '@/shared/api/errors';
 import { useAuthStore } from '@/core/auth/authStore';
 import { getSessionEpoch } from '@/core/auth/session';
@@ -146,19 +145,10 @@ function statusVariant(status: string): 'neutral' | 'primary' | 'success' | 'war
       v-if="declined || preview"
       #header
     >
-      <AppPageHeader :title="declined ? $t('invitations.declined') : $t('invitations.acceptTitle')">
-        <template
-          v-if="declined"
-          #icon
-        >
-          <span class="invitation-accept__icon">
-            <CircleCheck
-              :size="28"
-              aria-hidden="true"
-            />
-          </span>
-        </template>
-      </AppPageHeader>
+      <AppPageHeader
+        :title="declined ? $t('invitations.declined') : $t('invitations.acceptTitle')"
+        :icon="declined ? 'check-circle' : undefined"
+      />
     </template>
 
     <template #empty-action>
@@ -296,7 +286,7 @@ function statusVariant(status: string): 'neutral' | 'primary' | 'success' | 'war
   align-items: center;
   gap: var(--space-8);
   padding: var(--space-12);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   background: var(--surface-2);
   transition: var(--theme-transition);
@@ -340,17 +330,5 @@ function statusVariant(status: string): 'neutral' | 'primary' | 'success' | 'war
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
-}
-
-.invitation-accept__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius-badge-module-tile);
-  background: var(--success-soft);
-  color: var(--success);
-  transition: var(--theme-transition);
 }
 </style>

@@ -26,6 +26,8 @@ PostgreSQL stores state and event sequence in `realtime.outbox_events`. Redis Pu
 
 Typing and presence are delivered as short signals. The impulse `typing=true` is frequency-limited, and `typing=false` is not discarded by the limit: otherwise the indicator remains until the TTL expires. The server stores the flag in Redis for no more than 6 seconds. Message history and files are loaded via API with current permissions.
 
+Initial room data includes member presence. After reconnection the client reloads the room list and verifies access to the active room. It queries `GET /api/realtime/presence` in the current organization for participants missing from the fresh presence data, in batches of up to 100 unique UUIDs. Newer `presence.changed` events take precedence over an in-flight response. Changing the room, organization or session cancels the refresh.
+
 ## Checks
 
 The target browser scenario Messenger is launched on a isolated Docker stack (PostgreSQL, Redis, Realtime Gateway, S3) with two independent contexts:

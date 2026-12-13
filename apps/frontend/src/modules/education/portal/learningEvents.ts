@@ -4,7 +4,7 @@ import { calendarEventDays, type AppCalendarItem } from '@/shared/ui/calendar/ca
 import { zonedDay } from '@/shared/formatting/calendar';
 import type { ActivityProgress } from '../activityTypes';
 import type { ParentHomework } from '../parent/api';
-import type { PortalLesson } from '../api';
+import type { PortalLesson } from '../educationTypes';
 import { resultStatusKey } from '../journal';
 
 type HomeworkDeadline = Pick<ParentHomework, 'id' | 'title' | 'dueAt' | 'submissionState'> &

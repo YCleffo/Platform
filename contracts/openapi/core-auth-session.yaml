@@ -1,8 +1,319 @@
 openapi: 3.0.3
 info:
-  title: Сессия и подтверждение личности Core
-  version: 1.1.0
+  title: Вход, сессии, подтверждение личности и восстановление доступа Core
+  version: 1.2.0
 paths:
+  /api/auth/login:
+    post:
+      operationId: coreLogin
+      summary: Войти по паролю
+      parameters:
+        - { $ref: '#/components/parameters/BrowserTab' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginInput' }
+      responses:
+        '200': { $ref: '#/components/responses/LoginFlow' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/me:
+    get:
+      operationId: coreIdentity
+      summary: Получить текущую учётную запись и права сессии
+      security: [{ CoreBearer: [] }]
+      responses:
+        '200':
+          description: Идентификаторы и эффективные права.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdentityResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/logout:
+    post:
+      operationId: coreLogout
+      summary: Завершить текущую сессию
+      security: [{ CoreBearer: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/BrowserTab' }
+      responses:
+        '204': { description: Сессия завершена. Cookie вкладки при наличии удалена. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/password/change-required:
+    post:
+      operationId: coreCompletePasswordChange
+      summary: Выполнить обязательную смену пароля при входе
+      parameters:
+        - { $ref: '#/components/parameters/BrowserTab' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordChallenge' }
+      responses:
+        '200': { $ref: '#/components/responses/LoginFlow' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+  /api/auth/external/{provider}/start:
+    post:
+      operationId: coreExternalLogin
+      summary: Начать вход у внешнего провайдера
+      parameters:
+        - { $ref: '#/components/parameters/Provider' }
+      responses:
+        '200': { $ref: '#/components/responses/Authorization' }
+        '404': { $ref: '#/components/responses/UnavailableProvider' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/external/{provider}/callback:
+    get:
+      operationId: coreCompleteExternalLogin
+      summary: Обменять код авторизации у внешнего провайдера
+      parameters:
+        - { $ref: '#/components/parameters/Provider' }
+        - { $ref: '#/components/parameters/OAuthState' }
+        - { $ref: '#/components/parameters/AuthorizationCode' }
+        - { $ref: '#/components/parameters/BrowserTab' }
+      responses:
+        '200': { $ref: '#/components/responses/LoginFlow' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/activate:
+    post:
+      operationId: coreActivate
+      summary: Установить пароль по приглашению
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokenPassword' }
+      responses:
+        '200':
+          description: Учётная запись активирована.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActivationResult' }
+        '400': { $ref: '#/components/responses/InvalidTokenOrCode' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+  /api/auth/password-reset/request:
+    post:
+      operationId: coreRequestPasswordReset
+      summary: Запросить восстановление пароля
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Email' }
+      responses:
+        '202':
+          description: Запрос принят.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResetAccepted' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/password-reset/confirm:
+    post:
+      operationId: coreResetPassword
+      summary: Задать новый пароль по одноразовой ссылке
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokenPassword' }
+      responses:
+        '200':
+          description: Пароль изменён.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResetResult' }
+        '400': { $ref: '#/components/responses/InvalidTokenOrCode' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+  /api/auth/mfa:
+    get:
+      operationId: coreMfaStatus
+      summary: Получить состояние второго фактора и количество резервных кодов
+      security: [{ CoreBearer: [] }]
+      responses:
+        '200':
+          description: Состояние MFA текущего пользователя.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MfaStatusResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/mfa/verify:
+    post:
+      operationId: coreVerifyMfa
+      summary: Завершить вход кодом приложения или резервным кодом
+      parameters:
+        - { $ref: '#/components/parameters/BrowserTab' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyFactor' }
+      responses:
+        '200': { $ref: '#/components/responses/SignedIn' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/mfa/totp/setup:
+    post:
+      operationId: coreStartTotp
+      summary: Начать подключение приложения-аутентификатора
+      security: [{ CoreBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetupInput' }
+      responses:
+        '200':
+          description: Секрет и URI для привязки до истечения срока настройки.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SetupResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ConfirmationRequired' }
+        '409': { $ref: '#/components/responses/AlreadyConfigured' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/mfa/totp/confirm:
+    post:
+      operationId: coreConfirmTotp
+      summary: Подтвердить привязку первым кодом
+      security: [{ CoreBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmInput' }
+      responses:
+        '200': { $ref: '#/components/responses/Codes' }
+        '400': { $ref: '#/components/responses/InvalidTokenOrCode' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ConfirmationRequired' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/mfa/totp:
+    delete:
+      operationId: coreDisableTotp
+      summary: Отключить приложение-аутентификатор
+      security: [{ CoreBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DisableInput' }
+      responses:
+        '200':
+          description: Второй фактор отключён.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DisabledResult' }
+        '400': { $ref: '#/components/responses/InvalidTokenOrCode' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ConfirmationRequired' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/mfa/recovery-codes/regenerate:
+    post:
+      operationId: coreRegenerateCodes
+      summary: Заменить резервные коды
+      security: [{ CoreBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CodeInput' }
+      responses:
+        '200': { $ref: '#/components/responses/Codes' }
+        '400': { $ref: '#/components/responses/InvalidTokenOrCode' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/ConfirmationRequired' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/mfa/recovery/request:
+    post:
+      operationId: coreRequestMfaRecovery
+      summary: Запросить восстановление второго фактора
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Email' }
+      responses:
+        '202':
+          description: Запрос принят.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MfaRecoveryAccepted' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/mfa/recovery/confirm:
+    post:
+      operationId: coreConfirmMfaRecovery
+      summary: Проверить ссылку восстановления второго фактора
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MfaRecoveryInput' }
+      responses:
+        '200':
+          description: Результат проверки или параметры повторного входа.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecoveryDecision' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/mfa/recovery/external/{provider}/start:
+    post:
+      operationId: coreExternalMfaRecovery
+      summary: Начать повторный вход для восстановления второго фактора
+      parameters:
+        - { $ref: '#/components/parameters/Provider' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RecoveryToken' }
+      responses:
+        '200': { $ref: '#/components/responses/Authorization' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/mfa/recovery/external/{provider}/callback:
+    get:
+      operationId: coreCompleteExternalMfaRecovery
+      summary: Подтвердить восстановление через внешнего провайдера
+      parameters:
+        - { $ref: '#/components/parameters/Provider' }
+        - { $ref: '#/components/parameters/OAuthState' }
+        - { $ref: '#/components/parameters/AuthorizationCode' }
+      responses:
+        '200':
+          description: Восстановление завершено.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecoveryCompleted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/refresh:
     post:
       summary: Ротация учётных данных существующей сессии
@@ -14,10 +325,7 @@ paths:
         Необязательный поиск сессии из той же вкладки может запросить ответ 204,
         если действующей сессии нет. По умолчанию в этом случае возвращается 401.
       parameters:
-        - in: header
-          name: X-Platform-Browser-Tab
-          description: Несекретный случайный UUID вкладки, обязательный для режима browserSession.
-          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/BrowserTab'
       requestBody:
         required: true
         content:
@@ -61,9 +369,7 @@ paths:
                       accessExpiresAt: { type: string, format: date-time }
                       sessionExpiresAt: { type: string, format: date-time }
                       sessionId: { type: string, format: uuid }
-                      identity:
-                        type: object
-                        description: Проверенные сервером данные и разрешения текущего аккаунта. Только для browserSession.
+                      identity: { $ref: '#/components/schemas/Identity' }
         '204':
           description: В режиме allowMissingSession действующей сессии нет. Учётные данные не возвращаются.
           headers:
@@ -146,11 +452,378 @@ paths:
         '422':
           description: Пароль неверен или не соответствует требованиям.
 components:
+  schemas:
+    LoginInput:
+      type: object
+      additionalProperties: false
+      required: [identifier, password]
+      properties:
+        identifierType: { type: string, enum: [username, email, phone], default: email }
+        identifier: { type: string, minLength: 1 }
+        password: { type: string, minLength: 1, format: password, writeOnly: true }
+    PasswordChallenge:
+      type: object
+      additionalProperties: false
+      required: [challengeToken, currentPassword, newPassword]
+      properties:
+        challengeToken: { type: string, minLength: 1 }
+        currentPassword: { type: string, format: password, writeOnly: true }
+        newPassword: { type: string, format: password, writeOnly: true }
+    TokenPassword:
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token: { type: string, minLength: 1 }
+        password: { type: string, minLength: 12, format: password, writeOnly: true }
+    Email:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: { type: string, minLength: 1 }
+    Identity:
+      type: object
+      additionalProperties: false
+      required: [account, roles, permissions, locale, timezone, sessionId]
+      properties:
+        account:
+          type: object
+          additionalProperties: false
+          required: [id, personId]
+          properties:
+            id: { type: string, format: uuid }
+            personId: { type: string, nullable: true, format: uuid }
+        roles: { type: array, items: { type: string } }
+        permissions: { type: array, items: { type: string } }
+        locale: { type: string, nullable: true }
+        timezone: { type: string, nullable: true }
+        sessionId: { type: string, format: uuid }
+    IdentityResult:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data: { $ref: '#/components/schemas/Identity' }
+    Authenticated:
+      type: object
+      additionalProperties: false
+      required: [status, tokenType, accessToken, refreshToken, accessExpiresAt, sessionExpiresAt, sessionId]
+      properties:
+        status: { type: string, enum: [authenticated] }
+        tokenType: { type: string, enum: [Bearer] }
+        accessToken: { type: string, minLength: 1 }
+        refreshToken: { type: string, minLength: 1 }
+        accessExpiresAt: { type: string, format: date-time }
+        sessionExpiresAt: { type: string, format: date-time }
+        sessionId: { type: string, format: uuid }
+    MfaRequired:
+      type: object
+      additionalProperties: false
+      required: [status, challengeToken, allowedFactors]
+      properties:
+        status: { type: string, enum: [mfa_required] }
+        challengeToken: { type: string, minLength: 1 }
+        allowedFactors: { type: array, items: { type: string, enum: [totp, recovery_code] } }
+    PasswordChangeRequired:
+      type: object
+      additionalProperties: false
+      required: [status, challengeToken]
+      properties:
+        status: { type: string, enum: [password_change_required] }
+        challengeToken: { type: string, minLength: 1 }
+    LoginResult:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          oneOf:
+            - { $ref: '#/components/schemas/Authenticated' }
+            - { $ref: '#/components/schemas/MfaRequired' }
+            - { $ref: '#/components/schemas/PasswordChangeRequired' }
+    SignedInResult:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data: { $ref: '#/components/schemas/Authenticated' }
+    AuthorizationResult:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          type: object
+          additionalProperties: false
+          required: [authorizationUrl, expiresAt]
+          properties:
+            authorizationUrl: { type: string }
+            expiresAt: { type: string, format: date-time }
+    ActivationResult:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          type: object
+          additionalProperties: false
+          required: [activated]
+          properties:
+            activated: { type: boolean, enum: [true] }
+    ResetAccepted:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          type: object
+          additionalProperties: false
+          required: [accepted]
+          properties:
+            accepted: { type: boolean, enum: [true] }
+    ResetResult:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          type: object
+          additionalProperties: false
+          required: [completed]
+          properties:
+            completed: { type: boolean, enum: [true] }
+    Totp:
+      type: string
+      pattern: '^[0-9]{6}$'
+      writeOnly: true
+    VerifyFactor:
+      type: object
+      additionalProperties: false
+      required: [challengeToken]
+      description: Передайте один код. Второе поле можно опустить или передать в нём null.
+      properties:
+        challengeToken: { type: string, minLength: 1 }
+        totpCode: { type: string, nullable: true, writeOnly: true }
+        recoveryCode: { type: string, nullable: true, writeOnly: true }
+      oneOf:
+        - required: [totpCode]
+          properties:
+            totpCode: { $ref: '#/components/schemas/Totp' }
+            recoveryCode: { type: string, nullable: true, enum: [null] }
+        - required: [recoveryCode]
+          properties:
+            recoveryCode: { type: string, minLength: 1, pattern: '\S' }
+            totpCode: { type: string, nullable: true, enum: [null] }
+    SetupInput:
+      type: object
+      additionalProperties: false
+      properties:
+        label: { type: string, maxLength: 160, nullable: true, deprecated: true, description: Название формирует сервер. }
+    ConfirmInput:
+      type: object
+      additionalProperties: false
+      required: [setupId, code]
+      properties:
+        setupId: { type: string, format: uuid }
+        code: { $ref: '#/components/schemas/Totp' }
+    CodeInput:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: { $ref: '#/components/schemas/Totp' }
+    DisableInput:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: { $ref: '#/components/schemas/Totp' }
+        password: { type: string, nullable: true, format: password, writeOnly: true }
+    MfaStatusResult:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          type: object
+          additionalProperties: false
+          required: [totpEnabled, verifiedAt, recoveryCodesRemaining]
+          properties:
+            totpEnabled: { type: boolean }
+            verifiedAt: { type: string, nullable: true, format: date-time }
+            recoveryCodesRemaining: { type: integer }
+    SetupResult:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          type: object
+          additionalProperties: false
+          required: [setupId, issuer, accountLabel, secret, provisioningUri, expiresAt]
+          properties:
+            setupId: { type: string, format: uuid }
+            issuer: { type: string }
+            accountLabel: { type: string }
+            secret: { type: string }
+            provisioningUri: { type: string }
+            expiresAt: { type: string, format: date-time }
+    CodesResult:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          type: object
+          additionalProperties: false
+          required: [recoveryCodes]
+          properties:
+            recoveryCodes: { type: array, items: { type: string } }
+    DisabledResult:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          type: object
+          additionalProperties: false
+          required: [message]
+          properties:
+            message: { type: string }
+    MfaRecoveryInput:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: { type: string, minLength: 1 }
+        password: { type: string, nullable: true, format: password, writeOnly: true }
+    RecoveryToken:
+      type: object
+      additionalProperties: false
+      required: [recoveryToken]
+      properties:
+        recoveryToken: { type: string, minLength: 1, maxLength: 512 }
+    MfaRecoveryAccepted:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          type: object
+          additionalProperties: false
+          required: [status]
+          properties:
+            status: { type: string, enum: [accepted] }
+    ExternalReauth:
+      type: object
+      additionalProperties: false
+      required: [status, recoveryToken, providers, expiresAt]
+      properties:
+        status: { type: string, enum: [external_reauth_required] }
+        recoveryToken: { type: string, minLength: 1 }
+        providers: { type: array, items: { type: string } }
+        expiresAt: { type: string, format: date-time }
+    RecoveryStatus:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, enum: [completed, additional_recovery_required] }
+    RecoveryDecision:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          oneOf:
+            - { $ref: '#/components/schemas/ExternalReauth' }
+            - { $ref: '#/components/schemas/RecoveryStatus' }
+    RecoveryCompleted:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          type: object
+          additionalProperties: false
+          required: [status]
+          properties:
+            status: { type: string, enum: [completed] }
+  parameters:
+    BrowserTab:
+      name: X-Platform-Browser-Tab
+      in: header
+      description: Случайный UUIDv4 вкладки для защищённой cookie при Sec-Fetch-Site same-origin. Обязателен для browserSession.
+      schema:
+        type: string
+        format: uuid
+        pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+    Provider:
+      name: provider
+      in: path
+      required: true
+      description: Код провайдера из /api/auth/providers.
+      schema: { type: string, minLength: 1 }
+    OAuthState:
+      name: state
+      in: query
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 512 }
+    AuthorizationCode:
+      name: code
+      in: query
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 4096 }
   securitySchemes:
     CoreBearer:
       type: http
       scheme: bearer
   responses:
+    LoginFlow:
+      description: Сессия или обязательный следующий шаг входа.
+      headers:
+        Set-Cookie:
+          description: Cookie вкладки при успешном входе с допустимым заголовком браузера.
+          schema: { type: string }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/LoginResult' }
+    SignedIn:
+      description: Сессия после второго фактора.
+      headers:
+        Set-Cookie:
+          description: Cookie вкладки при успешном входе с допустимым заголовком браузера.
+          schema: { type: string }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/SignedInResult' }
+    Authorization:
+      description: Адрес авторизации и срок действия запроса.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AuthorizationResult' }
+    Codes:
+      description: Новый набор резервных кодов. Повторный просмотр недоступен.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CodesResult' }
+    InvalidTokenOrCode:
+      description: Недействительная ссылка или код.
+    Unauthorized:
+      description: Неверные учётные данные либо недействительная сессия.
+    ConfirmationRequired:
+      description: Необходимо недавнее подтверждение личности.
+    UnavailableProvider:
+      description: Провайдер недоступен.
+    AlreadyConfigured:
+      description: Подключение недоступно в текущем состоянии.
+    InvalidInput:
+      description: Запрос не прошёл проверку.
+    RateLimited:
+      description: Превышен лимит попыток.
+    Unavailable:
+      description: Сервис временно недоступен.
     SecurityConfirmation:
       description: Состояние подтверждения личности.
       content:

@@ -1,16 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import { ApiError } from '@/shared/api/errors';
-import { formatPercent } from '@/shared/formatting/number';
-import { i18n } from '@/shared/i18n';
-import {
-  activityApi,
-  type ActivityAttempt,
-  type ActivityAttemptSummary,
-  type ActivityItem,
-} from '@/modules/activity/activityApi';
+import AttemptResultBadge from '@/modules/activity/components/AttemptResultBadge.vue';
+import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
+import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { activityApi, type ActivityAttempt } from '@/modules/activity/activityApi';
 import { actT } from '@/modules/activity/activityI18n';
 import UnifiedAttemptResultPanel from '@/modules/activity/components/UnifiedAttemptResultPanel.vue';
 import { useEducationWorkspace } from '../workspace';
@@ -27,7 +22,6 @@ const props = defineProps<{
 const route = useRoute();
 const router = useRouter();
 const workspace = useEducationWorkspace();
-const { locale } = i18n.global;
 
 const resolvedAssessmentId = computed(
   () => props.assessmentId || (typeof route.params.id === 'string' ? route.params.id : ''),
@@ -40,14 +34,45 @@ const organizationId = computed(
   () => workspace.organizationId || studentSession.organizationId || '',
 );
 
-const activity = ref<ActivityItem | null>(null);
-const attempts = ref<ActivityAttemptSummary[]>([]);
-const selectedAttempt = ref<ActivityAttempt | null>(null);
+const {
+  data: list,
+  loading: loadingList,
+  error: listError,
+  refresh: loadList,
+} = useOrganizationResource(
+  () => (resolvedAssessmentId.value ? organizationId.value : ''),
+  async (org, signal) => {
+    const id = resolvedAssessmentId.value;
+    const [activity, { items }] = await Promise.all([
+      activityApi.getActivity(org, id, signal),
+      activityApi.listActivityAttempts(org, id, undefined, signal),
+    ]);
+    return { activity, items };
+  },
+  [resolvedAssessmentId],
+);
+const attempts = computed(() => list.value?.items ?? []);
+const {
+  data: selectedAttempt,
+  loading: loadingAttempt,
+  error: attemptError,
+  refresh: loadAttempt,
+} = useOrganizationResource(
+  () => (list.value && resolvedAttemptId.value ? organizationId.value : ''),
+  async (org, signal) => {
+    const id = resolvedAttemptId.value;
+    const attempt = await activityApi.getAttempt(org, id, signal);
+    if (attempt.id !== id || attempt.activityId !== resolvedAssessmentId.value) {
+      throw new Error('activity_mismatch');
+    }
+    return attempt;
+  },
+  [resolvedAttemptId],
+);
 const activeFilter = ref<'ALL' | 'PENDING_REVIEW' | 'EVALUATED'>('ALL');
-const loadingList = ref(false);
-const loadingAttempt = ref(false);
-const errorMsg = ref('');
-
+watch([resolvedAssessmentId, organizationId], () => {
+  activeFilter.value = 'ALL';
+});
 const pendingCount = computed(
   () => attempts.value.filter((a) => a.state === 'PENDING_REVIEW').length,
 );
@@ -65,44 +90,13 @@ function onFilter(value: string): void {
   activeFilter.value = value as 'ALL' | 'PENDING_REVIEW' | 'EVALUATED';
 }
 
-async function loadList(): Promise<void> {
-  if (!organizationId.value || !resolvedAssessmentId.value) return;
-  loadingList.value = true;
-  errorMsg.value = '';
-  try {
-    const [act, attRes] = await Promise.all([
-      activityApi.getActivity(organizationId.value, resolvedAssessmentId.value),
-      activityApi.listActivityAttempts(organizationId.value, resolvedAssessmentId.value),
-    ]);
-    activity.value = act;
-    attempts.value = attRes.items;
-    const firstAttempt = attRes.items[0];
-    if (!resolvedAttemptId.value && firstAttempt) {
-      await selectAttempt(firstAttempt.id);
-    }
-  } catch (err) {
-    errorMsg.value = err instanceof ApiError ? err.message : actT('loadError');
-  } finally {
-    loadingList.value = false;
-  }
-}
-
-async function loadAttempt(attId: string): Promise<void> {
-  if (!organizationId.value || !attId) {
-    selectedAttempt.value = null;
-    return;
-  }
-  loadingAttempt.value = true;
-  errorMsg.value = '';
-  try {
-    selectedAttempt.value = await activityApi.getAttempt(organizationId.value, attId);
-  } catch (err) {
-    errorMsg.value = err instanceof ApiError ? err.message : actT('loadError');
-    selectedAttempt.value = null;
-  } finally {
-    loadingAttempt.value = false;
-  }
-}
+watch(
+  [attempts, resolvedAttemptId],
+  ([items, current]) => {
+    if (!current && items[0]) void selectAttempt(items[0].id);
+  },
+  { immediate: true },
+);
 
 async function selectAttempt(attId: string): Promise<void> {
   if (!resolvedAssessmentId.value) return;
@@ -112,16 +106,18 @@ async function selectAttempt(attId: string): Promise<void> {
       params: { id: resolvedAssessmentId.value, attemptId: attId },
     });
   } else {
-    await loadAttempt(attId);
+    await loadAttempt();
   }
 }
 
 function onAttemptUpdated(updated: ActivityAttempt): void {
+  if (updated.id !== selectedAttempt.value?.id || !list.value) return;
   selectedAttempt.value = updated;
-  const idx = attempts.value.findIndex((a) => a.id === updated.id);
-  const existing = idx !== -1 ? attempts.value[idx] : undefined;
-  if (idx !== -1 && existing) {
-    attempts.value[idx] = {
+  const items = [...attempts.value];
+  const idx = items.findIndex((a) => a.id === updated.id);
+  const existing = items[idx];
+  if (existing) {
+    items[idx] = {
       ...existing,
       state: updated.state,
       rawScore: updated.rawScore !== null ? Number(updated.rawScore) : null,
@@ -132,25 +128,9 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
       reviewNotes: updated.reviewNotes,
       requiresManualReview: Boolean(updated.evaluation?.requiresManualReview),
     };
+    list.value = { ...list.value, items };
   }
 }
-
-watch(resolvedAttemptId, (attId) => {
-  if (attId) {
-    void loadAttempt(attId);
-  }
-});
-
-watch(resolvedAssessmentId, () => {
-  void loadList();
-});
-
-onMounted(async () => {
-  await loadList();
-  if (resolvedAttemptId.value) {
-    await loadAttempt(resolvedAttemptId.value);
-  }
-});
 </script>
 
 <template>
@@ -161,133 +141,106 @@ onMounted(async () => {
     <template #header>
       <AppPageHeader
         class="edu-page-title"
-        :title="activity?.title || actT('resultsTitle')"
+        :title="list?.activity.title || actT('resultsTitle')"
         :back-to="{ name: 'education-assessments' }"
       />
     </template>
 
-    <p
-      v-if="errorMsg"
-      class="edu-results-workspace__error"
+    <AppContentState
+      :loading="loadingList"
+      :error="listError ? resolveErrorMessage(listError, actT('loadError')) : undefined"
+      :error-kind="resolvePageErrorKind(listError)"
+      :empty="!attempts.length && !resolvedAttemptId ? actT('noAttempts') : undefined"
+      retry
+      @retry="loadList"
     >
-      {{ errorMsg }}
-    </p>
+      <div class="edu-results-workspace__grid">
+        <aside class="edu-results-workspace__sidebar">
+          <AppTabs
+            class="edu-results-workspace__filters"
+            :model-value="activeFilter"
+            :items="filterTabs"
+            :label="actT('resultsTitle')"
+            size="s"
+            scrollable
+            @update:model-value="onFilter"
+          />
 
-    <div class="edu-results-workspace__grid">
-      <aside class="edu-results-workspace__sidebar">
-        <AppTabs
-          class="edu-results-workspace__filters"
-          :model-value="activeFilter"
-          :items="filterTabs"
-          :label="actT('resultsTitle')"
-          size="s"
-          scrollable
-          @update:model-value="onFilter"
-        />
-
-        <p
-          v-if="loadingList"
-          class="edu-results-workspace__muted"
-        >
-          {{ actT('loadingText') }}
-        </p>
-        <p
-          v-else-if="filteredAttempts.length === 0"
-          class="edu-results-workspace__muted"
-        >
-          {{ actT('noAttempts') }}
-        </p>
-
-        <ul
-          v-else
-          class="edu-attempt-list"
-        >
-          <li
-            v-for="att in filteredAttempts"
-            :key="att.id"
+          <AppContentState
+            compact
+            :empty="!filteredAttempts.length ? actT('noAttempts') : undefined"
           >
-            <button
-              type="button"
-              class="edu-attempt-item"
-              :class="{ 'edu-attempt-item--active': selectedAttempt?.id === att.id }"
-              @click="void selectAttempt(att.id)"
-            >
-              <div class="edu-attempt-item__top">
-                <strong>{{ att.participantName }}</strong>
-                <AppBadge
-                  :tone="att.state === 'PENDING_REVIEW' ? 'warn' : att.passed ? 'ok' : 'danger'"
+            <ul class="edu-attempt-list">
+              <li
+                v-for="att in filteredAttempts"
+                :key="att.id"
+              >
+                <button
+                  type="button"
+                  class="edu-attempt-item"
+                  :class="{ 'edu-attempt-item--active': selectedAttempt?.id === att.id }"
+                  :aria-current="selectedAttempt?.id === att.id || undefined"
+                  @click="void selectAttempt(att.id)"
                 >
-                  {{
-                    att.state === 'PENDING_REVIEW'
-                      ? actT('manualReviewBadge')
-                      : formatPercent(att.percentage ?? 0, locale)
-                  }}
-                </AppBadge>
-              </div>
-              <div class="edu-attempt-item__meta">
-                <span>v{{ att.versionNumber }}</span>
-                <span>
-                  {{ att.resultsPublishedAt ? actT('publishedBadge') : actT('unpublishedBadge') }}
-                </span>
-              </div>
-            </button>
-          </li>
-        </ul>
-      </aside>
+                  <div class="edu-attempt-item__top">
+                    <strong>{{ att.participantName }}</strong>
+                    <AttemptResultBadge
+                      :attempt="att"
+                      show-score
+                    />
+                  </div>
+                  <div class="edu-attempt-item__meta">
+                    <span>v{{ att.versionNumber }}</span>
+                    <span>
+                      {{
+                        att.resultsPublishedAt ? actT('publishedBadge') : actT('unpublishedBadge')
+                      }}
+                    </span>
+                  </div>
+                </button>
+              </li>
+            </ul>
+          </AppContentState>
+        </aside>
 
-      <main class="edu-results-workspace__main">
-        <p
-          v-if="loadingAttempt"
-          class="edu-results-workspace__muted"
-        >
-          {{ actT('loadingText') }}
-        </p>
-        <UnifiedAttemptResultPanel
-          v-else-if="selectedAttempt && organizationId"
-          :organization-id="organizationId"
-          :attempt="selectedAttempt"
-          :can-review="true"
-          @updated="onAttemptUpdated"
-        />
-        <p
-          v-else
-          class="edu-results-workspace__muted"
-        >
-          {{ actT('selectAttemptHint') }}
-        </p>
-      </main>
-    </div>
+        <section class="edu-results-workspace__main">
+          <AppContentState
+            compact
+            :loading="loadingAttempt"
+            :error="attemptError ? resolveErrorMessage(attemptError, actT('loadError')) : undefined"
+            :error-kind="resolvePageErrorKind(attemptError)"
+            :empty="!selectedAttempt ? actT('selectAttemptHint') : undefined"
+            retry
+            @retry="loadAttempt"
+          >
+            <UnifiedAttemptResultPanel
+              v-if="selectedAttempt && organizationId"
+              :key="selectedAttempt.id"
+              @refresh="loadList"
+              :organization-id="organizationId"
+              :attempt="selectedAttempt"
+              :can-review="true"
+              @updated="onAttemptUpdated"
+            />
+          </AppContentState>
+        </section>
+      </div>
+    </AppContentState>
   </AppPage>
 </template>
 
 <style scoped>
-.edu-results-workspace {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-20);
-  padding: var(--space-24);
-  color: var(--text-1);
-}
-
-.edu-results-workspace__error {
-  margin: 0;
-  padding: var(--space-12) var(--space-16);
-  border-radius: var(--radius-control-s);
-  background: var(--surface-2);
-  border: 1px solid var(--danger);
-  color: var(--danger-text);
-}
-
 .edu-results-workspace__grid {
   display: grid;
-  grid-template-columns: minmax(260px, 340px) 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  overflow-wrap: anywhere;
   gap: var(--space-20);
   align-items: start;
 }
 
 @media (max-width: 900px) {
   .edu-results-workspace__grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -298,13 +251,7 @@ onMounted(async () => {
   padding: var(--space-16);
   border-radius: var(--radius-control-l);
   background: var(--surface-2);
-  border: 1px solid var(--border);
-}
-
-.edu-results-workspace__filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-6);
+  border: var(--control-stroke) solid var(--border);
 }
 
 .edu-attempt-list {
@@ -321,7 +268,7 @@ onMounted(async () => {
   text-align: left;
   padding: var(--space-12);
   border-radius: var(--radius-control-s);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   background: var(--surface);
   color: var(--text-1);
   cursor: pointer;
@@ -332,7 +279,7 @@ onMounted(async () => {
 
 .edu-attempt-item--active {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 var(--control-stroke) var(--accent);
 }
 
 .edu-attempt-item__top {
@@ -355,14 +302,6 @@ onMounted(async () => {
   padding: var(--space-20);
   border-radius: var(--radius-control-l);
   background: var(--surface-2);
-  border: 1px solid var(--border);
-  min-height: 320px;
-}
-
-.edu-results-workspace__muted {
-  color: var(--text-2);
-  font-size: var(--type-body-large-size);
-  font-weight: var(--type-body-large-weight);
-  line-height: var(--type-body-large-line);
+  border: var(--control-stroke) solid var(--border);
 }
 </style>

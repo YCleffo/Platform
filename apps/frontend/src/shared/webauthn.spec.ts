@@ -6,6 +6,7 @@ import {
   encodeBase64Url,
   isCreationOptions,
   isRequestOptions,
+  passkeyAvailability,
 } from './webauthn';
 const options = {
   challenge: 'AQID',
@@ -29,6 +30,16 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 describe('WebAuthn browser boundary', () => {
+  it.each(['127.0.0.1', '[::1]'])('explains the local RP mismatch on %s before a ceremony', async hostname => {
+    const get = vi.fn();
+    vi.stubGlobal('location', { hostname });
+    vi.stubGlobal('navigator', { credentials: { create: vi.fn(), get } });
+    expect(passkeyAvailability()).toBe('loopbackIp');
+    await expect(authenticatePasskey(request, new AbortController().signal)).rejects.toMatchObject({
+      code: 'passkey_loopbackIp',
+    });
+    expect(get).not.toHaveBeenCalled();
+  });
   it('roundtrips binary data with base64url and rejects malformed server challenges', () => {
     const bytes = Uint8Array.from([0, 255, 239, 128]).buffer;
     expect(encodeBase64Url(decodeBase64Url(encodeBase64Url(bytes)))).toBe(encodeBase64Url(bytes));

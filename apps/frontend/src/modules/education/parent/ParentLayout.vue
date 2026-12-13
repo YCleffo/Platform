@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import {
@@ -18,7 +19,6 @@ import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import type { MenuGroup, MenuLink } from '@/app/layouts/appNavigationLinks';
 import { useEducationI18n } from '../i18n';
 import EducationPortalLayout from '../EducationPortalLayout.vue';
-import EducationState from '../EducationState.vue';
 import { parentChildKey, useParentWorkspace } from './workspace';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 const workspace = useParentWorkspace();
@@ -210,7 +210,7 @@ onBeforeUnmount(() => {
         v-if="workspace.child"
         :key="workspace.revision"
       />
-      <EducationState
+      <AppContentState
         v-else
         :empty="
           t(choices.length ? 'education.parentChildUnavailable' : 'education.noParentChildren')

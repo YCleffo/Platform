@@ -1,4 +1,4 @@
-import type { PortalLesson } from '../api';
+import type { PortalLesson } from '../educationTypes';
 import type { RouteLocationRaw } from 'vue-router';
 import { workspaceApi } from '@/shared/api/workspaceApi';
 import {

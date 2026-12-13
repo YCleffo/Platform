@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { educationStatusVariant } from '../status';
+import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import { actT } from '@/modules/activity/activityI18n';
 import { resultStatusKey } from '../journal';
 import { formatPercent } from '@/shared/formatting/number';
@@ -10,20 +14,21 @@ import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { useEducationWorkspace } from '../workspace';
 import { useEducationI18n } from '../i18n';
-import { educationPageErrorKind, useEducationError } from '../resources';
-import EducationActionError from '../EducationActionError.vue';
-import EducationStatusBadge from '../EducationStatusBadge.vue';
+import { useEducationFeedback } from '../resources';
 import HomeworkFiles from './HomeworkFiles.vue';
 import HomeworkAnswerHistory from './HomeworkAnswerHistory.vue';
 import { homeworkApi } from './api';
-import { useOrganizationMutation, useOrganizationResource } from '../organizationResource';
+import {
+  useOrganizationMutation,
+  useOrganizationResource,
+} from '@/shared/composables/useOrganizationResource';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 const workspace = useEducationWorkspace(),
   route = useRoute(),
   { t, locale } = useEducationI18n(),
-  issue = useEducationError();
+  { issue, actionFailure } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? ''));
 const { data, loading, error, refresh } = useOrganizationResource(
   () => workspace.organizationId,
@@ -106,16 +111,19 @@ async function reconcile(): Promise<void> {
     :back-to="data ? `/homework/${data.assignment.id}` : '/homework'"
     :loading="loading && !data"
     :error="error ? issue(error) : null"
-    :error-kind="educationPageErrorKind(error)"
+    :error-kind="resolvePageErrorKind(error)"
     @retry="refresh"
   >
     <template
       v-if="data"
       #status
     >
-      <EducationStatusBadge :status="data.submission.state">
+      <AppBadge
+        size="s"
+        :variant="educationStatusVariant(data.submission.state)"
+      >
         {{ t(`education.homework${data.submission.state}`) }}
-      </EducationStatusBadge>
+      </AppBadge>
     </template>
     <template
       v-if="data"
@@ -208,10 +216,10 @@ async function reconcile(): Promise<void> {
         :assignment-id="data.assignment.id"
       />
     </template>
-    <EducationActionError
+    <AppErrorState
+      inline
       v-if="!confirm"
-      :error="actionError"
-      :uncertain="uncertain"
+      v-bind="actionFailure(actionError, uncertain)"
       @retry="reconcile"
     />
     <AppConfirmDialog
@@ -224,9 +232,9 @@ async function reconcile(): Promise<void> {
       :confirm-disabled="uncertain || !reviewable"
       @confirm="review"
     >
-      <EducationActionError
-        :error="actionError"
-        :uncertain="uncertain"
+      <AppErrorState
+        inline
+        v-bind="actionFailure(actionError, uncertain)"
         @retry="reconcile"
       />
     </AppConfirmDialog>

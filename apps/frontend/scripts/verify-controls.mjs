@@ -106,14 +106,14 @@ try {
   check(await desktopTable.locator('.app-data-table__toolbar').evaluate(toolbar => {
     const search = toolbar.querySelector('.app-input__control').getBoundingClientRect();
     const filter = toolbar.querySelector('#demo-table-filter').getBoundingClientRect();
-    const pagination = toolbar.querySelector('.app-pagination--toolbar').getBoundingClientRect();
     const create = toolbar.querySelector('.app-toolbar__actions button:last-child').getBoundingClientRect();
     const width = toolbar.getBoundingClientRect();
     return search.width > 0 && Math.abs(search.left - width.left) < 1
-      && [filter, pagination, create].every(control => Math.abs(search.top - control.top) < 1 &&
+      && !toolbar.querySelector('.app-pagination, .app-toolbar__navigation')
+      && [filter, create].every(control => Math.abs(search.top - control.top) < 1 &&
         Math.abs(search.height - control.height) < 1 && control.right <= width.right + 1)
-      && search.right <= filter.left && filter.right <= pagination.left && pagination.right <= create.left;
-  }), 'Search, filters, pagination and creation align in one desktop toolbar row');
+      && search.right <= filter.left && filter.right <= create.left;
+  }), 'Search, filters and creation align in one row without redundant single-page controls');
   await desktopTable.getByRole('button', { name: 'Select', exact: true }).click();
   const selection = desktopTable.getByRole('checkbox', { name: 'Select “English”', exact: true });
   await selection.check();
@@ -553,9 +553,11 @@ try {
     const box = value.getBoundingClientRect();
     const input = value.closest('.app-range').querySelector('input[type="range"]');
     const rail = input.getBoundingClientRect();
-    const thumb = parseFloat(getComputedStyle(input).getPropertyValue('--range-thumb-size'));
+    // The density token can be a calc() expression. Measure the unscaled layout box.
+    const thumbElement = value.parentElement.querySelector('.app-range__thumb');
+    const thumb = parseFloat(getComputedStyle(thumbElement).inlineSize);
     const fraction = (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min));
-    const handle = value.parentElement.querySelector('.app-range__thumb').getBoundingClientRect();
+    const handle = thumbElement.getBoundingClientRect();
     return {
       x: (box.left + box.right) / 2,
       handleX: (handle.left + handle.right) / 2,
@@ -575,7 +577,10 @@ try {
   await page.mouse.move(box.x + 12 + (box.width - 24) * .7, box.y + box.height / 2, { steps: 12 });
   check(await slider.evaluate(input => Number(input.value) >= 1.2), 'Native slider follows real pointer dragging');
   check(await slider.evaluate(input => input.closest('.app-range').classList.contains('app-range--pressed')), 'Native slider enters its editing state during press');
-  check(await slider.evaluate(input => getComputedStyle(input).getPropertyValue('--range-thumb-size').trim()) === '16px', 'Pressed slider keeps its compact geometry');
+  check(await movingThumb.evaluate(thumb => {
+    const style = getComputedStyle(thumb);
+    return style.inlineSize === '16px' && style.blockSize === '16px';
+  }), 'Pressed slider keeps its compact geometry');
   const draggedValue = await rangeValuePosition();
   await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.app-range:has(#appearance-font-scale) .app-range__thumb')).scale) > 1.2);
   check(await movingThumb.evaluate(el => getComputedStyle(el).transitionProperty

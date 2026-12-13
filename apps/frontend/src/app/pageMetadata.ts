@@ -1,12 +1,66 @@
-import { shallowRef, watch, type Ref } from 'vue';
-import type { RouteLocationNormalizedLoaded } from 'vue-router';
+import { computed, inject, provide, shallowRef, watch, type Ref } from 'vue';
+import {
+  matchedRouteKey,
+  useRoute,
+  type RouteLocationNormalizedLoaded,
+  type RouteRecordNormalized,
+} from 'vue-router';
+import { registerPageHeading, shellPageLabel } from '@/shared/ui/pages/pageHeading';
 import { platformBranding } from '@/shared/branding';
 import { i18n } from '@/shared/i18n';
 
 const catalogPlan = shallowRef<{ code: string; name?: string }>();
 const shellPages = shallowRef<readonly { path: string; label: string }[]>([]);
 
-export function publishShellPageTitle(path: string, label: string): () => void {
+export function provideShellPageTitle(
+  pageLabel: () => string | undefined,
+  desktop: Readonly<Ref<boolean>>,
+): void {
+  const route = useRoute();
+  provide(
+    shellPageLabel,
+    computed(() => (desktop.value ? (pageLabel() ?? '') : '')),
+  );
+  const shellRecord = inject(matchedRouteKey, undefined)?.value;
+  type PageHeading = {
+    title: Readonly<Ref<string>>;
+    record?: RouteRecordNormalized;
+    path: string;
+  };
+  const pageHeadings = shallowRef<readonly PageHeading[]>([]);
+  provide(registerPageHeading, (title, record) => {
+    const heading = { title, record, path: route.path };
+    pageHeadings.value = [...pageHeadings.value, heading];
+    return () => {
+      pageHeadings.value = pageHeadings.value.filter((entry) => entry !== heading);
+    };
+  });
+  const pageTitle = computed(() => {
+    if (shellRecord && !route.matched.some((record) => record === shellRecord)) return '';
+    const label = pageLabel();
+    if (label) return label;
+    const headings = pageHeadings.value.filter(({ title }) => title.value.trim());
+    for (const record of [...route.matched].reverse()) {
+      const heading = headings.filter((entry) => entry.record === record).at(-1);
+      if (heading) return heading.title.value.trim();
+    }
+    return (
+      headings
+        .filter((entry) => !entry.record && entry.path === route.path)
+        .at(-1)
+        ?.title.value.trim() ?? ''
+    );
+  });
+  watch(
+    [() => route.path, pageTitle],
+    ([path, label], _previous, cleanup) => {
+      if (label) cleanup(publishShellPageTitle(path, label));
+    },
+    { immediate: true },
+  );
+}
+
+function publishShellPageTitle(path: string, label: string): () => void {
   const page = { path, label };
   shellPages.value = [...shellPages.value, page];
   return () => {

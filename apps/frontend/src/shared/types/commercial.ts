@@ -116,7 +116,13 @@ export interface ReauthenticateInput {
   recoveryCode?: string;
 }
 
-export type AuthenticationMethod = 'password' | 'password_totp' | 'password_recovery';
+export type AuthenticationMethod =
+  | 'password'
+  | 'password_totp'
+  | 'password_recovery'
+  | 'passkey'
+  | 'passkey_totp'
+  | 'passkey_recovery';
 
 export interface ControlSession {
   id: string;

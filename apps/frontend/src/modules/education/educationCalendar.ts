@@ -1,5 +1,5 @@
 import type { AppCalendarItem } from '@/shared/ui/calendar/calendarModel';
-import type { CalendarEvent, Lesson, Schedule } from './api';
+import type { CalendarEvent, Lesson, Schedule } from './educationTypes';
 
 export type CalendarFilter = 'all' | 'lesson' | 'event';
 

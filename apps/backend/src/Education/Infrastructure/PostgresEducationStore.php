@@ -227,14 +227,16 @@ final readonly class PostgresEducationStore implements EducationStore
         });
     }
 
-    public function groupStudents(Scope $scope, string $groupId, int $offset): array
+    public function groupStudents(Scope $scope, string $groupId, int $offset, ?string $studentId = null): array
     {
         return $this->all(
             'SELECT s.id::text,s.person_id::text AS "personId",s.created_at::text AS "createdAt"
-            FROM education.group_students gs JOIN education.students s ON s.id=gs.student_id
+            FROM education.group_students gs JOIN education.students s ON s.id=gs.student_id AND s.organization_id=gs.organization_id
             WHERE gs.organization_id=CAST(:org AS uuid) AND education.can_teach_group(gs.organization_id,CAST(:actor AS uuid),gs.group_id)
-            AND gs.group_id=CAST(:group AS uuid) ORDER BY s.created_at,s.id LIMIT 51 OFFSET :offset',
-            [...self::owner($scope), ':group' => $groupId, ':offset' => $offset],
+            AND gs.group_id=CAST(:group AS uuid)' . ($studentId !== null ? ' AND s.id=CAST(:student AS uuid)' : '') . '
+            ORDER BY s.created_at,s.id LIMIT 51 OFFSET :offset',
+            [...self::owner($scope), ':group' => $groupId, ':offset' => $offset,
+                ...($studentId !== null ? [':student' => $studentId] : [])],
         );
     }
 
@@ -502,7 +504,7 @@ final readonly class PostgresEducationStore implements EducationStore
             }
             $lesson = $this->lesson($scope, $id) ?? throw new EducationError(409, 'write_not_confirmed');
             if (!self::sameLessonValues($current, $values)) {
-                $this->parentNotifications->schedule($scope, $lesson, $previousStudents);
+                $this->parentNotifications->schedule($scope, $lesson, array_map(PostgresValue::text(...), array_values($previousStudents)));
             }
             return $lesson;
         });
@@ -637,7 +639,7 @@ final readonly class PostgresEducationStore implements EducationStore
     public function file(Scope $scope, string $id): ?array
     {
         if ($scope->studentId !== null) {
-            return $this->one(
+            $row = $this->one(
                 'SELECT f.id::text,f.lesson_id::text AS "lessonId",f.name,f.mime,f.purpose,f.size_bytes AS "sizeBytes",
                 f.sha256,f.storage_key::text AS "storageKey"
                 FROM education.files f JOIN education.lessons l ON l.id=f.lesson_id AND l.organization_id=f.organization_id
@@ -646,9 +648,23 @@ final readonly class PostgresEducationStore implements EducationStore
                 AND gs.student_id=CAST(:student AS uuid)',
                 [':org' => $scope->organizationId, ':id' => $id, ':student' => $scope->studentId],
             );
-        }
-        return $this->one('SELECT f.id::text,f.lesson_id::text AS "lessonId",f.name,f.mime,f.purpose,f.size_bytes AS "sizeBytes",f.sha256,f.storage_key::text AS "storageKey"
+        } else {
+            $row = $this->one('SELECT f.id::text,f.lesson_id::text AS "lessonId",f.name,f.mime,f.purpose,f.size_bytes AS "sizeBytes",f.sha256,f.storage_key::text AS "storageKey"
             FROM education.files f WHERE ((f.owner_account_id=CAST(:actor AS uuid) AND (f.organization_id=CAST(:org AS uuid) OR f.purpose=\'avatar\')) OR (f.organization_id=CAST(:org AS uuid) AND f.purpose=\'material\' AND EXISTS(SELECT 1 FROM education.lessons scope_l WHERE scope_l.id=f.lesson_id AND education.can_teach_group(scope_l.organization_id,CAST(:actor AS uuid),scope_l.group_id)))) AND f.id=CAST(:id AS uuid)', [...self::owner($scope), ':id' => $id]);
+        }
+        if ($row === null) {
+            return null;
+        }
+        return [
+            'id' => PostgresValue::text($row['id']),
+            'lessonId' => $row['lessonId'] === null ? null : PostgresValue::text($row['lessonId']),
+            'name' => PostgresValue::text($row['name']),
+            'mime' => PostgresValue::text($row['mime']),
+            'purpose' => PostgresValue::text($row['purpose']),
+            'sizeBytes' => (int) $row['sizeBytes'],
+            'sha256' => PostgresValue::text($row['sha256']),
+            'storageKey' => PostgresValue::text($row['storageKey']),
+        ];
     }
 
     public function createFile(Scope $scope, array $values): array
@@ -901,15 +917,26 @@ final readonly class PostgresEducationStore implements EducationStore
         );
     }
 
+    /** @return array{id:string,name:string,archivedAt:?string} */
+    private static function groupSummary(array $row): array
+    {
+        return [
+            'id' => PostgresValue::text($row['id']),
+            'name' => PostgresValue::text($row['name']),
+            'archivedAt' => $row['archivedAt'] === null ? null : PostgresValue::text($row['archivedAt']),
+        ];
+    }
+
     public function studentGroups(Scope $scope, string $studentId): array
     {
-        return $this->all(
+        $rows = $this->all(
             'SELECT g.id::text,g.name,g.archived_at::text AS "archivedAt" FROM education.groups g
             JOIN education.group_students gs ON gs.group_id=g.id
             WHERE gs.organization_id=CAST(:org AS uuid) AND education.can_teach_group(gs.organization_id,CAST(:actor AS uuid),gs.group_id)
             AND gs.student_id=CAST(:student AS uuid) ORDER BY g.created_at,g.id',
             [...self::owner($scope), ':student' => $studentId],
         );
+        return array_map(self::groupSummary(...), $rows);
     }
 
     public function studentAttendance(Scope $scope, string $studentId, string $from, string $to, int $offset): array
@@ -1022,23 +1049,31 @@ final readonly class PostgresEducationStore implements EducationStore
 
     public function studentGroupList(Scope $scope): array
     {
-        return $this->all(
+        $rows = $this->all(
             'SELECT g.id::text,g.name,g.archived_at::text AS "archivedAt" FROM education.groups g
             JOIN education.group_students gs ON gs.group_id=g.id
             WHERE gs.student_id=CAST(:student AS uuid) AND gs.organization_id=CAST(:org AS uuid)
             ORDER BY g.created_at,g.id',
             [':org' => $scope->organizationId, ':student' => (string) $scope->studentId],
         );
+        return array_map(self::groupSummary(...), $rows);
     }
 
     public function studentMaterials(Scope $scope, string $lessonId): array
     {
-        return $this->all(
+        $rows = $this->all(
             'SELECT f.id::text,f.name,f.mime,f.size_bytes AS "sizeBytes",f.created_at::text AS "createdAt"
             FROM education.files f WHERE f.lesson_id=CAST(:lesson AS uuid) AND f.organization_id=CAST(:org AS uuid)
             AND f.purpose=\'material\' ORDER BY f.created_at,f.id',
             [':org' => $scope->organizationId, ':lesson' => $lessonId],
         );
+        return array_map(static fn(array $row): array => [
+            'id' => PostgresValue::text($row['id']),
+            'name' => PostgresValue::text($row['name']),
+            'mime' => PostgresValue::text($row['mime']),
+            'sizeBytes' => (int) $row['sizeBytes'],
+            'createdAt' => PostgresValue::text($row['createdAt']),
+        ], $rows);
     }
 
     public function studentByAccount(string $accountId, string $organizationId, string $personId): ?array
@@ -1338,8 +1373,19 @@ final readonly class PostgresEducationStore implements EducationStore
         );
     }
 
-    public function assignments(Scope $scope, int $offset): array
+    public function assignments(Scope $scope, int $offset, ?string $groupId = null): array
     {
+        $params = [...self::owner($scope), ':person' => $scope->personId, ':offset' => $offset];
+        $filter = '';
+        if ($groupId !== null) {
+            $params[':group'] = $groupId;
+            $filter = 'AND education.can_teach_group(a.organization_id, CAST(:actor AS uuid), CAST(:group AS uuid))
+                AND (g.id = CAST(:group AS uuid) OR EXISTS (
+                    SELECT 1 FROM education.group_students gs
+                    WHERE gs.organization_id = a.organization_id AND gs.student_id = s.id
+                      AND gs.group_id = CAST(:group AS uuid)
+                ))';
+        }
         return $this->all(
             "SELECT a.id::text, a.activity_id::text AS \"activityId\", i.plugin_code AS \"activityCode\",
                        i.title AS \"activityName\",
@@ -1368,21 +1414,33 @@ final readonly class PostgresEducationStore implements EducationStore
                           WHERE scope_gs.student_id = s.id AND education.can_teach_group(scope_gs.organization_id, CAST(:actor AS uuid), scope_gs.group_id)
                       ))
                   )
+                  {$filter}
                 ORDER BY \"createdAt\" DESC, id DESC LIMIT 51 OFFSET :offset",
-            [...self::owner($scope), ':person' => $scope->personId, ':offset' => $offset],
+            $params,
         );
     }
 
-    public function groupActivityResults(Scope $scope, string $groupId, string $activityCode, int $offset, ?string $from = null, ?string $to = null): array
-    {
-        $range = '';
+    public function groupActivityResults(
+        Scope $scope,
+        string $groupId,
+        string $activityCode,
+        int $offset,
+        ?string $from = null,
+        ?string $to = null,
+        ?string $studentId = null,
+    ): array {
+        $filters = '';
         $params = [...self::owner($scope), ':group' => $groupId, ':code' => $activityCode, ':offset' => $offset];
+        if ($studentId !== null) {
+            $filters .= ' AND gs.student_id = CAST(:student AS uuid)';
+            $params[':student'] = $studentId;
+        }
         if ($from !== null) {
-            $range .= ' AND a.started_at >= CAST(:from AS timestamptz)';
+            $filters .= ' AND a.started_at >= CAST(:from AS timestamptz)';
             $params[':from'] = $from;
         }
         if ($to !== null) {
-            $range .= ' AND a.started_at < CAST(:to AS timestamptz)';
+            $filters .= ' AND a.started_at < CAST(:to AS timestamptz)';
             $params[':to'] = $to;
         }
 
@@ -1418,7 +1476,7 @@ final readonly class PostgresEducationStore implements EducationStore
                 WHERE a.organization_id = CAST(:org AS uuid)
                   AND i.plugin_code = :code
                   AND gs.organization_id = CAST(:org AS uuid)
-                  AND education.can_teach_group(gs.organization_id, CAST(:actor AS uuid), gs.group_id){$range}
+                  AND education.can_teach_group(gs.organization_id, CAST(:actor AS uuid), gs.group_id){$filters}
                 ORDER BY \"startedAt\" DESC, id DESC LIMIT 51 OFFSET :offset",
             $params,
         );

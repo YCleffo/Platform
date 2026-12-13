@@ -1,11 +1,15 @@
 <script setup lang="ts">
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { educationStatusVariant } from './status';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
-import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import { computed, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute } from 'vue-router';
+import { useJournalFilters } from './useJournalFilters';
+import EducationStudentPicker from './EducationStudentPicker.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppMetadataList from '@/shared/ui/surfaces/AppMetadataList.vue';
@@ -14,108 +18,56 @@ import AppTableToolbar from '@/shared/ui/data/AppTableToolbar.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
-import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
 import AppDateRangeField from '@/shared/ui/fields/AppDateRangeField.vue';
 import { formatCalendarDate, formatZonedTime, zonedDay } from '@/shared/formatting/calendar';
 import { downloadBlob } from '@/shared/browser/download';
-import { educationApi, type JournalEntry, type JournalStudentResult } from './api';
+import type { JournalEntry, JournalStudentResult } from './educationTypes';
+import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
 import { formatPercent } from '@/shared/formatting/number';
-import { useEducationResource } from './resources';
+import { useEducationFeedback, useEducationResource } from './resources';
 import { useEducationI18n } from './i18n';
 import { resultStatusKey, resultStatusTone, summarizeJournal } from './journal';
-import EducationState from './EducationState.vue';
 import HomeworkSummary from './homework/HomeworkSummary.vue';
+const { stateError } = useEducationFeedback();
+
 const props = defineProps<{ groupName: string }>();
 const route = useRoute();
-const router = useRouter();
 const workspace = useEducationWorkspace();
 const { t, locale } = useEducationI18n();
 const compact = useMediaQuery('(max-width: 767px)');
 const id = computed(() => String(route.params.id ?? ''));
-const queryString = (key: string): string =>
-  typeof route.query[key] === 'string' ? (route.query[key] as string) : '';
-const queryView = (): 'table' | 'cards' => (queryString('view') === 'table' ? 'table' : 'cards');
-const offset = ref(Math.max(0, Number(queryString('offset')) || 0));
-const from = ref(queryString('from'));
-const to = ref(queryString('to'));
-const studentId = ref(queryString('studentId'));
-const programId = ref(queryString('programId'));
-const resultStatus = ref(queryString('resultStatus'));
-const viewMode = ref(queryView());
+const {
+  from,
+  to,
+  offset,
+  studentId,
+  programId,
+  resultStatus,
+  periodInvalid,
+  filters,
+  viewMode,
+  activeQuarter,
+  quarterTabs,
+  studentFilterTabs,
+  viewTabs,
+  studentFilterMode,
+  hasFilters,
+  resetFilters,
+  onStudentFilter,
+  onQuarter,
+  onViewMode,
+  goToPage,
+} = useJournalFilters();
 const showMatrix = computed(() => !compact.value && viewMode.value === 'table');
-const periodInvalid = computed(() => !!from.value && !!to.value && from.value > to.value);
-const filters = computed(() => ({
-  offset: offset.value,
-  ...(from.value && to.value && !periodInvalid.value ? { from: from.value, to: to.value } : {}),
-  ...(studentId.value ? { studentId: studentId.value } : {}),
-  ...(programId.value ? { programId: programId.value } : {}),
-  ...(resultStatus.value ? { resultStatus: resultStatus.value } : {}),
-}));
 const { data, loading, error, refresh } = useEducationResource(
   (org, signal) => educationApi.journal(org, id.value, filters.value, signal),
   [id, filters],
 );
-const choices = useEducationResource(
-  async (org, signal) => {
-    const [roster, programs] = await Promise.all([
-      educationApi.groupStudents(org, id.value, 0, signal),
-      educationApi.groupPrograms(org, id.value, signal),
-    ]);
-    return { roster, programs: programs.items };
-  },
+const programs = useEducationResource(
+  (org, signal) => educationApi.groupPrograms(org, id.value, signal),
   [id],
-);
-watch(
-  () => [from.value, to.value, studentId.value, programId.value, resultStatus.value],
-  () => {
-    const nextFrom = from.value || '';
-    const nextTo = to.value || '';
-    const nextStudent = studentId.value || '';
-    if (
-      nextFrom === queryString('from') &&
-      nextTo === queryString('to') &&
-      nextStudent === queryString('studentId') &&
-      programId.value === queryString('programId') &&
-      resultStatus.value === queryString('resultStatus')
-    )
-      return;
-    offset.value = 0;
-    void router.replace({
-      query: {
-        ...route.query,
-        ...(nextFrom ? { from: nextFrom } : { from: undefined }),
-        ...(nextTo ? { to: nextTo } : { to: undefined }),
-        ...(nextStudent ? { studentId: nextStudent } : { studentId: undefined }),
-        programId: programId.value || undefined,
-        resultStatus: resultStatus.value || undefined,
-        offset: undefined,
-      },
-    });
-  },
-);
-watch(
-  () => [
-    route.query.from,
-    route.query.to,
-    route.query.studentId,
-    route.query.programId,
-    route.query.resultStatus,
-    route.query.view,
-    route.query.offset,
-  ],
-  () => {
-    const nextFrom = queryString('from');
-    const nextTo = queryString('to');
-    const nextStudent = queryString('studentId');
-    if (from.value !== nextFrom) from.value = nextFrom;
-    if (to.value !== nextTo) to.value = nextTo;
-    if (studentId.value !== nextStudent) studentId.value = nextStudent;
-    programId.value = queryString('programId');
-    resultStatus.value = queryString('resultStatus');
-    viewMode.value = queryView();
-    offset.value = Math.max(0, Number(queryString('offset')) || 0);
-  },
 );
 function time(value: string): string {
   return formatZonedTime(value, locale.value, workspace.header!.timezone);
@@ -183,20 +135,10 @@ const historicalRoster = computed(() =>
     ).values(),
   ].sort((a, b) => a.name.localeCompare(b.name, locale.value)),
 );
-const studentChoices = computed(() => {
-  const visible = new Map(
-    (choices.data.value?.roster.items ?? []).map((student) => [
-      student.id,
-      student.name ?? student.id,
-    ]),
-  );
-  for (const student of historicalRoster.value) visible.set(student.id, student.name);
-  return [...visible].map(([value, label]) => ({ value, label }));
-});
 const programChoices = computed(() =>
   [
     ...new Map(
-      (choices.data.value?.programs ?? []).map(
+      (programs.data.value?.items ?? []).map(
         (program) => [program.programId, program.name] as const,
       ),
     ).entries(),
@@ -223,89 +165,9 @@ function attendanceLabel(status: JournalStudentResult['attendance']): string {
     : t(status === 'absent' ? 'education.absentStatus' : `education.${status}`);
 }
 
-const quarterPresets = computed(() => {
-  const [year, month] = workspace.header!.date.split('-').map(Number);
-  const baseYear = month! >= 8 ? year! : year! - 1;
-  const nextYear = baseYear + 1;
-  return {
-    all: ['', ''],
-    q1: [`${baseYear}-09-01`, `${baseYear}-10-31`],
-    q2: [`${baseYear}-11-01`, `${baseYear}-12-31`],
-    q3: [`${nextYear}-01-10`, `${nextYear}-03-25`],
-    q4: [`${nextYear}-04-01`, `${nextYear}-05-31`],
-    sem1: [`${baseYear}-09-01`, `${baseYear}-12-31`],
-    sem2: [`${nextYear}-01-10`, `${nextYear}-05-31`],
-  } as const;
-});
-const activeQuarter = computed(
-  () =>
-    Object.entries(quarterPresets.value).find(
-      ([, [start, end]]) => start === from.value && end === to.value,
-    )?.[0] ?? 'custom',
+const showFilters = computed(() =>
+  Boolean(data.value?.items.length || hasFilters.value || offset.value),
 );
-const studentFilterMode = computed(() => {
-  const value = queryString('studentFocus');
-  return value === 'needs_support' || value === 'low_attendance' ? value : 'all';
-});
-
-const quarterTabs = computed<AppTabItem[]>(() => [
-  { value: 'all', label: t('education.filterAll') },
-  { value: 'q1', label: t('education.quarter1') },
-  { value: 'q2', label: t('education.quarter2') },
-  { value: 'q3', label: t('education.quarter3') },
-  { value: 'q4', label: t('education.quarter4') },
-  { value: 'sem1', label: t('education.semester1') },
-  { value: 'sem2', label: t('education.semester2') },
-  ...(activeQuarter.value === 'custom' ? [{ value: 'custom', label: t('education.period') }] : []),
-]);
-const viewTabs = computed<AppTabItem[]>(() => [
-  { value: 'table', label: t('education.journalTable') },
-  { value: 'cards', label: t('education.journalCards') },
-]);
-const studentFilterTabs = computed<AppTabItem[]>(() => [
-  { value: 'all', label: t('education.filterAll') },
-  { value: 'needs_support', label: t('education.filterNeedsSupport') },
-  { value: 'low_attendance', label: t('education.filterLowAttendance') },
-]);
-function onQuarter(value: string): void {
-  const presets = quarterPresets.value;
-  if (!Object.hasOwn(presets, value)) return;
-  [from.value, to.value] = presets[value as keyof typeof presets];
-}
-function onViewMode(value: string): void {
-  viewMode.value = value === 'table' ? 'table' : 'cards';
-}
-function onStudentFilter(value: string): void {
-  if (!['all', 'needs_support', 'low_attendance'].includes(value)) return;
-  void router.replace({
-    query: { ...route.query, studentFocus: value === 'all' ? undefined : value },
-  });
-}
-
-watch(viewMode, (value) => {
-  if (queryView() === value) return;
-  void router.replace({
-    query: {
-      ...route.query,
-      ...(value === 'table' ? { view: 'table' } : { view: undefined }),
-    },
-  });
-});
-
-function resetFilters(): void {
-  void router.replace({
-    query: {
-      ...route.query,
-      from: undefined,
-      to: undefined,
-      studentId: undefined,
-      studentFocus: undefined,
-      programId: undefined,
-      resultStatus: undefined,
-      offset: undefined,
-    },
-  });
-}
 
 const filteredRoster = computed(() => {
   if (studentFilterMode.value === 'all') return historicalRoster.value;
@@ -325,10 +187,6 @@ const lessonSummary = computed(
   () => new Map(sortedLessons.value.map((lesson) => [lesson.id, summarizeJournal(lesson.results)])),
 );
 const visibleStats = computed(() => summarizeJournal(resultRows.value));
-function goToPage(next: number): void {
-  void router.replace({ query: { ...route.query, offset: next ? String(next) : undefined } });
-}
-
 function exportGradebookCsv(): void {
   if (!data.value) return;
   const headers = [
@@ -364,14 +222,18 @@ function exportGradebookCsv(): void {
 }
 </script>
 <template>
-  <AppToolbar :label="t('education.journal')">
+  <AppToolbar
+    v-if="showFilters"
+    :label="t('education.journal')"
+  >
     <template #filters>
-      <AppDropdown
+      <EducationStudentPicker
         id="education-journal-student"
         v-model="studentId"
         :label="t('education.students')"
-        show-label
-        :options="[{ value: '', label: t('education.allStudents') }, ...studentChoices]"
+        :group-id="id"
+        :all-label="t('education.allStudents')"
+        :historical="historicalRoster"
       />
     </template>
     <template
@@ -386,7 +248,10 @@ function exportGradebookCsv(): void {
       />
     </template>
   </AppToolbar>
-  <AppDisclosure :label="t('education.journalFilters')">
+  <AppDisclosure
+    v-if="showFilters"
+    :label="t('education.journalFilters')"
+  >
     <AppFormPage
       width="full"
       :show-actions="false"
@@ -449,9 +314,7 @@ function exportGradebookCsv(): void {
             {{ t('education.refresh') }}
           </AppButton>
           <AppButton
-            v-if="
-              from || to || studentId || programId || resultStatus || studentFilterMode !== 'all'
-            "
+            v-if="hasFilters"
             type="button"
             variant="ghost"
             @click="resetFilters"
@@ -462,16 +325,18 @@ function exportGradebookCsv(): void {
       </AppToolbar>
     </AppFormPage>
   </AppDisclosure>
-  <EducationState
+  <AppContentState
     :loading="loading && !data"
-    :error="error"
-    :variant="showMatrix ? 'table' : 'list'"
+    v-bind="stateError(error)"
+    :loading-variant="showMatrix ? 'table' : 'list'"
+    retry
     @retry="refresh"
   />
-  <EducationState
-    v-if="choices.error.value"
-    :error="choices.error.value"
-    @retry="choices.refresh"
+  <AppContentState
+    v-if="programs.error.value"
+    v-bind="stateError(programs.error.value)"
+    retry
+    @retry="programs.refresh"
   />
   <template v-if="data">
     <AppToolbar
@@ -505,17 +370,33 @@ function exportGradebookCsv(): void {
       :pagination="{ offset, limit: 50, total: null, nextOffset: data.nextOffset, loading }"
       @update:offset="goToPage"
     />
-    <EducationState
+    <AppContentState
       v-if="!data.items.length"
-      :empty="from || to ? t('education.noJournalPeriod') : t('education.noJournal')"
-    />
+      :empty="t('education.noJournal')"
+      :search-empty="
+        hasFilters
+          ? t(from || to ? 'education.noJournalPeriod' : 'education.noSearchResults')
+          : null
+      "
+      :allow-global-search="false"
+      @clear-search="resetFilters"
+    >
+      <template #empty-action>
+        <AppButton
+          icon="restart"
+          :label="t('education.refresh')"
+          :loading="loading"
+          show-label
+          variant="secondary"
+          @click="refresh"
+        />
+      </template>
+    </AppContentState>
 
     <AppDataTable
       v-else-if="showMatrix"
       table-class="edu-journal-matrix"
       :label="t('education.journalTable')"
-      max-height="min(65dvh, 42rem)"
-      sticky-header
       sticky-first-column
     >
       <template #structure>
@@ -591,13 +472,16 @@ function exportGradebookCsv(): void {
                   :aria-label="t('education.journalResultDetails', { student: student.name })"
                   @click="openResult(entry, student.id)"
                 >
-                  <EducationStatusBadge
-                    :status="
-                      resultStatusTone(studentLessonResult(entry.results, student.id)!.status)
+                  <AppBadge
+                    size="s"
+                    :variant="
+                      educationStatusVariant(
+                        resultStatusTone(studentLessonResult(entry.results, student.id)!.status),
+                      )
                     "
                   >
                     {{ statusLabel(studentLessonResult(entry.results, student.id)!.status) }}
-                  </EducationStatusBadge>
+                  </AppBadge>
                 </AppButton>
                 <p class="app-secondary-text">
                   {{ attendanceLabel(studentLessonResult(entry.results, student.id)!.attendance) }}
@@ -704,9 +588,12 @@ function exportGradebookCsv(): void {
         mobile-layout="list"
       >
         <template #cell-status="{ row }">
-          <EducationStatusBadge :status="resultStatusTone(row.status)">
+          <AppBadge
+            size="s"
+            :variant="educationStatusVariant(resultStatusTone(row.status))"
+          >
             {{ statusLabel(row.status) }}
-          </EducationStatusBadge>
+          </AppBadge>
         </template>
         <template #cell-attendance="{ row }">
           {{ attendanceLabel(row.attendance) }}
@@ -761,15 +648,20 @@ function exportGradebookCsv(): void {
               <p class="app-secondary-text">{{ homework.name }}</p>
               <p v-if="homework.comment">{{ homework.comment }}</p>
             </div>
-            <EducationStatusBadge
-              :status="homework.resultStatus ? resultStatusTone(homework.resultStatus) : undefined"
+            <AppBadge
+              size="s"
+              :variant="
+                educationStatusVariant(
+                  homework.resultStatus ? resultStatusTone(homework.resultStatus) : undefined,
+                )
+              "
             >
               {{
                 homework.resultStatus
                   ? statusLabel(homework.resultStatus)
                   : t('education.homeworkAccepted')
               }}
-            </EducationStatusBadge>
+            </AppBadge>
           </li>
         </AppItemList>
       </AppDisclosure>

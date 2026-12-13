@@ -1,13 +1,15 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
-import { educationApi, type Group, type GroupFilters } from './api';
-import { useEducationResource } from './resources';
+import type { Group, GroupFilters } from './educationTypes';
+import { educationApi } from './api';
+import { useEducationFeedback, useEducationResource } from './resources';
 import { useEducationWorkspace } from './workspace';
 import { useEducationI18n } from './i18n';
-import EducationState from './EducationState.vue';
+const { stateError } = useEducationFeedback();
 
 const props = withDefaults(
   defineProps<{
@@ -135,16 +137,18 @@ const invalid = computed(
       :searchable="false"
       show-label
     />
-    <EducationState
+    <AppContentState
       v-if="page.loading.value || page.error.value"
       :loading="page.loading.value"
-      :error="page.error.value"
-      variant="list"
+      v-bind="stateError(page.error.value)"
+      loading-variant="list"
+      retry
       @retry="page.refresh"
     />
-    <EducationState
+    <AppContentState
       v-else-if="selection.error.value"
-      :error="selection.error.value"
+      v-bind="stateError(selection.error.value)"
+      retry
       @retry="selection.refresh"
     />
     <p

@@ -91,7 +91,7 @@ const navigationId = useId();
               >
                 <component
                   :is="item.icon"
-                  :size="21"
+                  size="var(--icon-m)"
                 />
               </span>
               <span

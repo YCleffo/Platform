@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { educationStatusVariant } from './status';
+import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
@@ -8,14 +10,10 @@ import { computed, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import CurriculumItemEditForm from './CurriculumItemEditForm.vue';
-import { educationApi, type CurriculumModule, type CurriculumLesson } from './api';
+import type { CurriculumModule, CurriculumLesson } from './educationTypes';
+import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
-import {
-  educationPageErrorKind,
-  useEducationResource,
-  useEducationMutation,
-  useEducationError,
-} from './resources';
+import { useEducationResource, useEducationMutation, useEducationFeedback } from './resources';
 import { useEducationI18n } from './i18n';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
@@ -23,7 +21,7 @@ import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 const workspace = useEducationWorkspace();
 const route = useRoute();
 const { t } = useEducationI18n();
-const issue = useEducationError();
+const { issue } = useEducationFeedback();
 const id = computed(() => String(route.params.id));
 const moduleId = computed(() => String(route.params.moduleId ?? ''));
 const {
@@ -177,7 +175,7 @@ async function confirmArchive(): Promise<void> {
     :back-label="t(moduleId ? 'education.allModules' : 'education.programs')"
     :loading="loading && !data"
     :error="error ? issue(error) : null"
-    :error-kind="educationPageErrorKind(error)"
+    :error-kind="resolvePageErrorKind(error)"
     :not-found="!!data && !!moduleId && !activeModule"
     @retry="refresh"
   >
@@ -185,7 +183,12 @@ async function confirmArchive(): Promise<void> {
       v-if="data?.archivedAt || activeModule?.archivedAt"
       #status
     >
-      <EducationStatusBadge status="archived">{{ t('education.archived') }}</EducationStatusBadge>
+      <AppBadge
+        size="s"
+        :variant="educationStatusVariant('archived')"
+      >
+        {{ t('education.archived') }}
+      </AppBadge>
     </template>
     <template
       v-if="data && activeModule"
@@ -282,12 +285,13 @@ async function confirmArchive(): Promise<void> {
               {{ m.position }}. {{ m.name }}
             </RouterLink>
           </h2>
-          <EducationStatusBadge
+          <AppBadge
+            size="s"
             v-if="m.archivedAt"
-            status="archived"
+            :variant="educationStatusVariant('archived')"
           >
             {{ t('education.archived') }}
-          </EducationStatusBadge>
+          </AppBadge>
         </header>
         <p class="app-secondary-text">{{ m.description }}</p>
         <AppDisclosure
@@ -314,12 +318,13 @@ async function confirmArchive(): Promise<void> {
             <div>
               <strong>{{ lesson.position }}. {{ lesson.title }}</strong>
               <p class="app-secondary-text">{{ lesson.description }}</p>
-              <EducationStatusBadge
+              <AppBadge
+                size="s"
                 v-if="lesson.archivedAt"
-                status="archived"
+                :variant="educationStatusVariant('archived')"
               >
                 {{ t('education.archived') }}
-              </EducationStatusBadge>
+              </AppBadge>
             </div>
             <AppDisclosure
               v-if="!data.archivedAt && !m.archivedAt && !lesson.archivedAt"
@@ -416,7 +421,7 @@ async function confirmArchive(): Promise<void> {
   gap: var(--space-8);
 }
 .edu-module__lessons > li {
-  border-top: 1px solid var(--border);
+  border-top: var(--control-stroke) solid var(--border);
   padding: var(--space-12) 0;
   display: flex;
   flex-wrap: wrap;

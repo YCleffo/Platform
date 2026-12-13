@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { useEducationFeedback } from './resources';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
@@ -7,10 +9,11 @@ import { useRouter } from 'vue-router';
 import { useEducationI18n } from './i18n';
 import { educationApi } from './api';
 import { educationContexts, educationLanding } from './contexts';
-import type { EducationContext } from './api';
+import type { EducationContext } from './educationTypes';
 import { coreAdminSession } from '@/core/admin/session';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
-import EducationState from './EducationState.vue';
+const { stateError } = useEducationFeedback();
+
 const { t } = useEducationI18n();
 const router = useRouter();
 const auth = useAdminAuthStore();
@@ -51,9 +54,10 @@ onScopeDispose(() => {
     <template #header>
       <AppPageHeader :title="t('education.chooseContext')" />
     </template>
-    <EducationState
+    <AppContentState
       :loading="loading"
-      :error="error"
+      v-bind="stateError(error)"
+      retry
       @retry="refresh"
     />
     <nav

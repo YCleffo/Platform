@@ -16,7 +16,7 @@ const { isDark, toggleTheme, localeLabel, toggleLocale } = useShellPreferences()
     >
       <AppIcon
         :name="isDark ? 'sun' : 'moon'"
-        :size="20"
+        size="var(--icon-m)"
       />
     </AppIconButton>
     <AppIconButton

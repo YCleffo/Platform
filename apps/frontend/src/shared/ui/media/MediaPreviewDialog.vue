@@ -141,7 +141,7 @@ function handleAction(item: MenuItem) {
         @keydown.down.prevent="!menuOpen && toggleMenu($event)"
       >
         <MoreHorizontal
-          :size="20"
+          size="var(--icon-m)"
           aria-hidden="true"
         />
       </AppIconButton>

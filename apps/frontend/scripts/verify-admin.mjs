@@ -176,6 +176,11 @@ await context.route('**/api/**', async route => {
     data = record;
   } else if (path === '/api/core/audit-events' && dashboardCounts) {
     data = { items: [], total: 1000 };
+  } else if (path === '/api/core/audit-events') {
+    data = { items: Array.from({ length: 25 }, (_, index) => ({
+      id: `audit-${index + 1}`, action: 'auth.login.succeeded', success: true, actorType: 'account',
+      occurredAt: '2026-01-01T00:00:00Z', errorCode: null,
+    })), total: 1000 };
   } else if (path === '/api/core/modules') {
     data = ['Alpha', 'Beta'].map(name => ({ id: `module-${name}`, code: `fixture-${name.toLowerCase()}`,
       name: `${name} Tools`, version: '1.0', installedAt: '2026-01-01T00:00:00Z',
@@ -337,12 +342,12 @@ async function assertPageSizeTooltip(label) {
   await tooltip.waitFor({ state: 'hidden' });
 }
 
-async function assertOrganizationHeaderSticks(width, { restore = true } = {}) {
+async function assertTableHeaderSticks(width, { restore = true, label = 'Organizations' } = {}) {
   const narrow = width < 672;
   const resource = page.locator('.admin-resource');
   const viewport = resource.locator('[data-app-scroll-panel]');
-  const rail = resource.getByRole('scrollbar', { name: 'Organizations' });
-  const toolbar = resource.locator('.app-page__toolbar');
+  const rail = resource.getByRole('scrollbar', { name: label }).and(page.locator('[aria-orientation="vertical"]'));
+  const toolbar = resource.locator('.app-data-table__toolbar');
   const header = narrow ? toolbar.getByRole('button', { name: 'Sort', exact: true })
     : resource.locator('thead th:not([aria-hidden="true"])').first();
   const row = resource.locator('[data-row-key]').first();
@@ -352,7 +357,7 @@ async function assertOrganizationHeaderSticks(width, { restore = true } = {}) {
   const insets = await rail.evaluate(el => {
     const scroll = document.getElementById(el.getAttribute('aria-controls'));
     const main = el.closest('main');
-    const bar = el.closest('[data-app-contained-body]').querySelector('.app-page__toolbar');
+    const bar = el.closest('[data-app-contained-body]').querySelector('.app-data-table__toolbar');
     const rail = el.getBoundingClientRect();
     const table = scroll.getBoundingClientRect();
     const shell = main.getBoundingClientRect();
@@ -380,7 +385,7 @@ async function assertOrganizationHeaderSticks(width, { restore = true } = {}) {
     el.scrollTop = 320;
     return el.scrollTop;
   });
-  assert.ok(distance > 100, 'The organizations list really scrolls');
+  assert.ok(distance > 100, `${label} rows really scroll`);
   const after = await Promise.all(
     [viewport, toolbar, header, row].map(locator => locator.boundingBox()),
   );
@@ -400,7 +405,8 @@ async function assertOrganizationHeaderSticks(width, { restore = true } = {}) {
     const rect = el.getBoundingClientRect();
     return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
   }), 'The sticky header stays above the scrolling rows and receives pointer input');
-  if (restore) await page.screenshot({ path: join(artifacts, `organizations-sticky-${width}.png`), animations: 'disabled' });
+  const name = label === 'Organizations' ? 'organizations' : 'audit';
+  if (restore) await page.screenshot({ path: join(artifacts, `${name}-sticky-${width}.png`), animations: 'disabled' });
   if (restore) await viewport.evaluate(el => { el.scrollTop = 0; });
 }
 
@@ -810,7 +816,7 @@ try {
   const toolbar = page.locator('.admin-resource__controls');
   assert.equal((await toolbar.getByRole('button', { name: /records per page.*25/i }).locator('.app-dropdown__value').textContent()).trim(), '25');
   await assertOrganizationToolbarFits(1440);
-  await assertOrganizationHeaderSticks(1440);
+  await assertTableHeaderSticks(1440);
   await listedOrganizations.first().click({ button: 'right' });
   await assertOrganizationActionIcons();
   await page.keyboard.press('Escape');
@@ -883,6 +889,27 @@ try {
   assert.equal(await jumpInput.inputValue(), '1');
   await page.waitForFunction(() => document.activeElement?.getAttribute('inputmode') === 'numeric');
   const beforeJump = organizationRequests.length;
+  const jumpPrevious = jumpDialog.getByRole('button', { name: 'Previous', exact: true });
+  const jumpNext = jumpDialog.getByRole('button', { name: 'Next', exact: true });
+  await jumpDialog.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+  const [anchorBox, panelBox, leftBox, inputBox, rightBox] = await Promise.all(
+    [jumpButton, jumpDialog, jumpPrevious, jumpInput, jumpNext].map(item => item.boundingBox()));
+  assert.ok(panelBox.y >= anchorBox.y + anchorBox.height && panelBox.y < anchorBox.y + anchorBox.height + 16);
+  assert.ok(Math.abs((panelBox.x + panelBox.width / 2) - (anchorBox.x + anchorBox.width / 2)) < 1);
+  assert.ok(leftBox.x < inputBox.x && inputBox.x < rightBox.x && Math.abs(leftBox.y - rightBox.y) < 1);
+  assert.ok(await jumpPrevious.isDisabled());
+  await jumpNext.click();
+  assert.equal(await jumpInput.inputValue(), '2');
+  await jumpPrevious.click();
+  await jumpInput.press('ArrowUp');
+  assert.equal(await jumpInput.inputValue(), '2');
+  await jumpInput.press('ArrowDown');
+  assert.equal(await jumpInput.inputValue(), '1');
+  await page.screenshot({ path: join(artifacts, 'organizations-jump.png'), animations: 'disabled' });
+  await page.keyboard.press('Escape');
+  await jumpDialog.waitFor({ state: 'hidden' });
+  assert.equal(await jumpButton.evaluate(el => el === document.activeElement), true);
+  await jumpButton.click();
   await jumpInput.fill('5');
   await jumpInput.press('Enter');
   await jumpDialog.getByText('Enter a whole number from 1 to 4.').waitFor();
@@ -942,7 +969,7 @@ try {
   await nameHeader.getByRole('button').click();
   await listedOrganizations.first().getByText('Organization 100').waitFor();
   assert.equal(await nameHeader.getAttribute('aria-sort'), 'descending');
-  await assertOrganizationHeaderSticks(1440, { restore: false });
+  await assertTableHeaderSticks(1440, { restore: false });
   await toolbar.getByRole('button', { name: 'Next', exact: true }).click();
   await listedOrganizations.first().getByText('Organization 075').waitFor();
   assert.equal(organizationRequests.at(-1).offset, 25);
@@ -1024,7 +1051,11 @@ try {
     const resourceControls = page.locator('.admin-resource__controls');
     await headerSearch.waitFor();
     assert.equal(await resourceControls.getByRole('searchbox').count(), 1);
-    await resourceControls.getByRole('button', { name: /records per page.*25/i }).waitFor();
+    if (total > 25) {
+      await resourceControls.getByRole('button', { name: /records per page.*25/i }).waitFor();
+    } else {
+      assert.equal(await resourceControls.locator('.app-pagination, .app-toolbar__navigation').count(), 0);
+    }
     const sortButton = table.locator('thead th button').first();
     await sortButton.click();
     assert.equal(await sortButton.locator('..').getAttribute('aria-sort'), 'ascending');
@@ -1039,21 +1070,81 @@ try {
       await navigate(path);
       if (route === 'organizations') await assertOrganizationToolbarFits(width);
       if (route === 'persons') await directoryTotal.and(page.getByText('Total records: 2', { exact: true })).waitFor();
-      if (route === 'audit' && width === 320) {
+      if (route === 'audit') {
         const auditTools = page.locator('.app-layout__page:not([data-app-page-transition]) .admin-resource__controls');
-        const filterForm = auditTools.locator('.admin-resource__filters');
+        const filterForm = page.getByRole('form', { name: 'Audit filters' });
         const auditMore = auditTools.getByRole('button', { name: 'More table controls' });
-        await filterForm.waitFor({ state: 'attached' });
-        assert.equal(await filterForm.isVisible(), false);
+        await auditTools.getByRole('searchbox', { name: 'Action', exact: true }).waitFor();
+        await assertTableHeaderSticks(width, { label: 'Core audit log' });
+        assert.equal(await filterForm.count(), 0);
+        assert.equal(await auditTools.getByRole('form').count(), 0);
         await auditMore.click();
         await filterForm.getByRole('button', { name: 'Apply filters', exact: true }).waitFor();
+        assert.equal(await filterForm.getByRole('radio').count(), 3);
+        assert.ok(await filterForm.isVisible());
+        assert.equal(await auditMore.getAttribute('aria-expanded'), 'true');
+        await waitForToolbarMotion(auditTools);
+        assert.ok(await auditTools.evaluate(el => el.scrollWidth <= el.clientWidth + 1), `Audit filters fit at ${width}px`);
+        if (width === 320) {
+          await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
+          await page.setViewportSize({ width, height: 568 });
+          await waitForToolbarMotion(auditTools);
+          const panel = page.locator('.admin-resource [data-app-scroll-panel]');
+          await panel.evaluate(el => {
+            const main = el.closest('main');
+            main.scrollTop = main.scrollHeight;
+          });
+          assert.ok(await panel.evaluate(el => {
+            const navigation = document.querySelector('.app-bottom-nav').getBoundingClientRect();
+            const box = el.getBoundingClientRect();
+            return box.height >= el.querySelector('[data-row-key]').getBoundingClientRect().height * 2 &&
+              box.bottom <= navigation.top + 1 && document.documentElement.scrollWidth <= innerWidth + 1;
+          }), 'An expanded toolbar leaves usable rows above the mobile navigation');
+          await page.evaluate(() => document.documentElement.style.removeProperty('--ui-font-scale'));
+          await page.setViewportSize({ width, height: 900 });
+          await waitForToolbarMotion(auditTools);
+        }
         await auditMore.click();
+        assert.equal(await auditMore.getAttribute('aria-expanded'), 'false');
         await filterForm.waitFor({ state: 'hidden' });
+        if (width === 1440) {
+          await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
+          await page.setViewportSize({ width: 700, height: 900 });
+          const horizontal = page.getByRole('scrollbar', { name: 'Core audit log' }).and(page.locator('[aria-orientation="horizontal"]'));
+          const vertical = page.getByRole('scrollbar', { name: 'Core audit log' }).and(page.locator('[aria-orientation="vertical"]'));
+          await horizontal.waitFor();
+          assert.equal(await horizontal.getAttribute('aria-controls'), await vertical.getAttribute('aria-controls'));
+          const viewport = page.locator('.admin-resource [data-app-scroll-panel]');
+          await vertical.press('End');
+          await horizontal.press('End');
+          assert.ok(await viewport.evaluate(el => el.scrollLeft > 0 && el.scrollTop > 0 &&
+            Math.abs(el.scrollLeft + el.clientWidth - el.scrollWidth) <= 1 &&
+            Math.abs(el.scrollTop + el.clientHeight - el.scrollHeight) <= 1 &&
+            document.documentElement.scrollWidth <= innerWidth + 1));
+          await horizontal.press('Home');
+          await vertical.press('Home');
+          assert.ok(await viewport.evaluate(el => el.scrollLeft === 0 && el.scrollTop === 0));
+          for (const rail of [horizontal, vertical]) {
+            const track = await rail.boundingBox();
+            const thumb = await rail.locator('.app-scroll-rail__thumb').boundingBox();
+            await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2);
+            await page.mouse.down();
+            await page.mouse.move(track.x + track.width * 0.95, track.y + track.height * 0.95, { steps: 6 });
+            await page.mouse.up();
+          }
+          assert.ok(await viewport.evaluate(el => el.scrollLeft > 0 && el.scrollTop > 0),
+            'Drag both adjacent rails on the same viewport');
+          await horizontal.press('Home');
+          await vertical.press('Home');
+          await page.evaluate(() => document.documentElement.style.removeProperty('--ui-font-scale'));
+          await page.setViewportSize({ width, height: 900 });
+          await horizontal.waitFor({ state: 'hidden' });
+        }
       }
       if (route === 'organizations' && width === 320) {
         await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
         await assertOrganizationToolbarFits(width);
-        await assertOrganizationHeaderSticks(width);
+        await assertTableHeaderSticks(width);
         await page.locator('.admin-resource').getByRole('button', { name: /^Actions for / }).first().click();
         await assertOrganizationActionIcons();
         await page.keyboard.press('Escape');
@@ -1092,6 +1183,13 @@ try {
         const mobilePrevious = mobilePager.getByRole('button', { name: 'Previous', exact: true });
         assert.ok(await mobilePrevious.isDisabled());
         const beforeMobilePaging = organizationRequests.length;
+        await mobilePager.getByRole('button', { name: 'Go to page', exact: true }).click();
+        await jumpInput.waitFor();
+        assert.ok(await jumpDialog.evaluate(el => !el.closest('.app-dialog--anchored') &&
+          el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= window.innerWidth),
+        'The mobile jump dialog fits at 320px with enlarged text');
+        await page.keyboard.press('Escape');
+        await jumpDialog.waitFor({ state: 'hidden' });
         await mobileNext.click();
         await mobilePager.getByText('2 / 4', { exact: true }).waitFor();
         await mobilePrevious.click();
@@ -1099,6 +1197,7 @@ try {
         assert.deepEqual(organizationRequests.slice(beforeMobilePaging).map(request => request.offset), [25, 0]);
         await assertCompactPageSizeMenu('25');
         await page.getByRole('menuitemradio', { name: '100', exact: true }).click();
+        await mobilePager.locator('.app-pagination__controls').waitFor({ state: 'detached' });
         await assertCompactPageSizeMenu('100');
         await page.getByRole('menuitemradio', { name: '25', exact: true }).click();
         await toolbar.getByRole('button', { name: 'Select', exact: true }).click();
@@ -1160,7 +1259,8 @@ try {
   assert.equal(await rbacControls.getByRole('button', { name: 'Assign role', exact: true }).count(), 0);
   await mobileRbacMore.click();
   assert.equal(await mobileRbacMore.count(), 1);
-  await rbacControls.getByText('1 / 1', { exact: true }).waitFor();
+  await rbacControls.getByRole('button', { name: 'Revoke role', exact: true }).waitFor();
+  assert.equal(await rbacControls.locator('.app-pagination, .app-toolbar__navigation').count(), 0);
   await rbacControls.getByRole('button', { name: 'Revoke role', exact: true }).click();
   const mobileRevoke = page.getByRole('dialog', { name: 'Revoke role', exact: true });
   await mobileRevoke.locator('#wb-ack').waitFor();
@@ -1306,8 +1406,21 @@ try {
   await checkbox(50).focus();
   await page.keyboard.press('Control+a');
   assert.equal(await accountTable.locator('tbody input:checked').count(), 10);
+  await checkboxColumn.evaluate(cell => {
+    const host = cell.closest('.app-data-table');
+    host.addEventListener('transitionstart', function capture(event) {
+      if (event.target !== host || event.propertyName !== '--app-table-selection-reveal') return;
+      host.removeEventListener('transitionstart', capture);
+      const checkbox = cell.querySelector('input');
+      cell.dataset.exitState = checkbox?.isConnected && cell.inert ? 'leaving' : 'missing';
+    });
+  });
   await page.keyboard.press('Escape');
   assert.equal(await accountTable.getByRole('checkbox').count(), 0);
+  await checkboxColumn.locator('input').waitFor({ state: 'detached' });
+  assert.equal(await checkboxColumn.getAttribute('data-exit-state'), 'leaving',
+    'Exit keeps checkboxes painted but inert while the column collapses');
+  assert.ok((await checkboxColumn.boundingBox()).width < 2);
   assert.equal(await selectionToggle.evaluate((button) => document.activeElement === button), true);
 
   await selectionToggle.click();
@@ -1349,20 +1462,16 @@ try {
 
   await page.setViewportSize({ width: 1440, height: 1000 });
   const position = page.locator('.app-pagination-position--numeric:visible').first();
-  const readPosition = () => position.evaluate((el) => {
-    const control = el.querySelector('button') ?? el.firstElementChild;
-    const style = getComputedStyle(control);
-    return [control.offsetWidth, control.offsetHeight, style.borderWidth, style.borderRadius,
-      style.borderColor, style.backgroundColor];
-  });
   await position.locator('button').waitFor();
-  const multiPagePosition = await readPosition();
+  assert.ok(await position.locator('button').evaluate(el => {
+    const previous = el.closest('nav').querySelector('button');
+    return parseFloat(getComputedStyle(el).borderWidth) > 0 && previous.offsetHeight === el.offsetHeight;
+  }));
   await navigate('/admin/rbac');
   await page.getByRole('tab', { name: 'RBAC', exact: true }).click();
   await page.getByRole('row').getByText('Administrator', { exact: true }).waitFor();
-  await position.getByText('1 / 1', { exact: true }).waitFor();
-  assert.equal(await position.getByRole('button').count(), 0, 'there is no page to jump to');
-  assert.deepEqual(await readPosition(), multiPagePosition, 'single and multiple pages use the same pagination frame');
+  assert.equal(await rbacControls.locator('.app-pagination, .app-toolbar__navigation').count(), 0,
+    'A short roles list has no page controls or unused navigation slot');
   assert.equal(await page.locator('.admin-tabs .app-page-header__actions button').count(), 0);
   const rbacTabs = page.getByRole('tablist', { name: 'RBAC' });
   assert.ok(await rbacTabs.evaluate(tabs => {
@@ -1451,12 +1560,14 @@ try {
   const modules = page.getByTestId('admin-modules');
   const moduleRow = name => modules.locator('[data-row-key]').filter({ hasText: name });
   await moduleRow('Alpha Tools').waitFor();
-  const modulePagination = modules.locator('.app-pagination');
-  const modulePosition = modulePagination.getByText('1 / 1', { exact: true });
-  const moduleFrame = await modulePosition.evaluate(el => ({ border: parseFloat(getComputedStyle(el).borderBlockStartWidth), height: el.getBoundingClientRect().height }));
-  const modulePreviousBox = await modulePagination.getByRole('button', { name: 'Previous', exact: true }).boundingBox();
-  assert.ok(modulePreviousBox && moduleFrame.border > 0 && Math.abs(moduleFrame.height - modulePreviousBox.height) < 1);
-  assert.equal(await modulePagination.getByRole('button', { name: 'Go to page', exact: true }).count(), 0);
+  assert.equal(await modules.locator('.app-pagination, .app-toolbar__navigation').count(), 0);
+  await waitForToolbarMotion(modules.locator('.app-toolbar'));
+  assert.ok(await modules.locator('.app-toolbar').evaluate(el => {
+    const field = el.querySelector('.app-input__control').getBoundingClientRect();
+    const actions = el.querySelector('.app-toolbar__actions').getBoundingClientRect();
+    return field.width > el.clientWidth * 0.8 && Math.abs(field.top - actions.top) < 1 &&
+      actions.left >= field.right && actions.left - field.right <= parseFloat(getComputedStyle(el).columnGap) + 1;
+  }), 'Module search fills the space up to the refresh action');
   await page.setViewportSize({ width: 320, height: 900 });
   await moduleRow('Alpha Tools').waitFor();
   await headerSearch.click();

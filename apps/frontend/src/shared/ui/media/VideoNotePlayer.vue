@@ -180,7 +180,7 @@ onMounted(() => {
       >
         <AppIcon
           name="play"
-          :size="24"
+          size="var(--icon-l)"
         />
       </span>
     </button>
@@ -207,7 +207,7 @@ onMounted(() => {
       >
         <AppIcon
           name="picture-in-picture"
-          :size="18"
+          size="var(--icon-control)"
         />
       </button>
       <button
@@ -220,7 +220,7 @@ onMounted(() => {
       >
         <AppIcon
           name="fullscreen"
-          :size="18"
+          size="var(--icon-control)"
         />
       </button>
     </div>
@@ -241,7 +241,7 @@ onMounted(() => {
   box-shadow: var(--shadow-soft);
   transition:
     transform var(--motion-control-duration) var(--motion-linear),
-    background-color var(--theme-transition);
+    var(--theme-transition);
 }
 
 .app-video-note-player:hover {
@@ -249,8 +249,8 @@ onMounted(() => {
 }
 
 .app-video-note-player:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
+  outline: var(--focus-outline);
+  outline-offset: var(--space-4);
 }
 
 .app-video-note-player__ring {
@@ -275,12 +275,13 @@ onMounted(() => {
   stroke-linecap: round;
   transition:
     stroke-dashoffset var(--motion-fast-duration) var(--motion-linear),
-    stroke var(--theme-transition);
+    stroke var(--motion-color-duration) var(--motion-ease),
+    var(--theme-transition);
 }
 
 .app-video-note-player__media {
-  width: calc(100% - 10px);
-  height: calc(100% - 10px);
+  width: calc(100% - var(--space-10));
+  height: calc(100% - var(--space-10));
   border-radius: var(--radius-circle);
   overflow: hidden;
   display: flex;
@@ -325,8 +326,8 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
+  width: var(--control-size-l);
+  height: var(--control-size-l);
   border-radius: var(--radius-circle);
   background: var(--media-control-scrim);
   color: var(--media-control-text);
@@ -352,7 +353,7 @@ onMounted(() => {
   font-weight: var(--type-body-small-emphasis-weight);
   cursor: pointer;
   transition:
-    background-color var(--theme-transition),
+    var(--theme-transition),
     transform var(--motion-control-duration) var(--motion-linear);
 }
 

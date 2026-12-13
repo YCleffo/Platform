@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
@@ -21,8 +22,7 @@ import {
   type DeviceStatus,
 } from './api';
 import { useEducationWorkspace } from '../workspace';
-import { educationPageErrorKind, useEducationError } from '../resources';
-import type { EducationBadgeVariant } from '../status';
+import { useEducationFeedback } from '../resources';
 import { useEducationI18n } from '../i18n';
 import { useDeviceList } from './useDeviceList';
 import { useDeviceDetail } from './useDeviceDetail';
@@ -32,11 +32,11 @@ import { useDeviceContext } from './deviceContext';
 import { useDeviceRealtime } from './useDeviceRealtime';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
-import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppBadge, { type AppBadgeVariant } from '@/shared/ui/feedback/AppBadge.vue';
 
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
-const issue = useEducationError();
+const { issue } = useEducationFeedback();
 const toast = useToast();
 const { context } = useDeviceContext();
 
@@ -126,14 +126,8 @@ const {
   enrollments,
   deviceAction,
   assignDevice,
-  assignStudentId,
   assignBusy,
   assignError,
-  rosterSearch,
-  filteredRoster,
-  rosterLoading,
-  rosterError,
-  loadRoster,
   closeAssign,
   assignAllowed,
   assign,
@@ -257,7 +251,7 @@ watch(
 );
 
 const pageError = computed(() => error.value || allClassroomsError.value);
-const pageErrorKind = computed(() => educationPageErrorKind(pageError.value));
+const pageErrorKind = computed(() => resolvePageErrorKind(pageError.value));
 const pageLoading = computed(() => loading.value || allClassroomsLoading.value);
 const columns = computed<AppDataTableColumn<Device>[]>(() => [
   {
@@ -274,7 +268,7 @@ const columns = computed<AppDataTableColumn<Device>[]>(() => [
   },
   { key: 'lastSeenAt', label: t('education.lastSeen'), format: 'datetime', mobile: 'hidden' },
 ]);
-const statusVariants: Record<DeviceStatus, EducationBadgeVariant> = {
+const statusVariants: Record<DeviceStatus, AppBadgeVariant> = {
   AVAILABLE: 'success',
   ACTIVE: 'primary',
   SYNCING_IN: 'info',
@@ -330,6 +324,7 @@ useDeviceRealtime({
     :show-pagination="false"
   >
     <AppDataTable
+      refreshable
       :columns="columns"
       :loading="pageLoading"
       :error="pageError ? issue(pageError) : null"
@@ -398,17 +393,7 @@ useDeviceRealtime({
           {{ t('education.resultsCount', { count: deviceItems.length }) }}
         </span>
       </template>
-      <template #toolbar-actions="{ compact }">
-        <AppButton
-          :label="t('education.refresh')"
-          :icon="compact ? undefined : 'restart'"
-          :leading-icon="compact ? 'restart' : undefined"
-          :loading="pageLoading"
-          variant="secondary"
-          @click="refreshPage"
-        >
-          <template v-if="compact">{{ t('education.refresh') }}</template>
-        </AppButton>
+      <template #toolbar-actions>
         <AppButton
           variant="secondary"
           @click="showClassroomModal = true"
@@ -501,20 +486,14 @@ useDeviceRealtime({
       />
 
       <DeviceAssignDialog
-        v-model:search="rosterSearch"
-        v-model:student-id="assignStudentId"
         :open="Boolean(assignDevice)"
         :device="assignDevice"
-        :students="filteredRoster"
-        :roster-loading="rosterLoading"
-        :roster-error="rosterError"
         :busy="assignBusy"
         :detail-loading="detailLoading"
         :assign-allowed="assignAllowed"
         :error="assignError"
         @close="setAssignOpen(false)"
         @assign="assign"
-        @retry="loadRoster"
       />
 
       <ClassroomManagerDialog

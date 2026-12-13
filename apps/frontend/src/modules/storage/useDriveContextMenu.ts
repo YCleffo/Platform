@@ -7,6 +7,8 @@ export interface DriveContextMenuActions {
   preview: (asset: MediaAsset) => void;
   download: (asset: MediaAsset) => void | Promise<void>;
   info: (asset: MediaAsset) => void;
+  canReprocess: (asset: MediaAsset) => boolean;
+  reprocess: (asset: MediaAsset) => Promise<void>;
   rename: (asset: MediaAsset) => void;
   move: (asset: MediaAsset) => void;
   copy: (asset: MediaAsset) => void | Promise<void>;
@@ -20,6 +22,9 @@ export function useDriveContextMenu(actions: DriveContextMenuActions) {
     const ready = isReady(asset);
     return [
       { id: 'preview', label: t('media.preview'), icon: 'eye', disabled: !ready },
+      ...(actions.canReprocess(asset)
+        ? [{ id: 'reprocess', label: t('drive.reprocess'), icon: 'restart' }]
+        : []),
       { id: 'download', label: t('drive.download'), icon: 'download', disabled: !ready },
       { id: 'info', label: t('drive.fileInfo'), icon: 'info' },
       { id: 'sep-1', label: '', kind: 'separator' },
@@ -33,6 +38,7 @@ export function useDriveContextMenu(actions: DriveContextMenuActions) {
 
   function select(item: MenuItem, asset: MediaAsset): void {
     if (item.id === 'preview' && isReady(asset)) actions.preview(asset);
+    else if (item.id === 'reprocess') void actions.reprocess(asset);
     else if (item.id === 'download' && isReady(asset)) void actions.download(asset);
     else if (item.id === 'info') actions.info(asset);
     else if (item.id === 'rename') actions.rename(asset);

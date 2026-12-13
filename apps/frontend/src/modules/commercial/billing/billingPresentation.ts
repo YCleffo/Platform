@@ -1,4 +1,4 @@
-export type BillingBadgeVariant = 'neutral' | 'success' | 'warning' | 'danger';
+import type { AppBadgeVariant } from '@/shared/ui/feedback/AppBadge.vue';
 
 const KNOWN_BILLING_STATUSES = [
   'draft',
@@ -39,15 +39,15 @@ export function billingStatusLabel(status: string, translate: (key: string) => s
   );
 }
 
-export function subscriptionStatusVariant(status: string): BillingBadgeVariant {
+export function subscriptionStatusVariant(status: string): AppBadgeVariant {
   return status === 'active' ? 'success' : 'warning';
 }
 
-export function subscriptionBillingVariant(status: string): BillingBadgeVariant {
+export function subscriptionBillingVariant(status: string): AppBadgeVariant {
   return status === 'past_due' ? 'danger' : 'neutral';
 }
 
-export function planChangeStatusVariant(status: string): BillingBadgeVariant {
+export function planChangeStatusVariant(status: string): AppBadgeVariant {
   return status === 'payment_required' ? 'warning' : 'neutral';
 }
 

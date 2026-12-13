@@ -353,6 +353,22 @@ describe('Media UI Kit', () => {
     expect(fileViewerSession.value).toBeNull();
   });
 
+  it('transfers inline actions to the host without removing viewer download capabilities', async () => {
+    const file = { id: 'report', name: 'report.pdf', src: '/report.pdf', mime: 'application/pdf' };
+    const wrapper = mount(MediaPlayer, { props: { file, compactActions: true } });
+    try {
+      expect(wrapper.findAll('button')).toHaveLength(1);
+      const trigger = wrapper.get('button[aria-label="media.preview report.pdf"]');
+      expect(trigger.text()).toContain(file.name);
+      await trigger.trigger('click');
+      expect(fileViewerSession.value?.files[0]).toEqual(file);
+      await wrapper.setProps({ compactActions: false });
+      expect(wrapper.find('button[aria-label="media.download report.pdf"]').exists()).toBe(true);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('shows download-only attachments without offering an unavailable preview', async () => {
     const download = vi.fn(async (_signal: AbortSignal) => undefined);
     const wrapper = mount(FileAttachment, {

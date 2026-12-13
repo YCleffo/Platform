@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import CurriculumProgressList from './CurriculumProgressList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
@@ -7,10 +9,10 @@ import { computed, ref, useId } from 'vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
-import { useEducationResource, useEducationMutation } from './resources';
+import { useEducationFeedback, useEducationResource, useEducationMutation } from './resources';
 import { useEducationI18n } from './i18n';
-import EducationState from './EducationState.vue';
-import EducationActionError from './EducationActionError.vue';
+const { stateError, actionFailure } = useEducationFeedback();
+
 const props = defineProps<{ groupId: string; archived?: boolean }>();
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
@@ -51,9 +53,10 @@ async function assign(): Promise<void> {
         {{ t('education.programs') }}
       </RouterLink>
     </template>
-    <EducationState
+    <AppContentState
       :loading="loading && !data"
-      :error="error"
+      v-bind="stateError(error)"
+      retry
       @retry="refresh"
     />
     <template v-if="data">
@@ -111,9 +114,9 @@ async function assign(): Promise<void> {
         {{ t('education.createLesson') }}
       </AppButton>
     </template>
-    <EducationActionError
-      :error="actionError"
-      :uncertain="uncertain"
+    <AppErrorState
+      inline
+      v-bind="actionFailure(actionError, uncertain)"
       @retry="refresh"
     />
   </AppPageSection>

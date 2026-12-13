@@ -42,6 +42,18 @@ describe('AppCollectionPage', () => {
     wrapper.unmount();
   });
 
+  it('hides idle pagination but lets users return from an out-of-range page', async () => {
+    const wrapper = mountCollection({ empty: 'No records', total: 0 });
+    expect(wrapper.find('.app-pagination').exists()).toBe(false);
+    expect(wrapper.find('.app-page__footer').exists()).toBe(false);
+    await wrapper.setProps({ empty: null, total: 20 });
+    expect(wrapper.find('.app-page__footer').exists()).toBe(false);
+    await wrapper.setProps({ empty: 'No records', offset: 60, total: 20 });
+    await wrapper.get('.app-pagination button').trigger('click');
+    expect(wrapper.emitted('update:offset')).toEqual([[0]]);
+    wrapper.unmount();
+  });
+
   it('shows a search-empty state and emits clear-search', async () => {
     const wrapper = mountCollection({
       searchActive: true,

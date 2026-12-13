@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
@@ -6,13 +7,12 @@ import { Trash2 } from '@/shared/ui/icons';
 import FileAttachment from '@/shared/ui/media/FileAttachment.vue';
 import { computed, ref } from 'vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
-import type { Material, Page } from './api';
+import type { Material, Page } from './educationTypes';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
 import { educationMaterialFile } from './downloads';
-import { useEducationMutation, useEducationError } from './resources';
+import { useEducationMutation, useEducationFeedback } from './resources';
 import { useEducationI18n } from './i18n';
-import EducationState from './EducationState.vue';
 const props = withDefaults(
   defineProps<{ page: Page<Material>; deletable?: boolean; hidePagination?: boolean }>(),
   {
@@ -30,7 +30,7 @@ const entries = computed(() =>
   })),
 );
 const collection = computed(() => entries.value.map((entry) => entry.file));
-const issue = useEducationError();
+const { issue } = useEducationFeedback();
 const mutation = useEducationMutation();
 const confirmOpen = ref(false);
 const pending = ref<Material | null>(null);
@@ -60,7 +60,7 @@ function close(): void {
 }
 </script>
 <template>
-  <EducationState
+  <AppContentState
     v-if="!page.items.length"
     :empty="t('education.noMaterials')"
   />
@@ -92,7 +92,7 @@ function close(): void {
             :disabled="unable"
             @click="askToDelete(material)"
           >
-            <Trash2 :size="16" />
+            <Trash2 size="var(--icon-s)" />
           </AppIconButton>
         </template>
       </FileAttachment>

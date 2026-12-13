@@ -386,6 +386,13 @@ final class StudentPortalTest extends TestCase
         self::assertSame('Assign student Test', $results['items'][0]['name']);
         self::assertSame(100.0, $results['items'][0]['accuracy']);
 
+        $filter = ['activity' => 'platform-typing', 'studentId' => $student['id']];
+        self::assertSame($results, $this->service->read('group_activity_results', $this->teacherScope, $filter, $group['id']));
+        $this->assertError(422, fn() => $this->service->read('group_activity_results', $this->teacherScope, [
+            'activity' => 'platform-typing',
+            'studentId' => 'not-a-student-id',
+        ], $group['id']), 'invalid_id');
+
         $otherTeacherPerson = $this->person('Assign other');
         $this->member($otherTeacherPerson);
         $otherAccount = $this->account($otherTeacherPerson, 'Assign other', 'education.teacher');
@@ -393,8 +400,12 @@ final class StudentPortalTest extends TestCase
         $otherIdentity = new AuthenticatedIdentity($otherAccount, $otherTeacherPerson, $this->id(), ['education.teacher'], [], 'en-US', 'UTC');
         $otherScope = $this->access->scope($otherIdentity, $this->organization, 'education.activities.manage');
         $this->assertError(404, fn() => $this->service->read('group_activity_results', $otherScope, ['activity' => 'platform-typing'], $group['id']));
+        $this->assertError(404, fn() => $this->service->read('group_activity_results', $otherScope, $filter, $group['id']));
 
         $destination = $this->service->write('create_group', $this->teacherScope, ['name' => 'Another activity group']);
+        $outside = $this->service->read('group_activity_results', $this->teacherScope, $filter, $destination['id']);
+        self::assertSame([], $outside['items']);
+        self::assertNull($outside['nextOffset']);
         $this->service->write('transfer_student', $this->teacherScope, ['groupId' => $destination['id']], $group['id'], $student['id']);
         self::assertSame([], $this->service->read('student_activity_config', $scope, [], 'platform-typing')['assignments']);
         $this->service->write('archive_group', $this->teacherScope, [], $group['id']);
@@ -414,6 +425,33 @@ final class StudentPortalTest extends TestCase
             $scope,
             [],
         )['items'], 'attemptId'));
+    }
+
+    public function testGroupAttemptFilterIsAppliedBeforePagination(): void
+    {
+        $group = $this->service->write('create_group', $this->teacherScope, ['name' => 'Group attempt history']);
+        foreach (['First', 'Second'] as $label) {
+            $person = $this->person($label);
+            $this->member($person);
+            $student = $this->service->write('enroll_student', $this->teacherScope, ['groupId' => $group['id'], 'personId' => $person]);
+            $identity = new AuthenticatedIdentity($this->account($person, $label), $person, $this->id(), ['education.student'], [], 'en-US', 'UTC');
+            $invite = $this->service->write('invite_student', $this->teacherScope, [], $student['id']);
+            $this->service->activateInvite($identity, $person, ['code' => $invite['code']]);
+            $scope = $this->access->studentScope($identity, $this->organization, 'education.activities.use');
+            $this->service->write('student_start_attempt', $scope, ['timeLimitSeconds' => 30, 'language' => 'en'], 'platform-typing');
+        }
+
+        $query = ['activity' => 'platform-typing'];
+        $all = $this->service->read('group_activity_results', $this->teacherScope, $query, $group['id']);
+        self::assertCount(2, $all['items']);
+        $second = $this->service->read('group_activity_results', $this->teacherScope, $query + ['offset' => '1'], $group['id']);
+        self::assertSame([$all['items'][1]], $second['items']);
+        $query['studentId'] = $all['items'][1]['studentId'];
+        $filtered = $this->service->read('group_activity_results', $this->teacherScope, $query, $group['id']);
+        self::assertSame([$all['items'][1]], $filtered['items']);
+        $pastEnd = $this->service->read('group_activity_results', $this->teacherScope, $query + ['offset' => '1'], $group['id']);
+        self::assertSame([], $pastEnd['items']);
+        self::assertNull($pastEnd['nextOffset']);
     }
 
     public function testStudentMessagingWithTeacherAndSecurityBoundaries(): void

@@ -139,6 +139,27 @@ describe('RbacMatrixView', () => {
     }
   });
 
+  it('offers creation or refresh without filters and keeps a failed search editable', async () => {
+    vi.mocked(coreRbacApi.listRoles).mockResolvedValueOnce([]);
+    const wrapper = mount(RbacMatrixView, { global: { plugins: [i18n] } });
+    try {
+      await flushPromises();
+      expect(wrapper.find('#rbac-permission-search, table').exists()).toBe(false);
+      const actions = wrapper.get('.app-empty__action');
+      expect(actions.text()).toContain(i18n.global.t('admin.createRole'));
+      await actions.get(`[aria-label="${i18n.global.t('common.refresh')}"]`).trigger('click');
+      await flushPromises();
+      expect(coreRbacApi.listRoles).toHaveBeenCalledTimes(2);
+      await wrapper.get('#rbac-permission-search').setValue('missing permission');
+      expect(wrapper.find('#rbac-permission-search').exists()).toBe(true);
+      expect(wrapper.get('.app-empty__title').text()).toBe(i18n.global.t('workbench.noMatches'));
+      await wrapper.get('.app-empty__action button').trigger('click');
+      expect(wrapper.get('table').text()).toContain('Manage Organizations');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('renders matrix with roles and permission categories', async () => {
     const wrapper = mount(RbacMatrixView, {
       global: { plugins: [i18n] },

@@ -3,11 +3,11 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import { ref } from 'vue';
 import { educationApi } from './api';
-import { useEducationResource, useEducationError } from './resources';
+import { useEducationResource, useEducationFeedback } from './resources';
 import { useEducationI18n } from './i18n';
 import MaterialList from './MaterialList.vue';
 const { t } = useEducationI18n();
-const issue = useEducationError();
+const { issue } = useEducationFeedback();
 const offset = ref(0);
 const { data, loading, error, refresh } = useEducationResource(
   (org, signal) => educationApi.files(org, offset.value, undefined, signal),

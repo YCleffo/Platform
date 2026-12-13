@@ -27,6 +27,8 @@ import PlanPickerCard from './PlanPickerCard.vue';
 import BillingHistoryCard from './BillingHistoryCard.vue';
 import BillingProfileCard from './BillingProfileCard.vue';
 import PaymentMethodsCard from './PaymentMethodsCard.vue';
+import BillingRecipientsCard from './BillingRecipientsCard.vue';
+import { sessionEpoch } from '@/core/auth/session';
 import BillingDocumentsCard from './BillingDocumentsCard.vue';
 import RefundDialog from './RefundDialog.vue';
 
@@ -436,6 +438,13 @@ watch(
         "
         @save="saveProfile"
         @review-catalog="reviewCatalog"
+      />
+
+      <BillingRecipientsCard
+        v-if="detail?.role === 'owner' && detail.status === 'active' && detail.id === accountId"
+        :key="`${accountId}:${sessionEpoch}`"
+        :api="billingApi"
+        :account-id="accountId"
       />
 
       <PaymentMethodsCard

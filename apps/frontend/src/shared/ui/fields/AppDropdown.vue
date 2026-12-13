@@ -15,8 +15,10 @@ const props = withDefaults(
     id?: string;
     placeholder?: string;
     disabled?: boolean;
-    /** `auto` shows search only for long option lists; `true` forces it. */
-    searchable?: boolean | 'auto';
+    /** `remote` delegates filtering to the owner, including empty queries. */
+    searchable?: boolean | 'auto' | 'remote';
+    searchMaxLength?: number;
+    more?: Pick<MenuItem, 'label' | 'description' | 'disabled'>;
     multiple?: boolean;
     clearable?: boolean;
     invalid?: boolean;
@@ -43,7 +45,11 @@ const props = withDefaults(
   },
 );
 const model = defineModel<Value | Value[]>({ required: true });
-const emit = defineEmits<{ 'option-hover': [value: Value | null] }>();
+const emit = defineEmits<{
+  'option-hover': [value: Value | null];
+  search: [query: string];
+  more: [];
+}>();
 const uid = useId();
 const fieldId = computed(() => props.id ?? `dropdown-${uid}`);
 const open = ref(false);
@@ -84,9 +90,17 @@ function flatten(options: readonly DropdownOption<Value>[]): DropdownOption<Valu
     option.children?.length ? flatten(option.children) : [option],
   );
 }
-const selectedOptions = computed(() =>
-  flatten(props.options).filter((option) => selected.value.includes(option.value)),
-);
+const selectedOptions = computed<DropdownOption<Value>[]>((previous) => {
+  const current = flatten(props.options).filter((option) => selected.value.includes(option.value));
+  if (props.searchable !== 'remote') return current;
+  // Keep only selected labels across result pages, never unrelated search results.
+  return selected.value.flatMap((value) => {
+    const option =
+      current.find((item) => item.value === value) ??
+      previous?.find((item) => item.value === value);
+    return option ? [option] : [];
+  });
+});
 const text = computed(() => selectedOptions.value.map((option) => option.label).join(', '));
 const chips = ref<HTMLElement | null>(null);
 const measurements = ref<HTMLElement | null>(null);
@@ -134,9 +148,8 @@ watch(
 );
 watch(selectedOptions, fitChips, { flush: 'post' });
 onBeforeUnmount(() => observer?.disconnect());
-const searchEnabled = computed(
-  () =>
-    props.searchable === true || (props.searchable === 'auto' && flatten(props.options).length > 8),
+const searchEnabled = computed(() =>
+  props.searchable === 'auto' ? flatten(props.options).length > 8 : props.searchable,
 );
 function choose(item: MenuItem): void {
   const value = flatten(props.options).find((option) => option.value === item.id)?.value;
@@ -320,7 +333,7 @@ watch(
         </span>
         <ChevronDown
           class="app-dropdown__chevron"
-          :size="18"
+          size="var(--icon-control)"
           aria-hidden="true"
         />
       </button>
@@ -334,7 +347,7 @@ watch(
         @click="clearSelection"
       >
         <X
-          :size="16"
+          size="var(--icon-s)"
           aria-hidden="true"
         />
       </AppIconButton>
@@ -350,6 +363,8 @@ watch(
       :items="items"
       :label="label"
       :searchable="searchEnabled"
+      :search-max-length="searchMaxLength"
+      :more="more"
       :close-on-select="!multiple"
       :initial-focus="initialFocus"
       :size="size === 'l' ? 'm' : size"
@@ -357,6 +372,8 @@ watch(
       :preview-after-scroll="previewAfterScroll"
       @select="choose"
       @hover="hoverOption"
+      @search="emit('search', $event)"
+      @more="emit('more')"
     >
       <template
         v-if="$slots['option-leading']"

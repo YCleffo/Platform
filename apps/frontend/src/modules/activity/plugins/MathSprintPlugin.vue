@@ -84,7 +84,7 @@ function finish(): void {
   padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-control-m);
   background: var(--card);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
 }
 .uact-math__input {
   inline-size: min(40%, 12ch);

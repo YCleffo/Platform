@@ -1,8 +1,142 @@
 openapi: 3.0.3
 info:
-  title: Platform Media Playback API
-  version: 1.0.0
+  title: Platform Media API
+  version: 1.1.0
 paths:
+  /api/media/reserve:
+    post:
+      operationId: media_reserve
+      summary: Reserve an upload for the caller and the current organization
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Organization' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReservationInput' }
+      responses:
+        '200':
+          description: Upload session and URLs. The original must be verified before playback.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReservationResult' }
+        '400': { $ref: '#/components/responses/MissingOrganization' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '500': { $ref: '#/components/responses/DatabaseError' }
+  /api/media/upload/{id}:
+    post:
+      operationId: media_upload
+      summary: Verify and store the raw file body for a reservation
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/AssetId' }
+        - { $ref: '#/components/parameters/Organization' }
+      requestBody:
+        required: true
+        content:
+          '*/*':
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: Verified bytes stored and queued for processing.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadResult' }
+        '400': { $ref: '#/components/responses/MissingOrganization' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/media/{id}/confirm:
+    post:
+      operationId: media_confirm
+      summary: Confirm the original object and attach media metadata
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/AssetId' }
+        - { $ref: '#/components/parameters/Organization' }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmationInput' }
+      responses:
+        '200': { $ref: '#/components/responses/MediaResult' }
+        '400': { $ref: '#/components/responses/MissingOrganization' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '500': { $ref: '#/components/responses/DatabaseError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/media/{id}/rename:
+    post:
+      operationId: media_rename
+      summary: Change the original filename
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/AssetId' }
+        - { $ref: '#/components/parameters/Organization' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RenameInput' }
+      responses:
+        '200': { $ref: '#/components/responses/MediaResult' }
+        '400': { $ref: '#/components/responses/MissingOrganization' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+  /api/media/{id}/move:
+    post:
+      operationId: media_move
+      summary: Change the folder of an owned asset
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/AssetId' }
+        - { $ref: '#/components/parameters/Organization' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FolderInput' }
+      responses:
+        '200': { $ref: '#/components/responses/MediaResult' }
+        '400': { $ref: '#/components/responses/MissingOrganization' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+  /api/media/{id}/copy:
+    post:
+      operationId: media_copy
+      summary: Copy an owned asset to the current or a specified folder
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/AssetId' }
+        - { $ref: '#/components/parameters/Organization' }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CopyInput' }
+      responses:
+        '200': { $ref: '#/components/responses/MediaResult' }
+        '400': { $ref: '#/components/responses/MissingOrganization' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/media:
     parameters:
       - $ref: '#/components/parameters/Organization'
@@ -96,14 +230,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [status, data]
-                properties:
-                  status:
-                    type: string
-                    enum: [success]
-                  data:
-                    $ref: '#/components/schemas/MediaAsset'
+                $ref: '#/components/schemas/MediaAssetResult'
         '401':
           description: Authentication required
         '403':
@@ -320,7 +447,112 @@ paths:
         '422':
           description: Documents are not processed by the media engine
 components:
+  responses:
+    MediaResult:
+      description: Updated or copied asset.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/MediaAssetResult' }
+    MissingOrganization:
+      description: Organization context missing.
+    Unauthorized:
+      description: Authentication required.
+    Forbidden:
+      description: No active membership or insufficient access to the asset.
+    NotFound:
+      description: Asset unavailable in the current organization.
+    Conflict:
+      description: Upload session or asset in an incompatible state.
+    TooLarge:
+      description: Upload exceeds the allowed size.
+    InvalidInput:
+      description: Invalid metadata, name, media type, size, checksum or original object.
+    DatabaseError:
+      description: Database operation failed.
+    Unavailable:
+      description: A required storage dependency is unavailable.
   schemas:
+    MediaKind:
+      type: string
+      enum: [image, video, audio, voice, video_note, document]
+    Checksum:
+      type: string
+      pattern: '^[0-9a-fA-F]{64}$'
+    ReservationInput:
+      type: object
+      required: [kind, mime, sizeBytes, sha256]
+      properties:
+        kind: { $ref: '#/components/schemas/MediaKind' }
+        name: { type: string }
+        originalName: { type: string, description: Alternative to name. }
+        mime: { type: string }
+        sizeBytes: { type: integer, format: int64, minimum: 1 }
+        sha256: { $ref: '#/components/schemas/Checksum' }
+    ReservationResult:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          type: object
+          additionalProperties: false
+          required: [id, assetId, uploadUrl, playbackUrl, expiresAt]
+          properties:
+            id: { type: string, format: uuid }
+            assetId: { type: string, format: uuid }
+            uploadUrl: { type: string }
+            playbackUrl: { type: string }
+            expiresAt: { type: string, format: date-time }
+    UploadResult:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          type: object
+          additionalProperties: false
+          required: [id, status, sizeBytes, sha256, verifiedMime]
+          properties:
+            id: { type: string, format: uuid }
+            status: { type: string, enum: [READY] }
+            sizeBytes: { type: integer, format: int64, minimum: 1 }
+            sha256: { $ref: '#/components/schemas/Checksum' }
+            verifiedMime: { type: string }
+    ConfirmationInput:
+      type: object
+      properties:
+        metadata:
+          type: object
+          properties:
+            durationSeconds: { type: number }
+            width: { type: integer }
+            height: { type: integer }
+            codec: { type: string }
+            sha256: { $ref: '#/components/schemas/Checksum' }
+            sizeBytes: { type: integer, format: int64, minimum: 1 }
+    RenameInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+        originalName: { type: string, minLength: 1, maxLength: 255 }
+      anyOf:
+        - required: [name]
+        - required: [originalName]
+    FolderInput:
+      type: object
+      required: [folderPath]
+      properties:
+        folderPath: { type: string, maxLength: 500, description: Use / for the root folder. }
+    CopyInput:
+      type: object
+      properties:
+        folderPath: { type: string, maxLength: 500, description: Use / for the root folder. }
+    MediaAssetResult:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data: { $ref: '#/components/schemas/MediaAsset' }
     MediaVariant:
       type: object
       required: [variantKey, mimeType, sizeBytes, state]
@@ -363,8 +595,7 @@ components:
           type: string
           format: uuid
         kind:
-          type: string
-          enum: [image, video, audio, voice, video_note, document]
+          $ref: '#/components/schemas/MediaKind'
         originalName:
           type: string
         originalMime:

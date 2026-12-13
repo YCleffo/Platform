@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { useEducationFeedback } from '../resources';
 import { resultStatusKey } from '../journal';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
@@ -7,9 +9,10 @@ import { computed } from 'vue';
 import { useEducationWorkspace } from '../workspace';
 import { studentSession } from '../student/session';
 import { useEducationI18n } from '../i18n';
-import EducationState from '../EducationState.vue';
 import { homeworkApi, studentAssignment, studentState, type HomeworkSummaryData } from './api';
-import { useOrganizationResource } from '../organizationResource';
+import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
+const { stateError } = useEducationFeedback();
+
 const props = defineProps<{
   student?: boolean;
   studentId?: string;
@@ -81,9 +84,10 @@ const timezone = computed(() =>
         {{ t('education.homeworkAll') }}
       </RouterLink>
     </header>
-    <EducationState
+    <AppContentState
       :loading="loading"
-      :error="error"
+      v-bind="stateError(error)"
+      retry
       @retry="refresh"
     />
     <template v-if="data">
@@ -183,7 +187,7 @@ const timezone = computed(() =>
   gap: var(--space-2);
   min-width: 0;
   padding: var(--space-8) var(--space-10);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   background: var(--surface-2);
 }

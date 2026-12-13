@@ -46,7 +46,7 @@ final readonly class ParentReadService
         $children = [];
         foreach ($rows as $row) {
             try {
-                $scope = $this->access->parentScope($identity, $row['organizationId'], $row['id']);
+                $scope = $this->access->parentScope($identity, Input::uuid($row['organizationId']), Input::uuid($row['id']));
                 $children[] = $this->child($scope);
             } catch (EducationError $error) {
                 if (!in_array($error->status, [403,404], true)) {
@@ -111,9 +111,6 @@ final readonly class ParentReadService
             throw new EducationError(404, 'file_not_found');
         }
         $stream = $this->files->open((string) $file['storageKey'], (int) $file['sizeBytes'], (string) $file['sha256']);
-        if (!is_resource($stream)) {
-            throw new EducationError(503, 'file_store_unavailable');
-        }
         return [
             'stream' => $stream,
             'name' => (string) $file['name'],
@@ -133,6 +130,7 @@ final readonly class ParentReadService
             'organizationId' => $scope->organizationId,'organizationName' => $organization,'groups' => $groups];
     }
 
+    /** @return array{from:string,to:string,timezone:string,items:list<array<string,mixed>>,truncated:bool} */
     private function schedule(ParentScope $scope, array $query): array
     {
         [$from,$to,$start,$end] = $this->range($scope, $query);
@@ -144,7 +142,7 @@ final readonly class ParentReadService
     private function diary(ParentScope $scope, array $query, int $offset): array
     {
         [,,$start,$end] = $this->range($scope, $query);
-        $page = self::page($this->lessons($scope, $start, $end, $offset, 51, true), $offset);
+        $page = EducationPage::page($this->lessons($scope, $start, $end, $offset, 51, true), $offset);
         $page['items'] = $this->visibleLessons($scope, $page['items']);
         return $page;
     }
@@ -176,6 +174,10 @@ final readonly class ParentReadService
         return $rows;
     }
 
+    /**
+     * @param list<array<string,mixed>> $rows
+     * @return list<array<string,mixed>>
+     */
     private function visibleLessons(ParentScope $scope, array $rows): array
     {
         return array_values(array_filter($rows, fn(array $row): bool => $this->allowed($scope, 'lesson', $row['id']) && $this->allowed($scope, 'group', $row['groupId'])));
@@ -201,7 +203,7 @@ final readonly class ParentReadService
                 h.due_at ASC NULLS LAST,h.created_at DESC,h.id LIMIT 51 OFFSET :offset",
             [...self::params($scope),':child' => $scope->studentPersonId,':offset' => $offset],
         );
-        $page = self::page($rows, $offset);
+        $page = EducationPage::page($rows, $offset);
         $items = [];
         foreach ($page['items'] as $row) {
             if (!$this->allowed($scope, 'homework', $row['id'])) {
@@ -237,7 +239,12 @@ final readonly class ParentReadService
         foreach ($rows as $row) {
             if (!$this->allowed($scope, 'lesson', $row['id']) || !$this->allowed($scope, 'group', $row['groupId'])) {
                 continue;
-            }$counts[$row['status']]++;
+            }
+            $status = $row['status'];
+            if (!in_array($status, ['present', 'absent', 'pending'], true)) {
+                throw new EducationError(500, 'invalid_attendance');
+            }
+            $counts[$status]++;
             $counts['total']++;
         }
         return $counts;
@@ -260,13 +267,15 @@ final readonly class ParentReadService
         foreach ($facts as $fact) {
             if (!$this->allowed($scope, 'homework', $fact['id'])) {
                 continue;
-            }$counts['total']++;
+            }
+            $counts['total']++;
             if (in_array($fact['state'], ['SUBMITTED','RESUBMITTED','REVIEWED','RETURNED'], true)) {
                 $counts['submitted']++;
             }
             if ($fact['state'] === 'REVIEWED') {
                 $counts['reviewed']++;
-            }if ($fact['state'] === 'RETURNED') {
+            }
+            if ($fact['state'] === 'RETURNED') {
                 $counts['returned']++;
             }
         }
@@ -298,7 +307,8 @@ final readonly class ParentReadService
         $schedule = $this->schedule($scope, $range)['items'];
         $next = null;
         foreach ($schedule as $lesson) {
-            if ($lesson['status'] === 'scheduled' && new DateTimeImmutable($lesson['endsAt']) > $now) {
+            if ($lesson['status'] === 'scheduled' && is_string($lesson['endsAt'])
+                && new DateTimeImmutable($lesson['endsAt']) > $now) {
                 $next = $lesson;
                 break;
             }
@@ -368,39 +378,21 @@ final readonly class ParentReadService
         [$start,$end] = Input::range($from, $to, $scope->timezone);
         return[$from,$to,$start,$end];
     }
-    private function allowed(ParentScope $scope, string $type, string $id): bool
+    private function allowed(ParentScope $scope, string $type, mixed $id): bool
     {
-        return $this->access->resourceAllowed($scope->personId, $type, $id) && $this->access->resourceAllowed($scope->studentPersonId, $type, $id);
+        return is_string($id) && $id !== ''
+            && $this->access->resourceAllowed($scope->personId, $type, $id)
+            && $this->access->resourceAllowed($scope->studentPersonId, $type, $id);
     }
     private static function params(ParentScope $scope): array
     {
         return[':org' => $scope->organizationId,':student' => $scope->studentId];
     }
-    /**
-     * @template T
-     * @param list<T> $items
-     * @return array{items:list<T>,limit:int,offset:int,nextOffset:?int}
-     */
-    private static function page(array $items, int $offset): array
-    {
-        return['items' => array_slice($items, 0, 50),'limit' => 50,'offset' => $offset,'nextOffset' => count($items) > 50 ? $offset + 50 : null];
-    }
+
 
     /** @return list<array<string, mixed>> */
     private function all(string $sql, array $params): array
     {
-        $items = [];
-        foreach ($this->db->createCommand($sql, $params)->queryAll() as $row) {
-            $item = [];
-            foreach ($row as $key => $value) {
-                if (is_string($key)) {
-                    $item[$key] = str_ends_with($key, 'At') && is_string($value)
-                        ? ParentFamily::instant($value)
-                        : $value;
-                }
-            }
-            $items[] = $item;
-        }
-        return $items;
+        return EducationPage::familyRows($this->db->createCommand($sql, $params)->queryAll());
     }
 }

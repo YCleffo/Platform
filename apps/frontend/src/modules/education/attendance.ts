@@ -2,7 +2,8 @@ import { onMounted, onScopeDispose, reactive, ref, watch } from 'vue';
 import { ApiError } from '@/shared/api/errors';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
-import { educationApi, type Lesson, type Participant } from './api';
+import type { Lesson, Participant } from './educationTypes';
+import { educationApi } from './api';
 import { lessonStarted } from './status';
 import { useEducationWorkspace } from './workspace';
 

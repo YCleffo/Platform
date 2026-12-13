@@ -260,7 +260,10 @@ async function assignLearningActivity(teacher, groupId, code) {
   assert.equal(assigned.studentPersonId, null);
   await page.getByText('Активность назначена.', { exact: true }).waitFor();
   const assignments = { name: 'Учебные назначения', exact: true };
-  await page.getByRole('button', assignments).click();
+  const toggle = page.getByRole('button', assignments);
+  // A second assignment for the same group keeps the existing disclosure open.
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
   await page.getByRole('region', assignments)
     .getByText(assigned.activityName, { exact: true })
     .waitFor();
@@ -363,6 +366,15 @@ async function verifyActivities(teacher, student, first) {
   await navigateClientSide(page, '/student/progress');
   const history = page.locator('.app-item-list__row');
   await history.filter({ hasText: typingResult.activityTitle }).last().waitFor();
+  await history.filter({ hasText: logicResult.activityTitle }).last().waitFor();
+  const typingOnly = page.getByRole('switch', { name: /^(Только результаты печати|Typing results only)$/ });
+  const typingPage = await afterMutation(page, 'GET', '/api/education/student/typing', () =>
+    typingOnly.press('Space'));
+  assert.equal(typingPage.best?.attemptId, typingId);
+  assert.ok(typingPage.items.some(row => row.attemptId === typingId && row.accuracy === 100));
+  await page.getByText(/Рекорд печати за всё время|All-time typing best/).waitFor();
+  assert.equal(await history.filter({ hasText: logicResult.activityTitle }).count(), 0);
+  await typingOnly.press('Space');
   await history.filter({ hasText: logicResult.activityTitle }).last().waitFor();
   await navigateClientSide(page, '/student/achievements');
   for (const code of ['first-training', 'first-logic']) {

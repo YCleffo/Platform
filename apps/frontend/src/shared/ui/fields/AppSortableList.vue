@@ -383,9 +383,9 @@ onBeforeUnmount(finishDrag);
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  min-height: calc(42px * var(--ui-density-scale, 1));
+  min-height: var(--control-size-m);
   padding: var(--space-6) var(--space-8);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   background: var(--surface);
   color: var(--text-1);
@@ -405,14 +405,14 @@ onBeforeUnmount(finishDrag);
   transition: none;
 }
 .sortable__item--over {
-  box-shadow: 0 2px 0 -1px var(--accent);
+  box-shadow: 0 var(--control-stroke-strong) 0 calc(-1 * var(--control-stroke)) var(--accent);
 }
 .sortable__handle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: calc(28px * var(--ui-density-scale, 1));
-  height: calc(28px * var(--ui-density-scale, 1));
+  width: var(--icon-feature);
+  height: var(--icon-feature);
   flex: 0 0 auto;
   border-radius: var(--radius-control-s);
   color: var(--text-3);
@@ -427,8 +427,8 @@ onBeforeUnmount(finishDrag);
   cursor: grabbing;
 }
 .sortable__handle:focus-visible {
-  outline: 2px solid var(--focus-border);
-  outline-offset: 2px;
+  outline: var(--focus-outline);
+  outline-offset: var(--space-2);
 }
 .sortable__grip {
   display: grid;

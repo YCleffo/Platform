@@ -30,6 +30,8 @@ vi.mock('@/shared/api/workspaceApi', async (importOriginal) => {
     workspaceApi: {
       getContext: vi.fn(),
       getDashboard: vi.fn(),
+      getPreferences: vi.fn(),
+      updatePreferences: vi.fn(),
       search: vi.fn(),
       executeAction: vi.fn(),
       listOperations: vi.fn(),
@@ -181,6 +183,44 @@ describe('Workspace views and components', () => {
       organizationId: 'org-1',
     });
     wrapper.unmount();
+  });
+
+  it('localizes a restore conflict without exposing server details when no name is suggested', async () => {
+    startWorkspaceSession();
+    vi.mocked(workspaceApi.listTrash).mockResolvedValueOnce({
+      total: 1,
+      items: [
+        {
+          id: 'item',
+          entityType: 'file',
+          entityId: 'file',
+          category: 'files',
+          title: 'Customer name.txt',
+          deletedAt: '2026-11-25T10:00:00Z',
+        },
+      ],
+    });
+    vi.mocked(workspaceApi.restoreTrashItem).mockRejectedValueOnce(
+      new ApiError(409, 'restore_conflict', 'Unexpected upstream diagnostics', null, {
+        error: 'restore_conflict',
+        message: 'Storage path diagnostics',
+      }),
+    );
+    const wrapper = mount(TrashView, {
+      global: { plugins: [pinia, i18n, createWorkspaceRouter()] },
+    });
+    try {
+      await flushPromises();
+      expect(wrapper.text()).toContain('Customer name.txt');
+      await wrapper.get('[data-testid="trash-restore-btn"]').trigger('click');
+      await flushPromises();
+      expect(document.body.textContent).toContain(
+        i18n.global.t('workspace.trashConflictWithoutSuggestion'),
+      );
+      expect(document.body.textContent).not.toContain('diagnostics');
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('keeps the new organization’s trash when an earlier empty operation completes', async () => {
@@ -509,6 +549,141 @@ describe('Workspace views and components', () => {
     wrapper.unmount();
   });
 
+  function recentDashboard() {
+    vi.mocked(workspaceApi.getDashboard).mockImplementation(async (organizationId) => ({
+      organizationId: organizationId ?? null,
+      accountId: 'acc-1',
+      roleContext: 'admin',
+      availableModules: [],
+      summary: [],
+      widgets: [],
+      quickActions: [],
+      recentActivity: [],
+    }));
+    return Array.from({ length: 12 }, (_, index) => ({
+      id: String(index),
+      status: 'completed' as const,
+      actionCode: 'media.upload',
+      title: 'Upload',
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    }));
+  }
+
+  it('uses the organization preference for recent operations and ignores a write after sign-out', async () => {
+    startWorkspaceSession();
+    const key = 'dashboard.recentOperations.limit';
+    const rows = recentDashboard();
+    vi.mocked(workspaceApi.getPreferences).mockResolvedValue({
+      preferences: { [key]: 10 },
+      items: [],
+    });
+    let finish!: () => void;
+    vi.mocked(workspaceApi.updatePreferences)
+      .mockResolvedValueOnce({ preferences: { [key]: 20 }, items: [] })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve({ preferences: { [key]: 5 }, items: [] });
+          }),
+      );
+    const center = useOperationsCenter();
+    const wrapper = mount(WorkspaceDashboardView, {
+      global: { plugins: [pinia, i18n, createWorkspaceRouter()] },
+    });
+    try {
+      await flushPromises();
+      expect(workspaceApi.getPreferences).not.toHaveBeenCalled();
+      center.operations = rows;
+      await flushPromises();
+      expect(workspaceApi.getPreferences).toHaveBeenCalledExactlyOnceWith(
+        'org-1',
+        expect.any(AbortSignal),
+      );
+      const signal = vi.mocked(workspaceApi.getPreferences).mock.calls[0]![1]!;
+      expect(wrapper.findAll('li.ws-widget__item')).toHaveLength(10);
+      const dropdown = wrapper.getComponent(AppDropdown);
+      dropdown.vm.$emit('update:modelValue', '20');
+      dropdown.vm.$emit('update:modelValue', '5');
+      await flushPromises();
+      expect(workspaceApi.updatePreferences).toHaveBeenCalledExactlyOnceWith(
+        { key, value: 20, scope: 'organization' },
+        'org-1',
+      );
+      expect(wrapper.findAll('li.ws-widget__item')).toHaveLength(12);
+      expect(workspaceApi.getPreferences).toHaveBeenCalledTimes(1);
+      expect(workspaceApi.listOperations).not.toHaveBeenCalled();
+
+      dropdown.vm.$emit('update:modelValue', '5');
+      coreAdminSession.clear();
+      await flushPromises();
+      expect(signal.aborted).toBe(true);
+      expect(wrapper.findComponent(AppDropdown).exists()).toBe(false);
+      startWorkspaceSession();
+      await flushPromises();
+      center.operations = rows;
+      await flushPromises();
+      finish();
+      await flushPromises();
+      expect(wrapper.findAll('li.ws-widget__item')).toHaveLength(10);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('drops previous organization preferences and blocks edits after a denied read', async () => {
+    startWorkspaceSession();
+    const rows = recentDashboard();
+    vi.mocked(workspaceApi.getContext).mockResolvedValue({
+      organizations: [
+        { id: 'org-1', name: 'First' },
+        { id: 'org-2', name: 'Second' },
+      ],
+      availableModules: [],
+    });
+    vi.mocked(workspaceApi.listOperations).mockResolvedValue({
+      items: rows,
+      activeCount: 0,
+      total: rows.length,
+    });
+    let finish!: () => void;
+    vi.mocked(workspaceApi.getPreferences)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () =>
+              resolve({ preferences: { 'dashboard.recentOperations.limit': 10 }, items: [] });
+          }),
+      )
+      .mockRejectedValueOnce(new ApiError(403, 'auth.permission_denied', 'Permission denied'));
+    const center = useOperationsCenter();
+    const wrapper = mount(WorkspaceDashboardView, {
+      global: { plugins: [pinia, i18n, createWorkspaceRouter()] },
+    });
+    try {
+      await flushPromises();
+      center.operations = rows;
+      await flushPromises();
+      const signal = vi.mocked(workspaceApi.getPreferences).mock.calls[0]![1]!;
+      center.setOrganizationId('org-2');
+      await flushPromises();
+      expect(signal.aborted).toBe(true);
+      expect(workspaceApi.getPreferences).toHaveBeenLastCalledWith('org-2', expect.any(AbortSignal));
+      finish();
+      await flushPromises();
+      expect(wrapper.findAll('li.ws-widget__item')).toHaveLength(5);
+      expect(wrapper.find('#workspace-recent-limit').exists()).toBe(false);
+      const retry = wrapper.find(
+        `.ws-widget__controls [aria-label="${i18n.global.t('common.retry')}"]`,
+      );
+      expect(retry.exists()).toBe(true);
+      expect(workspaceApi.updatePreferences).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+      clearToasts();
+    }
+  });
+
   it('dashboard confirms a server-requested action in its original organization and surfaces a denial', async () => {
     startWorkspaceSession();
     vi.mocked(workspaceApi.getDashboard).mockResolvedValue({
@@ -592,6 +767,76 @@ describe('Workspace views and components', () => {
       warn.mockRestore();
     }
   });
+
+  it.each([true, false])(
+    'distinguishes media notices in the inbox and preview (preview=%s)',
+    async (preview) => {
+      const item = {
+        id: 'n-1',
+        category: 'media',
+        kind: 'media_processing_completed',
+        title: 'Media processing completed',
+        body: '',
+        roomId: null,
+        messageId: null,
+        resourceType: 'media.asset',
+        resourceId: 'asset-1',
+        resourcePath: '/drive',
+        resourceAvailable: true,
+        parentStudentId: null,
+        priority: 'normal' as const,
+        payload: {},
+        createdAt: '2026-11-25T10:00:00Z',
+        readAt: null,
+        fileName: '<photo>.jpg',
+      };
+      vi.mocked(notificationsApi.list).mockResolvedValueOnce({
+        unreadCount: 5,
+        hasMore: false,
+        offset: 0,
+        items: [
+          item,
+          { ...item, id: 'n-2', kind: 'media_processing_failed', fileName: 'Запись.webm' },
+          { ...item, id: 'n-3', resourceAvailable: false, fileName: 'deleted.png' },
+          { ...item, id: 'n-4', parentStudentId: 'child', fileName: 'private.png' },
+          { ...item, id: 'n-5', fileName: undefined },
+        ],
+      });
+      const router = createAppRouter(createMemoryHistory());
+      const wrapper = mount(NotificationsCenterView, {
+        props: { organizationId: 'org-1', personId: 'person-1', preview },
+        global: { plugins: [pinia, i18n, router] },
+      });
+      try {
+        await flushPromises();
+        const rows = wrapper.findAll('[data-testid="notif-item"]');
+        expect(rows).toHaveLength(5);
+        const first = wrapper.get('[data-testid="notif-item"]');
+        expect(first.text()).toContain('File processed');
+        expect(first.find('photo').exists()).toBe(false);
+        expect(wrapper.findAll('bdi').map((label) => label.text())).toEqual([
+          '<photo>.jpg',
+          'Запись.webm',
+        ]);
+        expect(wrapper.html()).not.toMatch(/private\.png|deleted\.png/);
+        if (!preview) {
+          expect(first.get('label').text()).toContain('<photo>.jpg');
+          const calls = vi.mocked(notificationsApi.list).mock.calls.length;
+          await first.get('[data-testid="notif-item-checkbox"]').setValue(true);
+          await wrapper.get('[data-testid="notif-grouped-toggle"]').setValue(true);
+          await flushPromises();
+          expect(notificationsApi.list).toHaveBeenCalledTimes(calls);
+          expect(wrapper.get('.unotif__group-head').text()).toContain('5');
+          expect(
+            wrapper.get<HTMLInputElement>('[data-testid="notif-item-checkbox"]').element.checked,
+          ).toBe(true);
+          expect(wrapper.findAll('bdi')).toHaveLength(2);
+        }
+      } finally {
+        wrapper.unmount();
+      }
+    },
+  );
 
   it('NotificationsCenterView shows unavailable badge, bulk actions, and honest push status', async () => {
     vi.mocked(notificationsApi.list).mockResolvedValueOnce({

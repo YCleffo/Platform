@@ -27,8 +27,8 @@ final readonly class EducationObjectCleanup
             $rows = $this->db->createCommand('SELECT id::text,staging_key,final_key::text FROM education.file_transfers
                 WHERE status=\'pending\' AND expires_at<now() ORDER BY expires_at LIMIT :limit FOR UPDATE SKIP LOCKED', [':limit' => $limit])->queryAll();
             foreach ($rows as $row) {
-                $this->files->queue($row['staging_key']);
-                $this->files->remove($row['final_key']);
+                $this->files->queue(PostgresValue::text($row['staging_key']));
+                $this->files->remove(PostgresValue::text($row['final_key']));
                 $this->db->createCommand('UPDATE education.file_transfers SET status=\'aborted\' WHERE id=CAST(:id AS uuid)', [':id' => $row['id']])->execute();
             }
             return count($rows);
@@ -37,6 +37,7 @@ final readonly class EducationObjectCleanup
         $rows = $this->db->createCommand('SELECT object_key FROM education.object_cleanup WHERE completed_at IS NULL
             ORDER BY queued_at LIMIT :limit', [':limit' => $limit])->queryColumn();
         foreach ($rows as $key) {
+            $key = PostgresValue::text($key);
             try {
                 $deleted += $this->db->transaction(function () use ($key): int {
                     $this->db->createCommand(

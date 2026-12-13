@@ -19,6 +19,8 @@ interface Props {
   scrollEdge?: 'start' | 'end';
   align?: 'start' | 'center';
   icon?: string;
+  /** Use the icon's accessible name as visible text in expanded actions. */
+  showLabel?: boolean;
   leadingIcon?: string;
   label?: string;
   tooltip?: boolean;
@@ -46,8 +48,15 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const isDisabled = computed(() => props.disabled || props.loading);
+const compactIcon = computed(() => Boolean(props.icon && !props.showLabel) || props.iconOnly);
+const buttonIcon = computed(() => props.icon ?? props.leadingIcon);
 const isLink = computed(() => props.to !== undefined || props.href !== undefined);
-const iconSize = computed(() => ({ xs: 16, s: 18, m: 20, l: 22 })[props.size]);
+const iconSize = computed(
+  () =>
+    ({ xs: 'var(--icon-s)', s: 'var(--icon-control)', m: 'var(--icon-m)', l: 'var(--icon-brand)' })[
+      props.size
+    ],
+);
 const rootTag = computed(() => {
   if (!isLink.value) return 'button';
   return !isDisabled.value && props.to !== undefined ? RouterLink : 'a';
@@ -72,7 +81,7 @@ function onClick(event: MouseEvent): void {
 <template>
   <component
     :is="rootTag"
-    v-tooltip="tooltip ?? (Boolean(icon) || iconOnly)"
+    v-tooltip="tooltip ?? compactIcon"
     v-bind="rootAttrs"
     :type="isLink ? undefined : type"
     class="app-button"
@@ -83,7 +92,7 @@ function onClick(event: MouseEvent): void {
       {
         'app-button--block': block,
         'app-button--start': align === 'start',
-        'app-button--icon': icon || iconOnly,
+        'app-button--icon': compactIcon,
         'app-button--compact-touch': touchTarget === 'compact',
       },
     ]"
@@ -97,26 +106,19 @@ function onClick(event: MouseEvent): void {
   >
     <span class="app-button__content">
       <AppIcon
-        v-if="icon"
-        :name="icon"
+        v-if="buttonIcon"
+        :class="{ 'app-button__leading': !icon || showLabel }"
+        :name="buttonIcon"
         :size="iconSize"
       />
-      <template v-else>
-        <AppIcon
-          v-if="leadingIcon"
-          class="app-button__leading"
-          :name="leadingIcon"
-          :size="iconSize"
-        />
-        <slot />
-      </template>
+      <slot v-if="!icon || showLabel">{{ showLabel ? label : '' }}</slot>
     </span>
     <span
       v-if="loading"
       class="app-button__loader"
       aria-hidden="true"
     >
-      <LoaderCircle :size="18" />
+      <LoaderCircle size="var(--icon-control)" />
     </span>
   </component>
 </template>

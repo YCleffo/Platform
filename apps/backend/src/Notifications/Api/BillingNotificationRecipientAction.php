@@ -28,12 +28,17 @@ final readonly class BillingNotificationRecipientAction
         $binding = $route->getArgument('bindingId');
         $organization = $route->getArgument('organizationId');
         $revoke = $request->getMethod() === 'DELETE';
-        if (!is_string($binding) || !is_string($organization)) {
+        $status = $request->getMethod() === 'GET';
+        if ((!$status && !is_string($binding)) || !is_string($organization)) {
             return $responses->notFound();
         }
         try {
-            if (!$rateLimiter->consume('notifications.billing_recipient', hash('sha256', $identity->accountId), 12, 60)) {
+            if (!$rateLimiter->consume($status ? 'notifications.billing_status' : 'notifications.billing_recipient', hash('sha256', $identity->accountId), $status ? 60 : 12, 60)) {
                 return $responses->forStatus(Status::TOO_MANY_REQUESTS);
+            }
+            if ($status) {
+                $state = $recipients->status(strtolower($organization), $identity->accountId);
+                return $state === null ? $responses->notFound() : $responses->success($state);
             }
             if (!$recipients->change(strtolower($binding), strtolower($organization), $identity->accountId, $revoke)) {
                 return $responses->notFound();

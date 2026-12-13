@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API Commercial Control Plane платформы Platform
-  version: 3.12.0
+  version: 3.13.0
   description: >-
     Пользовательский API Commercial. Секреты провайдеров, ключи запросов, исходные уведомления и фискальные ПД клиента
     не возвращаются. Неизвестный маршрут даёт 404 с error.code resource_not_found; неподдерживаемый метод — 405 с
@@ -429,6 +429,160 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+  /api/control/auth/passkeys/authentication/start:
+    post:
+      security: []
+      operationId: startCommercialTokenPasskeyLogin
+      description: Запрашивает одноразовый вызов WebAuthn для входа с токенами, в том числе в кабинет оператора. Требуется Origin настроенного сайта. Вызов привязан к способу выдачи сессии.
+      requestBody:
+        $ref: "#/components/requestBodies/EmptyObject"
+      responses:
+        "200":
+          description: Параметры подтверждения ключа Commercial.
+          content:
+            application/json:
+              schema:
+                $ref: "./auth-passkeys.yaml#/components/schemas/RequestOptions"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/control/auth/passkeys/authentication/complete:
+    post:
+      security: []
+      operationId: completeCommercialTokenPasskeyLogin
+      description: Подтверждает ключ и возвращает токены либо запрос MFA для /auth/mfa/login/verify. Не устанавливает cookie. Доступ к кабинету оператора проверяется отдельно в /operator/me и на каждой операции.
+      requestBody:
+        $ref: "#/components/requestBodies/CommercialPasskeyResponse"
+      responses:
+        "200":
+          $ref: "#/components/responses/LoginResult"
+        "401":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/control/auth/browser/passkeys/authentication/start:
+    post:
+      security:
+        - commercialBrowserTransport: []
+      operationId: startCommercialPasskeyLogin
+      description: Запрашивает обнаруживаемый ключ Commercial с обязательной проверкой пользователя на устройстве.
+      requestBody:
+        $ref: "#/components/requestBodies/EmptyObject"
+      responses:
+        "200":
+          description: Одноразовый запрос WebAuthn.
+          content:
+            application/json:
+              schema:
+                $ref: "./auth-passkeys.yaml#/components/schemas/RequestOptions"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/control/auth/browser/passkeys/authentication/complete:
+    post:
+      security:
+        - commercialBrowserTransport: []
+      operationId: completeCommercialPasskeyLogin
+      description: Подтверждает ключ Commercial. При включённой MFA сеанс будет создан только после проверки второго фактора.
+      requestBody:
+        $ref: "#/components/requestBodies/CommercialPasskeyResponse"
+      responses:
+        "200":
+          description: Браузерная сессия или запрос MFA в HttpOnly cookie.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/CommercialBrowserAuthenticated"
+                  - $ref: "#/components/schemas/CommercialBrowserChallenge"
+        "401":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/control/auth/passkeys:
+    get:
+      operationId: listCommercialPasskeys
+      responses:
+        "200":
+          description: Действующие ключи текущего пользователя Commercial без криптографического материала.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "./auth-passkeys.yaml#/components/schemas/PasskeySummary"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/control/auth/passkeys/registration/start:
+    post:
+      operationId: startCommercialPasskeyRegistration
+      description: Требуется недавняя аутентификация и при подключённой MFA недавняя проверка второго фактора.
+      requestBody:
+        $ref: "#/components/requestBodies/EmptyObject"
+      responses:
+        "200":
+          description: Одноразовый запрос регистрации WebAuthn для текущей сессии.
+          content:
+            application/json:
+              schema:
+                $ref: "./auth-passkeys.yaml#/components/schemas/CreationOptions"
+        "403":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/control/auth/passkeys/registration/complete:
+    post:
+      operationId: completeCommercialPasskeyRegistration
+      requestBody:
+        $ref: "#/components/requestBodies/CommercialPasskeyResponse"
+      responses:
+        "201":
+          $ref: "#/components/responses/CommercialPasskey"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/control/auth/passkeys/{passkeyId}:
+    parameters:
+      - name: passkeyId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      operationId: renameCommercialPasskey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label]
+              properties:
+                label: { type: [string, "null"], maxLength: 160 }
+      responses:
+        "200":
+          $ref: "#/components/responses/CommercialPasskey"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: revokeCommercialPasskey
+      responses:
+        "204":
+          description: Ключ отозван, ожидающие подтверждения MFA по нему аннулированы.
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        default:
           $ref: "#/components/responses/Error"
   /api/control/auth/browser/mfa/login/verify:
     post:
@@ -1306,6 +1460,7 @@ paths:
             type: string
         - name: action
           in: query
+          description: Буквальный префикс кода действия.
           schema:
             type: string
             maxLength: 160
@@ -1593,6 +1748,41 @@ paths:
                   recipient: { $ref: "#/components/schemas/DeploymentBillingRecipient" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
+  /api/m2m/billing/recipient/status:
+    post:
+      security:
+        - serviceCredential: []
+      operationId: checkDeploymentBillingProposal
+      description: Requires entitlements.read and usage.write. Checks only the supplied installation, organization and account within the credential's deployment. Never authorizes delivery.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [installation_id, organization_id, account_id]
+              properties:
+                installation_id: { type: string, format: uuid }
+                organization_id: { type: string, format: uuid }
+                account_id: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Pending or confirmed proposal, null for a different tuple or no nomination.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proposal]
+                properties:
+                  proposal:
+                    type: [object, "null"]
+                    required: [binding_id, confirmed]
+                    properties:
+                      binding_id: { type: string, format: uuid }
+                      confirmed: { type: boolean }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /api/m2m/billing/recipient/confirm:
     post:
       security:
@@ -1618,6 +1808,40 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/control/accounts/{accountId}/billing-recipients:
+    get:
+      operationId: listAccountBillingRecipients
+      description: Owner with recent MFA. Lists up to 10 eligible deployments and their current nominations. Recipient identifiers of a prior owner are hidden.
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 999999999, default: 0 } }
+      responses:
+        "200":
+          description: A page of deployments, each with at most one designation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, has_more]
+                properties:
+                  has_more: { type: boolean }
+                  items:
+                    type: array
+                    maxItems: 10
+                    items:
+                      type: object
+                      required: [deployment_id, installation_id, system_slug, binding_id, organization_id, account_id, status]
+                      properties:
+                        deployment_id: { type: string, format: uuid }
+                        installation_id: { type: string, format: uuid }
+                        system_slug: { type: [string, "null"] }
+                        binding_id: { type: [string, "null"], format: uuid }
+                        organization_id: { type: [string, "null"], format: uuid }
+                        account_id: { type: [string, "null"], format: uuid }
+                        status: { type: string, enum: [none, pending, confirmed, inactive] }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /api/control/accounts/{accountId}/deployments/{deploymentId}/billing-recipient:
     parameters:
       - $ref: "#/components/parameters/AccountId"
@@ -1633,6 +1857,7 @@ paths:
               type: object
               required: [organization_id, account_id]
               properties:
+                installation_id: { type: string, format: uuid, description: When supplied must match the deployment. A different designation must first be revoked explicitly. }
                 organization_id: { type: string, format: uuid }
                 account_id: { type: string, format: uuid }
       responses:
@@ -1646,6 +1871,8 @@ paths:
                 properties:
                   binding_id: { type: string, format: uuid }
         "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /api/control/accounts/{accountId}/deployments/{deploymentId}/billing-recipient/{bindingId}:
     parameters:
       - $ref: "#/components/parameters/AccountId"
@@ -1798,6 +2025,34 @@ components:
         type: string
         format: uuid
   requestBodies:
+    CommercialPasskeyResponse:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [credential]
+            properties:
+              credential:
+                type: object
+                required: [id, rawId, type, response]
+                properties:
+                  id: { type: string }
+                  rawId: { type: string }
+                  type: { const: public-key }
+                  response:
+                    type: object
+                    required: [clientDataJSON]
+                    properties:
+                      clientDataJSON: { type: string }
+                      attestationObject: { type: string }
+                      authenticatorData: { type: string }
+                      signature: { type: string }
+                      userHandle: { type: string }
+                    oneOf:
+                      - required: [attestationObject]
+                      - required: [authenticatorData, signature, userHandle]
+              label: { type: [string, "null"], maxLength: 160, description: Только при регистрации. }
     DeploymentBillingRecipientChange:
       required: true
       content:
@@ -2236,6 +2491,12 @@ components:
                 not:
                   const: 0
   responses:
+    CommercialPasskey:
+      description: Метаданные ключа текущего пользователя.
+      content:
+        application/json:
+          schema:
+            $ref: "./auth-passkeys.yaml#/components/schemas/PasskeySummary"
     Object:
       description: Успех
       content:
@@ -3731,6 +3992,9 @@ components:
             - password
             - password_totp
             - password_recovery
+            - passkey
+            - passkey_totp
+            - passkey_recovery
         primary_authenticated_at:
           type: string
           format: date-time

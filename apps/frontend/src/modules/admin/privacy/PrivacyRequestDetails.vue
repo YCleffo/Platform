@@ -135,7 +135,7 @@ function deadlineDates(deadline: PrivacyDeadline): AppMetadataItem[] {
 }
 
 .privacy-request-details__deadline + .privacy-request-details__deadline {
-  border-top: 1px solid var(--border);
+  border-top: var(--control-stroke) solid var(--border);
   padding-block-start: var(--space-12);
 }
 

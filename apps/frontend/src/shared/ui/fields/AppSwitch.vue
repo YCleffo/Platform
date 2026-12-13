@@ -92,9 +92,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .app-switch {
-  --switch-width: calc(44px * var(--ui-density-scale, 1));
+  --switch-width: var(--control-size-m);
   --switch-height: calc(26px * var(--ui-density-scale, 1));
-  --switch-thumb-size: calc(20px * var(--ui-density-scale, 1));
+  --switch-thumb-size: var(--icon-m);
   --switch-inset: calc(3px * var(--ui-density-scale, 1));
   --switch-travel: calc(var(--switch-width) - var(--switch-thumb-size) - 2 * var(--switch-inset));
   display: flex;
@@ -156,7 +156,7 @@ onBeforeUnmount(() => {
   height: var(--switch-height);
   border-radius: var(--radius-badge-pill);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--text-2);
+  box-shadow: inset 0 0 0 var(--control-stroke) var(--text-2);
   transition: var(--theme-transition);
 }
 .app-switch__thumb {
@@ -169,7 +169,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-badge-pill);
   background: var(--surface);
   box-shadow: var(--shadow-soft);
-  border: 1px solid var(--border-strong);
+  border: var(--control-stroke) solid var(--border-strong);
   transition:
     var(--theme-transition),
     transform var(--motion-control-duration) var(--motion-spring-ease),
@@ -177,7 +177,7 @@ onBeforeUnmount(() => {
 }
 .app-switch input:checked + .app-switch__track {
   background: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: inset 0 0 0 var(--control-stroke) var(--accent);
 }
 .app-switch input:checked + .app-switch__track .app-switch__thumb {
   transform: translateX(var(--switch-travel));
@@ -185,8 +185,8 @@ onBeforeUnmount(() => {
   border-color: var(--on-accent);
 }
 .app-switch input:focus-visible + .app-switch__track {
-  outline: 2px solid var(--focus-border);
-  outline-offset: 4px;
+  outline: var(--focus-outline);
+  outline-offset: var(--space-4);
 }
 .app-switch:active:not(.app-switch--disabled) .app-switch__thumb {
   width: calc(var(--switch-thumb-size) + 4px * var(--ui-density-scale, 1));
@@ -203,21 +203,21 @@ onBeforeUnmount(() => {
 }
 @media (hover: hover) {
   .app-switch:hover:not(.app-switch--disabled) .app-switch__track {
-    box-shadow: inset 0 0 0 1px var(--text-2);
+    box-shadow: inset 0 0 0 var(--control-stroke) var(--text-2);
   }
   .app-switch:hover:not(.app-switch--disabled) input:checked + .app-switch__track {
-    box-shadow: inset 0 0 0 1px var(--accent);
+    box-shadow: inset 0 0 0 var(--control-stroke) var(--accent);
   }
 }
 @media (forced-colors: active) {
   .app-switch__track {
     forced-color-adjust: none;
     background: Canvas;
-    box-shadow: inset 0 0 0 1px ButtonText;
+    box-shadow: inset 0 0 0 var(--control-stroke) ButtonText;
   }
   .app-switch input:checked + .app-switch__track {
     background: Highlight;
-    box-shadow: inset 0 0 0 1px Highlight;
+    box-shadow: inset 0 0 0 var(--control-stroke) Highlight;
   }
   .app-switch__thumb {
     background: ButtonText;

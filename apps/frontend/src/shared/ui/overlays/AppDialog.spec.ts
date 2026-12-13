@@ -18,6 +18,163 @@ function pressEscape(): void {
 }
 
 describe('AppDialog', () => {
+  it('anchors to the visible viewport, flips above a low trigger and restores focus on dismiss', async () => {
+    const trigger = document.createElement('button');
+    document.body.appendChild(trigger);
+    const rect = vi.spyOn(trigger, 'getBoundingClientRect');
+    rect.mockReturnValue(new DOMRect(0, 32, 40, 40));
+    trigger.focus();
+    const wrapper = mount(AppDialog, {
+      props: { modelValue: true, title: 'Inbox', anchor: trigger, anchorAlign: 'end' },
+      attachTo: document.body,
+      global,
+    });
+    try {
+      await flush();
+      const layer = document.querySelector<HTMLElement>('.app-dialog--anchored')!;
+      const panel = layer.querySelector<HTMLElement>('[role="dialog"]')!;
+      const box = panel.parentElement!;
+      Object.defineProperties(panel, { offsetWidth: { value: 400 }, offsetHeight: { value: 250 } });
+      window.dispatchEvent(new Event('resize'));
+      await flush();
+      expect(box.style.left).toBe('12px');
+      expect(box.style.top).toBe('78px');
+      expect(document.activeElement).toBe(panel);
+      rect.mockReturnValue(new DOMRect(530, window.innerHeight - 70, 40, 40));
+      document.dispatchEvent(new Event('scroll'));
+      await flush();
+      expect(box.style.left).toBe('170px');
+      expect(box.style.bottom).toBe('76px');
+      panel.click();
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+      const dismiss = new MouseEvent('click', { bubbles: true, cancelable: true });
+      layer.dispatchEvent(dismiss);
+      expect(dismiss.defaultPrevented).toBe(true);
+      expect(wrapper.emitted('update:modelValue')).toEqual([[false]]);
+      await wrapper.setProps({ modelValue: false });
+      expect(document.activeElement).toBe(trigger);
+      rect.mockClear();
+      document.dispatchEvent(new Event('scroll'));
+      expect(rect).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+      trigger.remove();
+    }
+  });
+
+  it('uses the space above the trigger when late content fills the available height below it', async () => {
+    const trigger = document.createElement('button');
+    document.body.appendChild(trigger);
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(250, window.innerHeight - 180, 40, 40),
+    );
+    const wrapper = mount(AppDialog, {
+      props: { modelValue: true, title: 'Inbox', anchor: trigger },
+      slots: { default: '<ul><li>Item</li></ul>' },
+      attachTo: document.body,
+      global,
+    });
+    try {
+      await flush();
+      const panel = document.querySelector<HTMLElement>('.app-dialog__panel')!;
+      const body = panel.querySelector<HTMLElement>('.app-dialog__body')!;
+      const presentation = panel.parentElement!;
+      Object.defineProperty(panel, 'offsetHeight', { value: 122 });
+      Object.defineProperty(body, 'clientHeight', { value: 60 });
+      const content = vi.spyOn(body, 'scrollHeight', 'get').mockReturnValue(60);
+      window.dispatchEvent(new Event('resize'));
+      await flush();
+      expect(presentation.style.maxHeight).toBe('122px');
+      expect(presentation.style.bottom).toBe('auto');
+
+      content.mockReturnValue(240);
+      window.dispatchEvent(new Event('resize'));
+      await flush();
+      expect(presentation.style.bottom).toBe('186px');
+      expect(parseFloat(presentation.style.maxHeight)).toBeGreaterThan(122);
+      trigger.remove();
+      body.dispatchEvent(new Event('scroll'));
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+      document.dispatchEvent(new Event('scroll'));
+      expect(wrapper.emitted('update:modelValue')).toEqual([[false]]);
+    } finally {
+      wrapper.unmount();
+      trigger.remove();
+    }
+  });
+
+  it('removes a stale preview and isolates the copied controls from the original form', async () => {
+    const source = document.createElement('div');
+    source.innerHTML =
+      '<label for="user">Name</label><input id="user" name="user" form="edit" autofocus><video></video>';
+    document.body.appendChild(source);
+    const wrapper = mount(AppDialog, {
+      props: { modelValue: true, title: 'Actions', previewSource: source },
+      attachTo: document.body,
+      global,
+    });
+    try {
+      await flush();
+      const preview = document.querySelector<HTMLElement>('.app-dialog__preview')!;
+      expect(preview.textContent).toBe('Name');
+      expect(preview.querySelector('input')).not.toBeNull();
+      expect(preview.querySelector('[id], [name], [for], [form], [autofocus], video')).toBeNull();
+      expect(source.querySelector('#user')?.getAttribute('form')).toBe('edit');
+      await wrapper.setProps({ previewSource: document.createElement('div') });
+      expect(preview.childElementCount).toBe(0);
+    } finally {
+      wrapper.unmount();
+      source.remove();
+    }
+  });
+
+  it('cancels a swipe when the grip is removed, then accepts a new gesture', async () => {
+    const viewport = Object.assign(new EventTarget(), {
+      offsetLeft: 0,
+      offsetTop: 0,
+      width: 320,
+      height: 640,
+    });
+    vi.stubGlobal('visualViewport', viewport);
+    const wrapper = mount(AppDialog, {
+      props: { modelValue: true, title: 'Sheet' },
+      attachTo: document.body,
+      global,
+    });
+    try {
+      await flush();
+      const layer = document.querySelector<HTMLElement>('.app-dialog')!;
+      const panel = layer.querySelector<HTMLElement>('.app-dialog__panel')!;
+      Object.defineProperty(panel, 'offsetHeight', { value: 250 });
+      const grip = () => {
+        const handle = panel.querySelector<HTMLElement>('.app-dialog__grip')!;
+        Object.defineProperty(handle, 'setPointerCapture', { value: vi.fn() });
+        return handle;
+      };
+      const pointer = (type: string, clientY: number, pointerId = 1) =>
+        new PointerEvent(type, { button: 0, pointerId, clientY, isPrimary: true });
+      const first = grip();
+      first.dispatchEvent(pointer('pointerdown', 20));
+      first.dispatchEvent(pointer('pointermove', 120));
+      await nextTick();
+      expect(layer.style.getPropertyValue('--app-dialog-drag-offset')).toBe('100px');
+      expect(layer.style.getPropertyValue('--app-dialog-backdrop-strength')).toBe('0.6');
+      await wrapper.setProps({ persistent: true });
+      expect(layer.classList.contains('app-dialog--dragging')).toBe(false);
+      expect(layer.style.getPropertyValue('--app-dialog-drag-offset')).toBe('');
+      expect(panel.querySelector('.app-dialog__grip')).toBeNull();
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+      await wrapper.setProps({ persistent: false });
+      const second = grip();
+      second.dispatchEvent(pointer('pointerdown', 10, 2));
+      second.dispatchEvent(pointer('pointerup', 140, 2));
+      expect(wrapper.emitted('update:modelValue')).toEqual([[false]]);
+    } finally {
+      wrapper.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('locks scroll, traps focus, closes on Escape and restores focus', async () => {
     const trigger = document.createElement('button');
     trigger.textContent = 'open';

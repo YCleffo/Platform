@@ -75,6 +75,7 @@ final readonly class PersonalDataContributor implements Contributor
         foreach ($queries as $type => $sql) {
             $offset = 0;
             do {
+                /** @var list<array<string,mixed>> $rows */
                 $rows = $this->db->createCommand(
                     $sql . ' ORDER BY 1 LIMIT 100 OFFSET :offset',
                     [':subject' => $context->subjectPersonId, ':offset' => $offset],
@@ -85,10 +86,8 @@ final readonly class PersonalDataContributor implements Contributor
                     unset($row['storageKey']);
                     $records[] = ['type' => $type, ...$row];
                     if ($type === 'version' && is_string($key)) {
-                        if ($records !== []) {
-                            yield new PersonalDataSection($this->code(), $this->categories(), $records);
-                            $records = [];
-                        }
+                        yield new PersonalDataSection($this->code(), $this->categories(), $records);
+                        $records = [];
                         $stream = $this->files->open($key);
                         $hash = hash_init('sha256');
                         $size = 0;

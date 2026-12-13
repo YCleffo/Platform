@@ -11,6 +11,7 @@ import type { ControlSession } from '@/shared/types';
 
 vi.mock('@/core/api', () => ({
   commercialAuth: {
+    passkeys: vi.fn(),
     mfaStatus: vi.fn(),
     sessions: vi.fn(),
     beginTotpSetup: vi.fn(),
@@ -71,6 +72,7 @@ async function mountSecuritySettings(billingAccount?: string) {
 describe('SecuritySettingsView', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(commercialAuth.passkeys).mockResolvedValue([]);
     vi.mocked(commercialAuth.mfaStatus).mockResolvedValue({
       enabled: false,
       factor_id: null,

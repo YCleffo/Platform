@@ -5,6 +5,10 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { i18n } from '@/shared/i18n';
 import AppCalendar from '@/shared/ui/calendar/AppCalendar.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { ApiResponseError } from '@/shared/api/errors';
+import { formatNumber } from '@/shared/formatting/number';
 import { educationApi } from '../api';
 import { homeworkApi } from '../homework/api';
 import { activityApi } from '../activityApi';
@@ -97,7 +101,7 @@ it('loads student activity progress and lessons for the visible calendar period 
   }
 });
 
-it('keeps independent student results visible when the progress summary fails and avoids loading unused homework pages', async () => {
+async function openProgress() {
   studentSession.organizationId = 'school-a';
   coreAdminSession.set({
     accessToken: 'student',
@@ -156,9 +160,13 @@ it('keeps independent student results visible when the progress summary fails an
     ],
   });
   await router.push('/student/progress');
-  const wrapper = mount(PortalSectionView, {
+  return mount(PortalSectionView, {
     global: { plugins: [createPinia(), router, i18n], stubs: { RouterLink: true } },
   });
+}
+
+it('keeps independent student results visible when the progress summary fails and avoids loading unused homework pages', async () => {
+  const wrapper = await openProgress();
   try {
     await flushPromises();
     expect(wrapper.findAll('h1')).toHaveLength(1);
@@ -175,5 +183,113 @@ it('keeps independent student results visible when the progress summary fails an
     );
   } finally {
     wrapper.unmount();
+  }
+});
+
+const result = {
+  attemptId: '00000000-0000-4000-8000-000000000001',
+  durationSeconds: 25,
+  language: 'en',
+  keystrokes: 52,
+  correctChars: 49,
+  errors: 3,
+  wpm: 23.5,
+  accuracy: 94.23,
+  createdAt: '2026-12-01T10:05:00Z',
+} as const;
+const typingPage = {
+  items: [result],
+  best: { ...result, attemptId: '00000000-0000-4000-8000-000000000002', wpm: 62.7 },
+  limit: 50,
+  offset: 0,
+  nextOffset: null,
+};
+
+it('filters training history on the server, shows the all-time record and drops stale results on school change', async () => {
+  const wrapper = await openProgress();
+  const request = vi.spyOn(coreAdminHttp, 'request');
+  let reply!: (value: unknown) => void;
+  const pending = new Promise((resolve) => {
+    reply = resolve;
+  });
+  request.mockResolvedValueOnce({ ...typingPage, nextOffset: 50 }).mockReturnValueOnce(pending);
+  try {
+    await flushPromises();
+    expect(request).not.toHaveBeenCalled();
+    await wrapper.get('#history-typing-only').setValue(true);
+    await flushPromises();
+    expect(request).toHaveBeenCalledExactlyOnceWith('/education/student/typing?offset=0', {
+      method: 'GET',
+      headers: { 'X-Education-Organization': 'school-a' },
+      signal: expect.any(AbortSignal),
+    });
+    const loc = i18n.global.locale.value;
+    expect(wrapper.text()).toContain(i18n.global.t('education.allTimeTypingBest'));
+    expect(wrapper.text()).toContain(formatNumber(typingPage.best.wpm, loc));
+    expect(wrapper.text()).toContain(formatNumber(result.wpm, loc));
+    expect(wrapper.text()).not.toContain('Practice');
+    const pager = wrapper
+      .findAllComponents(AppPagination)
+      .find((item) => item.props('label') === i18n.global.t('education.trainingHistory'));
+    expect(pager?.props('nextOffset')).toBe(50);
+    pager!.vm.$emit('update:offset', 50);
+    await flushPromises();
+    expect(request).toHaveBeenLastCalledWith(
+      '/education/student/typing?offset=50',
+      expect.anything(),
+    );
+    const signal = request.mock.calls[1]![1]!.signal;
+    studentSession.organizationId = 'school-b';
+    expect(signal?.aborted).toBe(true);
+    reply({ ...typingPage, offset: 50 });
+    await flushPromises();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(studentPortalApi.attempts).toHaveBeenLastCalledWith(
+      'school-b',
+      0,
+      expect.any(AbortSignal),
+    );
+    expect(wrapper.text()).toContain('Practice');
+    expect(wrapper.text()).not.toContain(i18n.global.t('education.allTimeTypingBest'));
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('keeps the history filter available when no typing results match and returns to all attempts', async () => {
+  const wrapper = await openProgress();
+  const typing = vi.spyOn(studentPortalApi, 'typingHistory').mockResolvedValue({
+    ...typingPage,
+    items: [],
+    best: null,
+  });
+  try {
+    await flushPromises();
+    await wrapper.get('#history-typing-only').setValue(true);
+    await flushPromises();
+    expect(wrapper.text()).toContain(i18n.global.t('education.noTypingResults'));
+    expect(wrapper.text()).not.toContain(i18n.global.t('education.allTimeTypingBest'));
+    await wrapper.get('#history-typing-only').setValue(false);
+    await flushPromises();
+    expect(wrapper.text()).toContain('Practice');
+    expect(typing).toHaveBeenCalledTimes(1);
+    expect(studentPortalApi.attempts).toHaveBeenCalledTimes(2);
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('rejects mismatched offsets, a malformed record or an invalid accuracy before displaying results', async () => {
+  const request = vi.spyOn(coreAdminHttp, 'request');
+  for (const invalid of [
+    { offset: 50 },
+    { nextOffset: 0 },
+    { best: {} },
+    { items: [{ ...result, accuracy: 101 }] },
+  ]) {
+    request.mockResolvedValueOnce({ ...typingPage, ...invalid });
+    await expect(studentPortalApi.typingHistory('school-a')).rejects.toBeInstanceOf(
+      ApiResponseError,
+    );
   }
 });

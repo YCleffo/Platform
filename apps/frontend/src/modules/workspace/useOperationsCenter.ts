@@ -18,6 +18,7 @@ export type ClientUploadStatus = 'preparing' | 'uploading' | 'completed' | 'canc
 
 export interface ClientUploadEntry {
   id: string;
+  batchId?: string;
   organizationId?: string;
   label: string;
   loaded: number;
@@ -33,6 +34,7 @@ export interface ClientUploadEntry {
 
 export interface UndoToastEntry {
   operationId: string;
+  actionCode: string;
   title: string;
   description?: string;
   undoDeadline: string;
@@ -171,6 +173,7 @@ function createOperationsCenterState() {
     const remaining = computeRemainingSeconds(deadline, nowMs.value);
     const existing = undoQueue.value.find((entry) => entry.operationId === op.id);
     if (existing) {
+      existing.actionCode = op.actionCode;
       existing.title = op.title;
       existing.description = op.description ?? undefined;
       existing.undoDeadline = deadline;
@@ -180,6 +183,7 @@ function createOperationsCenterState() {
       undoQueue.value.unshift(
         reactive({
           operationId: op.id,
+          actionCode: op.actionCode,
           title: op.title,
           description: op.description ?? undefined,
           undoDeadline: deadline,
@@ -193,6 +197,7 @@ function createOperationsCenterState() {
   }
 
   function upsertOperation(op: WorkspaceOperation): void {
+    reconcileUpload(op);
     const idx = operations.value.findIndex((item) => item.id === op.id);
     if (idx >= 0) {
       operations.value[idx] = op;
@@ -276,14 +281,18 @@ function createOperationsCenterState() {
     loading.value = true;
     error.value = '';
     try {
-      const res = await workspaceApi.listOperations({
-        ...params,
-        organizationId: org,
-      }, request.signal);
+      const res = await workspaceApi.listOperations(
+        {
+          ...params,
+          organizationId: org,
+        },
+        request.signal,
+      );
       if (request.signal.aborted) return;
       operations.value = res.items ?? [];
       nowMs.value = Date.now();
       for (const op of operations.value) {
+        reconcileUpload(op);
         syncUndoEntryFromOp(op);
       }
     } catch (caught) {
@@ -383,6 +392,38 @@ function createOperationsCenterState() {
 
   function dismissUpload(uploadId: string): void {
     clientUploads.value = clientUploads.value.filter((item) => item.id !== uploadId);
+  }
+
+  function reconcileUpload(op: WorkspaceOperation): void {
+    if (op.entityType !== 'workspace.upload' || !op.entityId || op.status !== 'completed') return;
+    const entry = clientUploads.value.find(
+      (item) => item.organizationId === op.organizationId && item.batchId === op.entityId,
+    );
+    if (entry) dismissUpload(entry.id);
+  }
+
+  function canSaveUpload(upload: ClientUploadEntry): boolean {
+    return (
+      upload.status === 'completed' &&
+      !!organizationId.value &&
+      upload.organizationId === organizationId.value &&
+      typeof globalThis.crypto?.randomUUID === 'function'
+    );
+  }
+
+  async function saveUpload(uploadId: string): Promise<WorkspaceOperation | null> {
+    return runOperationAction(uploadId, async (org, isCurrent) => {
+      const upload = clientUploads.value.find((item) => item.id === uploadId);
+      if (!org || !upload || !canSaveUpload(upload)) return null;
+      // Reuse the batch key after a lost response. The label can contain a private file name.
+      upload.batchId ??= crypto.randomUUID();
+      const op = await workspaceApi.saveUpload(org, upload.batchId);
+      if (isCurrent()) {
+        syncRequest?.abort();
+        upsertOperation(op);
+      }
+      return op;
+    });
   }
 
   function clearCompleted(): void {
@@ -611,6 +652,8 @@ function createOperationsCenterState() {
     syncOperations,
     upsertOperation,
     registerUpload,
+    canSaveUpload,
+    saveUpload,
     cancelUpload,
     dismissUpload,
     clearCompleted,

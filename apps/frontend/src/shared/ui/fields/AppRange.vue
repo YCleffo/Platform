@@ -1,17 +1,22 @@
 <script setup lang="ts">
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { RotateCw } from '@/shared/ui/icons';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import AppStepButton from './AppStepButton.vue';
 
 const props = withDefaults(
   defineProps<{
-    id: string;
+    id?: string;
     label: string;
     min: number;
     max: number;
     step?: number;
-    defaultValue: number;
+    defaultValue?: number;
+    compact?: boolean;
+    valueText?: string;
+    bufferedRatio?: number;
     multiplier?: number;
     suffix?: string;
     disabled?: boolean;
@@ -20,10 +25,17 @@ const props = withDefaults(
   { step: 1, multiplier: 1, suffix: '', disabled: false, description: undefined },
 );
 const model = defineModel<number>({ required: true });
+const uid = useId();
+const id = computed(() => props.id ?? `range-${uid}`);
 const emit = defineEmits<{ start: []; end: [] }>();
-const formatted = computed(
-  () => `${Number((model.value * props.multiplier).toFixed(2))}${props.suffix}`,
-);
+const { locale } = useI18n();
+const formatted = computed(() => {
+  if (props.valueText !== undefined) return props.valueText;
+  const value = model.value * props.multiplier;
+  return props.suffix === '%'
+    ? formatPercent(value, locale.value)
+    : `${formatNumber(value, locale.value)}${props.suffix}`;
+});
 const pressed = ref(false);
 const input = ref<HTMLInputElement>();
 const progress = computed(() =>
@@ -58,7 +70,7 @@ watch(
   },
 );
 function reset(): void {
-  if (props.disabled) return;
+  if (props.disabled || props.defaultValue === undefined) return;
   model.value = props.defaultValue;
   input.value?.focus({ preventScroll: true });
 }
@@ -74,12 +86,19 @@ function change(delta: number): void {
 <template>
   <div
     class="app-range"
-    :class="{ 'app-range--disabled': disabled, 'app-range--pressed': pressed && !disabled }"
+    :class="{
+      'app-range--compact': compact,
+      'app-range--disabled': disabled,
+      'app-range--pressed': pressed && !disabled,
+    }"
     :style="{ '--range-progress': `${progress}%` }"
-    role="group"
-    :aria-labelledby="`${id}-label`"
+    :role="compact ? undefined : 'group'"
+    :aria-labelledby="compact ? undefined : `${id}-label`"
   >
-    <div class="app-range__heading">
+    <div
+      v-if="!compact"
+      class="app-range__heading"
+    >
       <label
         :id="`${id}-label`"
         :for="id"
@@ -87,6 +106,7 @@ function change(delta: number): void {
         {{ label }}
       </label>
       <AppIconButton
+        v-if="defaultValue !== undefined"
         size="xs"
         :class="{ 'layout-hidden': model === defaultValue }"
         :aria-hidden="model === defaultValue || undefined"
@@ -94,11 +114,12 @@ function change(delta: number): void {
         :disabled="disabled || model === defaultValue"
         @click="reset"
       >
-        <RotateCw :size="16" />
+        <RotateCw size="var(--icon-s)" />
       </AppIconButton>
     </div>
     <div class="app-range__track">
       <AppStepButton
+        v-if="!compact"
         class="app-range__step"
         direction="down"
         :field-label="label"
@@ -109,11 +130,18 @@ function change(delta: number): void {
         <span
           class="app-range__rail"
           aria-hidden="true"
-        />
+        >
+          <span
+            v-if="bufferedRatio !== undefined"
+            class="app-range__buffer"
+            :style="{ width: `${Math.min(100, Math.max(0, bufferedRatio * 100))}%` }"
+          />
+        </span>
         <input
           :id="id"
           ref="input"
           type="range"
+          :aria-label="compact ? label : undefined"
           :min="min"
           :max="max"
           :step="step"
@@ -137,6 +165,7 @@ function change(delta: number): void {
         >
           <span class="app-range__thumb" />
           <output
+            v-if="!compact"
             class="app-range__value"
             :for="id"
           >
@@ -145,6 +174,7 @@ function change(delta: number): void {
         </span>
       </div>
       <AppStepButton
+        v-if="!compact"
         class="app-range__step"
         direction="up"
         :field-label="label"
@@ -165,15 +195,18 @@ function change(delta: number): void {
 <style scoped>
 .app-range {
   --range-progress: 0%;
-  --range-rail-size: 4px;
-  --range-thumb-size: 16px;
+  --range-rail-size: var(--space-4);
+  --range-thumb-size: var(--icon-s);
   --range-thumb-inset: calc(var(--range-thumb-size) / 2);
-  --range-thumb-stroke: 2px;
+  --range-thumb-stroke: var(--control-stroke-strong);
   --range-height: var(--control-h-s);
   display: grid;
   gap: var(--space-2);
   margin: var(--space-8) 0;
   min-width: 0;
+}
+.app-range--compact {
+  margin: 0;
 }
 .app-range__heading {
   display: flex;
@@ -278,12 +311,21 @@ function change(delta: number): void {
   pointer-events: none;
 }
 .app-range__rail::before {
+  position: relative;
+  z-index: 1;
   content: '';
   display: block;
   width: var(--range-progress);
   height: 100%;
   border-radius: inherit;
   background: var(--focus-border);
+}
+.app-range__buffer {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background: var(--media-buffer-track);
+  border-radius: inherit;
 }
 .app-range input {
   position: relative;
@@ -327,7 +369,7 @@ function change(delta: number): void {
 }
 .app-range input:focus-visible {
   outline: var(--focus-outline);
-  outline-offset: 2px;
+  outline-offset: var(--space-2);
 }
 .app-range--pressed input:enabled,
 .app-range input:active:enabled {

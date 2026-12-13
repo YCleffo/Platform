@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '@/shared/i18n';
 import { ApiError } from '@/shared/api/errors';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
+import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import { actT } from '../activityI18n';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import QuestionBankDrawer from './QuestionBankDrawer.vue';
 import { activityApi, type UniversalQuestionBankItem } from '../activityApi';
@@ -11,7 +15,11 @@ import { useAssessmentQuestions } from '../composables/useAssessmentQuestions';
 import type { AssessmentQuestion } from '../assessmentTypes';
 
 vi.mock('@/modules/activity/activityApi', () => ({
-  activityApi: { listQuestionBank: vi.fn() },
+  activityApi: {
+    listQuestionBank: vi.fn(),
+    importQuestionBank: vi.fn(),
+    archiveQuestionBankItem: vi.fn(),
+  },
 }));
 
 async function flush(): Promise<void> {
@@ -57,9 +65,89 @@ function deferredQuestions() {
 
 describe('QuestionBankDrawer', () => {
   beforeEach(() => {
+    vi.mocked(activityApi.importQuestionBank).mockReset();
     vi.mocked(activityApi.listQuestionBank)
       .mockReset()
       .mockResolvedValue({ items: [question] });
+  });
+
+  it('imports a confirmed JSON batch from an empty bank and reports skipped duplicates', async () => {
+    vi.mocked(activityApi.listQuestionBank).mockResolvedValueOnce({ items: [] });
+    const send = vi.mocked(activityApi.importQuestionBank).mockResolvedValue({
+      items: [question],
+      importedCount: 1,
+      skippedCount: 1,
+    });
+    const wrapper = mountDrawer();
+    try {
+      await flush();
+      const panel = wrapper.getComponent(AppDisclosure);
+      await panel.get('button').trigger('click');
+      const items = [question, question];
+      panel
+        .getComponent(AppFileDropzone)
+        .vm.$emit('select', [new File([JSON.stringify({ items })], 'bank.json')]);
+      await flush();
+      expect(send).not.toHaveBeenCalled();
+      const submit = panel
+        .findAllComponents(AppButton)
+        .find((button) => button.props('leadingIcon') === 'upload')!;
+      void submit.trigger('click');
+      await submit.trigger('click');
+      await flush();
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledWith('org-1', items, expect.anything());
+      expect(panel.get('[role="status"]').text()).toBe(
+        actT('bankImportResult', { added: 1, skipped: 1 }),
+      );
+      expect(activityApi.listQuestionBank).toHaveBeenCalledTimes(2);
+      expect(document.body.textContent).toContain('Pick one');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('keeps failed rows identifiable and discards a pending import when the organization changes', async () => {
+    const send = vi
+      .mocked(activityApi.importQuestionBank)
+      .mockRejectedValueOnce(new ApiError(422, 'invalid_answer_key', '', null, { itemNumber: 2 }))
+      .mockReturnValueOnce(new Promise(() => {}));
+    const wrapper = mountDrawer();
+    try {
+      await flush();
+      const panel = wrapper.getComponent(AppDisclosure);
+      await panel.get('button').trigger('click');
+      const input = panel.getComponent(AppFileDropzone);
+      for (const data of [
+        '{',
+        '{"items":[]}',
+        JSON.stringify({ items: Array(201).fill(question) }),
+      ]) {
+        input.vm.$emit('select', [new File([data], 'bank.json')]);
+        await flush();
+        expect(input.props('error')).toBe(actT('bankInvalidFile'));
+        expect(send).not.toHaveBeenCalled();
+      }
+      input.vm.$emit('select', [
+        new File([JSON.stringify({ items: [question, {}] })], 'bank.json'),
+      ]);
+      await flush();
+      const submit = panel
+        .findAllComponents(AppButton)
+        .find((button) => button.props('leadingIcon') === 'upload')!;
+      await submit.trigger('click');
+      await flush();
+      expect(input.props('error')).toBe(actT('bankInvalidItem', { num: 2 }));
+      await submit.trigger('click');
+      const signal = send.mock.calls[1]![2];
+      await wrapper.setProps({ organizationId: 'org-2' });
+      await flush();
+      expect(signal.aborted).toBe(true);
+      expect(wrapper.getComponent(AppFileDropzone).props('modelValue')).toBeNull();
+      expect(wrapper.getComponent(AppFileDropzone).props('error')).toBe('');
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('offers only question types supported by the assessment constructor', async () => {
@@ -179,6 +267,81 @@ describe('QuestionBankDrawer', () => {
       pendingSearch.resolve({ items: [question] });
       await flush();
       expect(document.body.textContent).not.toContain('Pick one');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('archives once, keeps the query and restores from the archive without inserting the question', async () => {
+    let archived = false;
+    vi.mocked(activityApi.listQuestionBank).mockImplementation(async (_, params) => ({
+      items: !!params?.archived === archived ? [question] : [],
+    }));
+    const change = vi
+      .mocked(activityApi.archiveQuestionBankItem)
+      .mockImplementation(async (_, id, restore) => {
+        archived = !restore;
+        return { id, archived };
+      });
+    const wrapper = mountDrawer();
+    try {
+      await flush();
+      const search = document.querySelector<HTMLInputElement>('#question-bank-search')!;
+      search.value = 'Pick';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      await flush();
+      const button = (command: 'archive' | 'restore') =>
+        wrapper
+          .getComponent(AppItemList)
+          .findAllComponents(AppButton)
+          .find((action) => action.props('label') === actT(command))!;
+      const archive = button('archive');
+      void archive.trigger('click');
+      await archive.trigger('click');
+      await flush();
+      expect(change).toHaveBeenCalledTimes(1);
+      expect(change).toHaveBeenCalledWith('org-1', 'q-1', false);
+      expect(document.activeElement).toBe(search);
+      expect(document.body.textContent).not.toContain('Pick one');
+      document.querySelector<HTMLInputElement>('#question-bank-archived')!.click();
+      await flush();
+      expect(activityApi.listQuestionBank).toHaveBeenLastCalledWith(
+        'org-1',
+        expect.objectContaining({ archived: true, q: 'Pick' }),
+        expect.anything(),
+      );
+      expect(wrapper.getComponent(AppItemList).text()).not.toContain(actT('addQuestion'));
+      await button('restore').trigger('click');
+      await flush();
+      expect(change).toHaveBeenLastCalledWith('org-1', 'q-1', true);
+      expect(wrapper.emitted('select')).toBeUndefined();
+      expect(document.body.textContent).not.toContain('Pick one');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('does not expose a late archive error to another organization', async () => {
+    let reject!: (error: Error) => void;
+    vi.mocked(activityApi.archiveQuestionBankItem).mockReturnValueOnce(
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    );
+    const wrapper = mountDrawer();
+    try {
+      await flush();
+      await wrapper
+        .getComponent(AppItemList)
+        .findAllComponents(AppButton)
+        .find((action) => action.props('label') === actT('archive'))!
+        .trigger('click');
+      await wrapper.setProps({ organizationId: 'org-2' });
+      await flush();
+      reject(new ApiError(403, 'access_denied', 'Denied'));
+      await flush();
+      expect(document.querySelector('[role="alert"]')).toBeNull();
+      expect(document.body.textContent).toContain('Pick one');
     } finally {
       wrapper.unmount();
     }

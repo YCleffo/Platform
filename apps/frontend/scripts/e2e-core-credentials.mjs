@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { request as playwrightRequest } from 'playwright';
 import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
 import { checkCoreBrowserFixture } from './core-browser-fixture.mjs';
-import { shellAction, launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
+import { virtualPasskey, shellAction, launchBrowser, navigateClientSide, stableScreenshot, totpFactory } from './e2e-support.mjs';
 const env = process.env;
 if (process.argv.includes('--check-guard')) { const gate = await evaluateCoreMutationGate(env); assert.equal(gate.allowed, false); console.log('Core credential mutations refuse without disposable runtime proof.'); process.exit(0); }
 const proof = await playwrightRequest.newContext({ ignoreHTTPSErrors:true }); let gate;
@@ -24,8 +24,7 @@ const page = await context.newPage(); const errors = []; const states = [];
 let access;
 page.on('response', async response => { if (/\/api\/auth\/(login|refresh|passkeys\/authentication\/complete|external\/[^/]+\/callback)$/.test(new URL(response.url()).pathname) && response.ok()) { const body=await response.json().catch(()=>null); if (body?.data?.accessToken) access=body.data.accessToken; } });
 page.on('pageerror', error=>errors.push(error.message)); context.on('page', popup=>popup.on('pageerror',error=>errors.push(error.message)));
-const cdp = await context.newCDPSession(page); await cdp.send('WebAuthn.enable');
-const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator',{ options:{ protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true } });
+const { cdp, authenticatorId } = await virtualPasskey(page);
 let cancelProvider = false; let conflict = false;
 await context.route(/^https:\/\/(accounts\.google\.com|oauth\.telegram\.org)\//,async route=>{
   const url=new URL(route.request().url()); const provider=url.hostname==='accounts.google.com'?'google':'telegram';
@@ -41,8 +40,9 @@ await context.route(/^https:\/\/(accounts\.google\.com|oauth\.telegram\.org)\//,
 });
 const state=()=>fixture('credentials-state',actor.email);
 async function confirmIdentity(){
-  await page.locator('#core-security-confirm-password').fill(actor.password);
-  await page.getByRole('button',{name:'Confirm password',exact:true}).click();
+  const challenge = page.getByRole('dialog',{name:'Confirm your identity',exact:true});
+  await challenge.locator('#core-security-confirm-password').fill(actor.password);
+  await challenge.getByRole('button',{name:'Confirm password',exact:true}).click();
   await page.getByRole('button',{name:'Add a passkey',exact:true}).waitFor();
 }
 async function passwordLogin(){
@@ -57,7 +57,6 @@ async function add(label){
 async function passkeyLogin(){
   await page.goto(env.APP_URL+'/admin/login?redirect=/admin/security/passkeys');
   const completed=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/auth/passkeys/authentication/complete');
-  await page.getByRole('button',{name:'Other sign-in methods',exact:true}).click();
   await page.getByRole('button',{name:'Sign in with a passkey',exact:true}).click();
   const response=await completed; assert.equal(response.status(),200,'real assertion must be accepted'); assert.equal((await response.json()).data.status,'authenticated');
   await page.waitForURL(url=>url.pathname==='/admin/security/passkeys');
@@ -103,6 +102,29 @@ try {
   states.push('100 authenticated read requests at concurrency 20 preserve credential/account isolation without retries');
   fixture('age-session',actor.email); await page.getByRole('button',{name:'Remove passkey Replacement key',exact:true}).click(); await page.getByRole('dialog').getByRole('button',{name:'Remove passkey',exact:true}).click(); await page.getByRole('button',{name:'Confirm your identity',exact:true}).click(); await page.getByRole('button',{name:'Sign out and sign in again',exact:true}).waitFor(); assert.equal(state().passkeys.filter(key=>key.revoked_at===null).length,1);
   await page.getByRole('button',{name:'Sign out and sign in again',exact:true}).click(); await page.waitForURL(url=>url.pathname==='/admin/login'); await passkeyLogin(); states.push('expired recent authentication rejects mutation; explicit reauthentication restores the same account');
+  await navigateClientSide(page, '/admin/security/mfa');
+  await page.getByRole('button', { name: 'Connect authenticator', exact: true }).click();
+  const nextCode = totpFactory((await page.getByTestId('authenticator-setup-secret').textContent()).trim());
+  await page.locator('#core-mfa-code').fill(await nextCode());
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click();
+  await page.getByTestId('recovery-codes').locator('li').first().waitFor();
+  await page.getByRole('button', { name: 'I have saved the codes', exact: true }).click();
+  await shellAction(page, 'logout', 'Sign out');
+  await page.waitForURL(url => url.pathname === '/admin/login');
+  await page.goto(env.APP_URL + '/admin/security/mfa');
+  await page.waitForURL(url => url.pathname === '/admin/login' && url.searchParams.get('redirect') === '/admin/security/mfa');
+  const assertion = page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/passkeys/authentication/complete');
+  await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
+  const challenge = (await (await assertion).json()).data;
+  assert.equal(challenge.status, 'mfa_required');
+  assert.ok(!challenge.accessToken && !challenge.refreshToken);
+  await page.locator('#admin-totp').waitFor();
+  const verification = page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/mfa/verify');
+  await page.locator('#admin-totp').fill(await nextCode());
+  assert.equal((await (await verification).json()).data.status, 'authenticated');
+  await page.waitForURL(url => url.pathname === '/admin/security/mfa');
+  await page.getByRole('button', { name: 'Disable MFA', exact: true }).waitFor();
+  states.push('passkey with TOTP enabled issues no login tokens until the authenticator code is verified');
   assert.deepEqual(errors,[]); writeFileSync('screenshots/core-credentials-real-results.json',JSON.stringify({passed:true,realBackend:true,virtualAuthenticator:true,syntheticOidcTransport:true,load,states},null,2)); console.log(JSON.stringify({passed:true,realBackend:true,virtualAuthenticator:true,syntheticOidcTransport:true,load,states}));
 } catch(error){await page.screenshot({path:'screenshots/core-credentials-real-failure.png'}).catch(()=>{});throw error;}
 finally{await browser.close();}

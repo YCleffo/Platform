@@ -113,9 +113,6 @@ final readonly class EducationFileService
     {
         $file = $this->fileForDownload($scope, $id);
         $stream = $this->files->open($file['storageKey'], (int) $file['sizeBytes'], $file['sha256']);
-        if (!is_resource($stream)) {
-            throw new EducationError(500, 'file_open_failed');
-        }
         return [
             'stream' => $stream,
             'name' => $file['name'],

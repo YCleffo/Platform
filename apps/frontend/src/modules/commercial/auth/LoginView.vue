@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAsyncAction } from '@/shared/composables/useAsyncAction';
@@ -13,7 +13,9 @@ const route = useRoute();
 const redirectTarget = computed(() =>
   typeof route.query.redirect === 'string' ? route.query.redirect : null,
 );
-const controller = new AbortController();
+let controller = new AbortController();
+const usePasskey = ref(false);
+const passkeySubmitted = ref(false);
 let active = true;
 
 onBeforeUnmount(() => {
@@ -30,8 +32,13 @@ const form = useForm({
 });
 
 const { submitting, message, run } = useAsyncAction(async () => {
-  await auth.login(form.values.email, form.values.password, controller.signal);
-  if (!active) {
+  controller = new AbortController();
+  if (usePasskey.value)
+    await auth.loginWithPasskey(controller.signal, () => {
+      passkeySubmitted.value = true;
+    });
+  else await auth.login(form.values.email, form.values.password, controller.signal);
+  if (!active || controller.signal.aborted) {
     return;
   }
   if (auth.mfaChallenge !== null) {
@@ -44,10 +51,10 @@ const { submitting, message, run } = useAsyncAction(async () => {
   await router.push(redirectTarget.value !== null ? redirectTarget.value : { name: 'cabinet' });
 });
 
-async function onSubmit(): Promise<void> {
-  if (!form.validate()) {
-    return;
-  }
+async function onSubmit(passkey = false): Promise<void> {
+  if (submitting.value || (!passkey && !form.validate())) return;
+  usePasskey.value = passkey;
+  passkeySubmitted.value = false;
   await run();
 }
 </script>
@@ -62,8 +69,14 @@ async function onSubmit(): Promise<void> {
     password-id="login-password"
     :email-error="form.errors.email ? $t(form.errors.email) : undefined"
     :password-error="form.errors.password ? $t(form.errors.password) : undefined"
-    :submitting="submitting"
-    @submit="onSubmit"
+    passkey
+    :submitting="submitting && !usePasskey"
+    :disabled="submitting && usePasskey"
+    :passkey-pending="submitting && usePasskey"
+    :passkey-submitted="passkeySubmitted"
+    @passkey="onSubmit(true)"
+    @cancel-passkey="controller.abort()"
+    @submit="onSubmit()"
   >
     <template #notice>
       <p
@@ -93,7 +106,7 @@ async function onSubmit(): Promise<void> {
 <style scoped>
 .auth-form__notice {
   padding: var(--space-12);
-  border: 1px solid var(--success);
+  border: var(--control-stroke) solid var(--success);
   border-radius: var(--radius-control-m);
   background: var(--success-soft);
   color: var(--success-text);

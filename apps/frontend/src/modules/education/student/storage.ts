@@ -1,3 +1,5 @@
+import { isUuid as uuid, isRecord as record, isString as text } from '@/shared/api/guards';
+import { type Guard, pageGuard, instant, integer } from '../educationGuards';
 import { watch } from 'vue';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
@@ -6,7 +8,7 @@ import {
   isSignedObjectRequest,
   type SignedObjectRequest as SignedRequest,
 } from '@/shared/api/signedObjectRequest';
-import type { Page } from '../../education/api';
+import type { Page } from '../educationTypes';
 import {
   assertTransferCurrent,
   hashBlob,
@@ -68,27 +70,6 @@ export interface UploadResult {
   sha256: string;
   size?: number;
 }
-
-type Guard<T> = (value: unknown) => value is T;
-const record = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-const text = (value: unknown): value is string => typeof value === 'string';
-const uuid = (value: unknown): value is string =>
-  text(value) && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
-const instant = (value: unknown): value is string =>
-  text(value) && Number.isFinite(Date.parse(value)) && value.includes('T');
-const integer = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-const pageGuard =
-  <T>(item: Guard<T>): Guard<Page<T>> =>
-  (v): v is Page<T> =>
-    record(v) &&
-    Array.isArray(v.items) &&
-    v.items.length <= 50 &&
-    v.items.every(item) &&
-    integer(v.limit) &&
-    integer(v.offset) &&
-    (v.nextOffset === null || integer(v.nextOffset));
 
 const spaceGuard: Guard<StorageSpace> = (v): v is StorageSpace =>
   record(v) &&
@@ -452,7 +433,7 @@ export const storageApi = {
     const query = new URLSearchParams({ folder, offset: String(offset) });
     const endpoint = `${storagePath}/files?${query}`;
     const page = await get(endpoint, org, directoryGuard, signal);
-    if (page.offset !== offset || (page.nextOffset !== null && page.nextOffset <= offset)) {
+    if (page.offset !== offset) {
       throw new ApiResponseError(endpoint);
     }
     return page;

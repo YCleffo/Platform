@@ -123,7 +123,7 @@ const format = (value: number) => formatNumber(value, locale.value);
   padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-control-s);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   font-variant-numeric: tabular-nums;
 }
 

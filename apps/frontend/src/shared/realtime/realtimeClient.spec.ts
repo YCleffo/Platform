@@ -121,6 +121,63 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
     vi.stubGlobal('WebSocket', originalWs);
   });
 
+  it('deduplicates and batches presence lookups by 100 UUIDs in the connected organization', async () => {
+    const client = new PlatformRealtimeClient();
+    await client.connect('org-1');
+    const request = vi.mocked(coreAdminHttp.request).mockClear();
+    const ids = Array.from(
+      { length: 101 },
+      (_, index) => '01900000-0000-7000-abcd-' + String(index).padStart(12, '0'),
+    );
+    const present = { personId: ids[0], status: 'online', lastSeenAt: null };
+    const offline = { personId: ids[100], status: 'offline', lastSeenAt: null };
+    request
+      .mockResolvedValueOnce({
+        items: [present, present, offline, { ...present, personId: ids[3], status: 'unknown' }],
+      })
+      .mockResolvedValueOnce({ items: [offline] });
+    expect(await client.fetchPresences('org-2', ids)).toEqual([]);
+    expect(await client.fetchPresences('org-1', ['invalid', ids.join(',')])).toEqual([]);
+    expect(request).not.toHaveBeenCalled();
+    expect(await client.fetchPresences('org-1', [...ids, ids[0]!.toUpperCase()])).toEqual([
+      present,
+      offline,
+    ]);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenNthCalledWith(
+      1,
+      '/realtime/presence?personIds=' + encodeURIComponent(ids.slice(0, 100).join(',')),
+      expect.objectContaining({ headers: { 'X-Platform-Organization': 'org-1' }, method: 'GET' }),
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      2,
+      '/realtime/presence?personIds=' + ids[100],
+      expect.any(Object),
+    );
+    client.disconnect();
+  });
+
+  it('cancels presence reads on room changes and clears stale results on session changes', async () => {
+    const client = new PlatformRealtimeClient();
+    await client.connect('org-1');
+    const personId = '01900000-0000-7000-abcd-000000000001';
+    const request = vi
+      .mocked(coreAdminHttp.request)
+      .mockClear()
+      .mockResolvedValue({
+        items: [{ personId, status: 'online', lastSeenAt: null }],
+      });
+    const room = new AbortController();
+    const first = client.fetchPresences('org-1', [personId], room.signal);
+    room.abort();
+    expect(await first).toEqual([]);
+    expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    const second = client.fetchPresences('org-1', [personId]);
+    client.disconnect();
+    expect(await second).toEqual([]);
+    expect(request.mock.calls[1]?.[1]?.signal?.aborted).toBe(true);
+  });
+
   it('shares one ticket request among concurrent consumers in the same organization', async () => {
     const client = new PlatformRealtimeClient();
     await Promise.all([client.connect('org-1'), client.connect('org-1'), client.connect('org-1')]);

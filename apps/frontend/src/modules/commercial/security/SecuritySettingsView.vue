@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isUuid } from '@/shared/api/guards';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
@@ -17,6 +18,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppSessionList, { type AppSessionItem } from '@/shared/ui/settings/AppSessionList.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
+import AppPasskeys from '@/shared/ui/settings/AppPasskeys.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
@@ -70,6 +72,17 @@ watch(
 );
 
 const sensitive = useSensitiveAction([sessionEpoch]);
+const confirmingPasskeys = ref(false);
+const passkeyRevision = ref(0);
+function confirmPasskeys(): void {
+  confirmingPasskeys.value = true;
+  sensitive.reauthOpen.value = true;
+}
+function cancelConfirmation(): void {
+  confirmingPasskeys.value = false;
+  sensitive.cancel();
+}
+watch(sessionEpoch, cancelConfirmation, { flush: 'sync' });
 const { reauthOpen: sensitiveReauthOpen, run: runSensitive, busy: actionBusy } = sensitive;
 watch(sensitive.error, (failure) => {
   if (!failure) return;
@@ -104,9 +117,7 @@ const sessionItems = computed<AppSessionItem[]>(() =>
 );
 const billingReturn = computed(() => {
   const id = route.query.billingAccount;
-  return typeof id === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
-    ? { name: 'account-billing', params: { accountId: id } }
-    : undefined;
+  return isUuid(id) ? { name: 'account-billing', params: { accountId: id } } : undefined;
 });
 
 onMounted(() => {
@@ -123,6 +134,11 @@ function deviceLabel(session: ControlSession): string {
 }
 
 async function onSensitiveReauthenticated(): Promise<void> {
+  if (confirmingPasskeys.value) {
+    confirmingPasskeys.value = false;
+    passkeyRevision.value++;
+    return;
+  }
   await sensitive.resume();
 }
 
@@ -297,6 +313,14 @@ function revokeOtherSessions(): void {
       </AppContentState>
     </AppSettingsSection>
 
+    <AppPasskeys
+      :key="`${sessionEpoch}-${passkeyRevision}`"
+      :epoch="sessionEpoch"
+      :api="commercialAuth"
+      show-title
+      @confirm-identity="confirmPasskeys"
+    />
+
     <AppSettingsSection :title="$t('security.passwordTitle')">
       <template #actions>
         <AppButton
@@ -355,7 +379,7 @@ function revokeOtherSessions(): void {
     <ReauthenticateDialog
       v-model="sensitiveReauthOpen"
       @authenticated="onSensitiveReauthenticated"
-      @cancelled="sensitive.cancel"
+      @cancelled="cancelConfirmation"
     />
     <AppConfirmDialog
       v-model="confirmOpen"

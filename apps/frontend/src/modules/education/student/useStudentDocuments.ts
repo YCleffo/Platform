@@ -7,7 +7,7 @@ import { extractRestoreConflict, workspaceApi } from '@/shared/api/workspaceApi'
 import { useToast } from '@/shared/composables/useToast';
 import { useFileViewer, type ViewerFile } from '@/shared/media/fileViewer';
 import type { TransferProgress } from '../fileTransfer';
-import { useEducationError } from '../resources';
+import { useEducationFeedback } from '../resources';
 import { useEducationI18n } from '../i18n';
 import { studentSession } from './session';
 import {
@@ -19,7 +19,7 @@ import {
   type FileVersion,
   type FileConflict,
 } from './storage';
-import type { Page } from '../api';
+import type { Page } from '../educationTypes';
 
 export interface StudentDocumentsConfirmation {
   title: string;
@@ -32,7 +32,7 @@ export interface StudentDocumentsConfirmation {
 export function useStudentDocuments() {
   const { t } = useEducationI18n();
   const { t: sharedText } = useI18n();
-  const issue = useEducationError();
+  const { issue } = useEducationFeedback();
   const viewer = useFileViewer();
   const toast = useToast();
   const undoToastIds = new Set<number>();

@@ -1,10 +1,6 @@
-import type {
-  AccountRole,
-  CommercialAccountPermissions,
-  CommercialAccountSummary,
-} from '@/shared/types';
+import type { AccountRole, CommercialAccountPermissions } from '@/shared/types';
 
-export type BadgeVariant = 'neutral' | 'primary' | 'success' | 'warning' | 'danger';
+import type { AppBadgeVariant } from '@/shared/ui/feedback/AppBadge.vue';
 
 export interface RoleOption {
   value: AccountRole;
@@ -33,11 +29,11 @@ export function assignableRoles(
   return allowed.filter((role) => role !== currentRole);
 }
 
-export function roleVariant(role: string): BadgeVariant {
+export function roleVariant(role: string): AppBadgeVariant {
   return role === 'owner' ? 'primary' : 'neutral';
 }
 
-export function statusVariant(status: string): BadgeVariant {
+export function statusVariant(status: string): AppBadgeVariant {
   switch (status) {
     case 'active':
       return 'success';
@@ -50,7 +46,7 @@ export function statusVariant(status: string): BadgeVariant {
   }
 }
 
-export function onboardingVariant(state: string): BadgeVariant {
+export function onboardingVariant(state: string): AppBadgeVariant {
   switch (state) {
     case 'ready_for_subscription':
     case 'completed':
@@ -60,9 +56,4 @@ export function onboardingVariant(state: string): BadgeVariant {
     default:
       return 'neutral';
   }
-}
-
-export function accountInitials(account: CommercialAccountSummary): string {
-  const name = account.display_name.trim();
-  return name === '' ? '?' : name.charAt(0).toUpperCase();
 }

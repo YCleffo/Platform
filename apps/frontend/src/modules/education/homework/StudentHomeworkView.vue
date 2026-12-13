@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { educationStatusVariant } from '../status';
 import { actT } from '@/modules/activity/activityI18n';
-import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import { formatDateTime } from '@/shared/formatting/date';
 import { formatPercent } from '@/shared/formatting/number';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -13,17 +15,20 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import type { ActivityFinishedResult } from '@/modules/activity/activityApi';
 import { useEducationI18n } from '../i18n';
-import { useEducationError } from '../resources';
-import { studentSession } from '../student/session';
-import EducationState from '../EducationState.vue';
+import { useEducationFeedback } from '../resources';
+import { studentRunnerContext, studentSession } from '../student/session';
 import HomeworkFiles from './HomeworkFiles.vue';
+import HomeworkActivitySummary from './HomeworkActivitySummary.vue';
 import HomeworkAnswerHistory from './HomeworkAnswerHistory.vue';
-import StudentAssessmentRunner from '../assessment/StudentAssessmentRunner.vue';
+import ActivityRunnerView from '@/modules/activity/ActivityRunnerView.vue';
 import { homeworkApi } from './api';
-import { useOrganizationMutation, useOrganizationResource } from '../organizationResource';
+import {
+  useOrganizationMutation,
+  useOrganizationResource,
+} from '@/shared/composables/useOrganizationResource';
 const route = useRoute(),
   { t, locale } = useEducationI18n(),
-  issue = useEducationError();
+  { issue, stateError } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? '')),
   org = () => studentSession.organizationId;
 const { data, loading, error, refresh } = useOrganizationResource(
@@ -36,7 +41,7 @@ const text = ref(''),
   saved = ref(false),
   confirm = ref(false);
 const submitKeys = new Map<string, string>();
-const showAssessmentModal = ref(false);
+const runningActivity = ref(false);
 watch(data, (value) => {
   if (value) text.value = value.submission.text;
 });
@@ -46,7 +51,7 @@ watch(
     text.value = '';
     saved.value = false;
     confirm.value = false;
-    showAssessmentModal.value = false;
+    runningActivity.value = false;
     submitKeys.clear();
   },
   { flush: 'sync' },
@@ -54,6 +59,14 @@ watch(
 const activity = computed(
   () => data.value && ['typing', 'activity'].includes(data.value.assignment.type),
 );
+const trainerPath = computed(() => {
+  const assignment = data.value?.assignment;
+  if (assignment?.activityCode === 'platform-logic') return '/student/logic/platform-logic';
+  if (assignment?.type === 'typing' || assignment?.activityCode === 'platform-typing') {
+    return '/student/typing/platform-typing';
+  }
+  return null;
+});
 const editable = computed(
   () =>
     !!data.value &&
@@ -80,7 +93,7 @@ const canSubmit = computed(
         : !!text.value.trim() || data.value.submission.files.length > 0),
 );
 
-async function onAssessmentComplete(result: ActivityFinishedResult): Promise<void> {
+async function onActivityComplete(result: ActivityFinishedResult): Promise<void> {
   if (result.state === 'PENDING_REVIEW') return;
   const organization = org();
   const homework = id.value;
@@ -88,7 +101,7 @@ async function onAssessmentComplete(result: ActivityFinishedResult): Promise<voi
     () => homeworkApi.attachActivity(organization, homework, result.attemptId),
     (answer) => {
       data.value = answer;
-      showAssessmentModal.value = false;
+      runningActivity.value = false;
     },
   );
 }
@@ -134,17 +147,21 @@ async function reconcile(): Promise<void> {
         :back-to="'/student/homework'"
       />
     </template>
-    <EducationState
+    <AppContentState
       :loading="loading"
-      :error="error"
+      v-bind="stateError(error)"
+      retry
       @retry="refresh"
     />
     <template v-if="data">
       <AppPageSection>
         <div class="app-inline-actions">
-          <EducationStatusBadge :status="data.submission.state">
+          <AppBadge
+            size="s"
+            :variant="educationStatusVariant(data.submission.state)"
+          >
             {{ t(`education.homework${data.submission.state}`) }}
-          </EducationStatusBadge>
+          </AppBadge>
           <span>{{ t(`education.homework${data.assignment.status}`) }}</span>
         </div>
         <p class="app-multiline">{{ data.assignment.description }}</p>
@@ -181,67 +198,45 @@ async function reconcile(): Promise<void> {
       </AppPageSection>
       <AppPageSection :title="t('education.homeworkAnswer')">
         <template v-if="activity">
-          <p>
-            {{
-              data.assignment.activityCode === 'platform-logic'
-                ? 'Platform Logic'
-                : data.assignment.activityCode === 'platform-assessment'
-                  ? 'Platform Assessment'
-                  : 'Platform Typing'
-            }}
-          </p>
-          <template v-if="data.assignment.activityCode === 'platform-assessment'">
+          <HomeworkActivitySummary :assignment="data.assignment" />
+          <AppButton
+            v-if="editable && trainerPath"
+            :to="{ path: trainerPath, query: { homework: id } }"
+            variant="primary"
+          >
+            {{ t('education.homeworkRunActivity') }}
+          </AppButton>
+          <template
+            v-else-if="editable && data.recipient.activityId && data.recipient.activityAssignmentId"
+          >
             <AppButton
-              v-if="
-                !showAssessmentModal &&
-                editable &&
-                data.recipient.activityAssignmentId &&
-                data.assignment.activityConfig.assessmentId
-              "
-              type="button"
-              @click="showAssessmentModal = true"
-              variant="primary"
+              v-if="!runningActivity"
+              @click="runningActivity = true"
             >
-              {{ t('education.takeAssessment') }}
-            </AppButton>
-            <StudentAssessmentRunner
-              v-if="showAssessmentModal"
-              :assessment-id="data.assignment.activityConfig?.assessmentId"
-              :assignment-id="data.recipient.activityAssignmentId ?? undefined"
-              show-close
-              @finished="onAssessmentComplete"
-              @close="showAssessmentModal = false"
-            />
-          </template>
-          <template v-else>
-            <p>
-              {{
-                data.assignment.activityConfig.timeLimitSeconds
-                  ? `${data.assignment.activityConfig.timeLimitSeconds} ${t('education.seconds')}`
-                  : `${data.assignment.activityConfig.rounds ?? 5} ${t('education.logicRounds')}`
-              }}
-              · {{ data.assignment.activityConfig.language.toUpperCase() }} ·
-              {{ t('education.homeworkMaxAttempts') }}: {{ data.assignment.maxAttempts }} ·
               {{
                 t(
-                  `education.homework${data.assignment.attemptPolicy[0]!.toUpperCase()}${data.assignment.attemptPolicy.slice(1)}`,
+                  data.assignment.activityCode === 'platform-assessment'
+                    ? 'education.takeAssessment'
+                    : 'education.homeworkRunActivity',
                 )
               }}
-            </p>
-            <AppButton
-              v-if="editable"
-              :to="{
-                path:
-                  data.assignment.activityCode === 'platform-logic'
-                    ? '/student/logic/platform-logic'
-                    : '/student/typing/platform-typing',
-                query: { homework: id },
-              }"
-              variant="primary"
-            >
-              {{ t('education.homeworkRunActivity') }}
             </AppButton>
+            <ActivityRunnerView
+              v-else
+              v-bind="studentRunnerContext"
+              :activity-id="data.recipient.activityId"
+              :assignment-id="data.recipient.activityAssignmentId"
+              show-close
+              @finished="onActivityComplete"
+              @close="runningActivity = false"
+            />
           </template>
+          <p
+            v-else-if="editable"
+            role="status"
+          >
+            {{ t('education.learningAssignmentUnavailable') }}
+          </p>
           <p v-if="data.submission.activityResult">
             <strong>
               {{ t('education.homeworkActivityResult') }}:

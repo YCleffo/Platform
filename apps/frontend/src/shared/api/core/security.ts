@@ -80,13 +80,17 @@ export function isCoreSession(data: unknown): data is CoreOwnSession {
   );
 }
 export const coreSecurity = {
-  async confirmation(): Promise<CoreSecurityConfirmation> {
+  async confirmation(signal?: AbortSignal): Promise<CoreSecurityConfirmation> {
     const path = '/auth/me/security-confirmation';
-    return checked(await coreAdminHttp.get(path), securityConfirmation, path);
+    return checked(await coreAdminHttp.get(path, signal), securityConfirmation, path);
   },
-  async confirmPassword(password: string): Promise<CoreSecurityConfirmation> {
+  async confirmPassword(password: string, signal?: AbortSignal): Promise<CoreSecurityConfirmation> {
     const path = '/auth/me/security-confirmation';
-    return checked(await coreAdminHttp.post(path, { password }), securityConfirmation, path);
+    return checked(
+      await coreAdminHttp.post(path, { password }, signal),
+      securityConfirmation,
+      path,
+    );
   },
   async changePassword(newPassword: string): Promise<void> {
     await coreAdminHttp.post('/auth/me/password/change', { newPassword });

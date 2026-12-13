@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import { useEducationFeedback } from './resources';
 import { computed, nextTick, watch } from 'vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import EducationActionError from './EducationActionError.vue';
 import { attendanceStatuses, attendanceStatusKey, type AttendanceStatus } from './attendance';
 import { useEducationI18n } from './i18n';
+const { actionFailure } = useEducationFeedback();
 
 const props = defineProps<{
   id: string;
@@ -55,10 +57,10 @@ watch(
       size="s"
       @update:model-value="emit('change', String($event))"
     />
-    <EducationActionError
+    <AppErrorState
+      inline
       v-if="state && !state.busy"
-      :error="state.error"
-      :uncertain="state.uncertain"
+      v-bind="actionFailure(state.error, state.uncertain)"
       @retry="emit('reconcile')"
     />
   </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppRange from '@/shared/ui/fields/AppRange.vue';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
@@ -125,20 +126,6 @@ function showSeekFeedback(label: string): void {
   seekHintTimer = window.setTimeout(() => {
     seekHintText.value = null;
   }, 700);
-}
-
-function handleSeekInput(event: Event): void {
-  const val = Number((event.target as HTMLInputElement).value);
-  if (Number.isFinite(val)) {
-    seekToRatio(val);
-  }
-}
-
-function handleVolumeInput(event: Event): void {
-  const val = Number((event.target as HTMLInputElement).value);
-  if (Number.isFinite(val)) {
-    setVolume(val);
-  }
 }
 
 function handleVideoTap(event: MouseEvent): void {
@@ -277,7 +264,7 @@ onBeforeUnmount(() => {
       >
         <AppIcon
           :name="isPlaying ? 'pause' : 'play'"
-          :size="18"
+          size="var(--icon-control)"
         />
       </button>
 
@@ -286,20 +273,18 @@ onBeforeUnmount(() => {
       </span>
 
       <div class="app-video-player__progress-wrap">
-        <div
-          class="app-video-player__buffered"
-          :style="{ width: `${Math.round(bufferedRatio * 100)}%` }"
-        />
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.005"
-          :value="progressRatio"
+        <AppRange
+          compact
           class="app-video-player__scrubber"
-          :aria-label="t('media.duration')"
+          :label="t('media.seek')"
+          :value-text="formatClockDuration(currentTime)"
+          :min="0"
+          :max="1"
+          :step="0.005"
+          :model-value="progressRatio"
           :disabled="!duration"
-          @input="handleSeekInput"
+          :buffered-ratio="bufferedRatio"
+          @update:model-value="seekToRatio($event)"
         />
       </div>
 
@@ -312,19 +297,21 @@ onBeforeUnmount(() => {
       >
         <AppIcon
           :name="muted || volume === 0 ? 'volume-off' : 'volume'"
-          :size="18"
+          size="var(--icon-control)"
         />
       </button>
 
-      <input
-        type="range"
-        min="0"
-        max="1"
-        step="0.05"
-        :value="muted ? 0 : volume"
+      <AppRange
+        compact
         class="app-video-player__volume"
-        :aria-label="t('media.volume')"
-        @input="handleVolumeInput"
+        :label="t('media.volume')"
+        :multiplier="100"
+        suffix="%"
+        :min="0"
+        :max="1"
+        :step="0.05"
+        :model-value="muted ? 0 : volume"
+        @update:model-value="setVolume($event)"
       />
 
       <button
@@ -348,7 +335,7 @@ onBeforeUnmount(() => {
       >
         <AppIcon
           name="picture-in-picture"
-          :size="18"
+          size="var(--icon-control)"
         />
       </button>
 
@@ -362,7 +349,7 @@ onBeforeUnmount(() => {
       >
         <AppIcon
           :name="isFullscreen ? 'exit-fullscreen' : 'fullscreen'"
-          :size="18"
+          size="var(--icon-control)"
         />
       </button>
     </div>
@@ -376,13 +363,13 @@ onBeforeUnmount(() => {
   background: var(--media-stage);
   border-radius: var(--radius-card-m);
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   max-width: 100%;
   outline: none;
 }
 
 .app-video-player:focus-visible {
-  outline: 2px solid var(--focus-border);
+  outline: var(--focus-outline);
 }
 
 .app-video-player--fullscreen {
@@ -429,8 +416,8 @@ onBeforeUnmount(() => {
 
 .app-video-player--fullscreen .app-video-player__video,
 .app-video-player--fullscreen .app-video-player__stage :deep(.app-global-media-video) {
-  max-height: calc(100vh - 52px);
-  max-height: calc(100dvh - 52px);
+  max-height: calc(100vh - var(--control-size-l) - var(--space-4));
+  max-height: calc(100dvh - var(--control-size-l) - var(--space-4));
 }
 
 .app-video-player__state {
@@ -476,14 +463,14 @@ onBeforeUnmount(() => {
 .app-video-player__btn {
   background: var(--surface-2);
   color: var(--text-1);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-xs);
   padding: var(--space-4) var(--space-8);
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);
   line-height: var(--type-body-small-line);
   cursor: pointer;
-  min-height: 28px;
+  min-height: var(--control-size-s);
 }
 
 .app-video-player__btn:disabled {
@@ -508,25 +495,16 @@ onBeforeUnmount(() => {
   align-items: center;
 }
 
-.app-video-player__buffered {
-  position: absolute;
-  left: 0;
-  height: 4px;
-  background: var(--media-buffer-track);
-  border-radius: var(--radius-detail-s);
-  pointer-events: none;
-}
-
 .app-video-player__scrubber {
   width: 100%;
-  accent-color: var(--accent);
+
   cursor: pointer;
   margin: 0;
 }
 
 .app-video-player__volume {
-  width: 64px;
-  accent-color: var(--accent);
+  width: var(--space-64);
+
   cursor: pointer;
 }
 
@@ -537,7 +515,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 560px) {
   .app-video-player__volume {
-    width: 52px;
+    width: var(--control-size-l);
   }
 }
 </style>

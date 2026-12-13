@@ -173,6 +173,10 @@ useOverflowMotion(() => (props.animateOverflow ? root.value : null));
   transition: var(--theme-transition);
 }
 
+.app-toolbar__summary:has(> [hidden]:only-child) {
+  display: none;
+}
+
 @media (max-width: 767px) {
   .app-toolbar__filters {
     flex-basis: 100%;

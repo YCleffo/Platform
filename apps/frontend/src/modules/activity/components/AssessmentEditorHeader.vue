@@ -4,7 +4,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { useI18n } from 'vue-i18n';
-import { actT } from '@/modules/activity/activityI18n';
+import { actT, activityStatusLabel } from '@/modules/activity/activityI18n';
 import type { AssessmentStatus } from '../composables/useAssessmentEditorModel';
 
 defineProps<{
@@ -46,7 +46,7 @@ const { t } = useI18n();
         :variant="status === 'PUBLISHED' ? 'success' : 'neutral'"
         size="s"
       >
-        {{ actT(`status${status}`) }} · v{{ versionNumber }}
+        {{ activityStatusLabel(status) }} · v{{ versionNumber }}
       </AppBadge>
       <AppBadge
         v-if="isDirty"
@@ -68,7 +68,7 @@ const { t } = useI18n();
         >
           <AppIcon
             name="arrow-left"
-            :size="16"
+            size="var(--icon-s)"
           />
           {{ actT('backToList') }}
         </AppButton>

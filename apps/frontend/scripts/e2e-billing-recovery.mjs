@@ -1,9 +1,8 @@
 // Real HTTP + PostgreSQL + SMTP + MFA. This covers a zero-price lifecycle, not a paid provider sandbox.
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { browserApi, env, guard, sql, suffix } from './acceptance-support.mjs';
-import { createCommercialAccount, dialog, launchBrowser, navigateClientSide, registerAndVerify, selectDropdown, stableScreenshot } from './e2e-support.mjs';
+import { createCommercialAccount, dialog, launchBrowser, navigateClientSide, registerAndVerify, selectDropdown, stableScreenshot, setupAuthenticator } from './e2e-support.mjs';
 
 await guard();
 const APP = env.APP_URL; const API = env.CONTROL_API_URL;
@@ -14,7 +13,7 @@ UPDATE commercial.plans SET status='published',published_at=now() WHERE code='br
 assert.match(priceId, /^[0-9a-f-]{36}$/);
 const email = `billing-${suffix}@example.test`;
 await registerAndVerify({ api: API, mailpit: env.MAILPIT_URL, email, password: env.E2E_PASSWORD });
-const hostRules = env.E2E_LOOPBACK_ALIAS === '1' ? 'MAP e2e.platform.test 127.0.0.1' : env.E2E_BROWSER_HOST_RULES;
+const hostRules = env.E2E_LOOPBACK_ALIAS === '1' ? undefined : env.E2E_BROWSER_HOST_RULES;
 const browser = await launchBrowser(hostRules ? { args: [`--host-resolver-rules=${hostRules}`] } : {});
 const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 1000 } });
 await context.addInitScript(() => { localStorage.setItem('platform.locale', 'en'); localStorage.setItem('platform.theme', 'dark'); });
@@ -31,20 +30,6 @@ page.on('response', async response => {
   }
 });
 mkdirSync('screenshots', { recursive: true });
-function codeFactory(secret) {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  const bits = [...secret].map(char => alphabet.indexOf(char).toString(2).padStart(5, '0')).join('');
-  const key = Buffer.from(bits.match(/.{8}/g).map(byte => parseInt(byte, 2)));
-  let previous = 0;
-  return async () => {
-    const counter = Math.max(Math.floor(Date.now() / 30000), previous + 1);
-    const wait = counter * 30000 + 250 - Date.now();
-    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
-    previous = counter; const buffer = Buffer.alloc(8); buffer.writeBigUInt64BE(BigInt(counter));
-    const mac = createHmac('sha1', key).update(buffer).digest(); const offset = mac.at(-1) & 15;
-    return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1000000).padStart(6, '0');
-  };
-}
 async function login(nextCode) {
   await page.goto(APP + '/login'); await page.locator('#login-email').fill(email); await page.locator('#login-password').fill(env.E2E_PASSWORD);
   const session = page.waitForResponse((response) => response.ok() && new URL(response.url()).pathname === '/api/control/me');
@@ -59,11 +44,7 @@ async function login(nextCode) {
 const get = (path) => browserApi(page, user, path);
 try {
   await login(); await navigateClientSide(page, '/settings/security');
-  await page.getByRole('button', { name: 'Connect authenticator', exact: true }).click();
-  const setup = dialog(page, 'Connect authenticator'); await setup.locator('[data-testid="authenticator-setup-secret"]').waitFor();
-  const nextCode = codeFactory((await setup.locator('[data-testid="authenticator-setup-secret"]').textContent()).trim());
-  await setup.locator('#totp-code').fill(await nextCode()); await setup.getByRole('button', { name: 'Confirm code', exact: true }).click();
-  await setup.getByRole('button', { name: 'I have saved the codes', exact: true }).click();
+  const nextCode = await setupAuthenticator(page);
   await navigateClientSide(page, '/cabinet');
   const accountId = await createCommercialAccount(page, `billing-${suffix}`, `Billing ${suffix}`);
   await navigateClientSide(page, `/accounts/${accountId}/billing`);

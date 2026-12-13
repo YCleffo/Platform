@@ -23,6 +23,7 @@ use App\Education\Application\EducationAccess;
 use App\Education\Infrastructure\EducationChatContextPolicy;
 use App\Education\Infrastructure\EducationMediaAccessAuthorizer;
 use App\Media\Application\MediaAccessAuthorizer;
+use App\Media\Infrastructure\NotificationMediaAdapter;
 use App\Notifications\Application\NotificationsService;
 use App\Notifications\Application\BillingNotificationFeedClient;
 use App\Notifications\Application\BillingNotificationRecipientPolicy;
@@ -80,6 +81,7 @@ return [
             $education,
             $container->get(EmailService::class),
             $container->get(BillingNotificationRecipientPolicy::class),
+            class_exists(NotificationMediaAdapter::class) ? $container->get(NotificationMediaAdapter::class) : null,
         );
     },
     RealtimeChannelAuthorizerInterface::class => DefaultRealtimeChannelAuthorizer::class,

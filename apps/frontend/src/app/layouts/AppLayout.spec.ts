@@ -135,6 +135,19 @@ describe('primary navigation', () => {
       await flushPromises();
       expect(router.currentRoute.value.path).toBe('/');
 
+      // Query-only navigation preserves the mounted route, but must cancel a stale drag.
+      touch(main, 'touchstart', 220, 100);
+      touch(main, 'touchmove', 160, 108);
+      await flushPromises();
+      expect(wrapper.get('.app-layout__route').classes()).toContain('app-layout__route--scrubbing');
+      await router.replace('/?page=2');
+      await flushPromises();
+      expect(wrapper.get('.app-layout__route').classes()).not.toContain('app-layout__route--scrubbing');
+      expect(wrapper.get<HTMLElement>('.app-layout__page').element.style.getPropertyValue('--page-scrub-offset')).toBe('0px');
+      touch(main, 'touchend', 120, 108);
+      await flushPromises();
+      expect(router.currentRoute.value.fullPath).toBe('/?page=2');
+
       touch(main, 'touchstart', 220, 100);
       touch(main, 'touchmove', 160, 108);
       await flushPromises();

@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useId, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
+import { useAppearance } from '@/app/appearance';
 import { AppIcon } from '@/shared/ui/icons';
+import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import AppNavLink from './AppNavLink.vue';
+import { transitionTab } from './tabTransition';
 
 defineOptions({ inheritAttrs: false });
 
@@ -36,6 +39,7 @@ const indicator = shallowRef<Record<string, string>>();
 const leftOverflow = ref(false);
 const rightOverflow = ref(false);
 const id = useId();
+const { reducedMotion } = useAppearance();
 
 function updateOverflow(): void {
   const list = listEl.value;
@@ -70,9 +74,23 @@ function tabbable(item: AppTabItem): boolean {
   return !item.disabled && item.value === selectedValue.value;
 }
 
+let selection = 0;
+onBeforeUnmount(() => {
+  selection++;
+});
 function select(item: AppTabItem): void {
-  if (isNavigation.value || item.disabled || item.value === props.modelValue) return;
-  emit('update:modelValue', item.value);
+  if (isNavigation.value || item.disabled) return;
+  const request = ++selection;
+  const previous = props.modelValue;
+  if (item.value === previous) return;
+  const update = () => {
+    if (request !== selection || props.modelValue !== previous) return;
+    if (props.items.some((candidate) => candidate.value === item.value && !candidate.disabled)) {
+      emit('update:modelValue', item.value);
+    }
+  };
+  if (reducedMotion.value) update();
+  else transitionTab(update);
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -162,58 +180,70 @@ watch(
     :aria-label="label"
     @keydown="onKeydown"
   >
-    <div
-      ref="listEl"
-      class="app-tabs__scroll"
-      @scroll.passive="updateOverflow"
+    <AppScrollArea
+      v-model:element="listEl"
+      v-slot="{ viewport }"
+      :rail="false"
+      horizontal
+      hide-scrollbar
     >
       <div
-        ref="trackEl"
-        class="app-tabs__track"
-        role="presentation"
+        v-bind="viewport"
+        class="app-tabs__scroll"
+        @scroll.passive="updateOverflow"
       >
-        <span
-          v-show="indicator"
-          class="app-segmented-indicator app-tabs__indicator"
-          :style="indicator"
-          aria-hidden="true"
-        />
-        <component
-          :is="isNavigation ? (item.disabled ? 'span' : AppNavLink) : 'button'"
-          v-for="item in items"
-          :key="item.value"
-          :id="!isNavigation && $slots.panel ? tabId(item.value) : undefined"
-          :to="isNavigation && !item.disabled ? item.to : undefined"
-          :current="isNavigation && !item.disabled ? item.value === selectedValue : undefined"
-          :type="!isNavigation ? 'button' : undefined"
-          :role="isNavigation ? (item.disabled ? 'link' : undefined) : 'tab'"
-          class="app-tabs__tab"
-          :class="{ 'app-tabs__tab--active': item.value === selectedValue }"
-          :data-tab-value="item.value"
-          :aria-selected="
-            isNavigation ? undefined : item.value === selectedValue ? 'true' : 'false'
-          "
-          :aria-controls="!isNavigation && $slots.panel ? panelId(item.value) : undefined"
-          :disabled="!isNavigation ? item.disabled : undefined"
-          :aria-disabled="isNavigation && item.disabled ? 'true' : undefined"
-          :tabindex="isNavigation ? undefined : tabbable(item) ? 0 : -1"
-          @click="select(item)"
+        <div
+          ref="trackEl"
+          class="app-tabs__track"
+          role="presentation"
         >
-          <AppIcon
-            v-if="item.icon"
-            :name="item.icon"
-            :size="16"
-          />
-          <span class="app-tabs__label">{{ item.label }}</span>
           <span
-            v-if="item.count !== undefined && item.count !== '' && item.count !== 0"
-            class="app-tabs__count"
+            v-show="indicator"
+            class="app-segmented-indicator app-tabs__indicator"
+            :style="indicator"
+            aria-hidden="true"
+          />
+          <component
+            :is="isNavigation ? (item.disabled ? 'span' : AppNavLink) : 'button'"
+            v-for="item in items"
+            :key="item.value"
+            :id="!isNavigation && $slots.panel ? tabId(item.value) : undefined"
+            :to="isNavigation && !item.disabled ? item.to : undefined"
+            :current="isNavigation && !item.disabled ? item.value === selectedValue : undefined"
+            :fade="
+              (isNavigation && !item.disabled && !reducedMotion && item.value !== selectedValue) ||
+              undefined
+            "
+            :type="!isNavigation ? 'button' : undefined"
+            :role="isNavigation ? (item.disabled ? 'link' : undefined) : 'tab'"
+            class="app-tabs__tab"
+            :class="{ 'app-tabs__tab--active': item.value === selectedValue }"
+            :data-tab-value="item.value"
+            :aria-selected="
+              isNavigation ? undefined : item.value === selectedValue ? 'true' : 'false'
+            "
+            :aria-controls="!isNavigation && $slots.panel ? panelId(item.value) : undefined"
+            :disabled="!isNavigation ? item.disabled : undefined"
+            :aria-disabled="isNavigation && item.disabled ? 'true' : undefined"
+            :tabindex="isNavigation ? undefined : tabbable(item) ? 0 : -1"
+            @click="select(item)"
           >
-            {{ item.count }}
-          </span>
-        </component>
+            <AppIcon
+              v-if="item.icon"
+              :name="item.icon"
+              size="var(--icon-s)"
+            />
+            <span class="app-tabs__label">{{ item.label }}</span>
+            <span
+              v-if="item.count !== undefined && item.count !== '' && item.count !== 0"
+              class="app-tabs__count"
+            >
+              {{ item.count }}
+            </span>
+          </component>
+        </div>
       </div>
-    </div>
+    </AppScrollArea>
   </component>
   <template v-if="!isNavigation && $slots.panel">
     <div
@@ -242,9 +272,6 @@ watch(
 
 .app-tabs__scroll {
   min-width: 0;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scrollbar-width: none;
 }
 
 .app-tabs::before,
@@ -358,7 +385,7 @@ watch(
 }
 
 .app-tabs__count {
-  min-width: 18px;
+  min-width: var(--icon-control);
   padding: 0 var(--space-4);
   border-radius: var(--radius-badge-pill);
   background: var(--surface-2);

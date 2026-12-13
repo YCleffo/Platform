@@ -4,7 +4,7 @@ import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import type { DriveViewMode } from './driveModel';
 
 const viewMode = defineModel<DriveViewMode>('viewMode', { required: true });
-defineProps<{ fileCount: number; sizeText: string | null }>();
+defineProps<{ fileCount: number; sizeText: string | null; empty?: boolean }>();
 const emit = defineEmits<{ newFolder: [] }>();
 </script>
 
@@ -23,6 +23,7 @@ const emit = defineEmits<{ newFolder: [] }>();
       #actions
     >
       <div
+        v-if="!empty"
         class="cloud-drive__view-switch"
         role="group"
         :aria-label="$t('drive.viewMode')"

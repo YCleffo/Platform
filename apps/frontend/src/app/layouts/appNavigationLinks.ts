@@ -61,16 +61,6 @@ export function useMobileMenuLinks() {
   const detail = computed(() =>
     accountStore.accountDetail?.id === accountId.value ? accountStore.accountDetail : null,
   );
-  const accountInitials = computed(() => {
-    const name = detail.value?.display_name?.trim() ?? '';
-    return name === ''
-      ? '•'
-      : name
-          .split(/\s+/)
-          .slice(0, 2)
-          .map((part) => part[0]?.toUpperCase() ?? '')
-          .join('');
-  });
 
   const workspaceLinks = computed<MenuLink[]>(() => {
     if (!adminAuth.isAuthenticated) return [];
@@ -144,9 +134,7 @@ export function useMobileMenuLinks() {
   const personalLinks = usePersonalSettingsLinks();
 
   return {
-    accountId,
     detail,
-    accountInitials,
     workspaceLinks,
     accountLinks,
     personalLinks,

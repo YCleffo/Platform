@@ -12,7 +12,7 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 50 | 563 | 86 | 197 | 164 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 63 | 628 | 100 | 274 | 181 | 53 |
+| `commercial` | 64 | 636 | 102 | 275 | 185 | 53 |
 | `education` | 55 | 499 | 84 | 124 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 4 | 65 | 6 | 18 | 20 | 0 |
@@ -1585,7 +1585,7 @@
 | Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
 | --- | --- | --- | --- | --- |
 | `id` | `uuid` | нет | uuidv7() | — |
-| `control_user_id` | `uuid` | нет | — | — |
+| `control_user_id` | `uuid` | да | — | — |
 | `token_hash` | `bytea` | нет | — | — |
 | `kind` | `character varying(24)` | нет | — | — |
 | `expires_at` | `timestamp with time zone` | нет | — | — |
@@ -1593,14 +1593,16 @@
 | `consumed_at` | `timestamp with time zone` | да | — | — |
 | `invalidated_at` | `timestamp with time zone` | да | — | — |
 | `created_at` | `timestamp with time zone` | нет | now() | — |
+| `passkey_id` | `uuid` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
 **Внешние ключи:**
 
 - `control_auth_challenges_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
+- `control_auth_challenges_passkey_id_fkey`: `FOREIGN KEY (passkey_id) REFERENCES commercial.control_user_passkeys(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 5, индексы: 4, пользовательские триггеры: 0.
+Проверки CHECK: 5, индексы: 5, пользовательские триггеры: 0.
 
 ## commercial.control_session_refresh_history
 
@@ -1669,6 +1671,26 @@
 - `control_user_email_verifications_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
 Проверки CHECK: 3, индексы: 4, пользовательские триггеры: 0.
+
+## commercial.control_user_passkeys
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `control_user_id` | `uuid` | нет | — | — |
+| `label` | `character varying(160)` | да | — | — |
+| `credential` | `jsonb` | нет | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `last_used_at` | `timestamp with time zone` | да | — | — |
+| `revoked_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Внешние ключи:**
+
+- `control_user_passkeys_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
+
+Проверки CHECK: 1, индексы: 3, пользовательские триггеры: 0.
 
 ## commercial.control_user_password_resets
 

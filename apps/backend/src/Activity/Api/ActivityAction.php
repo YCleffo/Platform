@@ -75,7 +75,7 @@ final readonly class ActivityAction
             }
             return $response;
         } catch (HttpError $error) {
-            return $responses->error($error->reason, $error->status);
+            return $responses->error($error->reason, $error->status, meta: $error->meta);
         }
     }
 }

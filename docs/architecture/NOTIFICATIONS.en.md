@@ -21,6 +21,7 @@ All paths in the table begin with `/api/notifications`. The receiver and scope a
 | `GET /push-status` | Web Push accessibility and subscription status |
 | `GET, POST /push-subscriptions`, `DELETE /push-subscriptions/{id}` | View, register, or cancel device subscription |
 | `GET /push-click/{id}` | Allow targeted route by token in Push |
+| `GET /billing-recipients/{organizationId}` | Read your recipient address and nomination status in the current installation |
 | `PUT, DELETE /billing-recipients/{organizationId}/{bindingId}` | Confirm or cancel receipt of Commercial notifications |
 
 Short messages about action results are displayed globally via `AppToast` through `useToast`. Copying and successful deletion are not recorded in the inbox through this mechanism. Pop-up display of incoming Realtime notifications uses the same component and depends on `displayToasts`. The cancellation of a Workspace action uses the same lower area, preserving its duration and status request.
@@ -63,11 +64,17 @@ Events `notification.created`, `notification.read`, `notification.unread`, `noti
 
 Drive confirms a batch upload once and includes the file count. Processing each file still creates an inbox entry. On success, `notification.created` carries `present=false` so the client refreshes the unread count without another toast or sound. Only a non-family `media` processing failure may carry `kind=media_processing_failed`. The client counts these failures separately from other updates. File names and notification content stay out of these events.
 
+For personal file processing notifications, `GET /api/notifications` may include `fileName` in both the list and grouped items on success or failure. Media looks up current names in one batch per page for files the recipient owns in the current organization. Renames also appear in older entries. Family notifications, inaccessible files and items in the trash omit this field. The notification does not store the name or send it via Realtime, Web Push or email.
+
 ## Email
 
 Transactional emails and security notifications go through the existing `core.outbox_events` and `EmailService`. Product notifications may be duplicated by an email only when the category is explicitly enabled and `NOTIFICATIONS_EMAIL_LINK_BASE` is set; without a absolute application address, the email channel is honestly disabled in the interface. The template `notifications.alert` has RU/EN HTML and plain-text options, encodes variables, and does not contain secrets. Silent hours for regular notifications do not delay critical recovery emails. Mailpit — a test transport, not a production sender.
 
 ## Constraints and usage
+
+Core forms the recipient address from the installation, organization and signed-in account IDs. The address grants no access. When a member opens the panel, Core checks the exact tuple using `POST /api/m2m/billing/recipient/status` with the `entitlements.read` and `usage.write` scopes. Other recipients are never returned. When Commercial is disconnected, the panel reports that billing notifications are disabled.
+
+An owner with recent MFA reads `GET /api/control/accounts/{accountId}/billing-recipients`. Browser assignments include the installation ID from the address and require revoking any previous nomination first. After a remote confirmation, Core keeps the pending status until consent is also saved locally. If remote revocation fails, Core keeps delivery blocked and the recipient can retry.
 
 Actual Web Push delivery depends on browser, OS, system permissions, PWA installation on iOS, and background restrictions in Android. The acceptance of a Push Service message is not a confirmation of display or reading.
 

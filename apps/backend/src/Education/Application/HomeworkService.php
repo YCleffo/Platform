@@ -10,7 +10,12 @@ use App\Core\Time\Application\ClockInterface;
 use DateTimeImmutable;
 use DateTimeZone;
 
-/** One transaction owns each lifecycle transition, history row and extension effect. */
+/**
+ * One transaction owns each lifecycle transition, history row and extension effect.
+ *
+ * @psalm-type SubmissionDetail = array{assignment:array,recipient:array,submission:array,now:string}
+ * @psalm-type AssignmentDetail = array{assignment:array,counts:array,now:string}
+ */
 final readonly class HomeworkService
 {
     public function __construct(
@@ -35,22 +40,34 @@ final readonly class HomeworkService
 
     public function read(string $operation, Scope $scope, array $query = [], ?string $id = null): array
     {
+        if ($operation === 'student_detail' || $operation === 'teacher_detail') {
+            return $this->readDetail($scope, $id, $operation === 'student_detail', $query);
+        }
         $this->authorize($scope, str_starts_with($operation, 'student_'), false);
         $now = $this->now();
         $filters = self::filters($query);
         $offset = Input::page(isset($query['offset']) ? (string) $query['offset'] : null);
         return match ($operation) {
             'teacher_list' => $this->teacherList($scope, $filters, $offset, $now),
-            'teacher_detail' => $this->teacherDetail($scope, Input::uuid($id), $now),
             'teacher_history' => $this->history($scope, Input::uuid($id), $offset, $now),
             'teacher_submissions' => $this->recipientList($scope, Input::uuid($id), $offset, $now),
             'teacher_submission_detail', 'submission_detail' => $this->teacherSubmission($scope, Input::uuid($id), $now),
             'teacher_summary' => [...$this->store->summary($scope, $filters, $now), 'now' => $now],
             'student_list' => $this->studentList($scope, $filters, $offset, $now),
-            'student_detail' => $this->studentDetail($scope, Input::uuid($id), $now),
             'student_summary' => [...$this->store->summary($scope, [], $now), 'now' => $now],
             default => throw new EducationError(404, 'not_found'),
         };
+    }
+
+    /** @return AssignmentDetail|SubmissionDetail */
+    public function readDetail(Scope $scope, ?string $id, bool $student, array $query = []): array
+    {
+        $this->authorize($scope, $student, false);
+        self::filters($query);
+        Input::page(isset($query['offset']) ? (string) $query['offset'] : null);
+        return $student
+            ? $this->studentDetail($scope, Input::uuid($id), $this->now())
+            : $this->teacherDetail($scope, Input::uuid($id), $this->now());
     }
 
     /** @return array<string, mixed> */
@@ -72,6 +89,7 @@ final readonly class HomeworkService
     {
         $this->authorize($scope, in_array($operation, ['save_draft', 'submit'], true), $operation === 'review');
         return $this->store->transaction(function () use ($operation, $scope, $input, $id): array {
+            $key = null;
             // A persisted exact replay bypasses both mutation/audit and extension side effects.
             if (in_array($operation, ['submit', 'review'], true)) {
                 $key = Input::uuid($input['idempotencyKey'] ?? null);
@@ -89,7 +107,7 @@ final readonly class HomeworkService
                     return $replay;
                 }
             }
-            return $this->mutations->run($scope, 'homework_' . $operation, function () use ($operation, $scope, $input, $id): array {
+            return $this->mutations->run($scope, 'homework_' . $operation, function () use ($operation, $scope, $input, $id, $key): array {
                 $now = $this->now();
                 $result = match ($operation) {
                     'create' => $this->create($scope, $input, $now),
@@ -97,12 +115,12 @@ final readonly class HomeworkService
                     'publish', 'close', 'archive' => $this->transition($scope, Input::uuid($id), $input, $operation, $now),
                     'add_recipients' => $this->addRecipients($scope, Input::uuid($id), $input, $now),
                     'save_draft' => $this->saveDraft($scope, Input::uuid($id), $input, $now),
-                    'submit' => $this->submit($scope, Input::uuid($id), $input, $now),
+                    'submit' => $this->submit($scope, Input::uuid($id), $input, $now, $key ?? throw new EducationError(422, 'invalid_id')),
                     'review' => $this->review($scope, Input::uuid($id), $input, $now),
                     default => throw new EducationError(404, 'not_found'),
                 };
-                if (in_array($operation, ['submit', 'review'], true)) {
-                    $this->store->remember($scope, $operation, $input['idempotencyKey'], (string) $id, $input, $result);
+                if ($key !== null) {
+                    $this->store->remember($scope, $operation, $key, (string) $id, $input, $result);
                 }
                 return $result;
             });
@@ -127,6 +145,7 @@ final readonly class HomeworkService
         }
     }
 
+    /** @return AssignmentDetail */
     private function teacherDetail(Scope $scope, string $id, string $now): array
     {
         $assignment = $this->store->teacherAssignment($scope, $id);
@@ -135,6 +154,7 @@ final readonly class HomeworkService
             'counts' => $this->store->summary($scope, [], $now, $id), 'now' => $now];
     }
 
+    /** @return SubmissionDetail */
     private function studentDetail(Scope $scope, string $id, string $now): array
     {
         $recipient = $this->store->studentRecipient($scope, $id);
@@ -143,11 +163,12 @@ final readonly class HomeworkService
         return $this->detail($scope, $assignment, $recipient, $now);
     }
 
+    /** @return SubmissionDetail */
     private function teacherSubmission(Scope $scope, string $id, string $now): array
     {
         $recipient = $this->store->submissionRecipient($scope, $id);
         $assignment = $this->store->teacherAssignment($scope, $recipient['assignmentId']);
-        $this->access->assertResource($scope, 'homework', $assignment['id']);
+        $this->access->assertResource($scope, 'homework', $recipient['assignmentId']);
         $this->access->assertResource($scope, 'student', $recipient['studentId']);
         if (!$this->access->member($recipient['personId'], $scope->organizationId)) {
             throw new EducationError(404, 'not_found');
@@ -155,6 +176,7 @@ final readonly class HomeworkService
         return $this->detail($scope, $assignment, $recipient, $now);
     }
 
+    /** @return SubmissionDetail */
     private function detail(Scope $scope, array $assignment, array $recipient, string $now): array
     {
         return ['assignment' => $this->extensions->assignmentView($scope, $assignment), 'recipient' => $recipient,
@@ -164,12 +186,12 @@ final readonly class HomeworkService
     private function teacherList(Scope $scope, array $filters, int $offset, string $now): array
     {
         $items = $this->store->assignments($scope, $filters, $offset, $now);
-        return [...self::page($items, $offset), 'now' => $now];
+        return [...EducationPage::page($items, $offset), 'now' => $now];
     }
 
     private function studentList(Scope $scope, array $filters, int $offset, string $now): array
     {
-        return [...self::page($this->store->studentAssignments($scope, $filters, $offset, $now), $offset),
+        return [...EducationPage::page($this->store->studentAssignments($scope, $filters, $offset, $now), $offset),
             'counts' => $this->store->summary($scope, [], $now), 'now' => $now];
     }
 
@@ -177,7 +199,7 @@ final readonly class HomeworkService
     {
         $this->store->teacherAssignment($scope, $id);
         $this->access->assertResource($scope, 'homework', $id);
-        return [...self::page($this->store->history($scope, $id, $offset), $offset), 'now' => $now];
+        return [...EducationPage::page($this->store->history($scope, $id, $offset), $offset), 'now' => $now];
     }
 
     private function recipientList(Scope $scope, string $id, int $offset, string $now): array
@@ -189,9 +211,10 @@ final readonly class HomeworkService
             $item['name'] = $this->access->personName($item['personId']);
         }
         unset($item);
-        return [...self::page($items, $offset), 'counts' => $this->store->summary($scope, [], $now, $id), 'now' => $now];
+        return [...EducationPage::page($items, $offset), 'counts' => $this->store->summary($scope, [], $now, $id), 'now' => $now];
     }
 
+    /** @return AssignmentDetail */
     private function create(Scope $scope, array $input, string $now): array
     {
         self::only($input, [...self::FIELDS, 'studentIds']);
@@ -203,6 +226,7 @@ final readonly class HomeworkService
         return $this->teacherDetail($scope, $id, $now);
     }
 
+    /** @return AssignmentDetail */
     private function update(Scope $scope, string $id, array $input, string $now): array
     {
         self::only($input, [...self::FIELDS, 'studentIds', 'version']);
@@ -238,6 +262,7 @@ final readonly class HomeworkService
         return $this->teacherDetail($scope, $id, $now);
     }
 
+    /** @return AssignmentDetail */
     private function transition(Scope $scope, string $id, array $input, string $operation, string $now): array
     {
         self::only($input, ['version']);
@@ -255,8 +280,8 @@ final readonly class HomeworkService
                 $this->assertActiveGroup($scope, $groupId);
                 $members = array_values(array_filter(
                     $this->store->groupRecipients($scope, $groupId),
-                    fn(array $student): bool => $this->access->member($student['personId'], $scope->organizationId)
-                        && $this->access->resourceAllowed($scope->personId, 'student', $student['id']),
+                    fn(array $student): bool => $this->access->member(Input::uuid($student['personId']), $scope->organizationId)
+                        && $this->access->resourceAllowed($scope->personId, 'student', Input::uuid($student['id'])),
                 ));
                 $this->store->addRecipients($scope, $id, $members, $now);
             }
@@ -275,6 +300,7 @@ final readonly class HomeworkService
         return $this->teacherDetail($scope, $id, $now);
     }
 
+    /** @return AssignmentDetail */
     private function addRecipients(Scope $scope, string $id, array $input, string $now): array
     {
         self::only($input, ['version', 'studentIds']);
@@ -303,6 +329,7 @@ final readonly class HomeworkService
         return $this->teacherDetail($scope, $id, $now);
     }
 
+    /** @return SubmissionDetail */
     private function saveDraft(Scope $scope, string $id, array $input, string $now): array
     {
         self::only($input, ['version', 'text']);
@@ -315,7 +342,8 @@ final readonly class HomeworkService
         return $this->studentDetail($scope, $id, $now);
     }
 
-    private function submit(Scope $scope, string $id, array $input, string $now): array
+    /** @return SubmissionDetail */
+    private function submit(Scope $scope, string $id, array $input, string $now, string $key): array
     {
         self::only($input, ['version', 'idempotencyKey']);
         $assignment = $this->store->assignment($scope, $id, true);
@@ -332,12 +360,13 @@ final readonly class HomeworkService
             $this->store->saveDraft($scope, $recipient, $submission, '', $now);
             $submission = $this->store->submission($scope, $recipient, true);
         }
-        $this->store->submit($scope, $assignment, $submission, $attempt, $input['idempotencyKey'], $now, $late);
+        $this->store->submit($scope, $assignment, $submission, $attempt, $key, $now, $late);
         $persisted = $this->store->submission($scope, $recipient);
         $this->extensions->changed($scope, 'submitted', $assignment, $persisted);
         return $this->studentDetail($scope, $id, $now);
     }
 
+    /** @return SubmissionDetail */
     private function review(Scope $scope, string $id, array $input, string $now): array
     {
         self::only($input, ['version', 'idempotencyKey', 'decision', 'resultStatus', 'comment']);
@@ -431,7 +460,7 @@ final readonly class HomeworkService
             $id = Input::uuid($id);
             $student = $this->education->student($scope, $id) ?? throw new EducationError(404, 'not_found');
             $this->access->assertResource($scope, 'student', $id);
-            if (!$this->access->member($student['personId'], $scope->organizationId)) {
+            if (!$this->access->member(Input::uuid($student['personId']), $scope->organizationId)) {
                 throw new EducationError(404, 'not_found');
             }
             $students[] = ['id' => $id, 'personId' => $student['personId']];
@@ -495,11 +524,6 @@ final readonly class HomeworkService
             $result['overdue'] = in_array($query['overdue'], [true,'true','1'], true);
         }
         return $result;
-    }
-
-    private static function page(array $items, int $offset): array
-    {
-        return ['items' => array_slice($items, 0, 50), 'limit' => 50, 'offset' => $offset, 'nextOffset' => count($items) > 50 ? $offset + 50 : null];
     }
 
     private function now(): string

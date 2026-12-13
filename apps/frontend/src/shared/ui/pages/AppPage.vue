@@ -187,13 +187,14 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
   flex-direction: column;
   align-items: stretch;
   block-size: max(0px, var(--app-layout-content-block-size, 100dvh));
+  min-block-size: min-content;
 }
 
 .app-page__contained-body {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  min-block-size: 0;
+  min-block-size: min-content;
   min-inline-size: 0;
 }
 

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Персональные данные и присутствие Platform Core
-  version: 1.1.0
+  version: 1.2.0
   description: >-
     Самообслуживание человеческого аккаунта. Действующее проверенное представительство проверяется при каждой операции
     представителя. Административные маршруты имеют отдельные разрешения. GET выдачи записывает доказательства и
@@ -9,6 +9,314 @@ info:
 security:
   - BearerAuth: []
 paths:
+  /api/core/privacy/representations:
+    post:
+      operationId: declareRepresentation
+      summary: Заявить полномочия представителя
+      description: Требуется core.privacy.representations.manage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeclarationInput' }
+      responses:
+        '201':
+          description: Представительство заявлено.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeclarationResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
+  /api/core/privacy/representations/{id}/verify:
+    post:
+      operationId: verifyRepresentation
+      summary: Проверить полномочия по приложенным доказательствам
+      description: Требуется core.privacy.representations.manage.
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+      requestBody:
+        { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '200':
+          description: Состояние после проверки.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VerificationResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '404': { $ref: '#/components/responses/UnknownResource' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
+  /api/core/privacy/representations/{id}/revoke:
+    post:
+      operationId: revokeRepresentation
+      summary: Отозвать полномочия с указанием причины
+      description: Требуется core.privacy.representations.manage.
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+      requestBody:
+        { $ref: '#/components/requestBodies/Reason' }
+      responses:
+        '200':
+          description: Состояние после отзыва.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevocationResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '404': { $ref: '#/components/responses/UnknownResource' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
+  /api/core/privacy/legal-holds:
+    get:
+      operationId: listLegalHolds
+      summary: Получить до 100 последних удержаний
+      description: Требуется core.privacy.legal_holds.read.
+      parameters:
+        - { in: query, name: subjectPersonId, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Удержания по убыванию времени создания.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HoldList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
+    post:
+      operationId: createLegalHold
+      summary: Зафиксировать удержание данных
+      description: Требуется core.privacy.legal_holds.manage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HoldInput' }
+      responses:
+        '201': { $ref: '#/components/responses/Created' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
+  /api/core/privacy/legal-holds/{id}:
+    get:
+      operationId: getLegalHold
+      summary: Получить удержание и причину его снятия
+      description: Требуется core.privacy.legal_holds.read.
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+      responses:
+        '200':
+          description: Карточка удержания.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HoldResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '404': { $ref: '#/components/responses/UnknownResource' }
+  /api/core/privacy/legal-holds/{id}/release:
+    post:
+      operationId: releaseLegalHold
+      summary: Снять удержание с указанием причины
+      description: Требуется core.privacy.legal_holds.manage.
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+      requestBody:
+        { $ref: '#/components/requestBodies/Reason' }
+      responses:
+        '200':
+          description: Удержание снято.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReleaseResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '404': { $ref: '#/components/responses/UnknownResource' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
+  /api/core/privacy/erasure-cases:
+    post:
+      operationId: createErasureCase
+      summary: Создать дело об уничтожении данных
+      description: Требуется core.privacy.erasure.manage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ErasureInput' }
+      responses:
+        '201': { $ref: '#/components/responses/Created' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
+  /api/core/privacy/erasure-cases/{id}:
+    get:
+      operationId: getErasureCase
+      summary: Получить дело и состояние его заданий
+      description: Требуется core.privacy.read.
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+      responses:
+        '200':
+          description: Дело об уничтожении.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErasureResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '404': { $ref: '#/components/responses/UnknownResource' }
+  /api/core/privacy/erasure-cases/{id}/execute:
+    post:
+      operationId: executeErasureBatch
+      summary: Выполнить очередную порцию заданий дела
+      description: Требуется core.privacy.erasure.manage.
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExecutionInput' }
+      responses:
+        '200':
+          description: Текущее состояние дела с количеством заданий каждого типа.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExecutionResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '404': { $ref: '#/components/responses/UnknownResource' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
+  /api/core/privacy/erasure-cases/{id}/evidence:
+    get:
+      operationId: exportDestructionEvidence
+      summary: Выгрузить акты и записи журнала об уничтожении данных
+      description: Требуется core.privacy.read.
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 1000, default: 100 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 999999999, default: 0 } }
+      responses:
+        '200':
+          description: Постраничная выгрузка доказательств.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvidencePage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '404': { $ref: '#/components/responses/UnknownResource' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
+  /api/core/privacy/erasure-cases/{id}/evidence/attest:
+    post:
+      operationId: attestDestructionEvidence
+      summary: Привязать к доказательству подписанный акт и подпись
+      description: Требуется core.privacy.erasure.manage.
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttestationInput' }
+      responses:
+        '200':
+          description: Подписание зафиксировано.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttestationResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '404': { $ref: '#/components/responses/UnknownResource' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
+  /api/core/privacy/incidents:
+    post:
+      operationId: detectPrivacyIncident
+      summary: Зафиксировать обнаружение инцидента
+      description: Требуется core.privacy.incidents.manage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IncidentInput' }
+      responses:
+        '201': { $ref: '#/components/responses/Created' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
+  /api/core/privacy/incidents/{id}:
+    get:
+      operationId: getPrivacyIncident
+      summary: Просмотреть сведения об инциденте и историю событий
+      description: Требуется core.privacy.incidents.read.
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+      responses:
+        '200': { $ref: '#/components/responses/IncidentExport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '404': { $ref: '#/components/responses/UnknownResource' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
+  /api/core/privacy/incidents/{id}/transition:
+    post:
+      operationId: transitionPrivacyIncident
+      summary: Перевести инцидент на следующий этап
+      description: Требуется core.privacy.incidents.manage.
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransitionInput' }
+      responses:
+        '200': { $ref: '#/components/responses/IncidentExport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '404': { $ref: '#/components/responses/UnknownResource' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
+  /api/core/privacy/incidents/{id}/notification-record:
+    post:
+      operationId: recordPrivacyNotification
+      summary: Зарегистрировать уже направленное внешнее уведомление
+      description: Требуется core.privacy.incidents.manage.
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotificationInput' }
+      responses:
+        '200': { $ref: '#/components/responses/IncidentExport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '404': { $ref: '#/components/responses/UnknownResource' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
+  /api/core/privacy/distribution-consents:
+    post:
+      operationId: grantDistributionConsent
+      summary: Оформить согласие на распространение за себя или представляемого
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConsentInput' }
+      responses:
+        '201': { $ref: '#/components/responses/Created' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
+  /api/core/privacy/distribution-consents/{id}/withdraw:
+    post:
+      operationId: withdrawDistributionConsent
+      summary: Отозвать согласие на распространение
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+      responses:
+        '200':
+          description: Согласие отозвано.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WithdrawalResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/UnknownResource' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
   /api/core/privacy/work-items/representation:
     get:
       summary: Минимальный справочник представительств для разрешённых форм
@@ -794,6 +1102,376 @@ components:
         type: string
         format: uuid
   schemas:
+    DeclarationInput:
+      type: object
+      additionalProperties: false
+      required: [subjectPersonId, representativePersonId, authorityType, validFrom, scopes]
+      properties:
+        subjectPersonId: { type: string, format: uuid }
+        representativePersonId: { type: string, format: uuid }
+        authorityType: { $ref: '#/components/schemas/MachineCode' }
+        validFrom: { $ref: '#/components/schemas/SecondTimestamp' }
+        validUntil: { $ref: '#/components/schemas/SecondTimestamp' }
+        evidenceType: { $ref: '#/components/schemas/MachineCode' }
+        evidenceReference: { type: string, minLength: 1, maxLength: 512, pattern: '^[^\x00-\x1F]+$' }
+        evidenceSha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        scopes: { type: array, minItems: 1, maxItems: 32, items: { $ref: '#/components/schemas/MachineCode' } }
+    DeclarationResult:
+      allOf:
+        - { $ref: '#/components/schemas/Success' }
+        - properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [id, status]
+              properties:
+                id: { type: string, format: uuid }
+                status: { const: declared }
+    VerificationResult:
+      allOf:
+        - { $ref: '#/components/schemas/Success' }
+        - properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [id, status, changed]
+              properties:
+                id: { type: string, format: uuid }
+                status: { const: verified }
+                changed: { type: boolean }
+    RevocationResult:
+      allOf:
+        - { $ref: '#/components/schemas/Success' }
+        - properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [id, status, changed]
+              properties:
+                id: { type: string, format: uuid }
+                status: { const: revoked }
+                changed: { type: boolean }
+    HoldInput:
+      type: object
+      additionalProperties: false
+      required: [scopeType, reasonCode]
+      properties:
+        scopeType: { type: string, enum: [subject, purpose, resource] }
+        subjectPersonId: { type: string, format: uuid }
+        purposeCode: { $ref: '#/components/schemas/MachineCode' }
+        resourceType: { $ref: '#/components/schemas/MachineCode' }
+        resourceId: { type: string, format: uuid }
+        reasonCode: { $ref: '#/components/schemas/MachineCode' }
+        sourceType: { $ref: '#/components/schemas/MachineCode' }
+        sourceReference: { type: string, maxLength: 160, pattern: '^[a-zA-Z0-9._:/-]+$' }
+        expiresAt: { $ref: '#/components/schemas/SecondTimestamp' }
+      oneOf:
+        - properties:
+            scopeType: { const: subject }
+          required: [subjectPersonId]
+          not:
+            anyOf:
+              - required: [purposeCode]
+              - required: [resourceType]
+              - required: [resourceId]
+        - properties:
+            scopeType: { const: purpose }
+          required: [purposeCode]
+          not:
+            anyOf:
+              - required: [resourceType]
+              - required: [resourceId]
+        - properties:
+            scopeType: { const: resource }
+          required: [resourceType, resourceId]
+    LegalHold:
+      type: object
+      additionalProperties: false
+      required: [id, subject_person_id, scope_type, purpose_code, resource_type, resource_id, reason_code, source_type, source_reference, created_at, expires_at, released_at]
+      properties:
+        id: { type: string, format: uuid }
+        subject_person_id: { type: [string, "null"], format: uuid }
+        scope_type: { type: string, enum: [subject, purpose, resource] }
+        purpose_code: { type: [string, "null"] }
+        resource_type: { type: [string, "null"] }
+        resource_id: { type: [string, "null"], format: uuid }
+        reason_code: { type: string }
+        source_type: { type: [string, "null"] }
+        source_reference: { type: [string, "null"] }
+        created_at: { type: string }
+        expires_at: { type: [string, "null"] }
+        released_at: { type: [string, "null"] }
+        release_reason_code: { type: [string, "null"] }
+    HoldList:
+      allOf:
+        - { $ref: '#/components/schemas/Success' }
+        - properties:
+            data: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/LegalHold' } }
+    HoldResult:
+      allOf:
+        - { $ref: '#/components/schemas/Success' }
+        - properties:
+            data:
+              allOf:
+                - { $ref: '#/components/schemas/LegalHold' }
+                - required: [release_reason_code]
+    ReleaseResult:
+      allOf:
+        - { $ref: '#/components/schemas/Success' }
+        - properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [id, released, changed]
+              properties:
+                id: { type: string, format: uuid }
+                released: { const: true }
+                changed: { type: boolean }
+    ErasureInput:
+      type: object
+      additionalProperties: false
+      required: [subjectPersonId, reasonCode]
+      properties:
+        subjectPersonId: { type: string, format: uuid }
+        reasonCode: { $ref: '#/components/schemas/MachineCode' }
+        sourceRequestId: { type: string, format: uuid }
+        deadlineAt: { $ref: '#/components/schemas/SecondTimestamp' }
+        deadlineCalendarType: { type: string, enum: [calendar_days, working_days, hours] }
+      dependentRequired:
+        sourceRequestId: [deadlineAt, deadlineCalendarType]
+    ErasureItem:
+      type: object
+      additionalProperties: false
+      required: [id, resource_type, resource_id, policy_code, planned_action, status, attempts, started_at, completed_at, failure_code]
+      properties:
+        id: { type: string, format: uuid }
+        resource_type: { type: string }
+        resource_id: { type: string, format: uuid }
+        policy_code: { type: string }
+        planned_action: { type: [string, "null"] }
+        status: { type: string }
+        attempts: { type: integer }
+        started_at: { type: [string, "null"] }
+        completed_at: { type: [string, "null"] }
+        failure_code: { type: [string, "null"] }
+    ErasureResult:
+      allOf:
+        - { $ref: '#/components/schemas/Success' }
+        - properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [id, subject_person_id, source_request_id, reason_code, status, created_at, started_at, completed_at, items]
+              properties:
+                id: { type: string, format: uuid }
+                subject_person_id: { type: string, format: uuid }
+                source_request_id: { type: [string, "null"], format: uuid }
+                reason_code: { type: string }
+                status: { type: string }
+                created_at: { type: string }
+                started_at: { type: [string, "null"] }
+                completed_at: { type: [string, "null"] }
+                items: { type: array, items: { $ref: '#/components/schemas/ErasureItem' } }
+    ExecutionInput:
+      type: object
+      additionalProperties: false
+      properties:
+        limit: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    ExecutionResult:
+      allOf:
+        - { $ref: '#/components/schemas/Success' }
+        - properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [status, completed, blocked, failed, pending]
+              properties:
+                status: { type: string }
+                completed: { type: integer, minimum: 0 }
+                blocked: { type: integer, minimum: 0 }
+                failed: { type: integer, minimum: 0 }
+                pending: { type: integer, minimum: 0 }
+    AttestationInput:
+      type: object
+      additionalProperties: false
+      required: [evidenceId, signedDocumentReference, signatureReference]
+      properties:
+        evidenceId: { type: string, format: uuid }
+        signedDocumentReference: { type: string, maxLength: 500, pattern: '^urn:' }
+        signatureReference: { type: string, maxLength: 500, pattern: '^urn:' }
+    AttestationResult:
+      allOf:
+        - { $ref: '#/components/schemas/Success' }
+        - properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [attested]
+              properties:
+                attested: { const: true }
+    DestructionParty:
+      type: object
+      additionalProperties: false
+      required: [name, address]
+      properties:
+        name: { type: string }
+        address: { type: [string, "null"] }
+    DestructionAct:
+      type: object
+      additionalProperties: false
+      required: [documentReference, signatureReference, signed, operator, processor, subject, dataCategories, informationSystem, method, reasonCode, destroyedAt, responsibleExecutorAccountId, retainUntil]
+      properties:
+        documentReference: { type: string }
+        signatureReference: { type: [string, "null"] }
+        signed: { type: boolean }
+        operator: { $ref: '#/components/schemas/DestructionParty' }
+        processor: { anyOf: [{ $ref: '#/components/schemas/DestructionParty' }, { type: "null" }] }
+        subject:
+          type: object
+          additionalProperties: false
+          required: [personId, name]
+          properties:
+            personId: { type: string, format: uuid }
+            name: { type: string }
+        dataCategories: { type: array, items: { type: string } }
+        informationSystem:
+          type: object
+          additionalProperties: false
+          required: [name, code]
+          properties:
+            name: { type: string }
+            code: { type: string }
+        method: { type: string }
+        reasonCode: { type: string }
+        destroyedAt: { type: string }
+        responsibleExecutorAccountId: { type: [string, "null"], format: uuid }
+        retainUntil: { type: string }
+    DestructionJournal:
+      type: object
+      additionalProperties: false
+      required: [eventId, informationSystemCode, subjectPersonId, dataCategories, destructionMethod, executedAt, result]
+      properties:
+        eventId: { type: [string, "null"], format: uuid }
+        informationSystemCode: { type: string }
+        subjectPersonId: { type: string, format: uuid }
+        dataCategories: { type: array, items: { type: string } }
+        destructionMethod: { type: string }
+        executedAt: { type: string }
+        result: { type: string }
+    DestructionEvidence:
+      type: object
+      additionalProperties: false
+      required: [evidenceId, itemId, result, act, journalExport]
+      properties:
+        evidenceId: { type: string, format: uuid }
+        itemId: { type: string, format: uuid }
+        result: { type: string }
+        act: { anyOf: [{ $ref: '#/components/schemas/DestructionAct' }, { type: "null" }] }
+        journalExport: { anyOf: [{ $ref: '#/components/schemas/DestructionJournal' }, { type: "null" }] }
+    EvidencePage:
+      allOf:
+        - { $ref: '#/components/schemas/Success' }
+        - properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [schemaVersion, kind, signed, caseId, caseStatus, caseCreatedAt, caseCompletedAt, generatedAt, totalEvidenceItems, offset, limit, items]
+              properties:
+                schemaVersion: { const: privacy.destruction.v2 }
+                kind: { const: legal_act_and_system_journal_export }
+                signed: { const: false }
+                caseId: { type: string, format: uuid }
+                caseStatus: { type: string }
+                caseCreatedAt: { type: string }
+                caseCompletedAt: { type: [string, "null"] }
+                generatedAt: { type: string, format: date-time }
+                totalEvidenceItems: { type: integer, minimum: 0 }
+                offset: { type: integer, minimum: 0 }
+                limit: { type: integer }
+                items: { type: array, items: { $ref: '#/components/schemas/DestructionEvidence' } }
+    IncidentInput:
+      type: object
+      additionalProperties: false
+      required: [incidentType, reasonCode, categoryCodes]
+      properties:
+        incidentType: { $ref: '#/components/schemas/MachineCode' }
+        reasonCode: { $ref: '#/components/schemas/MachineCode' }
+        categoryCodes: { type: array, minItems: 1, maxItems: 32, items: { $ref: '#/components/schemas/MachineCode' } }
+        estimatedSubjects: { type: integer, minimum: 0 }
+        subjectPersonIds: { type: array, maxItems: 1000, items: { type: string, format: uuid } }
+    TransitionInput:
+      type: object
+      additionalProperties: false
+      required: [status, reasonCode]
+      properties:
+        status: { type: string, enum: [investigating, contained, resolved] }
+        reasonCode: { $ref: '#/components/schemas/MachineCode' }
+    NotificationInput:
+      type: object
+      additionalProperties: false
+      required: [kind, referenceCode]
+      properties:
+        kind: { type: string, enum: [initial, investigation] }
+        referenceCode: { $ref: '#/components/schemas/MachineCode' }
+    IncidentEvent:
+      type: object
+      additionalProperties: false
+      required: [event_code, from_status, to_status, reason_code, actor_account_id, occurred_at]
+      properties:
+        event_code: { type: string }
+        from_status: { type: [string, "null"] }
+        to_status: { type: [string, "null"] }
+        reason_code: { type: string }
+        actor_account_id: { type: [string, "null"], format: uuid }
+        occurred_at: { type: string }
+    IncidentResult:
+      allOf:
+        - { $ref: '#/components/schemas/Success' }
+        - properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [id, incident_type, status, containment_status, detected_at, initial_notification_due_at, initial_notification_at, initial_notification_reference, investigation_notification_due_at, investigation_notification_at, investigation_notification_reference, estimated_subjects, safe_reason_code, affectedCategories, subjectScopeCount, events, technicalEvidenceOnly]
+              properties:
+                id: { type: string, format: uuid }
+                incident_type: { type: string }
+                status: { type: string }
+                containment_status: { type: string }
+                detected_at: { type: string }
+                initial_notification_due_at: { type: string }
+                initial_notification_at: { type: [string, "null"] }
+                initial_notification_reference: { type: [string, "null"] }
+                investigation_notification_due_at: { type: string }
+                investigation_notification_at: { type: [string, "null"] }
+                investigation_notification_reference: { type: [string, "null"] }
+                estimated_subjects: { type: [integer, "null"] }
+                safe_reason_code: { type: string }
+                affectedCategories: { type: array, items: { type: string } }
+                subjectScopeCount: { type: integer, minimum: 0 }
+                events: { type: array, items: { $ref: '#/components/schemas/IncidentEvent' } }
+                technicalEvidenceOnly: { const: true }
+    ConsentInput:
+      type: object
+      additionalProperties: false
+      required: [subjectPersonId, purposeCode, categoryCodes, fieldCodes, conditionCodes, restrictionCodes]
+      properties:
+        subjectPersonId: { type: string, format: uuid }
+        purposeCode: { $ref: '#/components/schemas/MachineCode' }
+        categoryCodes: { type: array, minItems: 1, maxItems: 32, uniqueItems: true, items: { $ref: '#/components/schemas/MachineCode' } }
+        fieldCodes: { type: array, minItems: 1, maxItems: 64, uniqueItems: true, items: { $ref: '#/components/schemas/MachineCode' } }
+        conditionCodes: { type: array, minItems: 0, maxItems: 32, uniqueItems: true, items: { $ref: '#/components/schemas/MachineCode' } }
+        restrictionCodes: { type: array, minItems: 0, maxItems: 32, uniqueItems: true, items: { $ref: '#/components/schemas/MachineCode' } }
+        representationId: { type: string, format: uuid }
+    WithdrawalResult:
+      allOf:
+        - { $ref: '#/components/schemas/Success' }
+        - properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [withdrawn]
+              properties:
+                withdrawn: { const: true }
     MachineCode:
       type: string
       maxLength: 120
@@ -1082,6 +1760,13 @@ components:
           items:
             type: object
   responses:
+    UnknownResource:
+      description: Недопустимый идентификатор или запись не найдена.
+    IncidentExport:
+      description: Технические сведения об инциденте без отправки внешних уведомлений.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/IncidentResult' }
     OperatorForbidden:
       description: Нет нужного разрешения чтения/управления персональными данными Core
     OperatorInvalid:

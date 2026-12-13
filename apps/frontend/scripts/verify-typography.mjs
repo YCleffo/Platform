@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { shellAction, launchBrowser, navigateClientSide, revealTableRow, stableScreenshot } from './e2e-support.mjs';
+import { shellAction, launchBrowser, navigateClientSide, revealTableRow, stableScreenshot, verifyChatActions } from './e2e-support.mjs';
 
 const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const base = process.env.BASE_URL ?? 'http://localhost:5173';
@@ -180,6 +180,7 @@ const setting = {
   updatedAt: now,
 };
 let mfa = false;
+let processingRetries = 0;
 let cabinetAuthenticated = false;
 await context.route('**/fixture/drive-thumbnail.png', (route) => route.fulfill({
   contentType: 'image/png',
@@ -409,15 +410,23 @@ await context.route('**/api/**', async (route) => {
   if (path.endsWith('/blocks')) return core([]);
   if (path === '/api/core/privacy/requests')
     return core({ items: [requestRow], pagination: { total: 1, limit: 25, offset: 0 } });
-  if (path === '/api/media') {
+  if (path === '/api/media' || path === `/api/media/${uuid(201)}/reprocess`) {
+    const retry = path.endsWith('/reprocess');
+    if (retry) {
+      assert.equal(req.method(), 'POST');
+      assert.equal(req.headers()['x-education-organization'], organizationId);
+      processingRetries += 1;
+    }
     const assets = [1, 2, 3, 4].map((n) => ({
       id: uuid(200 + n),
       kind: 'image',
       originalName: 'mountains-on-a-clear-day-landscape-3840x2160-' + n + '.png',
       originalMime: 'image/png', verifiedMime: 'image/png',
       sizeBytes: 20480 * n, status: 'READY', metadata: {}, createdAt: now, updatedAt: now,
+      mediaState: n !== 1 ? 'READY' : processingRetries ? 'PENDING' : 'FAILED',
       thumbnailUrl: '/fixture/drive-thumbnail.png',
     }));
+    if (retry) return core(assets[0]);
     if (url.searchParams.get('direction') === 'desc') assets.reverse();
     return core({ items: assets, fileCount: assets.length, total: assets.length, totalBytes: 204800, folders: [], limit: 25, offset: 0 });
   }
@@ -583,7 +592,7 @@ async function inspect(label) {
       ['.edu-page-title h1,.edu-greeting h1', '--type-h1'],
       ['.app-section-heading h2', '--type-h2'],
       ['.edu-next__body h2', '--type-h3'],
-      ['.edu-date,.app-caption,.edu-status', '--type-body-caption'],
+      ['.edu-date,.app-caption,.app-badge--s', '--type-body-caption'],
       ['.app-secondary-text', '--type-body-small'],
       ['.education-shell .app-button--s', '--type-button-s'],
       ['.edu-journal-matrix thead th,.edu-attendance-matrix thead th', '--type-table-header'],
@@ -738,6 +747,18 @@ async function verifyDriveNavigation() {
   await page.setViewportSize(viewport);
   await page.evaluate((value) => document.documentElement.style.setProperty('--ui-font-scale', value), scale);
   await setAppearance(theme, language);
+  const trigger = page.getByTestId('drive-file-row').filter({ hasText: '2160-1.png' }).locator('[data-context-trigger]');
+  await trigger.click();
+  const retry = page.locator('[data-menu-id="reprocess"]');
+  const refreshed = page.waitForResponse((response) =>
+    processingRetries > 0 && new URL(response.url()).pathname === '/api/media');
+  await retry.click();
+  await refreshed;
+  await trigger.click();
+  await page.locator('[data-menu-id="info"]').waitFor();
+  assert.equal(await retry.count(), 0, 'Pending jobs must not offer another retry');
+  assert.equal(processingRetries, 1);
+  await page.keyboard.press('Escape');
   await page.locator('.cloud-drive a[href="/trash"]').click();
   await page.locator('.ws-trash').waitFor();
   assert.equal(await originalSidebar.evaluate((node) => node.isConnected), true, 'Trash replaced the sidebar');
@@ -756,6 +777,84 @@ async function verifyDriveNavigation() {
   await originalSidebar.dispose();
 }
 
+async function verifyNotificationPanel() {
+  const bell = page.getByTestId('shell-notifications-link');
+  const panel = page.getByRole('dialog', { name: 'Notifications', exact: true });
+  const mark = panel.getByTestId('notif-mark-read');
+  const history = panel.getByRole('link', { name: 'All notifications' });
+  const path = new URL(page.url()).pathname;
+  const sample = {
+    id: uuid(71), category: 'general', kind: 'fixture',
+    title: 'A notification with a long title that wraps across several lines in the preview panel', body: '',
+    roomId: null, messageId: null, resourceType: null, resourceId: null, resourcePath: null,
+    parentStudentId: null, priority: 'normal', payload: {}, createdAt: '2026-04-01T14:00:00Z',
+    readAt: null,
+  };
+  const listPath = /\/api\/notifications\?.*/;
+  const readPath = '**/api/notifications/' + sample.id + '/read';
+  const files = ['lesson-notes.png', 'Урок 2.webm', 'a'.repeat(180) + '.jpg', 'report.pdf'];
+  const recent = [sample, ...files.map((fileName, index) => ({
+    ...sample, id: uuid(72 + index), category: 'media', fileName, resourceAvailable: true,
+    resourceType: 'media.asset', resourceId: uuid(85 + index), readAt: sample.createdAt,
+    kind: index === 1 ? 'media_processing_failed' : 'media_processing_completed',
+  }))];
+  await page.route(listPath, route => route.fulfill({ json: {
+    status: 'success', data: { items: recent, unreadCount: sample.readAt ? 0 : 1, offset: 0, hasMore: false },
+  } }));
+  await page.route(readPath, route => {
+    sample.readAt = '2026-04-01T14:05:00Z';
+    return route.fulfill({ json: { status: 'success', data: { read: true, unreadCount: 0 } } });
+  });
+  const viewport = page.viewportSize();
+  try {
+    await bell.press('Enter');
+    await mark.waitFor();
+    assert.deepEqual(await panel.locator('bdi').allTextContents(), files);
+    assert.equal(await mark.getAttribute('aria-label'), 'Mark read');
+    assert.ok(await panel.getByTestId('notif-item').filter({ hasText: sample.title }).evaluate(row => {
+      const title = row.querySelector('strong').getBoundingClientRect();
+      const dot = row.querySelector('.unotif__unread-dot').getBoundingClientRect();
+      return dot.top >= title.top && dot.bottom <= title.bottom;
+    }), 'An unread dot stays beside a multiline title');
+    await panel.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+    const [trigger, box] = await Promise.all([bell.boundingBox(), panel.boundingBox()]);
+    assert.ok(Math.abs(box.x + box.width - trigger.x - trigger.width) < 1);
+    assert.ok(box.y >= trigger.y + trigger.height && box.y < trigger.y + trigger.height + 16);
+    assert.equal(await bell.getAttribute('aria-expanded'), 'true');
+    assert.ok(await panel.evaluate(el => el === document.activeElement),
+      'Opening the preview must not trigger a Close tooltip over the first alert');
+    await stableScreenshot(page, `${artifacts}/notifications-anchored.png`);
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await history.evaluate(el => el === document.activeElement));
+    await page.keyboard.press('Tab');
+    assert.ok(await panel.getByRole('button', { name: 'Close' }).evaluate(el => el === document.activeElement));
+    await page.keyboard.press('Tab');
+    assert.ok(await mark.evaluate(el => el === document.activeElement));
+    await mark.click();
+    await mark.waitFor({ state: 'detached' });
+    assert.ok(sample.readAt && await history.isVisible());
+    assert.equal(await history.getAttribute('href'), '/notifications-center');
+    const underlying = await page.locator('.app-workspace-sidebar a[href="/admin/organizations"]').boundingBox();
+    await page.mouse.click(underlying.x + underlying.width / 2, underlying.y + underlying.height / 2);
+    await panel.waitFor({ state: 'hidden' });
+    assert.equal(new URL(page.url()).pathname, path, 'An outside click must not follow the underlying link');
+    assert.ok(await bell.evaluate(el => document.activeElement === el));
+    await bell.click();
+    await panel.getByText(sample.title).waitFor();
+    await page.setViewportSize({ width: 320, height: 680 });
+    await page.locator('.app-dialog:not(.app-dialog--anchored) .app-dialog__grip').waitFor();
+    assert.deepEqual(await panel.locator('bdi').allTextContents(), files);
+    assert.ok(await panel.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'hidden' });
+    assert.equal(await bell.getAttribute('aria-expanded'), 'false');
+  } finally {
+    await page.setViewportSize(viewport);
+    await page.unroute(listPath);
+    await page.unroute(readPath);
+  }
+}
+
 async function verifyDriveControls(width) {
   const drive = page.locator('.cloud-drive');
   const sizes = await drive.locator('.app-page-header .app-button').evaluateAll((nodes) =>
@@ -769,7 +868,9 @@ async function verifyDriveControls(width) {
     assert.equal(await page.getByTestId('header-search-trigger').isVisible(), true);
     return;
   }
-  await drive.locator('.app-toolbar .app-pagination .app-dropdown__trigger').waitFor();
+  await search.waitFor();
+  assert.equal(await drive.locator('.app-toolbar .app-pagination, .app-toolbar__navigation').count(), 0,
+    'The short Drive list does not reserve a page-size control');
   const fields = await drive.locator('.app-toolbar__filters .app-input__control, .app-toolbar__filters .app-dropdown__trigger')
     .evaluateAll((nodes) => nodes.map((node) => {
       const { y, height } = node.getBoundingClientRect();
@@ -1438,6 +1539,7 @@ try {
   await navigateClientSide(page, '/settings/developer');
   await page.waitForURL((url) => url.pathname === '/admin/accounts');
   await page.locator('.admin-resource').waitFor();
+  await verifyNotificationPanel();
   await verifyDriveNavigation();
   for (const [path, selector] of coreRoutes) {
     await openStyleRoute(path, selector);
@@ -1480,6 +1582,11 @@ try {
   await navigateClientSide(page, `/chat/${roomId}`);
   await page.locator('.uchat__composer textarea').waitFor();
   await assertTouchTargets(['.uchat__composer textarea'], `/chat/${roomId}`);
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
+  await verifyChatActions(page);
+  await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1'));
+  await page.setViewportSize({ width: 393, height: 900 });
   if (educationEnabled) {
     await verifyReferenceToday();
     await navigateClientSide(page, '/today');
@@ -1490,6 +1597,17 @@ try {
     );
     await verifyNarrowCalendar();
     await verifyCompactGroup();
+    await page.setViewportSize({ width: 320, height: 852 });
+    assert.equal(await page.locator('.app-header .edu-topbar__organization').count(), 0);
+    const menuButton = page.locator('.app-layout__menu-button');
+    await menuButton.click();
+    const organization = page.locator('.mobile-menu').getByText('Style fixture school', { exact: true });
+    await organization.waitFor();
+    assert.ok(await organization.evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+      'The mobile menu must show the organization name without clipping');
+    await menuButton.click();
+    await page.locator('.app-layout--menu-open').waitFor({ state: 'detached' });
+    await page.setViewportSize({ width: 393, height: 900 });
     await setAppearance('dark', 'en');
     await openStyleRoute('/assessments/new', '#asm-title');
     const assessmentTitle = page.locator('#asm-title');

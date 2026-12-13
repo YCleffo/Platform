@@ -10,7 +10,6 @@ import { ApiError } from '@/shared/api/errors';
 import { useAdminOperation } from '../useAdminOperation';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { formatDateTime } from '@/shared/formatting/date';
-import { consentTemplates } from './consentTemplates';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
@@ -31,17 +30,32 @@ const error = ref('');
 const actionError = ref('');
 const success = ref('');
 const selected = ref<CoreConsentDefinition | null>(null);
-const template = ref<{ title: string; text: string } | null>(null);
+const templateCode = ref<string | null>(null);
 const withdrawal = ref<CoreConsentDefinition | null>(null);
 const accepted = ref(false);
-const examples = computed(() => consentTemplates(locale.value));
-const reviewDocument = computed(() => selected.value?.document ?? template.value);
+const examples = computed(() => [
+  {
+    code: 'example.product_updates',
+    title: t('coreProfile.productUpdatesTitle'),
+    text: t('coreProfile.productUpdatesText'),
+  },
+  {
+    code: 'example.profile_data',
+    title: t('coreProfile.profileDataTitle'),
+    text: t('coreProfile.profileDataText'),
+  },
+]);
+const reviewDocument = computed(
+  () =>
+    selected.value?.document ??
+    examples.value.find((example) => example.code === templateCode.value),
+);
 const reviewOpen = computed({
-  get: () => selected.value !== null || template.value !== null,
+  get: () => selected.value !== null || templateCode.value !== null,
   set: (value) => {
     if (!value) {
       selected.value = null;
-      template.value = null;
+      templateCode.value = null;
       accepted.value = false;
     }
   },
@@ -76,7 +90,7 @@ async function load(): Promise<void> {
 }
 function review(definition: CoreConsentDefinition): void {
   selected.value = definition;
-  template.value = definition.document === null ? examples.value[0]! : null;
+  templateCode.value = definition.document === null ? examples.value[0]!.code : null;
   accepted.value = false;
   actionError.value = '';
 }
@@ -236,7 +250,7 @@ onMounted(load);
             <AppButton
               variant="secondary"
               @click="
-                template = example;
+                templateCode = example.code;
                 selected = null;
                 accepted = false;
               "
