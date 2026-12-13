@@ -211,6 +211,13 @@ async function openPeriodPicker(page) {
   await picker.waitFor();
   return picker;
 }
+async function selectCalendarTab(page, name) {
+  // View transitions keep the previous agenda visible until the selection commits.
+  const tab = { name, exact: typeof name === 'string' };
+  await page.getByRole('tab', tab).click();
+  await page.getByRole('tab', { ...tab, selected: true }).waitFor();
+}
+
 async function applyCalendarPeriod(page, from, to = null) {
   const picker = await openPeriodPicker(page);
   await picker.locator(`[data-day="${from}"]`).click();
@@ -650,7 +657,7 @@ try {
   );
   assert.equal((await api('/attention')).items.length, 2);
   const calendarViewport = page.viewportSize();
-  await page.getByRole('tab', { name: 'Месяц', exact: true }).click();
+  await selectCalendarTab(page, 'Месяц');
   await page.locator(`.app-calendar-month [data-day="${header.date}"]`).click();
   await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -660,21 +667,23 @@ try {
     'month view lost scheduled days',
   );
   await page.setViewportSize(calendarViewport);
-  await page.getByRole('tab', { name: 'Список', exact: true }).click();
+  await selectCalendarTab(page, 'Список');
   await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
-  await page.getByRole('tab', { name: /^События/ }).click();
+  await selectCalendarTab(page, /^События/);
   await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
   assert.equal(
     await page.locator('.app-calendar-agenda__title', { hasText: 'Python + Ai помощник' }).count(),
     0,
   );
-  await page.getByRole('tab', { name: /^Занятия/ }).click();
+  await selectCalendarTab(page, /^Занятия/);
   await page.locator('.app-calendar-agenda__title', { hasText: 'Python + Ai помощник' }).first().waitFor();
   assert.equal(
     await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).count(),
     0,
   );
-  await page.getByRole('tab', { name: /^Все/ }).click();
+  await selectCalendarTab(page, /^Все/);
+  await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
+  await page.locator('.app-calendar-agenda__title', { hasText: 'Python + Ai помощник' }).first().waitFor();
   const rangeEnd = new Date(Date.parse(header.date) + 86400000).toISOString().slice(0, 10);
   await applyCalendarPeriod(page, header.date, rangeEnd);
   await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
