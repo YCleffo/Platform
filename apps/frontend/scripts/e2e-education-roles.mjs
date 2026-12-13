@@ -13,6 +13,7 @@ import { shellAction,
   openTableControls,
   revealTableRow,
   selectDropdown,
+  studentDocumentInput,
 } from './e2e-support.mjs';
 import { verifyLearning } from './e2e-education-learning.mjs';
 import { captureAuthenticated, observeAuthenticated } from './frontend09-authenticated-evidence.mjs';
@@ -414,9 +415,7 @@ async function verifyStudent(teacher, first) {
       response.request().method() === 'POST' &&
       /^\/api\/storage\/transfers\/[^/]+\/complete$/.test(new URL(response.url()).pathname),
   );
-  await page
-    .locator('input[type="file"]')
-    .setInputFiles({ name, mimeType: 'text/plain', buffer: bytes });
+  await studentDocumentInput(page).setInputFiles({ name, mimeType: 'text/plain', buffer: bytes });
   const file = page.locator('.app-item-list__row').filter({ hasText: name });
   try {
     assert.equal((await uploaded).status(), 200);

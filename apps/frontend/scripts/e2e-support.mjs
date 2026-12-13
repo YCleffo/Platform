@@ -231,6 +231,11 @@ export async function navigateClientSide(page, path) {
   }, path);
 }
 
+export function studentDocumentInput(page) {
+  // The outgoing messenger also owns a file input while the route is changing.
+  return page.locator('.edu-toolbar:has(#upload-folder) input[type="file"]');
+}
+
 export async function verifyChatActions(page) {
   const composer = page.locator('.uchat__composer');
   const row = composer.locator('.uchat__composer-row');

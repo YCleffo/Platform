@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { request as pwRequest } from 'playwright';
-import { signOutCore, launchBrowser, navigateClientSide, verifyChatActions } from './e2e-support.mjs';
+import { signOutCore, launchBrowser, navigateClientSide, studentDocumentInput, verifyChatActions } from './e2e-support.mjs';
 import { requireCoreE2ERuntime } from './core-e2e-runtime.mjs';
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -138,12 +138,14 @@ async function publishAndPreviewStudentDocument(page, name, input) {
     response.request().method() === method &&
     [...new URL(response.url()).searchParams.keys()].some((key) => key.toLowerCase() === 'x-amz-signature');
   await navigateClientSide(page, '/student/documents');
+  const uploader = studentDocumentInput(page);
+  await uploader.waitFor();
   const [put, confirmation] = await Promise.all([
     page.waitForResponse(signedResponse('PUT')),
     page.waitForResponse((response) =>
       response.request().method() === 'POST' &&
       /^\/api\/storage\/transfers\/[^/]+\/complete$/.test(new URL(response.url()).pathname)),
-    page.locator('input[type="file"]').setInputFiles({ name, mimeType: 'text/plain', buffer: input }),
+    uploader.setInputFiles({ name, mimeType: 'text/plain', buffer: input }),
   ]);
   assert.ok(put.ok(), `Signed Documents PUT failed with ${put.status()}`);
   assert.equal(confirmation.status(), 200, 'Documents upload was not confirmed');
@@ -492,6 +494,7 @@ async function main() {
       studentCtx.page, documentName, Buffer.from(`PLATFORM_15_B student document ${nonce}`),
     );
     await navigateClientSide(studentCtx.page, `/student/messages/${groupRoom.id}`);
+    await studentCtx.page.locator('.uchat__composer textarea').waitFor();
     const docId = await uploadMedia(
       apiCtx,
       teacher.token,

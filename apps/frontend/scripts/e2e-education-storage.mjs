@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
-import { navigateClientSide, selectDropdown } from './e2e-support.mjs';
+import { navigateClientSide, selectDropdown, studentDocumentInput } from './e2e-support.mjs';
 
 const resource = 'storage';
 const signed = (url) => [...url.searchParams.keys()].some((key) => key.toLowerCase() === 'x-amz-signature');
@@ -108,20 +108,20 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
   await navigateClientSide(page, '/student/documents');
   // The organization selector also exists on the outgoing page. Wait for the
   // document uploader to mount before interacting with the current layout.
-  await page.locator('input[type="file"]').waitFor();
+  await studentDocumentInput(page).waitFor();
   const versions = async (name) => (await api(`/files/versions?path=${encodeURIComponent(name)}`, { resource })).items;
   const files = async () => (await api('/files?offset=0', { resource })).items;
   const row = (name, view = page) => view.locator('.app-item-list__row').filter({ hasText: name });
   const retry = (name) => page.getByRole('button', { name: `Повторить загрузку ${name}`, exact: true });
   const chooseFile = async (name, buffer, view = page) => {
-    await view.locator('input[type="file"]').setInputFiles({ name, buffer, mimeType: 'application/octet-stream' });
+    await studentDocumentInput(view).setInputFiles({ name, buffer, mimeType: 'application/octet-stream' });
   };
   const downloadButton = (name) => row(name).getByRole('button', { name: 'Скачать', exact: true });
   async function selectOrganization(view, id) {
     const select = view.locator('#education-student-organization');
     await select.waitFor();
     await selectDropdown(view, 'education-student-organization', id);
-    await view.locator('input[type="file"]').waitFor();
+    await studentDocumentInput(view).waitFor();
   }
   async function download(name, expected) {
     const [downloaded] = await Promise.all([page.waitForEvent('download'), downloadButton(name).click()]);
