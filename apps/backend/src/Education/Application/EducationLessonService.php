@@ -136,7 +136,10 @@ final readonly class EducationLessonService
     {
         $this->group($scope, $id);
         return EducationPage::studentsPage(
-            $this->access, $scope, $offset, $query,
+            $this->access,
+            $scope,
+            $offset,
+            $query,
             fn(int $cursor): array => $this->store->groupStudents($scope, $id, $cursor),
         );
     }

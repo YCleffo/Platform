@@ -86,7 +86,10 @@ final readonly class EducationRosterService
     public function studentsPage(Scope $scope, int $offset, array $query = []): array
     {
         return EducationPage::studentsPage(
-            $this->access, $scope, $offset, $query,
+            $this->access,
+            $scope,
+            $offset,
+            $query,
             fn(int $cursor): array => $this->store->students($scope, $cursor),
         );
     }
