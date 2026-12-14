@@ -115,6 +115,42 @@ describe('AppTabs', () => {
     expect(wrapper.emitted('update:modelValue')).toHaveLength(1);
   });
 
+  it('snaps to and selects enabled local tabs while dragging', async () => {
+    const wrapper = mountTabs();
+    const track = wrapper.get<HTMLElement>('.app-tabs__track');
+    const scroll = wrapper.get<HTMLElement>('.app-tabs__scroll');
+    const tabs = wrapper.findAll<HTMLElement>('[role="tab"]');
+    const bounds = new DOMRect(0, 0, 400, 40);
+    vi.spyOn(track.element, 'getBoundingClientRect').mockReturnValue(bounds);
+    vi.spyOn(scroll.element, 'getBoundingClientRect').mockReturnValue(bounds);
+    tabs.forEach(({ element }, index) => {
+      vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(index * 100, 0, 100, 40),
+      );
+    });
+    const pointer = { pointerId: 1, pointerType: 'mouse', isPrimary: true, clientY: 20 };
+    try {
+      await tabs[0]!.trigger('pointerdown', { ...pointer, clientX: 50 });
+      await track.trigger('pointermove', { ...pointer, clientX: 142 });
+      expect(wrapper.get('.app-tabs__indicator').attributes('style')).toContain('--tab-x: 100px');
+      expect(wrapper.emitted('update:modelValue')).toEqual([['unread']]);
+      await wrapper.setProps({ modelValue: 'unread' });
+      await tabs[0]!.trigger('lostpointercapture', pointer);
+      await track.trigger('pointermove', { ...pointer, clientX: 165 });
+      await track.trigger('pointermove', { ...pointer, clientX: 250 });
+      expect(wrapper.emitted('update:modelValue')).toEqual([['unread']]);
+      await track.trigger('pointermove', { ...pointer, clientX: 330 });
+      expect(wrapper.get('.app-tabs__indicator').attributes('style')).toContain('--tab-x: 300px');
+      expect(wrapper.emitted('update:modelValue')).toEqual([['unread'], ['groups']]);
+      await wrapper.setProps({ modelValue: 'groups' });
+      await track.trigger('pointerup', { ...pointer, clientX: 350 });
+      expect(wrapper.emitted('update:modelValue')).toEqual([['unread'], ['groups']]);
+      expect(document.activeElement).toBe(tabs[3]!.element);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('moves selection with arrow, Home and End keys while skipping disabled tabs', async () => {
     const wrapper = mountTabs();
     const list = wrapper.get('[role="tablist"]');

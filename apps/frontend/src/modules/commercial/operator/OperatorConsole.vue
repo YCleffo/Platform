@@ -34,10 +34,11 @@ import {
   clearOperator,
 } from './session';
 import OperatorSecurity from './OperatorSecurity.vue';
+import { useOperatorPreference } from './useOperatorPreference';
+import { readCollectionPagination } from '@/shared/ui/data/collectionPreferences';
 const { t, te, locale } = useI18n();
 type Registry = 'requests' | 'incidents' | 'compensations';
 type OperatorRow = Record<string, unknown>;
-const pageSize = 25;
 const email = ref('');
 const password = ref('');
 const code = ref('');
@@ -64,6 +65,11 @@ let controller: AbortController | undefined;
 const canView = computed(() =>
   tab.value === 'compensations' ? operatorIdentity.value?.finance : operatorIdentity.value?.privacy,
 );
+const { value: savedPagination, ready: preferencesReady } = useOperatorPreference(
+  () => (canView.value ? `collections.operator.${tab.value}.pagination` : undefined),
+  readCollectionPagination,
+);
+const pageSize = computed(() => savedPagination.value.size);
 const tabItems = computed<AppTabItem[]>(() => {
   const values: Registry[] = [];
   if (operatorIdentity.value?.privacy) values.push('requests', 'incidents');
@@ -72,7 +78,8 @@ const tabItems = computed<AppTabItem[]>(() => {
 });
 const pagination = computed(() => ({
   offset: offset.value,
-  limit: pageSize,
+  limit: pageSize.value,
+  selectPageSize: true,
   total: total.value,
   label: t('operator.' + tab.value),
   loading: listBusy.value,
@@ -259,12 +266,17 @@ async function load(): Promise<void> {
       tab.value === 'compensations' ? '/operator/compensations' : '/operator/privacy/' + tab.value;
     const result = rowsFrom(
       await operatorHttp.get<unknown>(path, {
-        query: { limit: pageSize, offset: offset.value },
+        query: { limit: pageSize.value, offset: offset.value },
         signal: request.signal,
         retryTransient: false,
       }),
     );
     if (version !== generation || epoch !== operatorEpoch.value) return;
+    if (offset.value > 0 && offset.value >= result.total) {
+      const next = Math.floor(Math.max(0, result.total - 1) / pageSize.value) * pageSize.value;
+      setOffset(next);
+      return;
+    }
     rows.value = result.items;
     total.value = result.total;
   } catch (e) {
@@ -313,13 +325,19 @@ async function run(
 }
 function setOffset(next: number): void {
   offset.value = Math.max(0, next);
+  savedPagination.value = { size: pageSize.value, offset: offset.value };
+  void load();
+}
+function selectPageSize(size: number): void {
+  offset.value = 0;
+  savedPagination.value = { size, offset: 0 };
   void load();
 }
 watch(
-  [operatorIdentity, tab],
+  [operatorIdentity, tab, preferencesReady],
   () => {
     if (operatorIdentity.value) email.value = '';
-    offset.value = 0;
+    offset.value = savedPagination.value.offset;
     total.value = 0;
     rows.value = [];
     detailsOpen.value = false;
@@ -330,12 +348,12 @@ watch(
     const first = tabItems.value[0];
     if (!canView.value && first) {
       selectTab(first.value);
-    } else if (canView.value) {
+    } else if (canView.value && preferencesReady.value) {
       void load();
     } else {
       controller?.abort();
       generation++;
-      listBusy.value = false;
+      listBusy.value = !!canView.value;
     }
   },
   { immediate: true },
@@ -414,6 +432,7 @@ onBeforeUnmount(() => {
         :label="t('operator.registryTitle')"
         :pagination="pagination"
         @update:offset="setOffset"
+        @update:page-size="selectPageSize"
       >
         <template #actions="{ compact }">
           <AppButton

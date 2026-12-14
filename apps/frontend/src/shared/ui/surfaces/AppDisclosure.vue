@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { useId } from 'vue';
 import { ChevronDown } from '@/shared/ui/icons';
+import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+
 defineProps<{
   label: string;
   disabled?: boolean;
+  loading?: boolean;
   divided?: boolean;
   variant?: 'inline' | 'row';
   contextual?: boolean;
@@ -21,8 +24,23 @@ const id = `disclosure-${useId()}`;
       'app-disclosure--divided': divided,
       'app-disclosure--with-actions': $slots.actions,
     }"
+    :aria-hidden="loading || undefined"
   >
+    <div
+      v-if="loading"
+      class="app-disclosure__trigger app-disclosure__placeholder"
+    >
+      <AppSkeleton
+        variant="line"
+        class="app-disclosure__placeholder-label"
+      />
+      <AppSkeleton
+        variant="line"
+        class="app-disclosure__placeholder-icon"
+      />
+    </div>
     <button
+      v-else
       :id="`${id}-trigger`"
       type="button"
       class="app-disclosure__trigger"
@@ -45,7 +63,10 @@ const id = `disclosure-${useId()}`;
     >
       <slot name="actions" />
     </div>
-    <Transition name="disclosure">
+    <Transition
+      v-if="!loading"
+      name="disclosure"
+    >
       <div
         v-show="open"
         :id="`${id}-content`"
@@ -124,8 +145,19 @@ const id = `disclosure-${useId()}`;
   outline: var(--focus-outline);
   outline-offset: var(--focus-inset);
 }
-.app-disclosure--row > .app-disclosure__trigger:hover:not(:disabled) {
+.app-disclosure--row > button.app-disclosure__trigger:hover:not(:disabled) {
   background: var(--surface-hover);
+}
+.app-disclosure__placeholder {
+  cursor: default;
+}
+.app-disclosure__placeholder-label {
+  inline-size: 65%;
+  max-inline-size: 16em;
+}
+.app-disclosure__placeholder-icon {
+  flex: none;
+  inline-size: var(--icon-control);
 }
 .app-disclosure--row.app-disclosure--open > .app-disclosure__trigger {
   background: var(--accent-soft);

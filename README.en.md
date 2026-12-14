@@ -6,31 +6,33 @@ Platform combines an organization workspace, education portals, and subscription
 
 ## Getting started
 
-On Windows, the local setup requires Docker with Compose v2, PowerShell, Python 3.12+, and Node.js 24 with npm. From the repository root, run:
+On Windows, the local setup requires Docker with Compose Watch, PowerShell, Python 3.12+, and Node.js 24 with npm. Run this command from the repository root.
 
 ```powershell
 ./scripts/first-start.ps1
 ```
 
-The script fills in missing `.env` settings, builds the server images, starts infrastructure, initializes S3 when SeaweedFS is configured, applies the Core and Commercial migrations, and provisions PostgreSQL roles. It then checks the services and starts Vite. Existing passwords and data are not reset. To sign in to a new installation, create the first administrator using the [Core instructions](docs/operations/ADMIN_CONSOLE.en.md#local-sign-in). The Commercial portal requires a separate account.
+The script fills in missing `.env` settings, builds the server images, starts infrastructure, initializes S3 when SeaweedFS is configured, applies the Core and Commercial migrations, and provisions PostgreSQL roles. It then checks the services and starts PHP synchronization through Compose Watch and the Vite server. Existing passwords and data are not reset. To sign in to a new installation, create the first administrator using the [Core instructions](docs/operations/ADMIN_CONSOLE.en.md#local-sign-in). The Commercial portal requires a separate account.
 
 | Default address | What it opens |
 | --- | --- |
 | [127.0.0.1:5173](http://127.0.0.1:5173) | The site, portals, and administration |
 | [127.0.0.1:8080/health/live](http://127.0.0.1:8080/health/live) | Core development server liveness |
-| [127.0.0.1:8082/health/live](http://127.0.0.1:8082/health/live) | Core liveness for the `backend-fast` image |
 | [127.0.0.1:8090/health](http://127.0.0.1:8090/health) | Commercial Control Plane health |
 | [127.0.0.1:8025](http://127.0.0.1:8025) | Mailpit, the local mail catcher |
 
-If setup is already complete and neither server image sources nor the database schema have changed:
+With the images and database schema ready, use these commands to resume local development.
 
 ```powershell
 docker compose --profile control up -d --wait --no-build --pull never
 docker compose --profile control ps
+./scripts/start-php-watch.ps1
 ./scripts/start-frontend.ps1 -InstallDependencies
 ```
 
-If Vite does not start, check whether port 5173 is free and read `platform-vite-5173.out.log` and `platform-vite-5173.err.log` in the system temp directory. For server errors, use `docker compose --profile control logs --tail 100 backend backend-fast control-plane`. See the [configuration reference](docs/operations/ENVIRONMENT.en.md) for ports and optional services.
+Compose Watch copies edits from the checkout into the containers' filesystems. Its `platform-php-watch.out.log` and `platform-php-watch.err.log` files are in the system temp directory. When Composer dependencies, a Dockerfile, or the database schema changes, rebuild the affected images and follow the [safe upgrade procedure](docs/operations/SAFE_DATABASE_UPGRADE.en.md).
+
+If Vite does not start, check whether port 5173 is free and read `platform-vite-5173.out.log` and `platform-vite-5173.err.log` in the system temp directory. For server errors, use `docker compose --profile control logs --tail 100 backend control-plane`. See the [configuration reference](docs/operations/ENVIRONMENT.en.md) for ports and optional services.
 
 ## Repository layout
 
@@ -50,7 +52,7 @@ Core and Commercial have separate databases and credentials. Education uses Core
 
 ## Frontend
 
-In development, Vite proxies `/api/control/*` to Commercial on `:8090` and the remaining `/api/*` routes to Core on `:8082`. Override the targets in `apps/frontend/.env.local`, using [`.env.example`](apps/frontend/.env.example) as a template. Enabling Education on the server and frontend does not grant organization membership or permissions. [Set up Education](docs/architecture/EDUCATION_BACKEND.en.md)
+In development, Vite proxies `/api/control/*` to Commercial and the remaining `/api/*` routes and `/ws` to Core. Vite and Compose read both ports from the root `.env`. The defaults are `8090` for `CONTROL_PORT` and `8080` for `BACKEND_PORT`. For a different server, use the [proxy overrides](apps/frontend/.env.example). Education requires organization membership and the relevant permissions. [Set up Education](docs/architecture/EDUCATION_BACKEND.en.md)
 
 A valid Core session can resume when you reload the same tab. The Commercial customer cabinet uses a separate server session shared by tabs in the same browser. Vue receives user data, not cabinet tokens. Inter, Roboto, Space Mono, and Solar SVG icons are bundled locally. See the [frontend guide](docs/frontend/README.en.md) and [third-party notices](THIRD_PARTY_NOTICES.en.md).
 

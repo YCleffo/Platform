@@ -8,13 +8,13 @@ Upgrade Core and Commercial independently. Core runs SQL files from `apps/backen
 
 Record the active Compose files, profiles, and module flags. Use the same settings when stopping and restarting services. Before stopping anything, run `php yii runtime:migrations:validate-history` against the Core target release. Use `docker compose exec -T backend` only after confirming that the container actually has the target revision in its image or mounted sources. Unapplied known migrations make up the plan. An unknown history entry or unverified SHA-256 mismatch blocks the upgrade. `public.platform_migrations` stores names but no checksums, so only names can be checked there.
 
-Stop incoming traffic and all enabled services that write to the affected databases and object store. If both Core HTTP services and both sets of workers are running:
+Stop incoming traffic and all enabled services that write to the affected databases and object store. Use this command for an installation with Core and Commercial.
 
 ```powershell
-docker compose --profile control stop backend backend-fast backend-realtime backend-email-worker backend-media-worker backend-scheduler control-plane control-scheduler control-outbox-worker
+docker compose --profile control stop backend backend-realtime backend-email-worker backend-media-worker backend-scheduler control-plane control-scheduler control-outbox-worker
 ```
 
-Before backing up, block external writers, including already-issued signed S3 write operations, and wait for writes already in progress. Verify that a consistent database and S3 backup can be restored in a separate environment. Local backups are not created automatically. The application images must match the migration sources. Run the Commercial console from its own image.
+Before backing up, block external writers, including already-issued signed S3 write operations, and wait for writes already in progress. Verify that a consistent database and S3 backup can be restored in a separate environment. Local backups are not created automatically. On staging and production, use the target release images with their bundled migrations.
 
 ```powershell
 docker compose --profile control up -d --wait postgres control-postgres redis mailpit
@@ -24,7 +24,7 @@ python scripts/database/provision-runtime-roles.py
 docker compose --profile control up -d --wait --wait-timeout 120
 ```
 
-The Core plan is transactional. Unknown history entries and unverified checksums block it. The runner and catalog export use exact SHA-256 pairs from the [compatibility manifest](../../apps/backend/migrations/checksum-compatibility.json). History retains the SHA-256 of the bytes actually applied. The recovered early Activity 004 and Education 024 sources match the published files up to the later idempotent permission grants. Education 032 restores the teacher grants for the early 024 source. To install Education, set `EDUCATION_ENABLED=1` before running migrations and provisioning roles. The launcher checks the database name and that the PostgreSQL container belongs to the project. It runs Core and Commercial migrations in one-off containers from the target images with owner credentials. Compose removes the containers on exit.
+The Core plan is transactional. Unknown history entries and unverified checksums block it. The runner and catalog export use exact SHA-256 pairs from the [compatibility manifest](../../apps/backend/migrations/checksum-compatibility.json). History retains the SHA-256 of the bytes actually applied. The recovered early Activity 004 and Education 024 sources match the published files up to the later idempotent permission grants. Education 032 restores the teacher grants for the early 024 source. To install Education, set `EDUCATION_ENABLED=1` before running migrations and provisioning roles. The launcher checks the database name and that the PostgreSQL container belongs to the project. It runs migrations from the Core and Commercial images in one-off containers with owner credentials. With local Compose, rebuild `backend` and `control-plane` from the current checkout before running migrations. On staging and production, use the target release images. Compose removes the one-off containers on exit.
 
 When migrating Education messaging, reconciliation preserves the earlier creation time of mirrored rooms with matching organization, title and context and no recorded Chat creator. For deleted organizations, it removes a legacy homework notice only when Notifications already retains the complete record with the same UUID and preserves its read state. Other discrepancies still stop the migration.
 

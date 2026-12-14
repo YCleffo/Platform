@@ -4,6 +4,8 @@ import { createPinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { i18n } from '@/shared/i18n';
 import { useCoreAccountSettings } from '@/core/admin/accountSettingsStore';
+import { coreAdminSession } from '@/core/admin/session';
+import { workspaceApi } from '@/shared/api/workspaceApi';
 import { useAppearance } from '@/app/appearance';
 import AppWorkspaceShell from './AppWorkspaceShell.vue';
 
@@ -46,6 +48,46 @@ afterEach(() => {
 });
 
 describe('AppWorkspaceShell account controls', () => {
+  it('restores the Core sidebar from account preferences and saves its toggle', async () => {
+    const token = vi.spyOn(coreAdminSession, 'accessToken').mockReturnValue('fixture');
+    const wrapper = await render(true);
+    const loadAccountSettings = vi
+      .spyOn(useCoreAccountSettings(), 'load')
+      .mockRejectedValue(new Error('Unavailable'));
+    const key = 'shell.admin.sidebar.collapsed';
+    const saved = {
+      preferences: {},
+      items: [{ key, value: true, organizationId: null, updatedAt: '2026-12-14' }],
+    };
+    const read = vi.spyOn(workspaceApi, 'getPreferences').mockResolvedValue(saved);
+    const write = vi
+      .spyOn(workspaceApi, 'updatePreferences')
+      .mockResolvedValue({ preferences: {}, items: [] });
+    try {
+      await wrapper.setProps({
+        showCoreProfile: true,
+        sidebar: { id: 'admin', label: 'Admin', home: '/', groups: [] },
+      });
+      await flushPromises();
+      const button = wrapper.get('.app-workspace-sidebar__toggle');
+      expect(button.attributes('aria-expanded')).toBe('false');
+      await button.trigger('click');
+      await flushPromises();
+      expect(button.attributes('aria-expanded')).toBe('true');
+      expect(write).toHaveBeenCalledExactlyOnceWith(
+        { key, value: false, scope: 'global' },
+        null,
+        expect.any(AbortSignal),
+      );
+    } finally {
+      wrapper.unmount();
+      token.mockRestore();
+      loadAccountSettings.mockRestore();
+      read.mockRestore();
+      write.mockRestore();
+    }
+  });
+
   it('uses the account avatar, device preferences, and the caller’s session action on desktop', async () => {
     const wrapper = await render(true);
     vi.spyOn(useCoreAccountSettings(), 'load').mockRejectedValue(new Error('Unavailable'));

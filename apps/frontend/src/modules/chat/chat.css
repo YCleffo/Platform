@@ -1,7 +1,8 @@
 .uchat {
   --uchat-keyboard-offset: 0px;
   display: flex;
-  height: clamp(540px, calc(100dvh - 170px), 860px);
+  flex: 1 1 0;
+  min-block-size: 0;
   border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-card-m);
   background: var(--card);
@@ -32,6 +33,13 @@
 
 .uchat__room-tabs {
   margin: var(--space-8) var(--space-12) var(--space-4);
+}
+
+.uchat__room-panel:not([hidden]) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-block-size: 0;
 }
 
 .uchat__list-action {
@@ -87,6 +95,16 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.uchat-rooms-enter-active {
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-enter-duration) var(--motion-ease);
+}
+
+.uchat-rooms-enter-from {
+  opacity: 0;
 }
 
 .uchat__room-btn {
@@ -448,13 +466,7 @@
 
 @media (max-width: 767px) {
   .uchat {
-    height: max(
-      290px,
-      calc(
-        min(100dvh - 155px, var(--app-layout-content-block-size, 100dvh)) -
-          var(--uchat-keyboard-offset, 0px)
-      )
-    );
+    margin-block-end: var(--uchat-keyboard-offset);
   }
   .uchat__sidebar {
     width: 100%;

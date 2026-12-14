@@ -12,6 +12,8 @@ use App\Workspace\Application\WorkspaceOperationService;
 use App\Workspace\Application\WorkspacePreferencesService;
 use App\Workspace\Application\WorkspaceSearchService;
 use App\Workspace\Application\WorkspaceTrashService;
+use HttpSoft\Message\Response;
+use HttpSoft\Message\Stream;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
@@ -48,8 +50,18 @@ final readonly class WorkspaceAction
             if ($orgId === '') {
                 $orgId = (string) ($request->getHeaderLine('X-Platform-Organization') ?: ($body['organizationId'] ?? $query['organizationId'] ?? ''));
             }
-            if ($orgId === '') {
+            if ($orgId === '' && !in_array($operation, ['preferences_get', 'preferences_set'], true)) {
                 throw new HttpError(400, 'missing_organization_header');
+            }
+
+            if ($operation === 'trash_thumbnail') {
+                $image = $trash->openThumbnail($identity, $orgId, $id);
+                return $responses->withLocaleHeaders((new Response(Status::OK))
+                    ->withHeader('Content-Type', $image['mime'])
+                    ->withHeader('Content-Length', (string) $image['sizeBytes'])
+                    ->withHeader('Cross-Origin-Resource-Policy', 'same-origin')
+                    ->withHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; sandbox")
+                    ->withBody(new Stream($image['stream'])));
             }
 
             $studentIdParam = $query['studentId'] ?? null;
@@ -62,8 +74,8 @@ final readonly class WorkspaceAction
                     ($query['view'] ?? null) === 'student',
                 ),
                 'search' => $search->search($identity, $orgId, $query),
-                'preferences_get' => $preferences->getAll($identity, $orgId),
-                'preferences_set' => $preferences->set($identity, $orgId, $body),
+                'preferences_get' => $preferences->getAll($identity, $orgId === '' ? null : $orgId),
+                'preferences_set' => $preferences->set($identity, $orgId === '' ? null : $orgId, $body),
                 'execute_action' => $operations->execute($identity, $orgId, $body),
                 'list_operations' => $operations->listOperations($identity, $orgId, $query),
                 'track_operation' => $operations->trackOperation($identity, $orgId, $body),

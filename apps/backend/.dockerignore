@@ -10,6 +10,7 @@
 
 # Application source required by the production image.
 !/config
+/config/.merge-plan.php
 !/public
 !/src
 !/resources
@@ -21,5 +22,7 @@
 !yii
 !/bin
 !/bin/migrate-database.php
+!/bin/s3-init.php
+!/bin/storage-backup-bridge.php
 !composer.json
 !composer.lock

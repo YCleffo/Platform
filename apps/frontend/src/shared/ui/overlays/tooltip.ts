@@ -18,7 +18,7 @@ interface TooltipOptions {
 
 const margin = 8;
 const gap = 8;
-const delayedOpenMs = 500;
+const headerGap = 4;
 const triggers = new WeakMap<
   HTMLElement,
   { update: (content: Content) => void; destroy: () => void }
@@ -89,24 +89,27 @@ function positionTooltip(
   );
   bubble.style.setProperty('--app-tooltip-max-height', `${height - 2 * margin}px`);
   const box = bubble.getBoundingClientRect();
-  const occluders = readOverlayOccluders(trigger);
+  const overlays = readOverlayOccluders(trigger);
+  const header = overlays.find(({ element }) => element.matches('header') && element.contains(trigger));
+  const occluders = header ? overlays.filter((entry) => entry !== header) : overlays;
+  const anchorGap = header ? headerGap : gap;
   const containing = occluders.find(({ element }) => element.contains(trigger))?.rect ?? anchor;
   const anchorX = options.cursor
     ? cursorX === undefined
       ? anchor.left
-      : cursorX + gap
+      : cursorX + anchorGap
     : anchor.left + (anchor.width - box.width) / 2;
   const bubbleX = Math.max(left + margin, Math.min(anchorX, right - margin - box.width));
   const centerY = Math.max(
     top + margin,
     Math.min(anchor.top + (anchor.height - box.height) / 2, bottom - margin - box.height),
   );
-  const below = { x: bubbleX, y: containing.bottom + gap };
-  const above = { x: bubbleX, y: containing.top - gap - box.height };
+  const below = { x: bubbleX, y: containing.bottom + anchorGap };
+  const above = { x: bubbleX, y: containing.top - anchorGap - box.height };
   const vertical = options.cursor ? [above, below] : [below, above];
   const horizontal = [
-    { x: containing.right + gap, y: centerY },
-    { x: containing.left - gap - box.width, y: centerY },
+    { x: containing.right + anchorGap, y: centerY },
+    { x: containing.left - anchorGap - box.width, y: centerY },
   ];
   const candidates = options.right ? [...horizontal, ...vertical] : [...vertical, ...horizontal];
   const position = candidates.find(
@@ -126,7 +129,6 @@ function positionTooltip(
   if (!position) return false;
   bubble.style.left = `${position.x}px`;
   bubble.style.top = `${position.y}px`;
-  bubble.dataset.below = String(position === below);
   return true;
 }
 
@@ -176,7 +178,7 @@ function connectTooltip(trigger: HTMLElement, content: Content, options: Tooltip
     document.addEventListener(
       'pointerdown',
       (event) => {
-        if (!(press && event.target instanceof Node && trigger.contains(event.target))) hide(false);
+        if (!(press && event.target instanceof Node && trigger.contains(event.target))) hide();
       },
       { capture: true, signal },
     );
@@ -189,15 +191,17 @@ function connectTooltip(trigger: HTMLElement, content: Content, options: Tooltip
     openTimer = 0;
   }
 
-  function requestShow() {
-    if (!delayed || bubble) {
+  function requestShow(fromKeyboard = false) {
+    if (bubble || (fromKeyboard && !delayed)) {
       show();
     } else if (!openTimer) {
       start();
+      const delayToken = delayed ? '--tooltip-long-open-delay' : '--tooltip-open-delay';
+      const delay = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(delayToken));
       openTimer = window.setTimeout(() => {
         openTimer = 0;
         if (hoveringTrigger || keyboardFocus) show();
-      }, delayedOpenMs);
+      }, Number.isFinite(delay) ? delay : 0);
     }
   }
 
@@ -335,7 +339,7 @@ function connectTooltip(trigger: HTMLElement, content: Content, options: Tooltip
       if (event.pointerType === 'touch') return;
       hoveringTrigger = false;
       cursorX = undefined;
-      if (!keyboardFocus) hide(false);
+      if (!keyboardFocus) hide();
       else if (cursor) schedulePosition();
     },
     { signal },
@@ -345,7 +349,7 @@ function connectTooltip(trigger: HTMLElement, content: Content, options: Tooltip
     (event) => {
       if (!(event.target instanceof HTMLElement) || !event.target.matches(':focus-visible')) return;
       keyboardFocus = true;
-      requestShow();
+      requestShow(true);
     },
     { signal },
   );
@@ -353,7 +357,7 @@ function connectTooltip(trigger: HTMLElement, content: Content, options: Tooltip
     'focusout',
     () => {
       keyboardFocus = false;
-      if (!hoveringTrigger) hide(false);
+      if (!hoveringTrigger) hide();
     },
     { signal },
   );

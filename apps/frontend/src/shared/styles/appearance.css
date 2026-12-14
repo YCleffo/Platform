@@ -32,6 +32,10 @@
   --page-width-standard: 1120px;
   --page-width-wide: 1440px;
   --table-max-block-size: min(65dvh, 42rem);
+  --table-cell-padding-block: var(--space-10);
+  --table-cell-padding-inline: var(--space-12);
+  --table-header-block-size: calc(var(--control-size-s) + 2 * var(--table-cell-padding-block));
+  --table-row-block-size: calc(var(--control-size-xs) + 2 * var(--table-cell-padding-block));
   --z-sticky-header: 900;
   --z-shell-overlay: 950;
   --z-modal: 1000;
@@ -63,6 +67,8 @@
   --motion-spring-ease: cubic-bezier(0.22, 1.35, 0.36, 1);
   --motion-enter-duration: calc(180ms * var(--ui-motion-scale));
   --motion-leave-duration: calc(120ms * var(--ui-motion-scale));
+  --tooltip-open-delay: 100ms;
+  --tooltip-long-open-delay: 500ms;
   --motion-spinner-duration: calc(800ms * var(--ui-motion-scale));
   --motion-skeleton-duration: calc(1400ms * var(--ui-motion-scale));
   --motion-caret-duration: calc(1000ms * var(--ui-motion-scale));
@@ -89,6 +95,7 @@
   --media-control-text: #fff;
   --media-control-border: rgb(255 255 255 / 0.3);
   --media-buffer-track: rgb(255 255 255 / 0.25);
+  --control-size-xs: calc(var(--control-h-s) - var(--space-4));
   --control-size-s: var(--control-h-s);
   --control-size-m: var(--control-h-m);
   --control-size-l: var(--control-h-l);

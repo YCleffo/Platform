@@ -26,8 +26,11 @@ const devtoolsStorage = `
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
-  const coreTarget = env.VITE_CORE_PROXY_TARGET || 'http://127.0.0.1:8082';
-  const commercialTarget = env.VITE_COMMERCIAL_PROXY_TARGET || 'http://localhost:8090';
+  const platformRoot = fileURLToPath(new URL('../../', import.meta.url));
+  const ports = loadEnv(mode, platformRoot, ['BACKEND_PORT', 'CONTROL_PORT']);
+  const coreTarget = env.VITE_CORE_PROXY_TARGET || `http://127.0.0.1:${ports.BACKEND_PORT || '8080'}`;
+  const commercialTarget =
+    env.VITE_COMMERCIAL_PROXY_TARGET || `http://127.0.0.1:${ports.CONTROL_PORT || '8090'}`;
   const httpsKey = process.env.VITE_HTTPS_KEY;
   const httpsCert = process.env.VITE_HTTPS_CERT;
   const allowedHosts = (process.env.VITE_ALLOWED_HOSTS || 'e2e.platform.test')

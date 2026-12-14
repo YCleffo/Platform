@@ -51,6 +51,8 @@ describe('shared menus', () => {
     try {
       click('#lookup');
       await flush();
+      const marker = document.querySelector('#lookup-menu .app-nav-rail__marker');
+      expect(marker?.classList.contains('app-nav-rail__marker--thin')).toBe(false);
       const more = document.querySelector<HTMLButtonElement>('#lookup-menu [role=menuitem]')!;
       more.focus();
       more.click();
@@ -79,7 +81,7 @@ describe('shared menus', () => {
   it('moves one rail marker across dropdown choices without changing the selected value', async () => {
     const wrapper = mount(AppDropdown, {
       attachTo: document.body,
-      props: { id: 'marker-unit', label: 'Choice', modelValue: 'one', options },
+      props: { id: 'marker-unit', label: 'Choice', modelValue: 'one', options, size: 's' },
       global,
     });
     try {
@@ -95,6 +97,7 @@ describe('shared menus', () => {
       });
       const markers = menu.querySelectorAll<HTMLElement>('.app-nav-rail__marker');
       expect(markers).toHaveLength(1);
+      expect(markers[0]!.classList.contains('app-nav-rail__marker--thin')).toBe(true);
       const y = () => parseFloat(markers[0]!.style.getPropertyValue('--nav-marker-y'));
       const hover = async (index: number) => {
         rows[index]!.dispatchEvent(

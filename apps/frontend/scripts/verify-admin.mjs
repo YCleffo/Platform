@@ -85,7 +85,8 @@ await context.route('**/api/**', async route => {
     commercialSessionRequests.push(path);
     return route.fulfill({ status: 401, json: { error: { code: 'authentication_required' } } });
   }
-  const dashboardCounts = new URL(route.request().url()).searchParams.get('limit') === '100';
+  const requestParams = new URL(route.request().url()).searchParams;
+  const dashboardCounts = requestParams.get('limit') === '100';
   let data = { items: [], pagination: { total: 0, limit: 25, offset: 0 } };
   if (path === '/api/auth/login') {
     data = { status: 'mfa_required', challengeToken: 'fixture-challenge' };
@@ -140,13 +141,20 @@ await context.route('**/api/**', async route => {
       .filter(row => [row.name, row.code].some(value => value.toLowerCase().includes(q.toLowerCase())))
       .sort((a, b) => a[sort].localeCompare(b[sort]) * (direction === 'asc' ? 1 : -1));
     data = { items: rows.slice(offset, offset + limit), pagination: { limit, offset, total: rows.length } };
-  } else if (path === '/api/core/accounts' && dashboardCounts) {
-    data = { total: 950, items: ['active', 'active', 'active', 'disabled'].map(status => ({ status })) };
+  } else if (path === '/api/core/accounts' && requestParams.get('includeStatusCounts') === '1') {
+    assert.equal(requestParams.get('limit'), '1');
+    data = {
+      items: [accounts[0]],
+      pagination: { limit: 1, offset: 0, total: 950 },
+      statusCounts: [{ status: 'active', count: 760 }, { status: 'disabled', count: 190 }],
+    };
   } else if (path === '/api/core/accounts') {
     const params = new URL(route.request().url()).searchParams;
     const limit = Number(params.get('limit') ?? 25);
     const offset = Number(params.get('offset') ?? 0);
     data = { items: accounts.slice(offset, offset + limit), pagination: { offset, limit, total: accounts.length } };
+  } else if (path === '/api/workspace/context') {
+    data = { organizations: [], availableModules: ['chat', 'notifications'] };
   } else if (path === '/api/public/config') {
     data = { settings: { 'admin.tables.bulk-actions': savedBulkPolicy } };
   } else if (path === '/api/core/settings/system/admin.tables.bulk-actions' && route.request().method() === 'PUT') {
@@ -442,12 +450,42 @@ try {
   await page.waitForURL(url => url.pathname === '/admin');
   assert.equal(mfaAttempts, 2);
 
-  const records = page.getByRole('region', { name: 'Platform records' });
-  const statusChart = page.getByRole('region', { name: 'Accounts by status' });
+  async function assertHealthLayout(sideBySide) {
+    const section = page.getByTestId('platform-health');
+    await section.getByRole('meter').waitFor();
+    const { rows, checks, disk, contentFits } = await section.evaluate(el => {
+      const bounds = node => node.getBoundingClientRect().toJSON();
+      const list = el.querySelector('.health-grid__checks');
+      const diskCard = el.querySelector('[data-testid="platform-disk"]');
+      return {
+        rows: [...list.children].map(bounds),
+        checks: bounds(list),
+        disk: bounds(diskCard),
+        contentFits: [list, diskCard].every(node => node.scrollWidth <= node.clientWidth),
+      };
+    });
+    const heights = rows.map(row => row.height);
+    assert.equal(heights.length, 3);
+    assert.ok(Math.max(...heights) - Math.min(...heights) < 0.5, `Uneven health rows: ${heights.join(', ')}`);
+    assert.ok(contentFits, 'Health content fits both panels');
+    if (sideBySide) {
+      assert.ok(disk.left > checks.right);
+      assert.ok(Math.abs(disk.top - checks.top) < 0.5);
+      assert.ok(Math.abs(disk.bottom - checks.bottom) < 0.5);
+    } else {
+      assert.ok(disk.top > checks.bottom);
+      assert.ok(Math.abs(disk.left - checks.left) < 0.5);
+      assert.ok(Math.abs(disk.right - checks.right) < 0.5);
+    }
+  }
+  await assertHealthLayout(true);
+
+  const statistics = page.getByRole('region', { name: 'Statistics', exact: true });
+  const records = statistics.getByRole('tabpanel', { name: 'Platform records' });
+  const statusChart = statistics.getByRole('tabpanel', { name: 'Account statuses' });
   const metrics = page.getByRole('region', { name: 'Platform metrics' });
   const auditCard = metrics.getByRole('link', { name: 'Audit log 1,000' });
   await auditCard.waitFor();
-  await statusChart.getByText('Based on the first 4 of 950', { exact: true }).waitFor();
   assert.equal(await auditCard.getAttribute('href'), '/admin/audit');
   assert.equal(await auditCard.getAttribute('aria-description'), 'Core audit log');
   await auditCard.hover();
@@ -477,8 +515,6 @@ try {
     assert.ok(layout.every(row => row.fillsWidth && row.sameHeight), 'Every metric row fills the available width');
   }
   await assertMetricRows([5, 4]);
-  assert.ok((await statusChart.boundingBox()).height < (await records.boundingBox()).height,
-    'A short chart no longer stretches to match the taller one');
   const tracks = records.locator('.admin-count-chart__track');
   const chartBounds = () => tracks.evaluateAll(elements => elements.map(element => {
     const { left, right, height } = element.getBoundingClientRect();
@@ -526,16 +562,40 @@ try {
   }, trackBounds.x);
   await page.keyboard.press('Escape');
   await page.getByRole('tooltip').waitFor({ state: 'hidden' });
-  const activeStatus = statusChart.locator('.admin-count-chart__row').filter({ hasText: 'Active' });
-  await statusChart.locator('.admin-count-chart__heading').hover();
-  await records.locator('.admin-count-chart__row').last().focus();
+  const recordsTab = statistics.getByRole('tab', { name: 'Platform records' });
+  await recordsTab.focus();
+  await page.keyboard.press('ArrowRight');
+  await statusChart.getByText('760', { exact: true }).waitFor();
+  await statusChart.getByText('190', { exact: true }).waitFor();
+  await statusChart.getByText('80%', { exact: true }).waitFor();
+  await page.waitForFunction(() => {
+    const segment = document.querySelector('.admin-count-chart__segment[data-status="active"]');
+    return segment && Math.abs(segment.offsetWidth / segment.parentElement.offsetWidth - 0.8) < 0.01;
+  });
+  const statisticsFormat = statistics.getByRole('button', { name: /Display format/ });
+  const chartChoice = page.getByRole('menuitemradio', { name: 'Chart', exact: true });
+  const formatMenu = page.getByRole('menu', { name: 'Display format' });
+  const assertCompactMarkerFits = async () => {
+    const marker = await formatMenu.locator('.app-nav-rail__marker--thin').boundingBox();
+    const label = await chartChoice.locator('.app-menu__label').boundingBox();
+    assert.ok(marker && label && marker.x + marker.width < label.x);
+    assert.equal(marker.width, 2);
+  };
+  await statisticsFormat.click();
+  await assertCompactMarkerFits();
+  await page.getByRole('menuitemradio', { name: 'Table', exact: true }).click();
+  const statusTable = statusChart.getByRole('table', { name: 'Account statuses' });
+  await statusTable.getByRole('cell', { name: '80%' }).waitFor();
+  await statusTable.getByRole('cell', { name: '190' }).waitFor();
+  await recordsTab.click();
+  await records.getByRole('table', { name: 'Platform records' }).getByRole('cell', { name: '1,000' }).waitFor();
+  await statisticsFormat.click();
+  await page.getByRole('menuitemradio', { name: 'Chart', exact: true }).click();
+  await records.locator('.admin-count-chart__track').first().waitFor();
+  await statisticsFormat.press('Enter');
+  await chartChoice.waitFor();
   await page.keyboard.press('Tab');
-  await page.waitForFunction(() => document.activeElement?.textContent?.trim().startsWith('Active'));
-  await page.getByRole('tooltip', { name: '75%', exact: true }).waitFor();
-  const statusFill = await activeStatus.locator('.admin-count-chart__fill').evaluate(el =>
-    el.getBoundingClientRect().width / el.parentElement.getBoundingClientRect().width);
-  assert.ok(Math.abs(statusFill - 0.75) < 0.01);
-  await page.keyboard.press('Escape');
+  await formatMenu.waitFor({ state: 'hidden' });
 
   await page.setViewportSize({ width: 920, height: 900 });
   await assertMetricRows([3, 3, 3]);
@@ -545,11 +605,56 @@ try {
   await assertMetricRows([2, 2, 2, 2, 1]);
   assertAligned(await chartBounds());
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+  for (const palette of ['light', 'custom', 'dark']) {
+    await page.evaluate((palette) => {
+      const theme = 'platform.theme';
+      const appearance = 'platform.appearance.v1';
+      localStorage.setItem(theme, palette === 'dark' ? 'dark' : 'light');
+      if (palette === 'custom') {
+        localStorage.setItem(appearance, JSON.stringify({
+          colorMode: 'custom', accentColor: '#007C6B', backgroundColor: '#EBE1EF', fontScale: 1.4,
+        }));
+      } else {
+        localStorage.removeItem(appearance);
+      }
+      for (const key of [theme, appearance]) window.dispatchEvent(new StorageEvent('storage', { key }));
+      document.documentElement.style.setProperty('--ui-font-scale', '1.4');
+    }, palette);
+    await assertHealthLayout(false);
+    await statisticsFormat.press('Enter');
+    await chartChoice.waitFor();
+    await assertCompactMarkerFits();
+    const contrast = await new AxeBuilder({ page }).include('.app-menu__list').withRules(['color-contrast']).analyze();
+    assert.deepEqual(contrast.violations.map(({ id }) => id), [], `Statistics menu contrast in ${palette}`);
+    await page.keyboard.press('Escape');
+    await formatMenu.waitFor({ state: 'hidden' });
+    assert.equal(await statisticsFormat.evaluate(el => el.matches(':focus-visible')), true);
+  }
+  await page.getByRole('button', { name: 'Open menu', exact: true }).click();
+  const overviewMenu = page.getByRole('dialog', { name: 'Menu', exact: true });
+  assert.equal(await overviewMenu.getByRole('link', { name: 'Interface settings', exact: true }).count(), 1);
+  await page.keyboard.press('Escape');
+  await overviewMenu.waitFor({ state: 'hidden' });
   await page.evaluate(() => document.documentElement.style.removeProperty('--ui-font-scale'));
 
   await page.setViewportSize({ width: 1440, height: 480 });
   const sidebar = page.locator('.app-workspace-sidebar__scroll');
   await sidebar.waitFor();
+  for (const [label, path] of [
+    ['Search', '/search'],
+    ['Chats', '/chat'],
+    ['Notifications', '/notifications-center'],
+    ['Interface settings', '/admin/interface/appearance'],
+  ]) {
+    const link = sidebar.getByRole('link', { name: label, exact: true });
+    assert.equal(await link.getAttribute('href'), path);
+    await link.click();
+    await page.waitForURL(url => url.pathname === path);
+    assert.equal(await link.getAttribute('aria-current'), 'page');
+  }
+  await sidebar.getByRole('link', { name: 'Dashboard', exact: true }).click();
+  await page.waitForURL(url => url.pathname === '/admin');
+  await sidebar.evaluate(el => { el.scrollTop = 0; });
   await page.mouse.move(400, 20);
   await page.evaluate(() => document.activeElement?.blur());
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -590,6 +695,45 @@ try {
   assert.equal(hidden.clientWidth, scrollbar.clientWidth, 'Fading does not change content width');
   assert.equal(scrollbar.width, 'none', 'The shared rail replaces the native vertical bar');
   assert.ok(scrollbar.bound && scrollbar.beside);
+  const sidebarRail = page.locator('.app-workspace-sidebar [role="scrollbar"]');
+  const sidebarThumb = page.locator(sidebarSelector);
+  await sidebarThumb.evaluate(el => {
+    el.addEventListener('transitionrun', function observeWheel(event) {
+      if (!['top', 'inset-block-start'].includes(event.propertyName)) return;
+      el.dataset.wheelTransition = '';
+      el.removeEventListener('transitionrun', observeWheel);
+    });
+  });
+  await page.mouse.wheel(0, 180);
+  await page.locator(`${sidebarSelector}[data-wheel-transition]`).waitFor();
+  await page.waitForFunction(() => {
+    const rail = document.querySelector('.app-workspace-sidebar [role="scrollbar"]');
+    const thumb = rail.querySelector('.app-scroll-rail__thumb');
+    const viewport = document.getElementById(rail.getAttribute('aria-controls'));
+    const trackBounds = rail.getBoundingClientRect();
+    const thumbBounds = thumb.getBoundingClientRect();
+    const expected = (trackBounds.height - thumbBounds.height) * viewport.scrollTop /
+      (viewport.scrollHeight - viewport.clientHeight);
+    return viewport.scrollTop > 0 && Math.abs(thumbBounds.top - trackBounds.top - expected) < 1;
+  });
+  const thumb = await sidebarThumb.boundingBox();
+  await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2);
+  await page.mouse.down();
+  assert.ok(await sidebarRail.evaluate(el => el.classList.contains('app-scroll-rail--dragging')));
+  assert.ok(await sidebarThumb.evaluate(el => !getComputedStyle(el).transitionProperty.includes('inset-block-start')));
+  const scrollBeforeDrag = await sidebar.evaluate(el => el.scrollTop);
+  await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2 + 24);
+  await page.mouse.up();
+  assert.ok(await sidebar.evaluate(el => el.scrollTop) > scrollBeforeDrag);
+  await sidebarRail.press('Home');
+  assert.equal(await sidebar.evaluate(el => el.scrollTop), 0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForFunction(() => document.documentElement.dataset.motion === 'reduced');
+  assert.ok(await sidebarThumb.evaluate(el => getComputedStyle(el).transitionDuration
+    .split(',').every(duration => parseFloat(duration) === 0)));
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForFunction(() => document.documentElement.dataset.motion === 'full');
+  await sidebarRail.evaluate(el => el.blur());
   await page.mouse.move(500, sidebarBounds.y + 32);
   await waitForFadeFrame();
   await waitForReveal(sidebarSelector, 0);
@@ -1316,17 +1460,20 @@ try {
 
   await navigate('/admin/superadmin');
   const superadmin = page.locator('.superadmin');
-  await superadmin.getByText('Healthy', { exact: true }).waitFor();
+  await superadmin.getByRole('img', { name: 'Healthy', exact: true }).waitFor();
   await superadmin.getByText('Unhealthy', { exact: true }).waitFor();
   await superadmin.getByText('Unknown', { exact: true }).waitFor();
   const disk = superadmin.getByTestId('platform-disk');
-  await disk.getByRole('heading', { name: 'Core filesystem', exact: true }).waitFor();
-  assert.deepEqual(await disk.locator('dd').allTextContents(), ['6 GB', '10 GB']);
+  await disk.getByRole('heading', { name: 'Core disk', exact: true }).waitFor();
+  await disk.getByText('6 GB free of 10 GB', { exact: true }).waitFor();
+  assert.equal(await disk.getByRole('meter', { name: 'Used' }).getAttribute('aria-valuenow'), '40');
+  assert.equal(await superadmin.locator('time').count(), 1);
+  await assertHealthLayout(false);
   assert.ok(healthRequests.length >= 3);
   assert.ok(healthRequests.every(({ headers }) => !headers.authorization && !headers.cookie));
   const beforeRefresh = healthRequests.length;
   const beforeDiskRefresh = diskRequests.length;
-  await superadmin.getByRole('button', { name: 'Refresh status' }).click();
+  await superadmin.getByRole('button', { name: 'Refresh diagnostics' }).click();
   await superadmin.locator('section[aria-busy="false"]').waitFor();
   assert.equal(healthRequests.length, beforeRefresh + 3, 'Refresh requests all three public checks');
   assert.equal(diskRequests.length, beforeDiskRefresh + 1, 'Refresh reads private disk capacity once');

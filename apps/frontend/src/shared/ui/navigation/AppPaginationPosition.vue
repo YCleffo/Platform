@@ -116,48 +116,52 @@ async function submit(page: number | null): Promise<void> {
         novalidate
         @submit.prevent="submit(target)"
       >
-        <AppInput
-          :id="fieldId"
-          ref="field"
-          v-model="draft"
-          :label="t('common.paginationJumpLabel')"
-          :hint="t('common.paginationJumpHint', { pages: n(pageCount) })"
-          :error="
-            invalid && target === null
-              ? t('common.paginationJumpInvalid', { pages: n(pageCount) })
-              : undefined
-          "
-          align="center"
-          inputmode="numeric"
-          autocomplete="off"
-          :maxlength="16"
-          :disabled="loading"
-          autofocus
-          aria-keyshortcuts="ArrowUp ArrowDown"
-          @focus="($event.target as HTMLInputElement).select()"
-          @update:model-value="invalid = false"
-          @keydown.up.exact.prevent="step(1)"
-          @keydown.down.exact.prevent="step(-1)"
-        >
-          <template #leading>
+        <div class="app-pagination-position__field">
+          <div class="app-pagination-position__caption">
+            <label :for="fieldId">{{ t('common.paginationJumpLabel') }}</label>
+            <span :id="`${fieldId}-range`">
+              {{ t('common.paginationJumpHint', { pages: n(pageCount) }) }}
+            </span>
+          </div>
+          <div class="app-pagination-position__stepper">
             <AppButton
               icon="chevron-left"
-              variant="ghost"
+              variant="secondary"
               :label="t('common.previous')"
               :disabled="loading || target === null || target <= 1"
               @click="step(-1)"
             />
-          </template>
-          <template #trailing>
+            <AppInput
+              :id="fieldId"
+              ref="field"
+              v-model="draft"
+              :aria-describedby="`${fieldId}-range`"
+              :error="
+                invalid && target === null
+                  ? t('common.paginationJumpInvalid', { pages: n(pageCount) })
+                  : undefined
+              "
+              align="center"
+              inputmode="numeric"
+              autocomplete="off"
+              :maxlength="16"
+              :disabled="loading"
+              autofocus
+              aria-keyshortcuts="ArrowUp ArrowDown"
+              @focus="($event.target as HTMLInputElement).select()"
+              @update:model-value="invalid = false"
+              @keydown.up.exact.prevent="step(1)"
+              @keydown.down.exact.prevent="step(-1)"
+            />
             <AppButton
               icon="chevron-right"
-              variant="ghost"
+              variant="secondary"
               :label="t('common.next')"
               :disabled="loading || target === null || target >= pageCount"
               @click="step(1)"
             />
-          </template>
-        </AppInput>
+          </div>
+        </div>
         <div class="app-pagination-position__actions">
           <template v-if="pageCount > 2">
             <AppButton
@@ -192,6 +196,33 @@ async function submit(page: number | null): Promise<void> {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-12);
+}
+
+.app-pagination-position__field {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.app-pagination-position__caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-8);
+  color: var(--text-2);
+  font-size: var(--type-body-small-size);
+  line-height: var(--type-body-small-line);
+  font-weight: var(--type-body-small-weight);
+}
+
+.app-pagination-position__caption > span {
+  color: var(--text-3);
+}
+
+.app-pagination-position__stepper {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-8);
 }
 
 .app-pagination-position__actions {

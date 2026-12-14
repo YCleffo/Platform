@@ -135,7 +135,13 @@ const nestedId = computed(() => `${props.menuId}-${props.level.depth + 1}`);
           :is="level.choices ? AppNavRail : 'ul'"
           v-bind="
             level.choices
-              ? { ...viewport, menu: true, hoverPreview: true, label: level.label }
+              ? {
+                  ...viewport,
+                  menu: true,
+                  hoverPreview: true,
+                  label: level.label,
+                  markerSize: size,
+                }
               : { ...viewport, 'aria-label': level.label }
           "
           role="menu"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 interface Props {
-  variant?: 'text' | 'card' | 'list' | 'table';
+  variant?: 'text' | 'card' | 'list' | 'table' | 'line';
   lines?: number;
   rows?: number;
   columns?: number;
@@ -23,7 +23,16 @@ withDefaults(defineProps<Props>(), {
     :style="height ? { minHeight: height } : undefined"
     aria-hidden="true"
   >
-    <template v-if="variant === 'text'">
+    <template v-if="variant === 'line'">
+      <span
+        v-if="$slots.default"
+        class="app-skeleton__measure"
+      >
+        <slot />
+      </span>
+      <span class="app-skeleton__line" />
+    </template>
+    <template v-else-if="variant === 'text'">
       <span
         v-for="i in lines"
         :key="i"
@@ -83,7 +92,42 @@ withDefaults(defineProps<Props>(), {
 <style scoped>
 .app-skeleton {
   display: grid;
+  align-content: start;
   gap: var(--space-8);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.app-skeleton--line {
+  align-content: center;
+  block-size: 1lh;
+  inline-size: 100%;
+}
+
+.app-skeleton--line > .app-skeleton__line {
+  block-size: min(1em, 1lh);
+}
+
+.app-skeleton--line:has(> .app-skeleton__measure) {
+  inline-size: fit-content;
+}
+
+.app-skeleton--line > :is(.app-skeleton__measure, .app-skeleton__line) {
+  grid-area: 1 / 1;
+}
+
+.app-skeleton__measure {
+  visibility: hidden;
+}
+
+.app-skeleton--text {
+  align-items: center;
+  grid-auto-rows: 1lh;
+  gap: 0;
+  font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  line-height: var(--type-body-medium-line);
+  letter-spacing: var(--type-body-medium-tracking);
 }
 
 .app-skeleton--card {
@@ -96,23 +140,27 @@ withDefaults(defineProps<Props>(), {
 
 .app-skeleton__table {
   display: grid;
-  gap: var(--space-8);
-  width: 100%;
+  inline-size: 100%;
+  overflow: clip;
+  border: var(--control-stroke) solid var(--border);
+  background: var(--surface);
 }
 
 .app-skeleton__table-header {
   display: grid;
-  gap: var(--space-12);
-  padding: var(--space-12) var(--space-16);
+  align-items: center;
+  gap: var(--table-cell-padding-inline);
+  min-block-size: var(--table-header-block-size);
+  padding: var(--table-cell-padding-block) var(--table-cell-padding-inline);
   background: var(--surface-2);
   border-bottom: var(--control-stroke) solid var(--border);
-  border-radius: var(--radius-control-s) var(--radius-control-s) 0 0;
 }
 
 .app-skeleton__table-row {
   display: grid;
-  gap: var(--space-12);
-  padding: var(--space-12) var(--space-16);
+  gap: var(--table-cell-padding-inline);
+  min-block-size: var(--table-row-block-size);
+  padding: var(--table-cell-padding-block) var(--table-cell-padding-inline);
   border-bottom: var(--control-stroke) solid var(--border);
   align-items: center;
 }
@@ -143,7 +191,7 @@ withDefaults(defineProps<Props>(), {
 }
 
 .app-skeleton__row {
-  height: var(--control-size-m);
+  min-block-size: max(var(--control-size-m), 1lh);
   border-radius: var(--radius-control-m);
 }
 

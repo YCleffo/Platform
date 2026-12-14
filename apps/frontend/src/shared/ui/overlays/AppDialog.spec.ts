@@ -18,6 +18,26 @@ function pressEscape(): void {
 }
 
 describe('AppDialog', () => {
+  it('labels the dialog without introducing page header or footer landmarks', async () => {
+    const wrapper = mount(AppDialog, {
+      props: { modelValue: true, title: 'Settings' },
+      slots: { footer: '<button type="button">Reset</button>' },
+      attachTo: document.body,
+      global,
+    });
+    try {
+      await flush();
+      const panel = document.querySelector('[role="dialog"]')!;
+      const title = document.getElementById(panel.getAttribute('aria-labelledby')!);
+      expect(title?.textContent).toBe('Settings');
+      expect(
+        panel.querySelector('header, footer, [role="banner"], [role="contentinfo"]'),
+      ).toBeNull();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('anchors to the visible viewport, flips above a low trigger and restores focus on dismiss', async () => {
     const trigger = document.createElement('button');
     document.body.appendChild(trigger);

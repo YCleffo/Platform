@@ -1,3 +1,4 @@
+import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { i18n } from '@/shared/i18n';
@@ -107,7 +108,10 @@ describe('CloudDriveView (Universal File Manager)', () => {
     await flushPromises();
   }
 
+  let pinia: Pinia;
   beforeEach(() => {
+    pinia = createPinia();
+    setActivePinia(pinia);
     vi.clearAllMocks();
     const ops = useOperationsCenter();
     ops.setOrganizationId('org-1');
@@ -124,7 +128,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
     vi.mocked(mediaApi.listAssets).mockResolvedValueOnce(listing([]));
     const wrapper = mount(CloudDriveView, {
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();
@@ -153,7 +157,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
     }));
     const wrapper = mount(CloudDriveView, {
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();
@@ -187,7 +191,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
       );
       const wrapper = mount(CloudDriveView, {
         props: { organizationId: 'org-1' },
-        global: { plugins: [i18n], stubs: { RouterLink: true } },
+        global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
       });
       try {
         await flushPromises();
@@ -206,7 +210,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
     const ops = useOperationsCenter();
     ops.setOrganizationId(null);
     const wrapper = mount(CloudDriveView, {
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
     try {
       expect(wrapper.find('input[type="file"]').exists()).toBe(false);
@@ -223,7 +227,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
     vi.mocked(mediaApi.listAssets).mockRejectedValueOnce(new Error('Temporary read failure'));
     const wrapper = mount(CloudDriveView, {
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
     await flushPromises();
 
@@ -243,7 +247,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
   it('localizes the size of the listed files and keeps a single page heading', async () => {
     const wrapper = mount(CloudDriveView, {
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
     const previousLocale = i18n.global.locale.value;
     try {
@@ -267,7 +271,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
   it('shows the source folder of a search match outside the current folder', async () => {
     const wrapper = mount(CloudDriveView, {
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();
@@ -291,7 +295,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
   it('renders files, folders, and navigates into nested folder', async () => {
     const wrapper = mount(CloudDriveView, {
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
     await flushPromises();
 
@@ -319,7 +323,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
   it('selects only files in a folder listing with named selection and preserves the same bulk operations', async () => {
     const wrapper = mount(CloudDriveView, {
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();
@@ -347,7 +351,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
     const wrapper = mount(CloudDriveView, {
       attachTo: document.body,
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();
@@ -382,7 +386,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
 
     const wrapper = mount(CloudDriveView, {
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
     await flushPromises();
 
@@ -419,7 +423,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
     const wrapper = mount(CloudDriveView, {
       attachTo: document.body,
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
 
     try {
@@ -490,7 +494,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
     return mount(CloudDriveView, {
       attachTo: document.body,
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
   }
 
@@ -611,7 +615,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
     const wrapper = mount(CloudDriveView, {
       attachTo: document.body,
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
 
     const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
@@ -679,7 +683,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
     const wrapper = mount(CloudDriveView, {
       attachTo: document.body,
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
     const confirm = () =>
       document.querySelector<HTMLButtonElement>(
@@ -730,7 +734,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
     });
     const wrapper = mount(CloudDriveView, {
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();
@@ -761,7 +765,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
 
     const wrapper = mount(CloudDriveView, {
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
     await flushPromises();
 
@@ -807,7 +811,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
     vi.mocked(mediaApi.confirmUpload).mockReturnValueOnce(pending);
     const wrapper = mount(CloudDriveView, {
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
     await flushPromises();
     const input = wrapper.get('input[type="file"]');
@@ -829,7 +833,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
   it('switches between list and grid layouts', async () => {
     const wrapper = mount(CloudDriveView, {
       props: { organizationId: 'org-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
     });
     await flushPromises();
 

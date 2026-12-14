@@ -10,19 +10,28 @@ import { breadcrumbs } from '@/shared/navigation/breadcrumbs';
 import { cachedAdminGet } from './adminCache';
 import AppWorkspaceShell from '@/app/layouts/AppWorkspaceShell.vue';
 import type { WorkspaceSidebar } from '@/app/layouts/AppWorkspaceSidebar.vue';
-import { isWorkspaceDestination } from '@/modules/workspace/workspaceNavigation';
+import {
+  isWorkspaceDestination,
+  workspaceChatDestination,
+  workspaceDestinations,
+} from '@/modules/workspace/workspaceNavigation';
+import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
-import { Book, ExternalLink, FolderOpen, Layers, Trash2 } from '@/shared/ui/icons';
+import { ExternalLink, FolderOpen, Monitor } from '@/shared/ui/icons';
 import type { MenuGroup, MenuLink } from '@/app/layouts/appNavigationLinks';
+import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
 import { resourceHeaderTotal } from './workbench/resourceHeader';
+import { organizationResource } from './workbench/catalog';
 
 import {
+  adminInterfaceRoute,
   createAdminSections,
   filterAdminSections,
   normalizeAdminRouteName,
 } from './adminNavigation';
 
 const auth = useAdminAuthStore();
+const operations = useOperationsCenter();
 usePresenceHeartbeat();
 const prefetchGuard = useAdminOperation();
 const route = useRoute();
@@ -69,6 +78,24 @@ const navigation = computed(() =>
     ),
   ),
 );
+const workspaceLinks = computed<MenuLink[]>(() => {
+  const destinations = workspaceDestinations
+    .filter(
+      ({ routeName }) =>
+        routeName !== 'universal-notifications' ||
+        (auth.can('notifications.use') && operations.availableModules.includes('notifications')),
+    )
+    .map(({ routeName, menuLabelKey, labelKey, icon }) => ({
+      routeName,
+      label: t(menuLabelKey ?? labelKey),
+      icon,
+    }));
+  if (auth.can('chat.use') && operations.availableModules.includes('chat')) {
+    const { routeName, labelKey, icon } = workspaceChatDestination;
+    destinations.push({ routeName, label: t(labelKey), icon });
+  }
+  return destinations;
+});
 const workspaceGroups = computed<MenuGroup[]>(() => [
   ...visibleSections.value.map((section) => ({
     key: section.key,
@@ -79,10 +106,8 @@ const workspaceGroups = computed<MenuGroup[]>(() => [
     key: 'site',
     title: t('nav.main'),
     links: [
-      { routeName: 'workspace', label: t('nav.workspace'), icon: Layers },
-      { routeName: 'workspace-modules', label: t('workspace.moduleDirectory'), icon: Book },
+      ...workspaceLinks.value,
       { routeName: 'drive', label: t('nav.drive'), icon: FolderOpen },
-      { routeName: 'trash', label: t('nav.trash'), icon: Trash2 },
       { routeName: 'catalog', label: t('admin.customerSite'), icon: ExternalLink },
     ],
   },
@@ -104,9 +129,19 @@ const sidebar = computed<WorkspaceSidebar>(() => ({
   id: 'admin',
   label: t('admin.navigation'),
   home: { name: 'admin-dashboard' },
-  groups: workspaceGroups.value,
+  groups: workspaceGroups.value.map((group) =>
+    group.key === 'operations'
+      ? {
+          ...group,
+          links: [
+            ...group.links,
+            { routeName: adminInterfaceRoute, label: t('nav.interfaceSettings'), icon: Monitor },
+          ],
+        }
+      : group,
+  ),
 }));
-const activeRoute = computed(() => normalizeAdminRouteName(route.name));
+const activeRoute = computed(() => normalizeAdminRouteName(activeNavigationRoute(route)));
 const currentLabel = computed(
   () =>
     sections.value
@@ -173,6 +208,9 @@ onMounted(() => {
     :active-route="activeRoute"
     :groups="groups"
     :sidebar="sidebar"
+    :defer-sidebar-preference="
+      route.meta.adminResource === organizationResource.key && auth.can(organizationResource.permission)
+    "
     :page-label="pageLabel"
     compact-content
     wrap-actions

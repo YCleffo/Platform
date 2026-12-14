@@ -189,6 +189,7 @@ export interface TrashItem {
   expiresAt?: string | null;
   deletedBy?: string | null;
   canRestore?: boolean;
+  thumbnailAvailable?: boolean;
   metadata?: Record<string, unknown>;
 }
 
@@ -312,6 +313,7 @@ function normalizeTrashItem(rawInput: unknown): TrashItem {
     organizationId: typeof raw.organizationId === 'string' ? raw.organizationId : null,
     deletedAt: typeof raw.deletedAt === 'string' ? raw.deletedAt : new Date().toISOString(),
     expiresAt: typeof raw.expiresAt === 'string' ? raw.expiresAt : null,
+    thumbnailAvailable: raw.thumbnailAvailable === true,
     deletedBy:
       typeof raw.deletedBy === 'string'
         ? raw.deletedBy
@@ -671,6 +673,14 @@ export const workspaceApi = {
     };
   },
 
+  async getTrashThumbnail(id: string, organizationId: string, signal?: AbortSignal): Promise<Blob> {
+    return coreAdminHttp.binary(
+      `/workspace/trash/${encodeURIComponent(id)}/thumbnail`,
+      { 'X-Education-Organization': organizationId },
+      signal,
+    );
+  },
+
   async listTrash(
     params?: { category?: string; limit?: number; offset?: number; organizationId?: string | null },
     signal?: AbortSignal,
@@ -763,7 +773,7 @@ export const workspaceApi = {
   },
 
   async getPreferences(
-    organizationId: string,
+    organizationId: string | null,
     signal?: AbortSignal,
   ): Promise<WorkspacePreferences> {
     const data = await coreAdminHttp.request<unknown>('/workspace/preferences', {
@@ -776,12 +786,14 @@ export const workspaceApi = {
 
   async updatePreferences(
     preference: { key: string; value: unknown; scope?: 'global' | 'organization' },
-    organizationId: string,
+    organizationId: string | null,
+    signal?: AbortSignal,
   ): Promise<WorkspacePreferences> {
     const data = await coreAdminHttp.request<unknown>('/workspace/preferences', {
       method: 'PUT',
       body: preference,
       headers: orgHeaders(organizationId),
+      ...(signal ? { signal } : {}),
     });
     return readPreferences(data, organizationId);
   },

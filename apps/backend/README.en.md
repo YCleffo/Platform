@@ -21,6 +21,6 @@ Follow the [root README](../../README.en.md#getting-started) for first-time setu
 docker compose exec backend php yii db:check
 ```
 
-Use the `backend` service for normal development. If Vite proxies to `backend-fast`, rebuild that image after editing PHP. Run `composer test:unit`, `composer test:functional`, `composer test:api`, and `composer test:console` in a prepared test environment. Do not point functional tests at a working database.
+In development, Core reads PHP and its Composer dependencies from the container filesystem. Compose Watch synchronizes checkout edits and refreshes the Yii configuration. Restart the relevant worker container after changing its code. Run `composer test:unit`, `composer test:functional`, `composer test:api`, and `composer test:console` in an isolated test environment.
 
 [Architecture](../../docs/architecture/CORE_BACKEND.en.md) · [Admin setup](../../docs/operations/ADMIN_CONSOLE.en.md) · [Education setup](../../docs/architecture/EDUCATION_BACKEND.en.md) · [Database schemas](../../docs/database/README.en.md)

@@ -98,7 +98,9 @@ export function useChatRoomList(options: {
   watch(
     tab,
     () => {
-      if (!resetting) void loadRooms();
+      if (resetting) return;
+      rooms.reset();
+      void loadRooms();
     },
     { flush: 'sync' },
   );

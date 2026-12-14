@@ -6,6 +6,57 @@ x-logging: &bounded_logs
     max-size: "10m"
     max-file: "2"
 
+x-source-sync: &source_sync
+  action: sync
+  initial_sync: true
+
+x-core-develop: &core_develop
+  watch:
+    - <<: *source_sync
+      path: ./apps/backend/src
+      target: /app/src
+    - <<: *source_sync
+      path: ./apps/backend/config
+      target: /app/config
+      action: sync+exec
+      ignore: [.merge-plan.php]
+      exec:
+        command: [composer, yii-config-rebuild, --no-interaction]
+    - <<: *source_sync
+      path: ./apps/backend/migrations
+      target: /app/migrations
+    - <<: *source_sync
+      path: ./apps/backend/public
+      target: /app/public
+    - <<: *source_sync
+      path: ./apps/backend/resources
+      target: /app/resources
+    - <<: *source_sync
+      path: ./apps/backend/bin
+      target: /app/bin
+      include: ['*.php']
+    - <<: *source_sync
+      path: ./apps/backend/yii
+      target: /app/yii
+
+x-control-develop: &control_develop
+  watch:
+    - <<: *source_sync
+      path: ./apps/control-plane/src
+      target: /app/src
+    - <<: *source_sync
+      path: ./apps/control-plane/config
+      target: /app/config
+    - <<: *source_sync
+      path: ./apps/control-plane/migrations
+      target: /app/migrations
+    - <<: *source_sync
+      path: ./apps/control-plane/public
+      target: /app/public
+    - <<: *source_sync
+      path: ./apps/control-plane/bin
+      target: /app/bin
+
 services:
   postgres:
     container_name: ${COMPOSE_PROJECT_NAME:-platform}-postgres
@@ -90,10 +141,11 @@ services:
     container_name: ${COMPOSE_PROJECT_NAME:-platform}-backend
     logging: *bounded_logs
     image: platform-backend:latest
-    build:
+    build: &core_local_build
       context: ./apps/backend
       dockerfile: docker/Dockerfile
-      target: dev
+      target: local
+    develop: *core_develop
 
     restart: unless-stopped
 
@@ -250,8 +302,7 @@ services:
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8080}:80"
 
-    volumes:
-      - ./apps/backend:/app
+    volumes: &core_runtime_mounts
       - ./contracts:/contracts:ro
       - ./deployment/privacy:/run/privacy:ro
 
@@ -270,60 +321,12 @@ services:
 
     networks:
       - backend_net
-  backend-fast:
-    container_name: ${COMPOSE_PROJECT_NAME:-platform}-backend-fast
-    logging: *bounded_logs
-    image: platform-backend-prod
-    build:
-      context: ./apps/backend
-      dockerfile: docker/Dockerfile
-      target: prod
-
-    restart: unless-stopped
-
-    environment:
-      <<: *backend_environment
-      APP_ENV: ${BACKEND_FAST_APP_ENV:-dev}
-      EDUCATION_ENABLED: ${EDUCATION_ENABLED:-0}
-      APP_DEBUG: "0"
-      CORE_SCHEDULER_ENABLED: "false"
-      CORE_EMAIL_WORKER_ENABLED: "false"
-
-    ports:
-      - "127.0.0.1:${BACKEND_FAST_PORT:-8082}:80"
-
-    volumes:
-      - ./deployment/privacy:/run/privacy:ro
-
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "php",
-          "-r",
-          "exit(@file_get_contents('http://127.0.0.1/health/ready') === false ? 1 : 0);",
-        ]
-      interval: 10s
-      timeout: 15s
-      retries: 12
-      start_period: 30s
-
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-
-    networks: [backend_net]
-
   backend-email-worker:
     container_name: ${COMPOSE_PROJECT_NAME:-platform}-backend-email-worker
     logging: *bounded_logs
     image: platform-backend:latest
-    build:
-      context: ./apps/backend
-      dockerfile: docker/Dockerfile
-      target: dev
+    build: *core_local_build
+    develop: *core_develop
     restart: unless-stopped
     command: ["php", "yii", "communication:process-email", "--loop"]
     healthcheck:
@@ -334,10 +337,7 @@ services:
       start_period: 30s
     environment:
       <<: *backend_environment
-    volumes:
-      - ./apps/backend:/app
-      - ./contracts:/contracts:ro
-      - ./deployment/privacy:/run/privacy:ro
+    volumes: *core_runtime_mounts
     depends_on:
       postgres:
         condition: service_healthy
@@ -348,10 +348,8 @@ services:
     container_name: ${COMPOSE_PROJECT_NAME:-platform}-backend-media-worker
     logging: *bounded_logs
     image: platform-backend:latest
-    build:
-      context: ./apps/backend
-      dockerfile: docker/Dockerfile
-      target: dev
+    build: *core_local_build
+    develop: *core_develop
     restart: unless-stopped
     stop_grace_period: 60s
     command: ["php", "yii", "media:process-jobs", "--worker=media-1"]
@@ -368,10 +366,7 @@ services:
       MEDIA_WORKER_BATCH_LIMIT: ${MEDIA_WORKER_BATCH_LIMIT:-5}
       MEDIA_FFMPEG_TIMEOUT_SECONDS: ${MEDIA_FFMPEG_TIMEOUT_SECONDS:-900}
       MEDIA_JOB_MAX_ATTEMPTS: ${MEDIA_JOB_MAX_ATTEMPTS:-3}
-    volumes:
-      - ./apps/backend:/app
-      - ./contracts:/contracts:ro
-      - ./deployment/privacy:/run/privacy:ro
+    volumes: *core_runtime_mounts
     tmpfs:
       - /tmp:size=4g,mode=1777
     mem_limit: 4g
@@ -391,10 +386,8 @@ services:
     container_name: ${COMPOSE_PROJECT_NAME:-platform}-backend-realtime
     logging: *bounded_logs
     image: platform-backend:latest
-    build:
-      context: ./apps/backend
-      dockerfile: docker/Dockerfile
-      target: dev
+    build: *core_local_build
+    develop: *core_develop
     restart: unless-stopped
     command: ["php", "yii", "realtime:serve", "--host=0.0.0.0", "--port=8084"]
     healthcheck:
@@ -409,10 +402,7 @@ services:
       CORE_EMAIL_WORKER_ENABLED: "false"
     ports:
       - "127.0.0.1:${REALTIME_PORT:-8084}:8084"
-    volumes:
-      - ./apps/backend:/app
-      - ./contracts:/contracts:ro
-      - ./deployment/privacy:/run/privacy:ro
+    volumes: *core_runtime_mounts
     depends_on:
       postgres:
         condition: service_healthy
@@ -423,10 +413,8 @@ services:
     container_name: ${COMPOSE_PROJECT_NAME:-platform}-backend-scheduler
     logging: *bounded_logs
     image: platform-backend:latest
-    build:
-      context: ./apps/backend
-      dockerfile: docker/Dockerfile
-      target: dev
+    build: *core_local_build
+    develop: *core_develop
     restart: unless-stopped
     command: ["php", "yii", "scheduler:run"]
     healthcheck:
@@ -456,10 +444,7 @@ services:
       CORE_PRIVACY_CLEANUP_BATCH_LIMIT: ${CORE_PRIVACY_CLEANUP_BATCH_LIMIT:-100}
       CORE_ENTITLEMENT_SYNC_ENABLED: ${CORE_ENTITLEMENT_SYNC_ENABLED:-true}
       CORE_ENTITLEMENT_SYNC_INTERVAL_SECONDS: ${CORE_ENTITLEMENT_SYNC_INTERVAL_SECONDS:-300}
-    volumes:
-      - ./apps/backend:/app
-      - ./contracts:/contracts:ro
-      - ./deployment/privacy:/run/privacy:ro
+    volumes: *core_runtime_mounts
     depends_on:
       postgres:
         condition: service_healthy
@@ -493,12 +478,13 @@ services:
   control-plane:
     container_name: ${COMPOSE_PROJECT_NAME:-platform}-control-plane
     logging: *bounded_logs
-    image: platform-control-plane:latest
+    image: &control_dev_image platform-control-plane:dev
     profiles: ["control"]
-    build:
+    build: &control_dev_build
       context: ./apps/control-plane
       dockerfile: docker/Dockerfile
-      target: app
+      target: dev
+    develop: *control_develop
     restart: unless-stopped
     environment: &control_environment
       METRICS_TOKEN: ${METRICS_TOKEN:-}
@@ -507,7 +493,6 @@ services:
       CONTROL_SCHEDULER_HEALTH_TIMEOUT_SECONDS: ${CONTROL_SCHEDULER_HEALTH_TIMEOUT_SECONDS:-120}
       CONTROL_OUTBOX_WORKER_HEALTH_TIMEOUT_SECONDS: ${CONTROL_OUTBOX_WORKER_HEALTH_TIMEOUT_SECONDS:-120}
       APP_ENV: ${CONTROL_APP_ENV:-prod}
-      APP_DEBUG: "0"
       CONTROL_APP_SECRET: ${CONTROL_APP_SECRET:?}
       CONTROL_TOKEN_SECRET: ${CONTROL_TOKEN_SECRET:?}
       CONTROL_TOTP_ENCRYPTION_KEY: ${CONTROL_TOTP_ENCRYPTION_KEY:?}
@@ -552,7 +537,7 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:${CONTROL_PORT:-8090}:8000"
-    volumes:
+    volumes: &control_signing
       - ./deployment/entitlements/signing:/run/entitlement-signing:ro
     healthcheck:
       test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/health/ready') === false ? 1 : 0);"]
@@ -563,12 +548,10 @@ services:
   control-scheduler:
     container_name: ${COMPOSE_PROJECT_NAME:-platform}-control-scheduler
     logging: *bounded_logs
-    image: platform-control-plane:latest
+    image: *control_dev_image
     profiles: ["control"]
-    build:
-      context: ./apps/control-plane
-      dockerfile: docker/Dockerfile
-      target: app
+    build: *control_dev_build
+    develop: *control_develop
     restart: unless-stopped
     command: ["php", "bin/console", "control:scheduler:run"]
     healthcheck:
@@ -602,8 +585,7 @@ services:
       CONTROL_PRIVACY_CLEANUP_ENABLED: ${CONTROL_PRIVACY_CLEANUP_ENABLED:-false}
       CONTROL_PRIVACY_CLEANUP_INTERVAL_SECONDS: ${CONTROL_PRIVACY_CLEANUP_INTERVAL_SECONDS:-3600}
       CONTROL_PRIVACY_CLEANUP_BATCH_LIMIT: ${CONTROL_PRIVACY_CLEANUP_BATCH_LIMIT:-100}
-    volumes:
-      - ./deployment/entitlements/signing:/run/entitlement-signing:ro
+    volumes: *control_signing
     depends_on:
       control-postgres:
         condition: service_healthy
@@ -611,12 +593,10 @@ services:
   control-outbox-worker:
     container_name: ${COMPOSE_PROJECT_NAME:-platform}-control-outbox-worker
     logging: *bounded_logs
-    image: platform-control-plane:latest
+    image: *control_dev_image
     profiles: ["control"]
-    build:
-      context: ./apps/control-plane
-      dockerfile: docker/Dockerfile
-      target: app
+    build: *control_dev_build
+    develop: *control_develop
     restart: unless-stopped
     command: ["php", "bin/console", "control:outbox:process-email", "--loop"]
     healthcheck:
@@ -627,7 +607,6 @@ services:
       start_period: 30s
     environment:
       APP_ENV: ${CONTROL_APP_ENV:-prod}
-      APP_DEBUG: "0"
       CONTROL_OUTBOX_WORKER_ENABLED: ${CONTROL_OUTBOX_WORKER_ENABLED:-true}
       CONTROL_OUTBOX_WORKER_HEALTH_TIMEOUT_SECONDS: ${CONTROL_OUTBOX_WORKER_HEALTH_TIMEOUT_SECONDS:-120}
       CONTROL_APP_SECRET: ${CONTROL_APP_SECRET:?}

@@ -117,7 +117,7 @@ export function provideHeaderSearch(
     });
   });
 
-  return { target, opened, close };
+  return { target, field, opened, close };
 }
 
 export function useHeaderSearch(): HeaderSearch | undefined {

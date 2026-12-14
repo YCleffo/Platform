@@ -14,7 +14,16 @@
 | `config/`, `public/`, `bin/console` | Конфигурация и точки входа HTTP и CLI |
 | `migrations/`, `tests/` | Миграции Doctrine и проверки |
 
-[Корневой README](../../README.md#запуск) поднимает Commercial через профиль Compose `control`. Проверка HTTP доступна на [локальном порту 8090](http://127.0.0.1:8090/health). Интерфейс покупателей открывается по `/cabinet`, отдельный вход оператора — по `/operator`. Сессия Core не даёт операторских прав.
+[Корневой README](../../README.md#запуск) поднимает Commercial через профиль Compose `control`. Compose и Vite используют `CONTROL_PORT` из корневого `.env`. По умолчанию проверка HTTP доступна по [адресу `127.0.0.1:8090/health`](http://127.0.0.1:8090/health). Кабинет покупателей находится на `/cabinet`. Для входа через `/operator` нужны отдельная сессия Commercial и права оператора.
+
+В локальном профиле `control-plane`, `control-scheduler` и `control-outbox-worker` используют один образ разработки. Compose Watch синхронизирует PHP из рабочей папки в файловые системы контейнеров. При изменении кода фонового процесса перезапустите соответствующий контейнер. После изменения зависимостей Composer или Dockerfile выполните эти команды.
+
+```powershell
+docker compose --profile control build control-plane
+docker compose --profile control up -d --no-deps control-plane control-scheduler control-outbox-worker
+```
+
+В staging и production HTTP-сервис, планировщик и почтовый воркер запускаются из образа `app` по [промышленной конфигурации Compose](../../compose.prod.yaml).
 
 `composer analyse` запускает PHPStan. `composer test` запускайте только с изолированной тестовой конфигурацией. Для изменения существующей базы соблюдайте [порядок обновления](../../docs/operations/SAFE_DATABASE_UPGRADE.md).
 

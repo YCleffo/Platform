@@ -25,6 +25,7 @@ const props = defineProps<{
   hideActiveLabel?: boolean;
   disableScrub?: boolean;
   hidden?: boolean;
+  concealed?: boolean;
 }>();
 const emit = defineEmits<{
   scrub: [value: NavigationScrub];
@@ -215,7 +216,7 @@ function lostCapture(event: PointerEvent): void {
 watch(
   [
     () => route.fullPath,
-    () => props.hidden,
+    () => props.hidden || props.concealed,
     () => props.blockOffset,
     () => props.items.map((item) => item.routeName).join('/'),
   ],
@@ -254,9 +255,11 @@ onBeforeUnmount(() => {
     :class="{
       'app-bottom-nav--dragging': dragging,
       'app-bottom-nav--hidden': hidden,
+      'app-bottom-nav--concealed': concealed,
       'app-bottom-nav--scrubbable': !disableScrub,
     }"
-    :style="{ translate: blockOffset ? `0 ${blockOffset}` : '0 0' }"
+    :style="{ '--app-bottom-nav-offset': blockOffset ?? '0px' }"
+    :inert="concealed || undefined"
     :aria-label="$t('nav.primary')"
     @pointerdown="pointerDown"
     @pointermove="pointerMove"
@@ -332,11 +335,13 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .app-bottom-nav {
+  --app-bottom-nav-offset: 0px;
   --tab-width: var(--action-touch-min);
   --label-width: 0px;
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
+  translate: 0 var(--app-bottom-nav-offset);
   bottom: max(var(--space-12), calc(env(safe-area-inset-bottom) + var(--space-8)));
   z-index: 800;
   width: min(calc(100% - var(--space-32)), 440px);
@@ -520,6 +525,11 @@ onBeforeUnmount(() => {
 
 .app-bottom-nav--hidden {
   display: none;
+}
+
+.app-bottom-nav--concealed {
+  translate: 0 calc(100% + var(--space-24) + env(safe-area-inset-bottom));
+  pointer-events: none;
 }
 
 @media (max-width: 420px) {

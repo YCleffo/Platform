@@ -180,7 +180,7 @@ function onClick(event: MouseEvent): void {
 }
 
 .app-button--xs {
-  --app-button-height: calc(var(--control-h-s) - var(--space-4));
+  --app-button-height: var(--control-size-xs);
   min-height: var(--app-button-height);
   padding: var(--space-4) var(--space-8);
   font-size: var(--type-body-small-size);

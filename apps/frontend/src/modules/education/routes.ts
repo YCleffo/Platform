@@ -57,7 +57,7 @@ export const educationRoutes: RouteRecordRaw[] = [
           path: section,
           name: `education-parent-${section}`,
           component: portalSection,
-          meta: { parentSection: section },
+          meta: { parentSection: section, hideMobileBottomNavigation: section === 'messages' },
         }),
       ),
     ],
@@ -149,21 +149,21 @@ export const educationRoutes: RouteRecordRaw[] = [
         name: 'education-messages',
         component: () => import('@/modules/chat/UniversalChatPage.vue'),
         props: { surface: 'teacher' },
-        meta: { educationTab: 'messages' },
+        meta: { educationTab: 'messages', hideMobileBottomNavigation: true },
       },
       {
         path: '/messages/new',
         name: 'education-create-message',
         component: () => import('@/modules/chat/UniversalChatPage.vue'),
         props: { surface: 'teacher', startNew: true },
-        meta: { educationTab: 'messages' },
+        meta: { educationTab: 'messages', hideMobileBottomNavigation: true },
       },
       {
         path: '/messages/:id',
         name: 'education-thread',
         component: () => import('@/modules/chat/UniversalChatPage.vue'),
         props: { surface: 'teacher' },
-        meta: { educationTab: 'messages' },
+        meta: { educationTab: 'messages', hideMobileBottomNavigation: true },
       },
       {
         path: '/more',
@@ -279,14 +279,14 @@ export const educationRoutes: RouteRecordRaw[] = [
             name: 'education-student-messages',
             component: () => import('@/modules/chat/UniversalChatPage.vue'),
             props: { surface: 'student' },
-            meta: { educationTab: 'none', studentNavigation: 'education-student-messages' },
+            meta: { educationTab: 'none', studentNavigation: 'education-student-messages', hideMobileBottomNavigation: true },
           },
           {
             path: 'messages/:id',
             name: 'education-student-thread',
             component: () => import('@/modules/chat/UniversalChatPage.vue'),
             props: { surface: 'student' },
-            meta: { educationTab: 'none', studentNavigation: 'education-student-messages' },
+            meta: { educationTab: 'none', studentNavigation: 'education-student-messages', hideMobileBottomNavigation: true },
           },
           {
             path: 'notifications',
@@ -337,21 +337,21 @@ export const educationRoutes: RouteRecordRaw[] = [
               assignmentId:
                 typeof route.query.assignmentId === 'string' ? route.query.assignmentId : undefined,
             }),
-            meta: { educationTab: 'none', studentNavigation: 'education-student-activities' },
+            meta: { educationTab: 'none', studentNavigation: 'education-student-activities', hideMobileBottomNavigation: true },
           },
           {
             path: 'typing/:code',
             name: 'education-student-typing',
             component: studentActivity,
             props: { plugin: 'platform-typing' },
-            meta: { educationTab: 'none', studentNavigation: 'education-student-activities' },
+            meta: { educationTab: 'none', studentNavigation: 'education-student-activities', hideMobileBottomNavigation: true },
           },
           {
             path: 'logic/:code',
             name: 'education-student-logic',
             component: studentActivity,
             props: { plugin: 'platform-logic' },
-            meta: { educationTab: 'none', studentNavigation: 'education-student-activities' },
+            meta: { educationTab: 'none', studentNavigation: 'education-student-activities', hideMobileBottomNavigation: true },
           },
           {
             path: 'achievements',
@@ -415,7 +415,7 @@ export const educationRoutes: RouteRecordRaw[] = [
         path: '/assessments/new',
         name: 'education-assessment-create',
         component: () => import('./assessment/AssessmentEditorView.vue'),
-        meta: { educationTab: 'more' },
+        meta: { educationTab: 'more', hideMobileBottomNavigation: true },
       },
       {
         path: '/assessments/:id/edit',
@@ -424,7 +424,7 @@ export const educationRoutes: RouteRecordRaw[] = [
         props: (route) => ({
           assessmentId: typeof route.params.id === 'string' ? route.params.id : undefined,
         }),
-        meta: { educationTab: 'more' },
+        meta: { educationTab: 'more', hideMobileBottomNavigation: true },
       },
       {
         path: '/assessments/:id/results',

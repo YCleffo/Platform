@@ -24,26 +24,18 @@
   opacity: 1;
   transition:
     var(--theme-transition),
-    opacity var(--motion-leave-duration) var(--motion-ease);
-}
-
-.app-tooltip__bubble[data-below='true'] {
-  animation: app-tooltip-reveal var(--motion-control-duration) var(--motion-ease) both;
+    opacity var(--motion-enter-duration) var(--motion-ease);
 }
 
 .app-tooltip__bubble--leaving {
   opacity: 0;
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-leave-duration) var(--motion-ease);
 }
 
-.app-tooltip__bubble--leaving .app-tooltip__content {
-  visibility: hidden;
-}
-
-@keyframes app-tooltip-reveal {
-  from {
-    translate: 0 var(--space-4);
-  }
-  to {
-    translate: 0 0;
+@starting-style {
+  .app-tooltip__bubble:not(.app-tooltip__bubble--leaving) {
+    opacity: 0;
   }
 }

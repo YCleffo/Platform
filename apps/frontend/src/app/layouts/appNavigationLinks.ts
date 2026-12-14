@@ -1,12 +1,15 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { Building2, Eye, Layers, Message, Settings, ShieldCheck, Tag } from '@/shared/ui/icons';
+import { Building2, Eye, Layers, Settings, ShieldCheck, Tag } from '@/shared/ui/icons';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useAccountStore } from '@/core/account/accountStore';
 import { useAuthStore } from '@/core/auth/authStore';
 import type { NavigationItem } from '@/shared/navigation/activeRoute';
-import { workspaceDestinations } from '@/modules/workspace/workspaceNavigation';
+import {
+  workspaceChatDestination,
+  workspaceDestinations,
+} from '@/modules/workspace/workspaceNavigation';
 
 export type MenuLink = NavigationItem;
 
@@ -64,19 +67,13 @@ export function useMobileMenuLinks() {
 
   const workspaceLinks = computed<MenuLink[]>(() => {
     if (!adminAuth.isAuthenticated) return [];
-    return [
-      ...workspaceDestinations.map(({ routeName, labelKey, menuLabelKey, icon }) => ({
+    return [...workspaceDestinations, workspaceChatDestination].map(
+      ({ routeName, labelKey, menuLabelKey, icon }) => ({
         label: t(menuLabelKey ?? labelKey),
         routeName,
         icon,
-      })),
-      {
-        label: t('navigation.chat'),
-        to: { name: 'universal-chat' },
-        routeName: 'universal-chat',
-        icon: Message,
-      },
-    ];
+      }),
+    );
   });
 
   const accountLinks = computed<MenuLink[]>(() => {

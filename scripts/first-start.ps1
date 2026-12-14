@@ -7,7 +7,7 @@ Assert-DockerAvailable
 & (Join-Path $PSScriptRoot 'init-env.ps1')
 $runtimeServices = @(docker compose --profile control config --services)
 if ($LASTEXITCODE -ne 0) { throw 'Invalid runtime configuration.' }
-docker compose --profile control build backend backend-fast control-plane
+docker compose --profile control build backend control-plane
 if ($LASTEXITCODE -ne 0) { throw 'Runtime image build failed.' }
 
 $infrastructure = @('postgres', 'control-postgres', 'redis', 'mailpit')
@@ -16,8 +16,6 @@ if ($localStorage) { $infrastructure += 'seaweedfs' }
 docker compose --profile control up -d --wait --wait-timeout 120 @infrastructure
 if ($LASTEXITCODE -ne 0) { throw 'Infrastructure start failed.' }
 
-docker compose --profile control run --rm --no-deps -T --entrypoint sh backend -ec 'composer install --no-interaction --prefer-dist && composer yii-config-rebuild'
-if ($LASTEXITCODE -ne 0) { throw 'Core dependency installation or configuration rebuild failed.' }
 if ($localStorage) {
     docker compose run --rm --no-deps -T s3-init
     if ($LASTEXITCODE -ne 0) { throw 'Local S3 initialization failed.' }
@@ -40,4 +38,5 @@ if ($localStorage) {
     if ($LASTEXITCODE -ne 0) { throw 'Could not remove the stopped S3 initializer.' }
 }
 Write-Host 'Runtime is ready. Inspect docker compose --profile control ps for service status.'
+& (Join-Path $PSScriptRoot 'start-php-watch.ps1')
 & (Join-Path $PSScriptRoot 'start-frontend.ps1') -InstallDependencies

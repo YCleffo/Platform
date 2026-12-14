@@ -51,6 +51,10 @@ The workspace dashboard, Drive, search and trash load available organizations fr
 
 When the operations center has more than five entries, the **Recent operations** card lets you show 5, 10 or 20. The dashboard reuses the loaded list. `GET` and `PUT /api/workspace/preferences` read and save `dashboard.recentOperations.limit` for the current account within the selected organization. Switching accounts or organizations clears the previous selection before loading the new one.
 
+Display preferences follow the signed-in account across devices. Core saves sidebar state and the sort, page size, and position of administrative lists. Drive and Trash save list preferences within the active organization. Education saves homework sort and position and the journal view. The Commercial operator workspace saves sidebar state and list pagination through `/api/control/me/interface-preferences`.
+
+Ctrl+A or ⌘A in a table with bulk actions opens selection mode and selects the eligible rows on the current page. Press it again to clear the selection, or press Escape to leave selection mode. Header history arrows appear when a corresponding Platform history entry exists. On phones, the bottom navigation slides away in chat and the activity editor and runner. Standard hover tooltips appear after 100 ms and fade out with their text. Transitions respect motion settings.
+
 In the operations center, choose **Save to history** on a completed upload for the current organization. This saves a single entry for the entire batch. File names stay out of the history record. If the connection drops, retrying with the same batch ID returns the existing entry.
 
 Drive uses `AppTableToolbar` and standard-size controls for search, file type and sorting. On desktop the sort control fits its selected value and search uses the remaining space. When space is tight, the sort control shows the column name and a direction arrow. The menu and accessible name retain the full label. On mobile search moves to the header and the file type filter appears under more actions. List and grid buttons expose their selection with `aria-pressed`.
@@ -62,6 +66,10 @@ Uploads require an active organization membership. Drive shows a single success 
 Summary, modules, search, trash, and notifications use one set of tabs. In these sections, the header and mobile menu do not repeat tab links. The header button opens page search or global search for Core users. The Spotlight shortcut opens commands and navigation.
 
 The workspace summary and Spotlight use `useWorkspaceAction` to confirm and run server commands. Confirmation retains the original request parameters and resets when the organization or session changes.
+
+The overview shows blocks with data. Customize overview changes their visibility and order and saves the layout to the account. Reorder blocks by dragging or using the sorting keyboard shortcuts.
+
+Trash displays the category and permanent deletion date separately. The row menu offers restore and permanent deletion. Visible rows request a thumbnail through `GET /api/workspace/trash/{id}/thumbnail` when the list confirms a generated thumbnail for the owner. Other files show a file-type icon.
 
 `/settings/developer` opens Core Accounts. The account actions manage service keys for service and system accounts according to the operator's Core permissions.
 
@@ -76,6 +84,8 @@ On desktop, the workspace starts at `--space-12` below the header and maintains 
 In the Education teacher workspace, the shell uses compact margins. Its header shows the current section title. The matching page heading remains available to screen readers. The sidebar contains section links and its collapse button, and search is in the header. The account menu opens the profile, workspace, trash, and role selection when multiple contexts are available.
 
 `app-scroll-surface` for panels and tables, `app-scroll-surface--compact` for nested lists and small controls. Use `AppButton` at the start or end of a surface to pass `scroll-edge="start"` or `scroll-edge="end"` so that the button radius matches the scroll border without additional padding. The right settings panel does not add background, outline, or padding. Cards in it have no shadow. The "Card Outline" setting is disabled by default and only changes the color of the reserved `AppCard` border. It does not affect size, field borders, buttons or separators. A separate `AppScrollRail` area exists outside the rounded viewport, extends from the top and bottom edges of the viewport at a card size, and controls the same scroll position. Keyboard scroll focus is indicated by a wider scroll bar without the outline of the area or panel. The full-screen scroll frame remains unrounded.
+
+The `AppScrollRail` thumb follows wheel scrolling smoothly. Its position updates immediately during a drag or when animations are disabled.
 
 For quantities and numerical parameters, use `AppInput` with `type="number"` and `stepper`. Buttons retain their native field, `min` and `max` constraints, and `step` step. For an arbitrary number, leave `step="any"` without buttons. Numerical fields and `AppRange` use the same `AppStepButton` button. The position of the handle and tooltip for `AppRange` follows the native value without transition. Only their size and tooltip appearance are animated.
 
@@ -189,6 +199,8 @@ Demonstration tariffs, users, and accounts are created only in a one-time projec
 
 Public pages, Commercial Control Panel, Core Admin, and Education work sections use one `AppWorkspaceShell`. Modules pass through items and navigation groups. On PC, Core Admin, teacher console, and authorized operator zone use `AppWorkspaceSidebar`. The panel is toggled only by its toggle switch, and the selected state is preserved for each work section. In vertical menus, `AppNavRail` keeps the marker on the current section while hover and focus highlight links independently. In horizontal navigation, the marker still previews the link under the pointer or keyboard focus. Access to data and session rules remain with the modules.
 
+Compact choice menus with `size="s"` use the thin `AppNavRail` marker and leave a gap before the label. Regular vertical menus use the standard marker thickness.
+
 Section links in the header, sidebar, bottom navigation, mobile menu, route tabs, and settings directory use `AppNavLink`. The caller sets the current section for `aria-current`, including on nested routes. An ordinary navigation closes the mobile menu, while opening a link in a new tab leaves the menu open.
 
 In an authenticated workspace, the header avatar opens `AppShellProfile`. The card groups the current identity, account actions, theme, language and sign-out. Switching identities asks for confirmation and signs out of that workspace. Core can open another sign-in in a separate tab without copying session credentials. The mobile drawer also offers interface shortcuts.
@@ -289,7 +301,7 @@ Interface combinations define the overall registry `shared/navigation/shortcuts.
 
 `AppSearchField` with `header-search="local"` registers the current page's field with the header. On desktop, the search button focuses the field beside the results. On mobile, the same field opens in the header and stays connected to the page's results. Closing the local search in the header clears the query and returns focus to the button. When the page has no matches and global search is available, `AppSearchEmptyAction` shows “Go to global search” under the message and passes the entered query to `/search?q=…`.
 
-The `/search` page uses `AppSearchField` and `useWorkspaceSearch`. Matching active requests share a response within the same organization and session. The search discards stale responses after an organization or session change. Results are paginated and filters are stored in the URL. Spotlight can open the global search page with the current query.
+The `/search` page uses `AppSearchField` and `useWorkspaceSearch`. The header field and close button align with the page content. Navigation and category rows use `AppTabs`. Scroll-edge shadows follow the shadow intensity setting and fade in and out when animations are enabled. Matching active requests share a response within the same organization and session. The search discards stale responses after an organization or session change. Results are paginated and filters are stored in the URL. Spotlight can open the global search page with the current query.
 
 When a collection has no records, `AppDataTable` hides the table, search, filters, selection and pagination. Available `toolbar-actions` appear below the message. Use the `empty-action` slot to replace them when an empty collection needs different actions. Set `refreshable` to connect the shared refresh button to the `retry` handler. For server search and external filters, pass `search-active` and handle `clear-search` so users can edit or clear a query even when it returns no matches. A page with a nonzero offset keeps the previous page control.
 
@@ -348,7 +360,11 @@ On narrow screens, contextual actions open in the shared centered `AppDialog`. A
 
 `AppTabs` scrolls horizontally and shows a shadow at each edge with more tabs. The scrollbar is hidden.
 
-`AppTabs` uses the View Transitions API to fade between panels. The duration comes from `--motion-tab-duration`. Switching is immediate when motion is disabled or the API is unavailable. Only one panel is mounted, so the outgoing snapshot never duplicates form fields or subscriptions.
+During a horizontal drag, the `AppTabs` indicator snaps to the enabled tab under the pointer. Local panels switch during the gesture. Route links navigate on release. On an overflowing strip, a touch drag starts on the active tab, and a swipe on the other tabs scrolls the strip.
+
+The selected `panel` animates in. For sibling or routed content, ordinary tab selection uses the View Transitions API where supported. `--motion-tab-duration` controls the duration. Only the selected panel mounts. Switching is immediate when animations are disabled.
+
+The Messenger page uses `AppPage` with `contained-body`. The organization picker sits above it, and the conversation list and message timeline scroll within the remaining height. Switching folders shows a skeleton while the list loads.
 
 Use `AppScrollArea` for bounded lists and dialogs. Apply `v-bind="viewport"` to the scrolling element and use `v-model:element` if you need its reference. The `overlay` option places the vertical thumb inside the viewport. Keep both native scrollbars accessible for two-axis tables, calendars and zoomed documents. In `AppScrollArea` enable `horizontal` with `rail` enabled for this behavior.
 
@@ -356,7 +372,7 @@ Use `AppRange` for settings and media controls. In `compact` mode supply an acce
 
 ## Tests and Launch
 
-Commands: [App management](../../apps/frontend/README.en.md). Proxie Vite forwards `/api/control` to Commercial, `/api` to Core. Addresses are set by `VITE_COMMERCIAL_PROXY_TARGET`, `VITE_CORE_PROXY_TARGET`, and not by components.
+Vite proxies `/api/control` to Commercial and other `/api` routes and `/ws` to Core. It reads both ports from the root `.env`. See the [app guide](../../apps/frontend/README.en.md) for startup commands and proxy overrides.
 
 The production build emits separate cacheable chunks for the Vue framework and shared message dictionaries. File previews, share QR codes, and the notification panel load on first use. Run `node --test scripts/bundle-budget.test.mjs` in `apps/frontend` to check JavaScript chunk sizes and startup dependencies with Education enabled.
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 
 const props = defineProps<{
   viewport: HTMLElement | null;
@@ -19,7 +19,7 @@ const progress = computed(() =>
 );
 const fraction = computed(() => (props.total ? props.size / props.total : 1));
 const visible = computed(() => !!props.viewport && distance.value > 1);
-let drag: { pointer: number; offset: number } | undefined;
+const drag = shallowRef<{ pointer: number; offset: number }>();
 
 function syncPosition(viewport: HTMLElement) {
   position.value = Math.max(0, props.horizontal ? viewport.scrollLeft : viewport.scrollTop);
@@ -56,32 +56,37 @@ function move(event: PointerEvent) {
   const viewport = availableViewport();
   const track = rail.value?.getBoundingClientRect();
   const handle = thumb.value?.getBoundingClientRect();
-  if (!viewport || !track || !handle || drag?.pointer !== event.pointerId) return;
+  const activeDrag = drag.value;
+  if (!viewport || !track || !handle || activeDrag?.pointer !== event.pointerId) return;
   const dimension = props.horizontal ? 'width' : 'height';
   const travel = track[dimension] - handle[dimension];
   if (travel > 0)
-    scrollTo(viewport, ((fromStart(event, track) - drag.offset) / travel) * distance.value);
+    scrollTo(viewport, ((fromStart(event, track) - activeDrag.offset) / travel) * distance.value);
 }
 
 function start(event: PointerEvent) {
+  const viewport = availableViewport();
+  const track = rail.value?.getBoundingClientRect();
   const handle = thumb.value?.getBoundingClientRect();
-  if (!availableViewport() || !rail.value || !handle || !event.isPrimary || event.button !== 0)
+  if (!viewport || !rail.value || !track || !handle || !event.isPrimary || event.button !== 0)
     return;
   event.preventDefault();
   rail.value.focus({ preventScroll: true });
   rail.value.setPointerCapture(event.pointerId);
-  drag = {
+  syncPosition(viewport);
+  const dimension = props.horizontal ? 'width' : 'height';
+  const onThumb = event.target === thumb.value;
+  const travel = track[dimension] - handle[dimension];
+  drag.value = {
     pointer: event.pointerId,
-    offset:
-      event.target === thumb.value
-        ? fromStart(event, handle)
-        : (props.horizontal ? handle.width : handle.height) / 2,
+    // Use the current scroll offset even while the painted thumb is catching up.
+    offset: onThumb ? fromStart(event, track) - travel * progress.value : handle[dimension] / 2,
   };
-  move(event);
+  if (!onThumb) move(event);
 }
 
 function finish(event: PointerEvent) {
-  if (drag?.pointer === event.pointerId) drag = undefined;
+  if (drag.value?.pointer === event.pointerId) drag.value = undefined;
 }
 
 function scrollByKey(event: KeyboardEvent) {
@@ -138,6 +143,7 @@ function scrollByWheel(event: WheelEvent) {
     v-show="visible"
     ref="rail"
     class="app-scroll-rail"
+    :class="{ 'app-scroll-rail--dragging': drag }"
     role="scrollbar"
     tabindex="0"
     :aria-orientation="horizontal ? 'horizontal' : 'vertical'"
@@ -193,6 +199,15 @@ function scrollByWheel(event: WheelEvent) {
   border-radius: var(--radius-circle);
   transition: var(--theme-transition);
   cursor: grab;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .app-scroll-rail:not(.app-scroll-rail--dragging) .app-scroll-rail__thumb {
+    transition:
+      var(--theme-transition),
+      inset-block-start var(--motion-gesture-follow-duration) var(--motion-ease),
+      inset-inline-start var(--motion-gesture-follow-duration) var(--motion-ease);
+  }
 }
 
 .app-scroll-rail[aria-orientation='vertical'] .app-scroll-rail__thumb {

@@ -6037,6 +6037,18 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "interface_preferences",
+          "type": "jsonb",
+          "comment": null,
+          "default": "'{}'::jsonb",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "jsonb",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -6178,6 +6190,36 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "control_users_interface_preferences_check",
+          "columns": [
+            "interface_preferences"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (jsonb_typeof(interface_preferences) = 'object'::text AND octet_length(interface_preferences::text) <= 16384)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "control_users_interface_preferences_not_null",
+          "columns": [
+            "interface_preferences"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL interface_preferences",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -26331,7 +26373,8 @@
     "ControlPlane\\Migrations\\Version20261106000100",
     "ControlPlane\\Migrations\\Version20261209000100",
     "ControlPlane\\Migrations\\Version20261213000100",
-    "ControlPlane\\Migrations\\Version20261213000200"
+    "ControlPlane\\Migrations\\Version20261213000200",
+    "ControlPlane\\Migrations\\Version20261214000100"
   ],
   "migration_sources": [
     {
@@ -26517,6 +26560,10 @@
     {
       "path": "apps/control-plane/migrations/Version20261213000200.php",
       "sha256": "725d79bb5d49c100e8ab211edec6347b198c492398d0450551cc31467a83daed"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261214000100.php",
+      "sha256": "c51983473a71a5de1439342a42ebdca74d3849e158c13fdabee5c466eb89b232"
     }
   ]
 }

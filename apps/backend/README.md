@@ -21,6 +21,6 @@ Core — сервер PHP/Yii для общих учётных записей, �
 docker compose exec backend php yii db:check
 ```
 
-В обычной разработке используйте сервис `backend`. Если Vite направляет запросы в `backend-fast`, пересоберите этот образ после изменения PHP. Команды `composer test:unit`, `composer test:functional`, `composer test:api` и `composer test:console` запускаются внутри подготовленного тестового окружения. Не направляйте функциональные проверки в рабочую БД.
+В разработке Core читает PHP и зависимости Composer из файловой системы контейнера. Compose Watch синхронизирует правки из рабочей копии и обновляет конфигурацию Yii. При изменении кода фонового процесса перезапустите соответствующий контейнер. Команды `composer test:unit`, `composer test:functional`, `composer test:api` и `composer test:console` запускаются внутри подготовленного изолированного тестового окружения.
 
 [Архитектура](../../docs/architecture/CORE_BACKEND.md) · [Запуск админки](../../docs/operations/ADMIN_CONSOLE.md) · [Подключение Education](../../docs/architecture/EDUCATION_BACKEND.md) · [Схемы БД](../../docs/database/README.md)

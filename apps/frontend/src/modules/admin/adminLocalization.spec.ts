@@ -1,3 +1,4 @@
+import { createPinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
@@ -45,7 +46,7 @@ afterEach(() => {
 describe('admin locale changes without remounting', () => {
   it('updates RBAC tabs and toolbar actions in both directions', async () => {
     const i18n = translations();
-    const wrapper = mount(AdminRbacView, { attachTo: document.body, global: { plugins: [i18n] } });
+    const wrapper = mount(AdminRbacView, { attachTo: document.body, global: { plugins: [createPinia(), i18n] } });
     wrappers.push(wrapper);
     const more = wrapper.get(
       `.admin-resource__controls [aria-label="${en.dataTable.moreControls}"]`,
@@ -81,7 +82,7 @@ describe('admin locale changes without remounting', () => {
     auth.can.mockImplementation((permission) => permission === 'core.rbac.read');
     const wrapper = mount(AdminRbacView, {
       attachTo: document.body,
-      global: { plugins: [translations()] },
+      global: { plugins: [createPinia(), translations()] },
     });
     wrappers.push(wrapper);
     await flushPromises();
@@ -102,7 +103,7 @@ describe('admin locale changes without remounting', () => {
       routes: [{ path: '/settings', component: AdminSettingsView }],
     });
     await router.push('/settings');
-    const wrapper = mount(AdminSettingsView, { global: { plugins: [i18n, router] } });
+    const wrapper = mount(AdminSettingsView, { global: { plugins: [createPinia(), i18n, router] } });
     wrappers.push(wrapper);
     const add = wrapper.get(`button[aria-label="${en.configuration.addSetting}"]`);
     expect(add.text()).toBe('');
@@ -120,7 +121,7 @@ describe('admin locale changes without remounting', () => {
     });
     await router.push('/privacy');
     const wrapper = mount(AdminPrivacyView, {
-      global: { plugins: [i18n, router], stubs: { PrivacyOperatorRequests: true } },
+      global: { plugins: [createPinia(), i18n, router], stubs: { PrivacyOperatorRequests: true } },
     });
     wrappers.push(wrapper);
     await wrapper.get('[role="tablist"]').findAll('button')[2]!.trigger('click');
@@ -149,7 +150,7 @@ describe('admin locale changes without remounting', () => {
     await router.push('/accounts');
     const wrapper = mount(AdminResourcePageView, {
       attachTo: document.body,
-      global: { plugins: [i18n, router] },
+      global: { plugins: [createPinia(), i18n, router] },
     });
     wrappers.push(wrapper);
     await flushPromises();

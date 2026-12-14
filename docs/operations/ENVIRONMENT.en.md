@@ -8,6 +8,7 @@ For staging and production, use template [.env.prod.example](../../.env.prod.exa
 
 | Parameters | Purpose |
 | --- | --- |
+| `BACKEND_PORT`, `CONTROL_PORT` | Local Core and Commercial HTTP ports shared by Compose and Vite. Defaults are `8080` and `8090` |
 | `POSTGRES_*`, `CONTROL_POSTGRES_*` | Two independent databases; PASSWORD values are passwords for existing PostgreSQL roles |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | The obvious configuration of Core connection outside of Compose |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DATABASE` | Redis runtime; in production, a password is required, and the service is not published online |

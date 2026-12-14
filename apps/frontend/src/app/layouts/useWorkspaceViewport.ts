@@ -9,6 +9,7 @@ export function useWorkspaceViewport({
   activeRoute,
   bottomActive,
   menuOpen,
+  navigationConcealed,
   desktop,
   bottomItems,
   bottomNames,
@@ -16,6 +17,7 @@ export function useWorkspaceViewport({
   activeRoute: () => string;
   bottomActive: Readonly<Ref<string>>;
   menuOpen: Readonly<Ref<boolean>>;
+  navigationConcealed: Readonly<Ref<boolean>>;
   desktop: Readonly<Ref<boolean>>;
   bottomItems: Readonly<Ref<BottomNavItem[]>>;
   bottomNames: Readonly<Ref<string[]>>;
@@ -68,7 +70,8 @@ export function useWorkspaceViewport({
   });
   const canNavigate = computed(
     () =>
-      appearance.mobilePageSwipe && !desktop.value && !menuOpen.value && !pageTransitioning.value,
+      appearance.mobilePageSwipe && !desktop.value && !menuOpen.value &&
+      !navigationConcealed.value && !pageTransitioning.value,
   );
   function scrub(value: NavigationScrub): void {
     if (!canNavigate.value || committing) return;
@@ -115,6 +118,7 @@ export function useWorkspaceViewport({
       () => route.fullPath,
       () => bottomNames.value.join('/'),
       menuOpen,
+      navigationConcealed,
       desktop,
       () => appearance.mobilePageSwipe,
     ],

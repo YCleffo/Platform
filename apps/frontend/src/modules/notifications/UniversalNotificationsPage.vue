@@ -63,8 +63,13 @@ watch(
 </script>
 
 <template>
-  <AppPage width="wide">
-    <WorkspaceNavigation />
+  <AppPage
+    width="wide"
+    :contained-body="Boolean(activeOrg && personId && canUse)"
+  >
+    <template #navigation>
+      <WorkspaceNavigation />
+    </template>
     <NotificationsCenterView
       v-if="activeOrg && personId && canUse"
       :organization-id="activeOrg"

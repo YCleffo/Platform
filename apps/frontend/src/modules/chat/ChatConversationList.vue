@@ -3,6 +3,7 @@ import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import { computed } from 'vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
@@ -90,134 +91,145 @@ function roomPreview(room: ChatRoomSummary): string {
       :items="tabItems"
       :label="chatT('title')"
       size="s"
+      panel-class="uchat__room-panel"
       @update:model-value="selectTab"
-    />
-
-    <slot name="search-results" />
-
-    <AppScrollArea
-      v-slot="{ viewport }"
-      overlay
-      class="uchat__scroller"
-      :label="chatT('title')"
     >
-      <ul
-        v-bind="viewport"
-        class="uchat__rooms"
-      >
-        <li
-          v-if="roomsLoading && rooms.length === 0"
-          class="uchat__empty"
-          role="status"
+      <template #panel>
+        <slot name="search-results" />
+
+        <AppScrollArea
+          v-slot="{ viewport }"
+          overlay
+          class="uchat__scroller"
+          :label="chatT('title')"
         >
-          {{ chatT('loadingRooms') }}
-        </li>
-        <li
-          v-else-if="roomsError && rooms.length === 0"
-          class="uchat__empty"
-          role="alert"
-        >
-          {{ roomsError }}
-        </li>
-        <li
-          v-else-if="rooms.length === 0"
-          class="uchat__empty"
-        >
-          {{ chatT('emptyRooms') }}
-        </li>
-        <li
-          v-for="room in rooms"
-          :key="room.id"
-        >
-          <button
-            type="button"
-            class="uchat__room-btn"
-            :class="{ 'uchat__room-btn--active': room.id === activeRoomId }"
-            :aria-current="room.id === activeRoomId ? 'page' : undefined"
-            @click="emit('open-room', room.id)"
+          <TransitionGroup
+            v-bind="viewport"
+            class="uchat__rooms"
+            tag="ul"
+            name="uchat-rooms"
           >
-            <div class="uchat__room-top">
-              <span class="uchat__room-name">
-                <span
-                  v-if="room.peerPresence"
-                  class="uchat__dot"
-                  :class="{ 'uchat__dot--online': room.peerPresence.status === 'online' }"
-                />
-                <span
-                  v-tooltip.right.overflow="roomLabel(room)"
-                  class="uchat__room-title"
-                >
-                  {{ roomLabel(room) }}
-                </span>
-              </span>
-              <span class="uchat__room-side">
-                <span
-                  v-if="room.pinnedOrder !== null"
-                  class="uchat__room-flag"
-                  role="img"
-                  :aria-label="chatT('pinnedRoom')"
-                >
-                  <AppIcon
-                    name="pin"
-                    size="var(--icon-xs)"
-                  />
-                </span>
-                <span
-                  v-if="isRoomMuted(room)"
-                  class="uchat__room-flag"
-                  role="img"
-                  :aria-label="chatT('mutedRoom')"
-                >
-                  <AppIcon
-                    name="bell-off"
-                    size="var(--icon-xs)"
-                  />
-                </span>
-                <span
-                  v-if="room.lastMessageAt"
-                  class="uchat__room-time"
-                >
-                  {{ formatTime(room.lastMessageAt) }}
-                </span>
-                <AppBadge
-                  v-if="room.unreadCount > 0"
-                  variant="primary"
-                >
-                  {{ room.unreadCount }}
-                </AppBadge>
-              </span>
-            </div>
-            <div class="uchat__room-preview">
-              <template v-if="room.draftText">
-                <strong>{{ chatT('draftLabel') }}</strong>
-                {{ room.draftText }}
-              </template>
-              <template v-else>
-                {{ roomPreview(room) }}
-              </template>
-            </div>
-          </button>
-        </li>
-      </ul>
-    </AppScrollArea>
-    <AppButton
-      v-if="roomsError"
-      icon="restart"
-      :label="chatT('retry')"
-      class="uchat__list-action"
-      variant="ghost"
-      size="s"
-      @click="emit('retry-rooms')"
-    />
-    <AppButton
-      v-else-if="hasMoreRooms || loadingMoreRooms"
-      icon="chevron-down"
-      :label="loadingMoreRooms ? chatT('loadingRooms') : chatT('loadMoreRooms')"
-      class="uchat__list-action"
-      variant="ghost"
-      size="s"
-      :loading="loadingMoreRooms"
-      @click="emit('load-more-rooms')"
-    />
+            <li
+              v-if="roomsLoading && rooms.length === 0"
+              key="loading"
+              role="status"
+            >
+              <span class="visually-hidden">{{ chatT('loadingRooms') }}</span>
+              <AppSkeleton
+                variant="list"
+                :lines="5"
+              />
+            </li>
+            <li
+              v-else-if="roomsError && rooms.length === 0"
+              key="error"
+              class="uchat__empty"
+              role="alert"
+            >
+              {{ roomsError }}
+            </li>
+            <li
+              v-else-if="rooms.length === 0"
+              key="empty"
+              class="uchat__empty"
+            >
+              {{ chatT('emptyRooms') }}
+            </li>
+            <li
+              v-for="room in rooms"
+              :key="room.id"
+            >
+              <button
+                type="button"
+                class="uchat__room-btn"
+                :class="{ 'uchat__room-btn--active': room.id === activeRoomId }"
+                :aria-current="room.id === activeRoomId ? 'page' : undefined"
+                @click="emit('open-room', room.id)"
+              >
+                <div class="uchat__room-top">
+                  <span class="uchat__room-name">
+                    <span
+                      v-if="room.peerPresence"
+                      class="uchat__dot"
+                      :class="{ 'uchat__dot--online': room.peerPresence.status === 'online' }"
+                    />
+                    <span
+                      v-tooltip.right.overflow="roomLabel(room)"
+                      class="uchat__room-title"
+                    >
+                      {{ roomLabel(room) }}
+                    </span>
+                  </span>
+                  <span class="uchat__room-side">
+                    <span
+                      v-if="room.pinnedOrder !== null"
+                      class="uchat__room-flag"
+                      role="img"
+                      :aria-label="chatT('pinnedRoom')"
+                    >
+                      <AppIcon
+                        name="pin"
+                        size="var(--icon-xs)"
+                      />
+                    </span>
+                    <span
+                      v-if="isRoomMuted(room)"
+                      class="uchat__room-flag"
+                      role="img"
+                      :aria-label="chatT('mutedRoom')"
+                    >
+                      <AppIcon
+                        name="bell-off"
+                        size="var(--icon-xs)"
+                      />
+                    </span>
+                    <span
+                      v-if="room.lastMessageAt"
+                      class="uchat__room-time"
+                    >
+                      {{ formatTime(room.lastMessageAt) }}
+                    </span>
+                    <AppBadge
+                      v-if="room.unreadCount > 0"
+                      variant="primary"
+                    >
+                      {{ room.unreadCount }}
+                    </AppBadge>
+                  </span>
+                </div>
+                <div class="uchat__room-preview">
+                  <template v-if="room.draftText">
+                    <strong>{{ chatT('draftLabel') }}</strong>
+                    {{ room.draftText }}
+                  </template>
+                  <template v-else>
+                    {{ roomPreview(room) }}
+                  </template>
+                </div>
+              </button>
+            </li>
+          </TransitionGroup>
+        </AppScrollArea>
+        <AppButton
+          v-if="roomsError"
+          icon="restart"
+          :label="chatT('retry')"
+          class="uchat__list-action"
+          variant="ghost"
+          size="s"
+          @click="emit('retry-rooms')"
+        />
+        <AppButton
+          v-else-if="hasMoreRooms || loadingMoreRooms"
+          icon="chevron-down"
+          :label="loadingMoreRooms ? chatT('loadingRooms') : chatT('loadMoreRooms')"
+          class="uchat__list-action"
+          variant="ghost"
+          size="s"
+          :loading="loadingMoreRooms"
+          @click="emit('load-more-rooms')"
+        />
+      </template>
+    </AppTabs>
   </aside>
 </template>

@@ -10,6 +10,7 @@ use Codeception\Util\HttpCode;
 
 use function PHPUnit\Framework\assertCount;
 use function PHPUnit\Framework\assertSame;
+use function PHPUnit\Framework\assertStringContainsString;
 use function PHPUnit\Framework\assertStringNotContainsString;
 
 final readonly class OrganizationsCest
@@ -162,6 +163,51 @@ final readonly class OrganizationsCest
         $I->deleteHeader('Authorization');
         $I->sendGET($path);
         $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+    }
+
+    public function restoresAccountSettingsWithTheFirstPage(ApiTester $I): void
+    {
+        $first = $this->organization($I, 'test.restore.a');
+        $last = $this->organization($I, 'test.restore.z');
+        $person = $this->person();
+        $I->sendPOST('/api/core/organizations/' . $first . '/members', ['personId' => $person]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        $values = [
+            'collections.admin.organizations.pagination' => ['size' => 10, 'offset' => 90],
+            'collections.admin.organizations.sort' => ['key' => 'code', 'direction' => 'desc'],
+            'shell.admin.sidebar.collapsed' => true,
+        ];
+        foreach ($values as $key => $value) {
+            $I->sendPUT('/api/workspace/preferences', ['scope' => 'global', 'key' => $key, 'value' => $value]);
+            $I->seeResponseCodeIs(HttpCode::OK);
+        }
+
+        $path = '/api/core/organizations/page';
+        $restored = $path . '?restorePreferences=1&q=test.restore';
+        $I->sendGET($restored);
+        OpenApiResponse::see($I, self::CONTRACT, 'get', $path, HttpCode::OK);
+        assertStringContainsString('no-store', (string) $I->grabHttpHeader('Cache-Control'));
+        assertSame([$last, $first], $I->grabDataFromResponseByJsonPath('$.data.items[*].id'));
+        $I->seeResponseContainsJson(['data' => [
+            'pagination' => ['limit' => 10, 'offset' => 0, 'total' => 2],
+            'workspacePreferences' => ['preferences' => $values],
+        ]]);
+
+        $I->sendGET($restored . '&limit=1&offset=0&sort=code&direction=asc');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        assertSame([$first], $I->grabDataFromResponseByJsonPath('$.data.items[*].id'));
+
+        $auth = $I->amAuthenticatedWithPermissions(['core.organizations.read']);
+        $this->attachPerson($auth['accountId'], $person);
+        $I->sendGET($restored);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        assertSame([$first], $I->grabDataFromResponseByJsonPath('$.data.items[*].id'));
+        $I->seeResponseContainsJson(['data' => [
+            'pagination' => ['limit' => 25, 'offset' => 0, 'total' => 1],
+            'workspacePreferences' => ['items' => []],
+        ]]);
+        $I->dontSeeResponseContains('shell.admin.sidebar.collapsed');
     }
 
     public function createPermissionAndMutationAudit(ApiTester $I): void

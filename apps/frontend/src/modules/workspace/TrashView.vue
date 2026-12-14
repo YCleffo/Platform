@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { useWorkspacePreference } from '@/shared/composables/useWorkspacePreference';
+import { readCollectionPagination } from '@/shared/ui/data/collectionPreferences';
 import { useI18n } from 'vue-i18n';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import {
   extractRestoreConflict,
@@ -10,16 +13,19 @@ import {
 } from '@/shared/api/workspaceApi';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
-import { formatRemainingDuration } from '@/shared/formatting/duration';
+import { formatDateTime } from '@/shared/formatting/date';
+import { formatFileSize } from '@/shared/formatting/fileSize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import { useOperationsCenter } from './useOperationsCenter';
 import { categoryLabel } from './workspaceLabels';
 import WorkspaceNavigation from './WorkspaceNavigation.vue';
+import TrashItemPreview from './TrashItemPreview.vue';
 
 const TRASH_CATEGORIES = [
   'all',
@@ -34,6 +40,7 @@ const TRASH_CATEGORIES = [
 const { t, locale } = useI18n();
 const toast = useToast();
 const operations = useOperationsCenter();
+const auth = useAdminAuthStore();
 
 const loading = ref(true);
 const needsOrganization = ref(false);
@@ -41,7 +48,13 @@ const error = ref('');
 const items = ref<TrashItem[]>([]);
 const total = ref(0);
 const offset = ref(0);
-const limit = ref(25);
+const preferenceOrganization = () => operations.organizationId ?? undefined;
+const { value: savedPagination, ready: preferencesReady } = useWorkspacePreference(
+  () => 'collections.trash.pagination',
+  readCollectionPagination,
+  preferenceOrganization,
+);
+const limit = computed(() => savedPagination.value.size);
 const hasMore = ref(false);
 const category = ref<string>('all');
 const nowMs = ref(Date.now());
@@ -63,14 +76,12 @@ interface TrashMutation {
   action: 'restore' | 'rename' | 'purge' | 'empty';
   organizationId: string;
   category: string;
-  itemId?: string;
 }
 const activeMutation = shallowRef<TrashMutation | null>(null);
 const columns = computed<AppDataTableColumn<TrashItem>[]>(() => [
-  { key: 'title', label: t('workspace.trashItem'), mobile: 'primary' },
-  { key: 'category', label: t('workspace.trashCategory') },
-  { key: 'deletedAt', label: t('workspace.trashDeletedAt'), format: 'datetime' },
-  { key: 'originalPath', label: t('workspace.trashOriginalPath') },
+  { key: 'title', label: t('workspace.trashItem'), mobile: 'primary', width: '53%' },
+  { key: 'category', label: t('workspace.trashCategory'), mobile: 'hidden', width: '17%' },
+  { key: 'expiresAt', label: t('workspace.trashPermanentAt') },
 ]);
 
 const categoryOptions = computed(() => {
@@ -85,19 +96,44 @@ const categoryFilterOptions = computed(() =>
   categoryOptions.value.map((cat) => ({ value: cat, label: categoryLabel(cat) })),
 );
 
-function formatExpiryCountdown(expiresAt?: string | null): string {
-  if (!expiresAt) return '';
-  const diffMs = Date.parse(expiresAt) - nowMs.value;
-  if (!Number.isFinite(diffMs)) return '';
-  if (diffMs <= 0) return t('workspace.trashExpired');
-  return t('workspace.trashExpiresIn', { time: formatRemainingDuration(diffMs, locale.value) });
+function displayDate(value: string): string {
+  return formatDateTime(value, locale.value, auth.identity?.timezone ?? undefined);
 }
 
-async function loadTrash(
-  refresh = false,
-  nextOffset = offset.value,
-  nextLimit = limit.value,
-): Promise<void> {
+function itemDetails(item: TrashItem): string {
+  const location = item.originalPath ?? (item.entityType === 'media.asset' ? null : item.subtitle);
+  const size = item.metadata?.sizeBytes;
+  return [
+    location === item.title ? null : location,
+    typeof size === 'number' ? formatFileSize(size, locale.value) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function rowMenu(item: TrashItem): ContextMenuItem[] {
+  const disabled = activeMutation.value !== null;
+  const actions: ContextMenuItem[] = [];
+  if (item.canRestore !== false) {
+    actions.push({ id: 'restore', icon: 'undo', label: t('workspace.trashRestore'), disabled });
+  }
+  actions.push({
+    id: 'purge',
+    icon: 'trash',
+    label: t('workspace.trashPurge'),
+    danger: true,
+    disabled,
+  });
+  return actions;
+}
+
+function selectRowCommand(command: MenuItem, item: TrashItem): void {
+  if (command.id === 'restore') void handleRestore(item);
+  if (command.id === 'purge') askPurge(item);
+}
+
+async function loadTrash(refresh = false, nextOffset = offset.value): Promise<void> {
+  if (!preferencesReady.value) return;
   loadRequest?.abort();
   const request = new AbortController();
   loadRequest = request;
@@ -107,7 +143,8 @@ async function loadTrash(
     const orgId = await operations.ensureOrganization(refresh);
     if (request.signal.aborted) return;
     needsOrganization.value = !orgId;
-    if (!orgId) return;
+    if (!orgId || !preferencesReady.value) return;
+    const nextLimit = limit.value;
     const res = await workspaceApi.listTrash(
       {
         category: category.value,
@@ -120,7 +157,6 @@ async function loadTrash(
     if (request.signal.aborted || orgId !== operations.organizationId) return;
     items.value = res.items ?? [];
     total.value = res.total ?? items.value.length;
-    limit.value = nextLimit;
     offset.value = res.offset ?? nextOffset;
     hasMore.value =
       res.hasMore ??
@@ -134,13 +170,20 @@ async function loadTrash(
   }
 }
 
-function startMutation(
-  action: TrashMutation['action'],
-  item?: TrashItem,
-): TrashMutation | undefined {
+function goToPage(next: number): void {
+  if (category.value === 'all') savedPagination.value = { size: limit.value, offset: next };
+  void loadTrash(false, next);
+}
+
+function selectPageSize(size: number): void {
+  savedPagination.value = { size, offset: 0 };
+  void loadTrash(false, 0);
+}
+
+function startMutation(action: TrashMutation['action']): TrashMutation | undefined {
   const organizationId = operations.organizationId;
   if (!organizationId || activeMutation.value) return;
-  const mutation = { action, organizationId, itemId: item?.id, category: category.value };
+  const mutation = { action, organizationId, category: category.value };
   activeMutation.value = mutation;
   return mutation;
 }
@@ -164,7 +207,7 @@ function removeItem(item: TrashItem, mutation: TrashMutation): void {
 }
 
 async function handleRestore(item: TrashItem, renameOnConflict = false): Promise<void> {
-  const mutation = startMutation(renameOnConflict ? 'rename' : 'restore', item);
+  const mutation = startMutation(renameOnConflict ? 'rename' : 'restore');
   if (!mutation) return;
   try {
     const res = await workspaceApi.restoreTrashItem(item.id, {
@@ -209,7 +252,7 @@ function askPurge(item: TrashItem): void {
 async function confirmPurge(): Promise<void> {
   const item = purgeTarget.value;
   if (!purgeOpen.value || !item) return;
-  const mutation = startMutation('purge', item);
+  const mutation = startMutation('purge');
   if (!mutation) return;
   try {
     await workspaceApi.purgeTrashItem(item.id, mutation.organizationId);
@@ -248,25 +291,33 @@ async function confirmEmptyTrash(): Promise<void> {
 }
 
 watch(
-  [category, () => operations.organizationId, coreAdminSessionEpoch],
-  ([, organization, session], [, previousOrganization, previousSession]) => {
-    if (organization !== previousOrganization || session !== previousSession) {
+  [category, () => operations.organizationId, coreAdminSessionEpoch, preferencesReady],
+  (
+    [currentCategory, organization, session, ready],
+    [previousCategory, previousOrganization, previousSession],
+  ) => {
+    if (!ready || organization !== previousOrganization || session !== previousSession) {
       activeMutation.value = null;
     }
     items.value = [];
     total.value = 0;
-    offset.value = 0;
+    offset.value =
+      currentCategory === 'all' && previousCategory === currentCategory
+        ? savedPagination.value.offset
+        : 0;
     hasMore.value = false;
     conflictOpen.value = purgeOpen.value = emptyOpen.value = false;
     conflictItem.value = purgeTarget.value = null;
     conflictDetails.value = null;
-    void loadTrash();
+    loadRequest?.abort();
+    loading.value = true;
+    if (ready) void loadTrash();
   },
   { flush: 'sync' },
 );
 
 onMounted(() => {
-  void loadTrash();
+  void loadTrash(false, category.value === 'all' ? savedPagination.value.offset : 0);
   ticker = setInterval(() => {
     nowMs.value = Date.now();
   }, 60_000);
@@ -297,6 +348,7 @@ onBeforeUnmount(() => {
       :rows="items"
       row-key="id"
       :row-attrs="() => ({ 'data-testid': 'trash-item' })"
+      :row-menu="rowMenu"
       :label="t('workspace.trashTitle')"
       :loading="loading"
       :error="error || null"
@@ -314,23 +366,26 @@ onBeforeUnmount(() => {
               selectPageSize: true,
             }
       "
-      mobile-layout="accordion"
+      mobile-layout="list"
+      fixed
       @retry="loadTrash(true)"
-      @update:offset="loadTrash(false, $event)"
-      @update:page-size="loadTrash(false, 0, $event)"
+      @update:offset="goToPage"
+      @update:page-size="selectPageSize"
+      @row-command="selectRowCommand"
     >
       <template #filters>
         <AppDropdown
           v-model="category"
           :label="t('workspace.trashCategory')"
           :options="categoryFilterOptions"
+          fit="content"
         />
       </template>
       <template #toolbar-actions>
         <AppButton
           v-if="items.length > 0"
           leading-icon="trash"
-          size="s"
+          size="m"
           variant="danger"
           :disabled="!!activeMutation"
           data-testid="trash-empty-btn"
@@ -340,39 +395,54 @@ onBeforeUnmount(() => {
         </AppButton>
       </template>
       <template #cell-title="{ row }">
-        <strong>{{ row.title }}</strong>
-        <div v-if="row.subtitle && row.subtitle !== row.title">{{ row.subtitle }}</div>
+        <div class="ws-trash__file">
+          <TrashItemPreview
+            v-if="
+              row.entityType === 'media.asset' ||
+              row.entityType === 'storage.file' ||
+              row.category === 'files'
+            "
+            :item="row"
+            :organization-id="operations.organizationId"
+          />
+          <div class="ws-trash__file-text">
+            <strong>{{ row.title }}</strong>
+            <span
+              v-if="itemDetails(row)"
+              class="app-caption"
+            >
+              {{ itemDetails(row) }}
+            </span>
+          </div>
+        </div>
       </template>
       <template #cell-category="{ row }">
         <AppBadge variant="neutral">{{ categoryLabel(row.category) }}</AppBadge>
-        <AppBadge
-          v-if="row.expiresAt"
-          variant="warning"
-        >
-          {{ formatExpiryCountdown(row.expiresAt) }}
-        </AppBadge>
       </template>
-      <template #actions="{ row }">
-        <AppButton
-          v-if="row.canRestore !== false"
-          icon="undo"
-          :label="t('workspace.trashRestore')"
-          size="s"
-          variant="secondary"
-          :disabled="!!activeMutation"
-          :loading="activeMutation?.action === 'restore' && activeMutation.itemId === row.id"
-          data-testid="trash-restore-btn"
-          @click="handleRestore(row)"
-        />
-        <AppButton
-          icon="trash"
-          :label="t('workspace.trashPurge')"
-          size="s"
-          variant="danger"
-          :disabled="!!activeMutation"
-          data-testid="trash-purge-btn"
-          @click="askPurge(row)"
-        />
+      <template #cell-expiresAt="{ row }">
+        <div class="ws-trash__file-text">
+          <time
+            v-if="row.expiresAt && Date.parse(row.expiresAt) > nowMs"
+            :datetime="row.expiresAt"
+          >
+            {{ displayDate(row.expiresAt) }}
+          </time>
+          <AppBadge
+            v-else-if="row.expiresAt && Date.parse(row.expiresAt) <= nowMs"
+            variant="warning"
+          >
+            {{ t('workspace.trashExpired') }}
+          </AppBadge>
+          <span
+            v-else
+            class="app-caption"
+          >
+            {{ t('workspace.trashNoExpiry') }}
+          </span>
+          <span class="app-caption">
+            {{ t('workspace.trashMovedOn', { date: displayDate(row.deletedAt) }) }}
+          </span>
+        </div>
       </template>
     </AppDataTable>
 
@@ -421,3 +491,20 @@ onBeforeUnmount(() => {
     </template>
   </AppCollectionPage>
 </template>
+
+<style scoped>
+.ws-trash__file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-inline-size: 0;
+}
+
+.ws-trash__file-text {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+</style>

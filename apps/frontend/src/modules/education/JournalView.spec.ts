@@ -1,3 +1,4 @@
+import { createPinia } from 'pinia';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -93,7 +94,7 @@ describe('responsive journal', () => {
     wrapper = mount(JournalView, {
       props: { groupName: 'Group A' },
       attachTo: document.body,
-      global: { plugins: [router, i18n], stubs: { HomeworkSummary: true } },
+      global: { plugins: [createPinia(), router, i18n], stubs: { HomeworkSummary: true } },
     });
     await flushPromises();
     expect(wrapper.find('.edu-journal-matrix').exists()).toBe(false);

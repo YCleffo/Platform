@@ -7,6 +7,7 @@ namespace App\Tests\Api;
 use App\Tests\Support\ApiTester;
 use App\Tests\Support\OpenApiResponse;
 use Codeception\Util\HttpCode;
+use PHPUnit\Framework\Assert;
 
 final readonly class AccountsCest
 {
@@ -91,6 +92,44 @@ final readonly class AccountsCest
 
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
         $I->seeResponseContainsJson(['error' => ['code' => 'validation.failed']]);
+    }
+
+    public function statusCountsCoverAllMatchingAccountsBeforePagination(ApiTester $I): void
+    {
+        ApiTester::getDb()->createCommand(<<<'SQL'
+            INSERT INTO core.accounts (account_type, status, label, created_at, disabled_at, archived_at)
+            SELECT 'service',
+                (CASE fixture WHEN 102 THEN 'disabled' WHEN 103 THEN 'archived' ELSE 'active' END)::core.account_status,
+                'Status count fixture ' || fixture,
+                now() - (104 - fixture) * interval '1 second',
+                CASE WHEN fixture >= 102 THEN now() END,
+                CASE WHEN fixture = 103 THEN now() END
+            FROM generate_series(1, 103) AS fixture
+            SQL)->execute();
+
+        $I->amAuthenticatedWithPermissions(['core.accounts.read']);
+        foreach ([0, 101, 102] as $offset) {
+            $I->sendGET('/api/core/accounts', ['q' => 'status count fixture', 'limit' => 1, 'offset' => $offset, 'includeStatusCounts' => '1']);
+            OpenApiResponse::see($I, self::CONTRACT, 'get', '/api/core/accounts', HttpCode::OK);
+            $data = $this->response($I)['data'];
+            Assert::assertCount($offset < 102 ? 1 : 0, $data['items']);
+            Assert::assertSame(102, $data['pagination']['total']);
+            Assert::assertSame(['active' => 101, 'disabled' => 1], array_column($data['statusCounts'], 'count', 'status'));
+        }
+
+        $I->sendGET('/api/core/accounts', ['q' => 'no matching status count fixture', 'includeStatusCounts' => '1']);
+        OpenApiResponse::see($I, self::CONTRACT, 'get', '/api/core/accounts', HttpCode::OK);
+        $empty = $this->response($I)['data'];
+        Assert::assertSame([], $empty['statusCounts']);
+        Assert::assertSame(0, $empty['pagination']['total']);
+        $I->sendGET('/api/core/accounts', ['q' => 'status count fixture', 'limit' => 1]);
+        OpenApiResponse::see($I, self::CONTRACT, 'get', '/api/core/accounts', HttpCode::OK);
+        Assert::assertArrayNotHasKey('statusCounts', $this->response($I)['data']);
+
+        $I->amAuthenticatedWithPermissions([]);
+        $I->sendGET('/api/core/accounts', ['includeStatusCounts' => '1']);
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+        $I->dontSeeResponseContains('statusCounts');
     }
 
     public function rejectsUnsafeAccountLabelsAtValidationBoundary(ApiTester $I): void

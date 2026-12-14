@@ -1,3 +1,4 @@
+import { createPinia } from 'pinia';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { describe, expect, it, vi } from 'vitest';
@@ -24,6 +25,7 @@ describe('Commercial registers', () => {
   it('keeps refresh mounted and separates empty, failed and superseded tab loads', async () => {
     let finishIncidents: (value: unknown) => void = () => undefined;
     get.mockImplementation((path: string) => {
+      if (path === '/me/interface-preferences') return Promise.resolve({ preferences: {} });
       if (path === '/operator/privacy/incidents') {
         return new Promise((resolve) => {
           finishIncidents = resolve;
@@ -35,6 +37,7 @@ describe('Commercial registers', () => {
     const wrapper = mount(OperatorConsole, {
       global: {
         plugins: [
+          createPinia(),
           createI18n({
             legacy: false,
             locale: 'en',

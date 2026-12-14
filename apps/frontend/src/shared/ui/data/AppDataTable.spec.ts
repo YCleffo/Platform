@@ -54,6 +54,22 @@ describe('AppDataTable', () => {
     expect(wrapper.findAll('tbody b').map((node) => node.text())).toEqual(['active', 'blocked']);
   });
 
+  it('replaces the hidden loading body with accessible rows and their actions', async () => {
+    const wrapper = mountTable({
+      loading: true,
+      rowMenu: () => [{ id: 'open', icon: 'arrow-right', label: 'Open' }],
+    });
+    const placeholder = wrapper.get('tbody[aria-hidden="true"]').element;
+
+    await wrapper.setProps({ loading: false });
+
+    const content = wrapper.get('tbody[role="rowgroup"]');
+    expect(content.element).not.toBe(placeholder);
+    expect(content.attributes('aria-hidden')).toBeUndefined();
+    expect(content.findAll('[data-context-trigger]')).toHaveLength(rows.length);
+    wrapper.unmount();
+  });
+
   it('emits selected keys and supports select-all', async () => {
     const wrapper = mountTable({ selectable: true });
     const checks = wrapper.findAll('input[type="checkbox"]');
@@ -61,6 +77,28 @@ describe('AppDataTable', () => {
     expect(wrapper.emitted('update:selected')).toEqual([[['a']]]);
     await checks[0]!.setValue(true);
     expect(wrapper.emitted('update:selected')?.at(-1)).toEqual([['a', 'b']]);
+  });
+
+  it('groups rows in one table and uses display order for select-all', async () => {
+    const wrapper = mountTable({
+      selectable: true,
+      rows: [...rows, { ...rows[0], id: 'c', name: 'Gamma' }],
+      rowGroup: (row: (typeof rows)[number]) => ({ key: row.status, label: row.status }),
+    });
+    try {
+      expect(wrapper.findAll('table')).toHaveLength(1);
+      expect(wrapper.findAll('tbody th[scope="rowgroup"]').map((header) => header.text().replace(/\s/g, '')))
+        .toEqual(['active2', 'blocked1']);
+      const keys = () => wrapper.findAll('tbody [data-row-key]').map((row) => row.attributes('data-row-key'));
+      expect(keys()).toEqual(['a', 'c', 'b']);
+      await wrapper.get('thead input[type="checkbox"]').setValue(true);
+      expect(wrapper.emitted('update:selected')).toEqual([[['a', 'c', 'b']]]);
+      await wrapper.setProps({ rowGroup: undefined, selected: ['c'] });
+      expect(keys()).toEqual(['a', 'b', 'c']);
+      expect(wrapper.get<HTMLInputElement>('[data-row-key="c"] input').element.checked).toBe(true);
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('preserves numeric and off-page keys across row and select-all controls', async () => {
@@ -86,6 +124,31 @@ describe('AppDataTable', () => {
     const wrapper = mountTable({ selectable: true, animatedSelection: true, selected: ['a', 'b'] });
     await wrapper.setProps({ rowSelectable: (row) => !('id' in row) || row.id !== 'b' });
     expect(wrapper.emitted('update:selected')).toEqual([[['a']]]);
+  });
+
+  it('enters selection with Ctrl+A and toggles only eligible rows on the displayed page', async () => {
+    const wrapper = mountTable({
+      animatedSelection: true,
+      toolbarSelection: { active: false, count: 0, options: [] },
+      selected: ['another-page'],
+      rowSelectable: (row: { id: string }) => row.id !== 'b',
+      pagination: { offset: 50, limit: 25, total: 52 },
+      localSearch: true,
+    });
+    const shortcut = { code: 'KeyA', key: 'a', ctrlKey: true };
+    await wrapper.get('input[type="search"]').trigger('keydown', shortcut);
+    expect(wrapper.emitted('update:selection')).toBeUndefined();
+    const cell = () => wrapper.get('tr[data-row-key="a"] td:nth-last-child(2)');
+    await cell().trigger('keydown', shortcut);
+    expect(wrapper.emitted('update:selection')).toEqual([[true]]);
+    expect(wrapper.emitted('update:selected')).toEqual([[['a']]]);
+    await wrapper.setProps({ selectable: true, selected: ['a'] });
+    await cell().trigger('keydown', { ...shortcut, repeat: true });
+    expect(wrapper.emitted('update:selected')).toHaveLength(1);
+    await cell().trigger('keydown', shortcut);
+    expect(wrapper.emitted('update:selected')?.at(-1)).toEqual([[]]);
+    await cell().trigger('keydown', { key: 'Escape' });
+    expect(wrapper.emitted('exit-selection')).toHaveLength(1);
   });
 
   it('opens the checkbox column, extends the visible range and supports keyboard exit', async () => {
@@ -281,6 +344,29 @@ describe('AppDataTable', () => {
     await wrapper.setProps({ loading: true });
     expect(wrapper.get('nav').attributes('aria-busy')).toBe('true');
     expect(wrapper.get('button[aria-label="Next"]').attributes('disabled')).toBeDefined();
+  });
+
+  it('keeps the same framed columns while loading and renders no selectable placeholder rows', async () => {
+    const columns = [
+      { key: 'name', label: 'Name', width: '40%', sortable: true },
+      { key: 'status', label: 'Status', align: 'end' as const, mobile: 'hidden' as const },
+    ];
+    const wrapper = mountTable({ columns, selectable: true, minWidth: '24rem', loading: true });
+    const frame = wrapper.get('.app-table-frame').element;
+    const table = wrapper.get('table');
+    expect(table.attributes('style')).toContain('--app-table-min-width: 24rem');
+    expect(table.get('thead th.app-data-table__column').attributes('style')).toContain('40%');
+    expect(table.get('tbody').attributes('aria-hidden')).toBe('true');
+    expect(table.get('tbody tr').findAll('td')).toHaveLength(3);
+    expect(table.get('tbody tr').find('.app-data-table__cell--mobile-hidden').exists()).toBe(true);
+    expect(table.find('tbody input').exists()).toBe(false);
+    expect(wrapper.get('[role="status"]').text()).toBe(i18n.global.t('common.loading'));
+
+    await wrapper.setProps({ loading: false });
+    expect(wrapper.get('.app-table-frame').element).toBe(frame);
+    expect(table.get('tbody tr').text()).toContain('Alpha');
+    expect(table.find('.app-skeleton').exists()).toBe(false);
+    wrapper.unmount();
   });
 
   it('moves and scrolls server pages only when the displayed data changes', async () => {
@@ -487,6 +573,11 @@ describe('AppDataTable', () => {
     try {
       expect(wrapper.find('table').exists()).toBe(false);
       const list = wrapper.get('.app-table-frame[role="list"]');
+      await wrapper.setProps({ loading: true });
+      expect(list.findAll('.app-disclosure__placeholder')).toHaveLength(5);
+      expect(list.find('button').exists()).toBe(false);
+      await wrapper.setProps({ loading: false });
+      expect(wrapper.get('.app-table-frame[role="list"]').element).toBe(list.element);
       const first = list.get('[data-row-key="a"]');
       const second = list.get('[data-row-key="b"]');
       expect(first.get('button[aria-expanded]').text()).toBe('Alpha');

@@ -38,9 +38,9 @@ Security notifications are not disabled via settings. Custom categories apply se
 
 ## History and counters
 
-History, read state, and archive live in PostgreSQL. The button at the header opens the last five notifications. The “All Notifications” button leads to the full page of the current panel, where filters, archive, bulk actions, and delivery settings are available. Both representations use the same API, shared list and `useNotifications` state. Real-time events contain unread count and are limited by account and family. After reconnection, the tab compares state with the server. Push is not a source of truth: successful delivery to the browser-based Push Service does not mean reading.
+History, read state, and archive live in PostgreSQL. The header button opens a compact list of the last five notifications. All Notifications uses `AppDataTable` with the shared search toolbar, pagination, filters, and scrollbar. The server searches titles, body text, and localized event labels before paginating the results. Family history searches localized event labels. The Select button reveals checkboxes and bulk actions. Delivery settings are available above the table. Both views share the API, notification content and action components, and `useNotifications` state. Realtime events carry the unread count and are scoped to the account and family. After reconnection, the page refreshes its state from the server. Delivery to the browser Push Service does not mark a notification as read.
 
-`NotificationsCenterView.vue` collects the notification center. `useNotificationInbox.ts` manages list, pagination, filters, selection, and bulk actions. `usePushSubscription.ts` handles permissions and devices, `useNotificationPreferences.ts` manages delivery settings. Marking is done by `NotificationsHeader.vue`, `PushStatusPanel.vue`, `NotificationToolbar.vue`, `NotificationPreferencesPanel.vue`, `NotificationGroupList.vue`, and `NotificationItemRow.vue`.
+`NotificationsCenterView.vue` assembles the notification center. `useNotificationInbox.ts` manages pagination, filters, and bulk actions. `usePushSubscription.ts` handles permissions and devices, while `useNotificationPreferences.ts` manages delivery settings. The table and compact list both use `NotificationItemContent.vue` and `NotificationItemActions.vue`.
 
 ## Web Push
 

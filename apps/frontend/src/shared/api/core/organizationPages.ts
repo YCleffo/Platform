@@ -1,6 +1,7 @@
 import { coreAdminHttp } from './adminHttp';
 import { ApiResponseError } from '../errors';
 import { isRecord } from '../guards';
+import { readPreferences } from '../workspacePreferences';
 
 export const organizationSortKeys = ['name', 'code', 'createdAt'] as const;
 export type OrganizationSortKey = (typeof organizationSortKeys)[number];
@@ -15,6 +16,8 @@ interface OrganizationPageOptions {
   search?: string;
   sort?: { key: OrganizationSortKey; direction: 'asc' | 'desc' };
 }
+
+type OrganizationPageRequest = OrganizationPageOptions | { restorePreferences: true; search?: string };
 
 export function organizationPagePath(path: string, options: OrganizationPageOptions): string {
   const search = new URLSearchParams({
@@ -31,23 +34,41 @@ export function organizationPagePath(path: string, options: OrganizationPageOpti
 
 export async function loadOrganizationPage(
   resource: string,
-  options: OrganizationPageOptions,
+  options: OrganizationPageRequest,
   signal?: AbortSignal,
 ) {
-  const path = organizationPagePath(resource, options);
+  const restore = 'restorePreferences' in options;
+  const restoredQuery = new URLSearchParams({ restorePreferences: '1' });
+  if (restore && options.search) {
+    restoredQuery.set('q', options.search);
+    restoredQuery.set('offset', '0');
+  }
+  const path = restore ? `${resource}?${restoredQuery}` : organizationPagePath(resource, options);
   const value = await coreAdminHttp.get<unknown>(path, signal);
   if (
     !isRecord(value) ||
     !isRecord(value.pagination) ||
     !Array.isArray(value.items) ||
     !value.items.every(isRecord) ||
-    value.items.length > options.limit ||
-    value.pagination.limit !== options.limit ||
-    value.pagination.offset !== options.offset ||
+    typeof value.pagination.limit !== 'number' ||
+    !Number.isSafeInteger(value.pagination.limit) ||
+    value.pagination.limit < 1 ||
+    value.pagination.limit > 100 ||
+    value.items.length > value.pagination.limit ||
+    typeof value.pagination.offset !== 'number' ||
+    !Number.isSafeInteger(value.pagination.offset) ||
+    value.pagination.offset < 0 ||
+    (!restore &&
+      (value.pagination.limit !== options.limit || value.pagination.offset !== options.offset)) ||
     typeof value.pagination.total !== 'number' ||
     !Number.isSafeInteger(value.pagination.total) ||
     value.pagination.total < value.items.length
   )
     throw new ApiResponseError(path);
-  return { items: value.items, total: value.pagination.total };
+  return {
+    items: value.items,
+    total: value.pagination.total,
+    offset: value.pagination.offset,
+    workspacePreferences: restore ? readPreferences(value.workspacePreferences, null) : undefined,
+  };
 }

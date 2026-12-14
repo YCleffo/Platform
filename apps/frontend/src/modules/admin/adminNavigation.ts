@@ -1,4 +1,5 @@
 import type { Component } from 'vue';
+import { interfaceRouteName } from '@/modules/settings/interfaceRoutes';
 import {
   Blocks,
   Building2,
@@ -30,6 +31,8 @@ export interface AdminSection {
 }
 
 export type AdminTranslate = (key: string) => string;
+
+export const adminInterfaceRoute = interfaceRouteName('admin', 'settings-appearance');
 
 export function createAdminSections(t: AdminTranslate): AdminSection[] {
   return [
@@ -130,6 +133,7 @@ export function filterAdminSections(
 
 export function normalizeAdminRouteName(name: unknown): string {
   const value = String(name ?? '');
+  if (value.startsWith('admin-interface')) return adminInterfaceRoute;
   if (value.startsWith('admin-security')) return 'admin-security';
   if (value.startsWith('admin-profile')) return 'admin-profile';
   if (value.startsWith('admin-privacy-registry')) return 'admin-privacy-registry';

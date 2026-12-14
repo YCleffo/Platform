@@ -1,5 +1,6 @@
+ARG CONTROL_PLANE_IMAGE=platform-control-plane:latest
 FROM docker:29.9.3-cli@sha256:2357639ad1ea7d0194134bf3292622fd4e562483966ed674e5d7c945b5f3b28d AS dockercli
-FROM platform-control-plane:latest
+FROM ${CONTROL_PLANE_IMAGE}
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends jq \
     && rm -rf /var/lib/apt/lists/*

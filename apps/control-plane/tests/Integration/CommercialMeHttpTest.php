@@ -27,6 +27,9 @@ final class CommercialMeHttpTest extends TestCase
             $accounts = $kernel->handle(Request::create('/api/control/accounts', 'GET'));
             self::assertSame(Response::HTTP_UNAUTHORIZED, $accounts->getStatusCode());
             self::assertSame('authentication_required', $this->errorCode($accounts));
+
+            $preferences = $kernel->handle(Request::create('/api/control/me/interface-preferences', 'GET'));
+            self::assertSame(Response::HTTP_UNAUTHORIZED, $preferences->getStatusCode());
         } finally {
             $kernel->shutdown();
         }
@@ -65,6 +68,17 @@ final class CommercialMeHttpTest extends TestCase
             $listBody = json_decode((string) $list->getContent(), true, 8, JSON_THROW_ON_ERROR);
             self::assertSame([$ownAccount], array_column($listBody['items'], 'id'));
             self::assertSame(1, $listBody['total']);
+
+            $path = '/api/control/me/interface-preferences';
+            $headers = ['HTTP_AUTHORIZATION' => 'Bearer ' . $session['access_token'], 'CONTENT_TYPE' => 'application/json'];
+            $key = 'shell.operator.sidebar.collapsed';
+            $put = fn (string $body): Response => $kernel->handle(Request::create($path, 'PUT', [], [], [], $headers, $body));
+            self::assertSame(422, $put('{"key":"missing.value"}')->getStatusCode());
+            self::assertSame(200, $put(json_encode(['key' => $key, 'value' => true], JSON_THROW_ON_ERROR))->getStatusCode());
+            $read = $kernel->handle(Request::create($path, 'GET', [], [], [], $headers));
+            self::assertSame(200, $read->getStatusCode());
+            self::assertTrue(json_decode((string) $read->getContent(), true, 8, JSON_THROW_ON_ERROR)['preferences'][$key]);
+            self::assertTrue($read->headers->hasCacheControlDirective('no-store'));
         } finally {
             $kernel->shutdown();
         }

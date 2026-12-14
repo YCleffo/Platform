@@ -62,6 +62,7 @@ export interface NotificationListResponse {
   groups?: NotificationGroup[];
   hasMore: boolean;
   offset: number;
+  total?: number;
   unreadCount: number;
   pushStatus?: PushStatusInfo;
 }
@@ -70,6 +71,9 @@ export interface NotificationListOptions {
   offset?: number;
   limit?: number;
   category?: string;
+  q?: string;
+  searchKinds?: readonly string[];
+  includeTotal?: boolean;
   unreadOnly?: boolean;
   grouped?: boolean;
   includeArchived?: boolean;
@@ -194,6 +198,9 @@ export const notificationsApi = {
     if (params?.offset) q.set('offset', String(params.offset));
     if (params?.limit) q.set('limit', String(params.limit));
     if (params?.category) q.set('category', params.category);
+    if (params?.q) q.set('q', params.q);
+    if (params?.searchKinds?.length) q.set('searchKinds', params.searchKinds.join(','));
+    if (params?.includeTotal) q.set('includeTotal', '1');
     if (params?.unreadOnly) q.set('unreadOnly', '1');
     if (params?.subscriptionId) q.set('subscriptionId', params.subscriptionId);
     if (params?.includeArchived) q.set('includeArchived', '1');
@@ -225,11 +232,13 @@ export const notificationsApi = {
     organizationId: string,
     category?: string,
     studentId?: string,
+    signal?: AbortSignal,
   ): Promise<{ readAll: boolean; unreadCount: number }> {
     return coreAdminHttp.request('/notifications/read-all', {
       method: 'POST',
       headers: orgHeaders(organizationId, studentId),
       body: category ? { category } : {},
+      signal,
     });
   },
 

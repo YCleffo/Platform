@@ -7,18 +7,27 @@ import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { isOrganizationSortKey, loadOrganizationPage } from '@/shared/api/core/organizationPages';
 import { ApiError } from '@/shared/api/errors';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
+import {
+  useWorkspacePreference,
+  useWorkspacePreferences,
+} from '@/shared/composables/useWorkspacePreference';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { Info } from '@/shared/ui/icons';
 import AppMenu from '@/shared/ui/menus/AppMenu.vue';
 import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
+import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
 import AppAuditFilters, { type AuditOutcomeFilter } from '@/shared/ui/data/AppAuditFilters.vue';
 import AppAuditAction, { auditActionTitle } from '@/shared/ui/data/AppAuditAction.vue';
 import { matchesTableSearch, tableSearchTerms } from '@/shared/ui/data/tableSearch';
+import {
+  readCollectionPagination,
+  readCollectionSort,
+} from '@/shared/ui/data/collectionPreferences';
 import type { AppDataTableColumn, AppDataTableSort } from '@/shared/ui/data/AppDataTable.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import OperationDialog from './OperationDialog.vue';
@@ -36,6 +45,13 @@ const props = withDefaults(
   },
 );
 const auth = useAdminAuthStore();
+const canRead = computed(() =>
+  props.config.key === 'audit'
+    ? auth.roles?.includes('core.superadmin')
+    : props.config.permission === ''
+      ? auth.isAuthenticated
+      : auth.can(props.config.permission),
+);
 const { t, n, locale } = useI18n();
 const { label, display } = useWorkbenchPresentation();
 const globalMenuTrigger = ref<InstanceType<typeof AppButton> | null>(null);
@@ -47,7 +63,19 @@ const total = ref(0);
 const directoryTotal = ref<number | null>(null);
 const offset = ref(0);
 const pageNavigated = ref(false);
-const pageSize = ref(25);
+const workspacePreferences = useWorkspacePreferences();
+const loadPreferencesSeparately = () => !props.config.serverSortAndSearch;
+const { value: savedPagination, ready: preferencesReady } = useWorkspacePreference(
+  () =>
+    props.config.paginated && canRead.value
+      ? `collections.admin.${props.config.key}.pagination`
+      : undefined,
+  readCollectionPagination,
+  undefined,
+  loadPreferencesSeparately,
+);
+const rowsReady = computed(() => props.config.serverSortAndSearch || preferencesReady.value);
+const pageSize = computed(() => savedPagination.value.size);
 const query = ref('');
 const searchText = computed(() => query.value.trim());
 const appliedSearch = ref('');
@@ -57,7 +85,18 @@ const localSearch = computed(
     !!searchText.value &&
     (!props.config.serverSortAndSearch || searchText.value !== loadedSearch.value),
 );
-const sort = ref<AppDataTableSort | null>(null);
+const { value: sort } = useWorkspacePreference(
+  () => (canRead.value ? `collections.admin.${props.config.key}.sort` : undefined),
+  (value) =>
+    readCollectionSort(
+      value,
+      props.config.columns.filter(
+        (column) => !props.config.serverSortAndSearch || isOrganizationSortKey(column),
+      ),
+    ),
+  undefined,
+  loadPreferencesSeparately,
+);
 const tableSort = computed<AppDataTableSort | null>(() =>
   props.config.serverSortAndSearch ? (sort.value ?? { key: 'code', direction: 'asc' }) : sort.value,
 );
@@ -98,13 +137,15 @@ watch(searchText, (value) => {
 
 function applySort(next: AppDataTableSort | null): void {
   if (props.config.serverSortAndSearch && next && !isOrganizationSortKey(next.key)) return;
+  if (props.config.serverSortAndSearch && savedPagination.value.offset)
+    savedPagination.value = { size: pageSize.value, offset: 0 };
   sort.value = next;
   if (props.config.serverSortAndSearch) goToOffset(0);
 }
 
 function selectPageSize(size: number): void {
   if (size === pageSize.value) return;
-  pageSize.value = size;
+  savedPagination.value = { size, offset: 0 };
   goToOffset(0);
 }
 const auditAction = ref('');
@@ -169,13 +210,6 @@ const detailOpen = ref(false);
 const epoch = computed(() => coreAdminSession.epoch());
 let generation = 0;
 let controller: AbortController | undefined;
-const canRead = computed(() =>
-  props.config.key === 'audit'
-    ? auth.roles?.includes('core.superadmin')
-    : props.config.permission === ''
-      ? auth.isAuthenticated
-      : auth.can(props.config.permission),
-);
 const publishDirectoryTotal = inject(resourceHeaderTotal, null);
 const visibleDirectoryTotal = computed(() => (canRead.value ? directoryTotal.value : null));
 watch(
@@ -301,15 +335,17 @@ async function load(navigatePage = false): Promise<void> {
       if (props.config.serverSortAndSearch) {
         return loadOrganizationPage(
           props.config.path,
-          {
-            limit: pageSize.value,
-            offset: requestedOffset,
-            search,
-            sort:
-              activeSort && isOrganizationSortKey(activeSort.key)
-                ? { key: activeSort.key, direction: activeSort.direction }
-                : undefined,
-          },
+          workspacePreferences.scopes.get(null)?.loaded
+            ? {
+                limit: pageSize.value,
+                offset: requestedOffset,
+                search,
+                sort:
+                  activeSort && isOrganizationSortKey(activeSort.key)
+                    ? { key: activeSort.key, direction: activeSort.direction }
+                    : undefined,
+              }
+            : { restorePreferences: true, search },
           request.signal,
         );
       }
@@ -317,18 +353,30 @@ async function load(navigatePage = false): Promise<void> {
         props.config.path +
         (props.config.paginated ? `?limit=${pageSize.value}&offset=${requestedOffset}` : '');
       if (props.config.key === 'audit' && appliedFilters.value) path += '&' + appliedFilters.value;
-      return rowsFrom(await coreAdminHttp.get<unknown>(path, request.signal));
+      return {
+        ...rowsFrom(await coreAdminHttp.get<unknown>(path, request.signal)),
+        offset: requestedOffset,
+        workspacePreferences: undefined,
+      };
     };
     const result = await fetchRows();
     if (version !== generation || requestEpoch !== coreAdminSession.epoch()) return;
+    if (result.workspacePreferences) {
+      workspacePreferences.applySnapshot(
+        null,
+        result.workspacePreferences.items.map(({ key, value }) => [key, value]),
+      );
+      offset.value = result.offset;
+    }
+    const loadedOffset = result.offset;
     if (
       props.config.paginated &&
-      requestedOffset > 0 &&
+      loadedOffset > 0 &&
       !result.items.length &&
-      requestedOffset >= result.total
+      loadedOffset >= result.total
     ) {
       offset.value = Math.floor(Math.max(0, result.total - 1) / pageSize.value) * pageSize.value;
-      if (offset.value !== requestedOffset) {
+      if (offset.value !== loadedOffset) {
         void load();
         return;
       }
@@ -404,6 +452,8 @@ function chooseGlobal(item: MenuItem): void {
 }
 function goToPage(next: number): void {
   offset.value = Math.max(0, next);
+  if (!searchText.value && !appliedFilters.value)
+    savedPagination.value = { size: pageSize.value, offset: offset.value };
   void load(true);
 }
 
@@ -413,25 +463,30 @@ function goToOffset(next: number): void {
   void load();
 }
 watch(
-  [() => props.config.path, epoch, canRead],
+  [() => props.config.path, epoch, canRead, rowsReady],
   () => {
     resetBulk();
     items.value = [];
     total.value = 0;
     directoryTotal.value = null;
-    offset.value = 0;
+    offset.value = savedPagination.value.offset;
     pageNavigated.value = false;
     query.value = '';
     appliedSearch.value = '';
     loadedSearch.value = '';
-    sort.value = null;
     appliedFilters.value = '';
     clearAuditDraft();
     open.value = false;
     target.value = {};
     detailOpen.value = false;
     detail.value = null;
-    void load();
+    if (rowsReady.value) void load();
+    else {
+      controller?.abort();
+      generation++;
+      loading.value = true;
+      refreshing.value = false;
+    }
   },
   { immediate: true },
 );
@@ -458,15 +513,19 @@ onBeforeUnmount(() => {
     width="wide"
   >
     <template
-      v-if="mobileHeader && contained && visibleDirectoryTotal !== null"
+      v-if="mobileHeader && contained && (visibleDirectoryTotal !== null || (canRead && loading))"
       #status
     >
       <span
+        v-if="visibleDirectoryTotal !== null"
         role="status"
         data-testid="resource-total"
       >
         {{ t('admin.recordsTotal', { total: n(visibleDirectoryTotal) }) }}
       </span>
+      <AppSkeleton v-else variant="line">
+        {{ t('admin.recordsTotal', { total: n(pageSize) }) }}
+      </AppSkeleton>
     </template>
     <AppDataTable
       :refreshable="{ loading: refreshing }"

@@ -11,6 +11,7 @@ import { CONTEXT_MENU_MODAL_QUERY, type DropdownOption } from '@/shared/ui/menus
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import { paginationState } from '@/shared/ui/navigation/pagination';
 import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
+import { collectionPageSizes } from './collectionPreferences';
 
 export interface AppTablePagination {
   label?: string;
@@ -65,7 +66,6 @@ const emit = defineEmits<{
 const { t, n } = useI18n();
 const slots = useSlots();
 const narrow = useMediaQuery(CONTEXT_MENU_MODAL_QUERY);
-const pageSizes = [10, 25, 50, 100];
 const pager = computed(() => {
   if (!props.pagination) return;
   const { label, selectPageSize, ...options } = props.pagination;
@@ -73,7 +73,7 @@ const pager = computed(() => {
     ...options,
     label: label ?? t('common.pagination'),
     pageSize: selectPageSize ? options.limit : undefined,
-    pageSizeOptions: selectPageSize ? pageSizes : undefined,
+    pageSizeOptions: selectPageSize ? collectionPageSizes : undefined,
   };
   return paginationState(controls).visible ? controls : undefined;
 });

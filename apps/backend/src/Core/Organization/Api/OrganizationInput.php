@@ -13,13 +13,27 @@ use Yiisoft\Validator\Result;
 
 final class OrganizationInput
 {
-    /** @param array<array-key, mixed> $query */
-    public static function page(array $query): OrganizationPageQuery
+    /**
+     * @param array<array-key, mixed> $query
+     * @param array<array-key, mixed> $preferences
+     */
+    public static function page(array $query, array $preferences = []): OrganizationPageQuery
     {
-        $pagination = OffsetPagination::fromQuery($query + ['limit' => 25], withSearch: true);
+        $savedPage = $preferences['collections.admin.organizations.pagination'] ?? null;
+        $savedSort = $preferences['collections.admin.organizations.sort'] ?? null;
+        $limit = is_array($savedPage) ? ($savedPage['size'] ?? null) : null;
+        $offset = is_array($savedPage) ? ($savedPage['offset'] ?? null) : null;
+        $key = is_array($savedSort) ? ($savedSort['key'] ?? null) : null;
+        $order = is_array($savedSort) ? ($savedSort['direction'] ?? null) : null;
+        $hasSavedSort = in_array($key, OrganizationPageQuery::SORT_KEYS, true)
+            && in_array($order, ['asc', 'desc'], true);
+        $pagination = OffsetPagination::fromQuery($query + [
+            'limit' => in_array($limit, [10, 25, 50, 100], true) ? $limit : 25,
+            'offset' => is_int($offset) && $offset > 0 && $offset <= 9_007_199_254_740_991 ? $offset : 0,
+        ], withSearch: true);
         $result = new Result();
-        $sort = $query['sort'] ?? 'code';
-        $direction = $query['direction'] ?? 'asc';
+        $sort = $query['sort'] ?? ($hasSavedSort ? $key : 'code');
+        $direction = $query['direction'] ?? (!isset($query['sort']) && $hasSavedSort ? $order : 'asc');
         if (!in_array($sort, OrganizationPageQuery::SORT_KEYS, true)) {
             $result->addError(ApiMessage::VALIDATION_STRING, valuePath: ['sort']);
         }

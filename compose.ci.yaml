@@ -543,6 +543,10 @@ services:
     build:
       context: .
       dockerfile: infra/provisioner/Dockerfile.worker
+      additional_contexts:
+        control-base: service:control-migrate
+      args:
+        CONTROL_PLANE_IMAGE: control-base
     restart: unless-stopped
     environment:
       APP_ENV: ${CONTROL_APP_ENV:-prod}

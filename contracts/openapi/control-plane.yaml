@@ -344,6 +344,41 @@ paths:
           $ref: "#/components/responses/CurrentUser"
         "401":
           $ref: "#/components/responses/Error"
+  /api/control/me/interface-preferences:
+    get:
+      security:
+        - bearerAuth: []
+        - commercialBrowserSession: []
+          commercialBrowserTransport: []
+      operationId: getCurrentUserInterfacePreferences
+      responses:
+        "200":
+          $ref: "#/components/responses/InterfacePreferences"
+        "401":
+          $ref: "#/components/responses/Error"
+    put:
+      security:
+        - bearerAuth: []
+        - commercialBrowserSession: []
+          commercialBrowserTransport: []
+      operationId: saveCurrentUserInterfacePreference
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, value]
+              properties:
+                key: { type: string, maxLength: 120, pattern: '^[a-zA-Z0-9._-]+$' }
+                value: { description: JSON value of up to 1024 encoded bytes. }
+      responses:
+        "200":
+          $ref: "#/components/responses/InterfacePreferences"
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/control/auth/register:
     post:
       security: []
@@ -2491,6 +2526,15 @@ components:
                 not:
                   const: 0
   responses:
+    InterfacePreferences:
+      description: Personal interface preferences of the authenticated user.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [preferences]
+            properties:
+              preferences: { type: object, additionalProperties: true }
     CommercialPasskey:
       description: Метаданные ключа текущего пользователя.
       content:

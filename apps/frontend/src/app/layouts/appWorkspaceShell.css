@@ -210,9 +210,8 @@
 .app-layout__header-search {
   position: absolute;
   inset: 0 var(--app-shell-gutter);
-  display: flex;
+  display: grid;
   align-items: center;
-  gap: var(--space-4);
   opacity: 0;
   clip-path: inset(0 0 0 100%);
   pointer-events: none;
@@ -220,6 +219,29 @@
     var(--theme-transition),
     opacity var(--motion-control-duration) var(--motion-ease),
     clip-path var(--motion-control-duration) var(--motion-ease);
+}
+
+.app-layout__header-search--global {
+  inset-inline: 0;
+  overflow: hidden;
+  padding-inline: var(--app-layout-content-gutter, var(--app-shell-gutter));
+}
+
+.app-layout--desktop .app-layout__header-search--global {
+  scrollbar-gutter: stable both-edges;
+}
+
+.app-layout__search-content {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.app-layout__header-search--global .app-layout__search-content {
+  inline-size: 100%;
+  max-inline-size: var(--page-width-standard);
+  margin-inline: auto;
 }
 
 .app-layout__header-search--open {
@@ -252,8 +274,11 @@
   scrollbar-gutter: stable both-edges;
 }
 
-.app-layout--compact-content .app-layout__main {
+.app-layout--compact-content {
   --app-layout-content-gutter: var(--space-12);
+}
+
+.app-layout--compact-content .app-layout__main {
   --app-layout-scroll-edge: var(--app-layout-content-gutter);
   --app-layout-scroll-start: var(--app-layout-scroll-edge);
 }

@@ -10,11 +10,16 @@ import { LayoutGrid, Tag } from '@/shared/ui/icons';
 import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
 import { logoutOperator, operatorIdentity } from './session';
+import { useOperatorPreference } from './useOperatorPreference';
 
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const toast = useToast();
+const { value: sidebarCollapsed } = useOperatorPreference(
+  () => 'shell.operator.sidebar.collapsed',
+  (value) => value === true,
+);
 const active = computed(() => activeNavigationRoute(route));
 const items = computed(() => [
   { label: t('operator.registryTitle'), routeName: 'operator-console', icon: LayoutGrid },
@@ -57,6 +62,7 @@ async function signOut(): Promise<void> {
 
 <template>
   <AppWorkspaceShell
+    v-model:sidebar-collapsed="sidebarCollapsed"
     :items="items"
     :navigation-owner="operatorIdentity?.user.id"
     :active-route="active"

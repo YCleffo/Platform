@@ -130,9 +130,9 @@ export function useTableInteraction<Row extends object>(
     if (row) toggleRow(row, event, !event.shiftKey && !event.ctrlKey && !event.metaKey);
   }
 
-  function toggleAll(force = false): void {
+  function toggleAll(): void {
     const next = new Map(selectionByKey.value);
-    const select = force || !allSelected.value;
+    const select = !allSelected.value;
     for (const row of selectableRows.value) {
       const rowKey = rowKeyOf(row);
       const key = String(rowKey);
@@ -162,43 +162,63 @@ export function useTableInteraction<Row extends object>(
   }
 
   function rowKeydown(event: KeyboardEvent): void {
+    const checkbox =
+      event.target instanceof HTMLInputElement &&
+      event.target.type === 'checkbox' &&
+      event.target.hasAttribute('data-table-selection');
+    const withinRows = checkbox || !isEditingShortcutTarget(event.target);
     if (
-      props.animatedSelection &&
-      props.selectable &&
+      withinRows &&
       !event.defaultPrevented &&
-      !event.isComposing
+      !event.isComposing &&
+      !props.loading &&
+      !props.pagination?.loading &&
+      !props.error &&
+      !props.toolbarSelection?.disabled &&
+      hasSelectableRows.value &&
+      (props.selectable || props.toolbarSelection)
     ) {
-      const checkbox =
-        event.target instanceof HTMLInputElement &&
-        event.target.type === 'checkbox' &&
-        event.target.hasAttribute('data-table-selection');
-      if (checkbox || !isEditingShortcutTarget(event.target)) {
-        const shortcut = shortcutFromEvent(event);
-        if (
-          shortcut?.code === BROWSER_SHORTCUTS.selectAll.code &&
-          (shortcut.ctrl || shortcut.meta) &&
-          !shortcut.alt &&
-          !shortcut.shift
-        ) {
+      const shortcut = shortcutFromEvent(event);
+      if (
+        shortcut?.code === BROWSER_SHORTCUTS.selectAll.code &&
+        (shortcut.ctrl || shortcut.meta) &&
+        !shortcut.alt &&
+        !shortcut.shift
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.repeat) return;
+        if (!props.selectable) emit('update:selection', true);
+        const pageKeys = new Map(
+          selectableRows.value.map((row) => {
+            const key = rowKeyOf(row);
+            return [String(key), key];
+          }),
+        );
+        const selectedOnPage = [...selectionByKey.value.keys()].filter((key) => pageKeys.has(key));
+        const keys = [...new Set([...selectedOnPage, ...pageKeys.keys()])];
+        emit(
+          'update:selected',
+          props.selectable && allSelected.value ? [] : keys.map((key) => pageKeys.get(key)!),
+        );
+        return;
+      }
+    }
+    if (props.selectable && withinRows && !event.defaultPrevented && !event.isComposing) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        emit('update:selected', []);
+        emit('exit-selection');
+        focusSelection();
+        return;
+      }
+      if (props.animatedSelection && checkbox && event.shiftKey && event.code === 'Space') {
+        const row = rowAt(event.target);
+        if (row) {
           event.preventDefault();
-          event.stopPropagation();
-          toggleAll(true);
+          toggleRow(row, event);
           return;
-        }
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          emit('exit-selection');
-          focusSelection();
-          return;
-        }
-        if (checkbox && event.shiftKey && event.code === 'Space') {
-          const row = rowAt(event.target);
-          if (row) {
-            event.preventDefault();
-            toggleRow(row, event);
-            return;
-          }
         }
       }
     }

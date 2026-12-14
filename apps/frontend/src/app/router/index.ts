@@ -304,11 +304,13 @@ export function createAppRouter(
             path: '/chat',
             name: 'universal-chat',
             component: () => import('@/modules/chat/UniversalChatPage.vue'),
+            meta: { hideMobileBottomNavigation: true },
           },
           {
             path: '/chat/:id',
             name: 'universal-chat-room',
             component: () => import('@/modules/chat/UniversalChatPage.vue'),
+            meta: { hideMobileBottomNavigation: true, primaryNavigation: 'universal-chat' },
           },
           {
             path: '/notifications-center',
@@ -324,24 +326,28 @@ export function createAppRouter(
             path: '/activities/studio',
             name: 'universal-activity-studio',
             component: () => import('@/modules/activity/ActivityStudioView.vue'),
+            meta: { hideMobileBottomNavigation: true },
           },
           {
             path: '/activities/studio/:activityId',
             name: 'universal-activity-studio-edit',
             component: () => import('@/modules/activity/ActivityStudioView.vue'),
             props: true,
+            meta: { hideMobileBottomNavigation: true },
           },
           {
             path: '/activities/:activityId/run',
             name: 'universal-activity-run',
             component: () => import('@/modules/activity/ActivityRunnerView.vue'),
             props: true,
+            meta: { hideMobileBottomNavigation: true },
           },
           {
             path: '/activities/attempts/:attemptId',
             name: 'universal-activity-attempt',
             component: () => import('@/modules/activity/ActivityRunnerView.vue'),
             props: true,
+            meta: { hideMobileBottomNavigation: true },
           },
           {
             path: 'organizations',

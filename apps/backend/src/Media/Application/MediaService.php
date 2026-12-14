@@ -7,6 +7,7 @@ namespace App\Media\Application;
 use App\Media\Domain\MediaKind;
 use App\Media\Domain\MediaStatus;
 use App\Realtime\Application\RealtimeService;
+use App\Storage\Application\StorageError;
 use App\Storage\Application\StorageFileAdapter;
 use App\Storage\Infrastructure\S3Config;
 use App\Storage\Infrastructure\S3Objects;
@@ -17,6 +18,7 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 final readonly class MediaService
 {
     private const TICKET_TTL = 7200;
+    private const TRASH_THUMBNAIL_MAX_BYTES = 1_048_576;
 
     public function __construct(
         private ConnectionInterface $db,
@@ -726,6 +728,65 @@ final readonly class MediaService
         $row['waveformUrl'] = $variantUrls['waveform'] ?? null;
 
         return $row;
+    }
+
+    /**
+     * Resolves a processed thumbnail after the caller authorizes access to the trash entry.
+     *
+     * @return array{stream:resource,mime:string,sizeBytes:int}|null
+     */
+    public function openTrashedThumbnail(string $organizationId, string $ownerPersonId, string $assetId): ?array
+    {
+        $row = $this->trashedThumbnails($organizationId, $ownerPersonId, [$assetId])[$assetId] ?? null;
+        if ($row === null || $this->storage === null) {
+            return null;
+        }
+        try {
+            $stream = $this->storage->open((string) $row['storageKey']);
+        } catch (StorageError $error) {
+            if ($error->reason === 'object_missing') {
+                return null;
+            }
+            throw $error;
+        }
+        return [
+            'stream' => $stream,
+            'mime' => (string) $row['mime'],
+            'sizeBytes' => (int) $row['sizeBytes'],
+        ];
+    }
+
+    /**
+     * @param list<string> $assetIds
+     * @return list<string>
+     */
+    public function availableTrashedThumbnails(string $organizationId, string $ownerPersonId, array $assetIds): array
+    {
+        return array_keys($this->trashedThumbnails($organizationId, $ownerPersonId, $assetIds));
+    }
+
+    /**
+     * @param list<string> $assetIds
+     * @return array<string, array<string, mixed>>
+     */
+    private function trashedThumbnails(string $organizationId, string $ownerPersonId, array $assetIds): array
+    {
+        if ($this->storage === null || $assetIds === []) {
+            return [];
+        }
+        $rows = $this->db->createCommand(
+            "SELECT a.id::text AS \"assetId\", v.storage_key::text AS \"storageKey\",
+                    v.mime_type AS mime, v.size_bytes AS \"sizeBytes\"
+             FROM media.variants v JOIN media.assets a ON a.id = v.asset_id
+             WHERE a.id = ANY(CAST(:assets AS uuid[])) AND a.organization_id = CAST(:org AS uuid)
+               AND a.owner_person_id = CAST(:owner AS uuid)
+               AND a.deleted_at IS NOT NULL AND a.status = 'READY'
+               AND v.variant_key = 'thumbnail' AND v.state = 'READY'
+               AND v.mime_type IN ('image/jpeg', 'image/png', 'image/webp')
+               AND v.size_bytes BETWEEN 1 AND :maxSize",
+            [':assets' => '{' . implode(',', $assetIds) . '}', ':org' => $organizationId, ':owner' => $ownerPersonId, ':maxSize' => self::TRASH_THUMBNAIL_MAX_BYTES],
+        )->queryAll();
+        return array_column($rows, null, 'assetId');
     }
 
     /**

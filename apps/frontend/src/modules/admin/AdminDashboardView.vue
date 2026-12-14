@@ -8,6 +8,7 @@ import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useToast } from '@/shared/composables/useToast';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { ApiResponseError } from '@/shared/api/errors';
+import { isRecord } from '@/shared/api/guards';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
@@ -15,7 +16,7 @@ import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { organizationPagePath } from '@/shared/api/core/organizationPages';
 import { organizationResource } from './workbench/catalog';
-import AdminCountChart from './AdminCountChart.vue';
+import AdminDashboardStatistics from './AdminDashboardStatistics.vue';
 import PlatformHealthSection from './superadmin/PlatformHealthSection.vue';
 import { usePlatformHealthAccess } from './superadmin/useSuperadminHealth';
 
@@ -26,7 +27,8 @@ const { t, n, te } = useI18n();
 const toast = useToast();
 const refreshing = ref(false);
 const counts = ref<Record<string, number>>({});
-const accountStatuses = ref<Array<{ key: string; value: number }>>([]);
+const accountStatuses = ref<AccountStatusCount[]>([]);
+const accountError = ref<string>();
 const failed = ref<string[]>([]);
 
 interface CountResource {
@@ -113,72 +115,76 @@ const accessibleResources = computed(() =>
   resources.filter((resource) => auth.can(resource.permission)),
 );
 
-interface CountResult {
+interface AccountStatusCount {
+  status: string;
   count: number;
-  items: Record<string, unknown>[];
 }
 
-function countOf(data: unknown): CountResult | null {
-  if (Array.isArray(data)) {
-    return {
-      count: data.length,
-      items: data.filter(
-        (item): item is Record<string, unknown> => typeof item === 'object' && item !== null,
-      ),
-    };
+function countOf(data: unknown): number | null {
+  if (Array.isArray(data)) return data.length;
+  if (!isRecord(data)) return null;
+  const total =
+    typeof data.total === 'number'
+      ? data.total
+      : isRecord(data.pagination)
+        ? data.pagination.total
+        : undefined;
+  const count =
+    typeof total === 'number' ? total : Array.isArray(data.items) ? data.items.length : undefined;
+  return count !== undefined && Number.isSafeInteger(count) && count >= 0 ? count : null;
+}
+
+function statusCountsOf(data: unknown, total: number): AccountStatusCount[] | null {
+  if (!isRecord(data) || !Array.isArray(data.statusCounts)) return null;
+  const rows: AccountStatusCount[] = [];
+  const seen = new Set<string>();
+  let sum = 0;
+  for (const row of data.statusCounts) {
+    if (
+      !isRecord(row) ||
+      typeof row.status !== 'string' ||
+      !row.status ||
+      seen.has(row.status) ||
+      typeof row.count !== 'number' ||
+      !Number.isSafeInteger(row.count) ||
+      row.count <= 0
+    )
+      return null;
+    seen.add(row.status);
+    rows.push({ status: row.status, count: row.count });
+    sum += row.count;
   }
-  if (typeof data === 'object' && data !== null) {
-    const record = data as Record<string, unknown>;
-    const pagination =
-      typeof record.pagination === 'object' && record.pagination !== null
-        ? (record.pagination as Record<string, unknown>)
-        : null;
-    const items = Array.isArray(record.items) ? record.items : null;
-    const count =
-      typeof record.total === 'number'
-        ? record.total
-        : typeof pagination?.total === 'number'
-          ? pagination.total
-          : items?.length;
-    if (count === undefined || !Number.isSafeInteger(count) || count < 0) return null;
-    return {
-      count,
-      items: (items ?? []).filter(
-        (item): item is Record<string, unknown> => typeof item === 'object' && item !== null,
-      ),
-    };
-  }
-  return null;
+  return sum === total ? rows : null;
 }
 
 function pathFor(resource: CountResource): string {
   if (resource.key === 'organizations')
     return organizationPagePath(resource.path, { limit: 1, offset: 0 });
+  if (resource.key === 'accounts') return `${resource.path}?limit=1&offset=0&includeStatusCounts=1`;
   return resource.path.includes('/privacy/legal-holds')
     ? resource.path
     : `${resource.path}?limit=100&offset=0`;
 }
 
-function apply(resource: CountResource, result: CountResult): void {
-  counts.value = { ...counts.value, [resource.key]: result.count };
-  if (resource.key !== 'accounts') return;
-  const statusMap = new Map<string, number>();
-  for (const account of result.items) {
-    const status = typeof account.status === 'string' ? account.status : 'unknown';
-    statusMap.set(status, (statusMap.get(status) ?? 0) + 1);
+function apply(resource: CountResource, data: unknown): boolean {
+  const count = countOf(data);
+  if (count === null) return false;
+  if (resource.key === 'accounts') {
+    const statuses = statusCountsOf(data, count);
+    if (!statuses) return false;
+    accountStatuses.value = statuses;
   }
-  accountStatuses.value = [...statusMap.entries()]
-    .map(([key, value]) => ({ key, value }))
-    .sort((a, b) => b.value - a.value);
+  counts.value = { ...counts.value, [resource.key]: count };
+  return true;
 }
 
 async function load(): Promise<void> {
   const operation = operationGuard.begin();
   failed.value = [];
+  accountError.value = undefined;
   const accessible = accessibleResources.value;
   for (const resource of accessible) {
-    const cached = countOf(peekAdminCache<unknown>(pathFor(resource)));
-    if (cached) apply(resource, cached);
+    apply(resource, peekAdminCache<unknown>(pathFor(resource)));
   }
   refreshing.value = accessible.length > 0;
   for (const resource of accessible) {
@@ -187,16 +193,18 @@ async function load(): Promise<void> {
       if (!operationGuard.current(operation)) return;
       const data = await cachedAdminGet<unknown>(path, peekAdminCache(path) !== undefined);
       if (!operationGuard.current(operation)) return;
-      const result = countOf(data);
-      if (!result) throw new ApiResponseError(path);
-      apply(resource, result);
+      if (!apply(resource, data)) throw new ApiResponseError(path);
     } catch (error) {
       if (!operationGuard.current(operation)) return;
       const next = { ...counts.value };
       delete next[resource.key];
       counts.value = next;
-      if (resource.key === 'accounts') accountStatuses.value = [];
-      failed.value.push(`${t(resource.label)} · ${resolveErrorMessage(error)}`);
+      const message = resolveErrorMessage(error);
+      if (resource.key === 'accounts') {
+        accountStatuses.value = [];
+        accountError.value = message;
+      }
+      failed.value.push(`${t(resource.label)} · ${message}`);
     }
   }
   if (!operationGuard.current(operation)) return;
@@ -223,7 +231,7 @@ const cards = computed(() =>
   }),
 );
 const statusRows = computed(() =>
-  accountStatuses.value.map(({ key, value }) => {
+  accountStatuses.value.map(({ status: key, count: value }) => {
     const message = `admin.dashboardAccountStatus.${key}`;
     return { key, value, label: t(te(message) ? message : 'admin.dashboardAccountStatus.unknown') };
   }),
@@ -268,21 +276,12 @@ onMounted(load);
         </AppCard>
       </section>
 
-      <div class="admin-dashboard__grid">
-        <AdminCountChart
-          :title="$t('admin.platformCounts')"
-          :rows="cards"
-          basis="maximum"
-        />
-        <AdminCountChart
-          v-if="auth.can('core.accounts.read')"
-          :title="$t('admin.accountsByStatus')"
-          :rows="statusRows"
-          :sample-total="counts.accounts"
-          :empty-message="$t('admin.noAccountData')"
-          basis="total"
-        />
-      </div>
+      <AdminDashboardStatistics
+        :records="cards"
+        :account-statuses="auth.can('core.accounts.read') ? statusRows : undefined"
+        :account-error="accountError"
+        :loading="refreshing"
+      />
 
       <AppCard v-if="failed.length > 0">
         <h3>{{ $t('admin.partialDashboard') }}</h3>
@@ -341,18 +340,6 @@ onMounted(load);
   .admin-dashboard__cards {
     --metric-columns: 5;
   }
-}
-.admin-dashboard__grid {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-16);
-}
-.admin-dashboard__grid > :first-child {
-  flex: 2 1 min(100%, 24rem);
-}
-.admin-dashboard__grid > :nth-child(2) {
-  flex: 1 1 min(100%, 18rem);
 }
 .admin-dashboard__failed {
   display: grid;

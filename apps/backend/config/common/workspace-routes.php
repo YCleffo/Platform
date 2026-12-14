@@ -83,6 +83,11 @@ return [
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
         ->action(WorkspaceAction::class)
         ->name('workspace/trash_restore'),
+    Route::get('/api/workspace/trash/{id}/thumbnail')
+        ->defaults(['operation' => 'trash_thumbnail'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(WorkspaceAction::class)
+        ->name('workspace/trash_thumbnail'),
     Route::delete('/api/workspace/trash/{id}')
         ->defaults(['operation' => 'delete_trash'])
         ->middleware(PrivateResponse::class, RequireAuthentication::class)

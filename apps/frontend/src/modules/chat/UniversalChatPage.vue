@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { useEducationWorkspace } from '@/modules/education/workspace';
 import { studentSession } from '@/modules/education/student/session';
@@ -87,12 +88,17 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section class="uchat-page">
-    <div
+  <AppPage
+    class="uchat-page"
+    width="full"
+    contained-body
+  >
+    <template
       v-if="organizations.length > 1"
-      class="uchat-page__org-bar"
+      #toolbar
     >
       <AppDropdown
+        class="uchat-page__org-bar"
         v-model="selectedOrgId"
         :label="chatT('organization')"
         :options="
@@ -102,7 +108,7 @@ onMounted(async () => {
           }))
         "
       />
-    </div>
+    </template>
     <UniversalMessenger
       v-if="workspace.organizationId && workspace.personId"
       :heading-level="1"
@@ -123,5 +129,5 @@ onMounted(async () => {
         :title="chatT('roomUnavailable')"
       />
     </template>
-  </section>
+  </AppPage>
 </template>

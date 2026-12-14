@@ -8,12 +8,14 @@ final readonly class AccountPage
 {
     /**
      * @param list<AccountView> $items
+     * @param list<array{status: string, count: int}>|null $statusCounts
      */
     public function __construct(
         public array $items,
         public int $limit,
         public int $offset,
         public int $total,
+        public ?array $statusCounts = null,
     ) {}
 
     public function toArray(): array
@@ -28,6 +30,7 @@ final readonly class AccountPage
                 'offset' => $this->offset,
                 'total' => $this->total,
             ],
+            ...($this->statusCounts === null ? [] : ['statusCounts' => $this->statusCounts]),
         ];
     }
 }

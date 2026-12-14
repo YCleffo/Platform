@@ -1,9 +1,21 @@
 import { mount } from '@vue/test-utils';
 import { nextTick, h, withDirectives } from 'vue';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { vTooltip } from './tooltip';
 
 describe('shared tooltip', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    document.documentElement.style.setProperty('--tooltip-open-delay', '100ms');
+    document.documentElement.style.setProperty('--tooltip-long-open-delay', '500ms');
+  });
+
+  afterEach(() => {
+    document.documentElement.style.removeProperty('--tooltip-open-delay');
+    document.documentElement.style.removeProperty('--tooltip-long-open-delay');
+    vi.useRealTimers();
+  });
+
   it('measures the nested label for overflow on hover, keyboard focus and resize', async () => {
     const boxes = vi
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
@@ -35,10 +47,12 @@ describe('shared tooltip', () => {
     const tooltip = () => document.querySelector('[role="tooltip"]');
     try {
       await wrapper.trigger('pointerenter');
+      await vi.advanceTimersByTimeAsync(100);
       expect(tooltip()).toBeNull();
       await wrapper.trigger('pointerleave');
       width = 110;
       await wrapper.trigger('pointerenter');
+      await vi.advanceTimersByTimeAsync(100);
       expect(tooltip()?.textContent).toBe(name);
       width = 160;
       window.dispatchEvent(new Event('resize'));
@@ -79,15 +93,18 @@ describe('shared tooltip', () => {
     );
     try {
       await wrapper.trigger('pointerenter');
+      await vi.advanceTimersByTimeAsync(99);
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
       const tooltip = document.querySelector<HTMLElement>('[role="tooltip"]');
       expect(tooltip?.style.top).toBe('116px');
-      expect(tooltip?.dataset.below).toBe('true');
       await wrapper.trigger('pointerleave', { clientX: 115, clientY: 112, pointerType: 'mouse' });
       document.dispatchEvent(
         new PointerEvent('pointermove', { clientX: 120, clientY: 133, pointerType: 'mouse' }),
       );
       expect(document.querySelector('[role="tooltip"]')).toBeNull();
       await wrapper.trigger('pointerenter');
+      await vi.advanceTimersByTimeAsync(100);
       expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       await nextTick();
@@ -134,7 +151,6 @@ describe('shared tooltip', () => {
   });
 
   it('cancels a delayed tooltip on Escape before it appears', async () => {
-    vi.useFakeTimers();
     const wrapper = mount(
       {
         render: () =>
@@ -153,7 +169,6 @@ describe('shared tooltip', () => {
       expect(document.querySelector('[role="tooltip"]')).toBeNull();
     } finally {
       wrapper.unmount();
-      vi.useRealTimers();
     }
   });
 });

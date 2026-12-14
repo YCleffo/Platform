@@ -19,10 +19,9 @@ final readonly class WorkspacePreferencesService
     ) {}
 
     /** @return array<string, mixed> */
-    public function getAll(AuthenticatedIdentity $identity, string $organizationId): array
+    public function getAll(AuthenticatedIdentity $identity, ?string $organizationId): array
     {
-        $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = $this->authorizedOrganization($identity, $organizationId);
 
         $rows = $this->db->createCommand(
             'SELECT key, organization_id::text AS "organizationId", value::text AS "valueJson", updated_at::text AS "updatedAt"
@@ -54,10 +53,12 @@ final readonly class WorkspacePreferencesService
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
-    public function set(AuthenticatedIdentity $identity, string $organizationId, array $input): array
+    public function set(AuthenticatedIdentity $identity, ?string $organizationId, array $input): array
     {
-        $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = $this->authorizedOrganization($identity, $organizationId);
+        if ($orgId === null && ($input['scope'] ?? null) !== 'global') {
+            throw new HttpError(400, 'missing_organization_header');
+        }
 
         $rawKey = $input['key'] ?? null;
         $key = is_string($rawKey) ? trim($rawKey) : '';
@@ -74,10 +75,22 @@ final readonly class WorkspacePreferencesService
             actorAccountId: $identity->accountId,
             resourceType: 'workspace.preference',
             resourceId: $identity->accountId,
-            metadata: ['organizationId' => $orgId],
+            metadata: $orgId === null ? [] : ['organizationId' => $orgId],
         );
 
         return $this->getAll($identity, $orgId);
+    }
+
+    private function authorizedOrganization(AuthenticatedIdentity $identity, ?string $organizationId): ?string
+    {
+        if ($organizationId === null) {
+            if ($identity->personId === null || $identity->personId === '') {
+                throw new HttpError(403, 'access_denied');
+            }
+            return null;
+        }
+        $this->access->assertAccess($identity, $organizationId);
+        return RealtimeService::assertUuid($organizationId, 'organizationId');
     }
 
     /** @return array{existed: bool, value: mixed} */

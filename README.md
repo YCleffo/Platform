@@ -6,31 +6,33 @@ Platform объединяет рабочее пространство орган
 
 ## Запуск
 
-Для локального запуска на Windows нужны работающий Docker с Compose v2, PowerShell, Python 3.12+ и Node.js 24 с npm. Из корня репозитория выполните:
+Для локального запуска на Windows нужны Docker с поддержкой Compose Watch, PowerShell, Python 3.12+ и Node.js 24 с npm. Из корня репозитория выполните команду.
 
 ```powershell
 ./scripts/first-start.ps1
 ```
 
-Скрипт дополняет `.env` недостающими параметрами, собирает серверные образы, поднимает инфраструктуру, инициализирует S3 при подключённом SeaweedFS, применяет миграции Core и Commercial и назначает роли PostgreSQL. После проверки сервисов он запускает Vite. Существующие пароли и данные не сбрасываются. Для входа в пустую установку создайте первого администратора по [инструкции Core](docs/operations/ADMIN_CONSOLE.md#локальный-вход). Для коммерческого кабинета нужна отдельная учётная запись.
+Скрипт дополняет `.env` недостающими параметрами, собирает серверные образы, поднимает инфраструктуру, инициализирует S3 при подключённом SeaweedFS, применяет миграции Core и Commercial и назначает роли PostgreSQL. После проверки сервисов он запускает синхронизацию PHP через Compose Watch и сервер Vite. Существующие пароли и данные не сбрасываются. Для входа в пустую установку создайте первого администратора по [инструкции Core](docs/operations/ADMIN_CONSOLE.md#локальный-вход). Для коммерческого кабинета нужна отдельная учётная запись.
 
 | Адрес по умолчанию | Что открывается |
 | --- | --- |
 | [127.0.0.1:5173](http://127.0.0.1:5173) | Сайт, кабинеты и администрирование |
 | [127.0.0.1:8080/health/live](http://127.0.0.1:8080/health/live) | Проверка сервера Core разработки |
-| [127.0.0.1:8082/health/live](http://127.0.0.1:8082/health/live) | Проверка Core в быстром образе `backend-fast` |
 | [127.0.0.1:8090/health](http://127.0.0.1:8090/health) | Проверка Commercial Control Plane |
 | [127.0.0.1:8025](http://127.0.0.1:8025) | Mailpit, локальный приёмник писем |
 
-Если установка уже подготовлена и исходники серверных образов и схема БД не менялись:
+Если образы и схема БД уже подготовлены, для возобновления локальной разработки выполните следующие команды.
 
 ```powershell
 docker compose --profile control up -d --wait --no-build --pull never
 docker compose --profile control ps
+./scripts/start-php-watch.ps1
 ./scripts/start-frontend.ps1 -InstallDependencies
 ```
 
-Если Vite не открылся, проверьте, что порт 5173 свободен, и посмотрите `platform-vite-5173.out.log` и `platform-vite-5173.err.log` в системном временном каталоге. Серверные ошибки ищите через `docker compose --profile control logs --tail 100 backend backend-fast control-plane`. Порты и дополнительные сервисы описаны в [справочнике конфигурации](docs/operations/ENVIRONMENT.md).
+Compose Watch копирует правки из рабочей папки в файловую систему контейнеров. Журналы синхронизации `platform-php-watch.out.log` и `platform-php-watch.err.log` находятся в системном временном каталоге. Если изменились зависимости Composer, Dockerfile или схема БД, пересоберите нужные образы и примените [порядок обновления](docs/operations/SAFE_DATABASE_UPGRADE.md).
+
+Если Vite не открылся, проверьте, что порт 5173 свободен, и посмотрите `platform-vite-5173.out.log` и `platform-vite-5173.err.log` в системном временном каталоге. Серверные ошибки ищите через `docker compose --profile control logs --tail 100 backend control-plane`. Порты и дополнительные сервисы описаны в [справочнике конфигурации](docs/operations/ENVIRONMENT.md).
 
 ## Структура репозитория
 
@@ -50,7 +52,7 @@ Core и Commercial используют разные базы и учётные 
 
 ## Пользовательский интерфейс
 
-В разработке Vite проксирует `/api/control/*` в Commercial на `:8090`, а остальные `/api/*` — в Core на `:8082`. Переопределения находятся в `apps/frontend/.env.local`, пример — [`.env.example`](apps/frontend/.env.example). Включение Education на сервере и во фронтенде не заменяет членство и права в организации. [Подключение Education](docs/architecture/EDUCATION_BACKEND.md)
+В разработке Vite проксирует `/api/control/*` в Commercial, а остальные `/api/*` и `/ws` — в Core. Vite и Compose берут порты из корневого `.env`. По умолчанию `CONTROL_PORT` равен `8090`, а `BACKEND_PORT` — `8080`. Для подключения к другим серверам используйте [переопределения прокси](apps/frontend/.env.example). Education требует членства и соответствующих прав в организации. [Подключение Education](docs/architecture/EDUCATION_BACKEND.md)
 
 Сеанс Core восстанавливается после обновления той же вкладки. У кабинета Commercial независимый серверный сеанс, общий для вкладок одного браузера. Vue получает данные пользователя, а не токены кабинета. Интерфейс поставляет Inter, Roboto, Space Mono и Solar SVG локально. Подробности — в [руководстве по интерфейсу](docs/frontend/README.md) и [перечне сторонних компонентов](THIRD_PARTY_NOTICES.md).
 

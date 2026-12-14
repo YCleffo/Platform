@@ -19,7 +19,7 @@ final readonly class PostgresAccountRepository implements AccountRepository
         private ConnectionInterface $db,
     ) {}
 
-    public function findPage(int $limit, int $offset, string $search = ''): AccountPage
+    public function findPage(int $limit, int $offset, string $search = '', bool $includeStatusCounts = false): AccountPage
     {
         $scope = ' FROM core.accounts WHERE archived_at IS NULL';
         $parameters = [];
@@ -37,12 +37,25 @@ final readonly class PostgresAccountRepository implements AccountRepository
             $parameters + [':limit' => $limit, ':offset' => $offset],
         )->queryAll();
 
-        $total = (int) $this->db
-            ->createCommand('SELECT COUNT(*)' . $scope, $parameters)
-            ->queryScalar();
+        $statusCounts = null;
+        if ($includeStatusCounts) {
+            $groups = $this->db->createCommand(
+                'SELECT status::text AS status, COUNT(*) AS count' . $scope . ' GROUP BY status ORDER BY count DESC, status',
+                $parameters,
+            )->queryAll();
+            $statusCounts = array_map(
+                static fn(array $group): array => ['status' => (string) $group['status'], 'count' => (int) $group['count']],
+                $groups,
+            );
+            $total = array_sum(array_column($statusCounts, 'count'));
+        } else {
+            $total = (int) $this->db
+                ->createCommand('SELECT COUNT(*)' . $scope, $parameters)
+                ->queryScalar();
+        }
 
         /** @var list<array<array-key, mixed>> $rows */
-        return new AccountPage(array_map(self::map(...), $rows), $limit, $offset, $total);
+        return new AccountPage(array_map(self::map(...), $rows), $limit, $offset, $total, $statusCounts);
     }
 
     public function findById(string $id): ?AccountView

@@ -5,6 +5,8 @@ import type { MediaAsset } from '@/shared/api/mediaApi';
 import { formatDateTime } from '@/shared/formatting/date';
 import { formatFileSize } from '@/shared/formatting/fileSize';
 import { useToast } from '@/shared/composables/useToast';
+import { useWorkspacePreference } from '@/shared/composables/useWorkspacePreference';
+import { readCollectionPagination } from '@/shared/ui/data/collectionPreferences';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
@@ -40,6 +42,7 @@ const operations = useOperationsCenter();
 
 const saving = ref(false);
 const activeOrgId = computed(() => props.organizationId || operations.organizationId || '');
+const preferenceOrganization = () => activeOrgId.value || undefined;
 
 const {
   currentFolder,
@@ -55,9 +58,14 @@ const {
   goUpFolder,
   addCreatedFolder,
   resetFolder,
-} = useDriveBrowser();
+} = useDriveBrowser(preferenceOrganization);
 const offset = ref(0);
-const pageSize = ref(25);
+const { value: savedPagination, ready: preferencesReady } = useWorkspacePreference(
+  () => 'collections.drive.pagination',
+  readCollectionPagination,
+  preferenceOrganization,
+);
+const pageSize = computed(() => savedPagination.value.size);
 const {
   assets,
   loading,
@@ -109,6 +117,22 @@ function clearFilters(): void {
   kindFilter.value = 'all';
 }
 
+function goToPage(next: number): void {
+  offset.value = next;
+  if (!currentFolder.value && !searchActive.value) {
+    savedPagination.value = { size: pageSize.value, offset: next };
+  }
+}
+
+function selectPageSize(size: number): void {
+  savedPagination.value = { size, offset: 0 };
+}
+
+function changeSort(next: Parameters<typeof selectSort>[0]): void {
+  if (savedPagination.value.offset) savedPagination.value = { size: pageSize.value, offset: 0 };
+  selectSort(next);
+}
+
 const selection = useDriveSelection();
 const { selectedIds, toggle, clear: clearSelection, retain, remove: removeSelection } = selection;
 
@@ -142,6 +166,7 @@ function toggleAll(): void {
 }
 
 async function reload(): Promise<void> {
+  if (!preferencesReady.value) return;
   if (!(await loadFiles())) return;
   if (offset.value > 0 && offset.value >= total.value) {
     offset.value = Math.floor(Math.max(0, total.value - 1) / pageSize.value) * pageSize.value;
@@ -162,18 +187,35 @@ watch(saving, (busy) => {
   }
 });
 watch(
-  [currentFolder, kindFilter, sort, searchQuery, pageSize],
+  [
+    currentFolder,
+    kindFilter,
+    () => sort.value.key,
+    () => sort.value.direction,
+    searchQuery,
+    pageSize,
+  ],
   () => {
     offset.value = 0;
   },
   { flush: 'sync' },
 );
 watch(
-  [currentFolder, kindFilter, sort, searchQuery, pageSize, offset],
+  [
+    currentFolder,
+    kindFilter,
+    searchQuery,
+    () => sort.value.key,
+    () => sort.value.direction,
+    pageSize,
+    offset,
+    activeOrgId,
+    preferencesReady,
+  ],
   (next, previous, cleanup) => {
     clearSelection();
     abortList();
-    if (next[3] !== previous[3] && next[3].trim()) {
+    if (next[2] !== previous[2] && next[2].trim()) {
       const timer = setTimeout(() => void reload(), 220);
       cleanup(() => clearTimeout(timer));
     } else void reload();
@@ -319,26 +361,34 @@ function bulkDeleteSelected(): void {
   if (targets.length > 0) openDeleteModal(targets);
 }
 
-watch(activeOrgId, (_next, previous) => {
-  disposeUploads();
-  resetMutations();
-  showNewFolderModal.value = false;
-  newFolderName.value = '';
-  showInfoModal.value = false;
-  infoAsset.value = null;
-  closeViewer();
-  if (previous && props.organizationId) mediaController.reset();
-  dirty = false;
-  clearAssets();
-  const resetPage = Boolean(
-    currentFolder.value || offset.value || searchQuery.value || kindFilter.value !== 'all',
-  );
-  resetFolder();
-  clearFilters();
-  offset.value = 0;
-  setSelection(false);
-  if (!resetPage) void reload();
-});
+watch(
+  activeOrgId,
+  (_next, previous) => {
+    disposeUploads();
+    resetMutations();
+    showNewFolderModal.value = false;
+    newFolderName.value = '';
+    showInfoModal.value = false;
+    infoAsset.value = null;
+    closeViewer();
+    if (previous && props.organizationId) mediaController.reset();
+    dirty = false;
+    clearAssets();
+    resetFolder();
+    clearFilters();
+    offset.value = 0;
+    setSelection(false);
+  },
+  { flush: 'sync' },
+);
+
+watch(
+  [activeOrgId, preferencesReady],
+  ([org, ready]) => {
+    if (org && ready) offset.value = savedPagination.value.offset;
+  },
+  { immediate: true, flush: 'sync' },
+);
 
 onBeforeUnmount(() => {
   closeViewer();
@@ -434,9 +484,9 @@ onMounted(() => {
               action === 'move' ? bulkMoveSelected() : action === 'delete' && bulkDeleteSelected()
           "
           @refresh="reload"
-          @offset="offset = $event"
-          @page-size="pageSize = $event"
-          @sort="selectSort"
+          @offset="goToPage"
+          @page-size="selectPageSize"
+          @sort="changeSort"
           :breadcrumbs="breadcrumbs"
           :current-folder="currentFolder"
           @open-folder="navigateTo"
@@ -463,6 +513,8 @@ onMounted(() => {
       :assets="assets"
       :local-files="localFiles"
       :selection-active="selectionActive"
+      :toolbar-selection="toolbarSelection"
+      @set-selection="setSelection"
       :current-folder="currentFolder"
       :selected-ids="selectedIds"
       :menu-items="contextMenuItems"
@@ -470,7 +522,7 @@ onMounted(() => {
       @go-up="goUpAndClear"
       :sort="sort"
       :pagination="pagination"
-      @sort="selectSort"
+      @sort="changeSort"
       @exit-selection="setSelection(false)"
       @update-selection="selectedIds = $event"
       @preview="openPreviewModal"

@@ -87,10 +87,15 @@ for (const relative of readdirSync(root, { recursive: true })) {
         references.push({ name: match[1], file: relative });
       }
       if (/^(transition|animation)(?:-|$)/.test(decl.prop) && !relative.replaceAll('\\', '/').endsWith('styles/appearance.css')) {
-        if (/\b(?:steps|cubic-bezier)\(/.test(decl.value) || /^all\b/.test(decl.value)) {
+        if (/\b(?:steps|cubic-bezier)\(/.test(decl.value) || (decl.prop === 'transition' && /(?:^|,)\s*all\b/.test(decl.value))) {
           problems.push(`${relative}: use shared easing and explicit properties: ${decl.toString()}`);
         }
         if (/\b\d*\.?\d+m?s\b/.test(decl.value)) problems.push(`${relative}: hardcoded motion timing: ${decl.toString()}`);
+        if (/^(transition|animation)-(?:duration|delay|timing-function)$/.test(decl.prop)
+          && !/^(inherit|initial|unset|revert(?:-layer)?)$/.test(decl.value)
+          && !decl.value.includes('var(')) {
+          problems.push(`${relative}: motion timing must use a shared token: ${decl.toString()}`);
+        }
         if (decl.prop === 'transition' && decl.value !== 'none' && !decl.value.includes('var(--theme-transition)')) {
           problems.push(`${relative}: color transitions must include --theme-transition`);
         }

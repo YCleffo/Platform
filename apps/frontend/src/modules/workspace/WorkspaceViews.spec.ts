@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createAppRouter } from '@/app/router';
 import { commercialAccount } from '@/core/api';
 import { ApiError } from '@/shared/api/errors';
@@ -39,6 +39,7 @@ vi.mock('@/shared/api/workspaceApi', async (importOriginal) => {
       cancelOperation: vi.fn(),
       retryOperation: vi.fn(),
       listTrash: vi.fn(),
+      getTrashThumbnail: vi.fn(),
       restoreTrashItem: vi.fn(),
       purgeTrashItem: vi.fn(),
       emptyTrash: vi.fn(),
@@ -95,6 +96,19 @@ function createWorkspaceRouter() {
   });
 }
 
+async function restoreFromMenu(wrapper: VueWrapper): Promise<void> {
+  const row = wrapper.get('[data-testid="trash-item"]');
+  expect(row.findAll('[data-context-trigger]')).toHaveLength(1);
+  await row.get('[data-context-trigger]').trigger('click');
+  await flushPromises();
+  const restore = document.body.querySelector<HTMLElement>(
+    '[role="menuitem"][data-menu-id="restore"]',
+  );
+  expect(restore).not.toBeNull();
+  restore?.click();
+  await flushPromises();
+}
+
 describe('Workspace views and components', () => {
   let pinia = createPinia();
 
@@ -129,7 +143,7 @@ describe('Workspace views and components', () => {
           title: 'syllabus.pdf',
           subtitle: 'syllabus.pdf',
           deletedAt: '2026-11-25T10:00:00Z',
-          expiresAt: '2026-12-25T10:00:00Z',
+          expiresAt: '2099-12-25T10:00:00Z',
         },
       ],
     });
@@ -158,6 +172,7 @@ describe('Workspace views and components', () => {
     const router = createAppRouter(createMemoryHistory());
     const wrapper = mount(TrashView, {
       global: { plugins: [pinia, i18n, router] },
+      attachTo: document.body,
     });
     await flushPromises();
 
@@ -167,8 +182,10 @@ describe('Workspace views and components', () => {
         .text()
         .match(/syllabus\.pdf/g),
     ).toHaveLength(1);
-    await wrapper.find('[data-testid="trash-restore-btn"]').trigger('click');
-    await flushPromises();
+    const row = wrapper.get('[data-testid="trash-item"]');
+    expect(row.get('time').attributes('datetime')).toBe('2099-12-25T10:00:00Z');
+    expect(row.get('.app-badge').text()).toBe(i18n.global.t('workspace.cat_files'));
+    await restoreFromMenu(wrapper);
 
     expect(document.body.textContent).toContain('syllabus (restored).pdf');
     const confirmBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
@@ -208,12 +225,12 @@ describe('Workspace views and components', () => {
     );
     const wrapper = mount(TrashView, {
       global: { plugins: [pinia, i18n, createWorkspaceRouter()] },
+      attachTo: document.body,
     });
     try {
       await flushPromises();
       expect(wrapper.text()).toContain('Customer name.txt');
-      await wrapper.get('[data-testid="trash-restore-btn"]').trigger('click');
-      await flushPromises();
+      await restoreFromMenu(wrapper);
       expect(document.body.textContent).toContain(
         i18n.global.t('workspace.trashConflictWithoutSuggestion'),
       );
@@ -570,6 +587,81 @@ describe('Workspace views and components', () => {
     }));
   }
 
+  it('shows populated dashboard blocks in the saved order and saves visibility changes', async () => {
+    startWorkspaceSession();
+    vi.mocked(workspaceApi.getDashboard).mockResolvedValue({
+      organizationId: 'org-1',
+      accountId: 'acc-1',
+      roleContext: 'admin',
+      availableModules: [],
+      summary: [{ key: 'zero', label: 'Zero counter', value: 0 }],
+      quickActions: [],
+      recentActivity: [],
+      widgets: [
+        {
+          id: 'first',
+          kind: 'list',
+          title: 'First fixture block',
+          items: [{ id: 'a', title: 'First item' }],
+        },
+        { id: 'empty', kind: 'list', title: 'Empty fixture block', items: [] },
+        {
+          id: 'second',
+          kind: 'list',
+          title: 'Second fixture block',
+          items: [{ id: 'b', title: 'Second item' }],
+        },
+      ],
+    });
+    const order = ['second', 'first'];
+    vi.mocked(workspaceApi.getPreferences).mockResolvedValue({
+      preferences: {},
+      items: [
+        {
+          key: 'dashboard.layout',
+          value: { order, hidden: [] },
+          organizationId: null,
+          updatedAt: '2026-12-14T00:00:00Z',
+        },
+      ],
+    });
+    vi.mocked(workspaceApi.updatePreferences).mockResolvedValue({ preferences: {}, items: [] });
+    const wrapper = mount(WorkspaceDashboardView, {
+      global: { plugins: [pinia, i18n, createWorkspaceRouter()] },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      expect(wrapper.findAll('.ws-widget h2').map((heading) => heading.text())).toEqual([
+        'Second fixture block',
+        'First fixture block',
+      ]);
+      expect(wrapper.text()).not.toContain('Empty fixture block');
+      expect(wrapper.text()).not.toContain('Zero counter');
+      const customize = wrapper
+        .findAll('button')
+        .find((button) => button.text() === i18n.global.t('workspace.dashboardLayout'));
+      expect(customize).toBeDefined();
+      await customize?.trigger('click');
+      const checkbox = document.body.querySelector<HTMLInputElement>(
+        '[role="dialog"] input[type="checkbox"]',
+      );
+      expect(checkbox?.checked).toBe(true);
+      checkbox?.click();
+      await flushPromises();
+      expect(wrapper.findAll('.ws-widget h2').map((heading) => heading.text())).toEqual([
+        'First fixture block',
+      ]);
+      expect(workspaceApi.updatePreferences).toHaveBeenCalledWith(
+        { key: 'dashboard.layout', value: { order, hidden: ['second'] }, scope: 'global' },
+        null,
+        expect.any(AbortSignal),
+      );
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('uses the organization preference for recent operations and ignores a write after sign-out', async () => {
     startWorkspaceSession();
     const key = 'dashboard.recentOperations.limit';
@@ -668,7 +760,10 @@ describe('Workspace views and components', () => {
       center.setOrganizationId('org-2');
       await flushPromises();
       expect(signal.aborted).toBe(true);
-      expect(workspaceApi.getPreferences).toHaveBeenLastCalledWith('org-2', expect.any(AbortSignal));
+      expect(workspaceApi.getPreferences).toHaveBeenLastCalledWith(
+        'org-2',
+        expect.any(AbortSignal),
+      );
       finish();
       await flushPromises();
       expect(wrapper.findAll('li.ws-widget__item')).toHaveLength(5);
@@ -820,15 +915,20 @@ describe('Workspace views and components', () => {
         ]);
         expect(wrapper.html()).not.toMatch(/private\.png|deleted\.png/);
         if (!preview) {
+          const table = wrapper.get('table[aria-label="Notification history"]');
+          expect(table.findAll('tbody [data-row-key]')).toHaveLength(5);
+          expect(table.find('input[data-table-selection]').exists()).toBe(false);
+          await wrapper.get('button[aria-label="Select"]').trigger('click');
           expect(first.get('label').text()).toContain('<photo>.jpg');
           const calls = vi.mocked(notificationsApi.list).mock.calls.length;
-          await first.get('[data-testid="notif-item-checkbox"]').setValue(true);
+          await first.get('input[data-table-selection]').setValue(true);
+          await wrapper.get('button[aria-label="More table controls"]').trigger('click');
           await wrapper.get('[data-testid="notif-grouped-toggle"]').setValue(true);
           await flushPromises();
           expect(notificationsApi.list).toHaveBeenCalledTimes(calls);
-          expect(wrapper.get('.unotif__group-head').text()).toContain('5');
+          expect(table.get('th[scope="rowgroup"]').text()).toContain('5');
           expect(
-            wrapper.get<HTMLInputElement>('[data-testid="notif-item-checkbox"]').element.checked,
+            wrapper.get<HTMLInputElement>('tbody input[data-table-selection]').element.checked,
           ).toBe(true);
           expect(wrapper.findAll('bdi')).toHaveLength(2);
         }
@@ -879,6 +979,7 @@ describe('Workspace views and components', () => {
     const wrapper = mount(NotificationsCenterView, {
       props: { organizationId: 'org-1', personId: 'person-1' },
       global: { plugins: [pinia, i18n, router] },
+      attachTo: document.body,
     });
     await flushPromises();
 
@@ -886,8 +987,14 @@ describe('Workspace views and components', () => {
     expect(wrapper.find('[data-testid="notif-unavailable-badge"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="notif-open-target"]').attributes('disabled')).toBeDefined();
 
-    await wrapper.find('[data-testid="notif-item-checkbox"]').setValue(true);
-    await wrapper.find('[data-testid="notif-bulk-read"]').trigger('click');
+    await wrapper.get('button[aria-label="Select"]').trigger('click');
+    await wrapper.get('tbody input[data-table-selection]').setValue(true);
+    await wrapper.get('button[data-dropdown-trigger]').trigger('click');
+    const read = Array.from(document.querySelectorAll<HTMLElement>('[role^="menuitem"]')).find(
+      (option) => option.textContent?.trim() === 'Mark selected read',
+    );
+    expect(read).toBeDefined();
+    read?.click();
     await flushPromises();
 
     expect(notificationsApi.bulkRead).toHaveBeenCalledWith(

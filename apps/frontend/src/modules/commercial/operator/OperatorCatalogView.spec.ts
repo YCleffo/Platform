@@ -1,3 +1,4 @@
+import { createPinia } from 'pinia';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,13 +11,24 @@ import OperatorCatalogView from './OperatorCatalogView.vue';
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('./session', async () => {
   const { ref } = await import('vue');
-  return { operatorHttp: { get, post }, operatorIdentity: ref({ catalog: true }) };
+  return {
+    operatorHttp: {
+      get: (path: string, ...args: unknown[]) =>
+        path === '/me/interface-preferences'
+          ? Promise.resolve({ preferences: {} })
+          : get(path, ...args),
+      post,
+    },
+    operatorIdentity: ref({ catalog: true }),
+    operatorEpoch: ref(1),
+  };
 });
 
 function mountCatalog() {
   const wrapper = mount(OperatorCatalogView, {
     global: {
       plugins: [
+        createPinia(),
         createI18n({
           legacy: false,
           locale: 'en',

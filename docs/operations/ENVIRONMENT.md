@@ -8,6 +8,7 @@
 
 | Параметры | Назначение |
 | --- | --- |
+| `BACKEND_PORT`, `CONTROL_PORT` | Локальные HTTP-порты Core и Commercial для Compose и Vite. Значения по умолчанию — `8080` и `8090` |
 | `POSTGRES_*`, `CONTROL_POSTGRES_*` | Две независимые базы; значения PASSWORD — пароли существующих ролей PostgreSQL |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Явная конфигурация подключения Core вне Compose |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DATABASE` | Redis runtime; в production пароль обязателен, сервис не публикуется в интернет |

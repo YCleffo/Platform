@@ -6,6 +6,7 @@ import { setAccountInterfacePolicy, useAppearance } from '@/app/appearance';
 import { useWorkspaceViewport } from './useWorkspaceViewport';
 import AppScrollOverflow from '@/shared/ui/surfaces/AppScrollOverflow.vue';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
+import { useWorkspacePreference } from '@/shared/composables/useWorkspacePreference';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
 import { lockScroll, unlockScroll } from '@/shared/composables/useScrollLock';
 import { registerOverlay, type ReleaseOverlay } from '@/shared/ui/overlays/overlayStack';
@@ -44,6 +45,8 @@ const props = withDefaults(
     groups?: MenuGroup[];
     showWorkspaceActions?: boolean;
     sidebar?: WorkspaceSidebar;
+    sidebarCollapsed?: boolean;
+    deferSidebarPreference?: boolean;
     pageLabel?: string;
     wrapActions?: boolean;
     compactContent?: boolean;
@@ -52,13 +55,14 @@ const props = withDefaults(
     showCoreProfile?: boolean;
     profileMenu?: WorkspaceProfileMenu;
   }>(),
-  { mainId: 'main-content' },
+  { mainId: 'main-content', sidebarCollapsed: undefined },
 );
 const emit = defineEmits<{
   command: [];
   operations: [];
   prefetch: [link: MenuLink];
   signOut: [];
+  'update:sidebarCollapsed': [value: boolean];
 }>();
 const route = useRoute();
 const { t } = useI18n();
@@ -66,6 +70,7 @@ const { appearance } = useAppearance();
 const menuOpen = ref(false);
 const menuId = `mobile-navigation-${useId()}`;
 const desktop = useMediaQuery('(min-width: 768px)');
+const concealBottomNavigation = computed(() => route.meta.hideMobileBottomNavigation === true);
 const adminAuth = useAdminAuthStore();
 const { items: bottomItems, names: bottomNames } = provideBottomNavigation(
   () =>
@@ -97,6 +102,7 @@ onBeforeUnmount(() => setAccountInterfacePolicy(null));
 
 const {
   target: searchTarget,
+  field: headerSearchField,
   opened: searchOpen,
   close: closeSearch,
 } = provideHeaderSearch(
@@ -105,29 +111,20 @@ const {
   () => !desktop.value,
 );
 provideShellPageTitle(() => props.pageLabel, desktop);
-const sidebarCollapsed = ref(false);
-const sidebarStorageKey = computed(() =>
-  props.sidebar ? `platform.${props.sidebar.id}.sidebar.collapsed` : undefined,
+const { value: accountSidebarCollapsed } = useWorkspacePreference(
+  () =>
+    hasCoreAccount.value && props.sidebar
+      ? `shell.${props.sidebar.id}.sidebar.collapsed`
+      : undefined,
+  (value) => value === true,
+  undefined,
+  () => !props.deferSidebarPreference,
 );
-watch(
-  sidebarStorageKey,
-  (key) => {
-    try {
-      sidebarCollapsed.value = !!key && localStorage.getItem(key) === '1';
-    } catch {
-      sidebarCollapsed.value = false;
-    }
-  },
-  { immediate: true },
-);
+const sidebarCollapsed = computed(() => props.sidebarCollapsed ?? accountSidebarCollapsed.value);
 function toggleSidebar(): void {
-  sidebarCollapsed.value = !sidebarCollapsed.value;
-  try {
-    if (sidebarStorageKey.value)
-      localStorage.setItem(sidebarStorageKey.value, sidebarCollapsed.value ? '1' : '0');
-  } catch {
-    // Keep the current view usable when browser storage is disabled.
-  }
+  if (props.sidebarCollapsed !== undefined)
+    emit('update:sidebarCollapsed', !sidebarCollapsed.value);
+  else accountSidebarCollapsed.value = !sidebarCollapsed.value;
 }
 const menuScope = ref<HTMLElement | null>(null);
 const shellHeader = ref<InstanceType<typeof AppHeader> | null>(null);
@@ -205,6 +202,9 @@ watch(desktop, (matches) => {
 onBeforeUnmount(releaseMenuLayer);
 
 const bottomNavigation = shallowRef<InstanceType<typeof AppBottomNav> | null>(null);
+const hasMobileBottomNavigation = computed(
+  () => !desktop.value && !concealBottomNavigation.value && bottomItems.value.length > 0,
+);
 const {
   pageScroll,
   pageContent,
@@ -228,6 +228,7 @@ const {
   activeRoute: () => props.activeRoute,
   bottomActive,
   menuOpen,
+  navigationConcealed: concealBottomNavigation,
   desktop,
   bottomItems,
   bottomNames,
@@ -461,25 +462,30 @@ const {
           <template #panel>
             <div
               class="app-layout__header-search"
-              :class="{ 'app-layout__header-search--open': searchOpen }"
+              :class="{
+                'app-layout__header-search--open': searchOpen,
+                'app-layout__header-search--global': headerSearchField?.mode === 'global',
+              }"
               :inert="!searchOpen || undefined"
               :aria-hidden="!searchOpen || undefined"
               role="search"
               @keydown.esc.stop.prevent="closeSearch"
             >
-              <div
-                ref="searchTarget"
-                class="app-layout__search-field"
-              />
-              <AppIconButton
-                :label="$t('common.close')"
-                @click="closeSearch"
-              >
-                <AppIcon
-                  name="close"
-                  size="var(--icon-m)"
+              <div class="app-layout__search-content">
+                <div
+                  ref="searchTarget"
+                  class="app-layout__search-field"
                 />
-              </AppIconButton>
+                <AppIconButton
+                  :label="$t('common.close')"
+                  @click="closeSearch"
+                >
+                  <AppIcon
+                    name="close"
+                    size="var(--icon-m)"
+                  />
+                </AppIconButton>
+              </div>
             </div>
           </template>
         </AppHeader>
@@ -495,7 +501,7 @@ const {
           data-route-focus
           data-app-scroll
           :data-scroll-overflow="pageOverflow ? '' : undefined"
-          :data-scroll-bottom-nav="!desktop && bottomItems.length ? '' : undefined"
+          :data-scroll-bottom-nav="hasMobileBottomNavigation ? '' : undefined"
           @touchstart.passive="onTouchStart"
           @touchmove="onTouchMove"
           @touchend.passive="onTouchEnd"
@@ -506,7 +512,7 @@ const {
             v-model="pageOverflow"
             :viewport="pageScroll"
             :content="pageContent"
-            :fixed-end-control="!desktop && bottomItems.length ? bottomNavigation?.$el : null"
+            :fixed-end-control="hasMobileBottomNavigation ? bottomNavigation?.$el : null"
           />
           <div
             ref="pageContent"
@@ -566,10 +572,11 @@ const {
           :disable-scrub="!appearance.mobilePageSwipe"
           :active-route-name="bottomActive"
           :hidden="desktop || !bottomItems.length"
+          :concealed="concealBottomNavigation"
           @scrub="scrub"
           @scrub-end="endScrub"
           :block-offset="menuOpen ? `calc(100dvh - ${headerHeight}px)` : undefined"
-          :inert="menuOpen || undefined"
+          :inert="menuOpen || concealBottomNavigation || undefined"
         />
       </Teleport>
     </div>

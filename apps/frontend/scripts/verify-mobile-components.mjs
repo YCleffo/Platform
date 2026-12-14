@@ -252,6 +252,10 @@ try {
       await help.tap();
       await tip.waitFor({ state: 'hidden' });
       await help.tap();
+      await page.waitForFunction(() => {
+        const bubble = document.querySelector('.app-tooltip__bubble:not([aria-hidden="true"])');
+        return bubble && getComputedStyle(bubble).opacity === '1';
+      });
       const dismissal = await tip.evaluate((bubble) => {
         const content = bubble.querySelector('.app-tooltip__content');
         const before = getComputedStyle(content).visibility;
@@ -263,7 +267,8 @@ try {
           ariaHidden: bubble.getAttribute('aria-hidden'),
         };
       });
-      assert.deepEqual(dismissal, { before: 'visible', after: 'hidden', fading: true, ariaHidden: 'true' });
+      assert.deepEqual(dismissal, { before: 'visible', after: 'visible', fading: true, ariaHidden: 'true' });
+      await page.locator('.app-tooltip__bubble--leaving').waitFor({ state: 'detached' });
     }
     if (width < 768) {
       const sizes = await page.locator('.components-view__temporal').evaluate((card) => {

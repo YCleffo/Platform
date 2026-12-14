@@ -4,7 +4,6 @@ import { createPinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { i18n } from '@/shared/i18n';
-import { formatFileSize } from '@/shared/formatting/fileSize';
 import { platformAdminApi, type ServiceHealthItem } from '@/shared/api/core/platformAdmin';
 import PlatformSuperadminView from './PlatformSuperadminView.vue';
 import AdminDashboardView from '../AdminDashboardView.vue';
@@ -41,7 +40,7 @@ const healthItems: ServiceHealthItem[] = [
     check: 'storage',
     status: 'unhealthy',
     latencyMs: 12,
-    lastCheckedAt: '2026-11-23T00:00:00Z',
+    lastCheckedAt: '2026-11-23T00:00:01Z',
   },
 ];
 const diskCapacity = { freeBytes: 6442450944, totalBytes: 10737418240 };
@@ -91,7 +90,11 @@ describe('PlatformSuperadminView', () => {
     vi.resetAllMocks();
     vi.mocked(platformAdminApi.getServicesHealth).mockResolvedValue(healthItems);
     vi.mocked(platformAdminApi.getCoreDiskCapacity).mockResolvedValue(diskCapacity);
-    vi.mocked(cachedAdminGet).mockResolvedValue({ items: [], total: 0 });
+    vi.mocked(cachedAdminGet).mockResolvedValue({
+      items: [],
+      pagination: { total: 0 },
+      statusCounts: [],
+    });
   });
 
   it('shows diagnostics and lets an admin refresh them', async () => {
@@ -100,13 +103,22 @@ describe('PlatformSuperadminView', () => {
 
     const section = wrapper.get('section[aria-busy]');
     expect(section.get('h2').text()).toBe(i18n.global.t('platformAdmin.healthStatus'));
+    const healthyStatus = section.get('[role="img"]');
+    expect(healthyStatus.attributes('aria-label')).toBe(i18n.global.t('platformAdmin.healthy'));
+    expect(healthyStatus.text()).toBe('');
+    expect(healthyStatus.element.parentElement?.textContent).toContain('5 ms');
     expect(section.text()).toContain(i18n.global.t('platformAdmin.unhealthy'));
     const disk = section.get('[data-testid="platform-disk"]');
     expect(disk.get('h3').text()).toBe(i18n.global.t('platformAdmin.healthDisk'));
-    expect(disk.findAll('dd').map((value) => value.text())).toEqual([
-      formatFileSize(diskCapacity.freeBytes, i18n.global.locale.value),
-      formatFileSize(diskCapacity.totalBytes, i18n.global.locale.value),
-    ]);
+    expect(disk.text()).toContain(
+      i18n.global.t('platformAdmin.diskFreeOfTotal', {
+        free: '6 GB',
+        total: '10 GB',
+      }),
+    );
+    const gauge = disk.get('[role="meter"]');
+    expect(gauge.attributes('aria-label')).toBe(i18n.global.t('platformAdmin.diskUsed'));
+    expect(gauge.attributes('aria-valuenow')).toBe('40');
     expect(platformAdminApi.getServicesHealth).toHaveBeenCalledTimes(1);
     expect(wrapper.findAll('[role="tab"]')).toHaveLength(0);
 
@@ -118,9 +130,22 @@ describe('PlatformSuperadminView', () => {
       );
     expect(refresh).toBeDefined();
     expect(refresh?.text()).toBe('');
+    let finishRefresh!: (capacity: typeof diskCapacity) => void;
+    vi.mocked(platformAdminApi.getCoreDiskCapacity).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishRefresh = resolve;
+      }),
+    );
+    await refresh!.trigger('click');
+    expect(refresh?.attributes('aria-disabled')).toBe('true');
+    expect(gauge.attributes('aria-valuenow')).toBe('40');
     await refresh!.trigger('click');
     expect(platformAdminApi.getServicesHealth).toHaveBeenCalledTimes(2);
     expect(platformAdminApi.getCoreDiskCapacity).toHaveBeenCalledTimes(2);
+    finishRefresh({ ...diskCapacity, freeBytes: 0 });
+    await flushPromises();
+    expect(refresh?.attributes('aria-disabled')).toBeUndefined();
+    expect(gauge.attributes('aria-valuenow')).toBe('100');
     wrapper.unmount();
   });
 
@@ -164,8 +189,10 @@ describe('PlatformSuperadminView', () => {
       await flushPromises();
       const section = wrapper.get('[data-testid="platform-health"]');
       expect(section.text()).toContain(i18n.global.t('platformAdmin.healthStorage'));
-      expect(section.text()).toContain(i18n.global.t('platformAdmin.latency', { ms: 12 }));
-      expect(section.get('time').attributes('datetime')).toBe(healthItems[0]?.lastCheckedAt);
+      expect(section.text()).toContain('12 ms');
+      expect(section.findAll('time').map((time) => time.attributes('datetime'))).toEqual([
+        healthItems[1]?.lastCheckedAt,
+      ]);
       expect(section.get('[data-testid="platform-disk"]').text()).toContain('10 GB');
       expect(platformAdminApi.getServicesHealth).toHaveBeenCalledOnce();
       expect(wrapper.get('a.admin-dashboard__card[href="/admin/accounts"]').classes()).toContain(
@@ -207,31 +234,88 @@ describe('PlatformSuperadminView', () => {
       expect(section.text()).toContain(i18n.global.t('platformAdmin.healthLive'));
       const disk = section.get('[data-testid="platform-disk"]');
       expect(disk.text()).toContain(i18n.global.t('platformAdmin.diskUnavailable'));
-      expect(disk.find('dd').exists()).toBe(false);
+      expect(disk.find('[role="meter"]').exists()).toBe(false);
       await section
         .get(`button[aria-label="${i18n.global.t('platformAdmin.refreshHealth')}"]`)
         .trigger('click');
       await flushPromises();
       expect(disk.text()).toContain('6 GB');
+      expect(disk.get('[role="meter"]').attributes('aria-valuenow')).toBe('40');
     } finally {
       wrapper.unmount();
     }
   });
 
-  it('labels a partial status breakdown without counting it as the full account population', async () => {
+  it('uses the server status breakdown for the entire account registry', async () => {
     vi.mocked(cachedAdminGet).mockResolvedValueOnce({
-      total: 954,
-      items: [{ status: 'active' }, { status: 'active' }],
+      pagination: { total: 954 },
+      items: [{ status: 'active' }],
+      statusCounts: [
+        { status: 'active', count: 477 },
+        { status: 'disabled', count: 477 },
+      ],
     });
     const { wrapper } = await mountView({ overview: true, superadmin: false });
     try {
       await flushPromises();
-      expect(wrapper.text()).toContain(
-        i18n.global.t('admin.chartSampleSize', { shown: '2', total: '954' }),
+      await wrapper.get('[data-tab-value="accounts"]').trigger('click');
+      expect(cachedAdminGet).toHaveBeenCalledExactlyOnceWith(
+        '/core/accounts?limit=1&offset=0&includeStatusCounts=1',
+        false,
       );
+      const panel = wrapper.get('[role="tabpanel"]:not([hidden])');
+      expect(
+        panel.get('.admin-count-chart__segment[data-status="active"]').attributes('style'),
+      ).toContain('--admin-chart-size: 50%');
+      expect(panel.get('.admin-count-chart__legend').text()).toContain('477');
+      expect(
+        panel.get('.admin-count-chart__segment[data-status="disabled"]').attributes('style'),
+      ).toContain('--admin-chart-size: 50%');
       expect(wrapper.get('a.admin-dashboard__card[href="/admin/accounts"] strong').text()).toBe(
         '954',
       );
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('shows an error when the status counts do not cover the registry total', async () => {
+    vi.mocked(cachedAdminGet).mockResolvedValueOnce({
+      pagination: { total: 954 },
+      items: [{ status: 'active' }],
+      statusCounts: [{ status: 'active', count: 100 }],
+    });
+    const { wrapper } = await mountView({ overview: true, superadmin: false });
+    try {
+      await flushPromises();
+      await wrapper.get('[data-tab-value="accounts"]').trigger('click');
+      const panel = wrapper.get('[role="tabpanel"]:not([hidden])');
+      expect(panel.find('[role="alert"]').exists()).toBe(true);
+      expect(panel.find('.admin-count-chart__segment').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('hides the account breakdown when account read permission is removed', async () => {
+    vi.mocked(cachedAdminGet).mockResolvedValueOnce({
+      pagination: { total: 1 },
+      items: [{ status: 'active' }],
+      statusCounts: [{ status: 'active', count: 1 }],
+    });
+    const { wrapper, auth } = await mountView({ overview: true, superadmin: false });
+    try {
+      await flushPromises();
+      await wrapper.get('[data-tab-value="accounts"]').trigger('click');
+      expect(wrapper.find('.admin-count-chart__distribution').exists()).toBe(true);
+      auth.identity = { ...auth.identity!, permissions: ['core.organizations.read'] };
+      await flushPromises();
+      const statistics = wrapper.get(
+        `section[aria-label="${i18n.global.t('admin.dashboardStatistics')}"]`,
+      );
+      expect(statistics.find('[role="tab"]').exists()).toBe(false);
+      expect(statistics.text()).toContain(i18n.global.t('admin.organizations'));
+      expect(statistics.text()).not.toContain(i18n.global.t('admin.dashboardAccountStatus.active'));
     } finally {
       wrapper.unmount();
     }

@@ -420,12 +420,24 @@ final class ParentAccessTest extends HomeworkFixture
         self::assertSame(0, (int) $this->db->createCommand("SELECT count(*) FROM notifications.items WHERE person_id=CAST(:person AS uuid)
             AND kind IN ('parent_homework_published','parent_homework_reviewed','parent_schedule_changed')", [':person' => $pending['personId']])->queryScalar());
         $review = array_values(array_filter($notifications['items'], static fn(array $item): bool => $item['kind'] === 'parent_homework_reviewed'))[0];
+        $search = ['q' => 'Homework reviewed', 'searchKinds' => 'parent_homework_reviewed', 'includeTotal' => true];
+        $found = $this->notifications->listNotifications($parent['identity'], $scope->organizationId, $search, $scope->studentId);
+        self::assertSame([$review['id']], array_column($found['items'], 'id'));
+        self::assertSame(1, $found['total']);
+        $this->db->createCommand(
+            "UPDATE notifications.items SET title = 'Hidden search terms', body = 'Hidden search terms' WHERE id = CAST(:id AS uuid)",
+            [':id' => $review['id']],
+        )->execute();
+        $private = $this->notifications->listNotifications($parent['identity'], $scope->organizationId, ['q' => 'hidden search terms', 'includeTotal' => true], $scope->studentId);
+        self::assertSame([], $private['items']);
+        self::assertSame(0, $private['total']);
         self::assertNull($review['readAt']);
         $changed = $this->notifications->markRead($parent['identity'], $scope->organizationId, $review['id'], $scope->studentId);
         self::assertTrue($changed['read']);
         self::assertSame($notifications['unreadCount'] - 1, $changed['unreadCount']);
         self::assertIsString($this->db->createCommand('SELECT read_at::text FROM notifications.items WHERE id=CAST(:id AS uuid)', [':id' => $review['id']])->queryScalar());
         $this->block($parent['personId'], 'education.homework', $assignment['id']);
+        self::assertSame(0, $this->notifications->listNotifications($parent['identity'], $scope->organizationId, $search, $scope->studentId)['total']);
         self::assertNotContains('parent_homework_reviewed', array_column($this->notifications->listNotifications($parent['identity'], $scope->organizationId, [], $scope->studentId)['items'], 'kind'));
         try {
             $this->notifications->markRead($parent['identity'], $scope->organizationId, $review['id'], $scope->studentId);

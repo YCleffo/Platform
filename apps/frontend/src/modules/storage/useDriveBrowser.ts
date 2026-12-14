@@ -1,25 +1,31 @@
 import { computed, ref } from 'vue';
-import type { MediaSort } from '@/shared/api/mediaApi';
 import type { AppTableSort } from '@/shared/ui/data/AppTableToolbar.vue';
+import { readCollectionSort } from '@/shared/ui/data/collectionPreferences';
+import { useWorkspacePreference } from '@/shared/composables/useWorkspacePreference';
 import type { DriveBreadcrumb, DriveFolder, DriveKindFilter, DriveViewMode } from './driveModel';
 
-export function useDriveBrowser() {
+const sortKeys = ['date', 'name', 'kind', 'size'] as const;
+
+export function useDriveBrowser(organization: () => string | undefined) {
   const currentFolder = ref('');
   const createdFolders = ref<string[]>([]);
   const folders = ref<string[]>([]);
   const searchQuery = ref('');
   const kindFilter = ref<DriveKindFilter>('all');
-  const sort = ref<{ key: MediaSort; direction: 'asc' | 'desc' }>({
-    key: 'date',
-    direction: 'desc',
-  });
-  const viewMode = ref<DriveViewMode>('list');
+  const { value: sort } = useWorkspacePreference(
+    () => 'collections.drive.sort',
+    (value) => readCollectionSort(value, sortKeys) ?? { key: 'date', direction: 'desc' } as const,
+    organization,
+  );
+  const { value: viewMode } = useWorkspacePreference<DriveViewMode>(
+    () => 'collections.drive.view',
+    (value) => value === 'grid' ? value : 'list',
+    organization,
+  );
 
   function selectSort(value: AppTableSort | null): void {
-    const key = value?.key;
-    if (key === 'name' || key === 'date' || key === 'size' || key === 'kind') {
-      sort.value = { key, direction: value!.direction };
-    }
+    const next = readCollectionSort(value, sortKeys);
+    if (next) sort.value = next;
   }
 
   const breadcrumbs = computed<DriveBreadcrumb[]>(() => {

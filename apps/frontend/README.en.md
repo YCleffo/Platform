@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Vite listens on `http://localhost:5173`. It proxies `/api/control` to Commercial on 8090 and other `/api` routes to `backend-fast` on 8082. Use the ignored `.env.local`, based on [the example](.env.example), to change targets.
+Vite listens on `http://localhost:5173`. It proxies `/api/control` to Commercial on `CONTROL_PORT` and other `/api` routes and `/ws` to Core on `BACKEND_PORT`. Set both ports in the root `.env`. They default to `8090` and `8080`, respectively. To use another server, set `VITE_COMMERCIAL_PROXY_TARGET` or `VITE_CORE_PROXY_TARGET` in `.env.local`. [Configuration example](.env.example)
 
 For a standalone Commercial deployment, set `VITE_CORE_BRANDING_ENABLED=0` before running Vite or building. The app uses the bundled name and mark. A combined deployment loads these from Core's `/api/branding` route.
 

@@ -13,6 +13,7 @@ import TypingArenaPlugin from '@/modules/activity/plugins/TypingArenaPlugin.vue'
 import TypingResults from '@/modules/activity/typing/TypingResults.vue';
 import { buildWpmChartGeometry, type TypingCanonicalResult } from '@/modules/activity/typing/typingEngine';
 import AppMediaCarousel from '@/shared/ui/media/AppMediaCarousel.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 
 const gallery = [
   { id: 'gallery-a', name: 'Inline picture A.png', src: '/api/media/stream/gallery-a' },
@@ -84,12 +85,13 @@ const exercise = {
     </button>
   </nav>
 
-  <UniversalMessenger
-    v-if="route.params.section === 'messenger'"
-    :organization-id="organization"
-    current-person-id="person"
-    initial-room-id="room"
-  />
+  <AppPage v-if="route.params.section === 'messenger'" width="full" contained-body>
+    <UniversalMessenger
+      :organization-id="organization"
+      current-person-id="person"
+      initial-room-id="room"
+    />
+  </AppPage>
   <div
     v-else-if="route.params.section === 'storage'"
     class="fixture-workspace"

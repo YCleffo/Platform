@@ -37,10 +37,14 @@ const tabs = computed<AppTabItem[]>(() =>
 <style scoped>
 .workspace-navigation {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   min-inline-size: 0;
   gap: var(--gap-s);
+}
+
+.workspace-navigation:has(.workspace-navigation__actions) {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 .workspace-navigation__actions {
   display: flex;

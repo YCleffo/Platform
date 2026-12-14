@@ -5,6 +5,7 @@ import { formatFileSize } from '@/shared/formatting/fileSize';
 import { formatMoney } from '@/shared/formatting/money';
 import { formatNumber } from '@/shared/formatting/number';
 import { matchesTableSearch, tableSearchTerms } from './tableSearch';
+import { defaultCollectionPageSize } from './collectionPreferences';
 
 import type { AppDataTableColumn, DataTableEvents, ResolvedTableProps } from './tableTypes';
 
@@ -20,13 +21,14 @@ export function useTableRows<Row extends object>(
   scrollToTop: () => void,
 ) {
   const { locale } = useI18n();
-  const pageSize = ref(25);
+  const pageSize = ref(defaultCollectionPageSize);
   const offset = ref(0);
   const motion = ref<AppDataTablePageMotion>({ key: 0 });
   let renderedOffset = props.pagination?.offset ?? 0;
   const terms = computed(() =>
     props.localSearch ? tableSearchTerms(query.value, locale.value) : [],
   );
+  const hasSearch = computed(() => terms.value.length > 0 || props.searchActive);
   const matchingRows = computed(() =>
     terms.value.length
       ? props.rows.filter((row) =>
@@ -57,10 +59,30 @@ export function useTableRows<Row extends object>(
       return sort.direction === 'asc' ? result : -result;
     });
   });
-  const visibleRows = computed(() =>
+  const pageRows = computed(() =>
     props.localPagination
       ? sortedRows.value.slice(offset.value, offset.value + pageSize.value)
       : sortedRows.value,
+  );
+  const rowGroups = computed(() => {
+    const groupOf = props.rowGroup;
+    if (!groupOf) return [{ key: '', label: '', rows: pageRows.value, start: 0 }];
+    const groups = new Map<string, { key: string; label: string; rows: Row[] }>();
+    for (const row of pageRows.value) {
+      const group = groupOf(row);
+      const existing = groups.get(group.key);
+      if (existing) existing.rows.push(row);
+      else groups.set(group.key, { ...group, rows: [row] });
+    }
+    let start = 0;
+    return Array.from(groups.values(), (group) => {
+      const result = { ...group, start };
+      start += group.rows.length;
+      return result;
+    });
+  });
+  const visibleRows = computed(() =>
+    props.rowGroup ? rowGroups.value.flatMap((group) => group.rows) : pageRows.value,
   );
   const pagination = computed(() =>
     props.localPagination
@@ -84,6 +106,7 @@ export function useTableRows<Row extends object>(
     if (props.loading || offset.value === next) return;
     updatePage(offset.value, next);
     offset.value = next;
+    if (props.localPage && !hasSearch.value) emit('update:offset', next);
   }
 
   function selectPageSize(next: number): void {
@@ -94,6 +117,7 @@ export function useTableRows<Row extends object>(
     if (props.loading || pageSize.value === next) return;
     pageSize.value = next;
     resetPagination();
+    if (props.localPage) emit('update:pageSize', next);
   }
 
   function resetPagination(): void {
@@ -130,6 +154,17 @@ export function useTableRows<Row extends object>(
 
   watch([query, () => props.sort], resetPagination);
   watch(
+    [() => props.localPage, () => props.localPagination, () => props.loading],
+    ([page, localPagination, loading]) => {
+      if (!page || !localPagination || loading) return;
+      pageSize.value = page.size;
+      const lastOffset =
+        Math.floor(Math.max(0, sortedRows.value.length - 1) / pageSize.value) * pageSize.value;
+      offset.value = hasSearch.value ? 0 : Math.min(page.offset, lastOffset);
+    },
+    { immediate: true },
+  );
+  watch(
     () => sortedRows.value.length,
     (count) => {
       if (!props.localPagination) return;
@@ -141,7 +176,6 @@ export function useTableRows<Row extends object>(
       }
     },
   );
-  const hasSearch = computed(() => terms.value.length > 0 || props.searchActive);
   function clearSearch(): void {
     if (props.localSearch) query.value = '';
     emit('clear-search');
@@ -202,6 +236,7 @@ export function useTableRows<Row extends object>(
 
   return {
     visibleRows,
+    rowGroups,
     pagination,
     motion,
     turnPage,

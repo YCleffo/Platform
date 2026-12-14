@@ -211,19 +211,25 @@ watch(
     @update:offset="runSearch"
   >
     <template #header-actions>
-      <div data-testid="search-scope-toggle">
+      <div
+        class="ws-search__scope"
+        data-testid="search-scope-toggle"
+      >
         <AppTabs
           :model-value="scope"
           :items="scopeTabs"
           :label="$t('workspace.searchScopeLabel')"
           size="s"
+          scrollable
           @update:model-value="setScope"
         />
       </div>
     </template>
 
-    <template #toolbar>
+    <template #navigation>
       <WorkspaceNavigation />
+    </template>
+    <template #toolbar>
       <AppSearchField
         id="global-search-input"
         :model-value="query"
@@ -244,6 +250,7 @@ watch(
         :items="categoryTabs"
         :label="t('workspace.searchTitle')"
         size="s"
+        scrollable
         data-testid="search-category-tabs"
         @update:model-value="selectCategory"
       />
@@ -313,6 +320,11 @@ watch(
 </template>
 
 <style scoped>
+.ws-search__scope {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
 .ws-search__results {
   display: grid;
   gap: var(--space-16);

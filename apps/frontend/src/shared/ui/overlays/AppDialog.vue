@@ -219,7 +219,7 @@ function markEntering(element: Element): void {
               aria-hidden="true"
               v-on="swipeEvents"
             />
-            <header class="app-dialog__header">
+            <div class="app-dialog__header">
               <h2
                 :id="titleId"
                 :class="$slots['header-content'] ? 'visually-hidden' : 'app-dialog__title'"
@@ -244,7 +244,7 @@ function markEntering(element: Element): void {
                   />
                 </AppIconButton>
               </div>
-            </header>
+            </div>
             <p
               v-if="description"
               :id="descriptionId"
@@ -273,7 +273,7 @@ function markEntering(element: Element): void {
                 <slot :request-close="requestClose" />
               </div>
             </AppScrollArea>
-            <footer
+            <div
               v-if="$slots.footer"
               class="app-dialog__footer"
             >
@@ -281,7 +281,7 @@ function markEntering(element: Element): void {
                 name="footer"
                 :request-close="requestClose"
               />
-            </footer>
+            </div>
           </div>
         </div>
       </div>
@@ -380,6 +380,7 @@ function markEntering(element: Element): void {
 }
 
 .app-dialog__panel {
+  --app-dialog-content-inset: var(--pad-modal-default);
   position: relative;
   inset-block-start: var(--app-dialog-drag-offset);
   box-sizing: border-box;
@@ -493,7 +494,7 @@ function markEntering(element: Element): void {
   align-items: center;
   justify-content: space-between;
   gap: var(--gap-l);
-  padding: var(--pad-modal-default) var(--pad-modal-default) var(--space-8);
+  padding: var(--app-dialog-content-inset) var(--app-dialog-content-inset) var(--space-8);
 }
 .app-dialog__header-actions {
   flex: none;
@@ -515,7 +516,7 @@ function markEntering(element: Element): void {
 }
 
 .app-dialog__description {
-  padding: 0 var(--pad-modal-default);
+  padding-inline: var(--app-dialog-content-inset);
   font-size: var(--type-body-medium-size);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
@@ -525,11 +526,15 @@ function markEntering(element: Element): void {
 }
 
 .app-dialog__description:last-child {
-  padding-bottom: var(--pad-modal-default);
+  padding-block-end: var(--app-dialog-content-inset);
+}
+
+.app-dialog__description:has(+ .app-dialog__footer) {
+  padding-block-end: var(--space-16);
 }
 
 .app-dialog__body {
-  padding: var(--space-16) var(--pad-modal-default) var(--pad-modal-default);
+  padding: var(--space-16) var(--app-dialog-content-inset) var(--app-dialog-content-inset);
 }
 .app-dialog__header,
 .app-dialog__description {
@@ -542,7 +547,7 @@ function markEntering(element: Element): void {
   flex-wrap: wrap;
   gap: var(--space-8);
   flex: none;
-  padding: var(--space-12) var(--pad-modal-default);
+  padding: var(--space-12) var(--app-dialog-content-inset);
   border-color: var(--border);
 }
 .app-dialog__toolbar {
@@ -552,6 +557,10 @@ function markEntering(element: Element): void {
   justify-content: flex-end;
   border-top: var(--control-stroke) solid var(--border);
 }
+
+.app-dialog__panel--s > .app-dialog__footer {
+  padding-block: var(--space-16);
+}
 .app-dialog__toolbar :slotted(p),
 .app-dialog__footer :slotted(p) {
   margin: 0;
@@ -559,16 +568,13 @@ function markEntering(element: Element): void {
 }
 
 @media (min-width: 768px) {
-  .app-dialog__toolbar,
-  .app-dialog__footer {
-    padding-inline: var(--pad-modal-large);
-  }
   .app-dialog {
     align-items: center;
     padding: var(--pad-modal-large);
   }
 
   .app-dialog__panel {
+    --app-dialog-content-inset: var(--pad-modal-large);
     max-width: 480px;
     max-height: calc(var(--app-dialog-viewport-height, 100dvh) - var(--space-48));
     border-radius: var(--radius-overlay-modal);
@@ -578,6 +584,7 @@ function markEntering(element: Element): void {
   }
 
   .app-dialog__panel--s {
+    --app-dialog-content-inset: var(--pad-modal-default);
     max-width: var(--app-dialog-small-width);
   }
 
@@ -587,18 +594,6 @@ function markEntering(element: Element): void {
 
   .app-dialog__panel--xl {
     max-width: 1040px;
-  }
-
-  .app-dialog__header {
-    padding: var(--pad-modal-large) var(--pad-modal-large) var(--space-8);
-  }
-
-  .app-dialog__description {
-    padding: 0 var(--pad-modal-large);
-  }
-
-  .app-dialog__body {
-    padding: var(--space-16) var(--pad-modal-large) var(--pad-modal-large);
   }
 }
 
@@ -623,21 +618,18 @@ function markEntering(element: Element): void {
 }
 
 .app-dialog--anchored .app-dialog__panel {
+  --app-dialog-content-inset: var(--space-16);
   min-height: 0;
   border-radius: var(--radius-control-l);
   box-shadow: var(--shadow-popover);
 }
 
 .app-dialog--anchored .app-dialog__header {
-  padding: var(--space-12) var(--space-16) var(--space-8);
+  padding-block-start: var(--space-12);
 }
 
 .app-dialog--anchored .app-dialog__body {
-  padding: var(--space-8) var(--space-16) var(--space-16);
-}
-
-.app-dialog--anchored :is(.app-dialog__toolbar, .app-dialog__description, .app-dialog__footer) {
-  padding-inline: var(--space-16);
+  padding-block-start: var(--space-8);
 }
 
 .app-dialog--end {

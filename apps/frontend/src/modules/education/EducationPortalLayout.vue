@@ -81,6 +81,12 @@ const route = useRoute();
         v-else
         as="div"
         width="full"
+        :contained-body="
+          route.meta.parentSection === 'messages' ||
+          route.meta.parentSection === 'notifications' ||
+          route.meta.studentNavigation === 'education-student-messages' ||
+          route.name === 'education-student-notifications'
+        "
       >
         <template #header>
           <AppPageHeader

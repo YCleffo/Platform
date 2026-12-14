@@ -25,6 +25,7 @@ services:
 
   s3-init-test:
     extends: {file: compose.s3.yaml, service: s3-init}
+    build: !reset null
     profiles: [test]
     image: ${COMPOSE_PROJECT_NAME:-platform}-backend-test:latest
     pull_policy: never

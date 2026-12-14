@@ -105,6 +105,18 @@ EXPOSE 8000
 
 CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
 
+FROM app AS dev
+
+USER root
+RUN chown www-data:www-data /app
+USER www-data
+
+# Keep PSR-4 lookup enabled for classes added to the mounted checkout.
+RUN --mount=type=bind,from=composer,source=/composer,target=/usr/bin/composer \
+    COMPOSER_HOME=/tmp/composer composer dump-autoload --no-dev --no-interaction
+
+ENV APP_DEBUG=1
+
 # Isolated CI/test image; production remains --no-dev and non-root.
 FROM base AS test
 

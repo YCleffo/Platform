@@ -87,6 +87,19 @@ USER ${USER_NAME}
 COPY docker/php/dev.ini /usr/local/etc/php/conf.d/zz-dev.ini
 COPY docker/dev/Caddyfile /etc/frankenphp/Caddyfile
 
+FROM dev AS local
+
+USER root
+WORKDIR /app
+RUN mkdir -p /app/runtime/cache/ro /app/runtime/logs \
+    && chown -R ${USER_ID}:${GROUP_ID} /app
+USER ${USER_NAME}
+
+COPY --chown=${USER_ID}:${GROUP_ID} . .
+RUN --mount=type=cache,target=/home/appuser/.cache/composer,uid=10001,gid=10001 \
+    composer install --no-interaction --prefer-dist --no-scripts
+RUN composer yii-config-rebuild --no-interaction
+
 
 # ---------------------------------------------------------------------
 # Production dependency builder

@@ -10,7 +10,9 @@ use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationAccessPolicy;
 use App\Core\Organization\Application\OrganizationPage;
+use App\Core\Organization\Application\OrganizationPageQuery;
 use App\Core\Organization\Application\OrganizationService;
+use App\Workspace\Application\WorkspacePreferencesService;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
@@ -24,17 +26,39 @@ final readonly class OrganizationAction
         OrganizationService $organizations,
         OrganizationAccessPolicy $access,
         ResponseFactory $responses,
+        WorkspacePreferencesService $preferences,
     ): ResponseInterface {
         $identity = AuthenticatedIdentity::fromRequest($request);
         $operation = (string) $route->getArgument('operation');
         if ($operation === 'list' || $operation === 'page') {
             $personId = $identity->hasRole('core.superadmin') ? null : $identity->personId;
             if ($operation === 'page') {
-                $query = OrganizationInput::page($request->getQueryParams());
+                $params = $request->getQueryParams();
+                $saved = null;
+                if (($params['restorePreferences'] ?? null) === '1') {
+                    $saved = $identity->personId === null || $identity->personId === ''
+                        ? ['preferences' => [], 'items' => []]
+                        : $preferences->getAll($identity, null);
+                }
+                $query = OrganizationInput::page($params, $saved['preferences'] ?? []);
                 $page = $personId === null && !$identity->hasRole('core.superadmin')
                     ? new OrganizationPage([], $query->limit, $query->offset, 0)
                     : $organizations->pageFor($personId, $query);
-                return $responses->success($page->toArray());
+                if ($saved === null) {
+                    return $responses->success($page->toArray());
+                }
+
+                if (!isset($params['offset']) && $page->offset > 0 && $page->offset >= $page->total) {
+                    $offset = intdiv(max(0, $page->total - 1), $query->limit) * $query->limit;
+                    $page = $page->total === 0
+                        ? new OrganizationPage([], $query->limit, $offset, 0)
+                        : $organizations->pageFor($personId, new OrganizationPageQuery(
+                            $query->limit, $offset, $query->search, $query->sort, $query->descending,
+                        ));
+                }
+
+                return $responses->success($page->toArray() + ['workspacePreferences' => $saved])
+                    ->withHeader('Cache-Control', 'private, no-store');
             }
             if ($personId === null && !$identity->hasRole('core.superadmin')) {
                 return $responses->success([]);

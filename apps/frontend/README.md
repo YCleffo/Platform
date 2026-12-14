@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Сервер разработки: `http://localhost:5173`. `/api/control` направляется в Commercial на 8090, `/api` — в быстрый Core `backend-fast` на 8082. Настройки прокси — исключённый из Git `.env.local` или пример `.env.example`.
+Vite слушает `http://localhost:5173`. Запросы `/api/control` идут в Commercial на `CONTROL_PORT`, остальные `/api` и `/ws` — в Core на `BACKEND_PORT`. Оба параметра задаются в корневом `.env` и по умолчанию равны `8090` и `8080` соответственно. Для подключения к другим серверам задайте `VITE_COMMERCIAL_PROXY_TARGET` или `VITE_CORE_PROXY_TARGET` в `.env.local`. [Пример конфигурации](.env.example)
 
 При автономном запуске Commercial задайте `VITE_CORE_BRANDING_ENABLED=0` перед запуском Vite или сборкой SPA. Интерфейс использует имя и значок из комплекта поставки. В совместной установке приложение загружает имя и значок из `/api/branding` в Core.
 

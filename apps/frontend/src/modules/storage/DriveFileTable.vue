@@ -8,7 +8,11 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import { kindLabelKey, type DriveFolder } from './driveModel';
-import type { AppTableSort, AppTablePagination } from '@/shared/ui/data/AppTableToolbar.vue';
+import type {
+  AppTableSort,
+  AppTablePagination,
+  AppTableSelection,
+} from '@/shared/ui/data/AppTableToolbar.vue';
 
 type DriveRow =
   | { type: 'up'; key: 'up' }
@@ -21,6 +25,7 @@ const props = defineProps<{
   currentFolder: string;
   selectedIds: string[];
   selectionActive: boolean;
+  toolbarSelection: AppTableSelection;
   localFiles: ReadonlyMap<string, File>;
   sort: AppTableSort;
   pagination: AppTablePagination;
@@ -31,6 +36,7 @@ const emit = defineEmits<{
   openFolder: [path: string];
   goUp: [];
   updateSelection: [ids: string[]];
+  setSelection: [active: boolean];
   preview: [asset: MediaAsset];
   sort: [sort: AppTableSort | null];
   exitSelection: [];
@@ -110,6 +116,8 @@ function updateSelection(keys: (string | number)[]): void {
     :pagination="pagination"
     :sort="sort"
     :selectable="selectionActive"
+    :toolbar-selection="toolbarSelection"
+    @update:selection="emit('setSelection', $event)"
     @exit-selection="emit('exitSelection')"
     @update:sort="emit('sort', $event)"
     :selected="selectedIds"

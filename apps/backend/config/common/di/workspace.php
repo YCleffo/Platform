@@ -6,6 +6,7 @@ use App\Activity\Application\ActivityDomainPolicyInterface;
 use App\Education\Application\EducationAccess;
 use App\Education\Application\EducationService;
 use App\Media\Application\MediaAccessAuthorizer;
+use App\Media\Application\MediaService;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Storage\Application\StorageFileAdapter;
@@ -112,6 +113,7 @@ return [
         TrashProviderRegistry $providers,
         WorkspaceAudit $audit,
         RealtimeService $realtime,
+        MediaService $media,
         ?StorageFileAdapter $storage = null,
         ?S3Objects $s3Objects = null,
         ?S3Config $s3Config = null,
@@ -125,6 +127,7 @@ return [
             $storage,
             $s3Objects,
             $s3Config,
+            $media,
         );
     },
     WorkspaceDashboardService::class => WorkspaceDashboardService::class,

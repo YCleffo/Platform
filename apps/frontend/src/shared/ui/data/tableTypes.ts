@@ -27,6 +27,8 @@ export interface DataTableProps<Row extends object> {
   columns?: readonly AppDataTableColumn<Row>[];
   rows?: readonly Row[];
   rowKey?: keyof Row | ((row: Row) => string | number);
+  /** Groups the rows on the current page in first-seen order. */
+  rowGroup?: (row: Row) => { key: string; label: string };
   label: string;
   loading?: boolean;
   /** Reuse the retry handler for an explicit refresh in both populated and empty states. */
@@ -34,11 +36,13 @@ export interface DataTableProps<Row extends object> {
   error?: string | null;
   empty?: string | null;
   emptyDescription?: string;
+  keepToolbarOnEmpty?: boolean;
   searchActive?: boolean;
   searchEmpty?: string | null;
   localSearch?: boolean;
   localSort?: boolean;
   localPagination?: boolean;
+  localPage?: { size: number; offset: number };
   pagination?: AppTablePagination;
   sortDescription?: string;
   sortOptions?: readonly AppTableSortOption[];

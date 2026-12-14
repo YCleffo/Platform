@@ -6,7 +6,7 @@ export interface WorkspacePreferences {
   items: { key: string; value: unknown; organizationId: string | null; updatedAt: string }[];
 }
 
-export function readPreferences(data: unknown, organizationId: string): WorkspacePreferences {
+export function readPreferences(data: unknown, organizationId: string | null): WorkspacePreferences {
   if (
     !isRecord(data) ||
     (!isRecord(data.preferences) && !Array.isArray(data.preferences)) ||

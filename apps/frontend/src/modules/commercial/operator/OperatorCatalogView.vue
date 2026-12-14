@@ -17,6 +17,11 @@ import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import { operatorHttp, operatorIdentity } from './session';
+import { useOperatorPreference } from './useOperatorPreference';
+import {
+  defaultCollectionPageSize,
+  readCollectionPagination,
+} from '@/shared/ui/data/collectionPreferences';
 
 interface CatalogPrice {
   id?: string;
@@ -43,6 +48,10 @@ interface FeatureRow {
   value: string;
 }
 const { t } = useI18n();
+const { value: localPage, ready: preferencesReady } = useOperatorPreference(
+  () => (operatorIdentity.value?.catalog ? 'collections.operator.catalog.pagination' : undefined),
+  readCollectionPagination,
+);
 const periodOptions = computed(() => [
   { value: 'month', label: t('catalog.period_month') },
   { value: 'year', label: t('catalog.period_year') },
@@ -313,12 +322,17 @@ onMounted(load);
           :rows="plans"
           :row-key="planRowKey"
           :label="$t('operator.catalogEditor.plans')"
-          :loading="loading"
+          :loading="loading || !preferencesReady"
           :error="loadError"
           :empty="$t('operator.catalogEditor.empty')"
           :refreshable="{ disabled: busy }"
           local-search
-          :local-pagination="plans.length > 25"
+          :local-pagination="
+            plans.length > defaultCollectionPageSize || plans.length > localPage.size
+          "
+          :local-page="localPage"
+          @update:offset="localPage = { size: localPage.size, offset: $event }"
+          @update:page-size="localPage = { size: $event, offset: 0 }"
           @retry="load"
         >
           <template #toolbar-actions>

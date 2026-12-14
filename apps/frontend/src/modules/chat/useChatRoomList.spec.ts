@@ -117,6 +117,36 @@ describe('useChatRoomList', () => {
     list.cleanup();
   });
 
+  it('clears the previous folder and discards a response after switching again', async () => {
+    let finishUnread!: (result: Awaited<ReturnType<typeof chatApi.listRooms>>) => void;
+    const unreadPage = new Promise<Awaited<ReturnType<typeof chatApi.listRooms>>>((resolve) => {
+      finishUnread = resolve;
+    });
+    const groups = [{ ...room, id: 'group-room' }];
+    vi.mocked(chatApi.listRooms)
+      .mockResolvedValueOnce({ items: [room], hasMore: false, offset: 0 })
+      .mockReturnValueOnce(unreadPage)
+      .mockResolvedValueOnce({ items: groups, hasMore: false, offset: 0 });
+    const list = useChatRoomList({
+      organizationId: ref('org-1'),
+      context: computed(() => undefined),
+      onError: vi.fn(),
+    });
+    await list.loadRooms();
+    list.tab.value = 'unread';
+    const unreadSignal = vi.mocked(chatApi.listRooms).mock.lastCall?.[1]?.signal;
+    expect(list.rooms.value).toEqual([]);
+    expect(list.roomsLoading.value).toBe(true);
+
+    list.tab.value = 'group';
+    expect(unreadSignal?.aborted).toBe(true);
+    finishUnread({ items: [room], hasMore: false, offset: 0 });
+    await flushPromises();
+    expect(list.rooms.value).toEqual(groups);
+    expect(list.roomsLoading.value).toBe(false);
+    list.cleanup();
+  });
+
   it('loads subsequent room pages without duplicates', async () => {
     vi.mocked(chatApi.listRooms)
       .mockResolvedValueOnce({ items: [room], hasMore: true, offset: 0 })

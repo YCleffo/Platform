@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Notifications\Application;
 
+use App\Api\Shared\OffsetPagination;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
@@ -23,7 +24,7 @@ final readonly class NotificationInboxService
 
     /**
      * @param array<string, mixed> $query
-     * @return array{items: list<array<string, mixed>>, hasMore: bool, offset: int, unreadCount: int, pushStatus: array<string, mixed>, groups?: list<array<string, mixed>>}
+     * @return array{items: list<array<string, mixed>>, hasMore: bool, offset: int, total?: int, unreadCount: int, pushStatus: array<string, mixed>, groups?: list<array<string, mixed>>}
      */
     public function listNotifications(AuthenticatedIdentity $identity, string $organizationId, array $query = [], ?string $studentId = null): array
     {
@@ -36,6 +37,7 @@ final readonly class NotificationInboxService
         $unreadOnly = ($query['unreadOnly'] ?? '') === '1' || ($query['unreadOnly'] ?? false) === true || ($query['unreadOnly'] ?? '') === 'true';
         $grouped = ($query['grouped'] ?? '') === '1' || ($query['grouped'] ?? false) === true || ($query['grouped'] ?? '') === 'true';
         $includeArchived = ($query['includeArchived'] ?? '') === '1' || ($query['includeArchived'] ?? false) === true;
+        $includeTotal = ($query['includeTotal'] ?? '') === '1' || ($query['includeTotal'] ?? false) === true;
         $categoriesFilter = [];
         $rawCategoryQuery = $query['category'] ?? null;
         if (is_string($rawCategoryQuery) && $rawCategoryQuery !== '') {
@@ -52,7 +54,7 @@ final readonly class NotificationInboxService
         if (!$includeArchived) {
             $where .= ' AND archived_at IS NULL';
         }
-        $params = [...$recipient, ':limit' => $limit + 1, ':offset' => $offset];
+        $params = $recipient;
         if ($unreadOnly) {
             $where .= ' AND read_at IS NULL';
         }
@@ -64,6 +66,30 @@ final readonly class NotificationInboxService
         if (isset($query['id']) && is_string($query['id'])) {
             $where .= ' AND id = CAST(:notificationId AS uuid)';
             $params[':notificationId'] = RealtimeService::assertUuid($query['id'], 'id');
+        }
+
+        $search = isset($query['q'])
+            ? OffsetPagination::fromQuery(['q' => $query['q']], withSearch: true)->search
+            : '';
+        if ($search !== '') {
+            $matches = [];
+            if ($studentId === null) {
+                $matches[] = "strpos(lower(concat_ws(chr(10), title, body)), lower(:search)) > 0";
+                $params[':search'] = $search;
+            }
+            $rawKinds = $query['searchKinds'] ?? null;
+            if (is_string($rawKinds)) {
+                $kinds = array_values(array_unique(array_filter(
+                    explode(',', $rawKinds, 101),
+                    NotificationTypeRegistry::isKnown(...),
+                )));
+                if ($kinds !== []) {
+                    $matches[] = 'kind = ANY(CAST(:searchKinds AS text[]))';
+                    $params[':searchKinds'] = '{' . implode(',', $kinds) . '}';
+                }
+            }
+            // Family inboxes expose localized event labels and redact stored text.
+            $where .= $matches === [] ? ' AND FALSE' : ' AND (' . implode(' OR ', $matches) . ')';
         }
 
         $rows = $this->db->createCommand(
@@ -85,7 +111,7 @@ final readonly class NotificationInboxService
              WHERE {$where}
              ORDER BY created_at DESC, id DESC
              LIMIT :limit OFFSET :offset",
-            $params,
+            [...$params, ':limit' => $limit + 1, ':offset' => $offset],
         )->queryAll();
 
         $hasMore = count($rows) > $limit;
@@ -146,6 +172,13 @@ final readonly class NotificationInboxService
                 is_string($query['subscriptionId'] ?? null) ? (string) $query['subscriptionId'] : null,
             ),
         ];
+
+        if ($includeTotal) {
+            $response['total'] = (int) $this->db->createCommand(
+                "SELECT count(*) FROM notifications.items WHERE {$where}",
+                $params,
+            )->queryScalar();
+        }
 
         if ($grouped) {
             /** @var array<string, array{groupKey: string, category: string, count: int, unreadCount: int, latestAt: string, items: list<array<string, mixed>>}> $groupsMap */

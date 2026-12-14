@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, h, onUnmounted, watch } from 'vue';
+import { computed, defineAsyncComponent, h, onUnmounted, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -27,6 +27,8 @@ const NotificationsCenterView = defineAsyncComponent({
     h(AppContentState, { loading: true, loadingVariant: 'list', compact: true }),
   errorComponent: () => h(AppContentState, { error: t('errors.network'), compact: true }),
 });
+const notificationPreview =
+  useTemplateRef<InstanceType<typeof NotificationsCenterView>>('notification-preview');
 const route = useRoute();
 const family = useParentWorkspace();
 const parentMode = computed(() => route.path.startsWith('/parent/'));
@@ -142,6 +144,7 @@ watch(
     @update:model-value="notifications.panelAnchor = null"
   >
     <NotificationsCenterView
+      ref="notification-preview"
       preview
       :organization-id="notifications.scope.organizationId"
       :person-id="notifications.scope.personId"
@@ -157,6 +160,14 @@ watch(
         @click="notifications.panelAnchor = null"
       >
         {{ $t('workspace.notificationsViewAll') }}
+      </AppButton>
+      <AppButton
+        :loading="notificationPreview?.markingAllRead"
+        :disabled="!notificationPreview?.unreadCount"
+        data-testid="notif-preview-mark-all-read"
+        @click="notificationPreview?.markAllRead()"
+      >
+        {{ $t('workspace.notificationsMarkAllRead') }}
       </AppButton>
     </template>
   </AppDialog>

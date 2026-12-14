@@ -86,7 +86,7 @@ SQL, [$alias, $alias, $user['email_normalized']]);
             $connection->executeStatement(<<<'SQL'
 UPDATE commercial.control_users
 SET status = 'disabled', email = ?, email_normalized = ?, password_hash = '!erased-disabled!',
-    updated_at = now(), archived_at = COALESCE(archived_at, now()), last_login_at = NULL
+    updated_at = now(), archived_at = COALESCE(archived_at, now()), last_login_at = NULL, interface_preferences = '{}'::jsonb
 WHERE id = ?
 SQL, [$alias, $alias, $controlUserId]);
             $connection->executeStatement("SELECT set_config('app.privacy_lifecycle', 'off', true)");

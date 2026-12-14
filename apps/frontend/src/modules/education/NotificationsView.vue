@@ -67,7 +67,7 @@ const { data, loading, error, refresh } = useOrganizationResource(
       </AppItemList>
     </template>
   </AppCollectionPage>
-  <AppPage v-else>
+  <AppPage v-else contained-body>
     <NotificationsCenterView
       :heading-level="1"
       :organization-id="organizationId"

@@ -33,6 +33,8 @@ import {
   type HomeworkAssignment,
 } from './api';
 import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
+import { useWorkspacePreference } from '@/shared/composables/useWorkspacePreference';
+import { readCollectionOffset } from '@/shared/ui/data/collectionPreferences';
 const props = defineProps<{ student?: boolean }>();
 const workspace = useEducationWorkspace(),
   route = useRoute(),
@@ -40,19 +42,41 @@ const workspace = useEducationWorkspace(),
 const { t, locale } = useEducationI18n();
 const { issue } = useEducationFeedback();
 const org = () => (props.student ? studentSession.organizationId : workspace.organizationId);
+const preferenceKey = () =>
+  `collections.education.${props.student ? 'studentHomework' : 'homework'}`;
+const { value: savedSort, ready: preferencesReady } = useWorkspacePreference(
+  () => `${preferenceKey()}.sort`,
+  (value) => (value === 'newest' ? value : 'dueAt'),
+  () => org() || undefined,
+);
+const { value: savedOffset } = useWorkspacePreference(
+  () => `${preferenceKey()}.offset`,
+  readCollectionOffset,
+  () => org() || undefined,
+);
 const { queryString, search, offset: currentOffset, applySearch } = useEducationCollectionSearch();
 const state = ref(queryString(props.student ? 'state' : 'status')),
   group = ref(queryString('groupId')),
   studentId = ref(queryString('studentId'));
 const overdue = ref(queryString('overdue') === 'true');
+const hasFilters = computed(
+  () =>
+    !!queryString('search') ||
+    !!queryString(props.student ? 'state' : 'status') ||
+    (!props.student && (!!queryString('groupId') || !!queryString('studentId'))) ||
+    queryString('overdue') === 'true',
+);
 const filters = computed(() => ({
   search: queryString('search'),
   [props.student ? 'state' : 'status']: queryString(props.student ? 'state' : 'status'),
   groupId: queryString('groupId'),
   studentId: queryString('studentId'),
   overdue: queryString('overdue') || undefined,
-  sort: queryString('sort') || 'dueAt',
-  offset: currentOffset.value,
+  sort: queryString('sort') || savedSort.value,
+  offset:
+    route.query.offset !== undefined || hasFilters.value || route.query.sort !== undefined
+      ? currentOffset.value
+      : savedOffset.value,
 }));
 const navigationGroupId = computed(() => (props.student ? '' : filters.value.groupId));
 watch(
@@ -70,7 +94,7 @@ watch(
   },
 );
 const { data, loading, error, refresh } = useOrganizationResource(
-  org,
+  () => (preferencesReady.value ? org() : ''),
   async (organization, signal) =>
     props.student
       ? homeworkApi.studentList(organization, filters.value, signal)
@@ -136,20 +160,15 @@ const columns = computed<AppDataTableColumn<HomeworkRow>[]>(() => [
       ]
     : []),
 ]);
-const hasFilters = computed(
-  () =>
-    !!filters.value.search ||
-    !!filters.value[props.student ? 'state' : 'status'] ||
-    (!props.student && (!!filters.value.groupId || !!filters.value.studentId)) ||
-    filters.value.overdue === 'true',
-);
 function applySort(value: AppDataTableSort | null): void {
+  savedSort.value = value?.key === 'newest' ? 'newest' : 'dueAt';
+  if (savedOffset.value) savedOffset.value = 0;
   void router.replace({
     query: {
       ...route.query,
       search: search.value.trim() || undefined,
-      sort: value?.key,
-      offset: undefined,
+      sort: savedSort.value,
+      offset: '0',
     },
   });
 }
@@ -174,6 +193,7 @@ function reset(): void {
   void router.replace({ query: {} });
 }
 function page(offset: number): void {
+  if (!hasFilters.value) savedOffset.value = offset;
   void router.replace({ query: { ...route.query, offset } });
 }
 const timezone = computed(() =>
@@ -203,7 +223,7 @@ const timezone = computed(() =>
       :columns="columns"
       :rows="homeworkRows"
       :label="t(student ? 'education.myHomework' : 'education.homework')"
-      :loading="loading"
+      :loading="!preferencesReady || loading"
       :error="error ? issue(error) : null"
       :empty="t('education.noHomeworkAtAll')"
       :search-active="hasFilters || Boolean(search.trim())"

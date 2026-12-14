@@ -1,3 +1,4 @@
+import { createPinia } from 'pinia';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/shared/api/errors';
@@ -30,7 +31,7 @@ const storage = { ...education, id: 'storage', code: 'storage', name: 'Storage',
 function open() {
   return mount(AdminModulesView, {
     attachTo: document.body,
-    global: { plugins: [i18n], stubs: { ConfigSettingsPanel: true } },
+    global: { plugins: [createPinia(), i18n], stubs: { ConfigSettingsPanel: true } },
   });
 }
 

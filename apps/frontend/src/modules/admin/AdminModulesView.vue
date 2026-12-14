@@ -18,6 +18,11 @@ import AppDataTable, {
   type AppDataTableSort,
 } from '@/shared/ui/data/AppDataTable.vue';
 import { matchesTableSearch, tableSearchTerms } from '@/shared/ui/data/tableSearch';
+import {
+  readCollectionPagination,
+  readCollectionSort,
+} from '@/shared/ui/data/collectionPreferences';
+import { useWorkspacePreference } from '@/shared/composables/useWorkspacePreference';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
@@ -26,9 +31,21 @@ import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 const { t, locale } = useI18n();
 const auth = useAdminAuthStore();
+const canRead = computed(() => auth.can('core.modules.read'));
 const detailGuard = useAdminOperation();
 const search = ref('');
-const sort = ref<AppDataTableSort | null>(null);
+const { value: sort } = useWorkspacePreference<AppDataTableSort | null>(
+  () => (canRead.value ? 'collections.admin.modules.sort' : undefined),
+  (value) => readCollectionSort(value, ['name', 'code', 'version', 'enabled']),
+);
+const { value: localPage, ready: preferencesReady } = useWorkspacePreference(
+  () => (canRead.value ? 'collections.admin.modules.pagination' : undefined),
+  readCollectionPagination,
+);
+function selectSort(next: AppDataTableSort | null): void {
+  sort.value = next;
+  if (localPage.value.offset) localPage.value = { size: localPage.value.size, offset: 0 };
+}
 const code = ref<string | null>(null);
 const selected = ref<CoreModule | null>(null);
 const metadata = computed(() => {
@@ -64,7 +81,6 @@ const collection = useConfigCollection(
   },
 );
 const { items, loading, ready, error, busy, actionError, uncertain, saved } = collection;
-const canRead = computed(() => auth.can('core.modules.read'));
 const canManage = computed(() => auth.can('core.modules.manage'));
 const accessDenied = computed(
   () =>
@@ -172,7 +188,8 @@ watch(
     <AppDataTable
       :refreshable="{ loading, disabled: busy }"
       v-model:query="search"
-      v-model:sort="sort"
+      :sort="sort"
+      @update:sort="selectSort"
       :label="t('admin.modules')"
       :columns="columns"
       :rows="filtered"
@@ -180,7 +197,10 @@ watch(
       mobile-layout="accordion"
       local-sort
       local-pagination
-      :loading="loading && !items.length"
+      :local-page="localPage"
+      @update:offset="localPage = { size: localPage.size, offset: $event }"
+      @update:page-size="localPage = { size: $event, offset: 0 }"
+      :loading="!preferencesReady || (loading && !items.length)"
       :error="error && !filtered.length ? resolveErrorMessage(error) : null"
       :empty="t('configuration.emptyModules')"
       :search-active="Boolean(terms.length)"

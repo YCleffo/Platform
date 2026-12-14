@@ -18,7 +18,7 @@ Enter a password of at least 12 characters at the hidden prompt. With Vite runni
 
 | Section | What you can do |
 | --- | --- |
-| Overview | View Core counts and account statuses |
+| Overview | View Core counts and the status breakdown of all non-archived accounts. Switch between chart and table |
 | Organizations, people, and accounts | Manage memberships, records, invitations, and service credentials |
 | Roles and permissions | Update role permissions and assign or revoke roles |
 | Modules and settings | Manage module lifecycle, system settings, and feature flags |
@@ -26,16 +26,16 @@ Enter a password of at least 12 characters at the hidden prompt. With Vite runni
 | Audit | Read the Core log as a superadmin |
 | Financial compensation | Go to `/operator` and sign in with a separate Commercial operator account |
 
-Tables use server pagination, search, and action menus. Changing page size starts at the first page. Collapse the sidebar, drag its edge, or focus the separator and use the arrow keys to resize it. An expired or revoked session goes to `/admin/login?redirect=…`.
+Core superadmins can see System health on the overview and at `/admin/superadmin`. It shows Core availability and readiness, storage status, response times, and Core disk usage. Refresh diagnostics runs the checks again. The timestamp under the results shows when the last check finished.
+
+Tables use server pagination, search, and action menus. Changing page size starts at the first page. When you open Organizations, Core returns the saved page and account display preferences in one response. The saved settings follow the account across devices. Collapse the sidebar, drag its edge, or focus the separator and use the arrow keys to resize it. An expired or revoked session goes to `/admin/login?redirect=…`.
+
+The sidebar links directly to Search and Interface settings. Chats and Notifications appear when the corresponding module is enabled and the account has permission to use it.
 
 Edit forms load saved values and ask for confirmation on important actions. Dialogs display results, including one-time service credentials. Closing the dialog clears secrets. `npm run test:workbench-contracts` checks the UI against protected route requirements.
 
-## Local performance
+## Local proxy
 
-Vite proxies Core API requests to `backend-fast` on port 8082 by default. This image has no debugging Xdebug and uses the same PostgreSQL and Redis. To pick up PHP changes and debug, put the standard `backend` service URL into `apps/frontend/.env.local`. If you use the fast container, rebuild it after PHP changes:
-
-```powershell
-docker compose up -d --build --no-deps backend-fast
-```
+Vite routes Core API requests to the `backend` service on the root `.env` value of `BACKEND_PORT`, which defaults to `8080`. Compose Watch synchronizes PHP changes from the checkout into the container. To connect to another Core service, set `VITE_CORE_PROXY_TARGET` in `apps/frontend/.env.local` and restart Vite.
 
 The overview caches data within the session. Tables fetch fresh pages. A permission denial clears rows and totals, and late responses from the previous session are discarded.

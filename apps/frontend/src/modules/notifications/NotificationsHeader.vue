@@ -8,6 +8,7 @@ import { chatT } from '@/modules/chat/chatI18n';
 withDefaults(
   defineProps<{
     unreadCount: number;
+    markingAllRead?: boolean;
     headingLevel?: 1 | 2;
     backTo?: RouteLocationRaw;
     backLabel?: string;
@@ -40,6 +41,8 @@ const emit = defineEmits<{
         :label="chatT('notifMarkAllRead')"
         size="s"
         variant="secondary"
+        :disabled="!unreadCount"
+        :loading="markingAllRead"
         data-testid="notif-mark-all-read"
         @click="emit('mark-all-read')"
       />

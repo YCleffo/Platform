@@ -12,7 +12,7 @@ interface Props {
   compactStates?: boolean;
   /** For title-only headers when persistent navigation already names the page. */
   headerVisuallyHidden?: boolean;
-  /** Give a collection body the remaining shell height without scrolling its toolbar. */
+  /** Fit a body to the available height below its toolbar. */
   containedBody?: boolean;
   loading?: boolean;
   loadingVariant?: 'text' | 'card' | 'list' | 'table';
@@ -196,6 +196,12 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
   flex-direction: column;
   min-block-size: min-content;
   min-inline-size: 0;
+}
+
+.app-page__contained-body > .app-page--contained {
+  flex: 1 1 0;
+  block-size: auto;
+  min-block-size: 0;
 }
 
 .app-page__footer:empty {

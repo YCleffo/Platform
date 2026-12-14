@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, useId, useSlots, watch } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
 import { useAppearance } from '@/app/appearance';
 import { AppIcon } from '@/shared/ui/icons';
@@ -25,6 +25,7 @@ const props = withDefaults(
     label: string;
     size?: 's' | 'm';
     scrollable?: boolean;
+    panelClass?: string;
   }>(),
   { size: 'm', scrollable: false },
 );
@@ -36,10 +37,12 @@ const emit = defineEmits<{
 const listEl = ref<HTMLElement | null>(null);
 const trackEl = ref<HTMLElement | null>(null);
 const indicator = shallowRef<Record<string, string>>();
+const draggedTab = shallowRef<HTMLElement>();
 const leftOverflow = ref(false);
 const rightOverflow = ref(false);
 const id = useId();
 const { reducedMotion } = useAppearance();
+const slots = useSlots();
 
 function updateOverflow(): void {
   const list = listEl.value;
@@ -69,6 +72,7 @@ const selectedValue = computed(() => {
   }
   return isNavigation.value ? '' : (props.items.find((item) => !item.disabled)?.value ?? '');
 });
+const indicatorValue = computed(() => draggedTab.value?.dataset.tabValue ?? selectedValue.value);
 
 function tabbable(item: AppTabItem): boolean {
   return !item.disabled && item.value === selectedValue.value;
@@ -78,7 +82,7 @@ let selection = 0;
 onBeforeUnmount(() => {
   selection++;
 });
-function select(item: AppTabItem): void {
+function select(item: AppTabItem, live = false): void {
   if (isNavigation.value || item.disabled) return;
   const request = ++selection;
   const previous = props.modelValue;
@@ -89,11 +93,110 @@ function select(item: AppTabItem): void {
       emit('update:modelValue', item.value);
     }
   };
-  if (reducedMotion.value) update();
+  if (live || reducedMotion.value || slots.panel) update();
   else transitionTab(update);
 }
 
+let gesture: { pointer: number; x: number; y: number; tab: HTMLElement } | undefined;
+let suppressClick = false;
+
+function onPointerDown(event: PointerEvent): void {
+  if (
+    !event.isPrimary ||
+    event.button !== 0 ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    event.shiftKey
+  )
+    return;
+  suppressClick = false;
+  const tab =
+    event.target instanceof Element
+      ? event.target.closest<HTMLElement>('[data-tab-value]:not(:disabled, [aria-disabled="true"])')
+      : null;
+  if (
+    !tab ||
+    (event.pointerType === 'touch' &&
+      (leftOverflow.value || rightOverflow.value) &&
+      tab.dataset.tabValue !== selectedValue.value)
+  )
+    return;
+  gesture = { pointer: event.pointerId, x: event.clientX, y: event.clientY, tab };
+}
+
+function onPointerMove(event: PointerEvent): void {
+  const track = trackEl.value;
+  if (!track || gesture?.pointer !== event.pointerId) return;
+  const dx = Math.abs(event.clientX - gesture.x);
+  const dy = Math.abs(event.clientY - gesture.y);
+  const previous = draggedTab.value;
+  if (!previous) {
+    if (dy >= 8 && dy > dx) {
+      gesture = undefined;
+      return;
+    }
+    if (dx < 8 || dx <= dy) return;
+    track.setPointerCapture?.(event.pointerId);
+    suppressClick = true;
+  }
+  const target = tabAt(event) ?? previous ?? gesture.tab;
+  if (target === previous) return;
+  draggedTab.value = target;
+  const item = props.items.find(({ value }) => value === target.dataset.tabValue);
+  if (item) select(item, true);
+}
+
+function tabAt(event: PointerEvent): HTMLElement | undefined {
+  const viewport = listEl.value?.getBoundingClientRect();
+  if (
+    !viewport ||
+    event.clientY < viewport.top ||
+    event.clientY > viewport.bottom ||
+    event.clientX < viewport.left ||
+    event.clientX > viewport.right
+  )
+    return;
+  const tabs =
+    trackEl.value?.querySelectorAll<HTMLElement>(
+      '[data-tab-value]:not(:disabled, [aria-disabled="true"])',
+    ) ?? [];
+  return Array.from(tabs).find((tab) => {
+    const bounds = tab.getBoundingClientRect();
+    return event.clientX >= bounds.left && event.clientX <= bounds.right;
+  });
+}
+
+function endPointer(event: PointerEvent, commit = false): void {
+  if (gesture?.pointer !== event.pointerId) return;
+  const target = draggedTab.value;
+  gesture = undefined;
+  draggedTab.value = undefined;
+  if (!commit || !target) return;
+  target.focus({ preventScroll: true });
+  if (isNavigation.value) target.click();
+}
+
+function onLostPointerCapture(event: PointerEvent): void {
+  // Touch initially captures at the pressed label before capture moves to the track.
+  if (event.target === event.currentTarget) endPointer(event);
+}
+
+function onClickCapture(event: MouseEvent): void {
+  if (!suppressClick || event.detail === 0) return;
+  suppressClick = false;
+  event.preventDefault();
+  event.stopPropagation();
+}
+
 function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && draggedTab.value && gesture) {
+    event.preventDefault();
+    trackEl.value?.releasePointerCapture?.(gesture.pointer);
+    gesture = undefined;
+    draggedTab.value = undefined;
+    return;
+  }
   if (isNavigation.value || event.defaultPrevented) return;
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -150,9 +253,17 @@ function positionIndicator(reveal = false): void {
   updateOverflow();
 }
 
-watch([trackEl, selectedValue, () => props.scrollable], () => positionIndicator(true), {
-  flush: 'post',
+const enteringPanel = ref('');
+watch(selectedValue, (value) => {
+  enteringPanel.value = value;
 });
+watch(
+  [trackEl, indicatorValue, () => props.scrollable],
+  () => positionIndicator(!draggedTab.value),
+  {
+    flush: 'post',
+  },
+);
 watch(
   [trackEl, () => props.items],
   ([track], _previous, onCleanup) => {
@@ -173,7 +284,10 @@ watch(
     :is="isNavigation ? 'nav' : 'div'"
     v-bind="$attrs"
     class="app-segmented-track app-tabs"
-    :class="[`app-tabs--${size}`, { 'app-tabs--scrollable': scrollable }]"
+    :class="[
+      `app-tabs--${size}`,
+      { 'app-tabs--scrollable': scrollable, 'app-tabs--dragging': draggedTab },
+    ]"
     :data-overflow-left="leftOverflow || undefined"
     :data-overflow-right="rightOverflow || undefined"
     :role="isNavigation ? undefined : 'tablist'"
@@ -196,6 +310,14 @@ watch(
           ref="trackEl"
           class="app-tabs__track"
           role="presentation"
+          @pointerdown="onPointerDown"
+          @pointermove="onPointerMove"
+          @pointerup="endPointer($event, true)"
+          @pointercancel="endPointer($event)"
+          @lostpointercapture="onLostPointerCapture"
+          @pointerleave="!draggedTab && endPointer($event)"
+          @click.capture="onClickCapture"
+          @dragstart.prevent
         >
           <span
             v-show="indicator"
@@ -217,7 +339,7 @@ watch(
             :type="!isNavigation ? 'button' : undefined"
             :role="isNavigation ? (item.disabled ? 'link' : undefined) : 'tab'"
             class="app-tabs__tab"
-            :class="{ 'app-tabs__tab--active': item.value === selectedValue }"
+            :class="{ 'app-tabs__tab--active': item.value === indicatorValue }"
             :data-tab-value="item.value"
             :aria-selected="
               isNavigation ? undefined : item.value === selectedValue ? 'true' : 'false'
@@ -253,6 +375,7 @@ watch(
       role="tabpanel"
       :aria-labelledby="tabId(item.value)"
       :hidden="selectedValue !== item.value"
+      :class="[panelClass, { 'app-tabs__panel--enter': enteringPanel === item.value }]"
     >
       <slot
         v-if="selectedValue === item.value"
@@ -265,6 +388,12 @@ watch(
 
 <style scoped>
 .app-tabs {
+  --app-tabs-indicator-duration: var(--motion-tab-duration);
+  --app-tabs-overflow-shadow: color-mix(
+    in srgb,
+    var(--text-1) calc(24% * var(--ui-shadow-strength)),
+    transparent
+  );
   position: relative;
   min-width: 0;
   max-width: 100%;
@@ -276,25 +405,34 @@ watch(
 
 .app-tabs::before,
 .app-tabs::after {
+  content: '';
   position: absolute;
   z-index: 1;
   inset-block: var(--space-4);
   inline-size: var(--space-12);
   pointer-events: none;
   border-radius: var(--radius-control-s);
+  opacity: 0;
+  transition:
+    opacity var(--motion-fast-duration) var(--motion-ease),
+    var(--theme-transition);
 }
 
-.app-tabs[data-overflow-left]::before {
-  content: '';
+.app-tabs::before {
   left: var(--space-4);
-  box-shadow: inset var(--space-8) 0 var(--space-8) calc(-1 * var(--space-8)) var(--text-1);
+  box-shadow: inset var(--space-8) 0 var(--space-8) calc(-1 * var(--space-8))
+    var(--app-tabs-overflow-shadow);
 }
 
-.app-tabs[data-overflow-right]::after {
-  content: '';
+.app-tabs::after {
   right: var(--space-4);
   box-shadow: inset calc(-1 * var(--space-8)) 0 var(--space-8) calc(-1 * var(--space-8))
-    var(--text-1);
+    var(--app-tabs-overflow-shadow);
+}
+
+.app-tabs[data-overflow-left]::before,
+.app-tabs[data-overflow-right]::after {
+  opacity: 1;
 }
 
 .app-tabs__track {
@@ -304,6 +442,11 @@ watch(
   min-inline-size: 100%;
   inline-size: max-content;
   align-items: stretch;
+}
+
+.app-tabs:not([data-overflow-left], [data-overflow-right]) .app-tabs__track,
+.app-tabs__tab--active {
+  touch-action: pan-y pinch-zoom;
 }
 
 .app-tabs__indicator {
@@ -319,9 +462,29 @@ watch(
   transform: translate3d(var(--tab-x), var(--tab-y), 0);
   transition:
     var(--theme-transition),
-    transform var(--motion-control-duration) var(--motion-segment-ease),
-    inline-size var(--motion-control-duration) var(--motion-ease),
-    block-size var(--motion-control-duration) var(--motion-ease);
+    transform var(--app-tabs-indicator-duration) var(--motion-segment-ease),
+    inline-size var(--app-tabs-indicator-duration) var(--motion-segment-ease),
+    block-size var(--app-tabs-indicator-duration) var(--motion-segment-ease);
+}
+
+.app-tabs--dragging {
+  --app-tabs-indicator-duration: var(--motion-fast-duration);
+}
+
+.app-tabs--dragging .app-tabs__tab {
+  cursor: grabbing;
+  transition: none;
+}
+
+.app-tabs__panel--enter:not([hidden]) {
+  animation: app-tab-enter var(--motion-tab-duration) var(--motion-ease) both;
+}
+
+@keyframes app-tab-enter {
+  from {
+    opacity: 0.55;
+    translate: 0 var(--space-4);
+  }
 }
 
 .app-tabs__tab {
@@ -360,7 +523,8 @@ watch(
   min-width: 0;
 }
 
-.app-tabs__tab:hover:not(.app-tabs__tab--active, :disabled, [aria-disabled='true']) {
+.app-tabs:not(.app-tabs--dragging)
+  .app-tabs__tab:hover:not(.app-tabs__tab--active, :disabled, [aria-disabled='true']) {
   background: var(--surface-hover);
   color: var(--text-1);
 }
@@ -369,7 +533,7 @@ watch(
   color: var(--accent-text);
 }
 
-.app-tabs__tab:active:not(:disabled, [aria-disabled='true']) {
+.app-tabs:not(.app-tabs--dragging) .app-tabs__tab:active:not(:disabled, [aria-disabled='true']) {
   background: var(--accent-soft-2);
   color: var(--accent-text);
 }

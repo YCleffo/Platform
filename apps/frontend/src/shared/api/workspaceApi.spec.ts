@@ -11,6 +11,7 @@ import {
 vi.mock('@/shared/api/core/adminHttp', () => ({
   coreAdminHttp: {
     request: vi.fn(),
+    binary: vi.fn(),
   },
 }));
 
@@ -156,6 +157,34 @@ describe('workspaceApi', () => {
       body: {},
       headers: { 'X-Education-Organization': 'org-1' },
     });
+  });
+
+  it('requests trash thumbnails as organization-scoped blobs', async () => {
+    const signal = new AbortController().signal;
+    const thumbnail = new Blob(['image fixture'], { type: 'image/png' });
+    vi.mocked(coreAdminHttp.binary).mockResolvedValueOnce(thumbnail);
+
+    await expect(workspaceApi.getTrashThumbnail('trash-1', 'org-1', signal)).resolves.toBe(
+      thumbnail,
+    );
+    expect(coreAdminHttp.binary).toHaveBeenCalledWith(
+      '/workspace/trash/trash-1/thumbnail',
+      { 'X-Education-Organization': 'org-1' },
+      signal,
+    );
+  });
+
+  it('enables previews only for confirmed thumbnails and accepts older trash lists', async () => {
+    vi.mocked(coreAdminHttp.request).mockResolvedValueOnce({
+      items: [
+        { id: 'ready', entityType: 'media.asset', thumbnailAvailable: true },
+        { id: 'old', entityType: 'media.asset' },
+        { id: 'pending', entityType: 'media.asset', thumbnailAvailable: false },
+      ],
+    });
+
+    const { items } = await workspaceApi.listTrash({ organizationId: 'org-1' });
+    expect(items.map(({ thumbnailAvailable }) => thumbnailAvailable)).toEqual([true, false, false]);
   });
 
   it('sends one preference and preserves organization overrides alongside global values', async () => {

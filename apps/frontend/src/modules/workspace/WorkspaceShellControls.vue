@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance } from 'vue';
 import type { Router } from 'vue-router';
-import { Bell, ChevronLeft, Clock, Layers, LayoutGrid, Trash2 } from '@/shared/ui/icons';
+import {
+  Bell,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Layers,
+  LayoutGrid,
+  Trash2,
+} from '@/shared/ui/icons';
 import { i18n } from '@/shared/i18n';
 import { shortcutAria, shortcutLabel } from '@/shared/navigation/shortcuts';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
@@ -11,8 +19,9 @@ import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useToast } from '@/shared/composables/useToast';
 import { useOperationsCenter } from './useOperationsCenter';
 import { globalSearchLocation, useHeaderSearch } from '@/shared/navigation/headerSearch';
+import { usePageHistory } from '@/shared/navigation/usePageHistory';
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     showNotifications?: boolean;
     notificationsVariant?: 'ghost' | 'secondary';
@@ -65,18 +74,7 @@ function getRouter(): Router | undefined {
   return vm?.appContext.config.globalProperties.$router as Router | undefined;
 }
 
-const canGoBack = computed(
-  () => props.showBack && typeof window !== 'undefined' && window.history.length > 1,
-);
-
-function goBack(): void {
-  const router = getRouter();
-  if (router) {
-    router.back();
-  } else if (typeof window !== 'undefined') {
-    window.history.back();
-  }
-}
+const { canGoBack, canGoForward, goBack, goForward } = usePageHistory(getRouter());
 
 function startSearch(event: MouseEvent): void {
   if (pageSearch.value) {
@@ -98,7 +96,7 @@ function startSearch(event: MouseEvent): void {
     data-testid="workspace-shell-controls"
   >
     <AppIconButton
-      v-if="canGoBack"
+      v-if="showBack && canGoBack"
       class="ws-shell-controls__back"
       size="s"
       :label="t('nav.back')"
@@ -106,6 +104,19 @@ function startSearch(event: MouseEvent): void {
       @click="goBack"
     >
       <ChevronLeft
+        size="var(--icon-control)"
+        aria-hidden="true"
+      />
+    </AppIconButton>
+    <AppIconButton
+      v-if="showBack && canGoForward"
+      class="ws-shell-controls__back"
+      size="s"
+      :label="t('menus.forward')"
+      data-testid="shell-forward-btn"
+      @click="goForward"
+    >
+      <ChevronRight
         size="var(--icon-control)"
         aria-hidden="true"
       />

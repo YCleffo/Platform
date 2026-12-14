@@ -215,8 +215,14 @@ await context.route('**/api/**', async (route) => {
       quickActions: [],
       recentActivity: [],
     });
+  if (path === '/api/workspace/trash')
+    return core({
+      items: [{
+        id: uuid(850), entityId: uuid(851), entityType: 'media.asset', title: 'Trash fixture.png',
+        deletedAt: now, expiresAt: expiry, thumbnailAvailable: false,
+      }], total: 1, hasMore: false, offset: 0,
+    });
   if (
-    path === '/api/workspace/trash' ||
     path === '/api/workspace/operations' ||
     path === '/api/activity/plugins'
   )
@@ -781,6 +787,7 @@ async function verifyNotificationPanel() {
   const bell = page.getByTestId('shell-notifications-link');
   const panel = page.getByRole('dialog', { name: 'Notifications', exact: true });
   const mark = panel.getByTestId('notif-mark-read');
+  const markAll = panel.getByTestId('notif-preview-mark-all-read');
   const history = panel.getByRole('link', { name: 'All notifications' });
   const path = new URL(page.url()).pathname;
   const sample = {
@@ -825,7 +832,11 @@ async function verifyNotificationPanel() {
       'Opening the preview must not trigger a Close tooltip over the first alert');
     await stableScreenshot(page, `${artifacts}/notifications-anchored.png`);
     await page.keyboard.press('Shift+Tab');
+    assert.ok(await markAll.evaluate(el => el === document.activeElement));
+    await page.keyboard.press('Shift+Tab');
     assert.ok(await history.evaluate(el => el === document.activeElement));
+    await page.keyboard.press('Tab');
+    assert.ok(await markAll.evaluate(el => el === document.activeElement));
     await page.keyboard.press('Tab');
     assert.ok(await panel.getByRole('button', { name: 'Close' }).evaluate(el => el === document.activeElement));
     await page.keyboard.press('Tab');
@@ -852,6 +863,117 @@ async function verifyNotificationPanel() {
     await page.setViewportSize(viewport);
     await page.unroute(listPath);
     await page.unroute(readPath);
+  }
+}
+
+async function verifyNotificationHistoryTable() {
+  const viewport = page.viewportSize();
+  const listPath = /\/api\/notifications\?.*/;
+  const notices = Array.from({ length: 54 }, (_, index) => ({
+    id: uuid(400 + index), category: index % 2 ? 'media' : 'general', kind: 'fixture',
+    title: `History notification ${index + 1}`, body: '', roomId: null, messageId: null,
+    resourceType: null, resourceId: null, resourcePath: '/drive', resourceAvailable: false,
+    parentStudentId: null, priority: 'normal', payload: {}, createdAt: now, readAt: now,
+  }));
+  await page.route(listPath, (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const offset = Number(query.get('offset') ?? 0);
+    const limit = Number(query.get('limit') ?? 25);
+    const search = query.get('q')?.toLowerCase();
+    const filtered = notices.filter(item => !search || item.title.toLowerCase().includes(search));
+    return route.fulfill({ json: { status: 'success', data: {
+      items: filtered.slice(offset, offset + limit), unreadCount: 0, offset,
+      hasMore: offset + limit < filtered.length, total: filtered.length,
+    } } });
+  });
+  try {
+    await page.setViewportSize({ width: 1265, height: 720 });
+    await navigateClientSide(page, '/notifications-center');
+    const label = 'Notification history';
+    const table = page.getByRole('table', { name: label });
+    const vertical = page.getByRole('scrollbar', { name: label }).and(page.locator('[aria-orientation="vertical"]'));
+    const horizontal = page.getByRole('scrollbar', { name: label }).and(page.locator('[aria-orientation="horizontal"]'));
+    const panels = page.getByTestId('notifications-center');
+    const rows = table.getByTestId('notif-item');
+    await rows.last().waitFor();
+    assert.equal(await rows.count(), 25);
+    assert.equal(await table.getByRole('checkbox').count(), 0);
+    await vertical.waitFor();
+    const usesGutter = () => vertical.evaluate(rail => {
+      const scroller = document.getElementById(rail.getAttribute('aria-controls'));
+      return Boolean(scroller?.hasAttribute('data-app-scroll-panel') &&
+        getComputedStyle(scroller).scrollbarWidth === 'none' &&
+        rail.getBoundingClientRect().left >= scroller.getBoundingClientRect().right - 1);
+    });
+    assert.ok(await usesGutter(), 'History should use the table rail beside the viewport');
+    assert.equal(await horizontal.count(), 0);
+    await vertical.press('End');
+    assert.equal(await vertical.getAttribute('aria-valuenow'), '100');
+    assert.equal(await page.locator('#admin-main').evaluate(el => el.scrollTop), 0);
+    await vertical.press('Home');
+    const select = panels.getByRole('button', { name: 'Select', exact: true });
+    await select.focus();
+    await select.press('Enter');
+    await rows.first().getByRole('checkbox').check();
+    const more = panels.getByRole('button', { name: 'More table controls' });
+    await more.click();
+    await panels.getByRole('checkbox', { name: 'Group by category' }).check();
+    assert.equal(await table.locator('th[scope="rowgroup"]').count(), 2);
+    assert.ok(await rows.first().getByRole('checkbox').isChecked());
+    await panels.getByRole('checkbox', { name: 'Group by category' }).uncheck();
+    await more.click();
+    await rows.first().getByRole('checkbox').press('Escape');
+    await rows.first().getByRole('checkbox').waitFor({ state: 'hidden' });
+    assert.ok(await select.evaluate(button => button === document.activeElement));
+    assert.match(await panels.locator('.app-pagination').innerText(), /1\s*\/\s*3/);
+    await panels.getByRole('button', { name: 'Next', exact: true }).click();
+    await rows.getByRole('strong').filter({ hasText: /^History notification 26$/ }).waitFor();
+    assert.equal(await rows.count(), 25);
+    const size = panels.getByRole('button', { name: /Records per page/ });
+    await size.click();
+    await page.getByRole('menuitemradio', { name: '50', exact: true }).click();
+    await rows.getByRole('strong').filter({ hasText: /^History notification 50$/ }).waitFor();
+    assert.equal(await rows.count(), 50);
+    await panels.getByRole('button', { name: 'Next', exact: true }).click();
+    await rows.getByRole('strong').filter({ hasText: /^History notification 54$/ }).waitFor();
+    assert.equal(await rows.count(), 4);
+    await panels.getByRole('button', { name: 'Previous', exact: true }).click();
+    await rows.getByRole('strong').filter({ hasText: /^History notification 1$/ }).waitFor();
+    const search = panels.getByRole('searchbox', { name: 'Search notifications' });
+    await search.fill('History notification 54');
+    await rows.getByRole('strong').filter({ hasText: /^History notification 54$/ }).waitFor();
+    assert.equal(await rows.count(), 1);
+    await search.fill('No matching notification');
+    await search.press('Enter');
+    await panels.getByText('No records match this search.').waitFor();
+    await search.fill('');
+    await rows.getByRole('strong').filter({ hasText: /^History notification 1$/ }).waitFor();
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
+    for (const [theme, appearance] of [
+      ['light', null],
+      ['dark', null],
+      ['dark', { colorMode: 'custom', accentColor: '#FACC15', backgroundColor: '#0F172A' }],
+    ]) {
+      await setAppearance(theme, 'en', appearance);
+      await vertical.waitFor();
+      assert.ok(await usesGutter());
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+      assert.equal(await horizontal.count(), 0);
+    }
+    await more.click();
+    await select.click();
+    const mobileRows = panels.getByTestId('notif-item');
+    await mobileRows.first().getByRole('checkbox').check();
+    await panels.getByRole('button', { name: 'Exit selection mode' }).click();
+    assert.equal(await mobileRows.first().getByRole('checkbox').count(), 0);
+  } finally {
+    await page.evaluate(() => document.documentElement.style.removeProperty('--ui-font-scale'));
+    await page.emulateMedia({ reducedMotion: null });
+    await setAppearance('light', 'en', { colorMode: 'default' });
+    await page.setViewportSize(viewport);
+    await page.unroute(listPath);
   }
 }
 
@@ -986,6 +1108,55 @@ async function setTouchEmulation(enabled) {
   );
 }
 
+async function assertMessengerFillsViewport() {
+  const messenger = page.locator('.uchat');
+  await messenger.waitFor();
+  const layout = await messenger.evaluate((chat) => {
+    const main = chat.closest('main');
+    const frame = main.getBoundingClientRect();
+    const style = getComputedStyle(main);
+    const box = chat.getBoundingClientRect();
+    return {
+      leftGap: box.left - frame.left - parseFloat(style.paddingLeft),
+      rightGap: frame.right - box.right - parseFloat(style.paddingRight),
+      bottomGap: frame.bottom - box.bottom - parseFloat(style.paddingBottom),
+      outerOverflow: main.scrollHeight - main.clientHeight,
+    };
+  });
+  assert.ok(Object.values(layout).every((gap) => Math.abs(gap) <= 1),
+    `Messenger fills the shell with internal scrolling: ${JSON.stringify(layout)}`);
+}
+
+async function assertMessengerFolderDrag(touch) {
+  const tabs = page.locator('.uchat__room-tabs');
+  const unread = tabs.locator('[data-tab-value="unread"]');
+  const start = await tabs.getByRole('tab', { selected: true }).boundingBox();
+  const target = await unread.boundingBox();
+  const from = { x: start.x + start.width / 2, y: start.y + start.height / 2 };
+  const to = { x: target.x + target.width / 2, y: target.y + target.height / 2 };
+  let client;
+  try {
+    if (touch) {
+      client = await page.context().newCDPSession(page);
+      await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+      await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [to] });
+    } else {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y);
+    }
+    await unread.and(tabs.getByRole('tab', { selected: true })).waitFor();
+    assert.ok((await tabs.getAttribute('class')).includes('app-tabs--dragging'));
+  } finally {
+    if (client) {
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await client.detach();
+    } else {
+      await page.mouse.up();
+    }
+  }
+}
+
 async function assertTouchTargets(selectors, label) {
   const failures = await page.evaluate((selectors) => {
     const seen = new Set();
@@ -1046,6 +1217,71 @@ async function setAppearance(theme, language, appearance = null) {
         (document.documentElement.dataset.colorMode ?? 'default') === appearance.colorMode),
     { theme, language, appearance },
   );
+}
+
+async function verifyGlobalSearchLayout() {
+  const search = page.getByTestId('global-search-page');
+  const navigation = search.locator('.workspace-navigation nav');
+  const categories = search.getByTestId('search-category-tabs');
+  const scope = search.getByTestId('search-scope-toggle').getByRole('tablist');
+  const header = page.locator('.app-layout__header-search--global .app-layout__search-content');
+  await page.getByTestId('global-search-input').waitFor();
+
+  for (const [width, fontScale] of [[1440, 1], [320, 1.4]]) {
+    await page.setViewportSize({ width, height: 900 });
+    await setAppearance('dark', 'en', { fontScale, animations: false });
+    const [bar, nav, tabs, scopeTabs] = await Promise.all(
+      [header, navigation, categories, scope].map((locator) => locator.boundingBox()),
+    );
+    for (const panel of [bar, nav]) {
+      assert.ok(Math.abs(panel.x - tabs.x) < 1 && Math.abs(panel.width - tabs.width) < 1,
+        'Search field group, navigation, and categories share their inline edges');
+    }
+    assert.ok([nav, scopeTabs].every((panel) => Math.abs(panel.height - tabs.height) < 1));
+    assert.ok(scopeTabs.x + scopeTabs.width <= tabs.x + tabs.width + 1);
+    assert.ok(tabs.y - nav.y - nav.height >= 7, 'Navigation and categories have a visible gap');
+  }
+
+  await search.locator('[data-testid="search-category-tabs"][data-overflow-right="true"]').waitFor();
+  const shadows = [];
+  for (const strength of ['none', 'subtle', 'strong']) {
+    await setAppearance('dark', 'en', { shadows: strength });
+    shadows.push(await categories.evaluate((node) => getComputedStyle(node, '::after').boxShadow));
+  }
+  assert.equal(new Set(shadows).size, 3, 'Tab edge shadows follow shadow intensity');
+  await setAppearance('dark', 'en', { fontScale: 1, animations: true, shadows: 'normal' });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+}
+
+async function verifyTrashConfirmationLayout() {
+  const originalViewport = page.viewportSize();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByTestId('trash-empty-btn').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.waitFor();
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    const geometry = await dialog.evaluate((panel) => {
+      const description = panel.querySelector('.app-dialog__description');
+      const footer = panel.querySelector('.app-dialog__footer');
+      const descriptionStyle = getComputedStyle(description);
+      const footerStyle = getComputedStyle(footer);
+      return {
+        gap: parseFloat(descriptionStyle.paddingBlockEnd),
+        descriptionInset: descriptionStyle.paddingInlineStart,
+        footerInset: footerStyle.paddingInlineStart,
+        footerTop: footerStyle.paddingBlockStart,
+        footerBottom: footerStyle.paddingBlockEnd,
+        fits: panel.scrollWidth <= panel.clientWidth + 1,
+      };
+    });
+    assert.ok(geometry.gap >= 12 && geometry.fits);
+    assert.equal(geometry.descriptionInset, geometry.footerInset);
+    assert.equal(geometry.footerTop, geometry.footerBottom);
+  }
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  await page.setViewportSize(originalViewport);
 }
 
 async function educationMatrix(label) {
@@ -1536,17 +1772,24 @@ try {
     'Every named route needs a style matrix entry',
   );
   await coreLogin();
+  await navigateClientSide(page, '/chat');
+  await assertMessengerFillsViewport();
+  await assertMessengerFolderDrag(false);
+  await page.setViewportSize({ width: 1440, height: 1200 });
+  await assertMessengerFillsViewport();
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await navigateClientSide(page, '/settings/developer');
   await page.waitForURL((url) => url.pathname === '/admin/accounts');
   await page.locator('.admin-resource').waitFor();
   await verifyNotificationPanel();
+  await verifyNotificationHistoryTable();
   await verifyDriveNavigation();
   for (const [path, selector] of coreRoutes) {
     await openStyleRoute(path, selector);
     if (path === '/admin' || path === '/admin/superadmin') {
       const capacity = page.getByTestId('platform-disk');
-      await capacity.locator('dd').first().waitFor();
-      assert.deepEqual(await capacity.locator('dd').allTextContents(), ['6 GB', '10 GB']);
+      await capacity.getByText('6 GB free of 10 GB', { exact: true }).waitFor();
+      assert.equal(await capacity.getByRole('meter').getAttribute('aria-valuenow'), '40');
     }
     if (['/workspace', '/modules', '/search', '/trash', '/notifications-center'].includes(path)) {
       const shell = page.locator('.app-layout__controls');
@@ -1563,6 +1806,8 @@ try {
       ])
         assert.equal(await shell.getByTestId(id).count(), 0, `Workspace tabs already provide ${id}`);
     }
+    if (path === '/search') await verifyGlobalSearchLayout();
+    if (path === '/trash') await verifyTrashConfirmationLayout();
     await matrix(path);
     if (path === '/admin')
       await stableScreenshot(page, `${artifacts}/typography-dashboard-desktop.png`);
@@ -1579,11 +1824,14 @@ try {
   await navigateClientSide(page, '/chat');
   await page.locator('.app-tabs__tab').first().waitFor();
   await assertTouchTargets(['.app-tabs__tab'], '/chat');
+  await assertMessengerFolderDrag(true);
   await navigateClientSide(page, `/chat/${roomId}`);
   await page.locator('.uchat__composer textarea').waitFor();
+  await assertMessengerFillsViewport();
   await assertTouchTargets(['.uchat__composer textarea'], `/chat/${roomId}`);
   await page.setViewportSize({ width: 320, height: 680 });
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
+  await assertMessengerFillsViewport();
   await verifyChatActions(page);
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1'));
   await page.setViewportSize({ width: 393, height: 900 });

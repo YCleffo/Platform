@@ -10,8 +10,8 @@ final readonly class ListAccounts
         private AccountRepository $repository,
     ) {}
 
-    public function execute(int $limit, int $offset, string $search = ''): AccountPage
+    public function execute(int $limit, int $offset, string $search = '', bool $includeStatusCounts = false): AccountPage
     {
-        return $this->repository->findPage($limit, $offset, $search);
+        return $this->repository->findPage($limit, $offset, $search, $includeStatusCounts);
     }
 }

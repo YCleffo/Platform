@@ -14,7 +14,16 @@ This separate PHP/Symfony service owns `/api/control/*`, the plan catalog, custo
 | `config/`, `public/`, `bin/console` | Configuration and HTTP and CLI entry points |
 | `migrations/`, `tests/` | Doctrine migrations and tests |
 
-The [root README](../../README.en.md#getting-started) starts Commercial through the `control` Compose profile. Check HTTP health on [local port 8090](http://127.0.0.1:8090/health). The customer portal is at `/cabinet`, and operators sign in separately at `/operator`. A Core session does not grant operator access.
+The [root README](../../README.en.md#getting-started) starts Commercial through the `control` Compose profile. Compose and Vite use `CONTROL_PORT` from the root `.env`. The default health URL is [`127.0.0.1:8090/health`](http://127.0.0.1:8090/health). The customer portal is at `/cabinet`. Access to `/operator` requires a separate Commercial session and operator permissions.
+
+Locally, `control-plane`, `control-scheduler`, and `control-outbox-worker` share one development image. Compose Watch synchronizes PHP edits from the checkout into the containers' filesystems. Restart the relevant worker container after changing its code. Run these commands after changing Composer dependencies or the Dockerfile.
+
+```powershell
+docker compose --profile control build control-plane
+docker compose --profile control up -d --no-deps control-plane control-scheduler control-outbox-worker
+```
+
+On staging and production, the HTTP service, scheduler, and mail worker run from the `app` image with the [production Compose override](../../compose.prod.yaml).
 
 `composer analyse` runs PHPStan. Run `composer test` only with an isolated test configuration. Follow the [safe upgrade procedure](../../docs/operations/SAFE_DATABASE_UPGRADE.en.md) for an existing database.
 

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { codeLabel, moduleLabel } from '@/shared/i18n/codeLabel';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { Layers, RotateCw } from '@/shared/ui/icons';
+import { useWorkspacePreference } from '@/shared/composables/useWorkspacePreference';
 import {
   workspaceApi,
   type WorkspaceDashboardResponse,
@@ -13,8 +14,11 @@ import {
 } from '@/shared/api/workspaceApi';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { formatDateTime } from '@/shared/formatting/date';
+import { formatNumber } from '@/shared/formatting/number';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
+import AppSortableList from '@/shared/ui/fields/AppSortableList.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
@@ -22,8 +26,11 @@ import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { useRecentOperations } from './useRecentOperations';
 import { useOperationsCenter } from './useOperationsCenter';
@@ -47,12 +54,14 @@ const dashboard = ref<WorkspaceDashboardResponse | null>(null);
 const summaryCards = computed<WorkspaceSummaryItem[]>(() => {
   const raw = dashboard.value?.summary;
   if (!raw) return [];
-  if (Array.isArray(raw)) return raw;
-  return Object.entries(raw).map(([key, value]) => ({
-    key,
-    label: codeLabel(`workspace.counters.${key}`, key, 'workspace.summaryTitle'),
-    value,
-  }));
+  const cards = Array.isArray(raw)
+    ? raw
+    : Object.entries(raw).map(([key, value]) => ({
+        key,
+        label: codeLabel(`workspace.counters.${key}`, key, 'workspace.summaryTitle'),
+        value,
+      }));
+  return cards.filter(({ value }) => value !== 0 && value !== '0' && String(value).trim() !== '');
 });
 
 const {
@@ -80,6 +89,102 @@ const quickActions = computed(() =>
 function dashboardLabel(id: string, fallback: string): string {
   const key = `workspace.dashboardLabels.${id.replaceAll('.', '_')}`;
   return te(key) ? t(key) : fallback;
+}
+
+type DashboardBlock =
+  | { id: string; title: string; kind: 'summary' | 'actions' | 'activity' | 'operations' }
+  | {
+      id: string;
+      title: string;
+      kind: 'widget';
+      widget: WorkspaceDashboardResponse['widgets'][number];
+    };
+
+const availableBlocks = computed(() => {
+  const current = dashboard.value;
+  if (!current) return [];
+  const blocks: DashboardBlock[] = [];
+  if (summaryCards.value.length) {
+    blocks.push({ id: 'summary', kind: 'summary', title: t('workspace.summaryTitle') });
+  }
+  if (quickActions.value.length) {
+    blocks.push({ id: 'actions', kind: 'actions', title: t('workspace.quickActionsTitle') });
+  }
+  for (const widget of current.widgets) {
+    if (widget.items?.length) {
+      blocks.push({
+        id: widget.id,
+        kind: 'widget',
+        title: dashboardLabel(widget.id, widget.title),
+        widget,
+      });
+    }
+  }
+  if (current.recentActivity.length) {
+    blocks.push({ id: 'activity', kind: 'activity', title: t('workspace.recentActivityTitle') });
+  }
+  if (recentOps.value.length) {
+    blocks.push({
+      id: 'operations',
+      kind: 'operations',
+      title: t('workspace.recentOperationsTitle'),
+    });
+  }
+  return blocks;
+});
+
+function readLayout(raw: unknown): { order: string[]; hidden: string[] } {
+  const layout = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const ids = (value: unknown) =>
+    Array.isArray(value)
+      ? [
+          ...new Set(
+            value.filter((id): id is string => typeof id === 'string' && id.length <= 128),
+          ),
+        ].slice(0, 100)
+      : [];
+  return { order: ids(layout.order), hidden: ids(layout.hidden) };
+}
+
+const canCustomize = computed(() => availableBlocks.value.length > 1);
+const layoutOpen = ref(false);
+const layoutId = useId();
+const { value: layout, ready: layoutReady } = useWorkspacePreference(
+  () => 'dashboard.layout',
+  readLayout,
+  undefined,
+  () => canCustomize.value,
+);
+const blocksById = computed(() => new Map(availableBlocks.value.map((block) => [block.id, block])));
+const orderedBlocks = computed(() => {
+  const ids = new Set([...layout.value.order, ...blocksById.value.keys()]);
+  return [...ids].flatMap((id) => {
+    const block = blocksById.value.get(id);
+    return block ? [block] : [];
+  });
+});
+const visibleBlocks = computed(() =>
+  canCustomize.value
+    ? orderedBlocks.value.filter(({ id }) => !layout.value.hidden.includes(id))
+    : availableBlocks.value,
+);
+const blockOrder = computed({
+  get: () => orderedBlocks.value.map(({ id }) => id),
+  set: (order: string[]) => {
+    layout.value = {
+      ...layout.value,
+      order: [...order, ...layout.value.order.filter((id) => !blocksById.value.has(id))],
+    };
+  },
+});
+
+function setBlockVisible(id: string, visible: boolean): void {
+  layout.value = {
+    ...layout.value,
+    hidden: visible
+      ? layout.value.hidden.filter((key) => key !== id)
+      : [...layout.value.hidden, id],
+  };
 }
 
 let loadSeq = 0;
@@ -141,6 +246,7 @@ async function runQuickAction(action: WorkspaceQuickAction): Promise<void> {
 }
 
 watch([() => operations.organizationId, coreAdminSessionEpoch], () => {
+  layoutOpen.value = false;
   dashboard.value = null;
   void loadDashboard();
 });
@@ -182,18 +288,41 @@ onBeforeUnmount(() => {
       </template>
     </WorkspaceNavigation>
 
-    <AppDropdown
-      v-if="operations.organizations.length > 1"
-      id="workspace-org-dropdown"
-      data-testid="workspace-org-select"
-      :model-value="operations.organizationId ?? ''"
-      :label="t('workspace.organizationLabel')"
-      :options="operations.organizations.map((o) => ({ value: o.id, label: o.name }))"
-      @update:model-value="handleOrganizationChange"
-    />
+    <AppToolbar
+      v-if="operations.organizations.length > 1 || canCustomize"
+      inline-filters
+    >
+      <template
+        v-if="operations.organizations.length > 1"
+        #filters
+      >
+        <AppDropdown
+          id="workspace-org-dropdown"
+          data-testid="workspace-org-select"
+          :model-value="operations.organizationId ?? ''"
+          :label="t('workspace.organizationLabel')"
+          :options="operations.organizations.map((o) => ({ value: o.id, label: o.name }))"
+          fit="content"
+          @update:model-value="handleOrganizationChange"
+        />
+      </template>
+      <template
+        v-if="canCustomize"
+        #actions
+      >
+        <AppButton
+          leading-icon="settings"
+          variant="secondary"
+          :disabled="!layoutReady"
+          @click="layoutOpen = true"
+        >
+          {{ t('workspace.dashboardLayout') }}
+        </AppButton>
+      </template>
+    </AppToolbar>
 
     <AppSkeleton
-      v-if="loading && !dashboard"
+      v-if="(loading && !dashboard) || (canCustomize && !layoutReady)"
       variant="card"
       :lines="4"
     />
@@ -225,83 +354,82 @@ onBeforeUnmount(() => {
         {{ $t('workspace.someWidgetsUnavailable') }}
       </p>
 
-      <!-- Summary Counters -->
-      <section
-        v-if="summaryCards.length > 0"
-        class="ws-dashboard__section"
+      <div
+        v-if="visibleBlocks.length"
+        class="ws-dashboard__grid"
       >
-        <div class="ws-dashboard__summary-grid">
-          <AppCard
-            v-for="card in summaryCards"
-            :key="card.key"
-            class="ws-summary-card"
-          >
-            <span class="ws-summary-card__label">{{ card.label }}</span>
-            <strong class="ws-summary-card__value">{{ card.value }}</strong>
-            <RouterLink
-              v-if="card.route"
-              :to="card.route"
-              class="ws-summary-card__link"
-            >
-              {{ $t('workspace.openItem') }}
-            </RouterLink>
-          </AppCard>
-        </div>
-      </section>
-
-      <!-- Quick Actions -->
-      <section
-        v-if="quickActions.length"
-        :aria-label="t('workspace.quickActionsTitle')"
-      >
-        <div class="ws-dashboard__actions-grid">
-          <AppButton
-            v-for="action in quickActions"
-            :key="action.id"
-            :variant="action.dangerous ? 'danger' : 'secondary'"
-            @click="runQuickAction(action)"
-          >
-            {{ dashboardLabel(action.id, action.title) }}
-          </AppButton>
-        </div>
-      </section>
-
-      <!-- Widgets -->
-      <section class="ws-dashboard__section">
-        <div
-          v-if="dashboard.widgets.length > 0"
-          class="ws-dashboard__widgets-grid"
+        <template
+          v-for="block in visibleBlocks"
+          :key="block.id"
         >
-          <AppCard
-            v-for="widget in dashboard.widgets"
-            :key="widget.id"
-            class="ws-widget"
+          <section
+            v-if="block.kind === 'summary'"
+            class="ws-dashboard__summary-grid ws-dashboard__full"
+            :aria-label="block.title"
           >
-            <header class="ws-widget__head">
-              <div>
-                <h3 class="ws-widget__title">{{ dashboardLabel(widget.id, widget.title) }}</h3>
-                <p
-                  v-if="widget.description"
-                  class="ws-widget__desc"
-                >
-                  {{ widget.description }}
-                </p>
-              </div>
+            <AppCard
+              v-for="card in summaryCards"
+              :key="card.key"
+              class="ws-summary-card"
+            >
+              <span class="ws-summary-card__label">{{ card.label }}</span>
+              <strong class="ws-summary-card__value">
+                {{ typeof card.value === 'number' ? formatNumber(card.value, locale) : card.value }}
+              </strong>
               <RouterLink
-                v-if="widget.route"
-                :to="widget.route"
-                class="ws-widget__more"
+                v-if="card.route"
+                :to="card.route"
+                class="ws-summary-card__link"
               >
                 {{ $t('workspace.openItem') }}
               </RouterLink>
-            </header>
+            </AppCard>
+          </section>
 
+          <section
+            v-else-if="block.kind === 'actions'"
+            class="ws-dashboard__actions-grid ws-dashboard__full"
+            :aria-label="block.title"
+          >
+            <AppButton
+              v-for="action in quickActions"
+              :key="action.id"
+              :variant="action.dangerous ? 'danger' : 'secondary'"
+              @click="runQuickAction(action)"
+            >
+              {{ dashboardLabel(action.id, action.title) }}
+            </AppButton>
+          </section>
+
+          <AppPageSection
+            v-else-if="block.kind === 'widget'"
+            :title="block.title"
+            class="ws-widget"
+          >
+            <template
+              v-if="block.widget.route"
+              #actions
+            >
+              <AppButton
+                icon="arrow-right"
+                variant="ghost"
+                size="s"
+                :label="t('workspace.openBlock', { name: block.title })"
+                :to="block.widget.route"
+              />
+            </template>
+            <p
+              v-if="block.widget.description"
+              class="app-caption"
+            >
+              {{ block.widget.description }}
+            </p>
             <ul
-              v-if="widget.items && widget.items.length > 0"
               class="ws-widget__list"
+              role="list"
             >
               <li
-                v-for="item in widget.items"
+                v-for="item in block.widget.items"
                 :key="item.id"
                 class="ws-widget__item"
               >
@@ -312,7 +440,7 @@ onBeforeUnmount(() => {
                     class="ws-widget__item-link"
                   >
                     {{
-                      widget.id === 'workspace.operations' ? operationTitle(item.title) : item.title
+                      block.id === 'workspace.operations' ? operationTitle(item.title) : item.title
                     }}
                   </RouterLink>
                   <strong
@@ -320,7 +448,7 @@ onBeforeUnmount(() => {
                     class="ws-widget__item-title"
                   >
                     {{
-                      widget.id === 'workspace.operations' ? operationTitle(item.title) : item.title
+                      block.id === 'workspace.operations' ? operationTitle(item.title) : item.title
                     }}
                   </strong>
                   <span
@@ -334,154 +462,175 @@ onBeforeUnmount(() => {
                   v-if="item.badge || item.status"
                   variant="neutral"
                 >
-                  {{ item.badge ?? (item.status && operationStatusLabel(item.status)) }}
+                  {{
+                    item.badge ??
+                    (item.status &&
+                      (block.id === 'device_management.alerts'
+                        ? codeLabel(`education.device_${item.status.toLowerCase()}`, item.status)
+                        : operationStatusLabel(item.status)))
+                  }}
                 </AppBadge>
               </li>
             </ul>
-            <p
-              v-else
-              class="ws-dashboard__muted"
-            >
-              {{ widget.emptyText ?? $t('workspace.noRecentActivity') }}
-            </p>
-          </AppCard>
-        </div>
-        <AppEmptyState
-          v-else
-          :title="$t('workspace.noWidgets')"
-        />
-      </section>
+          </AppPageSection>
 
-      <!-- Recent Activity & Recent Operations -->
-      <div class="ws-dashboard__bottom-grid">
-        <AppCard class="ws-widget">
-          <h2 class="ws-widget__title">{{ $t('workspace.recentActivityTitle') }}</h2>
-          <ul
-            v-if="dashboard.recentActivity.length > 0"
-            class="ws-widget__list"
+          <AppPageSection
+            v-else-if="block.kind === 'activity'"
+            :title="block.title"
+            class="ws-widget"
           >
-            <li
-              v-for="entry in dashboard.recentActivity"
-              :key="entry.id"
-              class="ws-widget__item"
+            <ul
+              class="ws-widget__list"
+              role="list"
             >
-              <div class="ws-widget__item-copy">
-                <RouterLink
-                  v-if="entry.route"
-                  :to="entry.route"
-                  class="ws-widget__item-link"
+              <li
+                v-for="entry in dashboard.recentActivity"
+                :key="entry.id"
+                class="ws-widget__item"
+              >
+                <div class="ws-widget__item-copy">
+                  <RouterLink
+                    v-if="entry.route"
+                    :to="entry.route"
+                    class="ws-widget__item-link"
+                  >
+                    {{ entry.type === 'operation' ? operationTitle(entry.title) : entry.title }}
+                  </RouterLink>
+                  <strong
+                    v-else
+                    class="ws-widget__item-title"
+                  >
+                    {{ entry.type === 'operation' ? operationTitle(entry.title) : entry.title }}
+                  </strong>
+                  <span class="ws-widget__item-sub">
+                    {{ entry.subtitle ? `${entry.subtitle} · ` : ''
+                    }}{{
+                      formatDateTime(entry.createdAt, locale, auth.identity?.timezone ?? undefined)
+                    }}
+                  </span>
+                </div>
+                <AppBadge
+                  v-if="entry.category || entry.status"
+                  variant="neutral"
                 >
-                  {{ entry.type === 'operation' ? operationTitle(entry.title) : entry.title }}
-                </RouterLink>
-                <strong
-                  v-else
-                  class="ws-widget__item-title"
-                >
-                  {{ entry.type === 'operation' ? operationTitle(entry.title) : entry.title }}
-                </strong>
-                <span class="ws-widget__item-sub">
-                  {{ entry.subtitle ? `${entry.subtitle} · ` : ''
-                  }}{{
-                    formatDateTime(entry.createdAt, locale, auth.identity?.timezone ?? undefined)
+                  {{
+                    entry.category
+                      ? moduleLabel(entry.category)
+                      : entry.status && operationStatusLabel(entry.status)
                   }}
-                </span>
-              </div>
-              <AppBadge
-                v-if="entry.category || entry.status"
-                variant="neutral"
-              >
-                {{
-                  entry.category
-                    ? moduleLabel(entry.category)
-                    : entry.status && operationStatusLabel(entry.status)
-                }}
-              </AppBadge>
-            </li>
-          </ul>
-          <p
-            v-else
-            class="ws-dashboard__muted"
-          >
-            {{ $t('workspace.noRecentActivity') }}
-          </p>
-        </AppCard>
+                </AppBadge>
+              </li>
+            </ul>
+          </AppPageSection>
 
-        <AppCard class="ws-widget">
-          <header class="ws-widget__head">
-            <h2 class="ws-widget__title">{{ $t('workspace.recentOperationsTitle') }}</h2>
-            <div class="ws-widget__controls">
-              <AppIconButton
-                v-if="recentUnavailable"
-                :label="t('common.retry')"
-                :disabled="recentBusy"
-                @click="retryRecentLimit"
-              >
-                <RotateCw
-                  size="var(--icon-control)"
-                  aria-hidden="true"
-                />
-              </AppIconButton>
-              <AppDropdown
-                v-else-if="showRecentLimit"
-                id="workspace-recent-limit"
-                :model-value="String(recentLimit)"
-                :options="recentLimitOptions"
-                :label="t('workspace.recentOperationsLimit')"
-                :tooltip="t('workspace.recentOperationsLimit')"
-                :disabled="recentBusy"
-                fit="content"
-                @update:model-value="selectLimit"
-              />
-              <AppIconButton
-                :label="t('workspace.openOperations')"
-                @click="operations.drawerOpen = true"
-              >
-                <Layers
-                  size="var(--icon-control)"
-                  aria-hidden="true"
-                />
-              </AppIconButton>
-            </div>
-          </header>
-          <ul
-            v-if="recentOps.length > 0"
-            class="ws-widget__list"
-          >
-            <li
-              v-for="op in recentOps"
-              :key="op.id"
-              class="ws-widget__item"
-            >
-              <div class="ws-widget__item-copy">
-                <strong class="ws-widget__item-title">
-                  {{ operationTitle(op.actionCode, op.title) }}
-                </strong>
-                <span class="ws-widget__item-sub">
-                  {{ formatDateTime(op.updatedAt, locale, auth.identity?.timezone ?? undefined) }}
-                </span>
-              </div>
-              <AppBadge
-                :variant="
-                  op.status === 'failed'
-                    ? 'danger'
-                    : op.status === 'completed'
-                      ? 'success'
-                      : 'primary'
-                "
-              >
-                {{ operationStatusLabel(op.status) }}
-              </AppBadge>
-            </li>
-          </ul>
-          <p
+          <AppPageSection
             v-else
-            class="ws-dashboard__muted"
+            :title="block.title"
+            class="ws-widget"
           >
-            {{ $t('workspace.operationsEmpty') }}
-          </p>
-        </AppCard>
+            <template #actions>
+              <div class="ws-widget__controls">
+                <AppIconButton
+                  v-if="recentUnavailable"
+                  :label="t('common.retry')"
+                  :disabled="recentBusy"
+                  @click="retryRecentLimit"
+                >
+                  <RotateCw
+                    size="var(--icon-control)"
+                    aria-hidden="true"
+                  />
+                </AppIconButton>
+                <AppDropdown
+                  v-else-if="showRecentLimit"
+                  id="workspace-recent-limit"
+                  :model-value="String(recentLimit)"
+                  :options="recentLimitOptions"
+                  :label="t('workspace.recentOperationsLimit')"
+                  :tooltip="t('workspace.recentOperationsLimit')"
+                  :disabled="recentBusy"
+                  fit="content"
+                  @update:model-value="selectLimit"
+                />
+                <AppIconButton
+                  :label="t('workspace.openOperations')"
+                  @click="operations.drawerOpen = true"
+                >
+                  <Layers
+                    size="var(--icon-control)"
+                    aria-hidden="true"
+                  />
+                </AppIconButton>
+              </div>
+            </template>
+            <ul
+              class="ws-widget__list"
+              role="list"
+            >
+              <li
+                v-for="op in recentOps"
+                :key="op.id"
+                class="ws-widget__item"
+              >
+                <div class="ws-widget__item-copy">
+                  <strong class="ws-widget__item-title">
+                    {{ operationTitle(op.actionCode, op.title) }}
+                  </strong>
+                  <span class="ws-widget__item-sub">
+                    {{ formatDateTime(op.updatedAt, locale, auth.identity?.timezone ?? undefined) }}
+                  </span>
+                </div>
+                <AppBadge
+                  :variant="
+                    op.status === 'failed'
+                      ? 'danger'
+                      : op.status === 'completed'
+                        ? 'success'
+                        : 'primary'
+                  "
+                >
+                  {{ operationStatusLabel(op.status) }}
+                </AppBadge>
+              </li>
+            </ul>
+          </AppPageSection>
+        </template>
       </div>
+      <AppEmptyState
+        v-else
+        :title="t(canCustomize ? 'workspace.dashboardAllHidden' : 'workspace.noRecentActivity')"
+      />
     </template>
+
+    <AppDialog
+      v-model="layoutOpen"
+      :title="t('workspace.dashboardLayout')"
+      :description="t('workspace.dashboardLayoutHint')"
+      size="s"
+    >
+      <AppSortableList
+        v-model="blockOrder"
+        :item-label="(id) => blocksById.get(id)?.title ?? ''"
+      >
+        <template #actions="{ item }">
+          <AppCheckbox
+            :id="`${layoutId}-${item}`"
+            :label="t('workspace.showBlock', { name: blocksById.get(item)?.title })"
+            :model-value="!layout.hidden.includes(item)"
+            hide-label
+            @update:model-value="setBlockVisible(item, $event)"
+          />
+        </template>
+      </AppSortableList>
+      <template #footer>
+        <AppButton
+          variant="secondary"
+          @click="layout = readLayout(undefined)"
+        >
+          {{ t('workspace.dashboardLayoutReset') }}
+        </AppButton>
+      </template>
+    </AppDialog>
 
     <AppConfirmDialog
       v-bind="confirmation"
@@ -492,15 +641,9 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.ws-dashboard__section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-}
-
 .ws-dashboard__summary-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
   gap: var(--space-12);
 }
 
@@ -537,17 +680,15 @@ onBeforeUnmount(() => {
   gap: var(--space-8);
 }
 
-.ws-dashboard__widgets-grid,
-.ws-dashboard__bottom-grid {
+.ws-dashboard__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  align-items: start;
   gap: var(--space-16);
 }
 
-.ws-widget {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
+.ws-dashboard__full {
+  grid-column: 1 / -1;
 }
 
 .ws-widget__controls {
@@ -556,54 +697,28 @@ onBeforeUnmount(() => {
   gap: var(--space-8);
 }
 
-.ws-widget__head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-10);
-}
-
-.ws-widget__title {
-  font-size: var(--type-h3-size);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  color: var(--text-1);
-}
-
-.ws-widget__desc {
-  margin-top: var(--space-4);
-  color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
-}
-
-.ws-widget__more {
-  flex: 0 0 auto;
-  font-size: var(--type-link-small-size);
-  line-height: var(--type-link-small-line);
-  font-weight: var(--type-link-small-weight);
-}
-
 .ws-widget__list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .ws-widget__item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-10);
-  padding: var(--space-8) var(--space-10);
-  border-radius: var(--radius-control-m);
-  background: var(--surface);
-  border: var(--control-stroke) solid var(--border);
+  padding-block: var(--space-8);
+}
+
+.ws-widget__item + .ws-widget__item {
+  border-block-start: var(--control-stroke) solid var(--border);
+  transition: var(--theme-transition);
 }
 
 .ws-widget__item-copy {
+  flex: 1 1 8rem;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -615,9 +730,7 @@ onBeforeUnmount(() => {
   font-size: var(--type-body-medium-size);
   line-height: var(--type-body-medium-line);
   font-weight: var(--type-body-medium-emphasis-weight);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .ws-widget__item-sub,

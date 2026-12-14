@@ -8,18 +8,15 @@ import {
 import { ApiError } from '@/shared/api/errors';
 import { useToast } from '@/shared/composables/useToast';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import { chatT } from '@/modules/chat/chatI18n';
+import {
+  defaultCollectionPageSize,
+  readCollectionPageSize,
+} from '@/shared/ui/data/collectionPreferences';
 import { useNotifications } from './useNotifications';
-import { notificationCategoryLabelKey } from './notificationCategories';
-
-export interface InboxGroup {
-  key: string;
-  label: string;
-  items: NotificationItem[];
-}
 
 interface InboxOptions {
-  pageSize?: number;
+  preview?: boolean;
+  searchKinds: (query: string) => string[];
   organizationId: () => string;
   personId: () => string;
   parentStudentId: () => string | undefined;
@@ -45,13 +42,18 @@ export function useNotificationInbox(options: InboxOptions) {
   const groupedView = ref(false);
   const unreadOnly = ref(false);
   const includeArchived = ref(false);
+  const query = ref('');
+  const search = ref('');
   const offset = ref(0);
-  const pageSize = options.pageSize ?? 50;
+  const pageSize = ref(options.preview ? 5 : defaultCollectionPageSize);
+  const total = ref<number | null>(null);
   const hasMore = ref(false);
   const loading = ref(false);
   const loadError = ref('');
   const selectedIds = ref<string[]>([]);
+  const selecting = ref(false);
   const bulkBusy = ref(false);
+  const markingAllRead = ref(false);
 
   let latestRequest = 0;
   let listController: AbortController | null = null;
@@ -89,27 +91,6 @@ export function useNotificationInbox(options: InboxOptions) {
     toast.error(resolveErrorMessage(error));
   }
 
-  const displayedGroups = computed<InboxGroup[]>(() => {
-    if (!groupedView.value) {
-      return [{ key: 'all', label: '', items: items.value }];
-    }
-    const map = new Map<string, InboxGroup>();
-    for (const item of items.value) {
-      const key = item.groupKey || item.category;
-      let group = map.get(key);
-      if (!group) {
-        group = { key, label: chatT(notificationCategoryLabelKey(item.category)), items: [] };
-        map.set(key, group);
-      }
-      group.items.push(item);
-    }
-    return Array.from(map.values());
-  });
-
-  const allSelected = computed(
-    () => items.value.length > 0 && selectedIds.value.length === items.value.length,
-  );
-
   const hasSelectedRead = computed(() =>
     items.value.some(
       (item) => selectedIds.value.includes(item.id) && item.readAt && !item.archivedAt,
@@ -119,26 +100,6 @@ export function useNotificationInbox(options: InboxOptions) {
   const hasSelectedArchived = computed(() =>
     items.value.some((item) => selectedIds.value.includes(item.id) && item.archivedAt),
   );
-
-  function isSelected(id: string): boolean {
-    return selectedIds.value.includes(id);
-  }
-
-  function toggleSelect(id: string): void {
-    if (isSelected(id)) {
-      selectedIds.value = selectedIds.value.filter((x) => x !== id);
-    } else {
-      selectedIds.value = [...selectedIds.value, id];
-    }
-  }
-
-  function toggleSelectAll(): void {
-    if (allSelected.value) {
-      selectedIds.value = [];
-    } else {
-      selectedIds.value = items.value.map((it) => it.id);
-    }
-  }
 
   async function refresh(): Promise<void> {
     const scope = currentScope();
@@ -154,8 +115,12 @@ export function useNotificationInbox(options: InboxOptions) {
         scope.organizationId,
         {
           offset: offset.value,
-          limit: pageSize,
+          limit: pageSize.value,
           category: categoryFilter.value || undefined,
+          ...(options.preview ? {} : { includeTotal: true }),
+          ...(search.value
+            ? { q: search.value, searchKinds: options.searchKinds(search.value) }
+            : {}),
           unreadOnly: unreadOnly.value || undefined,
           includeArchived: includeArchived.value || undefined,
           subscriptionId: options.getSubscriptionId() || undefined,
@@ -174,9 +139,13 @@ export function useNotificationInbox(options: InboxOptions) {
       );
       options.onPushStatus(res.pushStatus ?? null);
       hasMore.value = res.hasMore;
+      total.value = res.total ?? null;
       selectedIds.value = selectedIds.value.filter((id) =>
         items.value.some((item) => item.id === id),
       );
+      if (total.value !== null && offset.value > 0 && offset.value >= total.value) {
+        offset.value = Math.floor(Math.max(0, total.value - 1) / pageSize.value) * pageSize.value;
+      }
     } catch (caught) {
       if (request === latestRequest) {
         if (
@@ -220,17 +189,23 @@ export function useNotificationInbox(options: InboxOptions) {
   }
 
   async function markAllRead(): Promise<void> {
+    if (markingAllRead.value || !unreadCount.value) return;
     const scope = currentScope();
     const token = scopeRevision;
+    const category = categoryFilter.value || undefined;
+    markingAllRead.value = true;
     try {
       const res = await notificationsApi.markAllRead(
         scope.organizationId,
-        categoryFilter.value || undefined,
+        category,
         scope.parentStudentId,
+        mutationController.signal,
       );
       if (!isScopeCurrent(token)) return;
+      const now = new Date().toISOString();
       for (const it of items.value) {
-        if (!it.readAt && !it.archivedAt) it.readAt = new Date().toISOString();
+        if (!it.readAt && !it.archivedAt && (!category || it.category === category))
+          it.readAt = now;
       }
       unreadCount.value = res.unreadCount;
       notifications.changed(
@@ -242,11 +217,13 @@ export function useNotificationInbox(options: InboxOptions) {
       if (unreadOnly.value) void refresh();
     } catch (caught) {
       if (isScopeCurrent(token)) mutationFailed(caught);
+    } finally {
+      if (isScopeCurrent(token)) markingAllRead.value = false;
     }
   }
 
   async function handleBulkRead(read = true): Promise<void> {
-    if (selectedIds.value.length === 0) return;
+    if (bulkBusy.value || selectedIds.value.length === 0) return;
     const scope = currentScope();
     const token = scopeRevision;
     bulkBusy.value = true;
@@ -279,7 +256,7 @@ export function useNotificationInbox(options: InboxOptions) {
   }
 
   async function handleBulkArchive(readOnly = false, archived = true): Promise<void> {
-    if (!readOnly && selectedIds.value.length === 0) return;
+    if (bulkBusy.value || (!readOnly && selectedIds.value.length === 0)) return;
     const scope = currentScope();
     const token = scopeRevision;
     bulkBusy.value = true;
@@ -314,20 +291,45 @@ export function useNotificationInbox(options: InboxOptions) {
     }
   }
 
+  function applySearch(): void {
+    search.value = query.value.trim();
+  }
+
+  watch(query, (value, _previous, onCleanup) => {
+    if (value.trim() === search.value) return;
+    const timer = setTimeout(applySearch, value.trim() ? 240 : 0);
+    onCleanup(() => clearTimeout(timer));
+  });
+
   watch(
-    [categoryFilter, unreadOnly, includeArchived],
+    [categoryFilter, unreadOnly, includeArchived, search, pageSize],
     () => {
       if (suppressFilterWatch) return;
+      selectedIds.value = [];
+      items.value = [];
+      hasMore.value = false;
+      total.value = null;
       if (offset.value) offset.value = 0;
       else void refresh();
     },
     { flush: 'sync' },
   );
 
+  function setSelectionMode(active: boolean): void {
+    selecting.value = active;
+    if (!active) selectedIds.value = [];
+  }
+
+  function setPageSize(size: number): void {
+    pageSize.value = readCollectionPageSize(size);
+  }
+
   watch(
     offset,
     () => {
-      if (!suppressFilterWatch) void refresh();
+      if (suppressFilterWatch) return;
+      selectedIds.value = [];
+      void refresh();
     },
     { flush: 'sync' },
   );
@@ -342,29 +344,46 @@ export function useNotificationInbox(options: InboxOptions) {
     },
   );
 
+  function resetFilters(): void {
+    suppressFilterWatch = true;
+    try {
+      categoryFilter.value = '';
+      unreadOnly.value = false;
+      includeArchived.value = false;
+      query.value = '';
+      search.value = '';
+      offset.value = 0;
+      selectedIds.value = [];
+    } finally {
+      suppressFilterWatch = false;
+    }
+  }
+
+  function clearFilters(): void {
+    resetFilters();
+    items.value = [];
+    hasMore.value = false;
+    total.value = null;
+    void refresh();
+  }
+
   function reset(): void {
     scopeRevision += 1;
     latestRequest += 1;
     listController?.abort();
     mutationController.abort();
     mutationController = new AbortController();
-    suppressFilterWatch = true;
-    try {
-      items.value = [];
-      unreadCount.value = 0;
-      categoryFilter.value = '';
-      groupedView.value = false;
-      unreadOnly.value = false;
-      includeArchived.value = false;
-      offset.value = 0;
-      hasMore.value = false;
-      loading.value = false;
-      loadError.value = '';
-      selectedIds.value = [];
-      bulkBusy.value = false;
-    } finally {
-      suppressFilterWatch = false;
-    }
+    resetFilters();
+    setSelectionMode(false);
+    items.value = [];
+    unreadCount.value = 0;
+    groupedView.value = false;
+    hasMore.value = false;
+    total.value = null;
+    loading.value = false;
+    loadError.value = '';
+    bulkBusy.value = false;
+    markingAllRead.value = false;
     const scope = currentScope();
     if (!scope.organizationId || !scope.personId) return;
     void refresh();
@@ -384,20 +403,24 @@ export function useNotificationInbox(options: InboxOptions) {
     groupedView,
     unreadOnly,
     includeArchived,
+    query,
+    search,
+    applySearch,
     offset,
     pageSize,
+    setPageSize,
+    total,
     hasMore,
     loading,
     loadError,
     selectedIds,
+    selecting,
+    setSelectionMode,
     bulkBusy,
-    displayedGroups,
-    allSelected,
+    markingAllRead,
     hasSelectedRead,
     hasSelectedArchived,
-    isSelected,
-    toggleSelect,
-    toggleSelectAll,
+    clearFilters,
     refresh,
     markRead,
     markAllRead,

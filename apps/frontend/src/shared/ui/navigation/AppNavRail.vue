@@ -8,6 +8,7 @@ const props = withDefaults(
     label: string;
     activeKey?: string;
     orientation?: 'vertical' | 'horizontal';
+    markerSize?: 's' | 'm';
     hoverPreview?: boolean;
     menu?: boolean;
   }>(),
@@ -223,6 +224,7 @@ onBeforeUnmount(() => {
       :is="menu ? 'li' : 'span'"
       class="app-nav-rail__marker"
       :class="{
+        'app-nav-rail__marker--thin': markerSize === 's',
         'app-nav-rail__marker--preview': horizontal ? hovering || focused : pointerOnLink,
         'app-nav-rail__marker--pressed': pressed,
       }"
@@ -267,7 +269,7 @@ onBeforeUnmount(() => {
   z-index: 1;
   inset-block-start: 0;
   inset-inline-start: 0;
-  inline-size: var(--space-4);
+  inline-size: var(--nav-marker-thickness, var(--space-4));
   block-size: var(--nav-marker-length);
   border-radius: var(--radius-control-s);
   background: var(--accent);
@@ -329,6 +331,14 @@ onBeforeUnmount(() => {
   background: var(--selected-accent);
 }
 
+.app-nav-rail__marker--thin {
+  --nav-marker-thickness: var(--space-2);
+}
+
+[role='menu'] > .app-nav-rail__marker--thin {
+  inset-inline-start: var(--space-2);
+}
+
 @media (forced-colors: active) {
   .app-nav-rail > .app-nav-rail__marker {
     background: Highlight;
@@ -337,12 +347,21 @@ onBeforeUnmount(() => {
 }
 
 .app-nav-rail--horizontal .app-nav-rail__marker {
+  --nav-marker-thickness: var(--space-2);
   inset-inline-start: auto;
   left: 0;
   inline-size: var(--nav-marker-length);
-  block-size: var(--space-2);
-  transform: translate3d(var(--nav-marker-x), calc(var(--nav-marker-y) - var(--space-2)), 0)
+  block-size: var(--nav-marker-thickness);
+  transform: translate3d(
+      var(--nav-marker-x),
+      calc(var(--nav-marker-y) - var(--nav-marker-thickness)),
+      0
+    )
     scaleX(var(--nav-marker-scale));
+}
+
+.app-nav-rail--horizontal .app-nav-rail__marker--thin {
+  --nav-marker-thickness: var(--control-stroke);
 }
 
 .app-nav-rail__marker--preview {

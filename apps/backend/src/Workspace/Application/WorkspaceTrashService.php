@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Workspace\Application;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Media\Application\MediaService;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
+use App\Storage\Application\StorageError;
 use App\Storage\Application\StorageFileAdapter;
 use App\Storage\Application\WorkspaceStorageTrash;
 use App\Storage\Infrastructure\S3Config;
@@ -28,6 +30,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
         private ?StorageFileAdapter $storage = null,
         private ?S3Objects $s3Objects = null,
         private ?S3Config $s3Config = null,
+        private ?MediaService $media = null,
     ) {}
 
     public function trashStorageFile(
@@ -143,11 +146,21 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
             array_pop($rows);
         }
 
+        $mediaIds = [];
+        foreach ($rows as $row) {
+            if ($row['entityType'] === 'media.asset') {
+                $mediaIds[] = (string) $row['entityId'];
+            }
+        }
+        $thumbnails = $mediaIds !== [] && $this->access->isModuleEnabled('media')
+            ? array_fill_keys($this->media?->availableTrashedThumbnails($orgId, $personId, $mediaIds) ?? [], true)
+            : [];
         $items = [];
         /** @var array<string, mixed> $r */
         foreach ($rows as $r) {
             $meta = json_decode((string) ($r['metadataJson'] ?? '{}'), true);
             $r['metadata'] = is_array($meta) ? $meta : [];
+            $r['thumbnailAvailable'] = $r['entityType'] === 'media.asset' && isset($thumbnails[$r['entityId']]);
             unset($r['metadataJson']);
             $items[] = $r;
         }
@@ -167,6 +180,26 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
             'hasMore' => $hasMore,
             'offset' => $offset,
         ];
+    }
+
+    /** @return array{stream:resource,mime:string,sizeBytes:int} */
+    public function openThumbnail(AuthenticatedIdentity $identity, string $organizationId, string $trashId): array
+    {
+        $personId = $this->access->assertAccess($identity, $organizationId);
+        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $tid = RealtimeService::assertUuid($trashId, 'trashId');
+        $item = $this->loadAuthorizedTrashItem($identity, $orgId, $personId, $tid, false);
+        if ($item['restoreStatus'] !== 'trashed'
+            || $item['entityType'] !== 'media.asset'
+            || !$this->access->isModuleEnabled('media')) {
+            throw new HttpError(404, 'not_found');
+        }
+        try {
+            return $this->media?->openTrashedThumbnail($orgId, $personId, (string) $item['entityId'])
+                ?? throw new HttpError(404, 'not_found');
+        } catch (StorageError) {
+            throw new HttpError(503, 'storage_unavailable');
+        }
     }
 
     /** @return array<string, mixed> */
@@ -324,7 +357,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
         string $trashId,
         bool $renameOnConflict = false,
     ): array {
-        $item = $this->loadAuthorizedTrashItemForUpdate($identity, $orgId, $personId, $trashId);
+        $item = $this->loadAuthorizedTrashItem($identity, $orgId, $personId, $trashId, true);
         if ($item['restoreStatus'] !== 'trashed') {
             throw new HttpError(409, 'trash_item_not_restorable');
         }
@@ -361,7 +394,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
 
         /** @var array{entityType: string, entityId: string, keys: list<string>} $purged */
         $purged = $this->db->transaction(function () use ($identity, $orgId, $personId, $tid): array {
-            $item = $this->loadAuthorizedTrashItemForUpdate($identity, $orgId, $personId, $tid);
+            $item = $this->loadAuthorizedTrashItem($identity, $orgId, $personId, $tid, true);
             if ($item['restoreStatus'] !== 'trashed') {
                 throw new HttpError(409, 'trash_item_already_finalized');
             }
@@ -534,11 +567,12 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
     }
 
     /** @return array<string, mixed> */
-    private function loadAuthorizedTrashItemForUpdate(
+    private function loadAuthorizedTrashItem(
         AuthenticatedIdentity $identity,
         string $orgId,
         string $personId,
         string $trashId,
+        bool $lock,
     ): array {
         $row = $this->db->createCommand(
             'SELECT id::text, organization_id::text AS "organizationId",
@@ -549,8 +583,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
                     metadata::text AS "metadataJson", payload::text AS "payloadJson",
                     restore_status AS "restoreStatus"
              FROM workspace.trash_items
-             WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)
-             FOR UPDATE',
+             WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)' . ($lock ? ' FOR UPDATE' : ''),
             [':id' => $trashId, ':org' => $orgId],
         )->queryOne();
 

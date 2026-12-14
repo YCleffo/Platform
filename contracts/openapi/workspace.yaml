@@ -151,15 +151,18 @@ paths:
     parameters:
       - in: header
         name: X-Education-Organization
-        required: true
+        required: false
+        description: Опускается для личных настроек аккаунта. Настройки организации требуют действующего членства и права workspace.use.
         schema: { type: string, format: uuid }
     get:
       summary: Прочитать настройки рабочего пространства пользователя
+      description: Без организации возвращает только личные настройки текущего аккаунта.
       responses:
         "200":
           $ref: '#/components/responses/Preferences'
     put:
       summary: Сохранить настройку рабочего пространства пользователя
+      description: Без организации допустим только явно указанный scope global.
       requestBody:
         required: true
         content:
@@ -174,6 +177,8 @@ paths:
       responses:
         "200":
           $ref: '#/components/responses/Preferences'
+        "400":
+          description: Для настройки организации требуется организация.
         "422":
           description: Некорректный ключ настройки
   /api/workspace/actions/execute:
@@ -246,11 +251,60 @@ paths:
       responses:
         "200":
           description: Элементы корзины
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [success] }
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: string, format: uuid }
+                            thumbnailAvailable:
+                              type: boolean
+                              description: Для текущего владельца есть готовая миниатюра медиа. При отсутствии поля клиент показывает значок типа файла.
+                      total: { type: integer }
+                      hasMore: { type: boolean }
+                      offset: { type: integer }
     post:
       summary: Переместить поддерживаемую сущность в корзину
       responses:
         "201":
           description: Элемент перемещён в корзину
+  /api/workspace/trash/{id}/thumbnail:
+    get:
+      summary: Миниатюра медиафайла в корзине для владельца файла
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: X-Education-Organization, in: header, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Готовая миниатюра с запретом кеширования
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+        "400":
+          description: Организация не указана
+        "401":
+          description: Требуется аутентификация
+        "403":
+          description: Нет доступа к организации или записи корзины
+        "404":
+          description: Запись или готовая миниатюра недоступна
+        "422":
+          description: Некорректный UUID
+        "503":
+          description: Хранилище миниатюр недоступно
   /api/workspace/trash/{id}/restore:
     post:
       summary: Восстановить элемент из корзины
@@ -298,6 +352,26 @@ paths:
         "200":
           description: Статус Web Push
 components:
+  schemas:
+    WorkspacePreferences:
+      type: object
+      required: [preferences, items]
+      properties:
+        preferences:
+          description: Словарь по ключам. Пустой словарь или последовательные числовые ключи могут сериализоваться массивом.
+          oneOf:
+            - { type: object, additionalProperties: true }
+            - { type: array, items: {} }
+        items:
+          type: array
+          items:
+            type: object
+            required: [key, value, organizationId, updatedAt]
+            properties:
+              key: { type: string }
+              value: {}
+              organizationId: { type: string, format: uuid, nullable: true }
+              updatedAt: { type: string }
   responses:
     Preferences:
       description: Настройки организации имеют приоритет над глобальными. В items сохранены оба значения.
@@ -309,24 +383,7 @@ components:
             properties:
               status: { type: string, enum: [success] }
               data:
-                type: object
-                required: [preferences, items]
-                properties:
-                  preferences:
-                    description: Словарь по ключам. Пустой словарь или последовательные числовые ключи могут сериализоваться массивом.
-                    oneOf:
-                      - { type: object, additionalProperties: true }
-                      - { type: array, items: {} }
-                  items:
-                    type: array
-                    items:
-                      type: object
-                      required: [key, value, organizationId, updatedAt]
-                      properties:
-                        key: { type: string }
-                        value: {}
-                        organizationId: { type: string, format: uuid, nullable: true }
-                        updatedAt: { type: string }
+                $ref: "#/components/schemas/WorkspacePreferences"
   securitySchemes:
     bearerAuth:
       type: http

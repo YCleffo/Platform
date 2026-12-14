@@ -2,7 +2,7 @@
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  scroll-padding-block-start: calc(var(--control-size-s) + 2 * var(--space-10));
+  scroll-padding-block-start: var(--table-header-block-size);
 }
 
 .app-table-frame {
@@ -35,11 +35,11 @@
 }
 
 .app-table > thead > tr > th {
-  block-size: calc(var(--control-size-s) + 2 * var(--space-10));
+  block-size: var(--table-header-block-size);
 }
 
 .app-table > :is(thead, tbody, tfoot) > tr > th {
-  padding: var(--space-10) var(--space-12);
+  padding: var(--table-cell-padding-block) var(--table-cell-padding-inline);
   border-bottom: var(--control-stroke) solid var(--border);
   background: var(--surface-2);
   color: var(--text-2);
@@ -54,8 +54,8 @@
 }
 
 .app-table > :is(thead, tbody, tfoot) > tr > td {
-  block-size: calc(var(--control-h-s) - var(--space-4) + 2 * var(--space-10));
-  padding: var(--space-10) var(--space-12);
+  block-size: var(--table-row-block-size);
+  padding: var(--table-cell-padding-block) var(--table-cell-padding-inline);
   border-bottom: var(--control-stroke) solid var(--border);
   vertical-align: middle;
   overflow-wrap: anywhere;

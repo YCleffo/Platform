@@ -1,6 +1,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import { useWorkspacePreference } from '@/shared/composables/useWorkspacePreference';
 import { useEducationWorkspace } from './workspace';
 import { useEducationI18n } from './i18n';
 
@@ -11,14 +12,21 @@ export function useJournalFilters() {
   const { t } = useEducationI18n();
   const queryString = (key: string): string =>
     typeof route.query[key] === 'string' ? (route.query[key] as string) : '';
-  const queryView = (): 'table' | 'cards' => (queryString('view') === 'table' ? 'table' : 'cards');
+  const { value: savedView } = useWorkspacePreference<'table' | 'cards'>(
+    () => 'collections.education.journal.view',
+    (value) => value === 'table' ? value : 'cards',
+    () => workspace.organizationId || undefined,
+  );
   const offset = ref(Math.max(0, Number(queryString('offset')) || 0));
   const from = ref(queryString('from'));
   const to = ref(queryString('to'));
   const studentId = ref(queryString('studentId'));
   const programId = ref(queryString('programId'));
   const resultStatus = ref(queryString('resultStatus'));
-  const viewMode = ref(queryView());
+  const viewMode = computed(() => {
+    const view = queryString('view');
+    return view === 'table' || view === 'cards' ? view : savedView.value;
+  });
   const periodInvalid = computed(() => !!from.value && !!to.value && from.value > to.value);
   const filters = computed(() => ({
     offset: offset.value,
@@ -62,7 +70,6 @@ export function useJournalFilters() {
       route.query.studentId,
       route.query.programId,
       route.query.resultStatus,
-      route.query.view,
       route.query.offset,
     ],
     () => {
@@ -74,7 +81,6 @@ export function useJournalFilters() {
       if (studentId.value !== nextStudent) studentId.value = nextStudent;
       programId.value = queryString('programId');
       resultStatus.value = queryString('resultStatus');
-      viewMode.value = queryView();
       offset.value = Math.max(0, Number(queryString('offset')) || 0);
     },
   );
@@ -130,7 +136,9 @@ export function useJournalFilters() {
     [from.value, to.value] = presets[value as keyof typeof presets];
   }
   function onViewMode(value: string): void {
-    viewMode.value = value === 'table' ? 'table' : 'cards';
+    if (value !== 'table' && value !== 'cards') return;
+    savedView.value = value;
+    void router.replace({ query: { ...route.query, view: value } });
   }
   function onStudentFilter(value: string): void {
     if (!['all', 'needs_support', 'low_attendance'].includes(value)) return;
@@ -138,16 +146,6 @@ export function useJournalFilters() {
       query: { ...route.query, studentFocus: value === 'all' ? undefined : value },
     });
   }
-
-  watch(viewMode, (value) => {
-    if (queryView() === value) return;
-    void router.replace({
-      query: {
-        ...route.query,
-        ...(value === 'table' ? { view: 'table' } : { view: undefined }),
-      },
-    });
-  });
 
   const hasFilters = computed(() =>
     Boolean(

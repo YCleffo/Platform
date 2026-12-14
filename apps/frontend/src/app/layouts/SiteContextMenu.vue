@@ -6,6 +6,7 @@ import { useToast } from '@/shared/composables/useToast';
 import { downloadBlob } from '@/shared/browser/download';
 import { writeClipboardText } from '@/shared/browser/clipboard';
 import { browserShortcutLabel } from '@/shared/navigation/shortcuts';
+import { usePageHistory } from '@/shared/navigation/usePageHistory';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
 import {
   SEARCH_CONTEXT_TARGET,
@@ -29,6 +30,7 @@ import {
 
 const { t } = useI18n();
 const router = useRouter();
+const { canGoBack, canGoForward, goBack, goForward } = usePageHistory(router);
 const toast = useToast();
 const QrCode = defineAsyncComponent({
   loader: () => import('@/shared/ui/media/QrCode.vue'),
@@ -105,12 +107,14 @@ const navigationActions = computed<ContextMenuItem[]>(() =>
           label: t('menus.back'),
           icon: ChevronLeft,
           shortcut: browserShortcutLabel('back'),
+          disabled: !canGoBack.value,
         },
         {
           id: 'nav-forward',
           label: t('menus.forward'),
           icon: ChevronRight,
           shortcut: browserShortcutLabel('forward'),
+          disabled: !canGoForward.value,
         },
         {
           id: 'reload',
@@ -254,9 +258,9 @@ async function select(item: MenuItem): Promise<void> {
   } else if (item.id === 'copy-link') {
     await copyLink(targetResourceUrl.value || window.location.href);
   } else if (item.id === 'nav-back') {
-    if (typeof window !== 'undefined') window.history.back();
+    goBack();
   } else if (item.id === 'nav-forward') {
-    if (typeof window !== 'undefined') window.history.forward();
+    goForward();
   } else if (item.id === 'reload') {
     if (typeof window !== 'undefined') window.location.reload();
   } else if (item.id === 'catalog') {

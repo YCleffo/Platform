@@ -12,7 +12,7 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 50 | 563 | 86 | 197 | 164 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 64 | 636 | 102 | 275 | 185 | 53 |
+| `commercial` | 64 | 637 | 102 | 276 | 185 | 53 |
 | `education` | 55 | 499 | 84 | 124 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 4 | 65 | 6 | 18 | 20 | 0 |
@@ -1771,12 +1771,13 @@
 | `updated_at` | `timestamp with time zone` | нет | now() | — |
 | `last_login_at` | `timestamp with time zone` | да | — | — |
 | `password_changed_at` | `timestamp with time zone` | да | — | — |
+| `interface_preferences` | `jsonb` | нет | '{}'::jsonb | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
 У этой таблицы нет внешних ключей.
 
-Проверки CHECK: 4, индексы: 2, пользовательские триггеры: 1.
+Проверки CHECK: 5, индексы: 2, пользовательские триггеры: 1.
 
 ## commercial.deployment_domains
 

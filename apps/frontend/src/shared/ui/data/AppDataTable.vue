@@ -7,12 +7,14 @@ import { computed, ref, useId, useSlots, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ChevronDown, ChevronUp } from '@/shared/ui/icons';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
 import AppContextMenuTrigger from '@/shared/ui/menus/AppContextMenuTrigger.vue';
 import { CONTEXT_MENU_MODAL_QUERY } from '@/shared/ui/menus/types';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import AppTableToolbar from './AppTableToolbar.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
@@ -48,7 +50,7 @@ const props = withDefaults(defineProps<DataTableProps<Row>>(), {
 });
 
 const emit = defineEmits<DataTableEvents<Row>>();
-const { t } = useI18n();
+const { t, n } = useI18n();
 const uid = useId();
 const slots = useSlots();
 const narrow = useMediaQuery('(max-width: 42rem)');
@@ -69,6 +71,7 @@ function scrollToTop(): void {
 
 const {
   visibleRows,
+  rowGroups,
   pagination,
   motion,
   turnPage,
@@ -136,6 +139,7 @@ const emptyCollection = computed(() => {
   const page = pagination.value;
   return Boolean(
     emptyTitle.value &&
+    !props.keepToolbarOnEmpty &&
     !props.loading &&
     !props.error &&
     !hasSearch.value &&
@@ -159,8 +163,9 @@ const refreshAction = computed(() => {
 });
 const showTable = computed(
   () =>
-    !props.loading && !props.error && (Boolean(slots.structure) || visibleRows.value.length > 0),
+    props.loading || (!props.error && (Boolean(slots.structure) || visibleRows.value.length > 0)),
 );
+const skeletonRows = computed(() => Math.min(10, Math.max(1, pagination.value?.limit ?? 5)));
 const focusable = computed(
   () => props.focusable ?? (props.mobileLayout !== 'list' || Boolean(props.minWidth)),
 );
@@ -177,6 +182,30 @@ const mobileIdentityRow = computed(() => mobileColumns.value.length === 1);
 const separateRowMenu = computed(
   () => props.mobileLayout === 'list' && props.rowMenu && props.columns.at(-1)?.mobile === 'hidden',
 );
+const columnCount = computed(
+  () =>
+    props.columns.length +
+    Number(props.selectable || props.animatedSelection) +
+    Number(Boolean(slots.actions || separateRowMenu.value)),
+);
+
+function bodyColumnClasses(column: AppDataTableColumn<Row>) {
+  return [
+    column.align ? `app-data-table__cell--${column.align}` : undefined,
+    column.mono ? 'app-data-table__cell--mono' : undefined,
+    column.mobile === 'hidden' ? 'app-data-table__cell--mobile-hidden' : undefined,
+    column.key === mobilePrimary.value ? 'app-data-table__cell--mobile-primary' : undefined,
+  ];
+}
+
+function showMobileLabel(column: AppDataTableColumn<Row>): boolean {
+  return (
+    props.mobileLayout === 'list' &&
+    column.mobile !== 'hidden' &&
+    column.showMobileLabel !== false &&
+    column.key !== mobilePrimary.value
+  );
+}
 
 function rowActionsLabel(row: Row): string {
   const column = mobilePrimaryColumn.value;
@@ -291,12 +320,20 @@ watch(visibleRows, (rows) => {
       v-if="!emptyCollection"
       name="toolbar-status"
     />
+    <span
+      v-if="props.loading && !$slots.structure"
+      class="visually-hidden"
+      role="status"
+      :aria-label="t('common.loading')"
+    >
+      {{ t('common.loading') }}
+    </span>
     <AppContentState
-      v-if="props.loading || props.error || emptyTitle"
+      v-if="props.loading ? $slots.structure : props.error || emptyTitle"
       :state-class="props.loading ? 'app-data-table__state' : undefined"
       :loading="props.loading"
       :loading-variant="props.mobileLayout === 'list' || accordion ? 'list' : 'table'"
-      :loading-rows="5"
+      :loading-rows="skeletonRows"
       :loading-columns="Math.max(2, props.columns.length)"
       :error="props.error"
       :empty="hasSearch ? null : emptyTitle"
@@ -334,6 +371,7 @@ watch(visibleRows, (rows) => {
       class="app-data-table__rows"
       :horizontal="!accordion"
       :panel="props.routePanel"
+      :inert="props.loading || undefined"
       rail-in-gutter
       :label="props.label"
     >
@@ -342,33 +380,21 @@ watch(visibleRows, (rows) => {
         v-bind="viewport"
         class="app-data-table__accordion app-table-frame app-scroll-surface"
         :style="maxHeight ? { maxBlockSize: maxHeight } : undefined"
-        tabindex="0"
+        :tabindex="props.loading ? undefined : 0"
         role="list"
         :aria-label="props.label"
       >
         <div
-          :key="motion?.key ?? 0"
+          v-if="props.loading"
           class="app-data-table__accordion-rows"
-          :data-page-motion="motion?.direction"
-          role="presentation"
+          aria-hidden="true"
         >
           <AppDisclosure
-            v-for="(row, index) in visibleRows"
-            :key="rowKeyOf(row)"
-            v-bind="props.rowAttrs?.(row)"
-            :class="resolveRowClass(row)"
-            :data-row-key="rowKeyOf(row)"
-            :data-selected="
-              props.animatedSelection && props.selectable && isSelected(row) ? '' : undefined
-            "
-            :label="
-              mobilePrimaryColumn ? displayValue(mobilePrimaryColumn, row) : String(rowKeyOf(row))
-            "
-            :model-value="expandedRow === rowKeyOf(row)"
-            role="listitem"
+            v-for="index in skeletonRows"
+            :key="index"
+            label=""
             variant="row"
-            :contextual="Boolean(props.rowMenu?.(row).length)"
-            @update:model-value="expandedRow = $event ? rowKeyOf(row) : null"
+            loading
           >
             <template
               v-if="props.rowMenu || (props.animatedSelection && selectionMounted)"
@@ -378,87 +404,155 @@ watch(visibleRows, (rows) => {
                 <div
                   v-if="props.animatedSelection && selectionMounted"
                   class="app-data-table__selection-cell"
-                  :inert="!props.selectable"
-                  :aria-hidden="!props.selectable || undefined"
                 >
-                  <AppCheckbox
-                    v-if="canSelect(row)"
-                    v-bind="rowCheckbox(row, index)"
-                    hide-label
-                    size="s"
+                  <AppSkeleton
+                    variant="line"
+                    class="app-data-table__placeholder-action"
                   />
                 </div>
                 <div v-if="props.rowMenu">
-                  <AppContextMenuTrigger
-                    v-if="props.rowMenu(row).length"
-                    v-bind="triggerAttrs(rowKeyOf(row))"
-                    :label="rowActionsLabel(row)"
-                    size="s"
+                  <AppSkeleton
+                    variant="line"
+                    class="app-data-table__placeholder-action"
                   />
                 </div>
               </div>
             </template>
-            <div class="app-data-table__details">
-              <dl class="app-data-table__fields">
-                <template
-                  v-for="column in mobileColumns"
-                  :key="column.key"
-                >
-                  <div
-                    v-if="column.key !== mobilePrimary || $slots[`cell-${column.key}`]"
-                    class="app-data-table__field"
-                  >
-                    <dt>{{ column.label }}</dt>
-                    <dd
-                      :class="[
-                        column.mono ? 'app-data-table__cell--mono' : undefined,
-                        cellClass(column, row),
-                      ]"
-                    >
-                      <slot
-                        :name="`cell-${column.key}`"
-                        :row="row"
-                        :value="rawValue(column, row)"
-                        :index="index"
-                      >
-                        {{ displayValue(column, row) }}
-                      </slot>
-                    </dd>
-                  </div>
-                </template>
-              </dl>
-              <div
-                v-if="
-                  (!props.animatedSelection && props.selectable && canSelect(row)) || $slots.actions
-                "
-                class="app-data-table__row-actions"
+          </AppDisclosure>
+        </div>
+        <div
+          v-else
+          :key="motion?.key ?? 0"
+          class="app-data-table__accordion-rows"
+          :data-page-motion="motion?.direction"
+          role="presentation"
+        >
+          <template
+            v-for="group in rowGroups"
+            :key="group.key"
+          >
+            <div
+              v-if="group.label"
+              class="app-data-table__group-heading"
+              role="presentation"
+            >
+              {{ group.label }}
+              <AppBadge
+                variant="neutral"
+                size="s"
               >
-                <AppCheckbox
-                  v-if="!props.animatedSelection && props.selectable && canSelect(row)"
-                  v-bind="rowCheckbox(row, index)"
-                />
-                <span
-                  v-if="
-                    $slots.actions &&
-                    (props.animatedSelection || !(props.selectable && canSelect(row)))
-                  "
-                  class="app-data-table__field-label"
-                >
-                  {{ props.actionsLabel ?? t('common.actions') }}
-                </span>
+                {{ n(group.rows.length) }}
+              </AppBadge>
+            </div>
+            <AppDisclosure
+              v-for="(row, index) in group.rows"
+              :key="rowKeyOf(row)"
+              v-bind="props.rowAttrs?.(row)"
+              :class="resolveRowClass(row)"
+              :data-row-key="rowKeyOf(row)"
+              :data-selected="
+                props.animatedSelection && props.selectable && isSelected(row) ? '' : undefined
+              "
+              :label="
+                mobilePrimaryColumn ? displayValue(mobilePrimaryColumn, row) : String(rowKeyOf(row))
+              "
+              :model-value="expandedRow === rowKeyOf(row)"
+              role="listitem"
+              variant="row"
+              :contextual="Boolean(props.rowMenu?.(row).length)"
+              @update:model-value="expandedRow = $event ? rowKeyOf(row) : null"
+            >
+              <template
+                v-if="props.rowMenu || (props.animatedSelection && selectionMounted)"
+                #actions
+              >
+                <div class="app-data-table__accordion-actions">
+                  <div
+                    v-if="props.animatedSelection && selectionMounted"
+                    class="app-data-table__selection-cell"
+                    :inert="!props.selectable"
+                    :aria-hidden="!props.selectable || undefined"
+                  >
+                    <AppCheckbox
+                      v-if="canSelect(row)"
+                      v-bind="rowCheckbox(row, group.start + index)"
+                      hide-label
+                      size="s"
+                    />
+                  </div>
+                  <div v-if="props.rowMenu">
+                    <AppContextMenuTrigger
+                      v-if="props.rowMenu(row).length"
+                      v-bind="triggerAttrs(rowKeyOf(row))"
+                      :label="rowActionsLabel(row)"
+                      size="s"
+                    />
+                  </div>
+                </div>
+              </template>
+              <div class="app-data-table__details">
+                <dl class="app-data-table__fields">
+                  <template
+                    v-for="column in mobileColumns"
+                    :key="column.key"
+                  >
+                    <div
+                      v-if="column.key !== mobilePrimary || $slots[`cell-${column.key}`]"
+                      class="app-data-table__field"
+                    >
+                      <dt>{{ column.label }}</dt>
+                      <dd
+                        :class="[
+                          column.mono ? 'app-data-table__cell--mono' : undefined,
+                          cellClass(column, row),
+                        ]"
+                      >
+                        <slot
+                          :name="`cell-${column.key}`"
+                          :row="row"
+                          :value="rawValue(column, row)"
+                          :index="group.start + index"
+                        >
+                          {{ displayValue(column, row) }}
+                        </slot>
+                      </dd>
+                    </div>
+                  </template>
+                </dl>
                 <div
-                  v-if="$slots.actions"
-                  class="app-data-table__actions"
+                  v-if="
+                    (!props.animatedSelection && props.selectable && canSelect(row)) ||
+                    $slots.actions
+                  "
+                  class="app-data-table__row-actions"
                 >
-                  <slot
-                    name="actions"
-                    :row="row"
-                    :index="index"
+                  <AppCheckbox
+                    v-if="!props.animatedSelection && props.selectable && canSelect(row)"
+                    v-bind="rowCheckbox(row, group.start + index)"
                   />
+                  <span
+                    v-if="
+                      $slots.actions &&
+                      (props.animatedSelection || !(props.selectable && canSelect(row)))
+                    "
+                    class="app-data-table__field-label"
+                  >
+                    {{ props.actionsLabel ?? t('common.actions') }}
+                  </span>
+                  <div
+                    v-if="$slots.actions"
+                    class="app-data-table__actions"
+                  >
+                    <slot
+                      name="actions"
+                      :row="row"
+                      :index="group.start + index"
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
-          </AppDisclosure>
+            </AppDisclosure>
+          </template>
         </div>
       </div>
       <div
@@ -474,7 +568,7 @@ watch(visibleRows, (rows) => {
         :style="maxHeight ? { maxBlockSize: maxHeight } : undefined"
         :role="focusable ? 'region' : undefined"
         :aria-label="focusable ? props.label : undefined"
-        :tabindex="focusable ? 0 : undefined"
+        :tabindex="focusable && !props.loading ? 0 : undefined"
       >
         <table
           class="app-table app-table--sticky"
@@ -582,12 +676,100 @@ watch(visibleRows, (rows) => {
               </tr>
             </thead>
             <tbody
-              :key="motion?.key ?? 0"
+              v-if="props.loading"
+              key="loading"
+              aria-hidden="true"
+            >
+              <tr
+                v-for="index in skeletonRows"
+                :key="index"
+              >
+                <td
+                  v-if="props.selectable || props.animatedSelection"
+                  class="app-data-table__select"
+                >
+                  <AppSkeleton
+                    v-if="selectionMounted"
+                    variant="line"
+                  />
+                </td>
+                <td
+                  v-for="(column, columnIndex) in props.columns"
+                  :key="column.key"
+                  :class="bodyColumnClasses(column)"
+                >
+                  <span
+                    v-if="showMobileLabel(column)"
+                    class="app-data-table__mobile-label"
+                  >
+                    {{ column.label }}
+                  </span>
+                  <div
+                    v-if="
+                      !$slots.actions &&
+                      !separateRowMenu &&
+                      props.rowMenu &&
+                      columnIndex === props.columns.length - 1
+                    "
+                    class="app-data-table__cell-menu"
+                  >
+                    <AppSkeleton
+                      variant="line"
+                      class="app-data-table__placeholder"
+                    />
+                    <div class="app-data-table__placeholder-menu">
+                      <AppSkeleton
+                        variant="line"
+                        class="app-data-table__placeholder-action"
+                      />
+                    </div>
+                  </div>
+                  <AppSkeleton
+                    v-else
+                    variant="line"
+                    class="app-data-table__placeholder"
+                  />
+                </td>
+                <td
+                  v-if="$slots.actions || separateRowMenu"
+                  class="app-data-table__actions-cell"
+                >
+                  <AppSkeleton
+                    variant="line"
+                    class="app-data-table__placeholder-action"
+                  />
+                </td>
+              </tr>
+            </tbody>
+            <tbody
+              v-for="group in props.loading ? [] : rowGroups"
+              :key="`${motion?.key ?? 0}:${group.key}`"
               :data-page-motion="motion?.direction"
               role="rowgroup"
             >
               <tr
-                v-for="(row, index) in visibleRows"
+                v-if="group.label"
+                role="row"
+                class="app-data-table__group-row"
+              >
+                <th
+                  :colspan="columnCount"
+                  scope="rowgroup"
+                  role="rowheader"
+                >
+                  <span class="app-data-table__group-heading">
+                    {{ group.label }}
+                    <AppBadge
+                      variant="neutral"
+                      size="s"
+                    >
+                      {{ n(group.rows.length) }}
+                    </AppBadge>
+                  </span>
+                </th>
+              </tr>
+              <tr
+                v-for="(row, index) in group.rows"
                 :key="rowKeyOf(row) ?? index"
                 v-bind="props.rowAttrs?.(row)"
                 :class="resolveRowClass(row)"
@@ -613,7 +795,7 @@ watch(visibleRows, (rows) => {
                   >
                     <AppCheckbox
                       v-if="canSelect(row)"
-                      v-bind="rowCheckbox(row, index)"
+                      v-bind="rowCheckbox(row, group.start + index)"
                       hide-label
                       size="s"
                     />
@@ -623,23 +805,10 @@ watch(visibleRows, (rows) => {
                   v-for="(column, columnIndex) in props.columns"
                   :key="column.key"
                   role="cell"
-                  :class="[
-                    column.align ? `app-data-table__cell--${column.align}` : undefined,
-                    column.mono ? 'app-data-table__cell--mono' : undefined,
-                    column.mobile === 'hidden' ? 'app-data-table__cell--mobile-hidden' : undefined,
-                    column.key === mobilePrimary
-                      ? 'app-data-table__cell--mobile-primary'
-                      : undefined,
-                    cellClass(column, row),
-                  ]"
+                  :class="[bodyColumnClasses(column), cellClass(column, row)]"
                 >
                   <span
-                    v-if="
-                      props.mobileLayout === 'list' &&
-                      column.mobile !== 'hidden' &&
-                      column.showMobileLabel !== false &&
-                      column.key !== mobilePrimary
-                    "
+                    v-if="showMobileLabel(column)"
                     class="app-data-table__mobile-label"
                   >
                     {{ column.label }}
@@ -658,7 +827,7 @@ watch(visibleRows, (rows) => {
                         :name="`cell-${column.key}`"
                         :row="row"
                         :value="rawValue(column, row)"
-                        :index="index"
+                        :index="group.start + index"
                       >
                         {{ displayValue(column, row) }}
                       </slot>
@@ -674,7 +843,7 @@ watch(visibleRows, (rows) => {
                     :name="`cell-${column.key}`"
                     :row="row"
                     :value="rawValue(column, row)"
-                    :index="index"
+                    :index="group.start + index"
                   >
                     {{ displayValue(column, row) }}
                   </slot>
@@ -688,7 +857,7 @@ watch(visibleRows, (rows) => {
                     <slot
                       name="actions"
                       :row="row"
-                      :index="index"
+                      :index="group.start + index"
                     />
                     <AppContextMenuTrigger
                       v-if="props.rowMenu?.(row).length"

@@ -30,6 +30,7 @@ use App\Storage\Application\StorageStore;
 use App\Workspace\Application\WorkspaceDashboardService;
 use App\Workspace\Application\WorkspaceOperationService;
 use App\Workspace\Application\WorkspacePreferencesService;
+use App\Workspace\Api\WorkspaceAction;
 use App\Workspace\Application\WorkspaceSearchService;
 use App\Workspace\Application\WorkspaceTrashService;
 use App\Workspace\Infrastructure\WorkspaceErasureHandler;
@@ -235,6 +236,45 @@ final class Platform12WorkspaceTest extends TestCase
 
         $identity = new AuthenticatedIdentity($accountId, $personId, $sessionId, [$roleCode], $perms, 'ru-RU', 'UTC');
         return ['personId' => $personId, 'accountId' => $accountId, 'sessionId' => $sessionId, 'identity' => $identity];
+    }
+
+    public function testWorkspacePreferencesHaveAnAccountScopeWithoutAnOrganization(): void
+    {
+        $org = $this->createOrg('preferences');
+        $otherOrg = $this->createOrg('preferences-other');
+        $owner = $this->createMember($org, 'Preference Owner', 'core.superadmin')['identity'];
+        $other = $this->createMember($org, 'Preference Other', 'core.superadmin')['identity'];
+        $key = 'collections.admin.organizations.pagination';
+
+        $global = ['size' => 50, 'offset' => 100];
+        $local = ['size' => 25, 'offset' => 25];
+        $handle = function (ServerRequest $request, string $operation): ResponseInterface {
+            $route = new CurrentRoute();
+            $route->setRouteWithArguments(Route::get('/api/workspace/preferences'), ['operation' => $operation]);
+            return (new WorkspaceAction())($request, $route, $this->dashboard, $this->search, $this->operations, $this->trash, $this->preferences, $this->responses);
+        };
+        $put = (new ServerRequest(method: 'PUT'))->withAttribute(AuthenticatedIdentity::ATTRIBUTE, $owner)
+            ->withParsedBody(['key' => $key, 'value' => $global, 'scope' => 'global']);
+        self::assertSame(200, $handle($put, 'preferences_set')->getStatusCode());
+        $this->preferences->set($owner, $org, ['key' => $key, 'value' => $local]);
+
+        $get = (new ServerRequest())->withAttribute(AuthenticatedIdentity::ATTRIBUTE, $owner);
+        $response = $handle($get, 'preferences_get');
+        self::assertSame(200, $response->getStatusCode());
+        $body = $response->getBody();
+        self::assertInstanceOf(DataStream::class, $body);
+        self::assertSame($global, $body->getData()['data']['preferences'][$key]);
+        self::assertSame($local, $this->preferences->getAll($owner, $org)['preferences'][$key]);
+        self::assertArrayNotHasKey($key, $this->preferences->getAll($other, null)['preferences']);
+        foreach ([[$otherOrg, 'global', 403], [null, 'organization', 400]] as [$scope, $kind, $status]) {
+            try {
+                $this->preferences->set($owner, $scope, ['key' => $key, 'value' => true, 'scope' => $kind]);
+                self::fail('The write must be refused.');
+            } catch (HttpError $error) {
+                self::assertSame($status, $error->status);
+            }
+        }
+        self::assertSame($global, $this->preferences->getAll($owner, null)['preferences'][$key]);
     }
 
     public function testDashboardRoleAndModuleFiltering(): void
@@ -709,6 +749,78 @@ final class Platform12WorkspaceTest extends TestCase
         }
     }
 
+    public function testTrashThumbnailRequiresAnAccessibleTrashedMediaItem(): void
+    {
+        $this->enableModule('media');
+        $org = $this->createOrg('trash-thumbnail');
+        $otherOrg = $this->createOrg('trash-thumbnail-other');
+        $owner = $this->createMember($org, 'Preview Owner', 'education.student')['identity'];
+        $other = $this->createMember($org, 'Different Member', 'education.student')['identity'];
+        $external = $this->createMember($otherOrg, 'Different Organization', 'education.student')['identity'];
+        $admin = $this->createMember($org, 'Trash Manager', 'core.superadmin')['identity'];
+        $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', true);
+        $asset = $this->media->reserveUpload(
+            new MediaScope($org, $owner->accountId, (string) $owner->personId),
+            'image',
+            'trash-thumbnail.png',
+            'image/png',
+            strlen($bytes),
+            hash('sha256', $bytes),
+        );
+        $this->db->createCommand("UPDATE media.assets SET status = 'READY' WHERE id = CAST(:id AS uuid)", [':id' => $asset['assetId']])->execute();
+        $key = (string) $this->db->createCommand(
+            "INSERT INTO media.variants (asset_id, variant_key, storage_key, mime_type, size_bytes)
+             VALUES (CAST(:asset AS uuid), 'thumbnail', uuidv7(), 'image/png', :size)
+             RETURNING storage_key::text",
+            [':asset' => $asset['assetId'], ':size' => strlen($bytes)],
+        )->queryScalar();
+        $this->createdStorageKeys[] = $key;
+        $stream = fopen('php://temp', 'w+b');
+        fwrite($stream, $bytes);
+        rewind($stream);
+        $this->storageAdapter->write($key, $stream);
+        fclose($stream);
+        $item = $this->trash->moveToTrash($owner, $org, 'media.asset', $asset['assetId']);
+        $withoutThumbnail = $this->media->reserveUpload(
+            new MediaScope($org, $owner->accountId, (string) $owner->personId),
+            'image',
+            'no-thumbnail.png',
+            'image/png',
+            strlen($bytes),
+            hash('sha256', $bytes),
+        );
+        $withoutThumbnail = $this->trash->moveToTrash($owner, $org, 'media.asset', $withoutThumbnail['assetId']);
+        $items = array_column($this->trash->listTrash($owner, $org)['items'], 'thumbnailAvailable', 'id');
+        self::assertTrue($items[$item['id']]);
+        self::assertFalse($items[$withoutThumbnail['id']]);
+        $adminItems = array_column($this->trash->listTrash($admin, $org)['items'], 'thumbnailAvailable', 'id');
+        self::assertFalse($adminItems[$item['id']]);
+        $get = function (AuthenticatedIdentity $identity, string $organizationId, string $id): ResponseInterface {
+            $route = new CurrentRoute();
+            $route->setRouteWithArguments(
+                Route::get('/api/workspace/trash/{id}/thumbnail'),
+                ['operation' => 'trash_thumbnail', 'id' => $id],
+            );
+            $request = (new ServerRequest())->withHeader('X-Education-Organization', $organizationId)
+                ->withAttribute(AuthenticatedIdentity::ATTRIBUTE, $identity);
+            return (new WorkspaceAction())($request, $route, $this->dashboard, $this->search, $this->operations, $this->trash, $this->preferences, $this->responses);
+        };
+        $id = (string) $item['id'];
+        $response = $get($owner, $org, $id);
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('image/png', $response->getHeaderLine('Content-Type'));
+        self::assertSame($bytes, $response->getBody()->getContents());
+        $response->getBody()->close();
+        self::assertSame(403, $get($other, $org, $id)->getStatusCode());
+        self::assertSame(403, $get($external, $org, $id)->getStatusCode());
+        self::assertSame(404, $get($external, $otherOrg, $id)->getStatusCode());
+        self::assertSame(404, $get($admin, $org, $id)->getStatusCode());
+        self::assertSame(404, $get($owner, $org, $asset['assetId'])->getStatusCode());
+
+        $this->trash->restore($owner, $org, $id);
+        self::assertSame(404, $get($owner, $org, $id)->getStatusCode());
+    }
+
     public function testUniversalTrashConflictRenameAndS3Purge(): void
     {
         $this->enableModule('storage');
@@ -1115,6 +1227,54 @@ final class Platform12WorkspaceTest extends TestCase
         $unread = $this->notifications->bulkRead($user['identity'], $orgId, ['ids' => [$n1['id']], 'read' => false]);
         self::assertSame(1, $unread['unreadCount']);
         self::assertSame(1, $this->notifications->inboxUnreadCount($user['identity'], $orgId));
+    }
+
+    public function testNotificationSearchUsesScopedHistoryBeforePagination(): void
+    {
+        $orgId = $this->createOrg('notif-search');
+        $user = $this->createMember($orgId, 'Search User', 'education.student');
+        $other = $this->createMember($orgId, 'Other Recipient', 'education.student');
+        $first = $this->notifications->notify($orgId, $user['personId'], 'general', 'fixture', 'Search target 100%');
+        $second = $this->notifications->notify($orgId, $user['personId'], 'general', 'fixture', 'Detail', 'Another SEARCH TARGET 100%');
+        $latest = $this->notifications->notify($orgId, $user['personId'], 'media', 'media_processing_completed', 'Processing completed');
+        $this->notifications->notify($orgId, $other['personId'], 'general', 'fixture', 'Search target 100%');
+
+        self::assertNotNull($first);
+        self::assertNotNull($second);
+        self::assertNotNull($latest);
+        $identity = $user['identity'];
+        $listing = $this->notifications->listNotifications($identity, $orgId, ['limit' => 1]);
+        self::assertSame([$latest['id']], array_column($listing['items'], 'id'));
+        self::assertArrayNotHasKey('total', $listing);
+
+        $query = ['q' => 'search target 100%', 'limit' => 1, 'includeTotal' => '1'];
+        $page = $this->notifications->listNotifications($identity, $orgId, $query);
+        self::assertSame([$second['id']], array_column($page['items'], 'id'));
+        self::assertSame(2, $page['total']);
+        self::assertTrue($page['hasMore']);
+        self::assertSame(3, $page['unreadCount']);
+        $next = $this->notifications->listNotifications($identity, $orgId, $query + ['offset' => 1]);
+        self::assertSame([$first['id']], array_column($next['items'], 'id'));
+        self::assertSame(2, $next['total']);
+        self::assertFalse($next['hasMore']);
+        $beyond = $this->notifications->listNotifications($identity, $orgId, $query + ['offset' => 2]);
+        self::assertSame([], $beyond['items']);
+        self::assertSame(2, $beyond['total']);
+
+        $localized = $this->notifications->listNotifications($identity, $orgId, [
+            'q' => 'Файл обработан', 'searchKinds' => 'media_processing_completed', 'includeTotal' => '1',
+        ]);
+        self::assertSame([$latest['id']], array_column($localized['items'], 'id'));
+        self::assertSame(1, $localized['total']);
+
+        $this->notifications->markRead($identity, $orgId, $second['id']);
+        $unread = $this->notifications->listNotifications($identity, $orgId, $query + ['unreadOnly' => true]);
+        self::assertSame(1, $unread['total']);
+        self::assertSame([$first['id']], array_column($unread['items'], 'id'));
+        $this->notifications->bulkArchive($identity, $orgId, ['ids' => [$second['id']]]);
+        self::assertSame(1, $this->notifications->listNotifications($identity, $orgId, $query)['total']);
+        self::assertSame(2, $this->notifications->listNotifications($identity, $orgId, $query + ['includeArchived' => true])['total']);
+        self::assertSame(0, $this->notifications->listNotifications($identity, $orgId, $query + ['category' => 'media'])['total']);
     }
 
     public function testNotificationPreferencesResolveOrganizationBeforeGlobalAndPreserveUnchangedChannels(): void

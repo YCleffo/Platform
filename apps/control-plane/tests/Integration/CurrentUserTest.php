@@ -28,4 +28,25 @@ final class CurrentUserTest extends DatabaseTestCase
         $this->expectException(\DomainException::class);
         (new CurrentUser($this->connection))->profile($this->uuid());
     }
+
+    public function testInterfacePreferencesFollowTheUserAndSaveOneKeyAtATime(): void
+    {
+        $owner = $this->user('preferences-owner@example.test');
+        $other = $this->user('preferences-other@example.test');
+        $settings = new CurrentUser($this->connection);
+        $sidebar = 'shell.operator.sidebar.collapsed';
+        $page = 'collections.operator.catalog.pagination';
+
+        self::assertSame([], (array) $settings->interfacePreferences($owner));
+        $settings->saveInterfacePreference($owner, $sidebar, true);
+        $settings->saveInterfacePreference($owner, $page, ['size' => 50, 'offset' => 0]);
+        $settings->saveInterfacePreference($owner, $sidebar, false);
+        $stored = $settings->interfacePreferences($owner);
+        self::assertFalse($stored->{$sidebar});
+        self::assertSame(50, $stored->{$page}->size);
+        self::assertSame([], (array) $settings->interfacePreferences($other));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $settings->saveInterfacePreference($owner, 'invalid key', true);
+    }
 }

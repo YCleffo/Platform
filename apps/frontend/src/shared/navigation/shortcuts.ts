@@ -70,6 +70,7 @@ const supported =
   /^(?:Key[A-Z]|Digit[0-9]|Arrow(?:Up|Down|Left|Right)|F(?:[1-9]|1[0-2])|Enter|Space|Home|End|PageUp|PageDown|Insert|Delete)$/;
 const editingTarget =
   'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]';
+const nativeEditingKeys = new Set(['KeyA', 'KeyC', 'KeyX', 'KeyV', 'KeyZ', 'KeyY']);
 
 function normalize(value: unknown): Shortcut | null {
   if (!value || typeof value !== 'object') return null;
@@ -221,7 +222,15 @@ export function matchesShortcut(event: KeyboardEvent, action: ShortcutAction): b
   if (event.target instanceof Element && event.target.closest('[data-shortcut-capture]'))
     return false;
   const candidate = shortcutFromEvent(event);
-  return candidate !== null && bindings(action).some((binding) => same(binding, candidate));
+  if (!candidate) return false;
+  if (
+    isEditingShortcutTarget(event.target) &&
+    (candidate.ctrl || candidate.meta) &&
+    !candidate.alt &&
+    nativeEditingKeys.has(candidate.code)
+  )
+    return false;
+  return bindings(action).some((binding) => same(binding, candidate));
 }
 
 export function isEditingShortcutTarget(target: EventTarget | null): boolean {

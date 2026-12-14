@@ -22,11 +22,13 @@ services:
       start_period: 10s
   s3-init:
     image: platform-backend:latest
+    build:
+      context: ./apps/backend
+      dockerfile: docker/Dockerfile
+      target: local
     profiles: [setup]
     restart: "no"
     entrypoint: ["php", "/app/bin/s3-init.php"]
-    volumes:
-      - ${S3_APP_BACKEND_PATH:-./apps/backend}:/app:ro
     environment:
       S3_ENDPOINT_INTERNAL: ${S3_ENDPOINT_INTERNAL:-http://seaweedfs:8333}
       S3_REGION: ${S3_REGION:-us-east-1}

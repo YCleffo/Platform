@@ -166,6 +166,10 @@ describe('AppPagination', () => {
       expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
       const field = wrapper.get('input');
       const form = wrapper.get('form');
+      const caption = form.get('.app-pagination-position__caption');
+      expect(caption.get('label').attributes('for')).toBe(field.attributes('id'));
+      expect(caption.get('span').attributes('id')).toBe(field.attributes('aria-describedby'));
+      expect(field.element.closest('.app-input__control')?.querySelector('button')).toBeNull();
       for (const invalid of ['0', '11', '2.5', '7e0', '']) {
         await field.setValue(invalid);
         await form.trigger('submit');
