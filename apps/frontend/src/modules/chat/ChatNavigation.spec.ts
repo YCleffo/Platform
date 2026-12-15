@@ -43,6 +43,10 @@ const room: ChatRoomDetails = {
   })),
 };
 const global = { plugins: [i18n] };
+async function flush() {
+  await flushPromises();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+}
 
 function menuItem(id: string) {
   return document.querySelector<HTMLButtonElement>(`[data-menu-id="${id}"]`);
@@ -108,25 +112,25 @@ describe('Chat navigation', () => {
       await pinned.trigger('click');
       expect(header.emitted('jump')).toEqual([['room', 'pinned']]);
       await header.get('.uchat__header').trigger('contextmenu');
-      await flushPromises();
+      await flush();
       expect(menuItem('pin-room')?.textContent).toContain(chatT('pinRoom'));
       menuItem('unpin-message')!.click();
-      await flushPromises();
+      await flush();
       expect(header.emitted('unpin')).toHaveLength(1);
       expect(header.emitted('toggle-pin')).toBeUndefined();
       const menu = header.get('[data-context-trigger]');
       await menu.trigger('click');
-      await flushPromises();
+      await flush();
       menuItem('leave')!.click();
-      await flushPromises();
+      await flush();
       expect(header.emitted('leave')).toBeUndefined();
       expect(document.body.textContent).toContain(chatT('confirmLeave'));
       confirmButton(chatT('leaveRoom'))!.click();
-      await flushPromises();
+      await flush();
       expect(header.emitted('leave')).toHaveLength(1);
       await header.setProps({ room: { ...room, roomType: 'direct' }, pinnedMessage: null });
       await menu.trigger('click');
-      await flushPromises();
+      await flush();
       expect(menuItem('members')).not.toBeNull();
       expect(menuItem('leave')).toBeNull();
       expect(menuItem('unpin-message')).toBeNull();
@@ -142,17 +146,17 @@ describe('Chat navigation', () => {
       props: { modelValue: true, roomDetails: room, currentPersonId: 'moderator', contacts: [] },
     });
     try {
-      await flushPromises();
+      await flush();
       const triggers = document.querySelectorAll<HTMLButtonElement>(
         '.uchat__member-row [data-context-trigger]',
       );
       expect(triggers).toHaveLength(1);
       expect(triggers[0]?.dataset.contextKey).toBe('member');
       triggers[0]!.click();
-      await flushPromises();
+      await flush();
       expect(menuItem('readonly')).toBeNull();
       menuItem('remove')!.click();
-      await flushPromises();
+      await flush();
       expect(dialog.emitted('remove')).toBeUndefined();
       expect(confirmButton(chatT('removeMember'))).toBeDefined();
       await dialog.setProps({
@@ -163,20 +167,20 @@ describe('Chat navigation', () => {
           ),
         },
       });
-      await flushPromises();
+      await flush();
       expect(confirmButton(chatT('removeMember'))).toBeUndefined();
       await dialog.setProps({ roomDetails: room });
-      await flushPromises();
+      await flush();
       expect(confirmButton(chatT('removeMember'))).toBeUndefined();
       document
         .querySelector<HTMLButtonElement>('.uchat__member-row [data-context-trigger]')!
         .click();
-      await flushPromises();
+      await flush();
       menuItem('remove')!.click();
-      await flushPromises();
+      await flush();
       expect(confirmButton(chatT('removeMember'))).toBeDefined();
       await dialog.setProps({ roomDetails: { ...room, myRole: 'member' } });
-      await flushPromises();
+      await flush();
       expect(document.querySelector('.uchat__member-row [data-context-trigger]')).toBeNull();
       expect(confirmButton(chatT('removeMember'))).toBeUndefined();
       expect(dialog.emitted('remove')).toBeUndefined();
