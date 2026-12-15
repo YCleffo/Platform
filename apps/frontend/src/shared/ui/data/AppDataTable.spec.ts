@@ -576,8 +576,12 @@ describe('AppDataTable', () => {
       await wrapper.setProps({ loading: true });
       expect(list.findAll('.app-disclosure__placeholder')).toHaveLength(5);
       expect(list.find('button').exists()).toBe(false);
+      const placeholder = list.get('.app-data-table__accordion-rows').element;
       await wrapper.setProps({ loading: false });
       expect(wrapper.get('.app-table-frame[role="list"]').element).toBe(list.element);
+      const rowsContent = list.get('.app-data-table__accordion-rows');
+      expect(rowsContent.element).not.toBe(placeholder);
+      expect(rowsContent.attributes('aria-hidden')).toBeUndefined();
       const first = list.get('[data-row-key="a"]');
       const second = list.get('[data-row-key="b"]');
       expect(first.get('button[aria-expanded]').text()).toBe('Alpha');

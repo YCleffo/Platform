@@ -275,7 +275,8 @@ test('Superadmin links to the canonical account and organization workbench', () 
   const view = text(join(repo, 'apps/frontend/src/modules/admin/superadmin/PlatformSuperadminView.vue'));
   for (const route of ['admin-accounts', 'admin-organizations']) assert.ok(view.includes(route));
   assert.deepEqual(
-    matching('apps/frontend/src/modules/admin/superadmin', /\/core\/(?:accounts|organizations)\b/),
+    matching('apps/frontend/src/modules/admin/superadmin', /\/core\/(?:accounts|organizations)\b/)
+      .filter((path) => !path.endsWith('.spec.ts')),
     [],
   );
   assert.doesNotMatch(

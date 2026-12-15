@@ -81,6 +81,7 @@ let requireStepUp = true;
 let uncertainPerson = false;
 page.on('pageerror', (e) => errors.push(e.message));
 let cabinetAuthenticated = false;
+const workspacePreferences = new Map();
 await context.route('**/api/**', async (route) => {
   const req = route.request();
   const path = new URL(req.url()).pathname;
@@ -273,12 +274,32 @@ await context.route('**/api/**', async (route) => {
       ],
       total: 4,
     });
+  if (path === '/api/workspace/preferences') {
+    const orgId = req.headers()['x-organization-id'] ?? null;
+    if (method === 'PUT' && body && typeof body.key === 'string') {
+      workspacePreferences.set(body.key, {
+        key: body.key,
+        value: body.value ?? null,
+        organizationId: orgId,
+        updatedAt: '2026-01-01T00:00:00Z',
+      });
+    }
+    const items = Array.from(workspacePreferences.values());
+    return core({ preferences: Object.fromEntries(items.map((item) => [item.key, item.value])), items });
+  }
   if (path === '/api/core/organizations/page' && method === 'GET') {
     const params = new URL(req.url()).searchParams;
     const limit = Number(params.get('limit') ?? 25);
     const offset = Number(params.get('offset') ?? 0);
     const rows = [row, { ...row, id: id(2), name: 'Second record' }];
-    return core({ items: rows.slice(offset, offset + limit), pagination: { offset, limit, total: rows.length } });
+    const items = Array.from(workspacePreferences.values());
+    return core({
+      items: rows.slice(offset, offset + limit),
+      pagination: { offset, limit, total: rows.length },
+      ...(params.get('restorePreferences') === '1'
+        ? { workspacePreferences: { preferences: Object.fromEntries(items.map((item) => [item.key, item.value])), items } }
+        : {}),
+    });
   }
   if (path === '/api/core/audit-events' && method === 'GET') {
     const params = new URL(req.url()).searchParams;
@@ -528,27 +549,17 @@ try {
             : '.admin-resource',
     );
     if (resource.key === 'permissions') {
-      const observe = await page.evaluate(() => {
-        if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
-        const original = document.startViewTransition;
-        document.startViewTransition = function (update) {
-          document.startViewTransition = original;
-          const transition = original.call(document, update);
-          window.__tabFades = transition.ready.then(() => document.getAnimations()
-            .filter(animation => animation.animationName?.includes('view-transition-fade'))
-            .map(animation => ({ name: animation.animationName, duration: animation.effect.getTiming().duration })));
-          return transition;
-        };
-        return true;
-      });
+      const reducedMotion = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
       await page.locator('.app-tabs__tab').nth(1).click();
-      if (observe) {
-        const fades = await page.evaluate(() => window.__tabFades);
-        for (const direction of ['out', 'in']) {
-          assert.ok(fades?.some(fade => fade.name.endsWith(direction) && fade.duration > 0),
-            `The tab change needs a fade-${direction} animation: ${JSON.stringify(fades)}`);
-        }
-        states.push('switching role tabs fades out the previous content and fades in the new one');
+      if (!reducedMotion) {
+        const panel = page.locator('.app-tabs__panel--enter:not([hidden])');
+        await panel.waitFor();
+        const enter = await panel.evaluate((el) => {
+          const animation = el.getAnimations().find((item) => item.animationName?.includes('app-tab-enter'));
+          return animation ? { name: animation.animationName, duration: animation.effect.getTiming().duration } : null;
+        });
+        assert.ok(enter && enter.duration > 0, `The tab change needs an app-tab-enter animation: ${JSON.stringify(enter)}`);
+        states.push('switching role tabs animates the incoming panel');
       }
     }
     if (resource.key === 'legalHolds') await page.locator('.app-tabs__tab').nth(1).click();

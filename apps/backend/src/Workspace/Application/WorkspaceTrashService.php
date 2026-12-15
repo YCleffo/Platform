@@ -160,7 +160,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
         foreach ($rows as $r) {
             $meta = json_decode((string) ($r['metadataJson'] ?? '{}'), true);
             $r['metadata'] = is_array($meta) ? $meta : [];
-            $r['thumbnailAvailable'] = $r['entityType'] === 'media.asset' && isset($thumbnails[$r['entityId']]);
+            $r['thumbnailAvailable'] = $r['entityType'] === 'media.asset' && isset($thumbnails[(string) $r['entityId']]);
             unset($r['metadataJson']);
             $items[] = $r;
         }

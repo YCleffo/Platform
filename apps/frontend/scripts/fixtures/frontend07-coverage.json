@@ -73,7 +73,7 @@
   "totals": {
     "Commercial": {
       "FULL": 0,
-      "PARTIAL": 95,
+      "PARTIAL": 97,
       "MISSING": 0,
       "NOT_UI_REQUIRED": 0,
       "ALTERNATIVE_VERIFIED": 0,
@@ -83,7 +83,7 @@
     },
     "Core": {
       "FULL": 0,
-      "PARTIAL": 245,
+      "PARTIAL": 246,
       "MISSING": 0,
       "NOT_UI_REQUIRED": 5,
       "ALTERNATIVE_VERIFIED": 0,
@@ -124,10 +124,10 @@
   },
   "contractOnly": [],
   "static": {
-    "registered": 562,
-    "hasContract": 562,
-    "hasClient": 498,
-    "hasRoutedConsumer": 496,
+    "registered": 565,
+    "hasContract": 565,
+    "hasClient": 501,
+    "hasRoutedConsumer": 499,
     "hasApplicationConsumer": 2,
     "clientWithoutConsumer": 0,
     "alternateHttp": 19,
@@ -2868,7 +2868,7 @@
         "name": "control_me",
         "action": "MeController::me",
         "source": "apps/control-plane/src/Infrastructure/Http/MeController.php",
-        "line": 20
+        "line": 21
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -2953,6 +2953,87 @@
     },
     {
       "plane": "Commercial",
+      "endpoint": "GET /api/control/me/interface-preferences",
+      "backend": {
+        "name": "control_interface_preferences",
+        "action": "MeController::interfacePreferences",
+        "source": "apps/control-plane/src/Infrastructure/Http/MeController.php",
+        "line": 27
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/MeController.php",
+        "authorizationLines": [],
+        "authorization": [],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Commercial account user",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/me/interface-preferences",
+          "operationId": "getCurrentUserInterfacePreferences",
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "commercialBrowserSession": [],
+              "commercialBrowserTransport": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/preferencesApi.ts",
+          "line": 9,
+          "action": "read",
+          "owner": "operatorPreferencesApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/useOperatorPreference.ts",
+          "line": 10,
+          "routes": [
+            "/operator",
+            "operator-catalog",
+            "operator-console"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Commercial",
       "endpoint": "GET /api/control/operator/catalog/plans",
       "backend": {
         "name": "plans",
@@ -2993,14 +3074,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 143,
+          "line": 152,
           "action": "load"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 143,
+          "line": 152,
           "routes": [
             "operator-catalog"
           ]
@@ -3069,14 +3150,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 261,
+          "line": 268,
           "action": "load"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 261,
+          "line": 268,
           "routes": [
             "operator-console"
           ]
@@ -3156,7 +3237,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 222,
+          "line": 229,
           "routes": [
             "operator-console"
           ]
@@ -3236,14 +3317,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 259,
+          "line": 266,
           "action": "Load incidents tab"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 259,
+          "line": 266,
           "routes": [
             "operator-console"
           ]
@@ -3323,14 +3404,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 259,
+          "line": 266,
           "action": "Load requests tab"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 259,
+          "line": 266,
           "routes": [
             "operator-console"
           ]
@@ -4152,14 +4233,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 204,
+          "line": 213,
           "action": "save"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 204,
+          "line": 213,
           "routes": [
             "operator-catalog"
           ]
@@ -6154,7 +6235,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 222,
+          "line": 229,
           "routes": [
             "operator-console"
           ]
@@ -6230,14 +6311,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 222,
+          "line": 229,
           "routes": [
             "operator-console"
           ]
         },
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorLayout.vue",
-          "line": 49,
+          "line": 54,
           "routes": [
             "/operator"
           ]
@@ -6411,7 +6492,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 216,
+          "line": 223,
           "routes": [
             "operator-console"
           ]
@@ -6758,7 +6839,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 219,
+          "line": 226,
           "routes": [
             "operator-console"
           ]
@@ -6828,7 +6909,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 219,
+          "line": 226,
           "routes": [
             "operator-console"
           ]
@@ -7428,15 +7509,24 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 143,
+          "line": 152,
           "routes": [
             "operator-catalog"
           ]
         },
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 261,
+          "line": 268,
           "routes": [
+            "operator-console"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/preferencesApi.ts",
+          "line": 9,
+          "routes": [
+            "/operator",
+            "operator-catalog",
             "operator-console"
           ]
         }
@@ -8339,14 +8429,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 201,
+          "line": 210,
           "action": "save"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 201,
+          "line": 210,
           "routes": [
             "operator-catalog"
           ]
@@ -8421,14 +8511,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 226,
+          "line": 235,
           "action": "publish"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 226,
+          "line": 235,
           "routes": [
             "operator-catalog"
           ]
@@ -8503,14 +8593,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 246,
+          "line": 255,
           "action": "newVersion"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 246,
+          "line": 255,
           "routes": [
             "operator-catalog"
           ]
@@ -9532,6 +9622,87 @@
       "evidence": []
     },
     {
+      "plane": "Commercial",
+      "endpoint": "PUT /api/control/me/interface-preferences",
+      "backend": {
+        "name": "control_interface_preferences_save",
+        "action": "MeController::saveInterfacePreference",
+        "source": "apps/control-plane/src/Infrastructure/Http/MeController.php",
+        "line": 33
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/MeController.php",
+        "authorizationLines": [],
+        "authorization": [],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Commercial account user",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/me/interface-preferences",
+          "operationId": "saveCurrentUserInterfacePreference",
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "commercialBrowserSession": [],
+              "commercialBrowserTransport": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/preferencesApi.ts",
+          "line": 14,
+          "action": "save",
+          "owner": "operatorPreferencesApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/useOperatorPreference.ts",
+          "line": 13,
+          "routes": [
+            "/operator",
+            "operator-catalog",
+            "operator-console"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
       "plane": "Core",
       "endpoint": "DELETE /api/auth/me/consents/{code}",
       "backend": {
@@ -10179,6 +10350,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 283,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -10414,6 +10586,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 296,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -10562,7 +10735,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 133,
+          "line": 137,
           "action": "revokeBillingRecipient",
           "owner": "notificationsApi"
         }
@@ -10644,7 +10817,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 309,
+          "line": 318,
           "action": "revokePushSubscription",
           "owner": "notificationsApi"
         }
@@ -10722,6 +10895,7 @@
             "education-upload-material",
             "operator-console",
             "security",
+            "trash",
             "universal-notifications",
             "workspace",
             "workspace-modules"
@@ -10782,7 +10956,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 743,
+          "line": 753,
           "action": "purgeTrashItem",
           "owner": "workspaceApi"
         }
@@ -10790,7 +10964,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 215,
+          "line": 258,
           "routes": [
             "trash"
           ]
@@ -11672,6 +11846,7 @@
             "education-upload-material",
             "operator-console",
             "security",
+            "trash",
             "universal-notifications",
             "workspace",
             "workspace-modules"
@@ -11788,6 +11963,7 @@
             "education-upload-material",
             "operator-console",
             "security",
+            "trash",
             "universal-notifications",
             "workspace",
             "workspace-modules"
@@ -12722,6 +12898,7 @@
             "education-upload-material",
             "operator-console",
             "security",
+            "trash",
             "universal-notifications",
             "workspace",
             "workspace-modules"
@@ -13465,7 +13642,7 @@
         },
         {
           "file": "apps/frontend/src/modules/chat/UniversalChatPage.vue",
-          "line": 75,
+          "line": 76,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -13923,6 +14100,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 563,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -14006,6 +14184,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 230,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -14088,6 +14267,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 200,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -14170,6 +14350,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 266,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -14251,6 +14432,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 607,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -14558,7 +14740,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminModulesView.vue",
-          "line": 56,
+          "line": 73,
           "routes": [
             "admin-modules"
           ]
@@ -14640,7 +14822,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminModulesView.vue",
-          "line": 107,
+          "line": 123,
           "routes": [
             "admin-modules"
           ]
@@ -14935,6 +15117,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 125,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -15018,6 +15201,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 534,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -15100,6 +15284,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 598,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -15188,6 +15373,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 547,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -15277,6 +15463,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 156,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -15365,6 +15552,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 175,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -15460,6 +15648,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 413,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -15543,6 +15732,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 430,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -15626,6 +15816,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 466,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -15709,6 +15900,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 616,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -15792,6 +15984,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 345,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -16314,6 +16507,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 656,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -16396,6 +16590,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 636,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -16478,6 +16673,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 646,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -16560,6 +16756,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 626,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -16642,6 +16839,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 587,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -16730,6 +16928,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 300,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -17384,13 +17583,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 202,
+          "line": 209,
           "action": "list",
           "owner": "notificationsApi"
         },
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 202,
+          "line": 209,
           "action": "list",
           "owner": "notificationsApi"
         }
@@ -17398,7 +17597,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
-          "line": 153,
+          "line": 114,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -17471,7 +17670,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 112,
+          "line": 116,
           "action": "billingRecipient",
           "owner": "notificationsApi"
         }
@@ -17553,7 +17752,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 145,
+          "line": 149,
           "action": "deliverySettings",
           "owner": "notificationsApi"
         }
@@ -17641,7 +17840,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 274,
+          "line": 283,
           "action": "getPreferences",
           "owner": "notificationsApi"
         }
@@ -17729,7 +17928,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 168,
+          "line": 172,
           "action": "resolvePushClick",
           "owner": "notificationsApi"
         }
@@ -17865,7 +18064,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 317,
+          "line": 326,
           "action": "listPushSubscriptions",
           "owner": "notificationsApi"
         }
@@ -17947,7 +18146,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 179,
+          "line": 183,
           "action": "summary",
           "owner": "notificationsApi"
         }
@@ -18129,7 +18328,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/WorkspaceShellOverlays.vue",
-          "line": 120,
+          "line": 122,
           "routes": [],
           "appRoot": "apps/frontend/src/App.vue"
         }
@@ -18280,7 +18479,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 474,
+          "line": 476,
           "action": "getContext",
           "owner": "workspaceApi"
         }
@@ -18380,7 +18579,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 505,
+          "line": 507,
           "action": "getDashboard",
           "owner": "workspaceApi"
         }
@@ -18433,7 +18632,7 @@
         },
         {
           "file": "apps/frontend/src/modules/workspace/WorkspaceDashboardView.vue",
-          "line": 102,
+          "line": 207,
           "routes": [
             "workspace"
           ]
@@ -18499,7 +18698,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 592,
+          "line": 594,
           "action": "listOperations",
           "owner": "workspaceApi"
         }
@@ -18599,7 +18798,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 769,
+          "line": 779,
           "action": "getPreferences",
           "owner": "workspaceApi"
         }
@@ -18609,6 +18808,34 @@
           "file": "apps/frontend/src/modules/workspace/useRecentOperations.ts",
           "line": 42,
           "routes": [
+            "workspace"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/shared/composables/useWorkspacePreference.ts",
+          "line": 154,
+          "routes": [
+            "/",
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
+            "admin-accounts",
+            "admin-audit",
+            "admin-modules",
+            "admin-organizations",
+            "admin-persons",
+            "admin-privacy",
+            "admin-privacy-registry",
+            "admin-rbac",
+            "drive",
+            "education-group-journal",
+            "education-homework",
+            "education-student-homework",
+            "operator-catalog",
+            "operator-console",
+            "trash",
             "workspace"
           ]
         }
@@ -18673,7 +18900,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 526,
+          "line": 528,
           "action": "search",
           "owner": "workspaceApi"
         }
@@ -18747,7 +18974,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 678,
+          "line": 688,
           "action": "listTrash",
           "owner": "workspaceApi"
         }
@@ -18755,7 +18982,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 111,
+          "line": 148,
           "routes": [
             "trash"
           ]
@@ -18763,12 +18990,92 @@
       ],
       "coverage": "PARTIAL",
       "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [],
+      "test": [
+        {
+          "type": "Unit",
+          "file": "apps/frontend/src/shared/api/workspaceApi.spec.ts",
+          "scope": "listTrash"
+        }
+      ],
       "priority": {
         "level": "P1",
         "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
       },
       "previousCoverage": "PARTIAL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
+      "endpoint": "GET /api/workspace/trash/{id}/thumbnail",
+      "backend": {
+        "name": "workspace/trash_thumbnail",
+        "action": "App\\Workspace\\Api\\WorkspaceAction",
+        "operation": "trash_thumbnail",
+        "source": "apps/backend/src/Workspace/Api/WorkspaceAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Workspace/Api/WorkspaceAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "workspace.yaml",
+          "path": "/api/workspace/trash/{id}/thumbnail",
+          "operationId": null,
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/workspaceApi.ts",
+          "line": 677,
+          "action": "getTrashThumbnail",
+          "owner": "workspaceApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/workspace/TrashItemPreview.vue",
+          "line": 39,
+          "routes": [
+            "trash"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Unit",
+          "file": "apps/frontend/src/shared/api/workspaceApi.spec.ts",
+          "scope": "getTrashThumbnail"
+        }
+      ],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
         "contractDocumented": true,
@@ -19241,6 +19548,7 @@
             "education-upload-material",
             "operator-console",
             "security",
+            "trash",
             "universal-notifications",
             "workspace",
             "workspace-modules"
@@ -19473,6 +19781,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 157,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -19555,6 +19864,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 293,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -20728,6 +21038,7 @@
             "education-upload-material",
             "operator-console",
             "security",
+            "trash",
             "universal-notifications",
             "workspace",
             "workspace-modules"
@@ -20855,6 +21166,7 @@
             "education-upload-material",
             "operator-console",
             "security",
+            "trash",
             "universal-notifications",
             "workspace",
             "workspace-modules"
@@ -21866,6 +22178,7 @@
             "education-upload-material",
             "operator-console",
             "security",
+            "trash",
             "universal-notifications",
             "workspace",
             "workspace-modules"
@@ -21982,6 +22295,7 @@
             "education-upload-material",
             "operator-console",
             "security",
+            "trash",
             "universal-notifications",
             "workspace",
             "workspace-modules"
@@ -22092,6 +22406,7 @@
             "education-upload-material",
             "operator-console",
             "security",
+            "trash",
             "universal-notifications",
             "workspace",
             "workspace-modules"
@@ -22470,6 +22785,7 @@
             "education-upload-material",
             "operator-console",
             "security",
+            "trash",
             "universal-notifications",
             "workspace",
             "workspace-modules"
@@ -22642,6 +22958,7 @@
             "education-thread",
             "education-today",
             "education-upload-material",
+            "operator-catalog",
             "operator-console",
             "search",
             "security",
@@ -22709,6 +23026,7 @@
             "education-upload-material",
             "operator-console",
             "security",
+            "trash",
             "universal-notifications",
             "workspace",
             "workspace-modules"
@@ -23786,6 +24104,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 195,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -23869,6 +24188,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 239,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -23952,6 +24272,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 257,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -24035,6 +24356,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 248,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -24118,6 +24440,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 202,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -24201,6 +24524,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 202,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -24284,6 +24608,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 202,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -24367,6 +24692,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 202,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -24449,6 +24775,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 222,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -24531,6 +24858,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 274,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -24613,7 +24941,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminModulesView.vue",
-          "line": 131,
+          "line": 147,
           "routes": [
             "admin-modules"
           ]
@@ -24689,7 +25017,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminModulesView.vue",
-          "line": 131,
+          "line": 147,
           "routes": [
             "admin-modules"
           ]
@@ -24766,6 +25094,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 117,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -24849,6 +25178,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 132,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -24932,6 +25262,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 140,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -25014,6 +25345,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 155,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -25096,6 +25428,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 166,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -25178,6 +25511,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 182,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -25329,6 +25663,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 495,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -25410,6 +25745,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 512,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -25493,6 +25829,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 396,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -25576,6 +25913,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 438,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -25659,6 +25997,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 421,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -25742,6 +26081,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 452,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -25825,6 +26165,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 487,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -25908,6 +26249,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 474,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -25991,6 +26333,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 324,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -26074,6 +26417,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 352,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -26157,6 +26501,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 361,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -26240,6 +26585,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 387,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -26323,6 +26669,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 379,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -26912,6 +27259,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 292,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -27698,7 +28046,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 216,
+          "line": 223,
           "action": "markRead",
           "owner": "notificationsApi"
         }
@@ -27713,7 +28061,7 @@
         },
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
-          "line": 201,
+          "line": 170,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -27798,7 +28146,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 258,
+          "line": 267,
           "action": "bulkArchive",
           "owner": "notificationsApi"
         }
@@ -27806,7 +28154,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
-          "line": 287,
+          "line": 264,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -27891,7 +28239,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 241,
+          "line": 250,
           "action": "bulkRead",
           "owner": "notificationsApi"
         }
@@ -27899,7 +28247,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
-          "line": 254,
+          "line": 231,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -27973,7 +28321,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 297,
+          "line": 306,
           "action": "registerPushSubscription",
           "owner": "notificationsApi"
         }
@@ -28055,7 +28403,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 229,
+          "line": 237,
           "action": "markAllRead",
           "owner": "notificationsApi"
         }
@@ -28063,7 +28411,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
-          "line": 226,
+          "line": 198,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -28211,7 +28559,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/WorkspaceShellOverlays.vue",
-          "line": 120,
+          "line": 122,
           "routes": [],
           "appRoot": "apps/frontend/src/App.vue"
         }
@@ -28356,7 +28704,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 546,
+          "line": 548,
           "action": "executeAction",
           "owner": "workspaceApi"
         }
@@ -28462,7 +28810,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 564,
+          "line": 566,
           "action": "saveUpload",
           "owner": "workspaceApi"
         }
@@ -28568,7 +28916,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 642,
+          "line": 644,
           "action": "cancelOperation",
           "owner": "workspaceApi"
         }
@@ -28674,7 +29022,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 661,
+          "line": 663,
           "action": "retryOperation",
           "owner": "workspaceApi"
         }
@@ -28780,7 +29128,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 623,
+          "line": 625,
           "action": "undoOperation",
           "owner": "workspaceApi"
         }
@@ -28886,7 +29234,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 708,
+          "line": 718,
           "action": "moveToTrash",
           "owner": "workspaceApi"
         }
@@ -28954,7 +29302,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 724,
+          "line": 734,
           "action": "restoreTrashItem",
           "owner": "workspaceApi"
         }
@@ -28969,7 +29317,7 @@
         },
         {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 170,
+          "line": 213,
           "routes": [
             "trash"
           ]
@@ -29035,7 +29383,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 758,
+          "line": 768,
           "action": "emptyTrash",
           "owner": "workspaceApi"
         }
@@ -29043,7 +29391,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 233,
+          "line": 276,
           "routes": [
             "trash"
           ]
@@ -29947,6 +30295,7 @@
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 307,
           "routes": [
+            "/admin",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -30119,7 +30468,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 123,
+          "line": 127,
           "action": "confirmBillingRecipient",
           "owner": "notificationsApi"
         }
@@ -30201,7 +30550,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 157,
+          "line": 161,
           "action": "saveDeliverySettings",
           "owner": "notificationsApi"
         }
@@ -30283,7 +30632,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 286,
+          "line": 295,
           "action": "updatePreference",
           "owner": "notificationsApi"
         }
@@ -30365,7 +30714,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 781,
+          "line": 792,
           "action": "updatePreferences",
           "owner": "workspaceApi"
         }
@@ -30375,6 +30724,34 @@
           "file": "apps/frontend/src/modules/workspace/useRecentOperations.ts",
           "line": 88,
           "routes": [
+            "workspace"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/shared/composables/useWorkspacePreference.ts",
+          "line": 160,
+          "routes": [
+            "/",
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
+            "admin-accounts",
+            "admin-audit",
+            "admin-modules",
+            "admin-organizations",
+            "admin-persons",
+            "admin-privacy",
+            "admin-privacy-registry",
+            "admin-rbac",
+            "drive",
+            "education-group-journal",
+            "education-homework",
+            "education-student-homework",
+            "operator-catalog",
+            "operator-console",
+            "trash",
             "workspace"
           ]
         }
@@ -34913,7 +35290,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkListView.vue",
-          "line": 77,
+          "line": 101,
           "routes": [
             "education-homework",
             "education-student-homework"
@@ -38100,7 +38477,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkListView.vue",
-          "line": 76,
+          "line": 100,
           "routes": [
             "education-homework",
             "education-student-homework"

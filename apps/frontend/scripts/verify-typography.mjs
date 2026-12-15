@@ -182,6 +182,7 @@ const setting = {
 let mfa = false;
 let processingRetries = 0;
 let cabinetAuthenticated = false;
+const workspacePreferences = new Map();
 await context.route('**/fixture/drive-thumbnail.png', (route) => route.fulfill({
   contentType: 'image/png',
   body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64'),
@@ -204,6 +205,22 @@ await context.route('**/api/**', async (route) => {
       availableModules: ['activity', 'chat', 'education', 'notifications', 'storage', 'workspace'],
       notificationsAvailable: true,
     });
+  if (path === '/api/workspace/preferences') {
+    const orgId = req.headers()['x-organization-id'] ?? null;
+    if (req.method() === 'PUT') {
+      const payload = req.postDataJSON() ?? {};
+      if (typeof payload.key === 'string') {
+        workspacePreferences.set(`${orgId ?? ''}::${payload.key}`, {
+          key: payload.key,
+          value: payload.value ?? null,
+          organizationId: orgId,
+          updatedAt: now,
+        });
+      }
+    }
+    const items = Array.from(workspacePreferences.values()).filter((item) => item.organizationId === orgId);
+    return core({ preferences: Object.fromEntries(items.map((item) => [item.key, item.value])), items });
+  }
   if (path === '/api/workspace/dashboard')
     return core({
       organizationId,

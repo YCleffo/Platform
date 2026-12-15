@@ -209,7 +209,8 @@ onMounted(() => {
     :groups="groups"
     :sidebar="sidebar"
     :defer-sidebar-preference="
-      route.meta.adminResource === organizationResource.key && auth.can(organizationResource.permission)
+      route.meta.adminResource === organizationResource.key &&
+      auth.can(organizationResource.permission)
     "
     :page-label="pageLabel"
     compact-content

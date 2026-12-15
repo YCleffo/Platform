@@ -99,6 +99,7 @@ async function verifyNarrowNavigation(activeLabel) {
 }
 
 async function inspect(label) {
+  await page.waitForFunction(() => Boolean(document.querySelector('.app-layout--desktop')) === (innerWidth >= 768));
   const header = page.getByRole('banner');
   const actions = await header.locator('.app-header__actions').boundingBox();
   const main = page.getByRole('main');

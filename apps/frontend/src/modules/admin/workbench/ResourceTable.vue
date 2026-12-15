@@ -523,7 +523,10 @@ onBeforeUnmount(() => {
       >
         {{ t('admin.recordsTotal', { total: n(visibleDirectoryTotal) }) }}
       </span>
-      <AppSkeleton v-else variant="line">
+      <AppSkeleton
+        v-else
+        variant="line"
+      >
         {{ t('admin.recordsTotal', { total: n(pageSize) }) }}
       </AppSkeleton>
     </template>

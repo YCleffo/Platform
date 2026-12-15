@@ -8,7 +8,6 @@ x-logging: &bounded_logs
 
 x-source-sync: &source_sync
   action: sync
-  initial_sync: true
 
 x-core-develop: &core_develop
   watch:

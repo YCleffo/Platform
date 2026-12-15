@@ -197,11 +197,17 @@ function connectTooltip(trigger: HTMLElement, content: Content, options: Tooltip
     } else if (!openTimer) {
       start();
       const delayToken = delayed ? '--tooltip-long-open-delay' : '--tooltip-open-delay';
-      const delay = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(delayToken));
+      const rawDelay = getComputedStyle(document.documentElement).getPropertyValue(delayToken).trim();
+      const parsedDelay = parseFloat(rawDelay);
+      const delay = Number.isFinite(parsedDelay)
+        ? rawDelay.endsWith('s') && !rawDelay.endsWith('ms')
+          ? parsedDelay * 1000
+          : parsedDelay
+        : 0;
       openTimer = window.setTimeout(() => {
         openTimer = 0;
         if (hoveringTrigger || keyboardFocus) show();
-      }, Number.isFinite(delay) ? delay : 0);
+      }, delay);
     }
   }
 

@@ -53,7 +53,11 @@ final readonly class OrganizationAction
                     $page = $page->total === 0
                         ? new OrganizationPage([], $query->limit, $offset, 0)
                         : $organizations->pageFor($personId, new OrganizationPageQuery(
-                            $query->limit, $offset, $query->search, $query->sort, $query->descending,
+                            $query->limit,
+                            $offset,
+                            $query->search,
+                            $query->sort,
+                            $query->descending,
                         ));
                 }
 

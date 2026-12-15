@@ -77,6 +77,7 @@ await context.route('**/health/**', async (route) => {
   if (path === '/health/ready') return route.fulfill({ status: 503, json: { status: 'error' } });
   return route.fulfill({ contentType: 'text/html', body: '<html></html>' });
 });
+const workspacePreferences = new Map();
 await context.route('**/api/**', async route => {
   const path = new URL(route.request().url()).pathname;
   // Vite module URLs also contain /api/; only intercept actual API requests.
@@ -140,7 +141,20 @@ await context.route('**/api/**', async route => {
     const rows = organizationRows.slice(0, organizationCount)
       .filter(row => [row.name, row.code].some(value => value.toLowerCase().includes(q.toLowerCase())))
       .sort((a, b) => a[sort].localeCompare(b[sort]) * (direction === 'asc' ? 1 : -1));
-    data = { items: rows.slice(offset, offset + limit), pagination: { limit, offset, total: rows.length } };
+    data = {
+      items: rows.slice(offset, offset + limit),
+      pagination: { limit, offset, total: rows.length },
+      ...(params.get('restorePreferences') === '1'
+        ? {
+            workspacePreferences: {
+              preferences: Object.fromEntries(
+                Array.from(workspacePreferences.values(), (item) => [item.key, item.value]),
+              ),
+              items: Array.from(workspacePreferences.values()),
+            },
+          }
+        : {}),
+    };
   } else if (path === '/api/core/accounts' && requestParams.get('includeStatusCounts') === '1') {
     assert.equal(requestParams.get('limit'), '1');
     data = {
@@ -155,6 +169,21 @@ await context.route('**/api/**', async route => {
     data = { items: accounts.slice(offset, offset + limit), pagination: { offset, limit, total: accounts.length } };
   } else if (path === '/api/workspace/context') {
     data = { organizations: [], availableModules: ['chat', 'notifications'] };
+  } else if (path === '/api/workspace/preferences') {
+    const orgId = route.request().headers()['x-organization-id'] ?? null;
+    if (route.request().method() === 'PUT') {
+      const payload = route.request().postDataJSON() ?? {};
+      if (typeof payload.key === 'string') {
+        workspacePreferences.set(payload.key, {
+          key: payload.key,
+          value: payload.value ?? null,
+          organizationId: orgId,
+          updatedAt: '2026-01-01T00:00:00Z',
+        });
+      }
+    }
+    const items = Array.from(workspacePreferences.values());
+    data = { preferences: Object.fromEntries(items.map((item) => [item.key, item.value])), items };
   } else if (path === '/api/public/config') {
     data = { settings: { 'admin.tables.bulk-actions': savedBulkPolicy } };
   } else if (path === '/api/core/settings/system/admin.tables.bulk-actions' && route.request().method() === 'PUT') {
@@ -984,6 +1013,7 @@ try {
   await refreshOrganizationList.focus();
   await refreshTooltip.waitFor();
   const keyboardBubble = page.locator(`[id="${await refreshTooltip.getAttribute('id')}"]`);
+  await keyboardBubble.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
   await keyboardBubble.evaluate(el => {
     const observer = new MutationObserver(() => {
       if (el.getAttribute('aria-hidden') !== 'true') return;
@@ -1175,6 +1205,9 @@ try {
   await listedOrganizations.nth(9).waitFor();
   assert.equal(organizationRequests.length, beforeTyping + 3);
   assert.equal(organizationRequests.at(-1).q, '');
+  await toolbar.getByRole('button', { name: /records per page.*10$/i }).click();
+  await page.getByRole('menuitemradio', { name: '25', exact: true }).click();
+  await listedOrganizations.nth(24).waitFor();
 
   const tableGeometry = (table) => table.evaluate(node => {
     const frame = node.closest('.app-table-frame');
@@ -1295,8 +1328,8 @@ try {
         const sort = toolbar.getByRole('button', { name: 'Sort', exact: true });
         await sort.press('Enter');
         const sortDialog = page.getByRole('dialog', { name: 'Sort', exact: true });
-        assert.equal(await sortDialog.getByRole('menuitemradio', { name: 'Code · Ascending' }).getAttribute('aria-checked'), 'true');
-        await sortDialog.getByRole('menuitemradio', { name: 'Name · Descending' }).click();
+        assert.equal(await sortDialog.getByRole('menuitemradio', { name: 'Name · Descending' }).getAttribute('aria-checked'), 'true');
+        await sortDialog.getByRole('menuitemradio', { name: 'Name · Ascending' }).click();
         await sortDialog.waitFor({ state: 'detached' });
         assert.ok(await sort.evaluate(el => el === document.activeElement));
         assert.equal(organizationRequests.at(-1).sort, 'name');
@@ -1602,7 +1635,7 @@ try {
   await navigate('/admin/accounts');
   await accountDirectory.getByRole('table', { name: 'Accounts', exact: true }).waitFor();
   await selectionToggle.click();
-  await checkbox(0).check();
+  await checkbox(50).check();
   await accountDirectory.getByRole('button', { name: /^Bulk actions/ }).click();
   assert.equal(await page.getByRole('menuitemradio', { name: 'Disable', exact: true }).count(), 0);
   await page.keyboard.press('Escape');
@@ -1698,7 +1731,9 @@ try {
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Create', exact: true }).click();
-  await page.getByRole('dialog').waitFor();
+  const createDialog = page.getByRole('dialog');
+  await createDialog.waitFor();
+  await createDialog.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
   const accessibility = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
 

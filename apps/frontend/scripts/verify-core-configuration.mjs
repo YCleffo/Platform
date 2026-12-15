@@ -212,6 +212,7 @@ try {
   await setting('ui.internal', 'Internal marker');
   await inspect('typed system setting save and explicit public acknowledgement');
   await page.getByRole('tab', { name: 'Public configuration', exact: true }).click();
+  await page.getByRole('tab', { name: 'Public configuration', exact: true, selected: true }).waitFor();
   await page.getByRole('heading', { name: 'ui.title', exact: true }).waitFor();
   assert.equal(await page.getByText('Internal marker', { exact: true }).count(), 0);
   await inspect('anonymous public preview contains only published values');

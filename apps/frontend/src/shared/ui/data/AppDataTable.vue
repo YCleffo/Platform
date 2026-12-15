@@ -386,6 +386,7 @@ watch(visibleRows, (rows) => {
       >
         <div
           v-if="props.loading"
+          key="loading"
           class="app-data-table__accordion-rows"
           aria-hidden="true"
         >

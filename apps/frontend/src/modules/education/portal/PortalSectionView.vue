@@ -236,7 +236,10 @@ const lessonLink = family
 </script>
 
 <template>
-  <AppPage width="full" :contained-body="section === 'messages' || section === 'notifications'">
+  <AppPage
+    width="full"
+    :contained-body="section === 'messages' || section === 'notifications'"
+  >
     <template
       v-if="!['notifications', 'messages'].includes(section)"
       #header

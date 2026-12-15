@@ -19,6 +19,7 @@ final readonly class WorkspacePreferencesService
     ) {}
 
     /** @return array<string, mixed> */
+    /** @return array{preferences: array<string, mixed>, items: list<array<string, mixed>>} */
     public function getAll(AuthenticatedIdentity $identity, ?string $organizationId): array
     {
         $orgId = $this->authorizedOrganization($identity, $organizationId);

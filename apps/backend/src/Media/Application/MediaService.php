@@ -786,7 +786,12 @@ final readonly class MediaService
                AND v.size_bytes BETWEEN 1 AND :maxSize",
             [':assets' => '{' . implode(',', $assetIds) . '}', ':org' => $organizationId, ':owner' => $ownerPersonId, ':maxSize' => self::TRASH_THUMBNAIL_MAX_BYTES],
         )->queryAll();
-        return array_column($rows, null, 'assetId');
+        $thumbnails = [];
+        /** @var array<string, mixed> $row */
+        foreach ($rows as $row) {
+            $thumbnails[(string) $row['assetId']] = $row;
+        }
+        return $thumbnails;
     }
 
     /**

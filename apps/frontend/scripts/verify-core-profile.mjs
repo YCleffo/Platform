@@ -221,7 +221,7 @@ async function inspectAdminDrawer() {
   await trigger.waitFor({ state: 'visible' });
   await trigger.press('Enter');
   await drawer.waitFor();
-  assert.deepEqual(await drawer.locator('.mobile-menu__content > nav a, .mobile-menu__section nav a').evaluateAll((links) =>
+  assert.deepEqual(await drawer.locator('.mobile-menu__content > nav a, .mobile-menu__section nav a, .mobile-menu__preferences a').evaluateAll((links) =>
     links.map((link) => link.getAttribute('href')).sort(),
   ), desktopLinks.sort(), 'the desktop rail and mobile menu use the same destinations');
   assert.ok(await drawer.locator('.mobile-menu__preferences a[href="/admin/interface/appearance"]').isVisible());
