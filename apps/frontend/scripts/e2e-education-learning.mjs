@@ -111,6 +111,7 @@ async function verifyHomework(teacher, student, parent, first) {
   await teacher.api(`/${published.id}/read`, { resource: 'notifications', method: 'POST', status: 404 });
   await navigateClientSide(studentPage, '/student/notifications');
   const noticeRow = studentPage.getByTestId('notif-item').filter({ hasText: title });
+  await noticeRow.waitFor();
   const disclosure = noticeRow.locator('.app-disclosure__trigger');
   if (await disclosure.count()) await disclosure.click();
   await noticeRow.getByTestId('notif-open-target').click();
