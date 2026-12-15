@@ -878,6 +878,7 @@ try {
       }
       if (language === 'en-US' && theme === 'dark') {
         await page.setViewportSize({ width: 393, height: 852 });
+        await page.locator('.app-layout--mobile').waitFor();
         await workspaceLink(page, '/people').click();
         await page.getByRole('link', { name: 'Groups', exact: true }).click();
         const groupLink = page.locator('main a[href="/groups/' + group.id + '"]');
