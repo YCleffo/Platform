@@ -85,7 +85,12 @@ const exercise = {
     </button>
   </nav>
 
-  <AppPage v-if="route.params.section === 'messenger'" width="full" contained-body>
+  <AppPage
+    v-if="route.params.section === 'messenger'"
+    class="fixture-messenger"
+    width="full"
+    contained-body
+  >
     <UniversalMessenger
       :organization-id="organization"
       current-person-id="person"
@@ -138,5 +143,9 @@ nav {
 /* AppWorkspaceShell reserves this space for the table scrollbar in compact workspaces. */
 .fixture-workspace {
   padding-inline: var(--space-12);
+}
+
+.fixture-messenger {
+  --app-layout-content-block-size: clamp(320px, calc(100dvh - 160px), 860px);
 }
 </style>

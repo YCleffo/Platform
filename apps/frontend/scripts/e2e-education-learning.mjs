@@ -110,7 +110,10 @@ async function verifyHomework(teacher, student, parent, first) {
   assert.equal(published.resourcePath, `/student/homework/${assignment}`);
   await teacher.api(`/${published.id}/read`, { resource: 'notifications', method: 'POST', status: 404 });
   await navigateClientSide(studentPage, '/student/notifications');
-  await studentPage.getByTestId('notif-item').filter({ hasText: title }).getByTestId('notif-open-target').click();
+  const noticeRow = studentPage.getByTestId('notif-item').filter({ hasText: title });
+  const disclosure = noticeRow.locator('.app-disclosure__trigger');
+  if (await disclosure.count()) await disclosure.click();
+  await noticeRow.getByTestId('notif-open-target').click();
   await studentPage.waitForURL((url) => url.pathname === published.resourcePath);
   assert.ok((await personalNotice(student, 'homework_published')).readAt);
   const studentMaterial = studentPage.locator('.edu-homework-files li').filter({ hasText: materialName });
