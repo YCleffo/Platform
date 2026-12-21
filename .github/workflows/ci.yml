@@ -543,7 +543,7 @@ jobs:
       - name: Database constraints and integration tests
         run: bash ./scripts/ci/control-test-run.sh
 
-      - name: Verify Commercial upgrades, reversible rollback and passkey downgrade guards
+      - name: Verify Commercial upgrades, reversible rollback and authentication downgrade guards
         run: |
           bash ./scripts/ci/control-migration-cycle.sh
           bash ./scripts/ci/control-test-run.sh

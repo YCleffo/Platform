@@ -74,6 +74,6 @@ Clean up working data separately from migrations, using verified identifiers and
 
 ## Rollback
 
-Commercial migrations `Version20261213000100` and `Version20261213000200` are irreversible. The first adds passkeys and session authentication records. The second replaces a constraint that rejected valid credentials. Returning to an earlier schema requires a coordinated restore from backup. Account for keys and sessions created since that backup before restoring.
+Commercial migrations `Version20261213000100`, `Version20261213000200` and `Version20261220000100` are irreversible. The first two add passkeys and session authentication records, then fix a constraint that rejected valid credentials. The third binds each one-time workspace login challenge to the issuing Commercial session. Returning to an earlier schema requires a coordinated restore from backup. Account for keys, sessions and login bindings created since that backup before restoring.
 
 Roll back images (`platform-backend:prod` / `platform-control-plane:latest`) **only** if the old code is compatible with the database schema. If applied Core SQL or Commercial Doctrine migrations changed or removed incompatible columns or tables, stop HTTP services and workers, then restore the database from the pre-upgrade backup before rolling back code. When object references changed, restore S3 to the corresponding point using `scripts/storage/backup.py`.

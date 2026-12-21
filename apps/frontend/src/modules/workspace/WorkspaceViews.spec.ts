@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createAppRouter } from '@/app/router';
 import { commercialAccount } from '@/core/api';
+import { educationRoutes } from '@/modules/education/routes';
 import { ApiError } from '@/shared/api/errors';
 import { i18n } from '@/shared/i18n';
 import { mediaController } from '@/shared/media/mediaController';
@@ -382,9 +383,9 @@ describe('Workspace views and components', () => {
     }
   });
 
-  it('GlobalSearchView highlights and navigates available results in grouped display order', async () => {
+  async function openGroupedSearch(educationEnabled: boolean) {
     startWorkspaceSession();
-    vi.mocked(workspaceApi.search).mockResolvedValueOnce({
+    vi.mocked(workspaceApi.search).mockResolvedValue({
       query: 'algebra',
       category: 'all',
       total: 4,
@@ -437,7 +438,7 @@ describe('Workspace views and components', () => {
       sessionId: 's-1',
     };
 
-    const router = createAppRouter(createMemoryHistory());
+    const router = createAppRouter(createMemoryHistory(), educationEnabled ? educationRoutes : []);
     await router.push('/search?q=algebra');
     const wrapper = mount(GlobalSearchView, {
       global: { plugins: [pinia, i18n, router] },
@@ -445,6 +446,32 @@ describe('Workspace views and components', () => {
     await flushPromises();
 
     const results = wrapper.findAll('[data-testid="search-result-item"]');
+    return { router, wrapper, results };
+  }
+
+  it('keeps search results for an absent module out of keyboard and link navigation', async () => {
+    const { router, wrapper, results } = await openGroupedSearch(false);
+    try {
+      expect(results).toHaveLength(4);
+      for (const result of results) {
+        expect(result.attributes('href')).toBeUndefined();
+        expect(result.attributes('aria-disabled')).toBe('true');
+      }
+      const navigate = vi.spyOn(router, 'push');
+      const input = wrapper.get('[data-testid="global-search-input"]');
+      await input.trigger('keydown', { key: 'ArrowDown' });
+      expect(input.attributes('aria-activedescendant')).toBeUndefined();
+      await input.trigger('keydown', { key: 'Enter' });
+      await flushPromises();
+      expect(workspaceApi.search).toHaveBeenCalledTimes(2);
+      expect(navigate).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('GlobalSearchView highlights and navigates available results in grouped display order', async () => {
+    const { router, wrapper, results } = await openGroupedSearch(true);
     expect(results.map((result) => result.attributes('href'))).toEqual([
       '/lessons/les-1',
       undefined,

@@ -69,6 +69,10 @@ for ((i=1; i<${#files[@]}; i++)); do
       expect_refusal 'The previous check does not accept valid WebAuthn credentials.'
       ((++refusals))
       ;;
+    Version20261220000100.php)
+      expect_refusal 'Removing session bindings would discard authentication history.'
+      ((++refusals))
+      ;;
     *)
       migrate_to "$previous"
       ;;
@@ -77,7 +81,7 @@ for ((i=1; i<${#files[@]}; i++)); do
   ((++cycles))
 done
 
-test "$refusals" -eq 2
+test "$refusals" -eq 3
 test "$cycles" -gt "$refusals"
 ready=$(query "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'commercial' AND table_name = 'outbox_events' AND column_name = 'lock_token')")
 test "$ready" = t
