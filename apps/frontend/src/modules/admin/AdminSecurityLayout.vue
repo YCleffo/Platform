@@ -8,14 +8,14 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppIdentityConfirmationDialog from '@/shared/ui/overlays/AppIdentityConfirmationDialog.vue';
 import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppSettingsPage from '@/shared/ui/settings/AppSettingsPage.vue';
-import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { usePlatformSession } from '@/core/auth/platformSession';
 import { normalizeAdminRouteName } from './adminNavigation';
 import { useAdminOperation } from './useAdminOperation';
 import { requestSecurityConfirmation } from './securityConfirmation';
 
 const route = useRoute();
 const router = useRouter();
-const auth = useAdminAuthStore();
+const session = usePlatformSession();
 const { t } = useI18n();
 const operation = useAdminOperation();
 const status = ref<CoreSecurityConfirmation | null>(null);
@@ -90,9 +90,14 @@ async function load(): Promise<void> {
 async function confirm(): Promise<void> {
   if (confirming.value || !status.value || unlocked.value) return;
   if (!status.value.passwordRequired) {
-    // AdminLayout redirects to sign-in with this route when the session is cleared.
     confirming.value = true;
-    await auth.logout();
+    try {
+      await session.logout();
+      await router.replace({ name: 'admin-login', query: { redirect: route.fullPath } });
+    } catch (caught) {
+      error.value = resolveErrorMessage(caught);
+      confirming.value = false;
+    }
     return;
   }
   if (!password.value) return;

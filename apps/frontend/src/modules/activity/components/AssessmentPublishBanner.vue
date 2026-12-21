@@ -4,8 +4,7 @@ import { actT } from '@/modules/activity/activityI18n';
 
 defineProps<{
   editingNewVersion: boolean;
-  saving: boolean;
-  publishing: boolean;
+  busy: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -26,8 +25,9 @@ const emit = defineEmits<{
     </div>
     <div class="edu-immutable-banner__actions">
       <AppButton
+        v-if="!editingNewVersion"
         type="button"
-        :disabled="saving || publishing"
+        :disabled="busy"
         @click="emit('duplicate')"
         variant="secondary"
         size="s"
@@ -37,6 +37,7 @@ const emit = defineEmits<{
       <AppButton
         v-if="!editingNewVersion"
         type="button"
+        :disabled="busy"
         @click="emit('editNewVersion')"
         variant="primary"
         size="s"

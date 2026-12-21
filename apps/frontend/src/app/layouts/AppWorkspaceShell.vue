@@ -16,18 +16,16 @@ import AppSkipLink from '@/shared/ui/navigation/AppSkipLink.vue';
 import AppBrandLink from './AppBrandLink.vue';
 import AppWorkspaceSidebar, { type WorkspaceSidebar } from './AppWorkspaceSidebar.vue';
 import { provideHeaderSearch } from '@/shared/navigation/headerSearch';
+import { useGlobalSearchAccess } from '@/modules/workspace/workspaceNavigation';
 import { provideShellPageTitle } from '@/app/pageMetadata';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useCoreAccountSettings } from '@/core/admin/accountSettingsStore';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
-import AppNavLink from '@/shared/ui/navigation/AppNavLink.vue';
-import AppNavRail from '@/shared/ui/navigation/AppNavRail.vue';
-import { navigationLocation } from '@/shared/navigation/activeRoute';
 import AppBottomNav, { type BottomNavItem } from '@/shared/ui/navigation/AppBottomNav.vue';
 import AppMobileMenu from './AppMobileMenu.vue';
 import AppShellPreferences from './AppShellPreferences.vue';
 import AppShellProfile, { type WorkspaceProfileMenu } from './AppShellProfile.vue';
-import type { MenuGroup, MenuLink } from './appNavigationLinks';
+import { useInterfaceSettingsLink, type MenuGroup, type MenuLink } from './appNavigationLinks';
 import { provideBottomNavigation } from './bottomNavigation';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
@@ -37,7 +35,10 @@ import SiteContextMenu from './SiteContextMenu.vue';
 const props = withDefaults(
   defineProps<{
     items: BottomNavItem[];
+    bottomDefaults?: string[];
     navigationOwner?: string;
+    navigationScope?: string;
+    pageKey?: string;
     navigationGroups?: MenuGroup[];
     activeRoute: string;
     parentRoute?: string;
@@ -48,8 +49,6 @@ const props = withDefaults(
     sidebarCollapsed?: boolean;
     deferSidebarPreference?: boolean;
     pageLabel?: string;
-    wrapActions?: boolean;
-    compactContent?: boolean;
     fillPage?: boolean;
     sessionAction?: { kind: 'signOut'; label?: string } | { kind: 'signIn'; to: RouteLocationRaw };
     showCoreProfile?: boolean;
@@ -67,16 +66,20 @@ const emit = defineEmits<{
 const route = useRoute();
 const { t } = useI18n();
 const { appearance } = useAppearance();
+const appearanceLink = useInterfaceSettingsLink();
 const menuOpen = ref(false);
 const menuId = `mobile-navigation-${useId()}`;
 const desktop = useMediaQuery('(min-width: 768px)');
+const narrowPhone = useMediaQuery('(max-width: 479px)');
 const concealBottomNavigation = computed(() => route.meta.hideMobileBottomNavigation === true);
 const adminAuth = useAdminAuthStore();
+const canSearchGlobally = useGlobalSearchAccess();
 const { items: bottomItems, names: bottomNames } = provideBottomNavigation(
   () =>
-    `${route.meta.interfaceScope ?? 'site'}.${props.navigationOwner ?? (props.showCoreProfile ? adminAuth.identity?.account.id : null) ?? 'guest'}`,
+    `${props.navigationScope ?? route.meta.interfaceScope ?? 'site'}.${props.navigationOwner ?? (props.showCoreProfile ? adminAuth.identity?.account.id : null) ?? 'guest'}`,
   () => props.items,
   () => (props.navigationGroups ?? props.groups ?? []).flatMap((group) => group.links),
+  () => props.bottomDefaults ?? [],
 );
 const bottomActive = computed(() => {
   const exact = String(route.name ?? '');
@@ -107,10 +110,23 @@ const {
   close: closeSearch,
 } = provideHeaderSearch(
   route,
-  () => adminAuth.isAuthenticated,
+  () => canSearchGlobally.value,
   () => !desktop.value,
 );
-provideShellPageTitle(() => props.pageLabel, desktop);
+const navigationTitle = computed(
+  () =>
+    props.pageLabel ??
+    props.sidebar?.groups
+      .flatMap((group) => group.links)
+      .find((link) => link.routeName === (props.sidebar?.activeRoute ?? props.activeRoute))
+      ?.label ??
+    props.sidebar?.label,
+);
+const { sectionTitle, pageSummary } = provideShellPageTitle(
+  () => navigationTitle.value,
+  desktop,
+  () => props.pageLabel,
+);
 const { value: accountSidebarCollapsed } = useWorkspacePreference(
   () =>
     hasCoreAccount.value && props.sidebar
@@ -265,7 +281,7 @@ const {
         'app-layout--menu-open': menuOpen,
         'app-layout--desktop': desktop,
         'app-layout--mobile': !desktop,
-        'app-layout--compact-content': compactContent,
+        'app-layout--compact-content': !!sidebar,
       }"
     >
       <AppSkipLink
@@ -336,11 +352,11 @@ const {
         </div>
         <AppHeader
           ref="shellHeader"
-          :wrap-actions="desktop && wrapActions"
+          :wrap-actions="desktop"
           :panel-open="searchOpen"
         >
           <template
-            v-if="!sidebar || !desktop"
+            v-if="!sidebar || (!desktop && !(narrowPhone && hasCoreAccount && sectionTitle))"
             #leading
           >
             <div :inert="menuOpen || undefined">
@@ -348,51 +364,39 @@ const {
                 name="brand"
                 :desktop="desktop"
               >
-                <AppBrandLink />
+                <AppBrandLink
+                  :to="sidebar?.home"
+                  :compact="!desktop && !!sectionTitle"
+                />
               </slot>
             </div>
           </template>
 
           <template #center>
-            <slot
-              name="header-context"
-              :desktop="desktop"
+            <div
+              v-if="sectionTitle || (desktop && $slots['header-meta'])"
+              class="app-layout__title-group"
             >
+              <span
+                v-if="sectionTitle"
+                v-tooltip.bottom.overflow="sectionTitle"
+                class="app-layout__section-title"
+                aria-hidden="true"
+              >
+                {{ sectionTitle }}
+              </span>
               <div
-                v-if="pageLabel && desktop"
-                class="app-layout__title-group"
+                v-if="pageSummary"
+                class="app-layout__summary"
               >
-                <span
-                  v-tooltip.bottom.overflow="pageLabel"
-                  class="app-layout__section-title"
-                  aria-hidden="true"
-                >
-                  {{ pageLabel }}
-                </span>
-                <slot
-                  name="header-meta"
-                  :desktop="desktop"
-                />
+                <component :is="pageSummary" />
               </div>
-              <AppNavRail
-                v-else-if="!pageLabel"
-                class="app-layout__nav"
-                :label="$t('nav.primary')"
-                :active-key="activeRoute"
-                orientation="horizontal"
-              >
-                <AppNavLink
-                  v-for="item in items"
-                  :key="item.routeName"
-                  class="app-layout__nav-link"
-                  :class="{ 'app-layout__nav-link--active': activeRoute === item.routeName }"
-                  :to="navigationLocation(item)"
-                  :current="activeRoute === item.routeName"
-                >
-                  {{ item.label }}
-                </AppNavLink>
-              </AppNavRail>
-            </slot>
+              <slot
+                v-if="desktop"
+                name="header-meta"
+                :desktop="desktop"
+              />
+            </div>
           </template>
 
           <template #actions>
@@ -418,7 +422,7 @@ const {
                 :suspended="menuOpen"
               />
               <template v-if="desktop && !hasCoreAccount && !profileMenu">
-                <AppShellPreferences show-appearance />
+                <AppShellPreferences :appearance="appearanceLink" />
                 <AppIconButton
                   v-if="sessionAction?.kind === 'signOut'"
                   icon="logout"
@@ -521,6 +525,7 @@ const {
             :class="{
               'app-layout__page--transitioning': pageTransitioning || offset !== 0,
               'app-layout__page--fill': fillPage,
+              'app-layout__page--with-context': $slots['page-context'],
             }"
             :style="{
               '--page-scrub-offset': `${offset}px`,
@@ -544,6 +549,12 @@ const {
                 <span>{{ preview.item.label }}</span>
               </div>
             </div>
+            <div
+              v-if="$slots['page-context']"
+              class="app-layout__page-context"
+            >
+              <slot name="page-context" />
+            </div>
             <Transition
               :name="reducedMotion ? 'page-static' : pageTransition"
               mode="out-in"
@@ -553,7 +564,7 @@ const {
               @before-leave="beforePageLeave"
             >
               <div
-                :key="activeRoute"
+                :key="pageKey ?? activeRoute"
                 class="app-layout__route"
                 :class="{ 'app-layout__route--scrubbing': scrubbing }"
               >

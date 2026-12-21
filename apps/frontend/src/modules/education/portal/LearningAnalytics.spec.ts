@@ -30,12 +30,22 @@ describe('LearningAnalytics', () => {
 
     const wrapper = mount(LearningAnalytics, {
       props: { attendance },
+      global: { plugins: [i18n] },
     });
 
     expect(wrapper.find('.learning-analytics__score-pill').text()).toBe('90\u00a0%');
-    expect(wrapper.text()).toContain('education.present: 18');
-    expect(wrapper.text()).toContain('education.absentStatus: 2');
-    expect(wrapper.text()).toContain('education.pending: 4');
+    for (const [key, label, count] of [
+      ['present', 'education.present', '18'],
+      ['absent', 'education.absentStatus', '2'],
+      ['pending', 'education.pending', '4'],
+    ]) {
+      const item = wrapper.get(`.app-bar-chart__legend-entry[data-key="${key}"]`);
+      expect(item.text()).toContain(label);
+      expect(item.get('.app-bar-chart__count').text()).toBe(count);
+    }
+    expect(
+      wrapper.get('.app-bar-chart__segment[data-key="present"]').attributes('style'),
+    ).toContain('75%');
   });
 
   it('shows qualitative lesson results without treating the scale as numeric grades', async () => {
@@ -85,11 +95,20 @@ describe('LearningAnalytics', () => {
       global: { plugins: [i18n, router] },
     });
 
-    expect(wrapper.findAll('.app-item-list li').map((item) => item.text())).toEqual([
-      'education.masteredCount:1',
-      'education.developingCount:1',
-      'education.needsSupportCount:0',
-    ]);
+    expect(
+      wrapper
+        .findAll('.app-bar-chart__legend-entry')
+        .map((item) => item.get('.app-bar-chart__count').text()),
+    ).toEqual(['1', '1', '0']);
+    expect(wrapper.get('[data-key="mastered"].app-bar-chart__legend-entry').text()).toContain(
+      'education.mastered',
+    );
+    expect(wrapper.get('[data-key="developing"].app-bar-chart__legend-entry').text()).toContain(
+      'education.developing',
+    );
+    expect(wrapper.get('[data-key="needs_support"].app-bar-chart__legend-entry').text()).toContain(
+      'education.needsSupport',
+    );
     expect(wrapper.getComponent(EducationLessonList).props('items')).toEqual(results.slice(0, 2));
     expect(wrapper.getComponent(EducationLessonList).findAll('a')).toHaveLength(0);
     expect(wrapper.text()).not.toContain('/ 5.0');

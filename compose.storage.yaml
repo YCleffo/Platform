@@ -3,7 +3,8 @@ services:
   backend:
     depends_on:
       seaweedfs: {condition: service_healthy}
-    networks: [backend_net, s3_net]
+    networks:
+      s3_net: {}
   backend-email-worker:
     depends_on:
       seaweedfs: {condition: service_healthy}

@@ -162,7 +162,7 @@ final readonly class CurriculumService
             $groupId,
             $this->clock,
         );
-        return [...$student, 'name' => $person->displayName ?: trim($person->givenName . ' ' . $person->familyName)];
+        return [...$student, 'name' => $person->publicName];
     }
 
     public static function catalog(array $input, bool $ordered, bool $lesson): array

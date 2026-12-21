@@ -6,14 +6,14 @@ import { coreAdminSessionEpoch } from '@/core/admin/session';
 import type { NotificationItem } from '@/shared/api/notificationsApi';
 import { formatZonedTime } from '@/shared/formatting/calendar';
 import { formatDateTime } from '@/shared/formatting/date';
-import { educationCopy, useEducationI18n } from '@/modules/education/i18n';
+import { familyNoticeLabels } from './notificationI18n';
 import { chatT } from '@/modules/chat/chatI18n';
 import { notificationTarget } from './notificationTarget';
 import { notificationCategoryLabelKey } from './notificationCategories';
 import { useNotificationInbox } from './useNotificationInbox';
 import { usePushSubscription } from './usePushSubscription';
 import { useNotificationPreferences } from './useNotificationPreferences';
-import NotificationsHeader from './NotificationsHeader.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import PushStatusPanel from './PushStatusPanel.vue';
 import NotificationPreferencesPanel from './NotificationPreferencesPanel.vue';
 import BillingRecipientPreferences from './BillingRecipientPreferences.vue';
@@ -27,7 +27,7 @@ import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import type { DropdownOption } from '@/shared/ui/menus/types';
 import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -49,7 +49,6 @@ const emit = defineEmits<{ accessDenied: [] }>();
 
 const router = useRouter();
 const { t, locale } = useI18n();
-const { t: educationT } = useEducationI18n();
 const timezone = computed(() => props.timezone ?? 'UTC');
 const searchId = useId();
 
@@ -146,11 +145,10 @@ const columns = computed<AppDataTableColumn<NotificationItem>[]>(() => [
   { key: 'category', label: t('workspace.notificationsCategoryColumn'), width: '19%' },
   { key: 'createdAt', label: t('workspace.notificationsReceivedColumn'), width: '22%' },
 ]);
-const emptyMessage = computed(() =>
-  props.parentStudentId ? educationT('education.noNotifications') : chatT('notifEmpty'),
-);
+const emptyMessage = computed(() => chatT('notifEmpty'));
 
 const kindLabels: Readonly<Record<string, string>> = {
+  achievement_unlocked: 'workspace.notificationAchievementUnlocked',
   core_account_security_changed: 'workspace.notificationCoreSecurity',
   storage_file_conflict: 'workspace.notificationStorageConflict',
   classroom_session_needs_attention: 'workspace.notificationClassroomAttention',
@@ -179,16 +177,10 @@ const kindLabels: Readonly<Record<string, string>> = {
   'auth.mfa.recovery_completed': 'workspace.notificationSecurityRecoveryCompleted',
   'auth.recovery_codes.regenerated': 'workspace.notificationSecurityRecoveryCodes',
 };
-const parentLabelPrefix = 'parentNotice_';
-const parentKindLabels = Object.keys(educationCopy)
-  .filter((key) => key.startsWith(parentLabelPrefix))
-  .map((key) => [key.slice(parentLabelPrefix.length), `education.${key}`] as const);
 
 function searchKinds(query: string): string[] {
   const needle = query.toLocaleLowerCase(locale.value);
-  const labels = props.parentStudentId
-    ? parentKindLabels
-    : [...Object.entries(kindLabels), ['achievement_unlocked', 'education.achievements'] as const];
+  const labels = Object.entries(props.parentStudentId ? familyNoticeLabels : kindLabels);
   return labels
     .filter(([, key]) => t(key, { title: '' }).toLocaleLowerCase(locale.value).includes(needle))
     .map(([kind]) => kind);
@@ -197,11 +189,8 @@ function searchKinds(query: string): string[] {
 function itemTitle(item: NotificationItem): string {
   const label = kindLabels[item.kind];
   if (label) return t(label, { title: item.title });
-  if (item.parentStudentId) {
-    const key = 'education.' + parentLabelPrefix + item.kind;
-    return educationT(key);
-  }
-  if (item.kind === 'achievement_unlocked') return educationT('education.achievements');
+  const familyLabel = item.parentStudentId && familyNoticeLabels[item.kind];
+  if (familyLabel) return t(familyLabel);
   if (item.kind.startsWith('auth.')) return t('workspace.notificationSecurityGeneric');
   return item.title;
 }
@@ -230,14 +219,7 @@ function selectRows(keys: (string | number)[]): void {
 }
 
 function resourceTarget(item: NotificationItem): string | null {
-  const roomsPath = props.parentStudentId
-    ? '/parent/messages'
-    : props.student
-      ? '/student/messages'
-      : props.education
-        ? '/messages'
-        : '/chat';
-  return notificationTarget(item, router, roomsPath);
+  return notificationTarget(item, router, props);
 }
 function targetAvailable(item: NotificationItem): boolean {
   return Boolean(resourceTarget(item));
@@ -317,7 +299,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <AppPage
+  <AppCollectionPage
+    :title="chatT('notifTitle')"
+    :heading-level="headingLevel ?? 2"
+    header-size="m"
+    :show-header="showHeader && !preview"
+    :back-to="backTo"
+    :back-label="backLabel"
+    :show-pagination="false"
     width="full"
     compact
     :compact-states="preview"
@@ -329,18 +318,26 @@ onBeforeUnmount(() => {
     :empty="preview && !items.length ? emptyMessage : null"
     @retry="refresh"
   >
-    <template
-      v-if="showHeader && !preview"
-      #header
-    >
-      <NotificationsHeader
-        :unread-count="unreadCount"
-        :marking-all-read="markingAllRead"
-        :heading-level="headingLevel"
-        :back-to="backTo"
-        :back-label="backLabel"
-        @mark-all-read="markAllRead"
-        @toggle-preferences="togglePrefs"
+    <template #summary>
+      <AppBadge variant="primary">{{ chatT('notifUnread') }}: {{ $n(unreadCount) }}</AppBadge>
+    </template>
+    <template #header-actions>
+      <AppButton
+        icon="read-all"
+        :label="chatT('notifMarkAllRead')"
+        size="s"
+        variant="secondary"
+        :disabled="!unreadCount"
+        :loading="markingAllRead"
+        data-testid="notif-mark-all-read"
+        @click="markAllRead"
+      />
+      <AppButton
+        icon="settings"
+        :label="chatT('notifPrefs')"
+        size="s"
+        variant="ghost"
+        @click="togglePrefs"
       />
     </template>
 
@@ -516,7 +513,7 @@ onBeforeUnmount(() => {
         @revoke="revokePushDevice"
       />
     </template>
-  </AppPage>
+  </AppCollectionPage>
 </template>
 
 <style scoped>

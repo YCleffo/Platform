@@ -12,12 +12,14 @@ import DeviceDetailDialog from './DeviceDetailDialog.vue';
 import DeviceHistoryDialog from './DeviceHistoryDialog.vue';
 import DeviceEditorDialog from './DeviceEditorDialog.vue';
 import DeviceAssignDialog from './DeviceAssignDialog.vue';
+import ClassroomPicker from './ClassroomPicker.vue';
 import ClassroomManagerDialog from './ClassroomManagerDialog.vue';
 import {
   canDevice,
   deviceApi,
   deviceStates,
   type Device,
+  type ClassroomSelection,
   type DeviceClassroom,
   type DeviceStatus,
 } from './api';
@@ -25,6 +27,7 @@ import { useEducationWorkspace } from '../workspace';
 import { useEducationFeedback } from '../resources';
 import { useEducationI18n } from '../i18n';
 import { useDeviceList } from './useDeviceList';
+import { deviceTitle } from './deviceActionLabels';
 import { useDeviceDetail } from './useDeviceDetail';
 import { useDeviceActions } from './useDeviceActions';
 import { useClassrooms } from './useClassrooms';
@@ -64,19 +67,15 @@ const {
   error,
   refresh,
   offset,
-  selectedClassroomId,
+  selectedClassroom,
   selectedStatus,
   searchQuery,
   submitSearch,
   resetFilters,
 } = useDeviceList();
 
-const classrooms = useClassrooms({ selectedClassroomId, refreshDevices: refresh });
-const {
-  data: allClassroomsData,
-  error: allClassroomsError,
-  loading: allClassroomsLoading,
-} = classrooms.all;
+const classrooms = useClassrooms({ selectedClassroom, refreshDevices: refresh });
+const { open: showClassroomModal } = classrooms;
 const {
   data: classroomPage,
   loading: classroomListLoading,
@@ -93,7 +92,7 @@ const {
   editingId: editingClassroomId,
   editingName: editingClassroomName,
   archiveClassroom,
-  createClassroom,
+  createClassroom: saveClassroom,
   renameClassroom,
   restoreClassroom,
 } = classrooms;
@@ -104,7 +103,7 @@ const { detail, detailId, detailLoading, detailError, loadDetail, openDetail, se
 const editingDevice = ref<Device | null>(null);
 const editName = ref('');
 const editNumber = ref('');
-const editClassroomId = ref('');
+const editClassroom = ref<ClassroomSelection | null>(null);
 const editError = ref('');
 const editBusy = ref(false);
 
@@ -112,7 +111,9 @@ function openEditDevice(device: Device): void {
   editingDevice.value = device;
   editName.value = device.name;
   editNumber.value = device.number;
-  editClassroomId.value = device.classroomId ?? '';
+  editClassroom.value = device.classroomId
+    ? { id: device.classroomId, name: device.classroomName ?? t('education.classroom') }
+    : null;
   editError.value = '';
 }
 
@@ -145,11 +146,10 @@ const {
 const showCreate = ref(false);
 const createName = ref('');
 const createNumber = ref('');
-const createClassroomId = ref('');
+const createClassroom = ref<ClassroomSelection | null>(null);
 const createError = ref('');
 const createBusy = ref(false);
 
-const showClassroomModal = ref(false);
 const historyDevice = ref<Device | null>(null);
 
 function setAssignOpen(open: boolean): void {
@@ -173,6 +173,14 @@ function requestArchive(classroom: DeviceClassroom): void {
   };
 }
 
+function closeCreate(): void {
+  showCreate.value = false;
+  createName.value = '';
+  createNumber.value = '';
+  createClassroom.value = null;
+  createError.value = '';
+}
+
 async function createDevice(): Promise<void> {
   if (createBusy.value) return;
   createBusy.value = true;
@@ -180,14 +188,12 @@ async function createDevice(): Promise<void> {
   const ctx = context();
   try {
     await deviceApi.createDevice(workspace.organizationId, {
-      classroomId: createClassroomId.value || undefined,
+      classroomId: createClassroom.value?.id,
       name: createName.value.trim(),
       number: createNumber.value.trim(),
     });
     if (!ctx.current()) return;
-    showCreate.value = false;
-    createName.value = '';
-    createNumber.value = '';
+    closeCreate();
     toast.show(t('education.deviceSaved'), 'success');
     await refresh();
   } catch (failure) {
@@ -211,7 +217,7 @@ async function saveEditDevice(): Promise<void> {
   const ctx = context();
   try {
     await deviceApi.updateDevice(workspace.organizationId, editingDevice.value.id, {
-      classroomId: editClassroomId.value || null,
+      classroomId: editClassroom.value?.id ?? null,
       name: editName.value.trim(),
       number: editNumber.value.trim(),
     });
@@ -231,34 +237,27 @@ async function saveEditDevice(): Promise<void> {
 watch(
   [() => workspace.organizationId, () => workspace.revision, coreAdminSessionEpoch],
   () => {
-    showCreate.value = false;
-    showClassroomModal.value = false;
+    closeCreate();
     editingDevice.value = null;
     historyDevice.value = null;
     confirmation.value = null;
-    createName.value = '';
-    createNumber.value = '';
-    createClassroomId.value = '';
-    createError.value = '';
     createBusy.value = false;
     editName.value = '';
     editNumber.value = '';
-    editClassroomId.value = '';
+    editClassroom.value = null;
     editError.value = '';
     editBusy.value = false;
   },
   { flush: 'sync' },
 );
 
-const pageError = computed(() => error.value || allClassroomsError.value);
-const pageErrorKind = computed(() => resolvePageErrorKind(pageError.value));
-const pageLoading = computed(() => loading.value || allClassroomsLoading.value);
+const pageErrorKind = computed(() => resolvePageErrorKind(error.value));
 const columns = computed<AppDataTableColumn<Device>[]>(() => [
   {
     key: 'name',
     label: t('education.deviceName'),
     mobile: 'primary',
-    value: (row) => row.name || t('education.computerNumber', { number: row.number }),
+    value: (row) => deviceTitle(row, t, true),
   },
   { key: 'status', label: t('education.deviceStatus') },
   {
@@ -281,33 +280,33 @@ const statusVariants: Record<DeviceStatus, AppBadgeVariant> = {
   OFFLINE: 'neutral',
 };
 
-async function refreshPage(): Promise<void> {
-  await Promise.all([refresh(), classrooms.all.refresh()]);
-}
-
 const deviceRowAttrs = () => ({ 'data-testid': 'device-row' });
 const deviceItems = computed(() => deviceData.value?.items ?? []);
-const classroomOptions = computed(() => allClassroomsData.value?.items ?? []);
-const classroomFilters = computed(() => [
-  { value: '', label: t('education.allClassrooms') },
-  ...classroomOptions.value.map(({ id, name }) => ({ value: id, label: name })),
-]);
 const statusFilters = computed(() => [
   { value: '', label: t('education.allStatuses') },
   ...deviceStates.map((value) => ({ value, label: t(`education.device_${value.toLowerCase()}`) })),
 ]);
 const hasFilters = computed(
-  () => !!selectedClassroomId.value || !!selectedStatus.value || !!searchQuery.value.trim(),
+  () => !!selectedClassroom.value || !!selectedStatus.value || !!searchQuery.value.trim(),
 );
 
 useDeviceRealtime({
   detailId,
+  detail,
+  devices: deviceItems,
+  statusFilter: selectedStatus,
   detailLoading,
   loading,
-  actionBusy,
-  assignBusy,
-  editBusy,
-  confirmation,
+  blocked: computed(() =>
+    Boolean(
+      actionBusy.value ||
+      assignBusy.value ||
+      editBusy.value ||
+      confirmation.value ||
+      editingDevice.value ||
+      assignDevice.value,
+    ),
+  ),
   loadDetail,
   refresh,
 });
@@ -318,16 +317,16 @@ useDeviceRealtime({
     :title="t('education.computers')"
     title-visually-hidden
     width="wide"
-    :error="isTerminalPageError(pageErrorKind) ? issue(pageError) : null"
+    :error="isTerminalPageError(pageErrorKind) ? issue(error) : null"
     :error-kind="pageErrorKind"
-    @retry="refreshPage"
+    @retry="refresh"
     :show-pagination="false"
   >
     <AppDataTable
       refreshable
       :columns="columns"
-      :loading="pageLoading"
-      :error="pageError ? issue(pageError) : null"
+      :loading="loading"
+      :error="error ? issue(error) : null"
       :empty="t('education.noDevices')"
       :search-active="hasFilters"
       :search-empty="t('education.noSearchResults')"
@@ -342,7 +341,7 @@ useDeviceRealtime({
             }
           : undefined
       "
-      @retry="refreshPage"
+      @retry="refresh"
       @clear-search="resetFilters"
       @update:offset="offset = $event"
       :rows="deviceItems"
@@ -363,13 +362,10 @@ useDeviceRealtime({
         />
       </template>
       <template #filters>
-        <AppDropdown
+        <ClassroomPicker
           id="classroom-filter"
-          v-model="selectedClassroomId"
-          :label="t('education.classroom')"
-          :disabled="!allClassroomsData"
-          :options="classroomFilters"
-          show-label
+          v-model="selectedClassroom"
+          :empty-label="t('education.allClassrooms')"
         />
         <AppDropdown
           id="status-filter"
@@ -410,10 +406,10 @@ useDeviceRealtime({
       </template>
       <template #cell-name="{ row }">
         <strong class="device-list__name">
-          {{ row.name || t('education.computerNumber', { number: row.number }) }}
+          {{ deviceTitle(row, t, true) }}
         </strong>
         <small
-          v-if="row.name"
+          v-if="row.name && row.number"
           class="device-list__number"
         >
           {{ row.number }}
@@ -433,7 +429,7 @@ useDeviceRealtime({
           :label="t('education.deviceDetails')"
           variant="secondary"
           size="s"
-          @click="openDetail(row)"
+          @click="openDetail(row.id)"
         />
         <AppButton
           icon="history"
@@ -449,19 +445,18 @@ useDeviceRealtime({
       <DeviceEditorDialog
         v-model:number="createNumber"
         v-model:name="createName"
-        v-model:classroom-id="createClassroomId"
+        v-model:classroom="createClassroom"
         :open="showCreate"
-        :classrooms="classroomOptions"
         :busy="createBusy"
         :error="createError"
         @submit="createDevice"
-        @close="showCreate = false"
+        @close="closeCreate"
       />
 
       <DeviceDetailDialog
         :open="Boolean(detailId && !editingDevice && !assignDevice && !confirmation)"
         :device="detail"
-        :loading="detailLoading"
+        :loading="detailLoading && !detail"
         :error="detailError"
         :action-error="actionError"
         :busy="actionBusy || detailLoading || !!detailError"
@@ -474,10 +469,9 @@ useDeviceRealtime({
       <DeviceEditorDialog
         v-model:number="editNumber"
         v-model:name="editName"
-        v-model:classroom-id="editClassroomId"
+        v-model:classroom="editClassroom"
         :open="Boolean(editingDevice)"
         editing
-        :classrooms="classroomOptions"
         :busy="editBusy"
         :submit-disabled="detailLoading || !canDevice(detail, 'edit')"
         :error="editError"
@@ -501,7 +495,7 @@ useDeviceRealtime({
         v-model:search="classroomSearch"
         v-model:show-archived="showArchived"
         v-model:editing-name="editingClassroomName"
-        :open="Boolean(showClassroomModal && allClassroomsData && !confirmation)"
+        :open="showClassroomModal && !confirmation"
         :classrooms="classroomPage?.items ?? []"
         :loading="classroomListLoading"
         :list-error="classroomListError"
@@ -512,7 +506,7 @@ useDeviceRealtime({
         :next-offset="classroomPage?.nextOffset ?? null"
         :editing-id="editingClassroomId"
         @close="setClassroomOpen(false)"
-        @create="createClassroom"
+        @create="saveClassroom"
         @rename="renameClassroom"
         @edit="startClassroomEdit"
         @cancel-edit="editingClassroomId = null"

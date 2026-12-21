@@ -8,6 +8,7 @@ import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import { formatDate, formatDateTime } from '@/shared/formatting/date';
 import { useEducationI18n } from '../i18n';
+import { useEducationNavigation } from '../secondaryNavigation';
 import { activityLabelKey } from '../activityTypes';
 import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import EducationLessonList from '../EducationLessonList.vue';
@@ -25,6 +26,7 @@ const props = defineProps<{
   lessonLink?: (id: string) => RouteLocationRaw;
 }>();
 const { t, locale } = useEducationI18n();
+const { canOpen } = useEducationNavigation();
 const student = computed(() => props.home.student);
 const availableActivities = computed(
   () =>
@@ -176,7 +178,7 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
     </AppPageSection>
   </div>
   <AppPageSection
-    v-if="home.unreadCount !== null"
+    v-if="home.unreadCount !== null && canOpen('education-notifications')"
     :title="t('education.notifications')"
   >
     <RouterLink
@@ -219,7 +221,7 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
       </AppItemList>
     </AppPageSection>
     <AppPageSection
-      v-if="student.pendingAttempts.length"
+      v-if="canOpen('education-student-activities') && student.pendingAttempts.length"
       :title="t('education.studentPendingAttempts')"
     >
       <AppItemList>
@@ -232,7 +234,10 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
         </li>
       </AppItemList>
     </AppPageSection>
-    <AppPageSection :title="t('education.activities')">
+    <AppPageSection
+      v-if="canOpen('education-student-activities')"
+      :title="t('education.activities')"
+    >
       <template #actions>
         <RouterLink
           to="/student/activities"
@@ -275,7 +280,7 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
       </p>
     </AppPageSection>
     <AppPageSection
-      v-if="student.recentAchievements.length"
+      v-if="canOpen('education-student-achievements') && student.recentAchievements.length"
       :title="t('education.achievements')"
     >
       <template #actions>

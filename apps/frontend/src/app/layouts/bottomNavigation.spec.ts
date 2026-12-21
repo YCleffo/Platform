@@ -16,6 +16,7 @@ const cleanup: (() => void)[] = [];
 
 function setup() {
   const identity = shallowRef(owner);
+  const defaults = shallowRef<string[]>([]);
   const pages = shallowRef([page('drive'), page('people'), page('roles'), page('chat')]);
   const primary = shallowRef([page('home'), page('settings')]);
   let bar!: ReturnType<typeof provideBottomNavigation>;
@@ -26,13 +27,14 @@ function setup() {
           () => identity.value,
           () => primary.value,
           () => pages.value,
+          () => defaults.value,
         );
         return () => null;
       },
     }),
   );
   cleanup.push(() => wrapper.unmount());
-  return { bar, identity, pages, primary };
+  return { bar, identity, pages, primary, defaults };
 }
 
 afterEach(() => {
@@ -43,6 +45,22 @@ afterEach(() => {
 });
 
 describe('workspace bottom pages', () => {
+  it('uses permitted section shortcuts unless the user pinned pages in the shared menu', () => {
+    const { bar, defaults, pages, primary } = setup();
+    defaults.value = ['people', 'chat', 'forbidden'];
+    expect(bar.names.value).toEqual(['people', 'chat']);
+    expect(bar.available.value.map((item) => item.routeName)).toContain('settings');
+    bar.save(['drive', 'settings']);
+    defaults.value = ['roles'];
+    expect(bar.names.value).toEqual(['drive', 'settings']);
+    bar.save(null);
+    expect(bar.names.value).toEqual(['roles']);
+    pages.value = [];
+    expect(bar.names.value).toEqual(['home', 'settings']);
+    primary.value = [];
+    expect(bar.names.value).toEqual([]);
+  });
+
   it('hides saved pages and suggestions when membership is lost', () => {
     const { bar, primary } = setup();
     bar.save(['people']);

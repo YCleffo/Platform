@@ -1,10 +1,11 @@
 openapi: 3.0.3
 info:
   title: Platform Activity API
-  version: 1.0.0
+  version: 1.1.0
   description: >-
     Activity authoring, assignment, attempts, results and reusable questions.
     Core authentication and organization authorization apply to every operation.
+    A disabled Activity module returns HTTP 404 (module_unavailable).
 security:
   - bearerAuth: []
 paths:
@@ -15,6 +16,7 @@ paths:
       operationId: listActivityPlugins
       summary: List registered Activity plugins
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -42,6 +44,7 @@ paths:
         - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 100 } }
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -65,6 +68,7 @@ paths:
             schema:
               $ref: '#/components/schemas/ActivityWrite'
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '201':
           description: Authorized Activity result.
           content:
@@ -86,6 +90,7 @@ paths:
       operationId: getActivityItem
       summary: Read the active Activity version with role-based question disclosure
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -110,6 +115,7 @@ paths:
             schema:
               $ref: '#/components/schemas/ActivityWrite'
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -131,6 +137,7 @@ paths:
       operationId: listActivityVersions
       summary: List Activity version history
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -152,6 +159,7 @@ paths:
       operationId: duplicateActivityItem
       summary: Create a draft copy of an accessible Activity
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '201':
           description: Authorized Activity result.
           content:
@@ -172,6 +180,9 @@ paths:
     post:
       operationId: assignActivityItem
       summary: Create an assignment for a permitted target
+      description: >-
+        Room assignments require current access to the room. A recipient must retain
+        access to both Activity and the target to see the assignment notification.
       requestBody:
         required: true
         content:
@@ -179,6 +190,7 @@ paths:
             schema:
               $ref: '#/components/schemas/AssignmentWrite'
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '201':
           description: Authorized Activity result.
           content:
@@ -198,6 +210,9 @@ paths:
     get:
       operationId: listActivityAssignments
       summary: List assignments visible to the caller
+      description: >-
+        Returns up to 100 assignments, newest first, after applying access checks.
+        Viewing an assignment as a reviewer or a parent does not grant permission to run it.
       parameters:
         - in: query
           name: targetId
@@ -206,6 +221,7 @@ paths:
           name: activityId
           schema: { type: string, format: uuid }
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -232,6 +248,7 @@ paths:
             schema:
               $ref: '#/components/schemas/AttemptStart'
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '201':
           description: Authorized Activity result.
           content:
@@ -249,6 +266,7 @@ paths:
       operationId: listActivityAttempts
       summary: List reviewable attempts for an Activity
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -270,6 +288,7 @@ paths:
       operationId: getActivityAttempt
       summary: Read attempt status and policy-filtered results
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -297,6 +316,7 @@ paths:
             schema:
               $ref: '#/components/schemas/DraftWrite'
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -329,6 +349,7 @@ paths:
             schema:
               $ref: '#/components/schemas/SubmissionWrite'
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -356,6 +377,7 @@ paths:
             schema:
               $ref: '#/components/schemas/ReviewWrite'
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -382,6 +404,7 @@ paths:
             schema:
               $ref: '#/components/schemas/Record'
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -408,6 +431,7 @@ paths:
             schema:
               $ref: '#/components/schemas/PublishWrite'
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -434,6 +458,7 @@ paths:
         - { in: query, name: type, schema: { type: string } }
         - { in: query, name: q, schema: { type: string } }
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -469,6 +494,7 @@ paths:
             schema:
               $ref: '#/components/schemas/QuestionWrite'
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '201':
           description: Authorized Activity result.
           content:
@@ -506,6 +532,7 @@ paths:
                   content: { prompt: 'An hour has 60 minutes.' }
                   answerKey: true
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -540,6 +567,7 @@ paths:
             schema:
               $ref: '#/components/schemas/ArchiveWrite'
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -563,6 +591,8 @@ paths:
         Typing results contain separately published attempts, including timed attempts
         evaluated from a saved draft. The last 30 attempts are ordered by completion time,
         newest first. The running practice-currency total includes results outside that window.
+        For a parent, restrictions on either side of the family link apply before
+        calculating totals or selecting recent attempts.
       parameters:
         - in: query
           name: pluginCode
@@ -576,6 +606,7 @@ paths:
             type: string
             format: uuid
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -602,6 +633,28 @@ paths:
                                 type: integer
                                 minimum: 0
                                 description: Cumulative non-transferable Typing practice points.
+                              typingResultCount:
+                                type: integer
+                                minimum: 0
+                                description: All published completed Typing results in the authorized participant scope.
+                              typingBestWpm:
+                                type: number
+                                nullable: true
+                                minimum: 0
+                              typingBestAccuracy:
+                                type: number
+                                nullable: true
+                                minimum: 0
+                                maximum: 100
+                              typingAverageWpm:
+                                type: number
+                                nullable: true
+                                minimum: 0
+                              typingBestConsistency:
+                                type: number
+                                nullable: true
+                                minimum: 0
+                                maximum: 100
                           recentAttempts:
                             type: array
                             items:
@@ -633,6 +686,7 @@ paths:
       operationId: bootstrapTypingActivity
       summary: Resolve the organization’s canonical typing Activity
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -654,6 +708,7 @@ paths:
       operationId: bootstrapPluginActivity
       summary: Resolve an Activity for a supported plugin code
       responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.
           content:
@@ -673,8 +728,8 @@ components:
   parameters:
     Organization:
       in: header
-      name: X-Education-Organization
-      description: Organization identifier. The server accepts X-Platform-Organization or organizationId when this header is absent.
+      name: X-Platform-Organization
+      description: Preferred organization UUID. X-Education-Organization or organizationId in the query or body is also accepted. All supplied values must agree.
       schema: { type: string, format: uuid }
     Id:
       in: path
@@ -688,7 +743,7 @@ components:
       schema: { type: string }
   responses:
     ActivityError:
-      description: Authentication, authorization, missing resource, conflicting revision or invalid input.
+      description: Authentication, authorization, missing resource, conflicting revision or invalid input. Missing, invalid or conflicting organization scope (missing_organization_header, invalid_organization_context or conflicting_organization_context).
       content:
         application/json:
           schema:
@@ -775,6 +830,10 @@ components:
       properties:
         assignmentId: { type: string, format: uuid }
         resumeActive: { type: boolean }
+        repeatAttemptId:
+          type: string
+          format: uuid
+          description: Repeat the caller's own standalone Typing exercise from the active version. A fresh attempt uses its server-stored prompt and configuration. Incompatible with assignment, resumeActive and config.
         idempotencyKey: { type: string, maxLength: 128 }
         config: { $ref: '#/components/schemas/Record' }
     DraftWrite:

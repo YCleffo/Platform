@@ -11,7 +11,8 @@ import { useAdminAuthStore } from './adminAuthStore';
 import { ApiError, SupersededOperationError } from '@/shared/api/errors';
 import { authenticatePasskey } from '@/shared/webauthn';
 
-vi.mock('@/shared/api/core/adminAuth', () => ({
+vi.mock('@/shared/api/core/adminAuth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/shared/api/core/adminAuth')>()),
   coreAdminAuth: {
     login: vi.fn(),
     me: vi.fn(),
@@ -70,6 +71,79 @@ beforeEach(() => {
 });
 
 describe('Core sign-in lifecycle', () => {
+  it('uses the available profile name without inventing personal details', () => {
+    const store = useAdminAuthStore();
+    const empty = { ...profile('member', '').person, familyName: '' };
+    store.profile = { person: empty, avatarBase64: null };
+    expect(store.displayName).toBeNull();
+    store.profile.person.givenName = 'Alex';
+    expect(store.displayName).toBe('Alex');
+    store.profile.person.familyName = 'Member';
+    expect(store.displayName).toBe('Alex Member');
+    store.profile.person.displayName = 'Sam';
+    expect(store.displayName).toBe('Sam');
+  });
+
+  it('updates roles once on refocus and ignores late grants after changing accounts', async () => {
+    const store = useAdminAuthStore();
+    vi.mocked(coreAdminAuth.login).mockResolvedValue(tokens('a'));
+    vi.mocked(coreAdminAuth.me).mockResolvedValue({ ...me('a'), roles: ['core.superadmin'] });
+    await store.login('a', 'test');
+    const revoked = deferred<CoreAdminIdentity>();
+    vi.mocked(coreAdminHttp.get).mockReturnValueOnce(revoked.promise);
+    const refresh = Promise.all([store.refreshAccess(), store.refreshAccess()]);
+    expect(coreAdminHttp.get).toHaveBeenCalledTimes(1);
+    expect(store.can('accounts.read')).toBe(true);
+    revoked.resolve({ ...me('a'), permissions: ['chat.use'] });
+    await refresh;
+    expect(store.can('accounts.read')).toBe(false);
+    expect(store.can('chat.use')).toBe(true);
+
+    const previous = deferred<CoreAdminIdentity>();
+    vi.mocked(coreAdminHttp.get).mockReturnValueOnce(previous.promise);
+    const pending = store.refreshAccess();
+    const signal = vi.mocked(coreAdminHttp.get).mock.calls.at(-1)?.[1];
+    await store.logout();
+    expect(signal?.aborted).toBe(true);
+    vi.mocked(coreAdminAuth.login).mockResolvedValue(tokens('b'));
+    vi.mocked(coreAdminAuth.me).mockResolvedValue(me('b'));
+    await store.login('b', 'test');
+    previous.resolve({ ...me('a'), roles: ['core.superadmin'] });
+    await pending;
+    expect(store.identity?.account.id).toBe('b');
+    expect(store.can('accounts.read')).toBe(false);
+  });
+
+  it('discards an in-flight permission read that predates an invitation', async () => {
+    const store = useAdminAuthStore();
+    vi.mocked(coreAdminAuth.login).mockResolvedValue(tokens('a'));
+    vi.mocked(coreAdminAuth.me).mockResolvedValue(me('a'));
+    await store.login('a', 'test');
+    const stale = deferred<CoreAdminIdentity>();
+    vi.mocked(coreAdminHttp.get)
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValueOnce({ ...me('a'), permissions: ['chat.use', 'notifications.use'] });
+    const first = store.refreshAccess();
+    const signal = vi.mocked(coreAdminHttp.get).mock.calls.at(-1)?.[1];
+    await store.refreshAccess({ afterChange: true });
+    expect(signal?.aborted).toBe(true);
+    stale.resolve(me('a'));
+    await first;
+    expect(store.can('notifications.use')).toBe(true);
+    expect(store.can('chat.use')).toBe(true);
+  });
+
+  it('drops the session if an access response belongs to a different person', async () => {
+    const store = useAdminAuthStore();
+    vi.mocked(coreAdminAuth.login).mockResolvedValue(tokens('a'));
+    vi.mocked(coreAdminAuth.me).mockResolvedValue(me('a', 'person-a'));
+    await store.login('a', 'test');
+    vi.mocked(coreAdminHttp.get).mockResolvedValueOnce(me('a', 'person-b'));
+    await expect(store.refreshAccess()).rejects.toBeInstanceOf(SupersededOperationError);
+    expect(store.identity).toBeNull();
+    expect(coreAdminSession.accessToken()).toBeNull();
+  });
+
   it('accepts account preferences in the current identity and prevents a second save while pending', async () => {
     vi.mocked(coreAdminAuth.login).mockResolvedValue(tokens('a'));
     vi.mocked(coreAdminAuth.me).mockResolvedValue(me('a'));
@@ -80,7 +154,9 @@ describe('Core sign-in lifecycle', () => {
 
     const saving = auth.savePreferences({ timezone: null });
     expect(auth.preferencesSaving).toBe(true);
-    await expect(auth.savePreferences({ locale: 'ru-RU' })).rejects.toBeInstanceOf(SupersededOperationError);
+    await expect(auth.savePreferences({ locale: 'ru-RU' })).rejects.toBeInstanceOf(
+      SupersededOperationError,
+    );
     expect(coreAdminHttp.patch).toHaveBeenCalledExactlyOnceWith(
       '/auth/me/preferences',
       { timezone: null },
@@ -97,9 +173,7 @@ describe('Core sign-in lifecycle', () => {
     vi.mocked(coreAdminAuth.login)
       .mockResolvedValueOnce(tokens('a'))
       .mockResolvedValueOnce(tokens('b'));
-    vi.mocked(coreAdminAuth.me)
-      .mockResolvedValueOnce(me('a'))
-      .mockResolvedValueOnce(me('b'));
+    vi.mocked(coreAdminAuth.me).mockResolvedValueOnce(me('a')).mockResolvedValueOnce(me('b'));
     const response = deferred<{ locale: string; timezone: string }>();
     vi.mocked(coreAdminHttp.patch).mockReturnValue(response.promise);
     const auth = useAdminAuthStore();

@@ -1,5 +1,7 @@
 ﻿import { flushPromises, mount } from '@vue/test-utils';
 import { ref } from 'vue';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import { closeFileViewer, fileViewerSession } from '@/shared/media/fileViewer';
 import { i18n } from '@/shared/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
@@ -15,6 +17,8 @@ vi.mock('../i18n', () => ({
 vi.mock('./storage', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./storage')>()),
   storageApi: {
+    file: vi.fn(),
+    previewSource: vi.fn(),
     space: vi.fn(),
     directory: vi.fn(),
     conflicts: vi.fn(),
@@ -29,6 +33,7 @@ vi.mock('./storage', async (importOriginal) => ({
 vi.mock('@/shared/realtime/realtimeClient', () => ({
   realtimeClient: {
     subscribe: vi.fn(() => () => undefined),
+    onStatusChange: vi.fn(() => () => undefined),
     disconnect: vi.fn(),
   },
 }));
@@ -92,6 +97,40 @@ afterEach(() => {
   studentSession.personId = '';
 });
 describe('student documents', () => {
+  it('opens a linked student file by ID even outside the first directory', async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        {
+          name: 'education-student-documents',
+          path: '/student/documents',
+          component: StudentDocumentsView,
+          meta: { requiresEducationAuth: true },
+        },
+      ],
+    });
+    await router.push({
+      name: 'education-student-documents',
+      query: { fileId: id, workspaceOrg: org },
+    });
+    vi.mocked(storageApi.file).mockResolvedValueOnce(file);
+    wrapper = mount(StudentDocumentsView, { global: { plugins: [i18n, router], stubs } });
+    await flushPromises();
+    expect(storageApi.file).toHaveBeenCalledExactlyOnceWith(org, id, expect.any(AbortSignal));
+    expect(fileViewerSession.value?.files.map((entry) => entry.name)).toEqual(['code.txt']);
+    closeFileViewer();
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ workspaceOrg: org });
+    vi.mocked(storageApi.file).mockResolvedValueOnce(file);
+    await router.push({
+      name: 'education-student-documents',
+      query: { fileId: id, workspaceOrg: org },
+    });
+    await flushPromises();
+    expect(fileViewerSession.value?.files[0]?.id).toBe(id);
+    await router.push('/student/documents');
+    expect(fileViewerSession.value).toBeNull();
+  });
   it('shows accessible byte progress while downloading and supports cancellation', async () => {
     const toolbar = mount(StudentDocumentsToolbar, {
       props: {
@@ -133,6 +172,17 @@ describe('student documents', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('code.txt');
     expect(wrapper.text()).toContain('1.5 KB');
+    expect(wrapper.get('.app-breadcrumbs [aria-current="location"]').text()).toBe('week1');
+    const preview = wrapper.get('button.app-file-identity');
+    expect(preview.attributes('aria-label')).toContain('code.txt');
+    const detailsId = preview.attributes('aria-describedby');
+    expect(detailsId).toBeTruthy();
+    expect(preview.text()).toBe('code.txt');
+    expect(wrapper.get(`[id="${detailsId}"]`).text()).toContain('v2');
+    await wrapper.get('.app-breadcrumbs__root button').trigger('click');
+    await flushPromises();
+    expect(storageApi.directory).toHaveBeenLastCalledWith(org, '', 0, expect.any(AbortSignal));
+    expect(wrapper.text()).not.toContain('code.txt');
   });
   it('clears loaded documents and ignores a pending response after logout', async () => {
     let finish: (value: StorageDirectory) => void = () => undefined;
@@ -196,7 +246,7 @@ describe('student documents', () => {
       expect.any(AbortSignal),
     );
     expect(wrapper.findAll('.app-item-list__main')).toHaveLength(50);
-    const button = wrapper.get<HTMLButtonElement>('button[aria-label="media.preview"]').element;
+    const button = wrapper.get<HTMLButtonElement>('button.app-file-identity').element;
     button.focus();
     let finish: (value: StorageDirectory) => void = () => undefined;
     vi.mocked(storageApi.directory).mockImplementationOnce(

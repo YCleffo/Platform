@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory } from 'vue-router';
 import { createAppRouter } from '@/app/router';
+import { educationRoutes } from '@/modules/education/routes';
 import {
   consumeRecoveryCallback,
   prepareRecoveryRedirect,
@@ -28,7 +29,7 @@ describe('External MFA recovery correlation', () => {
   it.each(['/admin/security/passkeys?from=profile#recent', '/drive'])(
     'carries %s through a one-time provider sign-in callback',
     async (returnTo) => {
-      const router = createAppRouter(createMemoryHistory(), false);
+      const router = createAppRouter(createMemoryHistory(), []);
       const outbound = await prepareRecoveryRedirect('google', start(), 'login', {
         destination: { value: returnTo, router },
       });
@@ -43,7 +44,7 @@ describe('External MFA recovery correlation', () => {
   );
 
   it('returns to the dashboard for non-Core destinations or a loop back to login', async () => {
-    const router = createAppRouter(createMemoryHistory(), true);
+    const router = createAppRouter(createMemoryHistory(), educationRoutes);
     for (const value of [
       '/admin/../login',
       '/admin/login?redirect=/admin',

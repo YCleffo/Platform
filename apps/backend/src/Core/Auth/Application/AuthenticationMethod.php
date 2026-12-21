@@ -13,8 +13,9 @@ final class AuthenticationMethod
     public const TELEGRAM = 'telegram';
     public const PASSKEY = 'passkey';
     public const EXTERNAL = 'external';
+    public const WORKSPACE = 'workspace';
 
-    private const FIRST_FACTORS = [self::PASSWORD, self::GOOGLE, self::TELEGRAM, self::PASSKEY, self::EXTERNAL];
+    private const FIRST_FACTORS = [self::PASSWORD, self::GOOGLE, self::TELEGRAM, self::PASSKEY, self::EXTERNAL, self::WORKSPACE];
     private const SECOND_FACTORS = ['totp', 'recovery_code'];
 
     public static function firstFactor(string $method): string

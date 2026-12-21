@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Platform Chat API",
-    "version": "22.5.0",
-    "description": "Canonical chat API. Organization membership and room access apply to every room. Media uploads and playback use the Media API. Realtime uses room and user channels."
+    "version": "22.7.0",
+    "description": "Canonical chat API. Organization membership and room access apply to every room. Media uploads and playback use the Media API. Realtime uses room and user channels. All operations require chat.use and return 404 module_unavailable when chat is disabled. The organization list only includes active memberships."
   },
   "security": [
     {
@@ -103,12 +103,14 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "description": "Return only active organizations available to the current person. No organization header is needed for discovery. A room filter also requires room membership."
       }
     },
     "/api/chat/contacts": {
       "get": {
         "operationId": "listChatContacts",
+        "description": "Returns eligible contacts for the current organization and requested context. A family contact is identified by personId, contextType=student and the selected student’s contextId. Preserve separate rows for different children across pages. Send roomType=context and the selected context to create the conversation.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -495,6 +497,7 @@
       },
       "post": {
         "operationId": "createChatRoom",
+        "description": "A student context with a single recipient reuses the active conversation for the same pair and student. Different students have different conversations. The client must retain its idempotency key when retrying the same first message.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2194,7 +2197,8 @@
         "schema": {
           "type": "string",
           "format": "uuid"
-        }
+        },
+        "description": "Required for scoped operations. X-Education-Organization and organizationId cannot replace it. Missing, invalid or conflicting values return HTTP 400 (missing_organization_header, invalid_organization_context or conflicting_organization_context)."
       }
     },
     "responses": {
@@ -2205,6 +2209,7 @@
     "schemas": {
       "Contact": {
         "type": "object",
+        "description": "A directory entry. Multiple student contexts may refer to the same person. Use contextName to present the child’s name. A person ID alone never selects a child.",
         "properties": {
           "id": {
             "type": "string",

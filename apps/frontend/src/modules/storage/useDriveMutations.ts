@@ -13,7 +13,7 @@ export interface DriveMutationsContext {
   currentFolder: Ref<string>;
   saving: Ref<boolean>;
   changed: (deletedId?: string) => void;
-  addCreatedFolder: (folder: string) => void;
+  goUp: () => void;
   clearSelection: () => void;
   removeSelection: (ids: ReadonlySet<string>) => void;
 }
@@ -21,6 +21,10 @@ export interface DriveMutationsContext {
 export function useDriveMutations(context: DriveMutationsContext) {
   const { t } = useI18n();
   const toast = useToast();
+
+  const showNewFolderModal = ref(false);
+  const newFolderName = ref('');
+  const showDeleteFolderModal = ref(false);
 
   const renamingAsset = ref<MediaAsset | null>(null);
   const newFileName = ref('');
@@ -60,6 +64,9 @@ export function useDriveMutations(context: DriveMutationsContext) {
   function reset(): void {
     revision++;
     context.saving.value = false;
+    showNewFolderModal.value = false;
+    showDeleteFolderModal.value = false;
+    newFolderName.value = '';
     showRenameModal.value = false;
     showMoveModal.value = false;
     showDeleteModal.value = false;
@@ -68,6 +75,41 @@ export function useDriveMutations(context: DriveMutationsContext) {
     movingAssets.value = [];
     targetMoveFolder.value = '';
     deletingAssets.value = [];
+  }
+
+  function openNewFolderModal(): void {
+    newFolderName.value = '';
+    showNewFolderModal.value = true;
+  }
+
+  async function handleCreateFolder(name: string): Promise<void> {
+    if (!name || name === '.' || name === '..' || /[/\\]/.test(name) || name.includes('\0')) {
+      toast.error(t('drive.invalidFolderName'));
+      return;
+    }
+    const parent = context.currentFolder.value;
+    const path = parent ? `${parent}/${name}` : name;
+    if ([...path].length > 500) {
+      toast.error(t('drive.invalidFolderPath'));
+      return;
+    }
+    await save('drive.folderCreated', async ({ orgId, current }) => {
+      await mediaApi.createFolder(orgId, path);
+      if (!current()) return;
+      showNewFolderModal.value = false;
+      context.changed();
+    });
+  }
+
+  async function handleDeleteFolder(): Promise<void> {
+    const path = context.currentFolder.value;
+    if (!path || !showDeleteFolderModal.value) return;
+    await save('drive.folderDeleted', async ({ orgId, current }) => {
+      await mediaApi.deleteFolder(orgId, path);
+      if (!current()) return;
+      showDeleteFolderModal.value = false;
+      if (context.currentFolder.value === path) context.goUp();
+    });
   }
 
   async function downloadAsset(asset: MediaAsset): Promise<void> {
@@ -116,7 +158,6 @@ export function useDriveMutations(context: DriveMutationsContext) {
         context.changed();
         movingAssets.value = movingAssets.value.filter(({ id }) => id !== asset.id);
         context.removeSelection(new Set([asset.id]));
-        if (target) context.addCreatedFolder(target);
       }
       showMoveModal.value = false;
       context.clearSelection();
@@ -175,6 +216,12 @@ export function useDriveMutations(context: DriveMutationsContext) {
   }
 
   return {
+    showNewFolderModal,
+    newFolderName,
+    openNewFolderModal,
+    handleCreateFolder,
+    showDeleteFolderModal,
+    handleDeleteFolder,
     renamingAsset,
     newFileName,
     showRenameModal,

@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Media\Application;
+
+use DomainException;
+use Yiisoft\Db\Connection\ConnectionInterface;
+
+/** Explicit Drive folders in the existing authorized Workspace export and erasure lifecycle. */
+final readonly class DriveFolderPrivacy
+{
+    public function __construct(private ConnectionInterface $db) {}
+
+    /** @return iterable<list<array{organizationId:string,folderPath:string,createdAt:string}>> */
+    public function pages(string $subjectPersonId): iterable
+    {
+        $after = null;
+        do {
+            /** @var list<array{organizationId:string,folderPath:string,createdAt:string}> $rows */
+            $rows = $this->db->createCommand(
+                'SELECT organization_id::text AS "organizationId", folder_path AS "folderPath", created_at::text AS "createdAt"
+                 FROM media.folders WHERE owner_person_id = CAST(:person AS uuid)
+                   AND (CAST(:org AS uuid) IS NULL OR (organization_id, folder_path) > (CAST(:org AS uuid), CAST(:path AS text)))
+                 ORDER BY organization_id, folder_path LIMIT 200',
+                [':person' => $subjectPersonId, ':org' => $after['organizationId'] ?? null, ':path' => $after['folderPath'] ?? null],
+            )->queryAll();
+            if ($rows === []) {
+                return;
+            }
+            yield $rows;
+            $after = $rows[array_key_last($rows)];
+        } while (count($rows) === 200);
+    }
+
+    public function erase(string $subjectPersonId): void
+    {
+        if ($this->db->getTransaction() === null) {
+            throw new DomainException('Drive folder erasure requires the authorized Workspace transaction.');
+        }
+        $this->db->createCommand(
+            'DELETE FROM media.folders WHERE owner_person_id = CAST(:person AS uuid)',
+            [':person' => $subjectPersonId],
+        )->execute();
+    }
+}

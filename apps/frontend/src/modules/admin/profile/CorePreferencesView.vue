@@ -16,7 +16,7 @@ import {
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppSettingsSwitchRow from '@/shared/ui/settings/AppSettingsSwitchRow.vue';
-import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppUnsavedChangesDialog from '@/shared/ui/overlays/AppUnsavedChangesDialog.vue';
@@ -104,7 +104,10 @@ function openReset(): void {
 }
 </script>
 <template>
-  <section class="core-preferences">
+  <AppPage
+    class="core-preferences"
+    embedded
+  >
     <AccountLocaleTimeSettings
       v-model:dirty="prefDirty"
       :heading-level="3"
@@ -114,6 +117,11 @@ function openReset(): void {
     <AppSettingsSection
       :title="$t('coreProfile.preferences')"
       :heading-level="3"
+      :loading="settingsLoading"
+      :loading-lines="6"
+      :error="!form ? settingsError : undefined"
+      retry
+      @retry="loadSettings"
     >
       <template
         v-if="form && !settingsLoading"
@@ -127,111 +135,97 @@ function openReset(): void {
           {{ $t('coreProfile.resetSettings') }}
         </AppButton>
       </template>
-      <AppContentState
-        :loading="settingsLoading"
-        loading-variant="text"
-        :loading-lines="6"
-        :error="!form ? settingsError : undefined"
-        retry
-        @retry="loadSettings"
+      <AppFormPage
+        v-if="form"
+        class="core-preferences__settings"
+        width="full"
+        :submitting="settingsSaving"
+        :submit-disabled="!settingsDirty"
+        :show-cancel="settingsDirty"
+        :submit-label="$t('coreProfile.saveSettings')"
+        :cancel-label="$t('coreProfile.cancelChanges')"
+        :action-error="resetOpen ? undefined : settingsError"
+        @submit="saveSettings(false)"
+        @cancel="discardSettings"
       >
-        <AppFormPage
-          v-if="form"
-          class="core-preferences__settings"
-          width="full"
-          :submitting="settingsSaving"
-          :submit-disabled="!settingsDirty"
-          :show-cancel="settingsDirty"
-          :submit-label="$t('coreProfile.saveSettings')"
-          :cancel-label="$t('coreProfile.cancelChanges')"
-          :action-error="resetOpen ? undefined : settingsError"
-          @submit="saveSettings(false)"
-          @cancel="discardSettings"
-        >
-          <div class="core-preferences__grid">
-            <section>
-              <h4>{{ $t('coreProfile.interface') }}</h4>
-              <AppSettingsSwitchRow
-                id="core-profile-animations"
-                v-model="form.interface.animations"
-                :label="$t('coreProfile.animations')"
-                :disabled="settingsSaving"
-              />
-              <AppSettingsSwitchRow
-                id="core-profile-transparency"
-                v-model="form.interface.transparency"
-                :label="$t('coreProfile.transparency')"
-                :disabled="settingsSaving"
-              />
-              <RouterLink :to="{ name: 'admin-interface-appearance' }">
-                {{ $t('coreProfile.browserAppearance') }}
-              </RouterLink>
-            </section>
-            <section>
-              <h4>{{ $t('coreProfile.notifications') }}</h4>
-              <AppSettingsSwitchRow
-                v-for="key in ['browser', 'sound', 'email'] as const"
-                :id="`core-profile-${key}`"
-                :key="key"
-                v-model="form.notifications[key]"
-                :label="$t(`coreProfile.channel_${key}`)"
-                :disabled="settingsSaving"
-              />
-            </section>
-            <section>
-              <h4>{{ $t('coreProfile.privacy') }}</h4>
-              <p role="status">{{ $t(`corePresence.${presence.state}`) }}</p>
-              <AppSettingsSwitchRow
-                id="core-profile-online"
-                v-model="form.privacy.show_online_status"
-                :label="$t('coreProfile.showOnline')"
-                :disabled="settingsSaving"
-              />
-            </section>
-          </div>
-          <p
-            v-if="settingsSuccess"
-            role="status"
+        <div class="app-settings-fields">
+          <AppSettingsSection
+            :title="$t('coreProfile.interface')"
+            :heading-level="4"
+            :surface="false"
           >
-            {{ $t(settingsSuccess) }}
-          </p>
-        </AppFormPage>
-      </AppContentState>
+            <AppSettingsSwitchRow
+              id="core-profile-animations"
+              v-model="form.interface.animations"
+              :label="$t('coreProfile.animations')"
+              :disabled="settingsSaving"
+            />
+            <AppSettingsSwitchRow
+              id="core-profile-transparency"
+              v-model="form.interface.transparency"
+              :label="$t('coreProfile.transparency')"
+              :disabled="settingsSaving"
+            />
+            <RouterLink :to="{ name: 'admin-interface-appearance' }">
+              {{ $t('coreProfile.browserAppearance') }}
+            </RouterLink>
+          </AppSettingsSection>
+          <AppSettingsSection
+            :title="$t('coreProfile.notifications')"
+            :heading-level="4"
+            :surface="false"
+          >
+            <AppSettingsSwitchRow
+              v-for="key in ['browser', 'sound', 'email'] as const"
+              :id="`core-profile-${key}`"
+              :key="key"
+              v-model="form.notifications[key]"
+              :label="$t(`coreProfile.channel_${key}`)"
+              :disabled="settingsSaving"
+            />
+          </AppSettingsSection>
+          <AppSettingsSection
+            :title="$t('coreProfile.privacy')"
+            :heading-level="4"
+            :surface="false"
+          >
+            <p role="status">{{ $t(`corePresence.${presence.state}`) }}</p>
+            <AppSettingsSwitchRow
+              id="core-profile-online"
+              v-model="form.privacy.show_online_status"
+              :label="$t('coreProfile.showOnline')"
+              :disabled="settingsSaving"
+            />
+          </AppSettingsSection>
+        </div>
+        <p
+          v-if="settingsSuccess"
+          role="status"
+        >
+          {{ $t(settingsSuccess) }}
+        </p>
+      </AppFormPage>
     </AppSettingsSection>
-    <AppConfirmDialog
-      v-model="resetOpen"
-      :title="$t('coreProfile.resetSettings')"
-      :description="$t('coreProfile.resetHint')"
-      :confirm-label="$t('coreProfile.resetSettings')"
-      :busy="settingsSaving"
-      @confirm="saveSettings(true)"
-    >
-      <p
-        v-if="settingsError"
-        role="alert"
+    <template #overlays>
+      <AppConfirmDialog
+        v-model="resetOpen"
+        :title="$t('coreProfile.resetSettings')"
+        :description="$t('coreProfile.resetHint')"
+        :confirm-label="$t('coreProfile.resetSettings')"
+        :busy="settingsSaving"
+        @confirm="saveSettings(true)"
       >
-        {{ settingsError }}
-      </p>
-    </AppConfirmDialog>
-    <AppUnsavedChangesDialog
-      v-model="discardOpen"
-      @discard="confirmDiscard"
-    />
-  </section>
+        <p
+          v-if="settingsError"
+          role="alert"
+        >
+          {{ settingsError }}
+        </p>
+      </AppConfirmDialog>
+      <AppUnsavedChangesDialog
+        v-model="discardOpen"
+        @discard="confirmDiscard"
+      />
+    </template>
+  </AppPage>
 </template>
-<style scoped>
-.core-preferences {
-  display: grid;
-  gap: var(--space-16);
-}
-.core-preferences__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  align-items: start;
-  gap: var(--space-24);
-}
-
-.core-preferences__grid h4 {
-  margin-block-end: var(--space-8);
-}
-</style>

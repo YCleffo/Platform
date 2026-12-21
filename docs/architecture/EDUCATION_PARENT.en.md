@@ -2,7 +2,7 @@
 
 [Русский](EDUCATION_PARENT.md) · English
 
-The parent enters his or her human Core Education account. Education does not store passwords or create sessions. `education.parent` provides only `education.access` and `education.parent.use`. This role does not provide teacher, DeviceManagement, Storage, or representative authority for Core Privacy operations.
+Parents sign in with their own Core account. Education stores no passwords and creates no sessions. The family portal requires `education.access` and `education.parent.use`. Chat, notifications, and other shared tools check their own permissions. The `education.parent` role alone grants no teacher privileges or authority to represent a child in Core Privacy.
 
 ## Confirmation and activation
 
@@ -12,21 +12,31 @@ Teacher with access to a specific student and `education.family.manage` adds an 
 
 Connection states: `pending`, `confirmed`, `revoked`. Relationships: `mother`, `father`, `guardian`. Changes are recorded in immutable `family_history` and Core Audit. Re-issuing the invitation cancels the previous code. Only the SHA-256 code, the expiration time, the account used to generate it, and usage/revocation marks remain in the DB. The code is displayed to a authorized employee once and passed on to the representative outside the general logs.
 
-The existing account first goes through normal Core login, then `POST /api/education/parent/activate`. The Person of the account must exactly match the Person in the invitation. For a new account `POST /api/education/parent/register` uses `CreateAccount` and the existing activation and password mechanism of Core. The invitation does not allow replacing the details of the existing account. Registration is limited by IP and identifier. Confirmation of representation rights is performed by the employee separately from confirmation of ownership of the invitation.
+Existing account holders sign in through Core before calling `POST /api/education/parent/activate`. The account’s Person must match the invited Person. The server verifies that the `education.parent` assignment is active and that the account has both `education.access` and `education.parent.use`. Activation never renews an expired assignment. If access is denied, the invitation remains unused.
+
+For new accounts, `POST /api/education/parent/register` uses `CreateAccount` and Core’s activation and password services. An invitation cannot replace an existing account’s credentials. Registration is rate-limited by IP address and identifier. Staff verify the guardian’s authority separately from the invitation check.
 
 ## Access verification and data
 
-`ParentScope` is separated from the student `Scope`. Each request verifies the activity of Core Account and Person, current permissions, organization activity and membership of both individuals, confirmed connection, activated `parent_accounts` and processing restrictions of Core. The scope saved in memory is re-verified by the read service. The cancellation of connection, roles, account or membership closes the next request.
+For each `ParentScope`, the server checks the Core account and its person, current permissions, active membership of both parent and child in the same organization, a confirmed relationship, an activated `parent_accounts` record, and processing restrictions for both people. Reads repeat these checks even when the caller reuses a stored `ParentScope`. Revoking one relationship leaves access to other children and the parent’s own roles unchanged.
 
-Parent routes are in `/api/education/parent/*`; child requests are passed to `X-Education-Organization`. [OpenAPI](../../contracts/openapi/education-parent.yaml) also describes management of the family in the student card. Reading another person's UUID does not provide access.
+Parent routes are under `/api/education/parent/*`. Requests for a child use `X-Platform-Organization` as defined in the [Education API rules](EDUCATION_BACKEND.en.md). [OpenAPI](../../contracts/openapi/education-parent.yaml) also describes family management in the student profile. Knowing another person’s UUID does not grant access.
 
 The learning projections show the child's name and groups, schedule, attendance, completed lessons and personal results, curriculum progress, homework assignments and statuses, reviewed work comments, published activity results, and achievements. Parents may download teacher-provided materials for homework they can access. Student answers, drafts, and attachments remain in the student and teacher workflows with their own access checks. Parents use the shared Messenger with family context for correspondence.
 
 The `/parent/*` workspace uses the shared API client, Pinia, and Platform components. Learning sections reuse `PortalSectionView` and `AppCalendar` with a separate parent access scope. The child selection uses the organization and student ID. Revalidating the family context preserves the screen while the selected child remains accessible. A child, account, or context change clears previous data. Revalidation errors or denied access close previous data. Request cancellation and generation checks reject late responses. Users with multiple roles can switch context in the same Core session.
 
+If one teacher works with two children, the shared Messenger lists two contacts with different `contextId` values. Selecting the same teacher and child reopens their conversation. Losing access to one child removes that conversation from chat, search, and notifications. The other child’s conversation remains accessible.
+
+A conversation link opens `/parent/messages` with `organization`, `child`, `thread` and, for a specific message, `messageId`. Selecting another child removes `thread` and `messageId`. Cancelling navigation preserves the previous selection.
+
 ## Notifications and privacy
 
-`ParentNotifications` transmits educational and family events to `NotificationsService`. The `parent_student_id` flag identifies the family audience. The cabinet opens `/api/notifications` with the title `X-Platform-Student`. The API checks the active connection and data processing limitations for the selected child. In the cabinet context, after a feedback, a anonymized fact of connection change may remain. One-time invitation codes remain in the activation process. [Notifications API](../../contracts/openapi/notifications.yaml)
+`ParentNotifications` sends events to `NotificationsService`. Viewing them requires the module to be enabled and `notifications.use`. The family portal calls `/api/notifications` with `X-Platform-Organization` and `X-Platform-Student`. For learning events, the server verifies access to the selected child and resource before delivery and when reading, counting unread items, or changing their status. [Notifications API](../../contracts/openapi/notifications.yaml)
+
+First activation records the accepted invitation and the confirmed relationship as read history without sending email, Push or Realtime events. Before sending an invitation by email or Push to an existing parent, the server verifies that the exact invitation is still valid and unused. Schedule and homework event keys include the child so each child’s history contains the shared lesson or assignment once.
+
+After a relationship is revoked, the portal may show only the revocation event for that relationship. The `notices` list contains the notification ID, event kind, creation time, and read time. Leaving the organization or a processing restriction hides the affected events.
 
 `PersonalDataContributor` contains its own family records, activations, invitation metadata, and history; source codes and their hashes are not included in the export. The presence of a parent role does not convert the parent's export into a child's study record export. Family data is included in the existing workspace retention and uses the Core goal and duration configuration. Processing restrictions are checked by the server, no separate privacy framework exists.
 

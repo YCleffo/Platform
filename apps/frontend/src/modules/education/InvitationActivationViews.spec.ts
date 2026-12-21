@@ -10,11 +10,15 @@ import InvitationActivationView from './InvitationActivationView.vue';
 const mocks = vi.hoisted(() => ({
   auth: { isAuthenticated: true, login: vi.fn() },
   replace: vi.fn(),
+  refreshWorkspaceAccess: vi.fn(),
   activateParent: vi.fn(),
   registerParent: vi.fn(),
   activateStudent: vi.fn(),
 }));
 vi.mock('@/core/admin/adminAuthStore', () => ({ useAdminAuthStore: () => mocks.auth }));
+vi.mock('@/modules/workspace/useOperationsCenter', () => ({
+  useOperationsCenter: () => ({ refreshWorkspaceAccess: mocks.refreshWorkspaceAccess }),
+}));
 vi.mock('@/core/admin/session', async () => {
   const { ref } = await import('vue');
   const epoch = ref(0);
@@ -76,6 +80,33 @@ describe('education invitation activation forms', () => {
     expect(wrapper.get('[role="alert"]').text()).toBe(i18n.global.t('education.invalidInvite'));
     expect(mocks.replace).not.toHaveBeenCalled();
   });
+
+  it.each(['parent', 'student'] as const)(
+    'refreshes %s permissions after activation and retries only the read',
+    async (audience) => {
+      const refresh = pendingRequest();
+      const activate = audience === 'parent' ? mocks.activateParent : mocks.activateStudent;
+      mocks.refreshWorkspaceAccess
+        .mockReturnValueOnce(refresh.promise)
+        .mockResolvedValueOnce(undefined);
+      wrapper = mount(InvitationActivationView, { global, props: { audience } });
+      await wrapper.get('input').setValue('CODE');
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(mocks.refreshWorkspaceAccess).toHaveBeenCalledExactlyOnceWith({ afterChange: true });
+      expect(wrapper.find('input').exists()).toBe(false);
+      expect(mocks.replace).not.toHaveBeenCalled();
+      refresh.reject(new Error('offline'));
+      await flushPromises();
+      expect(mocks.replace).not.toHaveBeenCalled();
+      expect(wrapper.getComponent(AppFormPage).props('actionError')).toBeTruthy();
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(activate).toHaveBeenCalledTimes(1);
+      expect(mocks.refreshWorkspaceAccess).toHaveBeenCalledTimes(2);
+      expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('/' + audience + '/home');
+    },
+  );
 
   it('aborts a parent invitation when the authenticated session changes', async () => {
     const response = pendingRequest();

@@ -178,7 +178,7 @@ describe('parent activity progress integration', () => {
       ),
       expect.objectContaining({
         method: 'GET',
-        headers: { 'X-Education-Organization': child.organizationId },
+        headers: { 'X-Platform-Organization': child.organizationId },
         signal: expect.any(AbortSignal),
       }),
     );
@@ -265,7 +265,7 @@ describe('parent activity progress integration', () => {
         expect.stringContaining(`/parent/children/${selected.id}/progress?`),
         expect.objectContaining({
           method: 'GET',
-          headers: { 'X-Education-Organization': selected.organizationId },
+          headers: { 'X-Platform-Organization': selected.organizationId },
         }),
       );
       newChild.resolve(progress('Current selection award'));

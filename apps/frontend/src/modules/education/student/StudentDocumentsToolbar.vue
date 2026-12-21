@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -41,75 +42,71 @@ const statusText = computed(() =>
 </script>
 
 <template>
-  <div class="edu-toolbar">
-    <AppDropdown
-      id="documents-folder"
-      v-model="folder"
-      :label="t('education.folder')"
-      :options="[
-        { value: '', label: t('education.rootFolder') },
-        ...folders.map((path) => ({ value: path, label: path })),
-      ]"
-    />
-    <AppInput
-      id="upload-folder"
-      v-model="uploadFolder"
-      :label="t('education.uploadFolderHint')"
-      maxlength="400"
-    />
-    <AppFileDropzone
-      compact
-      :model-value="uploadPreview"
-      :removable="false"
-      :label="t('education.uploadFile')"
-      :hint="t('education.uploadReselectHint')"
-      :disabled="uploadBusy || downloading"
-      :busy="uploadBusy"
-      :progress="transferPercent"
-      :status-text="statusText"
-      :cancellable="Boolean(transferProgress && transferProgress.phase !== 'verifying')"
-      :cancel-label="t('education.cancelTransfer')"
-      @select="(files) => emit('select', files)"
-      @cancel="emit('cancelTransfer')"
-    />
-    <div
-      v-if="downloading && downloadProgress"
-      role="status"
-    >
-      <span :id="downloadLabelId">{{ t('education.transfer_downloading') }}</span>
-      <AppProgress
-        id="document-download-progress"
-        :label="t('education.transfer_downloading')"
-        :labelled-by="downloadLabelId"
-        :value="downloadProgress.loaded"
-        :max="downloadProgress.total || 1"
+  <AppToolbar>
+    <template #filters>
+      <AppDropdown
+        id="documents-folder"
+        v-model="folder"
+        :label="t('education.folder')"
+        :options="[
+          { value: '', label: t('education.rootFolder') },
+          ...folders.map((path) => ({ value: path, label: path })),
+        ]"
       />
-      <span>
-        {{ formatFileSize(downloadProgress.loaded, locale) }} /
-        {{ formatFileSize(downloadProgress.total, locale) }}
-      </span>
-      <AppButton
-        :label="t('education.cancelTransfer')"
-        type="button"
-        @click="emit('cancelDownload')"
-        variant="soft"
-        tooltip
-      >
-        <AppIcon
-          name="close"
-          size="var(--icon-control)"
+      <AppInput
+        id="upload-folder"
+        v-model="uploadFolder"
+        :label="t('education.uploadFolderHint')"
+        maxlength="400"
+      />
+    </template>
+    <template #actions>
+      <AppFileDropzone
+        compact
+        :model-value="uploadPreview"
+        :removable="false"
+        :label="t('education.uploadFile')"
+        :hint="t('education.uploadReselectHint')"
+        :disabled="uploadBusy || downloading"
+        :busy="uploadBusy"
+        :progress="transferPercent"
+        :status-text="statusText"
+        :cancellable="Boolean(transferProgress && transferProgress.phase !== 'verifying')"
+        :cancel-label="t('education.cancelTransfer')"
+        @select="(files) => emit('select', files)"
+        @cancel="emit('cancelTransfer')"
+      />
+    </template>
+    <template
+      v-if="downloading && downloadProgress"
+      #summary
+    >
+      <div role="status">
+        <span :id="downloadLabelId">{{ t('education.transfer_downloading') }}</span>
+        <AppProgress
+          id="document-download-progress"
+          :label="t('education.transfer_downloading')"
+          :labelled-by="downloadLabelId"
+          :value="downloadProgress.loaded"
+          :max="downloadProgress.total || 1"
         />
-      </AppButton>
-    </div>
-  </div>
+        <span>
+          {{ formatFileSize(downloadProgress.loaded, locale) }} /
+          {{ formatFileSize(downloadProgress.total, locale) }}
+        </span>
+        <AppButton
+          :label="t('education.cancelTransfer')"
+          type="button"
+          @click="emit('cancelDownload')"
+          variant="soft"
+          tooltip
+        >
+          <AppIcon
+            name="close"
+            size="var(--icon-control)"
+          />
+        </AppButton>
+      </div>
+    </template>
+  </AppToolbar>
 </template>
-
-<style scoped>
-.edu-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: end;
-  flex-wrap: wrap;
-  gap: var(--space-12);
-}
-</style>

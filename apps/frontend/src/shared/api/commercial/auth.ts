@@ -87,6 +87,8 @@ export interface CommercialAuthApi extends PasskeyApi {
   revokeOtherSessions(): Promise<void>;
   login(email: string, password: string, signal?: AbortSignal): Promise<CommercialBrowserLogin>;
   verifyMfaLogin(input: MfaVerificationInput, signal?: AbortSignal): Promise<BrowserAuthenticated>;
+  issueWorkspaceLogin(tab: string, signal: AbortSignal): Promise<void>;
+  operatorAccess(signal: AbortSignal): Promise<{ access_token: string }>;
   logout(expectedUser: string | null): Promise<void>;
   mfaStatus(signal?: AbortSignal): Promise<MfaStatus>;
   beginTotpSetup(): Promise<TotpSetup>;
@@ -201,6 +203,32 @@ export function createCommercialAuthApi(http: HttpClient): CommercialAuthApi {
           ),
         signal,
       ),
+    operatorAccess: (signal) =>
+      http.post<{ access_token: string }>(
+        '/me/operator-access',
+        {},
+        {
+          signal,
+          validate: (value) =>
+            isRecord(value) &&
+            typeof value.access_token === 'string' &&
+            value.access_token.length > 0 &&
+            value.access_token.length <= 200 &&
+            Object.keys(value).length === 1,
+        },
+      ),
+    async issueWorkspaceLogin(tab, signal) {
+      await http.post(
+        '/me/workspace-login',
+        {},
+        {
+          headers: { 'X-Platform-Browser-Tab': tab },
+          validate: (value) =>
+            isRecord(value) && value.status === 'issued' && Object.keys(value).length === 1,
+          signal,
+        },
+      );
+    },
     logout: (expectedUser) =>
       browserSessionChange(() =>
         http.post<void>('/auth/browser/logout', undefined, {

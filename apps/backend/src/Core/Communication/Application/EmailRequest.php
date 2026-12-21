@@ -19,6 +19,22 @@ final readonly class EmailRequest
         public array $variables,
     ) {}
 
+    /**
+     * Verification and recovery addresses may be unverified or out of date.
+     * Omit the person's name both when queuing and when reading older events.
+     *
+     * @param array<string, scalar|null> $variables
+     * @return array{?string, array<string, scalar|null>}
+     */
+    public static function recipientForTemplate(string $templateCode, ?string $name, array $variables): array
+    {
+        if (in_array($templateCode, ['auth.email.verification', 'auth.password.reset', 'auth.password.changed'], true)) {
+            $name = null;
+            $variables['displayName'] = '';
+        }
+        return [$name === '' ? null : $name, $variables];
+    }
+
     public static function fromEvent(
         OutboxEvent $event,
         SupportedLocales $supportedLocales,
@@ -87,9 +103,10 @@ final readonly class EmailRequest
             unset($variables['actionUrlCiphertext'], $variables['actionUrlKeyVersion']);
         }
 
+        [$name, $variables] = self::recipientForTemplate($templateCode, $name, $variables);
         return new self(
             recipientAddress: $address,
-            recipientName: $name === '' ? null : $name,
+            recipientName: $name,
             locale: $resolvedLocale->tag,
             templateCode: $templateCode,
             variables: $variables,

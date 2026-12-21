@@ -33,6 +33,7 @@ describe('Education response boundary', () => {
       const request = vi.mocked(coreAdminHttp.request);
       request.mockResolvedValueOnce(header);
       workspace.organizationId = id;
+      await vi.waitFor(() => expect(workspace.header?.personId).toBe(header.personId));
       expect(request).toHaveBeenCalledExactlyOnceWith(
         '/education/today/header?includeUnread=0',
         expect.any(Object),
@@ -41,7 +42,7 @@ describe('Education response boundary', () => {
       await workspace.refreshHeader('reconcileProfile');
       expect(request).toHaveBeenCalledExactlyOnceWith(
         '/education/profile',
-        expect.objectContaining({ headers: { 'X-Education-Organization': id } }),
+        expect.objectContaining({ headers: { 'X-Platform-Organization': id } }),
       );
       expect(workspace.header?.displayName).toBe('Updated teacher');
       expect(workspace.headerError).toBeNull();
@@ -96,7 +97,7 @@ describe('Education response boundary', () => {
     await expect(educationApi.activityAssignments(id, 50, undefined, id)).resolves.toEqual(page);
     expect(request).toHaveBeenCalledExactlyOnceWith(
       `/education/activities/assignments?groupId=${id}&offset=50`,
-      expect.objectContaining({ headers: { 'X-Education-Organization': id } }),
+      expect.objectContaining({ headers: { 'X-Platform-Organization': id } }),
     );
     request.mockResolvedValueOnce({
       ...page,
@@ -159,7 +160,7 @@ describe('Education response boundary', () => {
       ...filters,
     });
     expect(config).toEqual(
-      expect.objectContaining({ headers: { 'X-Education-Organization': id }, signal }),
+      expect.objectContaining({ headers: { 'X-Platform-Organization': id }, signal }),
     );
     await educationApi.groupActivityResults(id, id, 'platform-typing');
     const unfiltered = new URL(
@@ -195,7 +196,7 @@ describe('Education response boundary', () => {
       expect(url.searchParams.get('q')).toBe('Маяк & дети');
       expect(url.searchParams.get('offset')).toBe('50');
       expect(request[1]).toEqual(
-        expect.objectContaining({ headers: { 'X-Education-Organization': id }, signal }),
+        expect.objectContaining({ headers: { 'X-Platform-Organization': id }, signal }),
       );
     },
   );
@@ -214,7 +215,7 @@ describe('Education response boundary', () => {
     ).resolves.toEqual(progress);
     expect(coreAdminHttp.request).toHaveBeenLastCalledWith(
       '/education/student/activity-progress?from=2026-03-01&to=2026-03-31',
-      expect.objectContaining({ headers: { 'X-Education-Organization': id }, signal }),
+      expect.objectContaining({ headers: { 'X-Platform-Organization': id }, signal }),
     );
     await activityApi.progress(id, signal);
     expect(coreAdminHttp.request).toHaveBeenLastCalledWith(
@@ -258,7 +259,7 @@ describe('Education response boundary', () => {
     await expect(educationApi.next(id)).resolves.toBeNull();
     expect(coreAdminHttp.request).toHaveBeenCalledWith(
       '/education/lessons/next',
-      expect.objectContaining({ headers: { 'X-Education-Organization': id } }),
+      expect.objectContaining({ headers: { 'X-Platform-Organization': id } }),
     );
   });
   it('rejects a different date or range instead of showing it as the selected day', async () => {
@@ -376,7 +377,7 @@ describe('Education response boundary', () => {
     expect(results.report).toEqual(report);
     expect(coreAdminHttp.request).toHaveBeenLastCalledWith(
       `/education/lessons/${id}/results`,
-      expect.objectContaining({ headers: { 'X-Education-Organization': id } }),
+      expect.objectContaining({ headers: { 'X-Platform-Organization': id } }),
     );
     vi.mocked(coreAdminHttp.request).mockResolvedValue({
       report,
@@ -438,7 +439,7 @@ describe('Education response boundary', () => {
     });
     expect(coreAdminHttp.request).toHaveBeenLastCalledWith(
       `/education/groups/${id}/journal?from=2026-11-01&to=2026-11-07&studentId=${id}&offset=50`,
-      expect.objectContaining({ headers: { 'X-Education-Organization': id } }),
+      expect.objectContaining({ headers: { 'X-Platform-Organization': id } }),
     );
     const card = {
       id,

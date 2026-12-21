@@ -1,4 +1,5 @@
 import { mediaApi } from '@/shared/api/mediaApi';
+import { ApiError } from '@/shared/api/errors';
 import type { ResolveMediaSource } from './types';
 
 export function isPlayableMedia(kind: string): kind is 'audio' | 'voice' | 'video' | 'video_note' {
@@ -23,7 +24,13 @@ export function assetImagePreview(organizationId: string, assetId: string): Reso
     try {
       return await mediaApi.getPlaybackUrl(organizationId, assetId, 'preview', signal);
     } catch (error) {
-      if (signal.aborted) throw error;
+      if (
+        signal.aborted ||
+        !(error instanceof ApiError) ||
+        error.status !== 404 ||
+        error.code !== 'not_found'
+      )
+        throw error;
       return mediaApi.getPlaybackUrl(organizationId, assetId, undefined, signal);
     }
   };

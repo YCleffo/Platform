@@ -59,9 +59,12 @@ export function useFocusTrap(container: Ref<HTMLElement | null>, activationFocus
     }
   }
 
-  function activate(fallback: 'control' | 'panel' = 'control'): void {
+  function activate(
+    fallback: 'control' | 'panel' = 'control',
+    returnTo: Element | null = document.activeElement,
+  ): void {
     if (container.value === null || activeTraps.includes(focusFirst)) return;
-    lastActive = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    lastActive = returnTo instanceof HTMLElement ? returnTo : null;
     activeTraps.push(focusFirst);
     document.addEventListener('keydown', onKeydown);
     focusFirst(fallback);

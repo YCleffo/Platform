@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Platform Storage API",
-    "version": "1.0.0",
-    "description": "Личное файловое пространство ученика: манифесты, версии, краткоживущие transfer tickets и синхронизация с агентом. Бинарные данные не хранятся в PostgreSQL."
+    "version": "1.2.0",
+    "description": "Личное файловое пространство ученика: манифесты, версии, краткоживущие transfer tickets и синхронизация с агентом. Бинарные данные не хранятся в PostgreSQL. Для запросов ученика передавайте Bearer текущей сессии и X-Platform-Organization. Совместимый заголовок X-Education-Organization остаётся доступен. Тело и query не заменяют заголовок. Все значения организации должны совпадать. Агент использует только свои учётные данные устройства."
   },
   "paths": {
     "/space": {
@@ -12,13 +12,7 @@
         "summary": "Личное пространство и квота",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -58,6 +52,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -76,7 +73,12 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/storage/space"
     },
@@ -86,13 +88,7 @@
         "summary": "Файлы пространства",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "folder",
@@ -151,6 +147,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -169,20 +168,19 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "put": {
         "operationId": "storage_upload",
         "summary": "Загрузить файл по ticket",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "ticket",
@@ -230,6 +228,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -248,20 +249,19 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "delete": {
         "operationId": "storage_delete_file",
         "summary": "Удалить файл",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "path",
@@ -320,6 +320,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -338,7 +341,12 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/storage/files"
     },
@@ -348,13 +356,7 @@
         "summary": "Выпустить transfer ticket",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -394,6 +396,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -422,7 +427,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/storage/tickets"
     },
@@ -432,13 +442,7 @@
         "summary": "Скачать файл по ticket (application/octet-stream)",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "ticket",
@@ -460,6 +464,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -478,7 +485,12 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/storage/file"
     },
@@ -552,7 +564,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ]
       },
       "get": {
         "operationId": "storage_agent_manifest_read",
@@ -613,7 +630,12 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/device-agent/storage/manifest"
     },
@@ -687,7 +709,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/device-agent/storage/ticket"
     },
@@ -761,7 +788,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/device-agent/storage/sync"
     },
@@ -835,7 +867,12 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/device-agent/storage/space"
     },
@@ -908,7 +945,12 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ]
       },
       "get": {
         "operationId": "storage_agent_download",
@@ -952,7 +994,12 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/device-agent/storage/file"
     },
@@ -962,13 +1009,7 @@
         "summary": "История версий файла",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "path",
@@ -1006,6 +1047,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -1024,9 +1068,86 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/storage/files/versions"
+    },
+    "/files/{id}": {
+      "get": {
+        "operationId": "storage_file_details",
+        "summary": "Получить текущую версию своего файла по идентификатору",
+        "description": "Возвращает только метаданные файла активного ученика в выбранной организации. Чужой, удалённый или отсутствующий файл даёт 404. Для загрузки необходим отдельный билет.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Метаданные текущей версии файла",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/StorageFile"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
+      }
     },
     "/files/restore": {
       "post": {
@@ -1034,13 +1155,7 @@
         "summary": "Восстановить версию файла",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "requestBody": {
@@ -1080,6 +1195,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -1098,23 +1216,22 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/storage/files/restore"
     },
     "/files/rename": {
       "post": {
         "operationId": "storage_rename_file",
-        "summary": "Восстановить версию файла",
+        "summary": "Переименовать или переместить файл",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "requestBody": {
@@ -1129,7 +1246,7 @@
         },
         "responses": {
           "200": {
-            "description": "Файл восстановлен",
+            "description": "Имя или путь файла изменены",
             "content": {
               "application/json": {
                 "schema": {
@@ -1154,6 +1271,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -1172,7 +1292,12 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/storage/files/rename"
     },
@@ -1182,13 +1307,7 @@
         "summary": "Файлы пространства",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "offset",
@@ -1237,6 +1356,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -1255,7 +1377,12 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/storage/conflicts"
     },
@@ -1265,13 +1392,7 @@
         "summary": "Восстановить версию файла",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1320,6 +1441,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -1338,7 +1462,12 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/storage/conflicts/{id}/resolve"
     },
@@ -1413,7 +1542,12 @@
             }
           }
         },
-        "description": "Requires the authenticated device active session, a teacher-authorized retry end command, desiredStatus ENDING and persisted sessionEnded evidence. Every conflict entry must have a matching latest resolved keep_server decision. The old pending manifest moves to existing status accepted; tickets expire and conflict/version history remains. Repeating the archived version is idempotent and returns MAX(all manifest versions)+1. Other-device pending manifests block rebasing. The agent must preserve local unique bytes and submit a fresh diff; this operation never confirms sync or deletes a file."
+        "description": "Requires the authenticated device active session, a teacher-authorized retry end command, desiredStatus ENDING and persisted sessionEnded evidence. Every conflict entry must have a matching latest resolved keep_server decision. The old pending manifest moves to existing status accepted; tickets expire and conflict/version history remains. Repeating the archived version is idempotent and returns MAX(all manifest versions)+1. Other-device pending manifests block rebasing. The agent must preserve local unique bytes and submit a fresh diff; this operation never confirms sync or deletes a file.",
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/device-agent/storage/manifest/rebase"
     },
@@ -1423,13 +1557,7 @@
         "summary": "Start or resume an authenticated S3 transfer",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
@@ -1468,6 +1596,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -1500,7 +1631,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/storage/transfers"
     },
@@ -1510,13 +1646,7 @@
         "summary": "Read durable transfer status",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1564,6 +1694,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -1586,7 +1719,12 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/storage/transfers/{id}"
     },
@@ -1596,13 +1734,7 @@
         "summary": "Renew short-lived S3 requests",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1650,6 +1782,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -1682,7 +1817,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/storage/transfers/{id}/refresh"
     },
@@ -1692,13 +1832,7 @@
         "summary": "Sign fixed-size multipart parts with SHA-256",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1747,6 +1881,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -1778,7 +1915,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/storage/transfers/{id}/parts"
     },
@@ -1788,13 +1930,7 @@
         "summary": "Verify and commit the immutable object",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1843,6 +1979,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -1874,7 +2013,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/storage/transfers/{id}/complete"
     },
@@ -1884,13 +2028,7 @@
         "summary": "Cancel the transfer and queue physical cleanup",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1939,6 +2077,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -1970,7 +2111,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "sessionBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/storage/transfers/{id}/abort"
     },
@@ -2047,7 +2193,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/device-agent/storage/transfers"
     },
@@ -2124,7 +2275,12 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/device-agent/storage/transfers/{id}"
     },
@@ -2211,7 +2367,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/device-agent/storage/transfers/{id}/refresh"
     },
@@ -2298,7 +2459,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/device-agent/storage/transfers/{id}/parts"
     },
@@ -2385,7 +2551,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/device-agent/storage/transfers/{id}/complete"
     },
@@ -2472,12 +2643,41 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ]
       },
       "x-runtime-path": "/api/device-agent/storage/transfers/{id}/abort"
     }
   },
   "components": {
+    "securitySchemes": {
+      "sessionBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Core user session."
+      },
+      "deviceBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Agent device credential."
+      }
+    },
+    "parameters": {
+      "Organization": {
+        "name": "X-Platform-Organization",
+        "in": "header",
+        "required": true,
+        "description": "UUID активной организации ученика. Допускается прежнее имя заголовка X-Education-Organization.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
     "responses": {
       "Error": {
         "description": "Ошибка",
@@ -2512,6 +2712,9 @@
             }
           }
         }
+      },
+      "InvalidOrganization": {
+        "description": "Ответ validation.failed. В error.meta.storageCode передаётся conflicting_organization_context или invalid_organization_context."
       }
     },
     "schemas": {

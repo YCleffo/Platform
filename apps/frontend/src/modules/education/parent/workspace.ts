@@ -3,7 +3,7 @@ import { defineStore } from 'pinia';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { mediaController } from '@/shared/media/mediaController';
 import { applyContextLocale } from '@/shared/i18n';
-import { parentApi, type ParentChild, type ParentContext } from './api';
+import type { ParentChild, ParentContext } from './api';
 
 export const parentChildKey = (child: Pick<ParentChild, 'organizationId' | 'id'>): string =>
   `${child.organizationId}:${child.id}`;
@@ -21,14 +21,17 @@ export const useParentWorkspace = defineStore('educationParentWorkspace', () => 
   let controller: AbortController | null = null;
   let generation = 0;
 
-  function reset(): void {
+  function leave(): void {
     generation++;
     controller?.abort();
     revision.value++;
     context.value = null;
-    selectedKey.value = '';
     loading.value = false;
     error.value = null;
+  }
+  function reset(): void {
+    leave();
+    selectedKey.value = '';
   }
   watch(coreAdminSessionEpoch, reset, { flush: 'sync' });
   watch(
@@ -80,6 +83,8 @@ export const useParentWorkspace = defineStore('educationParentWorkspace', () => 
     const current = () =>
       !request.signal.aborted && version === generation && epoch === coreAdminSession.epoch();
     try {
+      const { parentApi } = await import('./api');
+      if (!current()) return;
       const result = await parentApi.context(request.signal);
       if (!current()) return;
       const changedWhileLoading = selectionAtStart !== selectedKey.value;
@@ -115,6 +120,7 @@ export const useParentWorkspace = defineStore('educationParentWorkspace', () => 
     loading,
     error,
     reset,
+    leave,
     chooseChild,
     denyChild,
     clearSelection,

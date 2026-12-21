@@ -8,6 +8,14 @@ interface StorageStore
 {
     /** @return array<string,mixed> */
     public function space(StorageScope $scope): array;
+    public function existingSpaceId(StorageScope $scope): ?string;
+    /**
+     * @param list<string> $ids
+     * @return list<string>
+     */
+    public function visibleFileIds(StorageScope $scope, array $ids, bool $includeDeleted): array;
+    /** @return array<string,mixed>|null */
+    public function fileById(StorageScope $scope, string $fileId): ?array;
     /** @return list<array<string,mixed>> */
     public function files(StorageScope $scope, int $offset): array;
     /** @return array{items:list<array<string,mixed>>,folders:list<string>} */
@@ -74,6 +82,8 @@ interface StorageStore
     public function mergeManifest(StorageScope $scope, int $version, array $entries, ?string $deviceId): array;
     /** @return array{nextVersion:int,rebased:bool} */
     public function rebaseManifest(StorageScope $scope, int $version, string $deviceId): array;
+    /** Validate the current session receipt under the caller's device transition transaction. */
+    public function hasConfirmedDeviceSync(string $deviceId, string $sessionId, string $organizationId, string $studentId): bool;
     /**
      * @param list<array{path:string,sha256:string,size:int}> $snapshot
      * @return array<string,mixed>

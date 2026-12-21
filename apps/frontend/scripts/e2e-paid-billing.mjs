@@ -66,6 +66,35 @@ await context.route('https://provider.e2e.test/**', (route) =>
 mkdirSync('screenshots', { recursive: true });
 const get = (path) => browserApi(page, owner, path);
 const billing = (account) => openCommercialBilling(page, account);
+async function selectCatalogAccount(price, account, otherAccount) {
+  await navigateClientSide(page, '/');
+  const picker = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return response.request().method() === 'GET' &&
+      url.pathname === '/api/control/accounts' &&
+      url.searchParams.get('permission') === 'billing.manage';
+  });
+  await page.locator(`main a[href="/cabinet?planPrice=${price}"]`).click();
+  assert.equal((await picker).status(), 200);
+  const target = `/accounts/${account}/billing?planPrice=${price}`;
+  if (otherAccount) {
+    await page.locator(`main a[href="/accounts/${otherAccount}/billing?planPrice=${price}"]`).waitFor();
+    const chosen = page.locator(`main a[href="${target}"]`);
+    await chosen.waitFor();
+    assert.equal(new URL(page.url()).pathname, '/cabinet', 'Selecting one of two accounts requires a choice');
+    await chosen.click();
+  }
+  await page.waitForURL((url) => url.pathname + url.search === target);
+  await page.locator('#billing-legal-name').waitFor();
+}
+
+async function assertCatalogSelection(price) {
+  await page.locator('#billing-plan').click();
+  await page.locator(`#billing-plan-menu [data-menu-id="${price}"][aria-checked="true"]`).waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('#billing-plan-menu').waitFor({ state: 'hidden' });
+}
+
 async function settle(paymentId) {
   const pair = Object.entries(provider().payments ?? {}).find(
     ([, payment]) => payment.metadata.payment_id === paymentId,
@@ -83,7 +112,7 @@ async function settle(paymentId) {
 try {
   await uiLogin(page, owner);
   const account = await createCommercialAccount(page, `paid-${suffix}`, `Paid ${suffix}`);
-  await billing(account);
+  await selectCatalogAccount(catalog.upgrade, account);
   await page.locator('#billing-legal-name').fill('Isolated paid customer');
   await page.locator('#billing-contact-email').fill(owner.email);
   await page.getByRole('button', { name: 'Save billing profile', exact: true }).click();
@@ -92,6 +121,7 @@ try {
   await page
     .getByText('Catalog review confirmed. Subscription is available.', { exact: true })
     .waitFor();
+  await assertCatalogSelection(catalog.upgrade);
   await selectDropdown(page, 'billing-plan', catalog.initial);
   await page.locator('#billing-quantity').fill('2');
   await page.locator('#billing-save-method').check();
@@ -121,11 +151,17 @@ try {
     body: checkoutRequest.body,
   });
   assert.equal(replay.attempt_id, checkoutValue.attempt_id);
-  assert.equal(
-    Object.values(provider().payments).filter((item) => item.metadata.payment_id === payment.id)
-      .length,
-    1,
+  const providerState = provider();
+  const attempts = Object.values(providerState.payments).filter(
+    (item) => item.metadata.payment_id === payment.id,
   );
+  assert.equal(attempts.length, 1);
+  const providerReturn = new URL(providerState.return_urls[attempts[0].id]);
+  assert.equal(providerReturn.pathname, '/payments/return');
+  assert.deepEqual(providerReturn.searchParams.getAll('paymentId'), [payment.id]);
+  // Replay only the gateway's path against the proven isolated UI origin.
+  const returnPath = providerReturn.pathname + providerReturn.search + providerReturn.hash;
+  const checkStatus = { name: 'Check server status', exact: true };
   states.push(
     'paid checkout via UI; exact invoice/payment DTO, amount and no entitlement before settlement; same-key replay creates one provider payment',
   );
@@ -136,6 +172,44 @@ try {
     await uiLogin(second, owner);
     await navigateClientSide(second, `/accounts/${account}/billing`);
     await second.locator('#billing-legal-name').waitFor();
+    const otherTab = await secondContext.newPage();
+    await otherTab.setViewportSize({ width: 320, height: 680 });
+    const untrusted = new URL(returnPath, env.APP_URL);
+    untrusted.searchParams.set('status', 'succeeded');
+    const lookup = otherTab.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname === `/api/control/me/payments/${payment.id}/return` &&
+        r.request().method() === 'GET',
+    );
+    await otherTab.goto(untrusted.href);
+    const result = await lookup;
+    assert.equal(result.status(), 200);
+    assert.match(result.headers()['cache-control'], /(^|,\s*)no-store(\s*,|$)/);
+    assert.deepEqual(await result.json(), {
+      payment_id: payment.id,
+      account_id: account,
+      status: 'pending',
+    });
+    await otherTab.getByRole('button', checkStatus).waitFor();
+    assert.equal(await otherTab.getByText('Payment confirmed.', { exact: true }).count(), 0);
+    assert.equal(
+      await otherTab.getByRole('link', { name: 'Open billing', exact: true }).getAttribute('href'),
+      `/accounts/${account}/billing`,
+    );
+    assert.ok(
+      await otherTab.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    );
+    await otherTab.goto(env.APP_URL + '/payments/return');
+    await otherTab.getByText('Payment unavailable', { exact: true }).waitFor();
+    await otherTab.locator('a[data-page-back][href="/cabinet"]').waitFor();
+    await browserApi(second, owner, '/api/control/auth/browser/logout', {
+      method: 'POST',
+      expected: 204,
+    });
+    await otherTab.goto(env.APP_URL + returnPath);
+    await otherTab.waitForURL(
+      (url) => url.pathname === '/login' && url.searchParams.get('redirect') === returnPath,
+    );
     assert.equal(
       sql(`SELECT count(*) FROM commercial.invoices WHERE commercial_account_id='${account}'`),
       '1',
@@ -146,13 +220,22 @@ try {
   await stableScreenshot(page, 'screenshots/billing-paid-pending.png');
   await page.getByRole('button', { name: 'Open payment page', exact: true }).first().click();
   await page.getByRole('heading', { name: 'Synthetic provider confirmation' }).waitFor();
+  await page.goto(env.APP_URL + returnPath);
+  await page.getByRole('button', checkStatus).waitFor();
   const providerId = await settle(payment.id);
-  await page.goto(env.APP_URL + `/accounts/${account}/billing`);
+  await page.getByRole('button', checkStatus).click();
+  await page.getByText('Payment confirmed.', { exact: true }).waitFor();
+  await page.getByRole('link', { name: 'Open billing', exact: true }).click();
+  await page.waitForURL((url) => url.pathname === `/accounts/${account}/billing`);
+  await page.reload();
   await page.locator('#billing-legal-name').waitFor();
   await page.locator('.billing__badges').getByText('Active', { exact: true }).waitFor();
   const initial = await get(`/api/control/accounts/${account}/billing-state`);
   assert.ok(initial.subscription_id);
   assert.equal(initial.pending_payment_id, null);
+  states.push(
+    'gateway return URL in another tab, stale link, logout redirect, server-only status after settlement, and billing navigation',
+  );
   assert.equal(
     (await get(`/api/control/accounts/${account}/payments/${payment.id}`)).status,
     'succeeded',
@@ -300,7 +383,8 @@ try {
   for (const mode of ['uncertain', 'declined', 'capture']) {
     await navigateClientSide(page, '/cabinet');
     const target = await createCommercialAccount(page, `${mode}-${suffix}`, `${mode} ${suffix}`);
-    await billing(target);
+    if (mode === 'uncertain') await selectCatalogAccount(catalog.downgrade, target, account);
+    else await billing(target);
     await page.locator('#billing-legal-name').fill('Isolated ' + mode);
     await page.locator('#billing-contact-email').fill(owner.email);
     await page.getByRole('button', { name: 'Save billing profile', exact: true }).click();
@@ -309,6 +393,10 @@ try {
     await page
       .getByText('Catalog review confirmed. Subscription is available.', { exact: true })
       .waitFor();
+    if (mode === 'uncertain') {
+      await assertCatalogSelection(catalog.downgrade);
+      states.push('Catalog checks billing permissions, selects a sole account, asks with two, and preserves the exact price');
+    }
     await selectDropdown(page, 'billing-plan', catalog.initial);
     provider({ next_payment: mode });
     const response = page.waitForResponse(

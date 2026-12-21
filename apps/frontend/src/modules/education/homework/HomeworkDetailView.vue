@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { educationStatusVariant } from '../status';
 import { resolvePageErrorKind } from '@/shared/errors/humanize';
@@ -15,6 +16,7 @@ import { useEducationI18n } from '../i18n';
 import { useEducationFeedback } from '../resources';
 import HomeworkForm from './HomeworkForm.vue';
 import HomeworkFiles from './HomeworkFiles.vue';
+import HomeworkAssignmentDetails from './HomeworkAssignmentDetails.vue';
 import HomeworkActivitySummary from './HomeworkActivitySummary.vue';
 import { homeworkApi } from './api';
 import {
@@ -38,7 +40,12 @@ interface SubmissionRow {
 }
 
 const submissionColumns = computed<AppDataTableColumn<SubmissionRow>[]>(() => [
-  { key: 'student', label: t('education.student'), mobile: 'primary' },
+  {
+    key: 'student',
+    label: t('education.student'),
+    mobile: 'primary',
+    value: (row) => personLabel(row.name),
+  },
   { key: 'state', label: t('education.homeworkState') },
   { key: 'submittedAt', label: t('education.homeworkSubmittedAt') },
   { key: 'resultStatus', label: t('education.results') },
@@ -134,6 +141,60 @@ async function reconcile(): Promise<void> {
     :error-kind="resolvePageErrorKind(error)"
     @retry="refresh"
   >
+    <template
+      v-if="data"
+      #status
+    >
+      <AppBadge
+        size="s"
+        :variant="educationStatusVariant(data.assignment.status)"
+      >
+        {{ t(`education.homework${data.assignment.status}`) }}
+      </AppBadge>
+    </template>
+    <template
+      v-if="data"
+      #meta
+    >
+      {{ t('education.homeworkVersion') }} {{ data.assignment.version }}
+    </template>
+    <template
+      v-if="data && !editing"
+      #actions
+    >
+      <AppButton
+        leading-icon="pencil"
+        v-if="['DRAFT', 'PUBLISHED'].includes(data.assignment.status)"
+        variant="secondary"
+        :disabled="busy || uncertain"
+        @click="editing = true"
+      >
+        {{ t('education.edit') }}
+      </AppButton>
+      <AppButton
+        v-if="data.assignment.status === 'DRAFT'"
+        :disabled="busy || uncertain"
+        @click="propose('publish')"
+      >
+        {{ t('education.homeworkPublish') }}
+      </AppButton>
+      <AppButton
+        v-if="data.assignment.status === 'PUBLISHED'"
+        variant="secondary"
+        :disabled="busy || uncertain"
+        @click="propose('close')"
+      >
+        {{ t('education.homeworkClose') }}
+      </AppButton>
+      <AppButton
+        v-if="data.assignment.status === 'CLOSED'"
+        variant="secondary"
+        :disabled="busy || uncertain"
+        @click="propose('archive')"
+      >
+        {{ t('education.homeworkArchive') }}
+      </AppButton>
+    </template>
     <p
       v-if="actionError"
       class="app-feedback-error"
@@ -164,73 +225,17 @@ async function reconcile(): Promise<void> {
         @cancel="editing = false"
       />
       <template v-else>
-        <AppPageSection>
-          <div class="app-inline-actions">
-            <AppBadge
-              size="s"
-              :variant="educationStatusVariant(data.assignment.status)"
-            >
-              {{ t(`education.homework${data.assignment.status}`) }}
-            </AppBadge>
-            <span>{{ t('education.homeworkVersion') }} {{ data.assignment.version }}</span>
-          </div>
-          <p class="app-multiline">{{ data.assignment.description }}</p>
-          <h2>{{ t('common.instructions') }}</h2>
-          <p class="app-multiline">{{ data.assignment.instructions }}</p>
-          <p>
-            {{ t('education.homeworkDue') }}:
-            {{
-              data.assignment.dueAt
-                ? formatDateTime(data.assignment.dueAt, locale, timezone)
-                : t('education.homeworkNoDue')
-            }}
-            <span v-if="data.assignment.allowLate">· {{ t('education.homeworkLateAllowed') }}</span>
-          </p>
-          <HomeworkActivitySummary
-            v-if="data.assignment.type === 'typing' || data.assignment.type === 'activity'"
-            :assignment="data.assignment"
-          />
-          <RouterLink
-            v-if="data.assignment.lessonId"
-            :to="`/lessons/${data.assignment.lessonId}`"
-            class="app-compact-link"
+        <HomeworkAssignmentDetails
+          :assignment="data.assignment"
+          :timezone="timezone"
+          :lesson-to="data.assignment.lessonId ? `/lessons/${data.assignment.lessonId}` : undefined"
+        >
+          <template
+            v-if="['typing', 'activity'].includes(data.assignment.type)"
+            #activity
           >
-            {{ t('education.lesson') }}
-          </RouterLink>
-          <div class="app-inline-actions">
-            <AppButton
-              leading-icon="pencil"
-              v-if="['DRAFT', 'PUBLISHED'].includes(data.assignment.status)"
-              variant="secondary"
-              :disabled="busy || uncertain"
-              @click="editing = true"
-            >
-              {{ t('education.edit') }}
-            </AppButton>
-            <AppButton
-              v-if="data.assignment.status === 'DRAFT'"
-              :disabled="busy || uncertain"
-              @click="propose('publish')"
-            >
-              {{ t('education.homeworkPublish') }}
-            </AppButton>
-            <AppButton
-              v-if="data.assignment.status === 'PUBLISHED'"
-              variant="secondary"
-              :disabled="busy || uncertain"
-              @click="propose('close')"
-            >
-              {{ t('education.homeworkClose') }}
-            </AppButton>
-            <AppButton
-              v-if="data.assignment.status === 'CLOSED'"
-              variant="secondary"
-              :disabled="busy || uncertain"
-              @click="propose('archive')"
-            >
-              {{ t('education.homeworkArchive') }}
-            </AppButton>
-          </div>
+            <HomeworkActivitySummary :assignment="data.assignment" />
+          </template>
           <HomeworkFiles
             :organization-id="workspace.organizationId"
             :assignment-id="id"
@@ -239,7 +244,7 @@ async function reconcile(): Promise<void> {
             :title="t('education.homeworkMaterials')"
             @changed="refresh"
           />
-        </AppPageSection>
+        </HomeworkAssignmentDetails>
         <AppPageSection :title="t('education.homeworkRecipients')">
           <div
             v-if="data.assignment.status === 'PUBLISHED'"
@@ -286,14 +291,14 @@ async function reconcile(): Promise<void> {
                 :to="`/homework/submissions/${row.submissionId}`"
                 class="app-compact-link"
               >
-                {{ row.name }}
+                {{ personLabel(row.name) }}
               </RouterLink>
               <RouterLink
                 v-else
                 :to="`/students/${row.studentId}`"
                 class="app-compact-link"
               >
-                {{ row.name }}
+                {{ personLabel(row.name) }}
               </RouterLink>
             </template>
             <template #cell-state="{ row }">
@@ -339,15 +344,17 @@ async function reconcile(): Promise<void> {
         </AppPageSection>
       </template>
     </template>
-    <AppConfirmDialog
-      v-model="confirm"
-      :title="t(`education.homework${action[0]!.toUpperCase()}${action.slice(1)}`)"
-      :description="
-        t(action === 'publish' ? 'education.homeworkPublishHint' : 'education.homeworkCloseHint')
-      "
-      :confirm-label="t(`education.homework${action[0]!.toUpperCase()}${action.slice(1)}`)"
-      :busy="busy"
-      @confirm="lifecycle"
-    />
+    <template #overlays>
+      <AppConfirmDialog
+        v-model="confirm"
+        :title="t(`education.homework${action[0]!.toUpperCase()}${action.slice(1)}`)"
+        :description="
+          t(action === 'publish' ? 'education.homeworkPublishHint' : 'education.homeworkCloseHint')
+        "
+        :confirm-label="t(`education.homework${action[0]!.toUpperCase()}${action.slice(1)}`)"
+        :busy="busy"
+        @confirm="lifecycle"
+      />
+    </template>
   </AppEntityPage>
 </template>

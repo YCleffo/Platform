@@ -6,22 +6,16 @@ namespace App\Notifications\Application;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Communication\Application\EmailService;
-use App\Core\Organization\Application\OrganizationRepository;
-use App\Core\Rbac\Application\PermissionService;
 use App\Realtime\Application\RealtimeEvent;
 use App\Realtime\Application\RealtimeService;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /**
  * Public Notifications Center boundary. Delegates to focused inbox, delivery, and preference services.
- *
- * The constructor is kept compatible with Foundation tests and existing DI definitions:
- * `new NotificationsService($db, $organizations, $permissions, $realtime, $educationAccess)`.
  */
 final readonly class NotificationsService
 {
     public const CATEGORIES = NotificationAccess::CATEGORIES;
-    public const PERSONAL_VISIBILITY = NotificationAccess::PERSONAL_VISIBILITY;
 
     private NotificationInboxService $inbox;
     private NotificationDeliveryService $delivery;
@@ -29,24 +23,24 @@ final readonly class NotificationsService
 
     public function __construct(
         ConnectionInterface $db,
-        OrganizationRepository $organizations,
-        PermissionService $permissions,
+        private NotificationAccess $access,
         RealtimeService $realtime,
-        // Resolve the optional module only for family inbox requests.
-        ?\Closure $educationAccess = null,
         ?EmailService $email = null,
-        ?BillingNotificationRecipientPolicy $billing = null,
-        ?NotificationMediaLookup $media = null,
     ) {
-        $access = new NotificationAccess($db, $organizations, $permissions, $educationAccess, $billing, $media);
         $this->preferences = new NotificationPreferencesService($db, $access, $realtime);
         $this->inbox = new NotificationInboxService($db, $access, $this->preferences, $realtime);
         $this->delivery = new NotificationDeliveryService(
             $db,
             $realtime,
             $this->inbox,
+            $access,
             $email === null ? null : new NotificationEmailDelivery($db, $email),
         );
+    }
+
+    public function enabled(): bool
+    {
+        return $this->access->availability->enabled();
     }
 
     /** @param array<string, mixed> $query */
@@ -55,7 +49,13 @@ final readonly class NotificationsService
         return $this->inbox->listNotifications($identity, $organizationId, $query, $studentId);
     }
 
-    public function unreadCount(string $organizationId, string $personId, ?string $accountId = null): int
+    /** @return list<array{id: string, kind: string, createdAt: string, readAt: ?string}> */
+    public function familyNotices(AuthenticatedIdentity $identity): array
+    {
+        return $this->inbox->familyNotices($identity);
+    }
+
+    public function unreadCount(string $organizationId, string $personId, string $accountId): int
     {
         return $this->inbox->unreadCount($organizationId, $personId, $accountId);
     }
@@ -84,8 +84,9 @@ final readonly class NotificationsService
         array $payload = [],
         ?string $accountId = null,
         ?string $groupKey = null,
+        ?string $historyCreatedAt = null,
     ): ?array {
-        return $this->delivery->notify($organizationId, $personId, $category, $kind, $title, $body, $roomId, $messageId, $resourceType, $resourceId, $resourcePath, $parentStudentId, $eventKey, $priority, $payload, $accountId, $groupKey);
+        return $this->delivery->notify($organizationId, $personId, $category, $kind, $title, $body, $roomId, $messageId, $resourceType, $resourceId, $resourcePath, $parentStudentId, $eventKey, $priority, $payload, $accountId, $groupKey, $historyCreatedAt);
     }
 
     /**
@@ -133,7 +134,7 @@ final readonly class NotificationsService
         string $roomId,
         string $messageId,
         string $messageCreatedAt,
-        ?string $accountId = null,
+        string $accountId,
     ): ?RealtimeEvent {
         return $this->delivery->markRoomRead($organizationId, $personId, $roomId, $messageId, $messageCreatedAt, $accountId);
     }
@@ -148,13 +149,19 @@ final readonly class NotificationsService
         return $this->inbox->markAllRead($identity, $organizationId, $category, $studentId);
     }
 
-    /** @param array<string, mixed> $input */
+    /**
+     * @param array<string, mixed> $input
+     * @return array{updated: int, ids: list<string>, unreadCount: int}
+     */
     public function bulkRead(AuthenticatedIdentity $identity, string $organizationId, array $input, ?string $studentId = null): array
     {
         return $this->inbox->bulkRead($identity, $organizationId, $input, $studentId);
     }
 
-    /** @param array<string, mixed> $input */
+    /**
+     * @param array<string, mixed> $input
+     * @return array{archived: int, ids: list<string>, unreadCount: int}
+     */
     public function bulkArchive(AuthenticatedIdentity $identity, string $organizationId, array $input, ?string $studentId = null): array
     {
         return $this->inbox->bulkArchive($identity, $organizationId, $input, $studentId);

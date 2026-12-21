@@ -18,6 +18,24 @@ def load_catalog(plane: str) -> Catalog:
 
 
 class SchemaComparisonTest(unittest.TestCase):
+    def test_generated_columns_show_the_expression_and_mode_without_a_default(self) -> None:
+        catalog = load_catalog("core")
+        persons = next(
+            t for t in catalog["tables"] if t["schema"] == "core" and t["name"] == "persons"
+        )
+        column = next(c for c in persons["columns"] if c["name"] == "display_name")
+        for kind, mode in (("s", "STORED"), ("v", "VIRTUAL")):
+            column["generated"] = kind
+            column["generated_expression"] = "upper(given_name)"
+            dbml = render(catalog, "core")
+            note = f"GENERATED ALWAYS AS (upper(given_name)) {mode}"
+            lines = [line for line in dbml.splitlines() if note in line]
+            self.assertEqual(len(lines), 1)
+            self.assertNotIn("default:", lines[0])
+        del column["generated_expression"]
+        with self.assertRaisesRegex(ValueError, "persons.display_name"):
+            render(catalog, "core")
+
     def test_patch_release_only_preserves_capture_metadata(self) -> None:
         catalog = load_catalog("commercial")
         catalog["server_version"] = "18.7 (Debian 18.7-1)"
@@ -64,7 +82,9 @@ class SchemaComparisonTest(unittest.TestCase):
         fresh, _ = snapshot_content(catalog, None)
         dbml = render(catalog, "media")
         columns = next(
-            t["columns"] for t in catalog["tables"] if (t["schema"], t["name"]) == ("media", "assets")
+            t["columns"]
+            for t in catalog["tables"]
+            if (t["schema"], t["name"]) == ("media", "assets")
         )
         self.assertFalse(normalize_media_order(catalog, lambda sql: self.fail(sql)))
         columns.insert(20, columns.pop(25))
@@ -78,7 +98,9 @@ class SchemaComparisonTest(unittest.TestCase):
         catalog = load_catalog("storage")
         fresh, _ = snapshot_content(catalog, None)
         columns = next(
-            t["columns"] for t in catalog["tables"] if (t["schema"], t["name"]) == ("media", "assets")
+            t["columns"]
+            for t in catalog["tables"]
+            if (t["schema"], t["name"]) == ("media", "assets")
         )
         columns.insert(21, columns.pop(25))
         self.assertFalse(normalize_media_order(catalog, lambda _: "t"))

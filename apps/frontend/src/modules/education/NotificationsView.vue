@@ -3,7 +3,6 @@ import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import { computed } from 'vue';
 import NotificationsCenterView from '@/modules/notifications/NotificationsCenterView.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
 import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
@@ -67,19 +66,15 @@ const { data, loading, error, refresh } = useOrganizationResource(
       </AppItemList>
     </template>
   </AppCollectionPage>
-  <AppPage
+  <NotificationsCenterView
     v-else
-    contained-body
-  >
-    <NotificationsCenterView
-      :heading-level="1"
-      :organization-id="organizationId"
-      :person-id="personId"
-      education
-      :student="student"
-      :timezone="timezone"
-      :back-to="student ? '/student/home' : '/today'"
-      :back-label="t('education.today')"
-    />
-  </AppPage>
+    :heading-level="1"
+    :organization-id="organizationId"
+    :person-id="personId"
+    education
+    :student="student"
+    :timezone="timezone"
+    :back-to="student ? '/student/home' : '/today'"
+    :back-label="t('education.today')"
+  />
 </template>

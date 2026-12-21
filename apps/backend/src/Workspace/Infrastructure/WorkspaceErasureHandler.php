@@ -5,16 +5,20 @@ declare(strict_types=1);
 namespace App\Workspace\Infrastructure;
 
 use App\Core\Privacy\Application\PersonalDataErasureHandler;
+use App\Media\Application\DriveFolderPrivacy;
 use App\Realtime\Application\RealtimeService;
 use DomainException;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /**
- * Deletes subject-owned workspace preferences, operations, and trash records idempotently by item ID.
+ * Erases subject-owned Workspace data and explicit Drive folders once per authorized item.
  */
 final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandler
 {
-    public function __construct(private ConnectionInterface $db) {}
+    public function __construct(
+        private ConnectionInterface $db,
+        private DriveFolderPrivacy $folders,
+    ) {}
 
     public function code(): string
     {
@@ -63,6 +67,10 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
         }
 
         return $this->db->transaction(function () use ($subject, $item): string {
+            $this->db->createCommand(
+                'SELECT pg_advisory_xact_lock(hashtextextended(:item, 0))',
+                [':item' => 'workspace.erasure.' . $item],
+            )->queryScalar();
             $again = $this->reconcile($item);
             if ($again !== null) {
                 return $again;
@@ -71,6 +79,7 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
                 throw new DomainException('Workspace erasure subject unavailable.');
             }
 
+            $this->folders->erase($subject);
             $this->db->createCommand(
                 'DELETE FROM workspace.preferences
                  WHERE account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))',

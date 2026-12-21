@@ -10,38 +10,14 @@
   gap: var(--space-12);
   flex-wrap: wrap;
 }
-.config-card h3 {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.config-grid {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
-  gap: var(--space-16);
-}
 .config-card {
-  display: grid;
-  align-content: start;
-  gap: var(--gap-m);
-  min-width: 0;
   overflow-wrap: anywhere;
+  block-size: 100%;
 }
 .config-note {
   color: var(--text-2);
   margin: 0;
   overflow-wrap: anywhere;
-}
-.config-card__content {
-  display: grid;
-  gap: var(--gap-m);
-  min-inline-size: 0;
-}
-.config-card__head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--gap-s);
 }
 .config-form {
   display: grid;

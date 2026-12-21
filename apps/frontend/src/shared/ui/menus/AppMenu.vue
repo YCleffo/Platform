@@ -134,12 +134,26 @@ const moreItem = computed<MenuItem | undefined>(() =>
 );
 function menuLevel(items: readonly MenuItem[], label: string, depth: number): MenuLevel {
   const links = new Map<string, string>();
+  let currentId: string | undefined;
+  let sectionId: string | undefined;
   for (const item of items) {
-    if (router && item.to !== undefined && !item.children?.length && !item.disabled)
-      links.set(item.id, router.resolve(item.to).href);
+    if (!router || item.to === undefined || item.children?.length || item.disabled) continue;
+    const target = router.resolve(item.to);
+    links.set(item.id, target.href);
+    if (item.newTab) continue;
+    const current = router.currentRoute.value;
+    if (current.fullPath === target.fullPath) currentId ??= item.id;
+    if (
+      target.name &&
+      current.meta.primaryNavigation === target.name &&
+      target.fullPath === target.path &&
+      !Object.keys(target.params).length
+    )
+      sectionId ??= item.id;
   }
   return {
     links,
+    currentId: currentId ?? sectionId,
     items: depth === 0 && moreItem.value ? [...items, moreItem.value] : items,
     label,
     depth,
@@ -198,7 +212,20 @@ async function clearSearch(): Promise<void> {
   layer.value?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
 }
 function close(restore = true, afterRelease?: () => void): void {
+  // A remote field discards its options on close. Commit the selected item
+  // after Back resolves, while the field still owns the matching page.
+  if (afterRelease && props.searchable === 'remote') {
+    history.release(() => {
+      if (!open.value || !selectionCommitted) return;
+      afterRelease();
+      dismiss(restore);
+    });
+    return;
+  }
   history.release(afterRelease);
+  dismiss(restore);
+}
+function dismiss(restore: boolean): void {
   open.value = false;
   if (restore && !isModal.value) {
     (props.anchor && props.anchor.tabIndex >= 0 ? props.anchor : previousFocus)?.focus({

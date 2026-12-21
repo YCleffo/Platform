@@ -42,6 +42,16 @@ final readonly class PostgresRoleRepository implements RoleRepository
         return is_array($row) ? self::map($row) : null;
     }
 
+    public function findByCode(string $code): ?RoleView
+    {
+        $row = $this->db->createCommand(
+            self::SELECT_COLUMNS . ' FROM core.roles r WHERE r.code = :code',
+            [':code' => $code],
+        )->queryOne();
+
+        return is_array($row) ? self::map($row) : null;
+    }
+
     public function findByAccountId(string $accountId): array
     {
         $rows = $this->db->createCommand(
@@ -75,6 +85,18 @@ final readonly class PostgresRoleRepository implements RoleRepository
             SQL,
             [':account_id' => $accountId, ':role_code' => $roleCode],
         )->queryScalar());
+    }
+
+    public function assignInitialMemberRole(string $accountId): bool
+    {
+        return $this->db->createCommand(
+            <<<'SQL'
+            INSERT INTO core.account_roles (account_id, role_id)
+            SELECT CAST(:account_id AS uuid), id FROM core.roles
+            WHERE code = 'core.member' AND is_system AND is_protected
+            SQL,
+            [':account_id' => $accountId],
+        )->execute() === 1;
     }
 
     public function assign(string $accountId, string $roleId, string $assignedByAccountId): bool

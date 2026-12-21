@@ -80,6 +80,21 @@ test('recipient consent, question management, assignments and operator login hav
   assert.equal(status.evidenceStages.clientCallExists, false);
 });
 
+test('the web shell uses the browser login pair and leaves native grants to native clients', () => {
+  for (const endpoint of ['POST /api/control/me/workspace-login', 'POST /api/auth/workspace-login']) {
+    const web = inventory.operations.find(item => item.endpoint === endpoint);
+    const native = inventory.operations.find(item => item.endpoint === endpoint + '/native');
+    assert.ok(web.evidenceStages.contractDocumented && web.evidenceStages.clientCallExists);
+    assert.ok(web.ui.length > 0);
+    assert.equal(native.coverage, 'NOT_UI_REQUIRED');
+    assert.equal(native.alternative.endpoint, endpoint);
+    assert.equal(native.evidenceStages.contractDocumented, true);
+    assert.equal(native.evidenceStages.clientCallExists, false);
+    assert.equal(native.evidenceStages.realBrowserE2ePassed, 'NOT_VERIFIED');
+    assert.ok(native.test.some(item => item.type === 'Integration' && item.file.endsWith('/e2e-platform-session.mjs')));
+  }
+});
+
 test('alternate operations preserve the distinction between HTTP clients and transport evidence', () => {
   const find = endpoint => inventory.operations.find(row => row.endpoint === endpoint);
   const history = find('GET /api/education/student/typing');

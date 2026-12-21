@@ -10,5 +10,6 @@ final readonly class CreateAccountCommand
         public string $accountType,
         public ?string $personId,
         public ?string $label,
+        public bool $externallyVerified = false,
     ) {}
 }

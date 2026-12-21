@@ -35,62 +35,60 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="verify-view">
-    <AppFormShell
-      v-if="state === 'loading'"
-      :title="$t('auth.verifyTitle')"
-      centered
-      role="status"
-      aria-live="polite"
-    >
-      <p role="status">{{ $t('auth.verifyIntro') }}</p>
-      <template #icon>
-        <AppStatusIcon state="loading" />
-      </template>
-    </AppFormShell>
+  <AppFormShell
+    v-if="state === 'loading'"
+    :title="$t('auth.verifyTitle')"
+    centered
+    role="status"
+    aria-live="polite"
+  >
+    <p role="status">{{ $t('auth.verifyIntro') }}</p>
+    <template #icon>
+      <AppStatusIcon state="loading" />
+    </template>
+  </AppFormShell>
 
-    <AppFormShell
-      v-else-if="state === 'success'"
-      :title="$t('auth.verifySuccess')"
-      centered
+  <AppFormShell
+    v-else-if="state === 'success'"
+    :title="$t('auth.verifySuccess')"
+    centered
+  >
+    <template #icon>
+      <AppStatusIcon state="success" />
+    </template>
+    <AppButton
+      leading-icon="login"
+      block
+      @click="router.push({ name: 'login' })"
     >
-      <template #icon>
-        <AppStatusIcon state="success" />
-      </template>
-      <AppButton
-        leading-icon="login"
-        block
-        @click="router.push({ name: 'login' })"
+      {{ $t('nav.login') }}
+    </AppButton>
+  </AppFormShell>
+
+  <AppFormShell
+    v-else
+    :title="$t('auth.verifyFailed')"
+    :error="errorMessage"
+    centered
+  >
+    <template #icon>
+      <AppStatusIcon state="error" />
+    </template>
+    <div class="verify-view__actions">
+      <RouterLink
+        class="verify-view__link"
+        :to="{ name: 'resend-verification' }"
+      >
+        {{ $t('auth.resend') }}
+      </RouterLink>
+      <RouterLink
+        class="verify-view__link"
+        :to="{ name: 'login' }"
       >
         {{ $t('nav.login') }}
-      </AppButton>
-    </AppFormShell>
-
-    <AppFormShell
-      v-else
-      :title="$t('auth.verifyFailed')"
-      :error="errorMessage"
-      centered
-    >
-      <template #icon>
-        <AppStatusIcon state="error" />
-      </template>
-      <div class="verify-view__actions">
-        <RouterLink
-          class="verify-view__link"
-          :to="{ name: 'resend-verification' }"
-        >
-          {{ $t('auth.resend') }}
-        </RouterLink>
-        <RouterLink
-          class="verify-view__link"
-          :to="{ name: 'login' }"
-        >
-          {{ $t('nav.login') }}
-        </RouterLink>
-      </div>
-    </AppFormShell>
-  </div>
+      </RouterLink>
+    </div>
+  </AppFormShell>
 </template>
 
 <style scoped>

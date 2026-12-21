@@ -52,12 +52,7 @@ const destination = computed(() => safeCoreAdminRedirect(route.query.redirect, r
 const title = computed(() => {
   if (step.value === 'mfa_required') return i18n.global.t('auth.mfaTitle');
   if (step.value === 'password_change_required') return i18n.global.t('coreAuth.changeTitle');
-  return (
-    props.title ??
-    i18n.global.t(
-      router.resolve(destination.value).name === 'drive' ? 'auth.signInDrive' : 'admin.loginTitle',
-    )
-  );
+  return props.title ?? i18n.global.t('auth.platformSignIn');
 });
 const step = ref<'login' | 'mfa_required' | 'password_change_required'>('login');
 const mode = ref<'totp' | 'recovery'>('totp');
@@ -327,6 +322,7 @@ async function signInWithPasskey(): Promise<void> {
       <template v-if="step === 'password_change_required'">
         <AppPasswordInput
           :id="fieldIds.current"
+          autofocus
           v-model="change.values.current"
           :label="$t('coreAuth.currentPassword')"
           autocomplete="current-password"
@@ -389,7 +385,9 @@ async function signInWithPasskey(): Promise<void> {
         <RouterLink :to="{ name: 'core-mfa-recovery-request' }">
           {{ $t('coreAuth.mfaRequestTitle') }}
         </RouterLink>
-        <RouterLink :to="{ name: 'catalog' }">{{ $t('admin.backToSite') }}</RouterLink>
+        <RouterLink :to="{ name: 'login', query: { redirect: route.query.redirect } }">
+          {{ $t('auth.personalSignIn') }}
+        </RouterLink>
       </p>
     </template>
   </AppSignInForm>

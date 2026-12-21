@@ -49,6 +49,7 @@ export interface MenuLevel {
   depth: number;
   choices: boolean;
   links: ReadonlyMap<string, string>;
+  currentId?: string;
 }
 
 /** Context menu actions always have a Solar icon. Headings and separators are not actions. */

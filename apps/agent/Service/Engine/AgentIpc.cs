@@ -30,13 +30,14 @@ public sealed class AgentIpcHandler
         {
             if (request.Command == "enroll")
             {
-                var revoked = _state.EnrollmentState == "revoked";
-                if (_state.SessionId is not null || _state.HasUnfinishedDocuments || _state.RetryOperations.Count != 0
-                    || (_state.Credential is not null && !revoked)) return Reply(request, peer, "enrollment_blocked");
+                if (!CanEnroll) return Reply(request, peer, "enrollment_blocked");
                 if (request.Code is not { Length: > 0 and <= 64 } code || code.Any(char.IsControl))
                     return Reply(request, peer, "invalid_code");
                 var enrolled = await _api.EnrollAsync(code.Trim(), cancellation);
                 _state.DeviceId = enrolled.DeviceId;
+                _state.DeviceNumber = null;
+                _state.ClassroomName = null;
+                _state.ServerConnected = true;
                 _state.CredentialId = enrolled.CredentialId;
                 _state.Credential = enrolled.Credential;
                 _state.EnrollmentState = "confirmed"; // The enroll API atomically confirms the one-time code.
@@ -48,14 +49,8 @@ public sealed class AgentIpcHandler
             {
                 if (_state.Credential is null) return Reply(request, peer, "not_enrolled");
                 if (_state.EnrollmentState == "revoked") return Reply(request, peer, "enrollment_revoked");
-                await _api.HeartbeatAsync(_state.Credential, cancellation, new
-                {
-                    version = AgentIdentity.WireVersion, testAdapter = _sessions.IsTestAdapter,
-                    machineReady = _state.SessionId is null && !_state.HasUnfinishedDocuments && _state.RetryOperations.Count == 0,
-                    hasUnfinishedDocuments = _state.HasUnfinishedDocuments || _state.RetryOperations.Count > 0,
-                });
-                _state.EnrollmentState = "confirmed";
-                _state.ServerConnected = true;
+                var heartbeat = await _api.HeartbeatAsync(_state.Credential, _state.HeartbeatState(_sessions.IsTestAdapter), cancellation);
+                _state.AcceptHeartbeat(heartbeat);
                 _state.Save();
             }
             else
@@ -64,9 +59,10 @@ public sealed class AgentIpcHandler
                     return Reply(request, peer, "session_mismatch");
                 if (!administrator && (string.IsNullOrEmpty(_sessions.ManagedSid) || _sessions.ManagedSid != peer.Sid))
                     return Reply(request, peer, "forbidden");
-                if (_state.SessionStatus != SessionStateMachine.Active || _state.Credential is null)
-                    return Reply(request, peer, "session_not_active");
-                await _api.RequestEndSessionAsync(_state.Credential, _state.SessionId, cancellation);
+                if (_state.EnrollmentState == "revoked") return Reply(request, peer, "enrollment_revoked");
+                if (!ActiveSession) return Reply(request, peer, "session_not_active");
+                if (_state.DesiredStatus == SessionStateMachine.Ending) return Reply(request, peer);
+                await _api.RequestEndSessionAsync(_state.Credential!, _state.SessionId, cancellation);
                 _state.DesiredStatus = SessionStateMachine.Ending;
                 _state.Record("session.local_end", "server_confirmed", null, _state.SessionId);
                 _state.Save();
@@ -77,31 +73,35 @@ public sealed class AgentIpcHandler
         {
             if (failure.StatusCode == 401)
             {
+                _state.ServerConnected = false;
                 _state.EnrollmentState = "revoked";
                 _state.Save();
             }
             return Reply(request, peer, failure.Reason);
         }
-        catch (Exception failure) when (failure is AgentTransportException or IOException or UnauthorizedAccessException)
+        catch (Exception failure) when (failure is AgentTransportException or AgentIntegrityException or IOException or UnauthorizedAccessException)
         {
+            if (failure is AgentTransportException or AgentIntegrityException) _state.ServerConnected = false;
             return Reply(request, peer, "service_operation_failed");
         }
         finally { _gate.Release(); }
     }
 
+    private bool CanEnroll => _state.SessionId is null && !_state.HasUnfinishedDocuments && !_state.RecoveryPending
+        && (_state.Credential is null || _state.EnrollmentState == "revoked");
+
+    private bool ActiveSession => _state.SessionId is not null && _state.SessionStatus == SessionStateMachine.Active
+        && _state.Credential is not null && _state.EnrollmentState != "revoked";
+
     private AgentIpcResponse Reply(AgentIpcRequest request, AgentIpcPeer peer, string? error = null)
     {
         var privileged = peer.IsAdministrator || peer.IsLocalSystem;
-        var ownsSession = privileged || _sessions.ManagedSid == peer.Sid;
-        var recovery = _state.RetryOperations.Count > 0 || _state.SessionStatus is "RECOVERY_REQUIRED" or "SYNC_PENDING" or "FAILED";
-        var canEnroll = privileged && _state.SessionId is null && !_state.HasUnfinishedDocuments
-            && _state.RetryOperations.Count == 0 && !recovery
-            && (_state.Credential is null || _state.EnrollmentState == "revoked");
+        var ownsSession = privileged || (!string.IsNullOrEmpty(_sessions.ManagedSid) && _sessions.ManagedSid == peer.Sid);
         return new(IpcProtocol.Version, request.RequestId, error is null, error, new AgentStatus(_state.DeviceId,
             _state.DeviceNumber, _state.ClassroomName, _state.EnrollmentState, _state.SessionStatus,
             ownsSession ? _state.SessionId : null, ownsSession ? _state.StudentId : null, _state.ServerConnected,
-            recovery, _sessions.IsTestAdapter, canEnroll,
-            ownsSession && _state.SessionId is not null && _state.SessionStatus == SessionStateMachine.Active,
-            _state.Progress, ownsSession ? _state.LastError : null));
+            _state.RecoveryPending, _sessions.IsTestAdapter, privileged && CanEnroll,
+            ownsSession && ActiveSession && _state.DesiredStatus != SessionStateMachine.Ending,
+            ownsSession ? _state.Progress : null, ownsSession ? _state.LastError : null));
     }
 }

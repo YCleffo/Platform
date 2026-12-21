@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import { computed, ref, watch } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -37,7 +38,14 @@ const canManageMembers = computed(() => canManageMembersIn(props.roomDetails));
 
 const availableToAdd = computed(() => {
   const existing = new Set(props.roomDetails.members.map((member) => member.personId));
-  return props.contacts.filter((contact) => !existing.has(contact.personId));
+  const room = props.roomDetails;
+  return props.contacts.filter(
+    (contact) =>
+      !existing.has(contact.personId) &&
+      (room.contextType === 'student'
+        ? contact.contextType === 'student' && contact.contextId === room.contextId
+        : contact.contextType !== 'student'),
+  );
 });
 
 const addMemberOptions = computed(() => [
@@ -174,12 +182,12 @@ watch([open, canManageMembers, () => props.roomDetails.id], () => {
               class="uchat__dot"
               :class="{ 'uchat__dot--online': member.presence.status === 'online' }"
             />
-            {{ member.name }} · {{ chatRoleLabel(member.role) }}
+            {{ personLabel(member.name) }} · {{ chatRoleLabel(member.role) }}
           </span>
           <AppContextMenuTrigger
             v-if="canManageMember(roomDetails, member, currentPersonId)"
             v-bind="triggerAttrs(member.personId)"
-            :label="`${chatT('moreActions')} · ${member.name}`"
+            :label="`${chatT('moreActions')} · ${personLabel(member.name)}`"
             :disabled="busy"
             size="s"
           />
@@ -191,7 +199,7 @@ watch([open, canManageMembers, () => props.roomDetails.id], () => {
   <AppConfirmDialog
     :model-value="Boolean(removalTarget)"
     :title="chatT('confirmRemove')"
-    :description="removalTarget?.name"
+    :description="removalTarget ? personLabel(removalTarget.name) : undefined"
     :confirm-label="chatT('removeMember')"
     :confirm-disabled="busy"
     danger

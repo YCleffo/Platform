@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import { isUuid } from '@/shared/api/guards';
 import { computed, onScopeDispose, ref, watch } from 'vue';
-import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAccountStore } from '@/core/account/accountStore';
 import { sessionEpoch } from '@/core/auth/session';
@@ -15,14 +16,12 @@ import { useMembershipActions } from './useMembershipActions';
 import MemberRoleDialog from './MemberRoleDialog.vue';
 import type { RoleOption } from './accountPresentation';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
-import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
+import MfaEnrollmentNotice from '@/modules/commercial/security/MfaEnrollmentNotice.vue';
 import ReauthenticateDialog from '@/modules/commercial/security/ReauthenticateDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
-import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
@@ -203,82 +202,72 @@ async function confirmRemove(): Promise<void> {
 </script>
 
 <template>
-  <section class="members">
-    <div
-      v-if="needsMfaEnrollment"
-      class="members__notice"
-      role="alert"
-    >
-      <p>{{ $t('security.mfaRequired') }}</p>
-      <RouterLink :to="{ name: 'security' }">{{ $t('security.goToSecurity') }}</RouterLink>
-    </div>
+  <AppCollectionPage
+    class="members"
+    :title="t('account.membersTitle')"
+    :heading-level="2"
+    width="full"
+    :access-denied="!canView"
+    :access-denied-message="t('account.accessDenied')"
+    :show-pagination="false"
+  >
+    <MfaEnrollmentNotice v-if="needsMfaEnrollment" />
 
-    <AppPageSection :title="$t('account.membersTitle')">
-      <AppErrorState
-        v-if="!canView"
-        :message="$t('account.accessDenied')"
-      />
-      <AppDataTable
-        v-else
-        :columns="columns"
-        :rows="memberships"
-        row-key="id"
-        row-class="member"
-        :label="t('account.membersTitle')"
-        :pagination="{ offset, limit, total, label: t('account.members') }"
-        :loading="loading"
-        :error="errorMessage"
-        :empty="t('account.noMembers')"
-        refreshable
-        mobile-layout="accordion"
-        @retry="loadPage(offset)"
-        @update:offset="loadPage"
+    <AppDataTable
+      :columns="columns"
+      :rows="memberships"
+      row-key="id"
+      row-class="member"
+      :label="t('account.membersTitle')"
+      :pagination="{ offset, limit, total, label: t('account.members') }"
+      :loading="loading"
+      :error="errorMessage"
+      :empty="t('account.noMembers')"
+      refreshable
+      mobile-layout="accordion"
+      @retry="loadPage(offset)"
+      @update:offset="loadPage"
+    >
+      <template
+        v-if="canManageMembers || canManageOwnership"
+        #toolbar-actions
       >
-        <template
-          v-if="canManageMembers || canManageOwnership"
-          #toolbar-actions
+        <AppButton
+          leading-icon="plus"
+          variant="secondary"
+          @click="
+            addOpen = true;
+            addAck = false;
+            addValidation = '';
+          "
         >
+          {{ t('operator.addExisting') }}
+        </AppButton>
+      </template>
+      <template #cell-role="{ row }">
+        <AppBadge :variant="roleVariant(row.role)">
+          {{ t(`cabinet.role_${row.role}`) }}
+        </AppBadge>
+      </template>
+      <template #actions="{ row }">
+        <template v-if="canManageMember(row)">
           <AppButton
-            leading-icon="plus"
-            variant="secondary"
-            @click="
-              addOpen = true;
-              addAck = false;
-              addValidation = '';
-            "
-          >
-            {{ t('operator.addExisting') }}
-          </AppButton>
+            icon="pencil"
+            :label="t('account.changeRole')"
+            @click="openRole(row)"
+          />
+          <AppButton
+            icon="trash"
+            :label="t('account.removeMember')"
+            @click="openRemove(row)"
+          />
         </template>
-        <template #cell-role="{ row }">
-          <AppBadge :variant="roleVariant(row.role)">
-            {{ t(`cabinet.role_${row.role}`) }}
-          </AppBadge>
-        </template>
-        <template #actions="{ row }">
-          <template v-if="canManageMember(row)">
-            <AppButton
-              icon="pencil"
-              :label="t('account.changeRole')"
-              @click="openRole(row)"
-            />
-            <AppButton
-              icon="trash"
-              :label="t('account.removeMember')"
-              @click="openRemove(row)"
-            />
-          </template>
-        </template>
-      </AppDataTable>
-    </AppPageSection>
-
-    <AppDialog
-      v-model="addOpen"
-      :title="$t('operator.addExisting')"
-      :persistent="busy"
-    >
-      <AppFormPage
-        width="full"
+      </template>
+    </AppDataTable>
+    <template #overlays>
+      <AppFormDialog
+        v-model="addOpen"
+        :title="$t('operator.addExisting')"
         :submitting="busy"
         :submit-disabled="!addAck"
         :action-error="addValidation || actionErrorText"
@@ -308,65 +297,35 @@ async function confirmRemove(): Promise<void> {
           :label="$t('workbench.confirmAction')"
           :disabled="busy"
         />
-      </AppFormPage>
-    </AppDialog>
-    <MemberRoleDialog
-      v-model="roleOpen"
-      :member-email="roleTarget?.email ?? ''"
-      :roles="roleOptions"
-      :busy="busy"
-      :error="roleOpen ? actionErrorText : null"
-      @confirm="confirmRole"
-    />
-    <AppConfirmDialog
-      v-model="removeOpen"
-      :title="$t('account.removeDialogTitle')"
-      :description="
-        $t('account.removeDialogDescription', {
-          email: removeTarget?.email ?? '',
-          role: removeTarget ? $t(`cabinet.role_${removeTarget.role}`) : '',
-        })
-      "
-      :confirm-label="$t('account.confirmRemove')"
-      :busy="busy"
-      :action-error="actionErrorText"
-      danger
-      @confirm="confirmRemove"
-    />
-    <ReauthenticateDialog
-      v-model="reauthOpen"
-      @authenticated="resume"
-      @cancelled="cancel"
-    />
-  </section>
+      </AppFormDialog>
+      <MemberRoleDialog
+        v-model="roleOpen"
+        :member-email="roleTarget?.email ?? ''"
+        :roles="roleOptions"
+        :busy="busy"
+        :error="roleOpen ? actionErrorText : null"
+        @confirm="confirmRole"
+      />
+      <AppConfirmDialog
+        v-model="removeOpen"
+        :title="$t('account.removeDialogTitle')"
+        :description="
+          $t('account.removeDialogDescription', {
+            email: removeTarget?.email ?? '',
+            role: removeTarget ? $t(`cabinet.role_${removeTarget.role}`) : '',
+          })
+        "
+        :confirm-label="$t('account.confirmRemove')"
+        :busy="busy"
+        :action-error="actionErrorText"
+        danger
+        @confirm="confirmRemove"
+      />
+      <ReauthenticateDialog
+        v-model="reauthOpen"
+        @authenticated="resume"
+        @cancelled="cancel"
+      />
+    </template>
+  </AppCollectionPage>
 </template>
-
-<style scoped>
-.members {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-16);
-  min-width: 0;
-}
-
-.members__notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-12);
-  border: var(--control-stroke) solid var(--border);
-  border-radius: var(--radius-control-m);
-  background: var(--warning-soft);
-  color: var(--warning-text);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  transition: var(--theme-transition);
-}
-
-.members__notice a {
-  font-weight: var(--type-body-medium-emphasis-weight);
-}
-</style>

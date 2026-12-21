@@ -3,7 +3,14 @@ import { computed } from 'vue';
 import { RouterView, useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
-import AppSettingsPage from '@/shared/ui/settings/AppSettingsPage.vue';
+import AppSettingsPage, {
+  type AppSettingsSaveState,
+} from '@/shared/ui/settings/AppSettingsPage.vue';
+import { useWorkspaceAccess } from '@/modules/workspace/workspaceNavigation';
+import { canOpenWorkspacePage } from '@/modules/workspace/workspaceAccess';
+
+defineProps<{ saveState?: AppSettingsSaveState }>();
+const access = useWorkspaceAccess();
 
 const route = useRoute();
 const { t } = useI18n();
@@ -19,6 +26,15 @@ const items = computed<AppTabItem[]>(() => [
     label: t('coreProfile.preferences'),
     to: { name: 'admin-profile-preferences' },
   },
+  ...(canOpenWorkspacePage('education-profile', access.value)
+    ? [
+        {
+          value: 'education-profile',
+          label: t('workspace.directory.education.name'),
+          to: { name: 'education-profile' },
+        },
+      ]
+    : []),
   {
     value: 'admin-profile-privacy',
     label: t('corePrivacy.title'),
@@ -42,9 +58,12 @@ const active = computed(() => {
     class="core-profile-layout"
     :title="$t('coreProfile.title')"
     :active="active"
+    :save-state="saveState"
     :items="items"
     :label="$t('coreProfile.title')"
   >
-    <RouterView />
+    <slot>
+      <RouterView />
+    </slot>
   </AppSettingsPage>
 </template>

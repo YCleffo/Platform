@@ -22,6 +22,8 @@ final class PaymentCreationTest extends PaymentTestCase
         self::assertSame(1, (int) $this->connection->fetchOne("SELECT count(*) FROM commercial.outbox_events WHERE event_type = 'payment.created' AND aggregate_id = ?", [$created['id']]));
         $view = $this->paymentReader()->get($owner, $account, $created['id']);
         self::assertSame([], $view['attempts']);
+        self::assertSame(0, $view['refundable_minor']);
+        self::assertSame(0, $view['refunded_minor']);
         self::assertArrayNotHasKey('provider_request_key', $view);
     }
 
@@ -50,6 +52,44 @@ final class PaymentCreationTest extends PaymentTestCase
         } catch (\DomainException) {
             self::addToAssertionCount(1);
         }
+    }
+
+    public function testProviderReturnReadsOnlyTheCurrentBillingMembersPayment(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedInvoiceContext('payment-return');
+        $created = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'return-key', $this->uuid());
+        $reader = $this->paymentReader();
+        $expected = ['payment_id' => $created['id'], 'account_id' => $account, 'status' => 'pending'];
+        self::assertSame($expected, $reader->returnStatus($owner, $created['id']));
+        $member = $this->user('billing-return@example.test');
+        $this->connection->executeStatement(
+            "INSERT INTO commercial.commercial_account_memberships (control_user_id, commercial_account_id, role) VALUES (?, ?, 'billing')",
+            [$member, $account],
+        );
+        self::assertSame($expected, $reader->returnStatus($member, $created['id']));
+        $denied = function (string $user, string $payment) use ($reader): void {
+            try {
+                $reader->returnStatus($user, $payment);
+                self::fail('A return link cannot grant access to a payment.');
+            } catch (AccessDeniedException) {
+                $this->addToAssertionCount(1);
+            }
+        };
+        $denied($this->user('foreign-return@example.test'), $created['id']);
+        $denied($owner, $this->uuid());
+        $denied($owner, 'invalid');
+        $this->connection->executeStatement(
+            "UPDATE commercial.commercial_account_memberships SET role = 'technical' WHERE control_user_id = ? AND commercial_account_id = ?",
+            [$member, $account],
+        );
+        $denied($member, $created['id']);
+        $this->connection->executeStatement(
+            "UPDATE commercial.commercial_account_memberships SET role = 'billing', revoked_at = now() WHERE control_user_id = ? AND commercial_account_id = ?",
+            [$member, $account],
+        );
+        $denied($member, $created['id']);
+        self::assertSame($expected, $reader->returnStatus($owner, $created['id']));
+        self::assertSame([], $reader->get($owner, $account, $created['id'])['attempts']);
     }
 
     public function testVoidInvoiceCannotCreatePayment(): void

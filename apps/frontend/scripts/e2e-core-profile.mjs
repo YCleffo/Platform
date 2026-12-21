@@ -206,10 +206,31 @@ try {
   await page.waitForFunction(() => document.documentElement.dataset.motion === 'reduced');
   states.push('the Core shell applies account constraints without overwriting device preferences');
   await navigateClientSide(page, '/admin/profile/consents');
-  const card = page.locator('.core-consents__grid .app-card').first();
+  const { definitions } = await api('/auth/me/consents');
+  const published = definitions.find((item) => item.code === 'test.processing');
+  const unavailable = definitions.find((item) => item.code === 'test.required');
+  assert.ok(published?.document?.title && published.document.text);
+  assert.equal(unavailable?.document, null);
+  const cards = page.locator('.core-consents__grid .app-card');
+  const missing = cards.filter({ has: page.getByText(unavailable.code, { exact: true }) });
+  await missing.getByText('The document is unavailable. You cannot give consent at this time.', { exact: true }).waitFor();
+  assert.equal(await missing.getByRole('button').count(), 0);
+  const card = cards.filter({ has: page.getByText(published.document.title, { exact: true }) });
   await card.getByRole('button', { name: 'Read document', exact: true }).click();
+  const review = page.getByRole('dialog', { name: published.document.title, exact: true });
+  assert.equal(await review.locator('.core-consents__document').textContent(), published.document.text);
+  assert.equal(await review.getByRole('button', { name: 'Give consent', exact: true }).isDisabled(), true);
   await page.locator('#core-consent-accepted').check();
-  await page.getByRole('button', { name: 'Give consent', exact: true }).click();
+  const [submitted] = await Promise.all([
+    page.waitForRequest((request) =>
+      request.method() === 'POST' && new URL(request.url()).pathname === '/api/auth/me/consents/' + published.code,
+    ),
+    review.getByRole('button', { name: 'Give consent', exact: true }).click(),
+  ]);
+  assert.deepEqual(submitted.postDataJSON(), {
+    document_version: published.current_document_version,
+    document_sha256: published.current_document_sha256,
+  });
   await page.getByText('Consent recorded.', { exact: true }).waitFor();
   const grant = fixture('profile-state', actor.email);
   assert.equal(grant.consents.length, 1);

@@ -41,7 +41,7 @@ final class AccessTokenAuthenticator extends AbstractAuthenticator implements Au
         }
 
         return new SelfValidatingPassport(new UserBadge($token, function () use ($token, $browser, $request): ControlUserPrincipal {
-            $principal = $this->auth->authenticateAccessToken($token, $browser);
+            $principal = $this->auth->authenticateAccessToken($token, $browser, $this->operatorEndpoint($request));
             if ($browser) {
                 $expectedUser = $request->headers->get(BrowserSession::USER_CONTEXT_HEADER);
                 $allowsUnboundCheck = $request->isMethod('GET') && $request->getPathInfo() === '/api/control/me';
@@ -61,13 +61,19 @@ final class AccessTokenAuthenticator extends AbstractAuthenticator implements Au
         return null;
     }
 
+    private function operatorEndpoint(Request $request): bool
+    {
+        $path = $request->getPathInfo();
+        return str_starts_with($path, '/api/control/operator/')
+            || str_starts_with($path, '/api/control/privacy/operator/')
+            || str_starts_with($path, '/api/control/finance/');
+    }
+
     private function browserCredential(Request $request): string
     {
         if (!str_starts_with($request->getPathInfo(), '/api/control/')
             || str_starts_with($request->getPathInfo(), '/api/control/auth/browser/')
-            || str_starts_with($request->getPathInfo(), '/api/control/operator/')
-            || str_starts_with($request->getPathInfo(), '/api/control/privacy/operator/')
-            || str_starts_with($request->getPathInfo(), '/api/control/finance/')
+            || $this->operatorEndpoint($request)
         ) {
             return '';
         }

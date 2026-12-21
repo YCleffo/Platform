@@ -1,5 +1,6 @@
 import { coreAdminSession } from '@/core/admin/session';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 import { ApiError } from '@/shared/api/errors';
 import { isNullableString, isRecord, isUuid } from '@/shared/api/guards';
 import { onSessionReset } from '@/shared/session/resetHooks';
@@ -48,7 +49,7 @@ type BroadcastPayload = { scopeKey: string } & (
 type ConnectionStatus = 'disconnected' | 'connecting' | 'connected';
 
 type EventHandler = (event: RealtimeEventEnvelope) => void;
-type StatusHandler = (status: ConnectionStatus) => void;
+type StatusHandler = (status: ConnectionStatus, organizationId: string) => void;
 
 export const REALTIME_BROADCAST_CHANNEL = 'platform_realtime_sync_v1';
 
@@ -67,7 +68,6 @@ export class PlatformRealtimeClient {
   private pendingConnection: Promise<void> | null = null;
 
   private readonly channelSubscribers = new Map<string, Set<EventHandler>>();
-  private readonly globalSubscribers = new Set<EventHandler>();
   private readonly statusSubscribers = new Set<StatusHandler>();
   private readonly lastSeqByChannel = new Map<string, number>();
   private readonly seenEventIds = new Set<string>();
@@ -150,16 +150,9 @@ export class PlatformRealtimeClient {
 
   onStatusChange(handler: StatusHandler): () => void {
     this.statusSubscribers.add(handler);
-    handler(this.status);
+    handler(this.status, this.organizationId);
     return () => {
       this.statusSubscribers.delete(handler);
-    };
-  }
-
-  onAnyEvent(handler: EventHandler): () => void {
-    this.globalSubscribers.add(handler);
-    return () => {
-      this.globalSubscribers.delete(handler);
     };
   }
 
@@ -273,7 +266,7 @@ export class PlatformRealtimeClient {
       void coreAdminHttp
         .request('/realtime/typing', {
           method: 'POST',
-          headers: { 'X-Platform-Organization': this.organizationId },
+          headers: organizationHeaders(this.organizationId),
           body: { roomId, typing },
         })
         .catch(() => undefined);
@@ -296,7 +289,7 @@ export class PlatformRealtimeClient {
             '&sinceSeq=' +
             cursor +
             '&limit=200',
-          { method: 'GET', headers: { 'X-Platform-Organization': organizationId }, signal },
+          { method: 'GET', headers: organizationHeaders(organizationId), signal },
         );
         if (
           scope !== this.scopeVersion ||
@@ -338,7 +331,7 @@ export class PlatformRealtimeClient {
         `/realtime/presence?personIds=${encodeURIComponent(batch.join(','))}`,
         {
           method: 'GET',
-          headers: { 'X-Platform-Organization': organizationId },
+          headers: organizationHeaders(organizationId),
           signal: requestSignal,
         },
       );
@@ -536,7 +529,7 @@ export class PlatformRealtimeClient {
     try {
       const ticketRes = await coreAdminHttp.request<RealtimeTicketResponse>('/realtime/ticket', {
         method: 'POST',
-        headers: { 'X-Platform-Organization': orgId },
+        headers: organizationHeaders(orgId),
         body: { organizationId: orgId },
         signal: this.scopeAbort.signal,
       });
@@ -715,13 +708,6 @@ export class PlatformRealtimeClient {
         }
       }
     }
-    for (const fn of this.globalSubscribers) {
-      try {
-        fn(event);
-      } catch {
-        // Listener errors stay isolated
-      }
-    }
   }
 
   private setStatus(next: ConnectionStatus): void {
@@ -729,7 +715,7 @@ export class PlatformRealtimeClient {
     this.status = next;
     if (this.isLeader) this.post({ kind: 'state', scopeKey: this.getScopeKey(), status: next });
     for (const fn of this.statusSubscribers) {
-      fn(next);
+      fn(next, this.organizationId);
     }
   }
 }

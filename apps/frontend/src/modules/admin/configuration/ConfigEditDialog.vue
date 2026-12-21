@@ -4,8 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
+import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 
 const props = defineProps<{
   title: string;
@@ -16,6 +15,7 @@ const props = defineProps<{
   disabled: boolean;
   uncertain: boolean;
   validationError: boolean;
+  dirty?: boolean;
   actionError: unknown;
   confirmation?: { id: string; label: string };
 }>();
@@ -32,55 +32,44 @@ const formError = computed(() => {
 </script>
 
 <template>
-  <AppDialog
+  <AppFormDialog
     v-model="open"
     :title="title"
-    :persistent="busy"
     size="l"
+    :confirm-close="editable && !uncertain && dirty"
+    :uncertain="uncertain ? t('configuration.uncertain') : null"
+    :action-error="formError"
+    :submitting="busy"
+    :submit-disabled="!editable || disabled || uncertain || (!!confirmation && !acknowledged)"
+    :submit-label="t(deleting ? 'configuration.delete' : 'configuration.save')"
+    :submit-icon="deleting ? 'trash' : 'check'"
+    :submit-variant="deleting ? 'danger' : 'primary'"
+    @submit="emit('submit')"
   >
-    <AppFormPage
-      width="full"
-      :action-error="formError"
-      :submitting="busy"
-      :submit-disabled="!editable || disabled || uncertain || (!!confirmation && !acknowledged)"
-      :submit-label="t(deleting ? 'configuration.delete' : 'configuration.save')"
-      :submit-icon="deleting ? 'trash' : 'check'"
-      :submit-variant="deleting ? 'danger' : 'primary'"
-      @submit="emit('submit')"
-      @cancel="open = false"
+    <p
+      v-if="deleting"
+      class="config-note"
     >
-      <p
-        v-if="deleting"
-        class="config-note"
+      {{ t('configuration.deleteHint', { key: recordKey }) }}
+    </p>
+    <slot />
+    <AppCheckbox
+      v-if="editable && confirmation"
+      :id="confirmation.id"
+      v-model="acknowledged"
+      :label="confirmation.label"
+      :disabled="busy || uncertain"
+    />
+    <template
+      v-if="!editable"
+      #actions
+    >
+      <AppButton
+        variant="secondary"
+        @click="open = false"
       >
-        {{ t('configuration.deleteHint', { key: recordKey }) }}
-      </p>
-      <slot />
-      <AppCheckbox
-        v-if="editable && confirmation"
-        :id="confirmation.id"
-        v-model="acknowledged"
-        :label="confirmation.label"
-        :disabled="busy || uncertain"
-      />
-      <p
-        v-if="uncertain"
-        role="alert"
-        class="app-notice app-notice--warning"
-      >
-        {{ t('configuration.uncertain') }}
-      </p>
-      <template
-        v-if="!editable"
-        #actions
-      >
-        <AppButton
-          variant="secondary"
-          @click="open = false"
-        >
-          {{ t('common.close') }}
-        </AppButton>
-      </template>
-    </AppFormPage>
-  </AppDialog>
+        {{ t('common.close') }}
+      </AppButton>
+    </template>
+  </AppFormDialog>
 </template>

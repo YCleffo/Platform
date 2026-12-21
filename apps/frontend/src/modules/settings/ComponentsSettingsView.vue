@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppForm from '@/shared/ui/surfaces/AppForm.vue';
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { TEXT_LIMITS } from '@/shared/validation/textLimits';
@@ -9,6 +10,7 @@ import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppBreadcrumbs from '@/shared/ui/navigation/AppBreadcrumbs.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
@@ -150,12 +152,17 @@ const contextItems = computed<ContextMenuItem[]>(() => [
 </script>
 
 <template>
-  <div class="components-view">
-    <AppPageHeader
-      :title="$t('menus.demoTitle')"
-      title-visually-hidden
-      size="m"
-    />
+  <AppPage
+    embedded
+    class="components-view"
+  >
+    <template #header>
+      <AppPageHeader
+        :title="$t('menus.demoTitle')"
+        title-visually-hidden
+        size="m"
+      />
+    </template>
     <ComponentsTableExample :languages="languages" />
     <div
       ref="demoGrid"
@@ -287,9 +294,10 @@ const contextItems = computed<ContextMenuItem[]>(() => [
         :title="$t('controls.nativeForm')"
         :help="$t('controls.nativeFormHint')"
       >
-        <form
+        <AppForm
           id="demo-native-form"
-          class="components-view__form"
+          compact
+          :show-actions="false"
         >
           <AppInput
             id="demo-form-name"
@@ -324,7 +332,7 @@ const contextItems = computed<ContextMenuItem[]>(() => [
           >
             {{ $t('controls.resetForm') }}
           </AppButton>
-        </form>
+        </AppForm>
       </AppPageSection>
       <AppPageSection
         id="demo-number-controls"
@@ -565,15 +573,10 @@ const contextItems = computed<ContextMenuItem[]>(() => [
         />
       </div>
     </AppDialog>
-  </div>
+  </AppPage>
 </template>
 
 <style scoped>
-.components-view {
-  display: grid;
-  gap: var(--space-24);
-  min-width: 0;
-}
 .components-view h2 {
   font-size: var(--type-h3-size);
   font-weight: var(--type-h3-weight);
@@ -671,12 +674,6 @@ const contextItems = computed<ContextMenuItem[]>(() => [
   min-width: 0;
   overflow-wrap: anywhere;
   transition: var(--theme-transition);
-}
-.components-view__form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-16);
-  min-width: 0;
 }
 .components-view__actions {
   display: flex;

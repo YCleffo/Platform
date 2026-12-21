@@ -29,6 +29,7 @@ final readonly class MfaVerificationService
         private SecurityAuditService $audit,
         private ConnectionInterface $db,
         private PasswordCredentialRepository $passwords,
+        private AuthenticationFlowService $authenticationFlow,
     ) {}
 
     public function verify(
@@ -55,13 +56,8 @@ final readonly class MfaVerificationService
         if (!$allowed || $challenge === null || $challenge->accountId === null) {
             throw new MfaVerificationException();
         }
-        if (($challenge->payload['purpose'] ?? null) !== 'login'
-            || ($challenge->payload['clientBinding'] ?? null) !== AuthenticationFlowService::clientBinding($context)
-        ) {
-            $this->fail($challenge, $context);
-        }
-        $firstFactor = $challenge->payload['firstFactor'] ?? null;
-        if (!is_string($firstFactor)) {
+        $firstFactor = $this->authenticationFlow->challengedFirstFactor($challenge, $context, 'login');
+        if ($firstFactor === null) {
             $this->fail($challenge, $context);
         }
 
@@ -123,12 +119,13 @@ final readonly class MfaVerificationService
                 if ($this->passwords->findByAccountId($challenge->accountId)?->mustChangePassword === true) {
                     throw new MfaVerificationException();
                 }
-                $method = AuthenticationMethod::withSecondFactor($firstFactor, $secondFactor);
+                $method = AuthenticationMethod::withSecondFactor($firstFactor['method'], $secondFactor);
                 $result = $this->sessions->issueWithinTransaction(
                     $challenge->accountId,
                     $method,
                     $context,
                     true,
+                    $firstFactor['reference'],
                 );
                 $this->audit->record(new SecurityAuditCommand(
                     action: SecurityAction::MFA_VERIFIED,

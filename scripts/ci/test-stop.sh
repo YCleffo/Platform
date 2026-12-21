@@ -21,9 +21,19 @@ docker compose --profile test rm --stop --force backend-production-smoke backend
 
 if docker compose --profile test config --services | grep -Fxq seaweedfs-test; then
   docker compose --profile test rm --stop --force seaweedfs-test s3-init-test
+  s3_volume="${test_project}_ci_s3_data"
+  if docker volume inspect "$s3_volume" >/dev/null 2>&1; then
+    test "$(docker volume inspect --format '{{index .Labels "com.docker.compose.project"}}' "$s3_volume")" = "$test_project"
+    test "$(docker volume inspect --format '{{index .Labels "com.docker.compose.volume"}}' "$s3_volume")" = ci_s3_data
+    docker volume rm "$s3_volume"
+  fi
 fi
 
 # Remove only explicit test resources; never the runtime volumes.
 if docker volume inspect "${test_project}_postgres_test_data" >/dev/null 2>&1; then docker volume rm "${test_project}_postgres_test_data"; fi
 if docker volume inspect "${test_project}_redis_test_data" >/dev/null 2>&1; then docker volume rm "${test_project}_redis_test_data"; fi
-if docker network inspect "${test_project}_test_net" >/dev/null 2>&1; then docker network rm "${test_project}_test_net" || true; fi
+# The Commercial runtime also joins test_net during shared-session checks.
+if docker network inspect "${test_project}_test_net" >/dev/null 2>&1 &&
+   [[ "$(docker network inspect --format '{{len .Containers}}' "${test_project}_test_net")" == 0 ]]; then
+  docker network rm "${test_project}_test_net"
+fi

@@ -43,7 +43,7 @@ for (const [path, schema] of [
   [`/groups/${seed.groups[0].id}/teachers`, 'GroupTeachers'], [`/lessons/${seed.curriculum.scheduled[0].id}`, 'Lesson'],
 ]) {
   const response = await fetch(origin + '/api/education' + path, {
-    headers: { Authorization: 'Bearer ' + token, 'X-Education-Organization': seed.organizationId }, cache: 'no-store' });
+    headers: { Authorization: 'Bearer ' + token, 'X-Platform-Organization': seed.organizationId }, cache: 'no-store' });
   assert.equal(response.status, 200); assert.match(response.headers.get('cache-control'), /no-store/);
   const validate = validator.compile({ $ref: 'education#/components/schemas/' + schema });
   assert.ok(validate((await response.json()).data), schema + ': ' + validator.errorsText(validate.errors));

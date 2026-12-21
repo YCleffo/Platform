@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Notifications\Application;
 
-use App\Core\Auth\Application\AuthenticatedIdentity;
-use App\Core\Rbac\Application\PermissionService;
-use App\Shared\Application\HttpError;
 use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\HandlerStack;
 use Minishlink\WebPush\Subscription;
@@ -18,9 +15,8 @@ final readonly class WebPushDelivery
 {
     public function __construct(
         private ConnectionInterface $db,
-        private PermissionService $permissions,
-        private ?NotificationsService $notifications = null,
-        private ?BillingNotificationRecipientPolicy $billing = null,
+        private NotificationAccess $access,
+        private BillingNotificationRecipientPolicy $billing,
     ) {}
 
     public static function publicKey(): string
@@ -65,7 +61,7 @@ final readonly class WebPushDelivery
 
     public function process(int $limit): int
     {
-        if (!self::available()) {
+        if (!self::available() || !$this->access->availability->enabled()) {
             return 0;
         }
         $processed = 0;
@@ -87,9 +83,7 @@ final readonly class WebPushDelivery
                  JOIN notifications.items n ON n.id = CAST(:notification AS uuid)
                    AND n.organization_id = s.organization_id AND n.person_id = s.person_id
                  JOIN notifications.push_deliveries d ON d.notification_id = n.id AND d.subscription_id = s.id
-                 JOIN core.accounts a ON a.id = s.account_id AND a.person_id = s.person_id
-                    AND a.status = 'active' AND a.disabled_at IS NULL AND a.archived_at IS NULL
-                 LEFT JOIN notifications.delivery_settings settings ON settings.account_id = a.id
+                 LEFT JOIN notifications.delivery_settings settings ON settings.account_id = s.account_id
                     AND settings.organization_id = n.organization_id
                  LEFT JOIN LATERAL (
                     SELECT p.web_push, p.sound FROM notifications.preferences p
@@ -97,40 +91,35 @@ final readonly class WebPushDelivery
                       AND p.organization_id IN (n.organization_id, '00000000-0000-0000-0000-000000000000'::uuid)
                     ORDER BY (p.organization_id = n.organization_id) DESC LIMIT 1
                  ) preference ON true
-                 JOIN core.organization_memberships m ON m.organization_id = n.organization_id
-                   AND m.person_id = s.person_id AND m.status = 'active' AND m.left_at IS NULL
                  WHERE s.id = CAST(:subscription AS uuid) AND s.revoked_at IS NULL
                    AND n.archived_at IS NULL AND n.read_at IS NULL
                    AND n.created_at >= now() - interval '1 day'
                    AND (n.account_id IS NULL OR n.account_id = s.account_id)
-                   AND (n.room_id IS NULL OR EXISTS (SELECT 1 FROM chat.active_members c
-                       WHERE c.room_id = n.room_id AND c.organization_id = n.organization_id
-                         AND c.person_id = n.person_id AND c.left_at IS NULL))
-                   AND (n.message_id IS NULL OR EXISTS (
-                       SELECT 1 FROM chat.visible_messages message
-                       WHERE message.organization_id = n.organization_id AND message.room_id = n.room_id
-                         AND message.id = n.message_id AND message.deleted_at IS NULL
-                         AND NOT EXISTS (SELECT 1 FROM chat.message_deletions hidden
-                             WHERE hidden.message_id = message.id AND hidden.person_id = n.person_id)
-                   ))
                    AND (n.category = 'security' OR COALESCE(preference.web_push, true))",
                 $targets,
             )->queryOne();
-            $sendable = is_array($subscription)
-                && $this->permissions->hasPermission((string) $subscription['account'], 'notifications.use')
-                && $this->canDeliverToAudience($subscription, $job['notificationId']);
+            $sendable = is_array($subscription) && !$job['exhausted'];
             $billingRetry = false;
-            if (!$job['exhausted'] && $sendable && $subscription['category'] === 'billing') {
+            if ($sendable && $subscription['category'] === 'billing') {
                 try {
-                    $sendable = $this->billing?->noticeAllowed(
+                    $sendable = $this->billing->noticeAllowed(
                         $subscription['billingBindingId'],
                         (string) $subscription['organization'],
                         (string) $subscription['account'],
-                    ) === true;
+                        (string) $subscription['person'],
+                    );
                 } catch (\DomainException) {
                     $sendable = false;
                     $billingRetry = true;
                 }
+            } elseif ($sendable) {
+                $sendable = $this->access->canDeliverStored(
+                    (string) $subscription['organization'],
+                    (string) $subscription['account'],
+                    (string) $subscription['person'],
+                    $job['notificationId'],
+                    is_string($subscription['student']) ? $subscription['student'] : null,
+                );
             }
             if (!$job['exhausted'] && $sendable && is_array($subscription) && is_string($subscription['quietUntil'])
                 && $subscription['category'] !== 'security' && $subscription['priority'] !== 'urgent') {
@@ -174,30 +163,6 @@ final readonly class WebPushDelivery
             $processed++;
         }
         return $processed;
-    }
-
-    /** @param array<string, mixed> $subscription */
-    private function canDeliverToAudience(array $subscription, string $id): bool
-    {
-        $student = $subscription['student'];
-        if (!is_string($student)) {
-            return true;
-        }
-        if ($this->notifications === null) {
-            return false;
-        }
-        $identity = new AuthenticatedIdentity((string) $subscription['account'], (string) $subscription['person'], '', [], [], null, null);
-        try {
-            $list = $this->notifications->listNotifications(
-                $identity,
-                (string) $subscription['organization'],
-                ['id' => $id, 'limit' => 1],
-                $student,
-            );
-            return $list['items'] !== [];
-        } catch (HttpError) {
-            return false;
-        }
     }
 
     /** @return array{notificationId: string, subscriptionId: string, leaseToken: string, attempts: int, exhausted: bool}|null */

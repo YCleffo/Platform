@@ -6,6 +6,8 @@
 
 Пароль, Google и Telegram доказывают первый фактор и не выпускают токены Platform напрямую. `AuthenticationFlowService` проверяет правила аккаунта и наличие активного подтверждённого TOTP. Только `SessionIssuer` создаёт `auth_sessions` и выдаёт пару непрозрачных токенов.
 
+При [личном входе в Platform](../architecture/AUTHENTICATION_AUTHORIZATION.md#личный-вход-в-platform) сервер подтверждает пользователя через одноразовый обмен с кабинетом. Диск, чаты, уведомления и настройки используют общий профиль. Самостоятельная учётная запись организации сохраняет свои факторы и разрешения. Создание личного профиля не объединяет записи по адресу почты.
+
 ```text
 Без MFA: первый фактор → правила аккаунта → сессия
 С MFA: первый фактор → правила аккаунта → запрос MFA → проверка MFA → сессия
@@ -148,6 +150,7 @@ TOTP соответствует RFC 6238: SHA-1, 6 цифр, шаг 30 секу�
 ## API
 
 - `POST /api/auth/login`, `POST /api/auth/mfa/verify`.
+- Личный вход через `POST /api/control/me/workspace-login` и `POST /api/auth/workspace-login`. Для [клиентов без cookies](../architecture/AUTHENTICATION_AUTHORIZATION.md) оба адреса заканчиваются на `/native`.
 - `GET /api/auth/providers`, `POST /api/auth/external/{provider}/start` и обратный вызов.
 - `GET /api/auth/me/identities`, начало/завершение привязки и отвязка.
 - `GET /api/auth/mfa`, начало/подтверждение/отключение TOTP, обновление резервных кодов.

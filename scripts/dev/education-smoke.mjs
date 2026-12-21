@@ -37,7 +37,7 @@ async function api(path, { method = 'GET', body, status = 200, org = seed.organi
   assert.ok(access, 'Real Core login required.');
   const start = performance.now();
   const response = await context.request.fetch(`${origin}/api/education${path}`, { method,
-    headers: { ...clientHeaders, Authorization: `Bearer ${access}`, 'X-Education-Organization': org },
+    headers: { ...clientHeaders, Authorization: `Bearer ${access}`, 'X-Platform-Organization': org },
     ...(body === undefined ? {} : { data: body }) });
   const value = await response.json();
   assert.equal(response.status(), status, `${method} ${path}: ${JSON.stringify(value.error ?? value)}`);
@@ -184,7 +184,7 @@ try {
     result.scenarios.push('Full workflow in UI: create program/module/lesson, group and Core student; assign program, schedule lesson, mark attendance, complete, save result; HTTP projections confirm group/student progress.');
     result.telemetry = await page.evaluate(async () => (await import('/src/modules/education/cache.ts')).educationMeasurements.snapshot());
     const material = await context.request.get(`${origin}/api/education/files/${seed.curriculum.material.id}`, {
-      headers: { ...clientHeaders, Authorization: `Bearer ${access}`, 'X-Education-Organization': seed.organizationId } });
+      headers: { ...clientHeaders, Authorization: `Bearer ${access}`, 'X-Platform-Organization': seed.organizationId } });
     assert.equal(material.status(), 200); assert.match(await material.text(), /Local Education lesson material/);
     // A fresh browser context proves that student-only login works without a
     // teacher assignment, and that no teacher ID can widen its access.
@@ -204,7 +204,7 @@ try {
     await studentPage.screenshot({ path: fileURLToPath(new URL('student-progress-375.png', out)), fullPage: true });
     assert.ok(await studentPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     const restricted = await studentContext.request.get(`${origin}/api/education/students/${roster[0].id}/curriculum-progress`, {
-      headers: { ...studentHeaders, Authorization: `Bearer ${studentToken}`, 'X-Education-Organization': seed.organizationId } });
+      headers: { ...studentHeaders, Authorization: `Bearer ${studentToken}`, 'X-Platform-Organization': seed.organizationId } });
     assert.equal(restricted.status(), 403);
     await studentContext.close();
     result.scenarios.push('Private lesson material downloaded; student-only Core login opens own cabinet/progress; teacher student-ID endpoint denied.');

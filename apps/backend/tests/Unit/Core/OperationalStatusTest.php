@@ -60,6 +60,9 @@ final class OperationalStatusTest extends TestCase
     {
         putenv('CORE_SCHEDULER_ENABLED=true');
         putenv('CORE_EMAIL_WORKER_ENABLED=true');
+        putenv('MEDIA_WORKER_REQUIRED=false');
+        putenv('MEDIA_WORKER_ENABLED=true');
+        putenv('MEDIA_WORKER_HEALTH_TIMEOUT_SECONDS=45');
         try {
             $ages = ['__scheduler__' => null, 'backend_email_worker' => 1];
             $redisReply = 'PONG';
@@ -92,9 +95,24 @@ final class OperationalStatusTest extends TestCase
             self::assertFalse($status->ready()); // Redis unavailable
             $redisReply = 'PONG';
             self::assertTrue($status->ready());
+            putenv('MEDIA_WORKER_REQUIRED=true');
+            self::assertFalse($status->ready()); // no media heartbeat
+            $ages['backend_media_worker'] = 46;
+            self::assertFalse($status->ready());
+            $ages['backend_media_worker'] = 45;
+            self::assertTrue($status->ready());
+            putenv('MEDIA_WORKER_ENABLED=false');
+            self::assertFalse($status->ready()); // required but disabled
+            self::assertFalse($status->componentHealthy('backend-media-worker'));
+            putenv('MEDIA_WORKER_REQUIRED=false');
+            self::assertTrue($status->ready());
+            self::assertTrue($status->componentHealthy('backend-media-worker'));
         } finally {
             putenv('CORE_SCHEDULER_ENABLED');
             putenv('CORE_EMAIL_WORKER_ENABLED');
+            putenv('MEDIA_WORKER_REQUIRED');
+            putenv('MEDIA_WORKER_ENABLED');
+            putenv('MEDIA_WORKER_HEALTH_TIMEOUT_SECONDS');
         }
     }
 

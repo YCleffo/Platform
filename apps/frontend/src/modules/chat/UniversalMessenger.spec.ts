@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import UniversalMessenger from './UniversalMessenger.vue';
 import ChatRoomMembersDialog from './ChatRoomMembersDialog.vue';
 import { chatApi } from './chatApi';
-import { chatT } from './chatI18n';
+import { chatContactLabel, chatT } from './chatI18n';
 import { mediaApi } from '@/shared/api/mediaApi';
+import { mediaController } from '@/shared/media/mediaController';
 import { CONTEXT_MENU_LONG_PRESS_MS } from '@/shared/ui/menus/types';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 
@@ -265,6 +266,28 @@ describe('UniversalMessenger', () => {
     },
   );
 
+  it('labels unnamed contacts and message authors without exposing their identifiers', async () => {
+    const history = await chatApi.listMessages('org-1', 'room-1');
+    const unnamed = { ...history.items[0]!, senderName: '' };
+    vi.mocked(chatApi.listMessages).mockResolvedValue({ ...history, items: [unnamed] });
+    const wrapper = mount(UniversalMessenger, {
+      attachTo: document.body,
+      props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    try {
+      await flushPromises();
+      const missing = i18n.global.t('common.nameMissing');
+      expect(wrapper.get('.uchat__msg-sender').text()).toBe(missing);
+      expect(chatContactLabel({ name: '', role: 'member' })).toBe(
+        `${missing} (${chatT('roleMember')})`,
+      );
+      expect(wrapper.text()).not.toContain(unnamed.senderPersonId);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('loads rooms, opens a room, supports pagination and member management', async () => {
     const wrapper = mount(UniversalMessenger, {
       attachTo: document.body,
@@ -364,6 +387,7 @@ describe('UniversalMessenger', () => {
   });
 
   it('moves the one search field and message results between mobile chats and an open room', async () => {
+    const resetPlayer = vi.spyOn(mediaController, 'reset');
     vi.stubGlobal('matchMedia', (media: string) => ({
       media,
       matches: true,
@@ -371,14 +395,16 @@ describe('UniversalMessenger', () => {
       removeEventListener() {},
     }));
     vi.mocked(chatApi.searchMessages).mockResolvedValue({
-      items: [{
-        id: 'message-result',
-        roomId: 'room-1',
-        roomTitle: 'Math Group',
-        senderName: 'Teacher One',
-        body: 'Message from shared search',
-        createdAt: '2026-11-27T10:00:00Z',
-      }],
+      items: [
+        {
+          id: 'message-result',
+          roomId: 'room-1',
+          roomTitle: 'Math Group',
+          senderName: 'Teacher One',
+          body: 'Message from shared search',
+          createdAt: '2026-11-27T10:00:00Z',
+        },
+      ],
       hasMore: false,
       offset: 0,
     });
@@ -402,8 +428,12 @@ describe('UniversalMessenger', () => {
       expect(sidebar.get('#uchat-search').element).toBe(field.element);
       expect(sidebar.text()).toContain('Message from shared search');
       expect(wrapper.findAll('input#uchat-search')).toHaveLength(1);
+      expect(resetPlayer).not.toHaveBeenCalled();
+      await wrapper.setProps({ organizationId: 'other-org', initialRoomId: '' });
+      expect(resetPlayer).toHaveBeenCalledOnce();
     } finally {
       wrapper.unmount();
+      resetPlayer.mockRestore();
     }
   });
 
@@ -416,7 +446,9 @@ describe('UniversalMessenger', () => {
 
     try {
       await flushPromises();
-      const trigger = wrapper.get<HTMLButtonElement>('[data-message-id="msg-1"] [data-context-trigger]');
+      const trigger = wrapper.get<HTMLButtonElement>(
+        '[data-message-id="msg-1"] [data-context-trigger]',
+      );
       trigger.element.focus();
       await trigger.trigger('keydown', { key: 'ArrowDown' });
       await flushPromises();
@@ -426,7 +458,9 @@ describe('UniversalMessenger', () => {
       expect(document.activeElement).toBe(reply);
       expect(document.querySelector('[data-menu-id="edit"]')).toBeNull();
       expect(document.querySelector('[data-menu-id="delete-all"]')).toBeNull();
-      reply!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
+      reply!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }),
+      );
       const heart = document.querySelector<HTMLButtonElement>('[data-menu-action="react-heart"]');
       expect(heart).not.toBeNull();
       expect(document.activeElement).toBe(heart);
@@ -472,13 +506,17 @@ describe('UniversalMessenger', () => {
       const trigger = message.get('[data-context-trigger]');
       expect(trigger.attributes('aria-haspopup')).toBe('dialog');
       vi.useFakeTimers();
-      message.get('.uchat__msg-body').element.dispatchEvent(
-        new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 1 }),
-      );
+      message
+        .get('.uchat__msg-body')
+        .element.dispatchEvent(
+          new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 1 }),
+        );
       // The click must follow the instant when Vue attached the new menu's listeners.
       await vi.advanceTimersByTimeAsync(CONTEXT_MENU_LONG_PRESS_MS + 1);
       await nextTick();
-      const action = document.querySelector<HTMLButtonElement>('[role="dialog"] [data-menu-action="react-heart"]');
+      const action = document.querySelector<HTMLButtonElement>(
+        '[role="dialog"] [data-menu-action="react-heart"]',
+      );
       expect(action?.getAttribute('aria-label')).toBe(chatT('reactionHeart'));
       action!.click();
       await vi.advanceTimersByTimeAsync(0);
@@ -486,7 +524,9 @@ describe('UniversalMessenger', () => {
 
       await trigger.trigger('click');
       await vi.advanceTimersByTimeAsync(1);
-      const edit = document.querySelector<HTMLButtonElement>('[role="dialog"] [data-menu-id="edit"]');
+      const edit = document.querySelector<HTMLButtonElement>(
+        '[role="dialog"] [data-menu-id="edit"]',
+      );
       expect(edit).not.toBeNull();
       edit!.click();
       await vi.advanceTimersByTimeAsync(1);
@@ -510,19 +550,28 @@ describe('UniversalMessenger', () => {
     vi.mocked(chatApi.getRoom).mockResolvedValue({ ...room, myRole: 'readonly', canWrite: false });
     vi.mocked(chatApi.listMessages).mockResolvedValue({
       ...history,
-      items: [{
-        ...history.items[0]!,
-        kind: 'file',
-        mediaAssetId: 'asset-1',
-        media: {
-          id: 'asset-1', name: 'report.pdf', mime: 'application/pdf', size: 120,
-          duration: null, status: 'READY', kind: 'file',
+      items: [
+        {
+          ...history.items[0]!,
+          kind: 'file',
+          mediaAssetId: 'asset-1',
+          media: {
+            id: 'asset-1',
+            name: 'report.pdf',
+            mime: 'application/pdf',
+            size: 120,
+            duration: null,
+            status: 'READY',
+            kind: 'file',
+          },
         },
-      }],
+      ],
     });
     const playback = vi.spyOn(mediaApi, 'getPlaybackUrl').mockResolvedValue({
-      url: '/api/media/stream/asset-1', mime: 'application/pdf',
-      durationSeconds: null, expiresAt: new Date(Date.now() + 300_000).toISOString(),
+      url: '/api/media/stream/asset-1',
+      mime: 'application/pdf',
+      durationSeconds: null,
+      expiresAt: new Date(Date.now() + 300_000).toISOString(),
     });
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     const wrapper = mount(UniversalMessenger, {
@@ -543,9 +592,18 @@ describe('UniversalMessenger', () => {
       expect(document.querySelector('[data-menu-id="delete-all"]')).toBeNull();
       document.querySelector<HTMLButtonElement>('[data-menu-id="download"]')!.click();
       await flushPromises();
-      expect(playback).toHaveBeenCalledWith('org-1', 'asset-1', undefined, expect.any(AbortSignal), true);
+      expect(playback).toHaveBeenCalledWith(
+        'org-1',
+        'asset-1',
+        undefined,
+        expect.any(AbortSignal),
+        true,
+      );
       expect(click).toHaveBeenCalledOnce();
-      expect(click.mock.contexts[0]).toMatchObject({ download: 'report.pdf', search: '?download=1' });
+      expect(click.mock.contexts[0]).toMatchObject({
+        download: 'report.pdf',
+        search: '?download=1',
+      });
     } finally {
       wrapper.unmount();
       playback.mockRestore();
@@ -596,7 +654,9 @@ describe('UniversalMessenger', () => {
       await flushPromises();
       const like = document.querySelector<HTMLButtonElement>('[data-menu-action="react-like"]')!;
       expect(like.querySelector('use')?.getAttribute('href')).toMatch(/#like$/);
-      expect(document.querySelector('[data-menu-action="react-heart"] use')?.getAttribute('href')).toMatch(/#heart$/);
+      expect(
+        document.querySelector('[data-menu-action="react-heart"] use')?.getAttribute('href'),
+      ).toMatch(/#heart$/);
       expect(like.getAttribute('aria-pressed')).toBe('false');
       expect(document.querySelector('[data-menu-id="edit"]')).not.toBeNull();
       expect(document.querySelector('[data-menu-id="delete-all"]')).not.toBeNull();
@@ -606,7 +666,9 @@ describe('UniversalMessenger', () => {
       expect(sent.get('.uchat__reactions [aria-pressed="true"]').text()).toBe('1');
       await sent.get('.uchat__msg-body').trigger('contextmenu');
       await flushPromises();
-      expect(document.querySelector('[data-menu-action="react-like"]')?.getAttribute('aria-pressed')).toBe('true');
+      expect(
+        document.querySelector('[data-menu-action="react-like"]')?.getAttribute('aria-pressed'),
+      ).toBe('true');
 
       finishHistory(history);
       await flushPromises();

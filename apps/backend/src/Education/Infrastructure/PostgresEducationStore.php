@@ -910,11 +910,31 @@ final readonly class PostgresEducationStore implements EducationStore
 
     public function student(Scope $scope, string $id): ?array
     {
-        return $this->one(
+        return $this->studentRows($scope, [$id])[0] ?? null;
+    }
+
+    public function studentPersonIds(Scope $scope, array $ids): array
+    {
+        return array_column($this->studentRows($scope, $ids), 'personId', 'id');
+    }
+
+    /**
+     * @param list<string> $ids
+     * @return list<array{id:string,personId:string,createdAt:string}>
+     */
+    private function studentRows(Scope $scope, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        /** @var list<array{id:string,personId:string,createdAt:string}> $rows */
+        $rows = $this->all(
             'SELECT s.id::text,s.person_id::text AS "personId",s.created_at::text AS "createdAt"
-            FROM education.students s WHERE ' . self::where('s') . ' AND s.id=CAST(:id AS uuid)',
-            [...self::owner($scope), ':id' => $id],
+            FROM education.students s WHERE ' . self::where('s') . '
+            AND s.id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))::uuid)',
+            [...self::owner($scope), ':ids' => json_encode($ids, JSON_THROW_ON_ERROR)],
         );
+        return $rows;
     }
 
     /** @return array{id:string,name:string,archivedAt:?string} */
@@ -1580,7 +1600,8 @@ final readonly class PostgresEducationStore implements EducationStore
         }
     }
 
-    private static function where(string $alias): string
+    /** @param literal-string $alias */
+    public static function where(string $alias): string
     {
         $own = "$alias.owner_account_id=CAST(:actor AS uuid)";
         $assigned = match ($alias) {

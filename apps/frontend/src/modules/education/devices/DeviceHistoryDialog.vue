@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { useEducationFeedback } from '../resources';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
@@ -11,7 +12,7 @@ import { useI18n } from 'vue-i18n';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import { formatDateTime } from '@/shared/formatting/date';
 import { deviceApi, type Device } from './api';
-import { deviceLabel } from './deviceActionLabels';
+import { deviceLabel, deviceTitle } from './deviceActionLabels';
 const { stateError } = useEducationFeedback();
 
 const props = defineProps<{ device: Device; organizationId: string }>();
@@ -46,7 +47,7 @@ async function load(): Promise<void> {
       if (signal.aborted) return;
       rows.value = page.items.map((session) => ({
         id: session.id,
-        title: session.studentName || session.studentId,
+        title: personLabel(session.studentName),
         date: session.startedAt,
         status: deviceLabel('session', session.status, t),
         endedAt: session.endedAt,
@@ -107,7 +108,7 @@ onScopeDispose(() => controller?.abort());
   <AppDialog
     :model-value="true"
     :title="t('education.deviceHistory')"
-    :description="`${t('education.computerNumber', { number: device.number })} · ${device.name}`"
+    :description="deviceTitle(device, t)"
     @update:model-value="emit('close')"
   >
     <template #toolbar>

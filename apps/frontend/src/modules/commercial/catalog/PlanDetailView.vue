@@ -57,15 +57,6 @@ onBeforeUnmount(() => setPlanMetadata());
       </AppButton>
     </template>
 
-    <template #not-found-action>
-      <AppButton
-        variant="secondary"
-        :to="{ name: 'catalog' }"
-      >
-        {{ $t('plans.backToCatalog') }}
-      </AppButton>
-    </template>
-
     <AppPageSection
       v-if="plan?.prices.length"
       :title="$t('plans.prices')"

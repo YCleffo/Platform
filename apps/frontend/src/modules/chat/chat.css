@@ -432,14 +432,8 @@
   box-shadow: var(--shadow-soft);
 }
 
-.uchat__empty {
+.uchat__room-placeholder {
   margin: auto;
-  padding: var(--space-24);
-  text-align: center;
-  color: var(--text-2);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  line-height: var(--type-body-medium-line);
 }
 
 .uchat__search-state {

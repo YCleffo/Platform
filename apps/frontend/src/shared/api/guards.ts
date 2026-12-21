@@ -130,6 +130,7 @@ export function isCurrentUser(value: unknown): value is CurrentUser {
     isString(value.id) &&
     isString(value.email) &&
     isString(value.status) &&
+    (value.operator_access === undefined || typeof value.operator_access === 'boolean') &&
     isNullableString(value.email_verified_at) &&
     isNullableString(value.last_login_at) &&
     isString(value.created_at) &&
@@ -170,6 +171,7 @@ export function isCommercialAccountPermissions(
   return (
     isRecord(value) &&
     isBoolean(value.read_account) &&
+    (value.manage_account === undefined || isBoolean(value.manage_account)) &&
     isBoolean(value.view_members) &&
     isBoolean(value.manage_members) &&
     isBoolean(value.manage_ownership) &&
@@ -622,7 +624,7 @@ function isRefundSummary(value: unknown): value is RefundSummary {
     isString(value.payment_id) &&
     isNumber(value.amount_minor) &&
     isString(value.currency) &&
-    isString(value.status) &&
+    (value.status === 'pending' || value.status === 'succeeded' || value.status === 'canceled') &&
     isNullableString(value.provider_refund_id) &&
     isString(value.created_at) &&
     isNullableString(value.last_attempted_at) &&

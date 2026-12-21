@@ -16,12 +16,14 @@ The launcher generates random development keys under ignored `runtime/education-
 
 Open `runtime/education-local/data/access.json` locally for the generated teacher, colleague and outsider credentials; the student's credentials are under `curriculum.studentAccount`. Do not publish this file. Seed data includes two groups, four students created through the Core application port, three teachers in two organizations, a program with two modules/four catalog lessons, four actual sessions, saved attendance/results and progress, a private lesson material, an activated student account and two explicitly offline test computers. Test computers never claim native Windows readiness.
 
-Start the frontend in another PowerShell:
+Start Vite in a separate PowerShell session. Point both Core and WebSocket traffic at the local Education API. This environment has no Commercial server. As in CI, the explicit `VITE_COMMERCIAL_PROXY_TARGET` keeps requests away from your regular Commercial installation.
 
 ```powershell
 Set-Location C:\Platform\apps\frontend
 $env:VITE_EDUCATION_ENABLED = '1'
 $env:VITE_CORE_PROXY_TARGET = 'http://127.0.0.1:8088'
+$env:VITE_REALTIME_PROXY_TARGET = 'ws://127.0.0.1:8088'
+$env:VITE_COMMERCIAL_PROXY_TARGET = 'http://127.0.0.1:1'
 npm run dev -- --host 127.0.0.1 --port 5178 --strictPort
 ```
 

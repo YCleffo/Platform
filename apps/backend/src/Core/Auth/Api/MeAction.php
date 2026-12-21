@@ -19,11 +19,12 @@ final readonly class MeAction
     /** @return array<string,mixed> */
     public static function data(AuthenticatedIdentity $identity): array
     {
+        $account = ['id' => $identity->accountId, 'personId' => $identity->personId];
+        if ($identity->platformUserId !== null) {
+            $account['platformUserId'] = $identity->platformUserId;
+        }
         return [
-            'account' => [
-                'id' => $identity->accountId,
-                'personId' => $identity->personId,
-            ],
+            'account' => $account,
             'roles' => $identity->roles,
             'permissions' => $identity->permissions,
             'locale' => $identity->locale,

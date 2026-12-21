@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import AppDialog from './AppDialog.vue';
+import AppInput from '../fields/AppInput.vue';
 import { i18n } from '@/shared/i18n';
 
 const global = { plugins: [i18n] };
@@ -192,6 +193,30 @@ describe('AppDialog', () => {
     } finally {
       wrapper.unmount();
       vi.unstubAllGlobals();
+    }
+  });
+
+  it('restores the trigger even when a field focuses itself before the dialog finishes mounting', async () => {
+    const trigger = document.createElement('button');
+    document.body.appendChild(trigger);
+    trigger.focus();
+    const wrapper = mount(AppDialog, {
+      props: { modelValue: false, title: 'Jump to page' },
+      slots: { default: () => h(AppInput, { id: 'target-page', label: 'Page', modelValue: '', autofocus: true }) },
+      attachTo: document.body,
+      global,
+    });
+    try {
+      await wrapper.setProps({ modelValue: true });
+      await flush();
+      expect(document.activeElement?.id).toBe('target-page');
+      pressEscape();
+      await wrapper.setProps({ modelValue: false });
+      await flush();
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      wrapper.unmount();
+      trigger.remove();
     }
   });
 

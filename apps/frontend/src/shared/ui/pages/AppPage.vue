@@ -8,6 +8,8 @@ export type AppPageWidth = 'standard' | 'wide' | 'narrow' | 'full';
 interface Props {
   width?: AppPageWidth;
   as?: 'section' | 'div' | 'article';
+  /** Content within an existing page or dialog shares layout and states without a page frame. */
+  embedded?: boolean;
   compact?: boolean;
   compactStates?: boolean;
   /** For title-only headers when persistent navigation already names the page. */
@@ -31,6 +33,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   width: 'standard',
   as: 'section',
+  embedded: false,
   compact: false,
   headerVisuallyHidden: false,
   containedBody: false,
@@ -54,10 +57,9 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
 <template>
   <component
     :is="props.as"
-    class="app-page"
     :data-app-contained-body="props.containedBody ? '' : undefined"
     :class="[
-      `app-page--${props.width}`,
+      props.embedded ? 'app-page-content' : ['app-page', `app-page--${props.width}`],
       { 'app-page--compact': props.compact, 'app-page--contained': props.containedBody },
     ]"
   >
@@ -146,7 +148,8 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
 </template>
 
 <style scoped>
-.app-page {
+.app-page,
+.app-page-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--gap-blocks);
@@ -196,12 +199,6 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
   flex-direction: column;
   min-block-size: min-content;
   min-inline-size: 0;
-}
-
-.app-page__contained-body > .app-page--contained {
-  flex: 1 1 0;
-  block-size: auto;
-  min-block-size: 0;
 }
 
 .app-page__footer:empty {

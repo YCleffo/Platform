@@ -15,6 +15,10 @@ These are mandatory project rules, not recommendations.
 9. Technical telemetry is not recorded in the Core audit table.
 10. Optional modules should be disabled or removed without disrupting Core. If Core is needed for optional integration, it declares a narrow port with nullable dependency, and the implementation provides the module. Example: `App\Core\Notification\Application\SecurityNotificationPort` and `SecurityNotificationAdapter` in Notifications; without the module, Core continues to operate without inbox notifications.
 
+Core owns the workspace profile and defines the `ExternalSessionVerifier` port for single sign-in. The `PlatformRuntime/WorkspaceIdentityClient` adapter checks the originating session through the internal Commercial API. The databases and access grants remain separate. Organizations can sign in to Core with Commercial disabled. See [Authentication and authorization](AUTHENTICATION_AUTHORIZATION.en.md).
+
+[Workspace](WORKSPACE_ARCHITECTURE.en.md) composes dashboard and search data through module providers. Each provider enforces the owning module’s access rules before counting and limiting results. Workspace manages operations, view preferences and trash.
+
 ## Conceptual dependencies
 
 ```text

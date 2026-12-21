@@ -188,6 +188,35 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
     const message = await page.locator('main .app-feedback-error[role="alert"]').first().textContent({ timeout: 1500 }).catch(() => '');
     throw new Error(`Initial signed upload did not publish${message ? ` (${message})` : ''}.`, { cause: error });
   }
+  const selectedFile = (await files()).find(entry=>entry.path===name);
+  assert.ok(selectedFile?.id);
+  const [switched] = await Promise.all([
+    page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/storage/files' &&
+      response.request().method() === 'GET' &&
+      response.request().headers()['x-platform-organization'] === switchOrganizationId),
+    selectOrganization(page, switchOrganizationId),
+  ]);
+  assert.equal(switched.status(), 200);
+  await row(name).waitFor({ state: 'hidden' });
+  await navigateClientSide(page, '/search?category=documents&scope=all&q='+encodeURIComponent(name));
+  const fileResult=page.getByTestId('search-result-item').filter({hasText:name});
+  await fileResult.waitFor();
+  const link=new URL(await fileResult.getAttribute('href'),page.url());
+  assert.equal(link.pathname,'/student/documents');
+  assert.equal(link.searchParams.get('fileId'),selectedFile.id);
+  assert.equal(link.searchParams.get('workspaceOrg'),organizationId);
+  const [opened]=await Promise.all([
+    page.waitForResponse(response=>new URL(response.url()).pathname==='/api/storage/files/'+selectedFile.id),
+    fileResult.click(),
+  ]);
+  assert.equal(opened.status(),200);
+  assert.equal(opened.request().headers()['x-platform-organization'], organizationId);
+  const preview=page.getByRole('dialog').filter({has:page.getByRole('heading',{name})});
+  await preview.waitFor();
+  await page.keyboard.press('Escape');
+  await preview.waitFor({state:'hidden'});
+  await page.waitForURL(url => !url.searchParams.has('fileId') && url.searchParams.get('workspaceOrg') === organizationId);
   const first = (await versions(name))[0];
   assert.equal(first.sha256, digest(original));
   await download(name, original);
@@ -475,10 +504,11 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
   const persistentTrashId = await moveToTrash();
   await toast.waitFor({ state: 'hidden', timeout: 15_000 });
   assert.ok(!(await files()).some((file) => file.path === reloadName));
-  const listTrash = page.waitForResponse((candidate) =>
-    candidate.request().method() === 'GET' && new URL(candidate.url()).pathname === '/api/workspace/trash');
-  await page.locator('.edu-page-title').getByRole('link', { name: 'Корзина', exact: true }).click();
-  const trashed = await listTrash;
+  const [trashed] = await Promise.all([
+    page.waitForResponse((candidate) =>
+      candidate.request().method() === 'GET' && new URL(candidate.url()).pathname === '/api/workspace/trash'),
+    page.getByRole('main').getByRole('link', { name: 'Корзина', exact: true }).click(),
+  ]);
   assert.ok(trashed.ok(), 'Trash must remain accessible after Undo expires');
   assert.ok((await trashed.json()).data.items.some((item) => item.id === persistentTrashId));
   await page.getByTestId('trash-item').filter({ hasText: reloadName }).waitFor();

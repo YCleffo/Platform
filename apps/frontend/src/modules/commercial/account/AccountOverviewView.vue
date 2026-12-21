@@ -2,41 +2,20 @@
 import { useAccountStore } from '@/core/account/accountStore';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AccountDetailsPanel from './AccountDetailsPanel.vue';
-import AccountStatus from './AccountStatus.vue';
+import CatalogReviewButton from './CatalogReviewButton.vue';
 
 const store = useAccountStore();
 </script>
 
 <template>
-  <div
+  <AppPageSection
     v-if="store.accountDetail"
     class="overview"
+    :title="$t('account.details')"
   >
-    <AppPageSection :title="$t('account.details')">
-      <AccountDetailsPanel :account="store.accountDetail" />
-    </AppPageSection>
-    <AppPageSection :title="$t('cabinet.status')">
-      <AccountStatus
-        :status="store.accountDetail.status"
-        :onboarding-state="store.accountDetail.onboarding_state"
-      />
-    </AppPageSection>
-  </div>
+    <template #actions>
+      <CatalogReviewButton />
+    </template>
+    <AccountDetailsPanel :account="store.accountDetail" />
+  </AppPageSection>
 </template>
-
-<style scoped>
-.overview {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-16);
-  min-width: 0;
-}
-
-@media (min-width: 768px) {
-  .overview {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    gap: var(--space-20);
-    align-items: start;
-  }
-}
-</style>

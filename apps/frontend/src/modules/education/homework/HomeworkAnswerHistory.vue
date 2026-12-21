@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { actT } from '@/modules/activity/activityI18n';
+import { personLabel } from '@/shared/formatting/person';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { formatDateTime } from '@/shared/formatting/date';
 import { computed } from 'vue';
@@ -47,10 +48,10 @@ const versions = computed(() =>
       </p>
       <p class="app-multiline">{{ review.comment }}</p>
       <p
-        v-if="review.teacherName"
+        v-if="review.teacherName !== undefined"
         class="app-secondary-text"
       >
-        {{ review.teacherName }}
+        {{ personLabel(review.teacherName) }}
       </p>
     </article>
     <h2>{{ t('education.homeworkAnswerHistory') }}</h2>

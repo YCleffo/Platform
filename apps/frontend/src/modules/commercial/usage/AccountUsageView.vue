@@ -1,4 +1,5 @@
 ﻿<script setup lang="ts">
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -13,7 +14,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
+import UsageCounters from './UsageCounters.vue';
 import AppMetadataList from '@/shared/ui/surfaces/AppMetadataList.vue';
 import { planFeatureLabel, planFeatureValue } from '../catalog/features';
 
@@ -88,7 +89,10 @@ onScopeDispose(() => request?.abort());
 </script>
 
 <template>
-  <section class="usage">
+  <AppPage
+    embedded
+    class="usage"
+  >
     <AppPageSection
       :title="$t('usage.title')"
       title-class="usage__title"
@@ -126,31 +130,7 @@ onScopeDispose(() => request?.abort());
         v-if="counterEntries.length > 0"
         :title="$t('usage.counters')"
       >
-        <div class="usage__counters">
-          <div
-            v-for="[code, counter] in counterEntries"
-            :key="code"
-            class="usage__counter"
-          >
-            <div class="usage__counter-head">
-              <span class="usage__counter-name">{{ planFeatureLabel(code) }}</span>
-              <span class="usage__counter-value">
-                {{ $n(counter.used) }} / {{ $n(counter.limit) }}
-              </span>
-            </div>
-            <AppProgress
-              class="usage__bar"
-              :label="planFeatureLabel(code)"
-              :value="counter.used"
-              :max="counter.limit"
-              :variant="counter.exhausted ? 'warning' : 'accent'"
-            />
-            <p class="usage__counter-meta">
-              {{ $t('usage.remaining', { count: counter.remaining }) }}
-              <span v-if="counter.exhausted">· {{ $t('usage.exhausted') }}</span>
-            </p>
-          </div>
-        </div>
+        <UsageCounters :counters="counterEntries" />
       </AppPageSection>
 
       <AppPageSection
@@ -166,16 +146,10 @@ onScopeDispose(() => request?.abort());
         :description="$t('usage.emptyText')"
       />
     </AppContentState>
-  </section>
+  </AppPage>
 </template>
 
 <style scoped>
-.usage {
-  display: grid;
-  gap: var(--space-16);
-  min-width: 0;
-}
-
 .usage__period-value {
   margin: 0;
   color: var(--text-1);
@@ -184,43 +158,5 @@ onScopeDispose(() => request?.abort());
   line-height: var(--type-body-medium-emphasis-line);
   font-weight: var(--type-body-medium-emphasis-weight);
   transition: var(--theme-transition);
-}
-
-.usage__counters {
-  display: grid;
-  gap: var(--space-16);
-}
-
-.usage__counter-head {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-12);
-  font-size: var(--type-body-medium-size);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-}
-
-.usage__counter-name {
-  color: var(--text-1);
-  font-weight: var(--type-body-medium-emphasis-weight);
-}
-
-.usage__counter-value {
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.usage__bar {
-  margin-top: var(--space-8);
-}
-
-.usage__counter-meta {
-  margin-top: var(--space-4);
-  color: var(--text-3);
-  font-size: var(--type-body-small-size);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
 }
 </style>

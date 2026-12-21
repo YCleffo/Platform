@@ -129,11 +129,22 @@ describe('group roster commands', () => {
       expect(mounted.find(`a[href="${href}"]`).exists()).toBe(true);
     }
     expect(mounted.get('a[href="/students/new?group=group"]').text()).toBe('Add student');
-    expect(mounted.find('button[aria-label="Actions for unnamed-uid"]').exists()).toBe(true);
+    const missing = i18n.global.t('common.nameMissing');
+    expect(mounted.get('a[href="/students/unnamed-uid"]').text()).toBe(missing);
+    expect(mounted.find(`button[aria-label="Actions for ${missing}"]`).exists()).toBe(true);
+    expect(mounted.text()).not.toContain('unnamed-uid');
     group.value.archivedAt = '2026-12-09';
     await flushPromises();
     expect(mounted.find('button[aria-label="Actions for Maria"]').exists()).toBe(false);
     expect(mounted.find('a[href*="/students/new"]').exists()).toBe(false);
+  });
+
+  it('distinguishes students who share a name without rendering their private keys', async () => {
+    roster.value = [alice, { ...maria, name: alice.name }];
+    const mounted = await open();
+    expect(mounted.get('a[href="/students/alice-uid"]').text()).toBe('Alice (1)');
+    expect(mounted.get('a[href="/students/maria-uid"]').text()).toBe('Alice (2)');
+    expect(mounted.text()).not.toContain('-uid');
   });
 
   it('keeps the same shell and group request when navigating the group tabs', async () => {
@@ -194,7 +205,9 @@ describe('group roster commands', () => {
     get('[data-menu-id="transfer"]').click();
     await flushPromises();
     const form = get<HTMLFormElement>('[role="dialog"] form');
-    expect(form.querySelector<HTMLInputElement>('[type="submit"]')?.disabled).toBe(true);
+    const submit = get<HTMLButtonElement>('[role="dialog"] [type="submit"]');
+    expect(submit.form).toBe(form);
+    expect(submit.disabled).toBe(true);
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     expect(mocks.api.transferStudent).not.toHaveBeenCalled();
     get('#education-transfer-target').click();
@@ -248,7 +261,9 @@ describe('group roster commands', () => {
       .mockRejectedValueOnce(new ApiError(409, 'conflict', 'Try again'))
       .mockResolvedValueOnce(undefined);
     get('button[aria-label="Actions for Maria"]').click();
-    await flushPromises();
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-menu-id="remove"]')).not.toBeNull(),
+    );
     get('[data-menu-id="remove"]').click();
     await flushPromises();
     roster.value = [];

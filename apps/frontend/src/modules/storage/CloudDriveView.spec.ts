@@ -2,7 +2,8 @@ import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { i18n } from '@/shared/i18n';
-import { fileViewerSession } from '@/shared/media/fileViewer';
+import { createRouter, createMemoryHistory } from 'vue-router';
+import { closeFileViewer, fileViewerSession } from '@/shared/media/fileViewer';
 import CloudDriveView from './CloudDriveView.vue';
 import { mediaApi, type MediaAsset } from '@/shared/api/mediaApi';
 import { workspaceApi } from '@/shared/api/workspaceApi';
@@ -14,12 +15,15 @@ vi.mock('@/shared/api/mediaApi', async (importOriginal) => {
     mediaApi: {
       ...actual,
       listAssets: vi.fn(),
+      getAsset: vi.fn(),
       reserveUpload: vi.fn(),
       uploadBinary: vi.fn(),
       confirmUpload: vi.fn(),
       cancelUpload: vi.fn().mockResolvedValue(undefined),
       getPlaybackUrl: vi.fn(),
       getDownloadUrl: vi.fn(),
+      createFolder: vi.fn(),
+      deleteFolder: vi.fn(),
       renameAsset: vi.fn(),
       moveAsset: vi.fn(),
       copyAsset: vi.fn(),
@@ -124,6 +128,59 @@ describe('CloudDriveView (Universal File Manager)', () => {
       );
   });
 
+  it('opens the exact linked asset outside the current folder and ignores late replies', async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { name: 'trash', path: '/trash', component: {} },
+        {
+          name: 'drive',
+          path: '/drive',
+          component: CloudDriveView,
+          meta: { requiresAdminAuth: true },
+        },
+      ],
+    });
+    const id = '22222222-2222-2222-2222-222222222222';
+    const target = { ...assetsData[0]!, id, originalName: 'Linked.pdf' };
+    await router.push({ name: 'drive', query: { workspaceOrg: 'org-1', assetId: id } });
+    let finish!: (value: MediaAsset) => void;
+    const get = vi
+      .mocked(mediaApi.getAsset)
+      .mockResolvedValueOnce(target)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+    const wrapper = mount(CloudDriveView, { global: { plugins: [pinia, i18n, router] } });
+    try {
+      await flushPromises();
+      expect(get).toHaveBeenCalledExactlyOnceWith('org-1', id, expect.any(AbortSignal));
+      expect(fileViewerSession.value?.files.map((file) => file.name)).toEqual(['Linked.pdf']);
+      closeFileViewer();
+      await flushPromises();
+      expect(router.currentRoute.value.query).toEqual({ workspaceOrg: 'org-1' });
+      await router.push('/drive?assetId=11111111-2222-3333-4444-555555555555');
+      await flushPromises();
+      expect(fileViewerSession.value).toBeNull();
+      const request = get.mock.calls[1]![2]!;
+      useOperationsCenter().setOrganizationId('org-2');
+      expect(request.aborted).toBe(true);
+      finish(target);
+      await flushPromises();
+      expect(fileViewerSession.value).toBeNull();
+      expect(get).toHaveBeenCalledTimes(2);
+      await router.push('/drive?assetId=bad');
+      await flushPromises();
+      expect(get).toHaveBeenCalledTimes(2);
+      expect(showError).toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('keeps upload, folder creation and refresh while hiding empty drive controls', async () => {
     vi.mocked(mediaApi.listAssets).mockResolvedValueOnce(listing([]));
     const wrapper = mount(CloudDriveView, {
@@ -147,6 +204,111 @@ describe('CloudDriveView (Universal File Manager)', () => {
     }
   });
 
+  async function submitNewFolder(name: string): Promise<void> {
+    const field = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+    field.value = name;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    document.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!.click();
+    await flushPromises();
+  }
+
+  it('lists only persisted folders, keeps a failed creation open and deletes an empty folder after confirmation', async () => {
+    const created = new Set<string>();
+    vi.mocked(mediaApi.listAssets).mockImplementation(async (_, query) =>
+      listing([], query?.folder === '/' ? [...created] : []),
+    );
+    vi.mocked(mediaApi.createFolder)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockImplementationOnce(async (_, path) => {
+        created.add(path);
+      });
+    vi.mocked(mediaApi.deleteFolder).mockImplementationOnce(async (_, path) => {
+      created.delete(path);
+    });
+    const wrapper = mount(CloudDriveView, {
+      attachTo: document.body,
+      props: { organizationId: 'org-1' },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
+    });
+    try {
+      await flushPromises();
+      expect(wrapper.find('[data-testid="drive-delete-folder-btn"]').exists()).toBe(false);
+      await wrapper.get('[data-testid="drive-new-folder-btn"]').trigger('click');
+      await flushPromises();
+      await submitNewFolder('../Archive');
+      expect(mediaApi.createFolder).not.toHaveBeenCalled();
+      expect(showError).toHaveBeenLastCalledWith(i18n.global.t('drive.invalidFolderName'));
+      await submitNewFolder('Archive');
+      expect(mediaApi.createFolder).toHaveBeenCalledExactlyOnceWith('org-1', 'Archive');
+      expect(showSuccess).not.toHaveBeenCalled();
+      expect(wrapper.find('.cloud-drive__folder-btn').exists()).toBe(false);
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+      await submitNewFolder('Archive');
+      expect(mediaApi.listAssets).toHaveBeenCalledTimes(2);
+      expect(wrapper.get('.cloud-drive__folder-btn').text()).toBe('Archive');
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      await wrapper.get('.cloud-drive__folder-btn').trigger('click');
+      await flushPromises();
+      await wrapper.get('[data-testid="drive-delete-folder-btn"]').trigger('click');
+      await flushPromises();
+      expect(mediaApi.deleteFolder).not.toHaveBeenCalled();
+      expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Archive');
+      document
+        .querySelector<HTMLButtonElement>('[role="dialog"] .confirm__actions button:last-child')!
+        .click();
+      await flushPromises();
+      expect(mediaApi.deleteFolder).toHaveBeenCalledExactlyOnceWith('org-1', 'Archive');
+      expect(mediaApi.listAssets).toHaveBeenLastCalledWith(
+        'org-1',
+        expect.objectContaining({ folder: '/' }),
+      );
+      expect(wrapper.find('.cloud-drive__folder-btn').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="drive-delete-folder-btn"]').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('keeps a late folder creation out of a different organization', async () => {
+    let finish!: () => void;
+    vi.mocked(mediaApi.createFolder).mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const wrapper = mount(CloudDriveView, {
+      attachTo: document.body,
+      props: { organizationId: 'org-1' },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
+    });
+    try {
+      await flushPromises();
+      await wrapper.get('.cloud-drive__folder-btn').trigger('click');
+      await flushPromises();
+      await wrapper.get('[data-testid="drive-new-folder-btn"]').trigger('click');
+      await flushPromises();
+      await submitNewFolder('Drafts');
+      expect(mediaApi.createFolder).toHaveBeenCalledExactlyOnceWith('org-1', 'designs/Drafts');
+      expect(
+        document.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')
+          ?.disabled,
+      ).toBe(true);
+      expect(wrapper.find('[role="progressbar"]').exists()).toBe(false);
+      await wrapper.setProps({ organizationId: 'org-2' });
+      await flushPromises();
+      const requests = vi.mocked(mediaApi.listAssets).mock.calls.length;
+      finish();
+      await flushPromises();
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(showSuccess).not.toHaveBeenCalled();
+      expect(wrapper.text()).not.toContain('Drafts');
+      expect(mediaApi.listAssets).toHaveBeenCalledTimes(requests);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('pages the whole drive, resets the offset on column sort and shares the file action menu', async () => {
     const file = { ...assetsData[1]!, metadata: {}, thumbnailUrl: '/api/media/thumbnail.png' };
     vi.mocked(mediaApi.listAssets).mockImplementation(async (_, query) => ({
@@ -162,7 +324,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
     try {
       await flushPromises();
       const row = wrapper.get('[data-testid="drive-file-row"]');
-      expect(row.get('.drive-file-link img').attributes('src')).toBe(file.thumbnailUrl);
+      expect(row.get('.app-file-summary img').attributes('src')).toBe(file.thumbnailUrl);
       expect(row.findAll('button')).toHaveLength(2);
       await wrapper.get('button[aria-label="Next"]').trigger('click');
       await flushPromises();
@@ -195,7 +357,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
       });
       try {
         await flushPromises();
-        await wrapper.get('.drive-file-link').trigger('click');
+        await wrapper.get('.app-file-identity').trigger('click');
         const file = fileViewerSession.value?.files[0];
         expect(file?.name).toBe('diagram.png');
         expect(file?.resolveSource).toBeTypeOf('function');
@@ -318,6 +480,11 @@ describe('CloudDriveView (Universal File Manager)', () => {
 
     expect(wrapper.text()).toContain('diagram.png');
     expect(wrapper.text()).not.toContain('financial_summary.pdf');
+    expect(wrapper.get('.app-breadcrumbs [aria-current="location"]').text()).toBe('designs');
+    await wrapper.get('.app-breadcrumbs__root button').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('financial_summary.pdf');
+    expect(wrapper.text()).not.toContain('diagram.png');
   });
 
   it('selects only files in a folder listing with named selection and preserves the same bulk operations', async () => {
@@ -390,7 +557,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
     });
     await flushPromises();
 
-    const name = wrapper.get('[data-testid="drive-file-row"] .drive-file-link');
+    const name = wrapper.get('[data-testid="drive-file-row"] .app-file-identity');
     expect(name.text()).toContain('financial_summary.pdf');
     await name.trigger('click');
     await flushPromises();

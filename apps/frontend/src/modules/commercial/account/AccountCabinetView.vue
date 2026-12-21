@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
+import { getSessionPrincipal, sessionEpoch } from '@/core/auth/session';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { useAccountStore } from '@/core/account/accountStore';
+import { useCommercialAccountList } from '@/core/account/useCommercialAccountList';
+import { accountDestination } from './accountPresentation';
 import { useToast } from '@/shared/composables/useToast';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
@@ -20,24 +23,35 @@ const pendingPlanPrice = computed(() =>
   typeof route.query.planPrice === 'string' ? route.query.planPrice : '',
 );
 
-onMounted(async () => {
-  await store.loadPage(0);
-  if (pendingPlanPrice.value === '' || store.errorMessage !== null) {
-    return;
+// The filtered picker must never replace the unfiltered cabinet or switcher data.
+const eligible = reactive(useCommercialAccountList(undefined, 'billing.manage'));
+const page = computed(() => (pendingPlanPrice.value ? eligible : store));
+let revision = 0;
+
+async function loadPage(offset: number): Promise<void> {
+  const request = ++revision;
+  const price = pendingPlanPrice.value;
+  if (!getSessionPrincipal()) return;
+  await page.value.loadPage(offset);
+  if (request !== revision || !price || eligible.errorMessage || !getSessionPrincipal()) return;
+  const [only] = eligible.accounts;
+  if (eligible.total === 1 && eligible.accounts.length === 1 && only) {
+    await router.replace(accountDestination(only.id, price));
   }
-  const accountId = store.accounts[0]?.id;
-  if (accountId !== undefined) {
-    await router.replace({
-      name: 'account-billing',
-      params: { accountId },
-      query: { planPrice: pendingPlanPrice.value },
+}
+
+watch(
+  [sessionEpoch, pendingPlanPrice],
+  (_next, _previous, onCleanup) => {
+    onCleanup(() => {
+      revision += 1;
+      eligible.clear();
     });
-    return;
-  }
-  if (store.total === 0) {
-    dialogOpen.value = true;
-  }
-});
+    dialogOpen.value = false;
+    if (route.name === 'cabinet') void loadPage(0);
+  },
+  { immediate: true, flush: 'sync' },
+);
 
 function openCreate(): void {
   dialogOpen.value = true;
@@ -46,11 +60,7 @@ function openCreate(): void {
 async function onCreated(accountId: string): Promise<void> {
   toast.show(t('cabinet.createSuccess'), 'success');
   if (pendingPlanPrice.value !== '') {
-    await router.push({
-      name: 'account-billing',
-      params: { accountId },
-      query: { planPrice: pendingPlanPrice.value },
-    });
+    await router.push(accountDestination(accountId, pendingPlanPrice.value));
     return;
   }
   await store.loadPage(0);
@@ -63,15 +73,19 @@ async function onCreated(accountId: string): Promise<void> {
     :title="$t('cabinet.title')"
     title-visually-hidden
     width="standard"
-    :loading="store.loading"
-    :error="store.errorMessage"
-    :empty="store.accounts.length === 0 ? $t('cabinet.noAccounts') : null"
-    :offset="store.offset"
-    :limit="store.limit"
-    :total="store.total"
+    :loading="page.loading"
+    :error="page.errorMessage"
+    :empty="
+      page.accounts.length === 0
+        ? $t(pendingPlanPrice ? 'cabinet.noBillingAccounts' : 'cabinet.noAccounts')
+        : null
+    "
+    :offset="page.offset"
+    :limit="page.limit"
+    :total="page.total"
     :pagination-label="t('cabinet.title')"
-    @retry="store.loadPage(store.offset)"
-    @update:offset="store.loadPage"
+    @retry="loadPage(page.offset)"
+    @update:offset="loadPage"
   >
     <template #header-actions>
       <AppButton
@@ -95,13 +109,17 @@ async function onCreated(accountId: string): Promise<void> {
       </p>
     </template>
 
-    <AccountList :accounts="store.accounts" />
+    <AccountList
+      :accounts="page.accounts"
+      :plan-price="pendingPlanPrice"
+    />
+    <template #overlays>
+      <AccountCreateDialog
+        v-model="dialogOpen"
+        @created="onCreated"
+      />
+    </template>
   </AppCollectionPage>
-
-  <AccountCreateDialog
-    v-model="dialogOpen"
-    @created="onCreated"
-  />
 </template>
 
 <style scoped>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppDialog from './AppDialog.vue';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppFormActions from '@/shared/ui/surfaces/AppFormActions.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 
 withDefaults(
@@ -43,38 +43,22 @@ const emit = defineEmits<{ confirm: [] }>();
       <AppErrorState
         v-if="actionError"
         :message="actionError"
-        compact
+        inline
       />
       <slot />
     </template>
     <template #footer>
-      <div class="confirm__actions">
-        <AppButton
-          variant="secondary"
-          :disabled="busy"
-          @click="open = false"
-        >
-          {{ cancelLabel ?? $t('common.cancel') }}
-        </AppButton>
-        <AppButton
-          :variant="danger ? 'danger' : 'primary'"
-          leading-icon="check"
-          :loading="busy"
-          :disabled="confirmDisabled || busy"
-          @click="!confirmDisabled && !busy && emit('confirm')"
-        >
-          {{ confirmLabel }}
-        </AppButton>
-      </div>
+      <AppFormActions
+        class="confirm__actions"
+        submit-type="button"
+        :submit-label="confirmLabel"
+        :submit-variant="danger ? 'danger' : 'primary'"
+        :submit-disabled="confirmDisabled"
+        :cancel-label="cancelLabel"
+        :submitting="busy"
+        @submit="emit('confirm')"
+        @cancel="open = false"
+      />
     </template>
   </AppDialog>
 </template>
-
-<style scoped>
-.confirm__actions {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-</style>

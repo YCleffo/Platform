@@ -845,6 +845,34 @@ jobs:
         if: failure()
         run: cat screenshots/vite-verify.log || true
 
+  frontend-education-ui:
+    name: Frontend - Education role and workspace matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Verify all Education route templates and role UI states
+        env:
+          PLAYWRIGHT_DOCKER_NETWORK: bridge
+        run: bash ../../scripts/ci/playwright-run.sh bash ../../scripts/ci/verify-education-ui.sh
+      - name: Upload Education UI verification evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: frontend-education-ui-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: apps/frontend/screenshots/education-ui
+          if-no-files-found: ignore
+
   core-auth-browser:
     name: Core · account browser E2E
     runs-on: ubuntu-24.04
@@ -1020,6 +1048,9 @@ jobs:
     env:
       FRONTEND09_PROFILE: education
       COMPOSE_PROJECT_NAME: platform-edu-roles-ci
+      CONTROL_VERIFICATION_URL: https://e2e.platform.test:4175/verify-email
+      CONTROL_INVITATION_URL: https://e2e.platform.test:4175/invitation
+      CONTROL_PASSWORD_RESET_URL: https://e2e.platform.test:4175/reset-password
       EDUCATION_ENABLED: "1"
       POSTGRES_DB: platform_test
       POSTGRES_TEST_DB: platform_test
@@ -1081,7 +1112,7 @@ jobs:
             case "$key" in S3_*ACCESS_KEY*) printf '::add-mask::%s\n' "$value" ;; esac
             printf '%s=%s\n' "$key" "$value" >> "$GITHUB_ENV"
           done < runtime/ci-s3/s3.env
-          compose_file=compose.yaml:compose.ci.yaml:compose.ci.s3.yaml
+          compose_file=compose.yaml:compose.ci.yaml:compose.ci.s3.yaml:compose.browser.yaml
           compose_env_files=runtime/ci-s3/s3.env
           COMPOSE_FILE="$compose_file" COMPOSE_ENV_FILES="$compose_env_files" docker compose --profile test config --quiet
           printf 'COMPOSE_FILE=%s\nCOMPOSE_ENV_FILES=%s\n' "$compose_file" "$compose_env_files" >> "$GITHUB_ENV"
@@ -1129,7 +1160,7 @@ jobs:
         env:
           VITE_EDUCATION_ENABLED: "1"
           VITE_CORE_PROXY_TARGET: http://127.0.0.1:8081
-          VITE_COMMERCIAL_PROXY_TARGET: http://127.0.0.1:1
+          VITE_COMMERCIAL_PROXY_TARGET: http://127.0.0.1:8091
           VITE_HTTPS_KEY: /tmp/e2e-core-cert/key.pem
           VITE_HTTPS_CERT: /tmp/e2e-core-cert/cert.pem
         run: |
@@ -1172,6 +1203,18 @@ jobs:
       - name: Verify and seal required Education evidence
         working-directory: apps/frontend
         run: node ../../scripts/ci/frontend09-artifacts.mjs seal education
+      - name: Start isolated Commercial for the shared session
+        run: |
+          bash scripts/ci/control-test-start.sh
+          docker compose --profile control-test up -d --wait control-plane-test mailpit-test
+          bash scripts/ci/control-email-worker-start.sh
+      - name: Verify the shared profile, Drive, MFA and independent browser and native sessions
+        working-directory: apps/frontend
+        env:
+          CONTROL_API_URL: http://e2e.platform.test:8091
+          MAILPIT_URL: http://e2e.platform.test:8026
+          NODE_EXTRA_CA_CERTS: /tmp/e2e-core-cert/cert.pem
+        run: npm run test:e2e:platform-session
       - name: Upload Education browser evidence
         if: always()
         uses: actions/upload-artifact@v6
@@ -1197,6 +1240,9 @@ jobs:
           rm -f /tmp/vite-education.pid
           rm -f /tmp/e2e-core-cert/key.pem /tmp/e2e-core-cert/cert.pem
           bash scripts/ci/test-stop.sh
+      - name: Remove disposable Commercial runtime
+        if: always()
+        run: bash scripts/ci/control-test-stop.sh
 
   education-frontend07-browser:
     name: Education · FRONTEND_07 scenarios

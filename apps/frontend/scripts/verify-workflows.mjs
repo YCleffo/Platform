@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
+import { createWorkspaceSessionFixture, launchBrowser, navigateClientSide, shellAction, signOutCore, stableScreenshot } from './e2e-support.mjs';
 const source = ts.transpileModule(readFileSync('src/modules/admin/workbench/catalog.ts', 'utf8'), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
 }).outputText;
@@ -41,12 +41,17 @@ const opEn = (
 const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const base = process.env.BASE_URL ?? 'http://localhost:5194';
 const browser = await launchBrowser();
-const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-await context.addInitScript(() => {
-  localStorage.setItem('platform.locale', 'en');
-  localStorage.setItem('platform.theme', 'dark');
-});
-const page = await context.newPage();
+async function newFixturePage() {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await context.addInitScript(() => {
+    localStorage.setItem('platform.locale', 'en');
+    localStorage.setItem('platform.theme', 'dark');
+  });
+  const result = await context.newPage();
+  result.on('pageerror', (e) => errors.push(e.message));
+  return result;
+}
+let page = await newFixturePage();
 const errors = [];
 const calls = [];
 const states = [];
@@ -79,10 +84,11 @@ const serviceCredential = {
 let restricted = false;
 let requireStepUp = true;
 let uncertainPerson = false;
-page.on('pageerror', (e) => errors.push(e.message));
-let cabinetAuthenticated = false;
-const workspacePreferences = new Map();
-await context.route('**/api/**', async (route) => {
+function installRoutes(target) {
+  let cabinetAuthenticated = false;
+  const workspace = createWorkspaceSessionFixture(id(10));
+  const workspacePreferences = new Map();
+  return target.context().route('**/api/**', async (route) => {
   const req = route.request();
   const path = new URL(req.url()).pathname;
   if (!path.startsWith('/api/')) return route.continue();
@@ -98,6 +104,7 @@ await context.route('**/api/**', async (route) => {
   });
   const send = (data, status = 200) => route.fulfill({ status, json: data });
   const core = (data) => send({ status: 'success', data });
+  if (cabinetAuthenticated && await workspace(route)) return;
   if (path === '/api/auth/login')
     return core({
       status: 'authenticated',
@@ -344,7 +351,9 @@ await context.route('**/api/**', async (route) => {
   )
     return core([row, { ...row, id: id(2), personId: id(2), name: 'Second record' }]);
   return core({ ...row, ...(body && typeof body === 'object' ? body : {}), id: id(1) });
-});
+  });
+}
+await installRoutes(page);
 const messagesSource = readFileSync('src/shared/i18n/messages/en.ts', 'utf8')
   .replace(/^import .*;$/gm, '')
   .replace(/workbench:\s*workbenchEn/, 'workbench: {}')
@@ -746,6 +755,7 @@ try {
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   states.push('uncertain write requires review even after reopening');
+  await signOutCore(page);
   await navigateClientSide(page, '/login');
   await page.locator('#login-email').fill('customer@example.test');
   await page.locator('#login-password').fill('Fixture-password');
@@ -819,7 +829,15 @@ try {
     await transition.dispose();
   }
   states.push('success notification stays readable throughout its dismissal');
-  await navigate('/operator', '#operator-email');
+  await navigate('/operator', 'main .app-error');
+  assert.equal(await page.locator('#operator-email').count(), 0);
+  assert.equal(calls.filter((c) => c.path === '/api/control/operator/me').length, 0);
+  states.push('customer without operator rights stays in the same shell and sees access denied');
+  const customerPage = page;
+  page = await newFixturePage();
+  await installRoutes(page);
+  await page.goto(base + '/operator');
+  await page.locator('#operator-email').waitFor();
   await page.locator('#operator-email').fill('operator@example.test');
   await page.locator('#operator-password').fill('Fixture-password');
   await page.locator('.app-sign-in button[type=submit]').click();
@@ -886,15 +904,17 @@ try {
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
   assert.deepEqual(accessibility.violations, []);
-  await page.getByRole('button', { name: 'Open menu', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Menu', exact: true }).getByRole('button', { name: opEn.signOut, exact: true }).click();
+  await shellAction(page, 'logout', opEn.signOut);
   await page.locator('.app-sign-in').waitFor();
+  await page.context().close();
+  page = customerPage;
+  await page.bringToFront();
   await navigateClientSide(page, '/accounts/' + id(1) + '/members');
   await page.getByText('No members yet.', { exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'More table controls', exact: true }).count(), 0);
   await page.getByRole('button', { name: opEn.addExisting, exact: true }).waitFor();
   assert.equal(new URL(page.url()).pathname, '/accounts/' + id(1) + '/members');
-  states.push('operator logout preserves customer session');
+  states.push('operator logout preserves the independent customer session');
   assert.deepEqual(errors, []);
   writeFileSync(
     join(artifacts, 'workflows-results.json'),

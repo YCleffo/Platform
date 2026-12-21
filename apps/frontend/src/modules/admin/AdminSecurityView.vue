@@ -1,42 +1,34 @@
 <script setup lang="ts">
-import { inject, reactive, ref } from 'vue';
+import { inject, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { coreSecurity } from '@/shared/api/core/security';
 import { ApiError } from '@/shared/api/errors';
 import { useAdminOperation } from './useAdminOperation';
 import { requestSecurityConfirmation } from './securityConfirmation';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
+import AppPasswordChangeForm, {
+  type PasswordChangeCredentials,
+} from '@/shared/ui/settings/AppPasswordChangeForm.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 
 const { t } = useI18n();
 const operationGuard = useAdminOperation();
 const confirmAgain = inject(requestSecurityConfirmation);
-const form = reactive({ password: '', confirmation: '' });
+const form = ref<InstanceType<typeof AppPasswordChangeForm> | null>(null);
 const busy = ref(false);
 const error = ref('');
 const success = ref('');
 
-async function submit(): Promise<void> {
+async function submit({ password }: PasswordChangeCredentials): Promise<void> {
   if (busy.value) return;
   const operation = operationGuard.begin();
   error.value = '';
   success.value = '';
-  if (form.password.length < 12) {
-    error.value = t('validation.passwordMin');
-    return;
-  }
-  if (form.password !== form.confirmation) {
-    error.value = t('validation.passwordMismatch');
-    return;
-  }
   busy.value = true;
   try {
-    await coreSecurity.changePassword(form.password);
+    await coreSecurity.changePassword(password);
     if (!operationGuard.current(operation)) return;
-    form.password = '';
-    form.confirmation = '';
+    form.value?.reset();
     success.value = t('admin.passwordChanged');
   } catch (caught) {
     if (!operationGuard.current(operation)) return;
@@ -52,71 +44,29 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <AppSettingsSection class="admin-security">
-    <form
-      class="admin-security__form"
-      @submit.prevent="submit"
+  <AppSettingsSection
+    class="admin-security"
+    :title="t('security.passwordTitle')"
+    title-visually-hidden
+  >
+    <AppPasswordChangeForm
+      ref="form"
+      :ids="{
+        current: 'admin-current-password',
+        password: 'admin-new-password',
+        confirmation: 'admin-confirm-password',
+      }"
+      :submitting="busy"
+      :action-error="error"
+      @submit="submit"
+      @clear-error="error = ''"
+    />
+    <p
+      v-if="success"
+      class="app-notice app-notice--success app-notice--flush"
+      role="status"
     >
-      <AppPasswordInput
-        id="admin-new-password"
-        v-model="form.password"
-        :label="$t('admin.newPassword')"
-        autocomplete="new-password"
-        required
-      />
-      <AppPasswordInput
-        id="admin-confirm-password"
-        v-model="form.confirmation"
-        :label="$t('admin.confirmPassword')"
-        autocomplete="new-password"
-        required
-      />
-      <p
-        v-if="error"
-        class="admin-security__error"
-        role="alert"
-      >
-        {{ error }}
-      </p>
-      <p
-        v-if="success"
-        class="admin-security__success"
-        role="status"
-      >
-        {{ success }}
-      </p>
-      <AppButton
-        leading-icon="check"
-        type="submit"
-        :loading="busy"
-        block
-      >
-        {{ $t('admin.changePassword') }}
-      </AppButton>
-    </form>
+      {{ success }}
+    </p>
   </AppSettingsSection>
 </template>
-
-<style scoped>
-.admin-security {
-  max-inline-size: 40rem;
-}
-.admin-security__form {
-  display: grid;
-  gap: var(--space-12);
-}
-.admin-security__error {
-  color: var(--danger);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-}
-.admin-security__success {
-  color: var(--success);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-}
-</style>

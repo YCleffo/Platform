@@ -24,18 +24,9 @@ import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import { useOperationsCenter } from './useOperationsCenter';
 import { categoryLabel } from './workspaceLabels';
-import WorkspaceNavigation from './WorkspaceNavigation.vue';
 import TrashItemPreview from './TrashItemPreview.vue';
 
-const TRASH_CATEGORIES = [
-  'all',
-  'files',
-  'documents',
-  'lessons',
-  'homework',
-  'tests',
-  'chats',
-] as const;
+const TRASH_CATEGORIES = ['all', 'files', 'homework', 'activities'] as const;
 
 const { t, locale } = useI18n();
 const toast = useToast();
@@ -84,16 +75,8 @@ const columns = computed<AppDataTableColumn<TrashItem>[]>(() => [
   { key: 'expiresAt', label: t('workspace.trashPermanentAt') },
 ]);
 
-const categoryOptions = computed(() => {
-  const dynamic = new Set<string>(TRASH_CATEGORIES);
-  for (const item of items.value) {
-    if (item.category) dynamic.add(item.category);
-  }
-  return Array.from(dynamic);
-});
-
 const categoryFilterOptions = computed(() =>
-  categoryOptions.value.map((cat) => ({ value: cat, label: categoryLabel(cat) })),
+  TRASH_CATEGORIES.map((cat) => ({ value: cat, label: categoryLabel(cat) })),
 );
 
 function displayDate(value: string): string {
@@ -334,14 +317,9 @@ onBeforeUnmount(() => {
   <AppCollectionPage
     class="ws-trash"
     :title="t('workspace.trashTitle')"
-    title-visually-hidden
     :show-pagination="false"
     data-testid="trash-page"
   >
-    <template #toolbar>
-      <WorkspaceNavigation />
-    </template>
-
     <AppDataTable
       refreshable
       :columns="columns"

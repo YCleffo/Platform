@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
@@ -69,7 +70,7 @@ function setTeacher(accountId: string, checked: boolean): void {
           :key="teacher.accountId"
           :id="`teacher-${teacher.accountId}`"
           :model-value="selected.includes(teacher.accountId)"
-          :label="teacher.name"
+          :label="personLabel(teacher.name)"
           size="s"
           :disabled="!canEdit || busy || uncertain"
           @update:model-value="setTeacher(teacher.accountId, $event)"

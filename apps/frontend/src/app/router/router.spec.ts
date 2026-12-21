@@ -2,11 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory } from 'vue-router';
 import { createAppRouter } from './index';
+import { educationRoutes } from '@/modules/education/routes';
 import AuthLayout from '@/app/layouts/AuthLayout.vue';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { beginSession, endSession } from '@/core/auth/session';
-import { commercialAccount } from '@/core/api';
+import { commercialAccount, commercialAuth } from '@/core/api';
+import { usePlatformSession, platformSessionHint } from '@/core/auth/platformSession';
+import { platformRedirect } from './redirect';
 import { ApiError } from '@/shared/api/errors';
 import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
 
@@ -14,9 +17,12 @@ const accountId = '018f0000-0000-7000-8000-000000000001';
 
 describe('router account guard', () => {
   beforeEach(() => {
+    localStorage.removeItem(platformSessionHint);
     setActivePinia(createPinia());
     endSession();
-    vi.spyOn(commercialAccount, 'me').mockReset().mockRejectedValue(new ApiError(401, 'authentication_required', ''));
+    vi.spyOn(commercialAccount, 'me')
+      .mockReset()
+      .mockRejectedValue(new ApiError(401, 'authentication_required', ''));
   });
 
   it('redirects unauthenticated account routes to login', async () => {
@@ -28,6 +34,24 @@ describe('router account guard', () => {
     expect(router.currentRoute.value.query.redirect).toBe('/accounts/' + accountId);
   });
 
+  it('restores a payment return in the cabinet shell after signing in', async () => {
+    const path = '/payments/return?paymentId=' + accountId;
+    const router = createAppRouter(createMemoryHistory());
+    await router.push(path);
+    expect(router.currentRoute.value.name).toBe('login');
+    expect(router.currentRoute.value.query.redirect).toBe(path);
+    beginSession('commercial-user');
+    useAuthStore().status = 'authenticated';
+    const restored = createAppRouter(createMemoryHistory());
+    await restored.push(router.currentRoute.value.fullPath);
+    const route = restored.currentRoute.value;
+    expect(route.name).toBe('payment-return');
+    expect(route.fullPath).toBe(path);
+    expect(route.meta.requiresAuth).toBe(true);
+    expect(route.matched[0]).toBe(restored.resolve('/cabinet').matched[0]);
+    expect(activeNavigationRoute(route)).toBe('cabinet');
+  });
+
   it('focuses main on navigation unless the destination already received focus', async () => {
     const router = createAppRouter(createMemoryHistory());
     const main = document.createElement('main');
@@ -37,16 +61,25 @@ describe('router account guard', () => {
     main.append(button);
     document.body.append(main);
     const frames: FrameRequestCallback[] = [];
-    const scheduled = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(fn => frames.push(fn));
+    const scheduled = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((fn) => frames.push(fn));
     try {
       await router.push('/operator');
       expect(frames.length).toBeGreaterThan(0);
       button.focus();
-      frames.splice(0).forEach(frame => frame(0));
+      frames.splice(0).forEach((frame) => frame(0));
       expect(document.activeElement).toBe(button);
       await router.push('/login');
-      frames.splice(0).forEach(frame => frame(1));
+      frames.splice(0).forEach((frame) => frame(1));
       expect(document.activeElement).toBe(main);
+      const input = document.createElement('input');
+      input.setAttribute('autofocus', '');
+      main.append(input);
+      input.focus();
+      await router.push('/admin/login');
+      frames.splice(0).forEach((frame) => frame(2));
+      expect(document.activeElement).toBe(input);
     } finally {
       scheduled.mockRestore();
       main.remove();
@@ -54,48 +87,67 @@ describe('router account guard', () => {
   });
 
   it('only probes the Commercial session for destinations that use it', async () => {
-    const router = createAppRouter(createMemoryHistory(), true);
-    for (const path of ['/admin/', '/admin/login', '/drive', '/education/login', '/operator']) {
+    const router = createAppRouter(createMemoryHistory(), educationRoutes);
+    for (const path of ['/admin/', '/admin/login', '/education/login', '/operator']) {
       await router.push(path);
     }
     expect(commercialAccount.me).not.toHaveBeenCalled();
 
+    await router.push('/drive');
+    expect(commercialAccount.me).toHaveBeenCalledOnce();
+    expect(router.currentRoute.value.name).toBe('login');
+    expect(router.currentRoute.value.query.redirect).toBe('/drive');
     await router.push('/plans');
     expect(commercialAccount.me).toHaveBeenCalledOnce();
     expect(router.currentRoute.value.name).toBe('plans');
   });
 
-  it.each([true, false])('keeps Core tools in the same workspace as /admin (Education %s)', (education) => {
-    const router = createAppRouter(createMemoryHistory(), education);
-    const shell = router.resolve('/admin').matched[0];
-    expect(shell).toBeDefined();
-    for (const path of [
-      '/drive',
-      '/workspace',
-      '/modules',
-      '/search?q=report',
-      '/trash',
-      '/chat',
-      '/chat/example',
-      '/notifications-center',
-      '/activities',
-      '/activities/studio',
-      '/activities/studio/example',
-      '/activities/example/run',
-      '/activities/attempts/example',
-    ]) {
-      const route = router.resolve(path);
-      expect(route.matched[0], path).toBe(shell);
-      expect(route.meta.requiresAdminAuth, path).toBe(true);
-      expect(route.meta.restoreCommercialSession, path).toBeUndefined();
-    }
-    expect(router.resolve('/cabinet').matched[0]).not.toBe(shell);
-    expect(router.resolve('/admin/login').matched[0]).not.toBe(shell);
-  });
+  it.each([true, false])(
+    'keeps Core tools in the same workspace as /admin (Education %s)',
+    (education) => {
+      const router = createAppRouter(createMemoryHistory(), education ? educationRoutes : []);
+      const shell = router.resolve('/admin').matched[0];
+      expect(shell).toBeDefined();
+      for (const path of [
+        '/drive',
+        '/workspace',
+        '/modules',
+        '/search?q=report',
+        '/trash',
+        '/chat',
+        '/chat/example',
+        '/notifications-center',
+        '/activities',
+        '/activities/studio',
+        '/activities/studio/example',
+        '/activities/example/run',
+        '/activities/attempts/example',
+      ]) {
+        const route = router.resolve(path);
+        expect(route.matched[0], path).toBe(shell);
+        expect(route.meta.requiresAdminAuth, path).toBe(true);
+        expect(route.meta.workspaceShell, path).toBe(true);
+      }
+      expect(router.resolve('/cabinet').matched[0]).toBe(shell);
+      if (education) {
+        for (const path of ['/today', '/student/home', '/parent/home']) {
+          expect(router.resolve(path).matched[0]).toBe(shell);
+        }
+      }
+      expect(router.resolve('/admin/login').matched[0]).not.toBe(shell);
+      expect(router.resolve('/modules').meta.primaryNavigation).toBe('workspace-modules');
+    },
+  );
 
   it('keeps interface preferences in the originating shell and protects Core links', async () => {
-    const router = createAppRouter(createMemoryHistory(), true);
-    for (const [source, base] of [['/drive', '/admin'], ['/today', '/education'], ['/student/home', '/student'], ['/parent/home', '/parent'], ['/operator', '/operator']] as const) {
+    const router = createAppRouter(createMemoryHistory(), educationRoutes);
+    for (const [source, base] of [
+      ['/drive', '/admin'],
+      ['/today', '/education'],
+      ['/student/home', '/student'],
+      ['/parent/home', '/parent'],
+      ['/operator', '/operator'],
+    ] as const) {
       for (const section of ['', '/appearance', '/shortcuts', '/navigation']) {
         const target = router.resolve(base + '/interface' + section);
         expect(target.matched[0]).toBe(router.resolve(source).matched[0]);
@@ -134,11 +186,48 @@ describe('router account guard', () => {
     }
   });
 
-  it('requires the Core session for Drive and returns to the requested workspace page after login', async () => {
-    beginSession('commercial-user');
+  it('uses a single verified session for the cabinet and common tools without prompting again', async () => {
+    const core = useAdminAuthStore();
     const commercial = useAuthStore();
+    const connect = vi.spyOn(core, 'loginWithWorkspace').mockImplementation(async (user, issue) => {
+      expect(user).toBe('commercial-user');
+      expect(issue).toBe(commercialAuth.issueWorkspaceLogin);
+      core.identity = {
+        account: { id: accountId, personId: accountId, platformUserId: user },
+        roles: ['core.member'],
+        permissions: ['chat.use', 'notifications.use', 'workspace.use'],
+        locale: 'en-US',
+        timezone: 'UTC',
+        sessionId: 'core-session',
+      };
+      core.status = 'authenticated';
+    });
+    beginSession('commercial-user');
     commercial.status = 'authenticated';
-    const router = createAppRouter(createMemoryHistory(), false);
+    const router = createAppRouter(createMemoryHistory(), []);
+    for (const path of [
+      '/cabinet',
+      '/drive',
+      '/chat',
+      '/notifications-center',
+      '/workspace',
+      '/search',
+      '/trash',
+      '/activities/attempts/example',
+      '/settings',
+      '/cabinet',
+    ]) {
+      await router.push(path);
+      expect(router.currentRoute.value.fullPath).toBe(path);
+      expect(usePlatformSession().linked).toBe(true);
+    }
+    expect(connect).toHaveBeenCalledOnce();
+    expect(commercialAccount.me).not.toHaveBeenCalled();
+  });
+
+  it('requires a valid human session before opening a direct tool address', async () => {
+    const commercial = useAuthStore();
+    const router = createAppRouter(createMemoryHistory(), []);
     for (const path of [
       '/drive',
       '/workspace',
@@ -147,7 +236,7 @@ describe('router account guard', () => {
       '/activities/attempts/example',
     ]) {
       await router.push(path);
-      expect(router.currentRoute.value.name).toBe('admin-login');
+      expect(router.currentRoute.value.name).toBe('login');
       expect(router.currentRoute.value.query.redirect).toBe(path);
     }
 
@@ -178,9 +267,7 @@ describe('router account guard', () => {
 
   it('routes Developer credentials to Core Accounts in guest, Core and dual sessions', async () => {
     const router = createAppRouter(createMemoryHistory());
-    beginSession('commercial-user');
     const commercial = useAuthStore();
-    commercial.status = 'authenticated';
     await router.push('/settings/developer');
     expect(router.currentRoute.value.name).toBe('admin-login');
     expect(router.currentRoute.value.query.redirect).toBe('/admin/accounts');
@@ -195,14 +282,34 @@ describe('router account guard', () => {
       timezone: 'UTC',
       sessionId: 'core-session',
     };
+    beginSession('different-user');
+    commercial.status = 'authenticated';
     await router.push('/settings/developer');
     expect(router.currentRoute.value.name).toBe('admin-accounts');
     expect(commercial.isAuthenticated).toBe(true);
+    await router.push('/cabinet');
+    expect(router.currentRoute.value.name).toBe('workspace');
+    expect(usePlatformSession().hasPersonalAccount).toBe(false);
 
     endSession();
     commercial.status = 'anonymous';
     await router.push('/settings/developer');
     expect(router.currentRoute.value.name).toBe('admin-accounts');
+  });
+
+  it('only accepts local, known product routes as sign-in targets', () => {
+    const router = createAppRouter(createMemoryHistory());
+    expect(platformRedirect('/drive?folder=one#files', router)).toBe('/drive?folder=one#files');
+    for (const path of [
+      '//example.org',
+      '/\\example.org',
+      '/login',
+      '/operator',
+      '/unknown',
+      null,
+    ]) {
+      expect(platformRedirect(path, router)).toBeNull();
+    }
   });
 
   it('exposes public plan comparison and detail routes', async () => {
@@ -249,21 +356,32 @@ describe('router account guard', () => {
     expect(router.currentRoute.value.name).toBe('not-found');
   });
 
-  it.each([true, false])('keeps all entry points under a shared header (Education %s)', (education) => {
-    const router = createAppRouter(createMemoryHistory(), education);
-    for (const entry of router.options.routes) {
-      expect(entry.component === AuthLayout || entry.meta?.workspaceShell === true, entry.path).toBe(true);
-    }
-  });
+  it.each([true, false])(
+    'keeps all entry points under a shared header (Education %s)',
+    (education) => {
+      const router = createAppRouter(createMemoryHistory(), education ? educationRoutes : []);
+      for (const entry of router.options.routes) {
+        expect(
+          entry.component === AuthLayout || entry.meta?.workspaceShell === true,
+          entry.path,
+        ).toBe(true);
+      }
+    },
+  );
 
-  it('preserves public parent activation and protected Education entry points in the auth frame', async () => {
-    const router = createAppRouter(createMemoryHistory(), true);
+  it('keeps invitations in the auth frame and the protected role selector inside the workspace', async () => {
+    const router = createAppRouter(createMemoryHistory(), educationRoutes);
     await router.push('/parent/activate');
     expect(router.currentRoute.value.name).toBe('education-parent-activate');
     expect(router.currentRoute.value.matched[0]?.components?.default).toBe(AuthLayout);
     for (const path of ['/education/contexts', '/education/student-activate']) {
       const target = router.resolve(path);
-      expect(target.matched[0]?.components?.default).toBe(AuthLayout);
+      if (path === '/education/contexts') {
+        expect(target.matched[0]).toBe(router.resolve('/today').matched[0]);
+        expect(target.meta.workspaceShell).toBe(true);
+      } else {
+        expect(target.matched[0]?.components?.default).toBe(AuthLayout);
+      }
       expect(target.meta.requiresEducationAuth).toBe(true);
       await router.push(path);
       expect(router.currentRoute.value.name).toBe('education-login');
@@ -272,10 +390,10 @@ describe('router account guard', () => {
   });
 
   it('keeps Education absent by default and uses Core authentication when enabled', async () => {
-    const disabled = createAppRouter(createMemoryHistory(), false);
+    const disabled = createAppRouter(createMemoryHistory(), []);
     await disabled.push('/today');
     expect(disabled.currentRoute.value.name).toBe('not-found');
-    const enabled = createAppRouter(createMemoryHistory(), true);
+    const enabled = createAppRouter(createMemoryHistory(), educationRoutes);
     await enabled.push('/today');
     expect(enabled.currentRoute.value.name).toBe('education-login');
     expect(enabled.currentRoute.value.query.redirect).toBe('/today');
@@ -308,7 +426,7 @@ describe('router account guard', () => {
       timezone: 'UTC',
       sessionId: 'synthetic-parent-session',
     };
-    const router = createAppRouter(createMemoryHistory(), true);
+    const router = createAppRouter(createMemoryHistory(), educationRoutes);
     await router.push('/education/login?redirect=/parent/activate');
     expect(router.currentRoute.value.name).toBe('education-parent-activate');
     await router.push('/education/login?redirect=/student/documents');
@@ -318,7 +436,7 @@ describe('router account guard', () => {
   });
 
   it('resolves teacher and student deep links to their navigation sections', () => {
-    const router = createAppRouter(createMemoryHistory(), true);
+    const router = createAppRouter(createMemoryHistory(), educationRoutes);
     for (const path of ['/lessons/lesson', '/lessons/lesson/edit', '/lessons/lesson/materials']) {
       expect(router.resolve(path).meta.educationTab).toBe('calendar');
     }

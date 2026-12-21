@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
+import { personLabel } from '@/shared/formatting/person';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { useEducationI18n } from './i18n';
@@ -37,12 +38,12 @@ const options = computed(() => {
   const term = search.value.trim().toLocaleLowerCase();
   const labels = new Map<string, string>();
   if (props.allLabel && !term) labels.set('', props.allLabel);
-  for (const student of students.value) labels.set(student.id, student.name || student.id);
+  for (const student of students.value) labels.set(student.id, personLabel(student.name));
   if (!error.value) {
     for (const { id, name } of props.historical ?? []) {
       if (labels.has(id)) continue;
       if (!term || name.toLocaleLowerCase().includes(term) || id.toLowerCase().includes(term)) {
-        labels.set(id, name);
+        labels.set(id, personLabel(name));
       }
     }
   }
@@ -62,7 +63,7 @@ const more = computed(() => {
       :key="scope"
       v-model="model"
       :label="label"
-      :placeholder="typeof model === 'string' && model ? model : allLabel"
+      :placeholder="typeof model === 'string' && model ? personLabel(null) : allLabel"
       show-label
       :multiple="multiple"
       :clearable="clearable"

@@ -3,7 +3,8 @@ import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
 import { useEducationFeedback } from '../resources';
 import { useEducationWorkspace } from '../workspace';
-import { deviceApi, type Device, type DeviceDetail } from './api';
+import { useWorkspaceResource } from '@/modules/workspace/useWorkspaceResource';
+import { deviceApi, type DeviceDetail } from './api';
 import { useDeviceContext } from './deviceContext';
 
 export function useDeviceDetail() {
@@ -49,9 +50,18 @@ export function useDeviceDetail() {
     }
   }
 
-  async function openDetail(device: Device): Promise<void> {
+  useWorkspaceResource(
+    'education-devices',
+    'deviceId',
+    () => workspace.organizationId,
+    (_org, id) => openDetail(id),
+    () => detailId.value,
+    closeDetail,
+  );
+
+  async function openDetail(id: string): Promise<void> {
     detail.value = null;
-    detailId.value = device.id;
+    detailId.value = id;
     await loadDetail();
   }
 

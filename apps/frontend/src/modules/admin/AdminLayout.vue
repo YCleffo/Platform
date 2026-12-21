@@ -1,41 +1,37 @@
 <script setup lang="ts">
-import { computed, onMounted, provide, shallowRef, watch, type Ref } from 'vue';
-import { RouterView, useRoute, useRouter } from 'vue-router';
+import { computed, onMounted, provide, shallowRef, type Ref } from 'vue';
+import { RouterView, useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { useAdminOperation } from './useAdminOperation';
-import { usePresenceHeartbeat } from '@/core/admin/usePresenceHeartbeat';
 import { breadcrumbs } from '@/shared/navigation/breadcrumbs';
 import { cachedAdminGet } from './adminCache';
-import AppWorkspaceShell from '@/app/layouts/AppWorkspaceShell.vue';
+import AppWorkspaceSection from '@/app/layouts/AppWorkspaceSection.vue';
 import type { WorkspaceSidebar } from '@/app/layouts/AppWorkspaceSidebar.vue';
+import { useWorkspaceAccess, workspaceDestinations } from '@/modules/workspace/workspaceNavigation';
 import {
-  isWorkspaceDestination,
-  workspaceChatDestination,
-  workspaceDestinations,
-} from '@/modules/workspace/workspaceNavigation';
+  canOpenWorkspacePage,
+  workspaceNotificationAccess,
+} from '@/modules/workspace/workspaceAccess';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
-import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
-import { ExternalLink, FolderOpen, Monitor } from '@/shared/ui/icons';
+import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import type { MenuGroup, MenuLink } from '@/app/layouts/appNavigationLinks';
 import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
 import { resourceHeaderTotal } from './workbench/resourceHeader';
 import { organizationResource } from './workbench/catalog';
 
 import {
-  adminInterfaceRoute,
   createAdminSections,
   filterAdminSections,
   normalizeAdminRouteName,
 } from './adminNavigation';
 
 const auth = useAdminAuthStore();
-const operations = useOperationsCenter();
-usePresenceHeartbeat();
 const prefetchGuard = useAdminOperation();
 const route = useRoute();
-const router = useRouter();
 const { t, n } = useI18n();
 const resourceTotal = shallowRef<{ key: string; source: Readonly<Ref<number | null>> } | null>(
   null,
@@ -60,86 +56,46 @@ const sections = computed(() => createAdminSections((key) => t(key)));
 const visibleSections = computed(() =>
   filterAdminSections(sections.value, (permission) => auth.can(permission)),
 );
-const mobileDestinations = [
-  'admin-dashboard',
-  'admin-organizations',
-  'admin-accounts',
-  'admin-modules',
-  'admin-settings',
-];
-const menuLinks = (items: { name: string; icon: MenuLink['icon']; label: string }[]): MenuLink[] =>
-  items.map((item) => ({ routeName: item.name, icon: item.icon, label: item.label }));
-const navigation = computed(() =>
-  menuLinks(
-    mobileDestinations.flatMap((name) =>
-      visibleSections.value
-        .flatMap((section) => section.items)
-        .filter((item) => item.name === name),
-    ),
-  ),
+const access = useWorkspaceAccess();
+const operations = useOperationsCenter();
+const pendingContext = computed(() => route.meta.workspaceTool && !operations.contextLoaded);
+const notificationsUnavailable = computed(
+  () =>
+    route.name === 'universal-notifications' &&
+    workspaceNotificationAccess(access.value) === 'unavailable',
 );
-const workspaceLinks = computed<MenuLink[]>(() => {
-  const destinations = workspaceDestinations
-    .filter(
-      ({ routeName }) =>
-        routeName !== 'universal-notifications' ||
-        (auth.can('notifications.use') && operations.availableModules.includes('notifications')),
-    )
-    .map(({ routeName, menuLabelKey, labelKey, icon }) => ({
-      routeName,
-      label: t(menuLabelKey ?? labelKey),
-      icon,
-    }));
-  if (auth.can('chat.use') && operations.availableModules.includes('chat')) {
-    const { routeName, labelKey, icon } = workspaceChatDestination;
-    destinations.push({ routeName, label: t(labelKey), icon });
-  }
-  return destinations;
-});
-const workspaceGroups = computed<MenuGroup[]>(() => [
-  ...visibleSections.value.map((section) => ({
+const toolBlocked = computed(
+  () =>
+    pendingContext.value ||
+    ((route.meta.workspaceTool || route.name === 'admin-dashboard') &&
+      !canOpenWorkspacePage(String(route.name), access.value)),
+);
+async function retryContext() {
+  await operations.ensureOrganization(true).catch(() => undefined);
+}
+const groups = computed<MenuGroup[]>(() => {
+  if (
+    !String(route.name).startsWith('admin-') ||
+    activeRoute.value === 'admin-profile' ||
+    activeRoute.value === 'admin-security' ||
+    route.meta.interfaceSettings
+  )
+    return [];
+  return visibleSections.value.map((section) => ({
     key: section.key,
     title: section.title,
-    links: menuLinks(section.items),
-  })),
-  {
-    key: 'site',
-    title: t('nav.main'),
-    links: [
-      ...workspaceLinks.value,
-      { routeName: 'drive', label: t('nav.drive'), icon: FolderOpen },
-      { routeName: 'catalog', label: t('admin.customerSite'), icon: ExternalLink },
-    ],
-  },
-]);
-const hasWorkspaceTabs = computed(() => isWorkspaceDestination(route.name));
-const groups = computed(() =>
-  workspaceGroups.value
-    .map((group) => ({
-      ...group,
-      links: group.links.filter(
-        (link) =>
-          !mobileDestinations.includes(link.routeName) &&
-          !(hasWorkspaceTabs.value && isWorkspaceDestination(link.routeName)),
-      ),
-    }))
-    .filter((group) => group.links.length),
-);
+    links: section.items.map((item): MenuLink => ({
+      routeName: item.name,
+      icon: item.icon,
+      label: item.label,
+    })),
+  }));
+});
 const sidebar = computed<WorkspaceSidebar>(() => ({
   id: 'admin',
   label: t('admin.navigation'),
-  home: { name: 'admin-dashboard' },
-  groups: workspaceGroups.value.map((group) =>
-    group.key === 'operations'
-      ? {
-          ...group,
-          links: [
-            ...group.links,
-            { routeName: adminInterfaceRoute, label: t('nav.interfaceSettings'), icon: Monitor },
-          ],
-        }
-      : group,
-  ),
+  home: { name: 'workspace' },
+  groups: groups.value,
 }));
 const activeRoute = computed(() => normalizeAdminRouteName(activeNavigationRoute(route)));
 const currentLabel = computed(
@@ -150,29 +106,16 @@ const currentLabel = computed(
 );
 const pageLabel = computed(() => {
   if (route.meta.interfaceSettings) return t('nav.interfaceSettings');
-  if (route.name === 'admin-dashboard') return t('admin.dashboardTitle');
+  if (activeRoute.value === 'admin-profile') return t('coreProfile.title');
+  if (activeRoute.value === 'admin-security') return t('admin.security');
+  const workspaceLink = workspaceDestinations.find((link) => link.routeName === activeRoute.value);
+  if (workspaceLink) return t(workspaceLink.labelKey);
   if (route.name === 'admin-superadmin') return t('platformAdmin.title');
-  if (activeRoute.value === 'admin-security' || activeRoute.value === 'admin-profile')
-    return currentLabel.value;
   return (
     breadcrumbs(route.name, route.params, (key) => t(key), currentLabel.value).at(-1)?.label ??
     currentLabel.value
   );
 });
-async function logout(): Promise<void> {
-  await auth.logout();
-  await router.replace({ name: 'admin-login' });
-}
-
-watch(
-  () => auth.isAuthenticated,
-  (authenticated) => {
-    if (!authenticated && route.name !== 'admin-login') {
-      void router.replace({ name: 'admin-login', query: { redirect: route.fullPath } });
-    }
-  },
-);
-
 onMounted(() => {
   if (!String(route.name).startsWith('admin-')) return;
   const guard = prefetchGuard.begin();
@@ -197,14 +140,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <AppWorkspaceShell
-    class="admin"
+  <AppWorkspaceSection
     main-id="admin-main"
-    :items="navigation"
-    :navigation-groups="workspaceGroups"
-    :session-action="{ kind: 'signOut' }"
-    show-core-profile
-    @sign-out="logout"
+    :items="[]"
     :active-route="activeRoute"
     :groups="groups"
     :sidebar="sidebar"
@@ -213,8 +151,6 @@ onMounted(() => {
       auth.can(organizationResource.permission)
     "
     :page-label="pageLabel"
-    compact-content
-    wrap-actions
   >
     <template
       v-if="currentResourceTotal !== null"
@@ -234,18 +170,34 @@ onMounted(() => {
         </template>
       </i18n-t>
     </template>
-    <template #header-actions="{ desktop }">
-      <WorkspaceShellControls
-        :show-notifications="!hasWorkspaceTabs"
-        :show-back="desktop"
-        compact
-      />
-    </template>
+    <AppPage
+      v-if="auth.isAuthenticated && toolBlocked"
+      :loading="pendingContext && !operations.contextError"
+      :error-kind="
+        pendingContext
+          ? resolvePageErrorKind(operations.contextError)
+          : notificationsUnavailable
+            ? undefined
+            : 'access-denied'
+      "
+      :error="
+        pendingContext && operations.contextError
+          ? resolveErrorMessage(operations.contextError)
+          : notificationsUnavailable
+            ? t('workspace.notificationServiceUnavailable')
+            : null
+      "
+      @retry="retryContext"
+    >
+      <template #header>
+        <AppPageHeader :title="pageLabel" />
+      </template>
+    </AppPage>
     <RouterView
-      v-if="auth.isAuthenticated"
+      v-else-if="auth.isAuthenticated"
       :key="coreAdminSessionEpoch"
     />
-  </AppWorkspaceShell>
+  </AppWorkspaceSection>
 </template>
 
 <style scoped>

@@ -4,10 +4,9 @@ import { useI18n } from 'vue-i18n';
 import { coreSecurity, type CoreOwnSession } from '@/shared/api/core/security';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useAdminOperation } from './useAdminOperation';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppSessionList, { type AppSessionItem } from '@/shared/ui/settings/AppSessionList.vue';
+import type { AppSessionItem } from '@/shared/ui/settings/AppSessionList.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
-import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
+import AppSessionSettingsSection from '@/shared/ui/settings/AppSessionSettingsSection.vue';
 
 const { t } = useI18n();
 const reads = useAdminOperation();
@@ -98,46 +97,24 @@ onMounted(load);
 </script>
 
 <template>
-  <AppCollectionPage
+  <AppSessionSettingsSection
     :title="$t('coreSecurity.sessionsTitle')"
-    :heading-level="2"
     title-visually-hidden
-    header-size="m"
+    :sessions="sessionItems"
     :loading="loading"
-    loading-variant="card"
     :error="error || null"
-    :empty="sessions.length === 0 ? $t('security.noSession') : null"
-    :show-pagination="false"
-    @retry="load"
+    :busy="busy"
+    :can-revoke-others="others.length > 0"
+    @refresh="load"
+    @revoke="confirmSession"
+    @revoke-others="confirm('others')"
   >
-    <template #header-actions>
-      <AppButton
-        icon="restart"
-        :label="$t('coreSecurity.refreshSessions')"
-        variant="secondary"
-        :loading="loading"
-        :disabled="busy"
-        @click="load"
-      />
-      <AppButton
-        variant="secondary"
-        :disabled="loading || busy || others.length === 0"
-        @click="confirm('others')"
-      >
-        {{ $t('security.revokeOthers') }}
-      </AppButton>
-    </template>
     <template
       v-if="success"
-      #toolbar
+      #status
     >
       <p role="status">{{ success }}</p>
     </template>
-    <AppSessionList
-      :sessions="sessionItems"
-      :busy="busy"
-      @revoke="confirmSession"
-    />
     <template #overlays>
       <AppConfirmDialog
         :model-value="target !== null"
@@ -167,5 +144,5 @@ onMounted(load);
         </p>
       </AppConfirmDialog>
     </template>
-  </AppCollectionPage>
+  </AppSessionSettingsSection>
 </template>

@@ -1,17 +1,22 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
+import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import type { AppMetadataItem } from '@/shared/ui/surfaces/AppMetadataList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import { formatDateTime } from '@/shared/formatting/date';
 import { computed } from 'vue';
 import {
+  activeDeviceSession,
   canDevice,
   deviceActions,
   type DeviceAction,
   type DeviceDetail,
   type DeviceEnrollment,
 } from './api';
-import { deviceActionLabelKeys, deviceLabel } from './deviceActionLabels';
+import { deviceActionLabelKeys, deviceLabel, deviceTitle } from './deviceActionLabels';
 import { useEducationFeedback } from '../resources';
 import { isDiagnosticCode } from '@/shared/i18n/codeLabel';
 import { useEducationI18n } from '../i18n';
@@ -28,17 +33,101 @@ const errorCode = computed(() => {
   const code = props.device.lastError?.code;
   return isDiagnosticCode(code) ? code : undefined;
 });
-const session = computed(() => props.device.sessions.find((item) => item.status !== 'CLOSED'));
-const lastSession = computed(() => session.value ?? props.device.sessions[0]);
+const session = computed(() => activeDeviceSession(props.device));
+const visibleSession = computed(() =>
+  props.device.sessions.find(
+    (item) =>
+      item.id === session.value?.id &&
+      item.deviceId === props.device.id &&
+      item.status !== 'CLOSED',
+  ),
+);
 const lastConfirmed = computed(() =>
   props.device.commands.find((command) => command.acknowledgedAt),
 );
 const date = (value: string | null) => formatDateTime(value, locale.value, props.timezone);
+const metadata = computed<AppMetadataItem[]>(() => {
+  const { device } = props;
+  return [
+    { label: t('education.classroom'), value: device.classroomName || t('education.noClassroom') },
+    {
+      key: 'status',
+      label: t('education.deviceState'),
+      value: t(`education.device_${device.status.toLowerCase()}`),
+    },
+    {
+      label: t('education.connection'),
+      value: t(device.online ? 'education.online' : 'education.device_offline'),
+    },
+    { label: t('education.lastHeartbeat'), value: date(device.lastSeenAt) },
+    {
+      label: t('education.enrollment'),
+      value: t(`education.enrollment_${device.enrollmentState}`),
+    },
+    { label: t('education.agentVersion'), value: device.agentVersion || null },
+    {
+      key: 'session',
+      label: t('education.sessionState'),
+      value: session.value
+        ? t(`education.session_${session.value.status.toLowerCase()}`)
+        : t('education.noSessions'),
+    },
+    ...(session.value?.desiredStatus && session.value.desiredStatus !== session.value.status
+      ? [
+          {
+            label: t('education.requestedSessionState'),
+            value: t(`education.session_${session.value.desiredStatus.toLowerCase()}`),
+          },
+        ]
+      : []),
+    {
+      label: t('education.students'),
+      value: visibleSession.value ? personLabel(visibleSession.value.studentName) : null,
+    },
+    {
+      label: t('education.lastConfirmedAction'),
+      value: lastConfirmed.value
+        ? `${deviceLabel('deviceCommand', lastConfirmed.value.kind, t)} · ${date(lastConfirmed.value.acknowledgedAt)}`
+        : null,
+    },
+  ];
+});
 </script>
 
 <template>
-  <section class="device-details">
-    <h3>{{ t('education.computerNumber', { number: device.number }) }} · {{ device.name }}</h3>
+  <AppEntityPage
+    class="device-details"
+    :title="deviceTitle(device, t)"
+    :heading-level="3"
+    header-size="m"
+    :metadata="metadata"
+  >
+    <template #actions>
+      <template
+        v-for="action in deviceActions"
+        :key="action"
+      >
+        <AppButton
+          v-if="canDevice(device, action)"
+          type="button"
+          :disabled="busy"
+          :data-action="action"
+          @click="emit('action', action)"
+          variant="soft"
+          size="s"
+        >
+          {{ t(`education.${deviceActionLabelKeys[action]}`) }}
+        </AppButton>
+      </template>
+    </template>
+    <template #metadata-value="{ item, value }">
+      <span
+        :data-device-status="item.key === 'status' ? '' : undefined"
+        :data-device-session-status="item.key === 'session' ? '' : undefined"
+      >
+        {{ value ?? '—' }}
+      </span>
+    </template>
     <p
       v-if="device.testAdapter"
       role="status"
@@ -46,42 +135,6 @@ const date = (value: string | null) => formatDateTime(value, locale.value, props
     >
       {{ t('education.testSessionMode') }}
     </p>
-    <dl>
-      <dt>{{ t('education.classroom') }}</dt>
-      <dd>{{ device.classroomName || t('education.noClassroom') }}</dd>
-      <dt>{{ t('education.deviceState') }}</dt>
-      <dd data-device-status>{{ t(`education.device_${device.status.toLowerCase()}`) }}</dd>
-      <dt>{{ t('education.connection') }}</dt>
-      <dd>{{ t(device.online ? 'education.online' : 'education.device_offline') }}</dd>
-      <dt>{{ t('education.lastHeartbeat') }}</dt>
-      <dd>{{ date(device.lastSeenAt) }}</dd>
-      <dt>{{ t('education.enrollment') }}</dt>
-      <dd>{{ t(`education.enrollment_${device.enrollmentState}`) }}</dd>
-      <dt>{{ t('education.agentVersion') }}</dt>
-      <dd>{{ device.agentVersion || '—' }}</dd>
-      <dt>{{ t('education.sessionState') }}</dt>
-      <dd data-device-session-status>
-        {{
-          lastSession
-            ? t(`education.session_${lastSession.status.toLowerCase()}`)
-            : t('education.noSessions')
-        }}
-      </dd>
-      <template v-if="session?.desiredStatus && session.desiredStatus !== session.status">
-        <dt>{{ t('education.requestedSessionState') }}</dt>
-        <dd>{{ t(`education.session_${session.desiredStatus.toLowerCase()}`) }}</dd>
-      </template>
-      <dt>{{ t('education.students') }}</dt>
-      <dd>{{ session?.studentName || '—' }}</dd>
-      <dt>{{ t('education.lastConfirmedAction') }}</dt>
-      <dd>
-        {{
-          lastConfirmed
-            ? `${deviceLabel('deviceCommand', lastConfirmed.kind, t)} · ${date(lastConfirmed.acknowledgedAt)}`
-            : '—'
-        }}
-      </dd>
-    </dl>
     <div v-if="device.progress">
       <p>
         {{ deviceLabel('stage', device.progress.stage, t) }}
@@ -122,77 +175,34 @@ const date = (value: string | null) => formatDateTime(value, locale.value, props
       <code>{{ enrollment.code }}</code>
       · {{ date(enrollment.expiresAt) }}
     </p>
-    <div class="app-inline-actions">
-      <template
-        v-for="action in deviceActions"
-        :key="action"
+    <AppPageSection
+      :title="t('education.commandHistory')"
+      :heading-level="4"
+    >
+      <AppItemList
+        v-if="device.commands.length"
+        ordered
       >
-        <AppButton
-          v-if="canDevice(device, action)"
-          type="button"
-          :disabled="busy"
-          :data-action="action"
-          @click="emit('action', action)"
-          variant="soft"
-          size="s"
+        <li
+          v-for="command in device.commands"
+          :key="command.id"
+          class="app-item-list__row"
         >
-          {{ t(`education.${deviceActionLabelKeys[action]}`) }}
-        </AppButton>
-      </template>
-    </div>
-    <h4>{{ t('education.commandHistory') }}</h4>
-    <AppItemList
-      v-if="device.commands.length"
-      ordered
-    >
-      <li
-        v-for="command in device.commands"
-        :key="command.id"
-        class="app-item-list__row"
+          <div>
+            <strong>{{ deviceLabel('deviceCommand', command.kind, t) }}</strong>
+            <p class="app-secondary-text">
+              {{ deviceLabel('command', command.status, t) }} ·
+              {{ date(command.createdAt) }}
+            </p>
+          </div>
+        </li>
+      </AppItemList>
+      <p
+        v-else
+        class="app-secondary-text"
       >
-        <div>
-          <strong>{{ deviceLabel('deviceCommand', command.kind, t) }}</strong>
-          <p class="app-secondary-text">
-            {{ deviceLabel('command', command.status, t) }} ·
-            {{ date(command.createdAt) }}
-          </p>
-        </div>
-      </li>
-    </AppItemList>
-    <p
-      v-else
-      class="app-secondary-text"
-    >
-      {{ t('education.noCommands') }}
-    </p>
-  </section>
+        {{ t('education.noCommands') }}
+      </p>
+    </AppPageSection>
+  </AppEntityPage>
 </template>
-
-<style scoped>
-.device-details {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-}
-dl {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-8) var(--space-16);
-  margin: 0;
-}
-dt {
-  color: var(--text-2);
-}
-dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-@media (max-width: 420px) {
-  dl {
-    grid-template-columns: 1fr;
-  }
-  dd {
-    margin-bottom: var(--space-8);
-  }
-}
-</style>

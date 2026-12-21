@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { computed, ref, watch } from 'vue';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
@@ -164,7 +165,12 @@ const matchesStudent = (person: { name: string }) =>
 const matchingRoster = computed(() => roster.value.filter(matchesStudent));
 const matchingCompactRoster = computed(() => compactRoster.value.filter(matchesStudent));
 const compactColumns = computed<AppDataTableColumn<Participant>[]>(() => [
-  { key: 'name', label: t('education.students'), mobile: 'primary' },
+  {
+    key: 'name',
+    label: t('education.students'),
+    mobile: 'primary',
+    value: (row) => personLabel(row.name),
+  },
   { key: 'status', label: t('education.attendance'), showMobileLabel: false },
 ]);
 function update(lessonId: string, studentId: string, participant: Participant | undefined): void {
@@ -340,13 +346,13 @@ function markFromRow(item: MenuItem, person: Participant): void {
             :to="`/students/${row.id}`"
             class="app-compact-link"
           >
-            {{ row.name }}
+            {{ personLabel(row.name) }}
           </RouterLink>
         </template>
         <template #cell-status="{ row }">
           <EducationAttendanceCell
             :id="`attendance-${selectedColumn.lesson.id}-${row.id}`"
-            :label="`${row.name} · ${t('education.attendance')}`"
+            :label="`${personLabel(row.name)} · ${t('education.attendance')}`"
             :status="row.status"
             :reason="marking.reason(selectedColumn.lesson)"
             :state="marking.cell(selectedColumn.lesson.id, row.id)"
@@ -410,7 +416,7 @@ function markFromRow(item: MenuItem, person: Participant): void {
                 :to="`/students/${student.id}`"
                 class="app-compact-link"
               >
-                {{ student.name }}
+                {{ personLabel(student.name) }}
               </RouterLink>
             </th>
             <td
@@ -419,7 +425,7 @@ function markFromRow(item: MenuItem, person: Participant): void {
             >
               <EducationAttendanceCell
                 :id="`attendance-${column.lesson.id}-${student.id}`"
-                :label="`${student.name} · ${date(column.lesson.startsAt)} · ${lessonTime(column.lesson.startsAt)} · ${column.lesson.title}`"
+                :label="`${personLabel(student.name)} · ${date(column.lesson.startsAt)} · ${lessonTime(column.lesson.startsAt)} · ${column.lesson.title}`"
                 :status="people.get(column.lesson.id)?.get(student.id)?.status"
                 :reason="marking.reason(column.lesson)"
                 :state="marking.cell(column.lesson.id, student.id)"

@@ -17,6 +17,9 @@ interface Props extends PaginationOptions {
   headingLevel?: 1 | 2;
   headerSize?: 'm' | 'l';
   headerVisuallyHidden?: boolean;
+  showHeader?: boolean;
+  compact?: boolean;
+  compactStates?: boolean;
   containedBody?: boolean;
   titleVisuallyHidden?: boolean;
   titleClass?: string;
@@ -48,6 +51,9 @@ const props = withDefaults(defineProps<Props>(), {
   headingLevel: 1,
   headerSize: 'l',
   headerVisuallyHidden: false,
+  showHeader: true,
+  compact: false,
+  compactStates: false,
   containedBody: false,
   titleVisuallyHidden: false,
   titleClass: undefined,
@@ -104,7 +110,10 @@ const showPager = computed(
   <AppPage
     class="app-collection-page"
     :width="props.width"
+    :embedded="props.headingLevel === 2"
     :header-visually-hidden="props.headerVisuallyHidden"
+    :compact="props.compact"
+    :compact-states="props.compactStates"
     :contained-body="props.containedBody"
     :loading="props.loading"
     :loading-variant="props.loadingVariant"
@@ -119,7 +128,10 @@ const showPager = computed(
     @retry="emit('retry')"
     @clear-search="emit('clear-search')"
   >
-    <template #header="{ blocked }">
+    <template
+      v-if="props.showHeader"
+      #header="{ blocked }"
+    >
       <AppPageHeader
         :title="props.title"
         :icon="props.icon"
@@ -136,6 +148,12 @@ const showPager = computed(
           #description
         >
           <slot name="description" />
+        </template>
+        <template
+          v-if="$slots.summary && !blocked"
+          #summary
+        >
+          <slot name="summary" />
         </template>
         <template
           v-if="$slots.status && !blocked"
@@ -209,10 +227,11 @@ const showPager = computed(
     </template>
 
     <template
-      v-if="showPager"
+      v-if="showPager || $slots.footer"
       #footer
     >
       <AppPagination
+        v-if="showPager"
         :mode="props.mode"
         :offset="props.offset"
         :limit="props.limit"
@@ -240,6 +259,7 @@ const showPager = computed(
           <slot name="pagination-start" />
         </template>
       </AppPagination>
+      <slot name="footer" />
     </template>
   </AppPage>
 </template>

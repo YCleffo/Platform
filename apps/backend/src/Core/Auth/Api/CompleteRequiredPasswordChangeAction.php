@@ -7,6 +7,7 @@ namespace App\Core\Auth\Api;
 use App\Api\Shared\ApiMessage;
 use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\ChangePassword;
+use App\Core\Auth\Application\ExternalSessionUnavailableException;
 use App\Core\Auth\Application\PasswordChangeRejectedException;
 use App\Core\Client\Domain\ClientContext;
 use Psr\Http\Message\ResponseInterface;
@@ -34,6 +35,8 @@ final readonly class CompleteRequiredPasswordChangeAction
                 $newPassword,
                 ClientContext::fromRequest($request),
             );
+        } catch (ExternalSessionUnavailableException) {
+            return $responses->error(ApiMessage::AUTH_LOGIN_UNAVAILABLE, httpCode: Status::SERVICE_UNAVAILABLE);
         } catch (PasswordChangeRejectedException) {
             return $responses->error(ApiMessage::AUTH_INVALID_CREDENTIALS, httpCode: Status::UNPROCESSABLE_ENTITY);
         }

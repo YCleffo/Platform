@@ -5,14 +5,19 @@ import type { OwnPrivacyRequest, PrivacyDeadline } from '@/shared/api/core/priva
 import { formatDateTime } from '@/shared/formatting/date';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
-import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppMetadataList, { type AppMetadataItem } from '@/shared/ui/surfaces/AppMetadataList.vue';
-import PrivacyRequestStatus from './PrivacyRequestStatus.vue';
 import { usePrivacyRequestLabel } from './usePrivacyRequestLabel';
 
-const props = defineProps<{ request: OwnPrivacyRequest; additionalMetadata?: AppMetadataItem[] }>();
+const props = withDefaults(
+  defineProps<{
+    request: OwnPrivacyRequest;
+    additionalMetadata?: AppMetadataItem[];
+    headingLevel?: 2 | 3;
+  }>(),
+  { headingLevel: 2 },
+);
 defineSlots<{
-  'status-actions'?: () => unknown;
   context?: () => unknown;
   'summary-footer'?: () => unknown;
   'deadline-actions'?: (props: { deadline: PrivacyDeadline }) => unknown;
@@ -58,20 +63,14 @@ function deadlineDates(deadline: PrivacyDeadline): AppMetadataItem[] {
 </script>
 
 <template>
-  <AppSettingsSection>
-    <div class="privacy-request-details__summary">
-      <header class="privacy-request-details__summary-header">
-        <PrivacyRequestStatus :status="request.status" />
-        <slot name="status-actions" />
-      </header>
-      <slot name="context" />
-      <AppMetadataList :items="metadata" />
-      <slot name="summary-footer" />
-    </div>
-  </AppSettingsSection>
-  <AppSettingsSection
+  <AppPageSection>
+    <slot name="context" />
+    <AppMetadataList :items="metadata" />
+    <slot name="summary-footer" />
+  </AppPageSection>
+  <AppPageSection
     :title="t('corePrivacy.deadlines')"
-    :heading-level="3"
+    :heading-level="headingLevel"
   >
     <AppContentState
       :empty="request.deadlines.length === 0 ? t('corePrivacy.noDeadline') : undefined"
@@ -103,24 +102,14 @@ function deadlineDates(deadline: PrivacyDeadline): AppMetadataItem[] {
         </li>
       </ul>
     </AppContentState>
-  </AppSettingsSection>
+  </AppPageSection>
 </template>
 
 <style scoped>
-.privacy-request-details__summary,
 .privacy-request-details__deadlines,
 .privacy-request-details__deadline {
   display: grid;
   gap: var(--space-12);
-  min-width: 0;
-}
-
-.privacy-request-details__summary-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
   min-width: 0;
 }
 

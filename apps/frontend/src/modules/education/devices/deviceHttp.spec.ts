@@ -43,7 +43,7 @@ it('sends one /api prefix and serializes device mutation objects once through th
   expect([create?.[1]?.method, update?.[1]?.method]).toEqual(['POST', 'PUT']);
   for (const [, options] of fetch.mock.calls) {
     expect(JSON.parse(String(options?.body))).toEqual(payload);
-    expect(new Headers(options?.headers).get('X-Education-Organization')).toBe(org);
+    expect(new Headers(options?.headers).get('X-Platform-Organization')).toBe(org);
     expect(new Headers(options?.headers).get('Authorization')).toBe('Bearer core-access');
   }
 });

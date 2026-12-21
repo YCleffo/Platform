@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\DeviceManagement\Api;
 
 use App\Api\Shared\ApiMessage;
+use App\Api\Shared\OrganizationInput;
 use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\DeviceManagement\Application\DeviceAccess;
 use App\DeviceManagement\Application\DeviceError;
 use App\DeviceManagement\Application\DeviceIdentity;
 use App\DeviceManagement\Application\DeviceService;
+use App\Shared\Application\HttpError;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Router\CurrentRoute;
@@ -52,7 +54,7 @@ final readonly class DeviceAction
                 return $responses->success($service->agentEnroll($body))->withStatus(201);
             }
             $identity = AuthenticatedIdentity::fromRequest($request);
-            $scope = $access->scope($identity, $request->getHeaderLine('X-Education-Organization'));
+            $scope = $access->scope($identity, OrganizationInput::Header->resolve($request, required: false));
             if ($request->getMethod() === 'GET') {
                 return $responses->success($service->read($operation, $scope, $request->getQueryParams(), $id));
             }
@@ -62,7 +64,7 @@ final readonly class DeviceAction
                 ['create_classroom', 'create_device'],
                 true,
             ) ? 201 : 200);
-        } catch (DeviceError $error) {
+        } catch (DeviceError|HttpError $error) {
             $code = match ($error->status) {
                 403 => ApiMessage::AUTH_PERMISSION_DENIED, 404 => ApiMessage::HTTP_NOT_FOUND,
                 503 => ApiMessage::HTTP_SERVICE_UNAVAILABLE, default => ApiMessage::VALIDATION_FAILED,

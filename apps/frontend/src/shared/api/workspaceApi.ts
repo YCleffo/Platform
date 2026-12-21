@@ -1,6 +1,7 @@
 import { ApiError, ApiResponseError } from '@/shared/api/errors';
 import { readPreferences, type WorkspacePreferences } from './workspacePreferences';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 export type { WorkspacePreferences } from './workspacePreferences';
 
 export interface WorkspaceSummaryItem {
@@ -120,17 +121,23 @@ export interface WorkspaceSearchResponse {
   hasMore?: boolean;
 }
 
-export type WorkspaceOperationStatus =
-  | 'pending'
-  | 'queued'
-  | 'running'
-  | 'undoable'
-  | 'scheduled'
-  | 'deferred'
-  | 'completed'
-  | 'failed'
-  | 'cancelled'
-  | 'undone';
+const operationStatuses = [
+  'pending',
+  'queued',
+  'running',
+  'undoable',
+  'scheduled',
+  'deferred',
+  'completed',
+  'committed',
+  'failed',
+  'cancelled',
+  'undone',
+] as const;
+export type WorkspaceOperationStatus = (typeof operationStatuses)[number];
+
+const operationModes = ['immediate', 'reversible', 'deferred', 'background'] as const;
+type WorkspaceOperationMode = (typeof operationModes)[number];
 
 export interface WorkspaceOperation {
   id: string;
@@ -138,6 +145,8 @@ export interface WorkspaceOperation {
   title: string;
   description?: string | null;
   status: WorkspaceOperationStatus;
+  mode?: WorkspaceOperationMode;
+  revision?: number;
   progress?: number | null;
   canUndo?: boolean;
   undoDeadline?: string | null;
@@ -159,6 +168,7 @@ export interface WorkspaceOperationsResponse {
   items: WorkspaceOperation[];
   activeCount: number;
   total: number;
+  hasMore?: boolean;
 }
 
 export interface ExecuteWorkspaceActionPayload {
@@ -167,6 +177,8 @@ export interface ExecuteWorkspaceActionPayload {
   targetId?: string;
   organizationId?: string;
   confirmed?: boolean;
+  mode?: Exclude<WorkspaceOperationMode, 'background'>;
+  delaySeconds?: number;
   params?: Record<string, unknown>;
 }
 
@@ -208,15 +220,9 @@ export interface RestoreConflictDetails {
   suggestedName?: string;
 }
 
-function orgHeaders(organizationId?: string | null): Record<string, string> | undefined {
-  return organizationId ? { 'X-Education-Organization': organizationId } : undefined;
-}
-
 function normalizeWorkspaceRoute(route: unknown): string | undefined {
   if (typeof route !== 'string' || route === '') return undefined;
-  if (route === '/workspace/search') return '/search';
-  if (route === '/workspace/trash') return '/trash';
-  if (route === '/workspace/operations') return '/workspace';
+
   return route;
 }
 
@@ -224,43 +230,44 @@ function asObject(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 }
 
-export function normalizeWorkspaceOperation(rawInput: unknown): WorkspaceOperation {
+export function normalizeWorkspaceOperation(rawInput: unknown): WorkspaceOperation | null {
   const envelope = asObject(rawInput);
   const raw =
     envelope.operation && typeof envelope.operation === 'object'
       ? asObject(envelope.operation)
       : envelope;
-  const status = (
-    typeof raw.status === 'string' ? raw.status : 'pending'
-  ) as WorkspaceOperationStatus;
+  const status = operationStatuses.find((value) => value === raw.status);
+  const mode = operationModes.find((value) => value === raw.mode);
+  const revision = raw.revision;
   const actionCode =
     typeof raw.actionCode === 'string'
       ? raw.actionCode
       : typeof raw.actionKey === 'string'
         ? raw.actionKey
         : '';
+  if (
+    typeof raw.id !== 'string' ||
+    !raw.id.trim() ||
+    !actionCode.trim() ||
+    !status ||
+    (raw.mode !== undefined && !mode) ||
+    (revision !== undefined &&
+      (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1))
+  )
+    return null;
   return {
-    ...(raw as Partial<WorkspaceOperation>),
-    id: String(raw.id ?? ''),
+    id: raw.id,
+    mode,
+    revision,
     actionCode,
     title: typeof raw.title === 'string' && raw.title !== '' ? raw.title : actionCode,
     description: typeof raw.description === 'string' ? raw.description : null,
     status,
     progress: typeof raw.progress === 'number' ? raw.progress : null,
-    canUndo: typeof raw.canUndo === 'boolean' ? raw.canUndo : status === 'undoable',
+    canUndo: status === 'undoable' && raw.canUndo !== false,
     undoDeadline: typeof raw.undoDeadline === 'string' ? raw.undoDeadline : null,
-    canCancel:
-      typeof raw.canCancel === 'boolean'
-        ? raw.canCancel
-        : status === 'pending' ||
-          status === 'queued' ||
-          status === 'running' ||
-          status === 'scheduled' ||
-          status === 'deferred',
-    canRetry:
-      typeof raw.canRetry === 'boolean'
-        ? raw.canRetry
-        : status === 'failed' || status === 'cancelled',
+    canCancel: raw.canCancel === true,
+    canRetry: raw.canRetry === true,
     errorMessage: typeof raw.errorMessage === 'string' ? raw.errorMessage : null,
     errorCode: typeof raw.errorCode === 'string' ? raw.errorCode : null,
     scheduledFor:
@@ -283,14 +290,33 @@ export function normalizeWorkspaceOperation(rawInput: unknown): WorkspaceOperati
   };
 }
 
+function requireOperation(
+  raw: unknown,
+  path: string,
+  organizationId?: string | null,
+  id?: string,
+  statuses?: readonly WorkspaceOperationStatus[],
+): WorkspaceOperation {
+  const operation = normalizeWorkspaceOperation(raw);
+  if (
+    !operation ||
+    (organizationId && organizationId !== operation.organizationId) ||
+    (id !== undefined && id !== operation.id) ||
+    (statuses && !statuses.includes(operation.status))
+  ) {
+    throw new ApiResponseError(path);
+  }
+  return operation;
+}
+
 function normalizeTrashCategory(entityType: string): string {
   switch (entityType) {
     case 'storage.file':
-      return 'files';
     case 'media.asset':
-      return 'documents';
+      return 'files';
+    case 'activity.definition':
     case 'activity.item':
-      return 'tests';
+      return 'activities';
     case 'education.homework':
       return 'homework';
     default:
@@ -306,7 +332,7 @@ function normalizeTrashItem(rawInput: unknown): TrashItem {
     id: String(raw.id ?? ''),
     entityType,
     entityId: String(raw.entityId ?? ''),
-    category: typeof raw.category === 'string' ? raw.category : normalizeTrashCategory(entityType),
+    category: normalizeTrashCategory(entityType),
     title: typeof raw.title === 'string' ? raw.title : String(raw.entityId ?? ''),
     subtitle: typeof raw.subtitle === 'string' ? raw.subtitle : null,
     originalPath: typeof raw.originalPath === 'string' ? raw.originalPath : null,
@@ -365,12 +391,7 @@ function normalizeDashboard(rawInput: unknown): WorkspaceDashboardResponse {
           return {
             id: String(s.id ?? `item-${subIdx}`),
             title: String(s.title ?? s.actionKey ?? s.name ?? s.id ?? ''),
-            subtitle:
-              typeof s.subtitle === 'string'
-                ? s.subtitle
-                : typeof s.entityType === 'string'
-                  ? s.entityType
-                  : undefined,
+            subtitle: typeof s.subtitle === 'string' ? s.subtitle : undefined,
             route: normalizeWorkspaceRoute(s.route),
             status: typeof s.status === 'string' ? s.status : undefined,
           };
@@ -508,7 +529,7 @@ export const workspaceApi = {
       method: 'GET',
       retryTransient: false,
       query: studentId || view ? { studentId, view } : undefined,
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       signal,
     });
     return normalizeDashboard(raw);
@@ -534,7 +555,7 @@ export const workspaceApi = {
         offset: params.offset,
         scope: params.scope,
       },
-      headers: orgHeaders(params.organizationId),
+      headers: organizationHeaders(params.organizationId),
       signal,
     });
     return normalizeSearchResponse(raw);
@@ -545,18 +566,28 @@ export const workspaceApi = {
     signal?: AbortSignal,
   ): Promise<ExecuteWorkspaceActionResponse> {
     const { organizationId, ...body } = payload;
+    const path = '/workspace/actions/execute';
     const raw = await coreAdminHttp.request<ExecuteWorkspaceActionResponse | WorkspaceOperation>(
-      '/workspace/actions/execute',
+      path,
       {
         method: 'POST',
         body,
-        headers: orgHeaders(organizationId),
+        headers: organizationHeaders(organizationId),
         signal,
       },
     );
     const obj = asObject(raw);
+    const expected = {
+      immediate: 'completed',
+      reversible: 'undoable',
+      deferred: 'pending',
+    } as const;
+    const mode = body.mode ?? 'immediate';
+    const operation = requireOperation(raw, path, organizationId, undefined, [expected[mode]]);
+    if (operation.actionCode !== body.actionCode || (operation.mode && operation.mode !== mode))
+      throw new ApiResponseError(path);
     return {
-      operation: normalizeWorkspaceOperation(obj.operation ?? obj),
+      operation,
       result: obj.result,
       undoToken: typeof obj.undoToken === 'string' ? obj.undoToken : undefined,
     };
@@ -565,7 +596,7 @@ export const workspaceApi = {
   async saveUpload(organizationId: string, batchId: string): Promise<WorkspaceOperation> {
     const raw = await coreAdminHttp.request<unknown>('/workspace/operations', {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: {
         actionKey: 'media.upload',
         entityType: 'workspace.upload',
@@ -573,10 +604,8 @@ export const workspaceApi = {
         status: 'completed',
       },
     });
-    const op = normalizeWorkspaceOperation(raw);
+    const op = requireOperation(raw, '/workspace/operations', organizationId);
     if (
-      !op.id ||
-      op.organizationId !== organizationId ||
       op.actionCode !== 'media.upload' ||
       op.entityType !== 'workspace.upload' ||
       op.entityId !== batchId ||
@@ -598,11 +627,13 @@ export const workspaceApi = {
         limit: params?.limit,
         offset: params?.offset,
       },
-      headers: orgHeaders(params?.organizationId),
+      headers: organizationHeaders(params?.organizationId),
       signal,
     });
     const obj = asObject(raw);
-    const items = Array.isArray(obj.items) ? obj.items.map(normalizeWorkspaceOperation) : [];
+    const path = '/workspace/operations';
+    if (!Array.isArray(obj.items)) throw new ApiResponseError(path);
+    const items = obj.items.map((item) => requireOperation(item, path, params?.organizationId));
     const activeCount =
       typeof obj.activeCount === 'number'
         ? obj.activeCount
@@ -614,6 +645,7 @@ export const workspaceApi = {
     return {
       items,
       activeCount,
+      hasMore: obj.hasMore === true,
       total: typeof obj.total === 'number' ? obj.total : items.length,
     };
   },
@@ -622,61 +654,51 @@ export const workspaceApi = {
     id: string,
     organizationId?: string | null,
   ): Promise<{ operation: WorkspaceOperation; restored: boolean }> {
-    const raw = await coreAdminHttp.request<Record<string, unknown>>(
-      `/workspace/operations/${encodeURIComponent(id)}/undo`,
-      {
-        method: 'POST',
-        body: {},
-        headers: orgHeaders(organizationId),
-      },
-    );
-    const op = normalizeWorkspaceOperation(raw?.operation ?? raw);
-    return {
-      operation: op,
-      restored: typeof raw?.restored === 'boolean' ? raw.restored : op.status === 'undone',
-    };
+    const path = `/workspace/operations/${encodeURIComponent(id)}/undo`;
+    const raw = await coreAdminHttp.request<Record<string, unknown>>(path, {
+      method: 'POST',
+      body: {},
+      headers: organizationHeaders(organizationId),
+    });
+    const operation = requireOperation(raw, path, organizationId, id, ['undone']);
+    if (raw.restored === false) throw new ApiResponseError(path);
+    return { operation, restored: true };
   },
 
   async cancelOperation(
     id: string,
     organizationId?: string | null,
   ): Promise<{ operation: WorkspaceOperation; cancelled: boolean }> {
-    const raw = await coreAdminHttp.request<Record<string, unknown>>(
-      `/workspace/operations/${encodeURIComponent(id)}/cancel`,
-      {
-        method: 'POST',
-        body: {},
-        headers: orgHeaders(organizationId),
-      },
-    );
-    const op = normalizeWorkspaceOperation(raw?.operation ?? raw);
-    return {
-      operation: op,
-      cancelled: typeof raw?.cancelled === 'boolean' ? raw.cancelled : op.status === 'cancelled',
-    };
+    const path = `/workspace/operations/${encodeURIComponent(id)}/cancel`;
+    const raw = await coreAdminHttp.request<Record<string, unknown>>(path, {
+      method: 'POST',
+      body: {},
+      headers: organizationHeaders(organizationId),
+    });
+    const operation = requireOperation(raw, path, organizationId, id, ['cancelled']);
+    if (raw.cancelled === false) throw new ApiResponseError(path);
+    return { operation, cancelled: true };
   },
 
   async retryOperation(
     id: string,
     organizationId?: string | null,
   ): Promise<{ operation: WorkspaceOperation }> {
-    const raw = await coreAdminHttp.request<Record<string, unknown>>(
-      `/workspace/operations/${encodeURIComponent(id)}/retry`,
-      {
-        method: 'POST',
-        body: {},
-        headers: orgHeaders(organizationId),
-      },
-    );
-    return {
-      operation: normalizeWorkspaceOperation(raw?.operation ?? raw),
-    };
+    const path = `/workspace/operations/${encodeURIComponent(id)}/retry`;
+    const raw = await coreAdminHttp.request<Record<string, unknown>>(path, {
+      method: 'POST',
+      body: {},
+      headers: organizationHeaders(organizationId),
+    });
+    const operation = requireOperation(raw, path, organizationId, id, ['completed', 'failed']);
+
+    return { operation };
   },
 
   async getTrashThumbnail(id: string, organizationId: string, signal?: AbortSignal): Promise<Blob> {
     return coreAdminHttp.binary(
       `/workspace/trash/${encodeURIComponent(id)}/thumbnail`,
-      { 'X-Education-Organization': organizationId },
+      organizationHeaders(organizationId) ?? {},
       signal,
     );
   },
@@ -693,7 +715,7 @@ export const workspaceApi = {
         limit: params?.limit,
         offset: params?.offset,
       },
-      headers: orgHeaders(params?.organizationId),
+      headers: organizationHeaders(params?.organizationId),
       signal,
     });
     const obj = asObject(raw);
@@ -718,12 +740,14 @@ export const workspaceApi = {
     const raw = await coreAdminHttp.request<Record<string, unknown>>('/workspace/trash', {
       method: 'POST',
       body,
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
     });
     const obj = asObject(raw);
     return {
       item: normalizeTrashItem(obj.item ?? obj),
-      operation: obj.operation ? normalizeWorkspaceOperation(obj.operation) : undefined,
+      operation: obj.operation
+        ? requireOperation(obj.operation, '/workspace/trash', organizationId)
+        : undefined,
     };
   },
 
@@ -736,7 +760,7 @@ export const workspaceApi = {
       {
         method: 'POST',
         body: options?.renameOnConflict ? { renameOnConflict: true } : {},
-        headers: orgHeaders(options?.organizationId),
+        headers: organizationHeaders(options?.organizationId),
       },
     );
     const obj = asObject(raw);
@@ -754,7 +778,7 @@ export const workspaceApi = {
       `/workspace/trash/${encodeURIComponent(id)}`,
       {
         method: 'DELETE',
-        headers: orgHeaders(organizationId),
+        headers: organizationHeaders(organizationId),
       },
     );
     const obj = asObject(raw);
@@ -768,7 +792,7 @@ export const workspaceApi = {
     return coreAdminHttp.request<{ purgedCount: number }>('/workspace/trash/empty', {
       method: 'POST',
       body: {},
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
     });
   },
 
@@ -778,7 +802,7 @@ export const workspaceApi = {
   ): Promise<WorkspacePreferences> {
     const data = await coreAdminHttp.request<unknown>('/workspace/preferences', {
       method: 'GET',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       signal,
     });
     return readPreferences(data, organizationId);
@@ -792,7 +816,7 @@ export const workspaceApi = {
     const data = await coreAdminHttp.request<unknown>('/workspace/preferences', {
       method: 'PUT',
       body: preference,
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       ...(signal ? { signal } : {}),
     });
     return readPreferences(data, organizationId);

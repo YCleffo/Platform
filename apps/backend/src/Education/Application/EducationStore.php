@@ -128,6 +128,11 @@ interface EducationStore
     public function journalResults(Scope $scope, array $lessonIds, ?string $studentId): array;
     /** @return array<string,mixed>|null */
     public function student(Scope $scope, string $id): ?array;
+    /**
+     * @param list<string> $ids
+     * @return array<string,string> Student ID => person ID in this teacher's scope
+     */
+    public function studentPersonIds(Scope $scope, array $ids): array;
     /** @return list<array{id:string,name:string,archivedAt:string|null}> */
     public function studentGroups(Scope $scope, string $studentId): array;
     /** @return list<array{id:string,name:string,archivedAt:string|null}> */

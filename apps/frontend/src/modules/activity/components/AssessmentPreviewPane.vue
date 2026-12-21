@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { actT } from '@/modules/activity/activityI18n';
 import AssessmentRunnerPlugin from '../plugins/AssessmentRunnerPlugin.vue';
@@ -12,7 +13,7 @@ defineProps<{
 </script>
 
 <template>
-  <section class="edu-preview-shell">
+  <AppPage embedded>
     <div class="app-notice app-notice--info app-notice--flush">
       {{ actT('previewBanner') }}
     </div>
@@ -30,13 +31,5 @@ defineProps<{
         :readonly="false"
       />
     </AppCard>
-  </section>
+  </AppPage>
 </template>
-
-<style scoped>
-.edu-preview-shell {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-</style>

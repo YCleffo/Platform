@@ -53,7 +53,7 @@ describe('embedded group forms', () => {
     await wrapper.get('header button').trigger('click');
 
     expect(wrapper.findComponent(AppFormPage).exists()).toBe(true);
-    expect(wrapper.get('footer button[type="submit"]').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('.app-form-actions button[type="submit"]').attributes('disabled')).toBeDefined();
     await wrapper.get('form').trigger('submit');
     expect(api.setGroupLink).not.toHaveBeenCalled();
 
@@ -77,7 +77,7 @@ describe('embedded group forms', () => {
     ]);
 
     await wrapper.setProps({ archived: true });
-    expect(wrapper.find('form footer').exists()).toBe(false);
+    expect(wrapper.find('form .app-form-actions').exists()).toBe(false);
     expect(wrapper.find('#teacher-available').exists()).toBe(false);
     expect(wrapper.get('#teacher-assigned').attributes('disabled')).toBeDefined();
     await wrapper.get('form').trigger('submit');

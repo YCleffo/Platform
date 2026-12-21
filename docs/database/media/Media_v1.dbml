@@ -59,6 +59,19 @@ Table media.assets {
     Note: 'assets_created_at_not_null: NOT NULL created_at\nassets_id_not_null: NOT NULL id\nassets_kind_check: CHECK (kind::text = ANY (ARRAY[\'audio\'::character varying, \'voice\'::character varying, \'video\'::character varying, \'video_note\'::character varying, \'image\'::character varying, \'document\'::character varying]::text[]))\nassets_kind_not_null: NOT NULL kind\nassets_media_profile_version_check: CHECK (media_profile_version >= 0)\nassets_media_profile_version_not_null: NOT NULL media_profile_version\nassets_media_state_check: CHECK (media_state::text = ANY (ARRAY[\'NONE\'::character varying, \'PENDING\'::character varying, \'PROCESSING\'::character varying, \'READY\'::character varying, \'FAILED\'::character varying, \'CANCELLED\'::character varying]::text[]))\nassets_media_state_not_null: NOT NULL media_state\nassets_metadata_not_null: NOT NULL metadata\nassets_organization_id_fkey: FOREIGN KEY (organization_id) REFERENCES core.organizations(id)\nassets_organization_id_not_null: NOT NULL organization_id\nassets_original_mime_not_null: NOT NULL original_mime\nassets_original_name_not_null: NOT NULL original_name\nassets_owner_account_id_fkey: FOREIGN KEY (owner_account_id) REFERENCES core.accounts(id)\nassets_owner_account_id_not_null: NOT NULL owner_account_id\nassets_owner_person_id_fkey: FOREIGN KEY (owner_person_id) REFERENCES core.persons(id)\nassets_owner_person_id_not_null: NOT NULL owner_person_id\nassets_probe_check: CHECK (jsonb_typeof(probe) = \'object\'::text)\nassets_probe_not_null: NOT NULL probe\nassets_sha256_check: CHECK (sha256 ~ \'^[0-9a-f]{64}$\'::text)\nassets_sha256_not_null: NOT NULL sha256\nassets_size_bytes_check: CHECK (size_bytes >= 0)\nassets_size_bytes_not_null: NOT NULL size_bytes\nassets_status_check: CHECK (status::text = ANY (ARRAY[\'RESERVED\'::character varying, \'UPLOADING\'::character varying, \'UPLOADED\'::character varying, \'PROCESSING\'::character varying, \'READY\'::character varying, \'FAILED\'::character varying, \'QUARANTINED\'::character varying, \'EXPIRED\'::character varying, \'CANCELLED\'::character varying]::text[]))\nassets_status_not_null: NOT NULL status\nassets_storage_key_key: UNIQUE (storage_key)\nassets_storage_key_not_null: NOT NULL storage_key\nassets_updated_at_not_null: NOT NULL updated_at\nCREATE UNIQUE INDEX assets_storage_key_key ON media.assets USING btree (storage_key)\nCREATE INDEX media_assets_name_trgm_idx ON media.assets USING gin (original_name gin_trgm_ops)\nCREATE INDEX media_assets_owner ON media.assets USING btree (organization_id, owner_person_id, created_at DESC)\nCREATE INDEX media_assets_processing ON media.assets USING btree (media_state, updated_at) WHERE ((media_state)::text = ANY ((ARRAY[\'PENDING\'::character varying, \'PROCESSING\'::character varying])::text[]))\nCREATE INDEX media_assets_status ON media.assets USING btree (status, created_at)'
 }
 
+Table media.folders {
+    organization_id uuid [not null]
+    owner_person_id uuid [not null]
+    folder_path "character varying(500)" [not null]
+    created_at "timestamp with time zone" [not null, default: `now()`]
+    indexes {
+        (organization_id, owner_person_id, folder_path) [pk]
+        owner_person_id [name: 'media_folders_owner', type: btree]
+    }
+
+    Note: 'folders_created_at_not_null: NOT NULL created_at\nfolders_folder_path_not_null: NOT NULL folder_path\nfolders_organization_id_fkey: FOREIGN KEY (organization_id) REFERENCES core.organizations(id) ON DELETE CASCADE\nfolders_organization_id_not_null: NOT NULL organization_id\nfolders_owner_person_id_fkey: FOREIGN KEY (owner_person_id) REFERENCES core.persons(id) ON DELETE CASCADE\nfolders_owner_person_id_not_null: NOT NULL owner_person_id\nmedia_folder_path_canonical: CHECK (folder_path::text <> \'\'::text AND folder_path::text = btrim(folder_path::text, \'/\'::text) AND strpos(folder_path::text, \'//\'::text) = 0 AND strpos(folder_path::text, chr(92)) = 0 AND folder_path::text !~ \'(^|/)[.]{1,2}(/|$)\'::text AND folder_path::text !~ \'(^|/)[[:space:]]|[[:space:]](/|$)|[[:cntrl:]]\'::text)\nCREATE INDEX media_folders_owner ON media.folders USING btree (owner_person_id)'
+}
+
 Table media.processing_jobs {
     id uuid [pk, not null, default: `uuidv7()`]
     asset_id uuid [not null]
@@ -131,6 +144,8 @@ Table media.variants {
 Ref: media.assets.organization_id > core.organizations.id [delete: no action, update: no action]
 Ref: media.assets.owner_account_id > core.accounts.id [delete: no action, update: no action]
 Ref: media.assets.owner_person_id > core.persons.id [delete: no action, update: no action]
+Ref: media.folders.organization_id > core.organizations.id [delete: cascade, update: no action]
+Ref: media.folders.owner_person_id > core.persons.id [delete: cascade, update: no action]
 Ref: media.processing_jobs.asset_id > media.assets.id [delete: cascade, update: no action]
 Ref: media.upload_sessions.asset_id > media.assets.id [delete: cascade, update: no action]
 Ref: media.variants.asset_id > media.assets.id [delete: cascade, update: no action]

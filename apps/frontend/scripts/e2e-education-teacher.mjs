@@ -20,7 +20,7 @@ export async function verifyEnrollmentToJournal({ page, api }, { otherOrganizati
   const title = 'Практика работы с таблицами';
   const comment = 'Самостоятельно построила таблицу и проверила формулы.';
   const submit = async () => {
-    const button = page.locator('main .app-form-page__form button[type=submit]');
+    const button = page.locator('main .app-form button[type=submit]');
     const invalid = await button.evaluate((control) =>
       Array.from(control.form.elements)
         .filter((field) => field.willValidate && !field.validity.valid)

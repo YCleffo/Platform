@@ -4733,6 +4733,18 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "external_session_ref",
+          "type": "character varying(160)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": "Active/historical sessions. Opaque session tokens are stored only as hashes.",
@@ -5117,6 +5129,22 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "CHECK (expires_at > created_at)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "chk_auth_sessions_external_session",
+          "columns": [
+            "authentication_method",
+            "external_session_ref"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (split_part(authentication_method::text, '+'::text, 1) = 'workspace'::text AND external_session_ref IS NOT NULL AND length(btrim(external_session_ref::text)) > 0 OR split_part(authentication_method::text, '+'::text, 1) <> 'workspace'::text AND external_session_ref IS NULL)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -12006,6 +12034,31 @@
           "generated": "",
           "type_name": "bytea",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "personal_name_pending",
+          "type": "boolean",
+          "comment": "Personal registration awaiting a given or family name. Missing components are empty strings.",
+          "default": "false",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "bool",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "public_name",
+          "type": "text",
+          "comment": "Display name or available given and family names. Empty until the person supplies a name.",
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "v",
+          "type_name": "text",
+          "type_schema": "pg_catalog",
+          "generated_expression": "COALESCE(NULLIF(btrim((display_name)::text), ''::text), btrim((((given_name)::text || ' '::text) || (family_name)::text)))"
         }
       ],
       "comment": "Physical individuals separated from accounts. Core v1 base table (1 of 23). Data hygiene constraints applied.",
@@ -12141,14 +12194,14 @@
         },
         {
           "kind": "c",
-          "name": "chk_persons_family_name_not_blank",
+          "name": "chk_persons_family_name_clean",
           "columns": [
             "family_name"
           ],
           "on_delete": " ",
           "on_update": " ",
           "deferrable": false,
-          "definition": "CHECK (btrim(family_name::text) <> ''::text)",
+          "definition": "CHECK (family_name::text !~ '[[:cntrl:]]|^[[:space:]  ​ ﻿]|[[:space:]  ​ ﻿]$'::text)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -12156,14 +12209,14 @@
         },
         {
           "kind": "c",
-          "name": "chk_persons_given_name_not_blank",
+          "name": "chk_persons_given_name_clean",
           "columns": [
             "given_name"
           ],
           "on_delete": " ",
           "on_update": " ",
           "deferrable": false,
-          "definition": "CHECK (btrim(given_name::text) <> ''::text)",
+          "definition": "CHECK (given_name::text !~ '[[:cntrl:]]|^[[:space:]  ​ ﻿]|[[:space:]  ​ ﻿]$'::text)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -12179,6 +12232,23 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "CHECK (middle_name IS NULL OR btrim(middle_name::text) <> ''::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "chk_persons_personal_name_pending",
+          "columns": [
+            "personal_name_pending",
+            "given_name",
+            "family_name"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (personal_name_pending = (given_name::text = ''::text OR family_name::text = ''::text))",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -12269,6 +12339,21 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "CHECK (job_title IS NULL OR char_length(job_title) >= 1 AND char_length(job_title) <= 120 AND job_title = btrim(job_title))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "persons_personal_name_pending_not_null",
+          "columns": [
+            "personal_name_pending"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL personal_name_pending",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -22210,7 +22295,10 @@
     "033_reconcile_legacy_data_hygiene.sql",
     "034_core_audit_identity_immutable.sql",
     "035_core_person_profile.sql",
-    "036_remove_duplicate_external_identity_index.sql"
+    "036_remove_duplicate_external_identity_index.sql",
+    "037_workspace_identity.sql",
+    "038_external_session.sql",
+    "039_personal_registration_name.sql"
   ],
   "migration_sources": [
     {
@@ -22356,6 +22444,18 @@
     {
       "path": "apps/backend/migrations/sql/036_remove_duplicate_external_identity_index.sql",
       "sha256": "11896eaf9269cdd0b8fa7406c5923976d8bec1e48ebd9b3cc3cc0afa390a3909"
+    },
+    {
+      "path": "apps/backend/migrations/sql/037_workspace_identity.sql",
+      "sha256": "b08f2a3196e034293a17186594af3c658d16a4f387a5d9f1c467e0bfee760f79"
+    },
+    {
+      "path": "apps/backend/migrations/sql/038_external_session.sql",
+      "sha256": "099c6731895b7b4cc2d867050cef7926c9375a888d115a91c9a7de38f14b0bff"
+    },
+    {
+      "path": "apps/backend/migrations/sql/039_personal_registration_name.sql",
+      "sha256": "96cb842fe203748f8f32861e9b7e591d68d5016cf35120ca2e6cd8a6b838df82"
     }
   ]
 }

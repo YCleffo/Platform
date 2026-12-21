@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppSearchOption from '@/shared/ui/fields/AppSearchOption.vue';
@@ -40,7 +41,7 @@ const emit = defineEmits<{
     <AppSearchOption
       v-for="hit in items"
       :key="hit.id"
-      :title="`${hit.roomTitle} — ${hit.senderName}`"
+      :title="`${hit.roomTitle} — ${personLabel(hit.senderName)}`"
       :snippet="hit.body"
       :query="query"
       compact

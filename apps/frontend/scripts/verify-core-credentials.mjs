@@ -106,24 +106,20 @@ async function inspect(label) {
   const sectionHeading = main.getByRole('heading', { level: 1, name: /^(Security|Безопасность)$/ });
   assert.equal(await sectionHeading.count(), 1, `${label}: one named Security heading`);
   const sectionBox = await sectionHeading.boundingBox();
-  const desktop = (await page.locator('.app-layout--desktop').count()) > 0;
-  if (desktop) {
-    const title = await header.locator('.app-layout__section-title').boundingBox();
-    assert.ok(title && title.width > 16, `${label}: section title remains visible in the desktop header`);
-    assertSeparate(title, actions, `${label}: shell section title overlaps shell actions`);
-    assert.ok(sectionBox && sectionBox.width <= 1, `${label}: desktop heading has no visible duplicate`);
-  } else {
-    assert.equal(await header.locator('.app-layout__section-title').count(), 0, `${label}: mobile header reserves room for its actions`);
-    assert.ok(sectionBox && sectionBox.width > 16, `${label}: section title remains visible in mobile content`);
-    assertSeparate(sectionBox, actions, `${label}: mobile section title overlaps shell actions`);
-  }
+  const heading = header.locator('.app-layout__section-title');
+  assert.equal(await heading.count(), 1, `${label}: single visible title in the shell`);
+  assert.equal(await heading.innerText(), await sectionHeading.textContent(), `${label}: mobile and desktop use the same accessible name`);
+  const title = await heading.boundingBox();
+  assert.ok(title && title.width > 16 && title.height > 0, `${label}: title remains visible`);
+  assertSeparate(title, actions, `${label}: title overlaps shell actions`);
+  assert.ok(sectionBox && sectionBox.width <= 1, `${label}: the accessible heading has no visible duplicate`);
   const tabs = main.locator('.core-security .app-tabs');
   const active = tabs.locator('a[aria-current="page"]');
   assert.equal(await active.count(), 1, `${label}: one selected security tab`);
-  const detailTitle = main.locator('.core-credentials > .app-page-header').getByRole('heading', { level: 2 });
+  const detailTitle = main.locator('.core-credentials > .app-settings-section__header').getByRole('heading', { level: 2 });
   const detailBox = await detailTitle.boundingBox();
   assert.ok(detailBox && detailBox.width <= 1, `${label}: credentials heading is accessible without a visible duplicate`);
-  const pageActions = await main.locator('.core-credentials > .app-page-header .app-page-header__actions').boundingBox();
+  const pageActions = await main.locator('.core-credentials > .app-settings-section__header .app-settings-section__actions').boundingBox();
   assertSeparate(await tabs.boundingBox(), pageActions, `${label}: security tabs overlap page actions`);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, label + ': overflow');
   if (await page.getByRole('dialog').count()) {

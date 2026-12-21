@@ -46,7 +46,9 @@ final class AccountController extends AbstractController
         $limit = (int) $request->query->get('limit', '50');
         $offset = (int) $request->query->get('offset', '0');
 
-        return new JsonResponse($this->accountList->forUser($this->user()->id(), $limit, $offset));
+        $permission = $request->query->has('permission') ? $request->query->getString('permission') : null;
+
+        return new JsonResponse($this->accountList->forUser($this->user()->id(), $limit, $offset, $permission));
     }
 
     #[Route('', name: 'create', methods: ['POST'])]
@@ -65,9 +67,11 @@ final class AccountController extends AbstractController
     }
 
     #[Route('/{accountId}', name: 'get', methods: ['GET'])]
-    public function get(string $accountId): JsonResponse
+    public function get(string $accountId, Request $request): JsonResponse
     {
-        return new JsonResponse($this->accountDetail->forUser($this->user()->id(), $accountId));
+        $include = $request->query->has('include') ? $request->query->getString('include') : null;
+
+        return new JsonResponse($this->accountDetail->forUser($this->user()->id(), $accountId, $include));
     }
 
     #[Route('/{accountId}/memberships', name: 'membership_list', methods: ['GET'])]

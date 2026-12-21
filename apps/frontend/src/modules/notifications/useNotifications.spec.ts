@@ -107,13 +107,31 @@ describe('the workspace notification settings owner', () => {
     ]);
   });
 
+  it('re-reads settings and summary only when the same scope reconnects', async () => {
+    await mediaEvents();
+    const connection = vi.mocked(realtimeClient.onStatusChange).mock.lastCall![0];
+    connection('connected', 'org-1');
+    connection('disconnected', 'org-1');
+    connection('connected', 'org-2');
+    expect(notificationsApi.summary).toHaveBeenCalledOnce();
+    connection('connected', 'org-1');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(notificationsApi.summary).toHaveBeenCalledTimes(2);
+    expect(notificationsApi.deliverySettings).toHaveBeenCalledTimes(2);
+    useNotifications().setScope(null, undefined);
+    connection('connected', 'org-1');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(notificationsApi.summary).toHaveBeenCalledTimes(2);
+    expect(notificationsApi.deliverySettings).toHaveBeenCalledTimes(2);
+  });
+
   it('does not request the same scope again on the first connection', () => {
     vi.spyOn(notificationsApi, 'getPreferences').mockResolvedValue({ items: [] });
     const store = useNotifications();
     const scope = { organizationId: 'org-1', personId: person };
     store.setScope(scope, 'session');
     store.setScope({ ...scope }, 'session');
-    vi.mocked(realtimeClient.onStatusChange).mock.lastCall?.[0]('connected');
+    vi.mocked(realtimeClient.onStatusChange).mock.lastCall![0]('connected', scope.organizationId);
     expect(notificationsApi.summary).toHaveBeenCalledOnce();
     expect(notificationsApi.deliverySettings).toHaveBeenCalledOnce();
   });

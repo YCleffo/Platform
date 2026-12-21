@@ -1,8 +1,14 @@
 openapi: 3.0.3
 info:
   title: Platform Notifications API
-  version: 1.3.0
-  description: The personal inbox requires an active organization membership and the notifications.use permission. Supply X-Platform-Student to select a family inbox after the server verifies current guardianship.
+  version: 1.4.0
+  description: >-
+    The inbox, unread count and Web Push links require an active account with
+    notifications.use and active organization membership. Message notifications
+    require current chat and room access. Supply X-Platform-Student to select
+    a family inbox after the server verifies current guardianship.
+    A disabled notifications module returns 404. The inbox, settings and Web
+    Push links use the module_unavailable error code.
 security:
   - bearerAuth: []
 paths:
@@ -64,7 +70,7 @@ paths:
         - { in: query, name: category, description: Comma-separated categories, schema: { type: string } }
         - in: query
           name: q
-          description: Case-insensitive substring of the notification title or body. Family history uses the event kinds matched by the client against localized labels.
+          description: Case-insensitive substring of the visible title or body. Hidden text is excluded before counting or paging. Family history uses the event kinds matched by the client against localized labels.
           schema: { type: string, maxLength: 160 }
         - in: query
           name: searchKinds
@@ -79,6 +85,7 @@ paths:
         - { in: query, name: id, schema: { type: string, format: uuid } }
         - { in: query, name: includeArchived, schema: { type: string, enum: ['1'] } }
       responses:
+        '400': { $ref: '#/components/responses/Error' }
         '200':
           description: The latest page and the total personal unread count across categories.
           content:
@@ -88,9 +95,9 @@ paths:
                   - $ref: '#/components/schemas/Success'
                   - properties:
                       data: { $ref: '#/components/schemas/Inbox' }
-        '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
   /api/notifications/summary:
     parameters:
@@ -99,6 +106,7 @@ paths:
     get:
       operationId: notificationsUnreadCount
       responses:
+        '400': { $ref: '#/components/responses/Error' }
         '200': { description: Data contains unreadCount for the selected inbox. }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
@@ -109,7 +117,9 @@ paths:
     get:
       operationId: notificationDeliverySettings
       responses:
+        '400': { $ref: '#/components/responses/Error' }
         '200': { $ref: '#/components/responses/DeliverySettings' }
+        '404': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
     put:
       operationId: updateNotificationDeliverySettings
@@ -119,13 +129,16 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/DeliverySettings' }
       responses:
+        '400': { $ref: '#/components/responses/Error' }
         '200': { $ref: '#/components/responses/DeliverySettings' }
+        '404': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
   /api/notifications/push-click/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
     get:
       operationId: notificationPushClick
+      description: Rechecks the recipient and current target access. An unavailable target returns 404.
       responses:
         '200': { description: 'Data contains the authorized organizationId, notification item and optional parentStudentId.' }
         '404': { $ref: '#/components/responses/Error' }
@@ -138,6 +151,7 @@ paths:
     post:
       operationId: notificationMarkRead
       responses:
+        '400': { $ref: '#/components/responses/Error' }
         '200': { description: The inbox item is read and data contains read and unreadCount. }
         '404': { $ref: '#/components/responses/Error' }
   /api/notifications/read-all:
@@ -154,7 +168,9 @@ paths:
               properties:
                 category: { $ref: '#/components/schemas/Category' }
       responses:
+        '400': { $ref: '#/components/responses/Error' }
         '200': { description: Matching items are read and data contains readAll and unreadCount. }
+        '404': { $ref: '#/components/responses/Error' }
   /api/notifications/bulk-read:
     parameters:
       - $ref: '#/components/parameters/Organization'
@@ -164,7 +180,9 @@ paths:
       requestBody:
         $ref: '#/components/requestBodies/BulkSelection'
       responses:
+        '400': { $ref: '#/components/responses/Error' }
         '200': { description: 'Data contains updated (the number changed), ids and unreadCount.' }
+        '404': { $ref: '#/components/responses/Error' }
   /api/notifications/bulk-archive:
     parameters:
       - $ref: '#/components/parameters/Organization'
@@ -174,14 +192,18 @@ paths:
       requestBody:
         $ref: '#/components/requestBodies/BulkSelection'
       responses:
+        '400': { $ref: '#/components/responses/Error' }
         '200': { description: 'Data contains archived (the number changed), ids and unreadCount.' }
+        '404': { $ref: '#/components/responses/Error' }
   /api/notifications/preferences:
     parameters:
       - $ref: '#/components/parameters/Organization'
     get:
       operationId: notificationsListPreferences
       responses:
+        '400': { $ref: '#/components/responses/Error' }
         '200': { $ref: '#/components/responses/Preferences' }
+        '404': { $ref: '#/components/responses/Error' }
     put:
       operationId: notificationsUpdatePreference
       requestBody:
@@ -190,7 +212,9 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/Preference' }
       responses:
+        '400': { $ref: '#/components/responses/Error' }
         '200': { $ref: '#/components/responses/Preferences' }
+        '404': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
   /api/notifications/push-status:
     parameters:
@@ -198,6 +222,7 @@ paths:
     get:
       operationId: notificationsPushStatus
       responses:
+        '400': { $ref: '#/components/responses/Error' }
         '200':
           description: Browser subscription and delivery capability.
           content:
@@ -207,6 +232,7 @@ paths:
                   - $ref: '#/components/schemas/Success'
                   - properties:
                       data: { $ref: '#/components/schemas/PushStatus' }
+        '404': { $ref: '#/components/responses/Error' }
   /api/notifications/push-subscriptions:
     parameters:
       - $ref: '#/components/parameters/Organization'
@@ -214,6 +240,7 @@ paths:
       operationId: notificationsListPushSubscriptions
       description: Lists active Push subscriptions for the current account in this organization. Endpoints and encryption keys are never returned.
       responses:
+        '400': { $ref: '#/components/responses/Error' }
         '200':
           description: Safe per-device subscription metadata.
           content:
@@ -227,6 +254,7 @@ paths:
                         required: [items]
                         properties:
                           items: { type: array, items: { $ref: '#/components/schemas/PushSubscription' } }
+        '404': { $ref: '#/components/responses/Error' }
     post:
       operationId: notificationsRegisterPushSubscription
       description: Registers this browser for the current account and organization when delivery is configured.
@@ -246,7 +274,9 @@ paths:
                 authSecret: { type: string, pattern: '^[A-Za-z0-9_-]{22}$' }
                 deviceLabel: { type: string, maxLength: 120 }
       responses:
+        '400': { $ref: '#/components/responses/Error' }
         '200': { description: Data contains the registered subscription id and registered flag. }
+        '404': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
   /api/notifications/push-subscriptions/{id}:
@@ -256,7 +286,9 @@ paths:
     delete:
       operationId: notificationsRevokePushSubscription
       responses:
+        '400': { $ref: '#/components/responses/Error' }
         '200': { description: Data contains the idempotent revoked flag. }
+        '404': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
@@ -265,7 +297,7 @@ components:
       in: header
       name: X-Platform-Organization
       required: true
-      description: The current organization UUID.
+      description: Preferred organization UUID. X-Education-Organization or organizationId in the query or body is also accepted. All supplied values must agree.
       schema: { type: string, format: uuid }
     Student:
       in: header
@@ -302,7 +334,7 @@ components:
               - properties:
                   data: { $ref: '#/components/schemas/DeliverySettings' }
     Error:
-      description: Authentication, organization, resource or input error.
+      description: Missing, invalid or conflicting organization scope (missing_organization_header, invalid_organization_context or conflicting_organization_context). Authentication, organization, resource or input error.
     Preferences:
       description: The complete set of per-category preferences for the requested organization.
       content:
@@ -373,12 +405,14 @@ components:
         resourceType: { type: string, nullable: true }
         resourceId: { type: string, format: uuid, nullable: true }
         resourcePath: { type: string, nullable: true }
-        resourceAvailable: { type: boolean }
+        resourceAvailable:
+          type: boolean
+          description: If false, resourcePath, roomId and messageId are null, title and body are empty, and the client must hide the link.
         fileName:
           type: string
           description: Current name of an available file owned by the recipient account. Only returned for personal media processing notifications at inbox read time.
         payload:
-          description: Event details, redacted to an empty array for family notices.
+          description: Event details, redacted to an empty array for family notices and unavailable targets.
           oneOf:
             - { type: object, additionalProperties: true }
             - { type: array, items: {}, maxItems: 0 }

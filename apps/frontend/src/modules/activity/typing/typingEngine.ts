@@ -2,7 +2,18 @@ import type { ActivityAttempt } from '../activityApi';
 
 export type TypingSubmode = 'time' | 'words' | 'quote' | 'zen' | 'custom';
 export type TypingMode =
-  'words' | 'sentences' | 'numbers' | 'code' | 'quote' | 'zen' | 'accuracy' | 'custom';
+  | 'words'
+  | 'sentences'
+  | 'numbers'
+  | 'code'
+  | 'quote'
+  | 'zen'
+  | 'accuracy'
+  | 'custom'
+  | 'keys'
+  | 'python'
+  | 'js';
+export type TypingPracticeMode = TypingSubmode | 'keys' | 'python' | 'js' | 'code';
 export type TypingLanguage = 'en' | 'ru';
 
 export interface TypingArenaConfig {
@@ -268,19 +279,6 @@ export interface TypingEffectiveContext {
   wordCount: number;
 }
 
-export interface WpmChartPoint extends WpmSample {
-  x: number;
-  yWpm: number;
-  yRaw: number;
-}
-
-export interface WpmChartGeometry {
-  pts: WpmChartPoint[];
-  maxWpm: number;
-  wpmPolyline: string;
-  rawPolyline: string;
-}
-
 export interface TypingHistoryRow {
   id: string;
   wpm: number;
@@ -290,6 +288,8 @@ export interface TypingHistoryRow {
   currencyTotal: number | null;
   language: string;
   submode: string;
+  mode: string;
+  elapsedSeconds: number | null;
   completedAt: string;
 }
 
@@ -354,27 +354,6 @@ export function resolveTypingContext(
   };
 }
 
-export function buildWpmChartGeometry(samples: WpmSample[]): WpmChartGeometry | null {
-  if (samples.length < 2) return null;
-  const maxWpm = Math.max(20, ...samples.map((s) => Math.max(s.wpm, s.rawWpm)));
-  const width = 560;
-  const height = 130;
-  const padX = 20;
-  const padY = 15;
-  const pts = samples.map((s, idx) => {
-    const x = padX + (idx / Math.max(1, samples.length - 1)) * width;
-    const yWpm = padY + height - (s.wpm / maxWpm) * height;
-    const yRaw = padY + height - (s.rawWpm / maxWpm) * height;
-    return { ...s, x, yWpm, yRaw };
-  });
-  return {
-    pts,
-    maxWpm,
-    wpmPolyline: pts.map((p) => `${p.x.toFixed(1)},${p.yWpm.toFixed(1)}`).join(' '),
-    rawPolyline: pts.map((p) => `${p.x.toFixed(1)},${p.yRaw.toFixed(1)}`).join(' '),
-  };
-}
-
 export function mapTypingHistoryRows(
   history: Array<Record<string, unknown>> = [],
 ): TypingHistoryRow[] {
@@ -391,6 +370,8 @@ export function mapTypingHistoryRows(
       currencyTotal: typeof row.currencyTotal === 'number' ? row.currencyTotal : null,
       language: String('language' in metrics ? (metrics.language ?? '') : '').toUpperCase(),
       submode: String('submode' in metrics ? (metrics.submode ?? 'time') : 'time'),
+      mode: String(metrics.mode ?? 'words'),
+      elapsedSeconds: typeof metrics.elapsedSeconds === 'number' ? metrics.elapsedSeconds : null,
       completedAt: typeof row.completedAt === 'string' ? row.completedAt : '',
     };
   });
@@ -446,6 +427,9 @@ export function defaultTypingArenaConfig(partial?: Record<string, unknown>): Typ
     'zen',
     'accuracy',
     'custom',
+    'keys',
+    'python',
+    'js',
   ].includes(rawMode)
     ? (rawMode as TypingMode)
     : 'words';
@@ -454,7 +438,7 @@ export function defaultTypingArenaConfig(partial?: Record<string, unknown>): Typ
     language: partial?.language === 'ru' ? 'ru' : 'en',
     submode: mode === 'zen' ? 'zen' : mode === 'quote' ? 'quote' : submode,
     mode,
-    timeLimitSeconds: Number(partial?.timeLimitSeconds ?? 60),
+    timeLimitSeconds: Math.max(10, Math.min(600, Number(partial?.timeLimitSeconds) || 60)),
     wordCount: Number(partial?.wordCount ?? 30),
     difficulty: diff === 2 || diff === 3 ? diff : 1,
     punctuation: Boolean(partial?.punctuation),

@@ -8,6 +8,7 @@ use ControlPlane\Identity\Application\AuthFailure;
 use ControlPlane\Identity\Application\AuthSecurityService;
 use ControlPlane\Identity\Application\AuthService;
 use ControlPlane\Identity\Application\PasskeyService;
+use ControlPlane\Identity\Application\WorkspaceLogin;
 use ControlPlane\Identity\Security\ControlUserPrincipal;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -21,6 +22,41 @@ final class AuthController extends AbstractController
 {
     public function __construct(private readonly AuthService $auth, private readonly AuthSecurityService $security)
     {
+    }
+
+    #[Route('/workspace-login/v1/exchange', name: 'workspace_exchange', methods: ['POST'])]
+    public function exchangeWorkspaceLogin(Request $request, WorkspaceLogin $login): JsonResponse
+    {
+        $body = ApiRequest::json($request);
+        if (count($body) === 2 && isset($body['tab'])) {
+            $identity = $login->redeem(ApiRequest::string($body, 'tab'), ApiRequest::string($body, 'code'));
+        } elseif (count($body) === 3 && isset($body['requestId'], $body['platformUserId'])) {
+            $identity = $login->redeem(
+                ApiRequest::string($body, 'requestId'),
+                ApiRequest::string($body, 'code'),
+                ApiRequest::string($body, 'platformUserId'),
+            );
+        } else {
+            throw new \InvalidArgumentException('A workspace login code and its binding are required.');
+        }
+        if ($identity === null) {
+            return new JsonResponse(['error' => ['code' => 'invalid_grant', 'message' => 'Workspace login proof is invalid.']], Response::HTTP_UNAUTHORIZED, ['Cache-Control' => 'no-store']);
+        }
+        return new JsonResponse($identity, headers: ['Cache-Control' => 'no-store']);
+    }
+
+    #[Route('/workspace-login/v1/status', name: 'workspace_status', methods: ['POST'])]
+    public function workspaceSessionStatus(Request $request, WorkspaceLogin $login): JsonResponse
+    {
+        $body = ApiRequest::json($request);
+        if (count($body) !== 1) {
+            throw new \InvalidArgumentException('A workspace session reference is required.');
+        }
+        $subject = $login->activeSubject(ApiRequest::string($body, 'reference'));
+        if ($subject === null) {
+            return new JsonResponse(['error' => ['code' => 'session_inactive', 'message' => 'Workspace session is inactive.']], Response::HTTP_UNAUTHORIZED, ['Cache-Control' => 'no-store']);
+        }
+        return new JsonResponse(['subject' => $subject], headers: ['Cache-Control' => 'no-store']);
     }
 
     #[Route('/register', name: 'register', methods: ['POST'])]
@@ -149,7 +185,10 @@ final class AuthController extends AbstractController
                 // An already invalid session can still be cleared from the browser.
             }
         }
-        $this->auth->logout($credential, ApiRequest::correlationId($request), $browser);
+        $revoked = $this->auth->logout($credential, ApiRequest::correlationId($request), $browser);
+        if (!$browser && !$revoked) {
+            throw new AuthFailure('invalid_access_token');
+        }
         $response = new Response(status: Response::HTTP_NO_CONTENT);
         if ($browser) {
             BrowserSession::clear($response);

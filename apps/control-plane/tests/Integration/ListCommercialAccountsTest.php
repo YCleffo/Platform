@@ -47,6 +47,42 @@ final class ListCommercialAccountsTest extends DatabaseTestCase
         self::assertSame([], $result['items']);
     }
 
+    public function testBillingPermissionFiltersBeforePaginationAndReflectsChanges(): void
+    {
+        $user = $this->user();
+        $other = $this->user();
+        $owned = $this->accountFor($user, 'billing-owner');
+        $roles = [];
+        foreach (['admin', 'billing', 'technical'] as $role) {
+            $roles[$role] = $this->accountFor($other, 'billing-' . $role);
+            $this->connection->executeStatement(
+                'INSERT INTO commercial.commercial_account_memberships (control_user_id, commercial_account_id, role) VALUES (?, ?, ?)',
+                [$user, $roles[$role], $role],
+            );
+        }
+        $service = new ListCommercialAccounts($this->connection);
+        self::assertSame(4, $service->forUser($user, 20, 0)['total']);
+        $first = $service->forUser($user, 1, 0, 'billing.manage');
+        $second = $service->forUser($user, 1, 1, 'billing.manage');
+        self::assertSame(2, $first['total']);
+        self::assertSame(2, $second['total']);
+        self::assertCount(1, $first['items']);
+        self::assertCount(1, $second['items']);
+        self::assertEqualsCanonicalizing([$owned, $roles['billing']], [$first['items'][0]['id'], $second['items'][0]['id']]);
+        $this->connection->executeStatement(
+            "UPDATE commercial.commercial_account_memberships SET role = 'technical' WHERE control_user_id = ? AND commercial_account_id = ?",
+            [$user, $roles['billing']],
+        );
+        self::assertSame([$owned], array_column($service->forUser($user, 20, 0, 'billing.manage')['items'], 'id'));
+        $this->connection->executeStatement(
+            "UPDATE commercial.commercial_account_memberships SET role = 'billing', revoked_at = now() WHERE control_user_id = ? AND commercial_account_id = ?",
+            [$user, $roles['admin']],
+        );
+        self::assertSame(1, $service->forUser($user, 20, 0, 'billing.manage')['total']);
+        $this->expectException(\InvalidArgumentException::class);
+        $service->forUser($user, 20, 0, 'unknown');
+    }
+
     public function testPaginationIsBoundedAndOrdered(): void
     {
         $owner = $this->user();

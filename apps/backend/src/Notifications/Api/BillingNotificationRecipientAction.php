@@ -9,6 +9,7 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Security\Application\RateLimiterInterface;
 use App\Core\Security\Application\RateLimiterUnavailableException;
 use App\Notifications\Application\BillingNotificationRecipientPolicy;
+use App\Notifications\Application\NotificationsAvailability;
 use DomainException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -23,13 +24,14 @@ final readonly class BillingNotificationRecipientAction
         BillingNotificationRecipientPolicy $recipients,
         ResponseFactory $responses,
         RateLimiterInterface $rateLimiter,
+        NotificationsAvailability $availability,
     ): ResponseInterface {
         $identity = AuthenticatedIdentity::fromRequest($request);
         $binding = $route->getArgument('bindingId');
         $organization = $route->getArgument('organizationId');
         $revoke = $request->getMethod() === 'DELETE';
         $status = $request->getMethod() === 'GET';
-        if ((!$status && !is_string($binding)) || !is_string($organization)) {
+        if (!$availability->enabled() || (!$status && !is_string($binding)) || !is_string($organization)) {
             return $responses->notFound();
         }
         try {

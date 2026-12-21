@@ -40,6 +40,7 @@ The canonical tables are in the `storage` migration timeline because Media share
 - `media.assets` — original file metadata, owner, organization, verified MIME and SHA-256, storage key, soft-delete timestamp.
 - `media.variants` — immutable derivative objects with `variant_key`, MIME, size, dimensions, duration, SHA-256, `profile`, `profile_version` and `state`.
 - `media.upload_sessions` — short-lived upload reservations and staging keys.
+- `media.folders` — explicitly saved Drive folders. Migration `008_media_folders.sql` adds the composite key `(organization_id, owner_person_id, folder_path)` and a canonical path constraint. Existing files and their paths remain unchanged.
 - `media.processing_jobs` — durable canonical processing queue; one row per asset and profile.
 
 Storage state and media state are deliberately separate:
@@ -51,21 +52,34 @@ Storage state and media state are deliberately separate:
 
 An asset can be downloaded as an original while derivatives are still processing. `media_state = READY` is set only after every required derivative has been uploaded to S3 and the database row has been verified.
 
-`media.assets.deleted_at` is the soft-delete marker. Physical objects are removed only by the trash purge path or reconciliation after reference checks.
+`media.assets.deleted_at` marks soft deletion. Storage removes physical objects after checking references.
 
 ## Upload Lifecycle
 
-The current Media API is a bounded backend-proxied upload, not a browser-to-S3 presigned upload:
+The Media API accepts bounded uploads through the application server.
 
-1. `POST /api/media/uploads` reserves the asset and upload session (`RESERVED`).
+1. `POST /api/media/reserve` reserves an asset and upload session for 24 hours in the `RESERVED` state. An optional top-level `folderPath` in the JSON body sets the Drive folder immediately. Files default to the root.
 2. `POST /api/media/upload/{id}` streams the request body to the Storage adapter, enforces the per-kind size limit, computes SHA-256 and verifies the stored object.
 3. The asset becomes `READY` (original verified) and a canonical processing job is queued for non-document kinds.
-4. `POST /api/media/{id}/confirm` accepts optional duration/dimension hints, validates the verified MIME against the kind allowlist and keeps the original metadata.
+4. An optional `POST /api/media/{id}/confirm` fills missing duration, dimensions and codec. After an interruption between writing the bytes and committing the metadata, it verifies the object at the reserved UUID and completes the upload. A missing object returns `422 storage_object_missing` and keeps a valid reservation. Size and checksum mismatches return `422 size_mismatch` and `422 checksum_mismatch` respectively. The server ignores `metadata.folderPath` so a delayed retry preserves a subsequent move.
 5. When a worker finishes all required variants, `media_state` becomes `READY`.
 
 The upload endpoint never trusts the client MIME. The detected MIME (`verified_mime`) comes from `finfo`/magic bytes and must be in the kind allowlist. Client-supplied filenames are display metadata only; the physical object key is always a server-generated UUID under `objects/`.
 
 Storage's own direct-to-S3 multipart transfers (student documents and the Windows Agent) remain owned by the Storage module. Media does not duplicate that transfer protocol.
+
+## Drive folders
+
+The [Media API](../../contracts/openapi/media.yaml) derives ownership from the current session and checks active membership in the selected organization. The preferred header is `X-Platform-Organization`. Personal folders are isolated by person and organization. A recipient of a shared file sees only authorized metadata, with `metadata.folderPath` omitted.
+
+- `GET /api/media?folder=/` lists root folders. For a selected path, `folders` combines distinct immediate child names from saved folders and visible file paths. File pagination and filters leave this list unchanged. Omitting `folder` returns a flat feed with an empty `folders` array. A `q` search covers all of the owner's folders.
+- `POST /api/media/folders` with `{"folderPath":"Art/Album"}` saves a named folder even when empty. Parent folders are inferred from the path. Explicitly saved folders remain after the last file moves out.
+- `DELETE /api/media/folders?folderPath=Art%2FAlbum` removes only an empty folder. A visible file anywhere under that path or any saved descendant folder causes `409 folder_not_empty`. Files, descendants and Trash remain unchanged. Both operations return `200` and a normalized path in `data.folderPath` on success. Repeating a create or deleting an already absent empty folder yields the same result.
+- Reservations, `/move`, `/copy` and folder operations share the same case-sensitive `folderPath` rules. Backslashes become `/`. Normalization removes outer and repeated separators, `.` segments and whitespace around each segment. A `..` segment, control characters, a whitespace-only segment or more than 500 characters after normalization causes `422 invalid_folder_path`. An empty string and `/` denote the root, which cannot be created or removed. A copy with no path keeps the current folder.
+
+Folders contribute no file bytes or file counts. Drive listings, totals, folder occupancy checks and [Workspace](WORKSPACE_ARCHITECTURE.en.md) search exclude deleted files and `CANCELLED` or `EXPIRED` uploads. Search totals include all authorized matches before the result window is applied.
+
+The `workspace.export` contributor includes `drive_folder` records with `organizationId`, `folderPath` and `createdAt`. The existing `workspace.account` erasure removes the subject's saved folders through Media in the same transaction. Replaying a command with the same identifier preserves folders created later. Files and their paths follow their own lifecycle.
 
 ## Processing Queue and Worker
 
@@ -120,18 +134,17 @@ Safety properties:
 
 ## Download, Streaming and Access
 
-Playback URLs are backend-issued HMAC tickets, not S3 credentials. A ticket binds the asset, organization, person, variant and expiry. `MediaService` currently issues playback tickets with a two-hour TTL and returns the concrete deadline as `expiresAt`.
+Clients send the organization UUID in `X-Platform-Organization`. The API also accepts `X-Education-Organization`, the `org` and `organizationId` query parameters and the JSON field `organizationId`. A playback ticket supplies its organization. All explicit nonempty values must agree. A mismatch returns `400 conflicting_organization_context`.
 
-`GET /api/media/stream/{id}` supports:
+`GET /api/media/{id}/playback` returns a private URL and `expiresAt`. The opaque ticket lasts up to two hours and binds the asset, variant, organization, person, account and Core session. Treat this URL as a temporary credential. Clients may also use a Bearer token and organization directly. If both credentials are supplied they must identify the same session.
 
-- `200 OK` full representation.
-- `206 Partial Content` with `Range`, `Content-Range` and `Content-Length`.
-- `HEAD` metadata.
-- `416 Range Not Satisfiable` for invalid ranges.
-- `401` expired or forged tickets.
-- `403`/`404` for revoked or unavailable access.
+On ticket expiry or playback failure the shared player automatically requests a fresh URL at most once per playback attempt. If the source request returns `401`, `403`, `404` or `410`, the player stops and releases the previous URL. Changing the session or organization clears the queue and closes the file viewer. A late response cannot resume playback.
 
-The stream endpoint rechecks organization membership and asset ownership or domain access on every request, including with a valid ticket. Removing a room member cuts off access through that room immediately, both for new playback tickets and for previously issued unexpired URLs. It does not revoke ownership or access granted independently. Responses set `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, a restrictive CSP and `Content-Disposition: attachment` for documents, SVG and other non-inline types.
+`GET /api/media/stream/{id}` returns `200 OK` or `206 Partial Content` with `Content-Range` and `Content-Length`. `HEAD` returns only headers. Every request, including each byte range, rechecks the session, membership and asset access. Checking a ticket does not extend the session or record a visit. Invalid ranges return `416`, invalid tickets or inactive sessions return `401`, and unavailable assets return `403` or `404`. If external session verification is temporarily unavailable the server returns `503` without any file data. The client keeps its session for a retry.
+
+Access through chat requires `chat.use`, active room membership and a visible message. Removing a member or revoking permission closes that route for previously issued URLs as well. Ownership and independent access grants are checked separately. Homework files follow Education's download rules. Family profiles can access only permitted materials for a confirmed child. Student submission files remain private from parents. Search uses the same Media authorization port.
+
+Responses set `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, a restrictive CSP and `Content-Disposition: attachment` for documents, SVG and other non-inline types.
 
 Student Documents uses its own Storage transfer and versioning flow. A Messenger attachment is a separate Media asset published to a room. Matching bytes across the two do not share ownership or imply any access to the original private document.
 
@@ -170,7 +183,8 @@ Media currently enforces per-kind single-file limits and upload-session expiry. 
 - `php yii media:process-jobs` runs the worker loop; `--once`, `--limit`, `--asset` and `--enqueue-missing` are available for controlled operations.
 - `php yii media:cleanup` expires abandoned upload sessions and closes exhausted jobs. The scheduler runs it hourly (`MEDIA_CLEANUP_*`).
 - `php yii media:check` verifies the runtime binaries and encoders.
-- Storage cleanup treats media originals and variants as live references. Replaced derivatives are queued in `storage.object_cleanup` and deleted only when unreferenced.
+- When an upload is cancelled or Trash is purged, Storage queues the affected keys in `storage.object_cleanup` in the metadata transaction. Physical deletion may proceed after commit. Replaced derivatives, expired originals and staging objects from expired uploads have a one-hour grace period.
+- [Storage](../operations/STORAGE_02.en.md) checks references to originals, derivatives, staging objects, versions and active transfers, including references in installed modules. An abandoned upload's own original row releases its key only for `CANCELLED` with `cancelled_by_user` or `EXPIRED` with `upload_expired`. A live reference protects the object. If a check or removal is unavailable, `php yii storage:cleanup` retries queued work.
 - Original objects are backed up with the SeaweedFS S3 data. Variants are reproducible from originals and the current profile version, but they are also part of the object backup. A restore is not considered verified until the metadata and object bytes are checked together.
 
 ## Docker Development
@@ -182,7 +196,7 @@ docker compose exec backend php yii media:check
 docker compose logs -f backend-media-worker
 ```
 
-The worker uses `MEDIA_*` settings from `.env.example`. `MEDIA_WORKER_ENABLED=false` disables processing; `MEDIA_WORKER_REQUIRED=true` makes `/health/ready` depend on a fresh worker heartbeat. The API health check for the worker is `php yii ops:health backend-media-worker`.
+In local Compose, `MEDIA_WORKER_ENABLED=false` disables processing. The `media:process-jobs --once` command records `disabled` and exits immediately. A supervised process waits for shutdown without claiming jobs. With `MEDIA_WORKER_REQUIRED=true`, Core readiness requires an enabled worker with a fresh heartbeat. The production [Compose configuration](../operations/ENVIRONMENT.en.md) enforces both flags. Check the worker with `php yii ops:health backend-media-worker`.
 
 ## Known Gaps
 

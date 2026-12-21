@@ -44,17 +44,8 @@ final readonly class CreateRefund
 
         return $this->connection->transactional(function (Connection $connection) use ($userId, $accountId, $paymentId, $allocations, $idempotencyKey, $correlationId, $hash): array {
             $this->authorization->requirePermission($userId, $accountId, 'billing.manage');
-            $payment = $connection->fetchAssociative(<<<'SQL'
-SELECT p.id, p.invoice_id, p.commercial_account_id, p.amount_minor, p.currency, p.status,
-       pa.provider_account_id, pa.provider_payment_id,
-       ppa.receipt_mode, ppa.receipt_vat_code, ppa.receipt_payment_subject, ppa.receipt_payment_mode
-FROM commercial.payments p
-JOIN commercial.payment_attempts pa ON pa.payment_id = p.id AND pa.status = 'succeeded'
-JOIN commercial.payment_provider_accounts ppa ON ppa.id = pa.provider_account_id
-WHERE p.id = ? AND p.commercial_account_id = ?
-FOR UPDATE OF p, pa, ppa
-SQL, [$paymentId, $accountId]);
-            if ($payment === false || $payment['status'] !== 'succeeded' || !is_string($payment['provider_payment_id'])) {
+            $payment = RefundAvailability::providerPayment($connection, $accountId, $paymentId, forUpdate: true);
+            if ($payment === null) {
                 throw new \DomainException('Refund requires a succeeded provider payment.');
             }
             $existing = $connection->fetchAssociative("SELECT *, encode(request_sha256, 'hex') AS request_hash FROM commercial.refunds WHERE payment_id = ? AND client_request_key = ? FOR UPDATE", [$paymentId, $idempotencyKey]);
@@ -65,11 +56,9 @@ SQL, [$paymentId, $accountId]);
 
                 return self::normalize($existing);
             }
-            if ($connection->fetchOne("SELECT 1 FROM commercial.external_compensation_attestations WHERE payment_id=? AND status IN ('proposed','approved') LIMIT 1", [$paymentId]) !== false) {
-                throw new \DomainException('External compensation already claims this payment.');
-            }
-            if ($payment['receipt_mode'] !== 'yookassa' || $payment['receipt_vat_code'] === null || !is_string($payment['receipt_payment_subject']) || !is_string($payment['receipt_payment_mode'])) {
-                throw new \DomainException('Refund fiscal configuration is incomplete.');
+            $balance = RefundAvailability::balance($connection, $payment);
+            if ($balance['blocked'] !== null) {
+                throw new \DomainException($balance['blocked']);
             }
             $lines = [];
             $total = 0;
@@ -89,8 +78,7 @@ SQL, [$paymentId, $accountId]);
                 $total = Money::add($total, $lineTotal);
                 $lines[] = [$line, $allocation['quantity'], $allocation['unit_amount_minor'], $lineTotal];
             }
-            $refunded = Money::nonNegativeBigInt($connection->fetchOne("SELECT COALESCE(sum(amount_minor), 0) FROM commercial.refunds WHERE payment_id = ? AND status IN ('pending','succeeded')", [$paymentId]));
-            if ($total <= 0 || Money::add($refunded, $total) > Money::nonNegativeBigInt($payment['amount_minor'])) {
+            if ($total <= 0 || $total > $balance['available']) {
                 throw new \DomainException('Refund exceeds the refundable payment balance.');
             }
             $refundId = Uuid::v7()->toRfc4122();

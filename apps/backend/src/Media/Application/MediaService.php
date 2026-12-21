@@ -7,16 +7,23 @@ namespace App\Media\Application;
 use App\Media\Domain\MediaKind;
 use App\Media\Domain\MediaStatus;
 use App\Realtime\Application\RealtimeService;
+use App\Storage\Application\StorageCleanup;
 use App\Storage\Application\StorageError;
 use App\Storage\Application\StorageFileAdapter;
-use App\Storage\Infrastructure\S3Config;
-use App\Storage\Infrastructure\S3Objects;
-use App\Storage\Infrastructure\S3StorageFileAdapter;
 use DateTimeImmutable;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class MediaService
 {
+    /** SQL alias a refers to media.assets in both Drive and permission-filtered Workspace search. */
+    public const VISIBLE_IN_DRIVE = "a.deleted_at IS NULL AND a.status NOT IN ('CANCELLED', 'EXPIRED')";
+    private const OWNER_FILES = 'a.organization_id = CAST(:org AS uuid) AND a.owner_person_id = CAST(:person AS uuid) AND ' . self::VISIBLE_IN_DRIVE;
+    private const FOLDER_OWNER = 'organization_id = CAST(:org AS uuid) AND owner_person_id = CAST(:person AS uuid)';
+    private const ASSET_FOLDER = "trim(BOTH '/' FROM COALESCE(a.metadata->>'folderPath', ''))";
+    private const FOLDER_ENTRIES = 'SELECT ' . self::ASSET_FOLDER . ' AS path, false AS folder_record
+        FROM media.assets a WHERE ' . self::OWNER_FILES . '
+        UNION ALL SELECT folder_path, true FROM media.folders WHERE ' . self::FOLDER_OWNER;
+
     private const TICKET_TTL = 7200;
     private const TRASH_THUMBNAIL_MAX_BYTES = 1_048_576;
 
@@ -24,69 +31,77 @@ final readonly class MediaService
         private ConnectionInterface $db,
         private ?StorageFileAdapter $storage = null,
         private ?RealtimeService $realtime = null,
-        private ?S3Objects $s3Objects = null,
-        private ?S3Config $s3Config = null,
         private ?MediaProcessingQueue $processing = null,
+        private ?MediaUploadObserver $uploads = null,
+        private ?StorageCleanup $cleanup = null,
     ) {}
 
     public static function generateTicket(
         string $assetId,
-        string $organizationId,
-        string $personId,
+        MediaScope $scope,
         int $ttlSeconds = self::TICKET_TTL,
         ?string $variant = null,
     ): string {
         $payload = json_encode([
             'assetId' => $assetId,
-            'org' => $organizationId,
-            'personId' => $personId,
+            'org' => $scope->organizationId,
+            'accountId' => $scope->identity->accountId,
+            'personId' => $scope->personId,
+            'sessionId' => $scope->identity->sessionId,
             'exp' => time() + $ttlSeconds,
             'variant' => $variant,
         ], JSON_THROW_ON_ERROR);
-        $sig = hash_hmac('sha256', $payload, self::signingKey());
-        return rtrim(strtr(base64_encode($payload), '+/', '-_'), '=') . '.' . $sig;
+        // Keep account and session identifiers out of playback URLs and access logs.
+        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $box = sodium_crypto_secretbox($payload, $nonce, self::playbackKey());
+        return sodium_bin2base64($nonce . $box, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
     }
 
     /**
-     * @return array{assetId: string, org: string, personId: string, exp: int, variant: ?string}|null
+     * @return array{assetId:string,org:string,accountId:string,personId:string,sessionId:string,variant:?string}|null
      */
     public static function verifyTicket(string $ticket): ?array
     {
-        $parts = explode('.', $ticket);
-        if (count($parts) !== 2) {
+        if (strlen($ticket) > 2048) {
             return null;
         }
-        $raw = base64_decode(strtr($parts[0], '-_', '+/'), true);
-        if ($raw === false) {
+        try {
+            $bytes = sodium_base642bin($ticket, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+        } catch (\SodiumException) {
             return null;
         }
-        $expectedSig = hash_hmac('sha256', $raw, self::signingKey());
-        if (!hash_equals($expectedSig, $parts[1])) {
+        if (strlen($bytes) <= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + SODIUM_CRYPTO_SECRETBOX_MACBYTES) {
             return null;
         }
-        $data = json_decode($raw, true);
-        if (!is_array($data)) {
+        $payload = sodium_crypto_secretbox_open(
+            substr($bytes, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES),
+            substr($bytes, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES),
+            self::playbackKey(),
+        );
+        if ($payload === false) {
             return null;
         }
-        $expires = $data['exp'] ?? null;
-        $asset = $data['assetId'] ?? null;
-        $organization = $data['org'] ?? null;
-        $person = $data['personId'] ?? null;
-        $variant = $data['variant'] ?? null;
-        if (!is_int($expires) || $expires <= time() || !is_string($asset)
-            || !is_string($organization) || !is_string($person)) {
+        $data = json_decode($payload, true);
+        if (!is_array($data)
+            || !isset($data['exp'], $data['assetId'], $data['org'], $data['accountId'], $data['personId'], $data['sessionId'])
+            || !is_int($data['exp']) || $data['exp'] <= time()
+            || !is_string($data['assetId']) || !is_string($data['org'])
+            || !is_string($data['accountId']) || !is_string($data['personId'])
+            || !is_string($data['sessionId'])
+            || (isset($data['variant']) && !is_string($data['variant']))) {
             return null;
         }
         return [
-            'assetId' => $asset,
-            'org' => $organization,
-            'personId' => $person,
-            'exp' => $expires,
-            'variant' => is_string($variant) ? $variant : null,
+            'assetId' => $data['assetId'],
+            'org' => $data['org'],
+            'accountId' => $data['accountId'],
+            'personId' => $data['personId'],
+            'sessionId' => $data['sessionId'],
+            'variant' => $data['variant'] ?? null,
         ];
     }
 
-    private static function signingKey(): string
+    private static function playbackKey(): string
     {
         $key = getenv('AUTH_TOTP_ENCRYPTION_KEY');
         if ($key === false) {
@@ -95,7 +110,7 @@ final readonly class MediaService
         if (!is_string($key) || $key === '') {
             throw new MediaError(503, 'media_signing_unavailable');
         }
-        return hash_hmac('sha256', 'platform/media/playback/v2', $key, true);
+        return hash_hmac('sha256', 'platform/media/playback/v3', $key, true);
     }
 
     public static function baseMimeType(string $mime): string
@@ -129,13 +144,39 @@ final readonly class MediaService
     }
 
     /**
+     * Apply the same tenant, ownership and sharing rules to direct reads and search batches.
+     *
+     * @param list<array<string,mixed>> $assets
+     * @return array<string,true>
+     */
+    public function readableIds(MediaScope $scope, array $assets, ?MediaAccessAuthorizer $authorizer): array
+    {
+        $readable = [];
+        $shared = [];
+        foreach ($assets as $asset) {
+            if ((string) $asset['organizationId'] !== $scope->organizationId || ($asset['deletedAt'] ?? null) !== null) {
+                continue;
+            }
+            $id = (string) $asset['id'];
+            if ((string) $asset['ownerPersonId'] === $scope->personId) {
+                $readable[$id] = true;
+            } else {
+                $shared[$id] = (string) $asset['storageKey'];
+            }
+        }
+        if ($shared !== [] && $authorizer !== null) {
+            $readable += array_intersect_key($authorizer->readableAssets($scope, $shared), $shared);
+        }
+        return $readable;
+    }
+
+    /**
      * Resolves an asset row by ID across organizations and verifies tenant isolation + domain ACL.
      *
      * @return array<string, mixed>
      */
     public function assertReadAccess(
-        string $organizationId,
-        string $personId,
+        MediaScope $scope,
         string $assetId,
         ?MediaAccessAuthorizer $authorizer = null,
     ): array {
@@ -155,13 +196,8 @@ final readonly class MediaService
         if (!is_array($asset) || ($asset['deletedAt'] ?? null) !== null) {
             throw new MediaError(404, 'not_found');
         }
-        if ((string) $asset['organizationId'] !== $organizationId) {
+        if (!isset($this->readableIds($scope, [$asset], $authorizer)[(string) $asset['id']])) {
             throw new MediaError(403, 'access_denied');
-        }
-        if ((string) $asset['ownerPersonId'] !== $personId) {
-            if ($authorizer === null || !$authorizer->canRead($organizationId, $personId, $assetId)) {
-                throw new MediaError(403, 'access_denied');
-            }
         }
         return $asset;
     }
@@ -178,6 +214,7 @@ final readonly class MediaService
         string $mime,
         int $sizeBytes,
         string $sha256,
+        string $folderPath = '',
     ): array {
         $mediaKind = MediaKind::tryFrom($kind) ?? throw new MediaError(422, 'invalid_kind');
 
@@ -200,7 +237,8 @@ final readonly class MediaService
             throw new MediaError(422, 'unsupported_mime_type');
         }
 
-        return $this->db->transaction(function () use ($scope, $mediaKind, $cleanedName, $baseMime, $sizeBytes, $sha256): array {
+        $folder = self::normalizeFolderPath($folderPath);
+        return $this->db->transaction(function () use ($scope, $mediaKind, $cleanedName, $baseMime, $sizeBytes, $sha256, $folder): array {
             $storageKey = (string) $this->db->createCommand('SELECT uuidv7()::text')->queryScalar();
             $stagingKey = sprintf('staging/%s/%s/%s', $scope->organizationId, $scope->personId, $storageKey);
             $tokenHash = hash('sha256', $stagingKey . microtime(true) . random_bytes(16));
@@ -210,16 +248,16 @@ final readonly class MediaService
                 'INSERT INTO media.assets(
                     organization_id, owner_person_id, owner_account_id,
                     kind, original_name, original_mime, size_bytes, sha256,
-                    storage_key, status
+                    storage_key, status, metadata
                 ) VALUES (
                     CAST(:org AS uuid), CAST(:person AS uuid), CAST(:account AS uuid),
                     :kind, :name, :mime, :size, :sha256,
-                    CAST(:storageKey AS uuid), :status
+                    CAST(:storageKey AS uuid), :status, CAST(:metadata AS jsonb)
                 ) RETURNING id::text, storage_key::text AS "storageKey"',
                 [
                     ':org' => $scope->organizationId,
                     ':person' => $scope->personId,
-                    ':account' => $scope->accountId,
+                    ':account' => $scope->identity->accountId,
                     ':kind' => $mediaKind->value,
                     ':name' => $cleanedName,
                     ':mime' => $baseMime,
@@ -227,6 +265,7 @@ final readonly class MediaService
                     ':sha256' => strtolower($sha256),
                     ':storageKey' => $storageKey,
                     ':status' => MediaStatus::Reserved->value,
+                    ':metadata' => $folder === '' ? '{}' : json_encode(['folderPath' => $folder], JSON_THROW_ON_ERROR),
                 ],
             )->queryOne();
 
@@ -247,7 +286,7 @@ final readonly class MediaService
                 ],
             )->execute();
 
-            $ticket = self::generateTicket($assetId, $scope->organizationId, $scope->personId);
+            $ticket = self::generateTicket($assetId, $scope);
 
             return [
                 'id' => $assetId,
@@ -273,6 +312,7 @@ final readonly class MediaService
         return $this->db->transaction(function () use ($scope, $assetId, $metadata): array {
             $asset = $this->db->createCommand(
                 'SELECT id::text, status, kind, original_mime, size_bytes, sha256, storage_key::text AS "storageKey",
+                        owner_account_id::text AS "ownerAccountId",
                         deleted_at::text AS "deletedAt"
                 FROM media.assets
                 WHERE id = CAST(:id AS uuid)
@@ -296,17 +336,45 @@ final readonly class MediaService
                 throw new MediaError(409, 'session_expired_or_invalid');
             }
 
-            if ($asset['status'] === MediaStatus::Ready->value) {
-                $storageKey = (string) $asset['storageKey'];
-                if ($this->storage !== null && !$this->storage->exists($storageKey)) {
-                    throw new MediaError(422, 'storage_object_missing');
+            $ready = $asset['status'] === MediaStatus::Ready->value;
+            if (!$ready) {
+                $session = $this->db->createCommand(
+                    'SELECT expires_at FROM media.upload_sessions
+                     WHERE asset_id = CAST(:id AS uuid) AND expires_at > now()',
+                    [':id' => $assetId],
+                )->queryOne();
+                if (!is_array($session)) {
+                    throw new MediaError(409, 'session_expired_or_invalid');
                 }
-                $duration = isset($metadata['durationSeconds']) && is_numeric($metadata['durationSeconds'])
-                    ? (float) $metadata['durationSeconds']
-                    : null;
-                $width = isset($metadata['width']) && is_int($metadata['width']) ? $metadata['width'] : null;
-                $height = isset($metadata['height']) && is_int($metadata['height']) ? $metadata['height'] : null;
-                $codec = isset($metadata['codec']) && is_string($metadata['codec']) ? $metadata['codec'] : null;
+            }
+
+            // Placement belongs to reservation and explicit moves. Late confirmations
+            // from older clients can still carry the original folder.
+            $metadata ??= [];
+            unset($metadata['folderPath']);
+            if (isset($metadata['sha256']) && (!is_string($metadata['sha256'])
+                || strtolower($metadata['sha256']) !== strtolower((string) $asset['sha256']))) {
+                throw new MediaError(422, 'checksum_mismatch');
+            }
+            if (isset($metadata['sizeBytes']) && $metadata['sizeBytes'] !== (int) $asset['size_bytes']) {
+                throw new MediaError(422, 'size_mismatch');
+            }
+            if ($this->storage === null) {
+                throw new MediaError(503, 'storage_unavailable');
+            }
+            // Direct upload writes only the UUID reserved for this asset. The final
+            // object may already exist after an interrupted metadata transaction.
+            $storageKey = (string) $asset['storageKey'];
+            if (!$this->storage->exists($storageKey)) {
+                throw new MediaError(422, 'storage_object_missing');
+            }
+            $duration = isset($metadata['durationSeconds']) && is_numeric($metadata['durationSeconds'])
+                ? (float) $metadata['durationSeconds']
+                : null;
+            $width = isset($metadata['width']) && is_int($metadata['width']) ? $metadata['width'] : null;
+            $height = isset($metadata['height']) && is_int($metadata['height']) ? $metadata['height'] : null;
+            $codec = isset($metadata['codec']) && is_string($metadata['codec']) ? $metadata['codec'] : null;
+            if ($ready) {
                 if ($duration !== null || $width !== null || $height !== null || $codec !== null) {
                     $this->db->createCommand(
                         'UPDATE media.assets SET
@@ -315,7 +383,11 @@ final readonly class MediaService
                             height = COALESCE(height, :height),
                             codec = COALESCE(codec, :codec),
                             updated_at = now()
-                         WHERE id = CAST(:id AS uuid)',
+                         WHERE id = CAST(:id AS uuid) AND deleted_at IS NULL
+                           AND ((duration_seconds IS NULL AND CAST(:duration AS numeric) IS NOT NULL)
+                            OR (width IS NULL AND CAST(:width AS int) IS NOT NULL)
+                            OR (height IS NULL AND CAST(:height AS int) IS NOT NULL)
+                            OR (codec IS NULL AND CAST(:codec AS text) IS NOT NULL))',
                         [
                             ':id' => $assetId,
                             ':duration' => $duration,
@@ -328,45 +400,8 @@ final readonly class MediaService
                 return $this->asset($scope, $assetId) ?? throw new MediaError(500, 'database_error');
             }
 
-            // Verify upload session exists and has not expired
-            $session = $this->db->createCommand(
-                'SELECT staging_key, expires_at FROM media.upload_sessions
-                 WHERE asset_id = CAST(:id AS uuid) AND expires_at > now()',
-                [':id' => $assetId],
-            )->queryOne();
-
-            if (!is_array($session)) {
-                throw new MediaError(409, 'session_expired_or_invalid');
-            }
-
-            // Verify size and checksum if provided in metadata
-            if (isset($metadata['sha256']) && is_string($metadata['sha256'])) {
-                if (strtolower($metadata['sha256']) !== strtolower((string) $asset['sha256'])) {
-                    throw new MediaError(422, 'checksum_mismatch');
-                }
-            }
-            if (isset($metadata['sizeBytes']) && is_int($metadata['sizeBytes'])) {
-                if ($metadata['sizeBytes'] !== (int) $asset['size_bytes']) {
-                    throw new MediaError(422, 'size_mismatch');
-                }
-            }
-
-            // Fail closed when storage adapter is unavailable — never synthesize READY
-            if ($this->storage === null) {
-                throw new MediaError(503, 'storage_unavailable');
-            }
-
-            $storageKey = (string) $asset['storageKey'];
-            $stagingKey = (string) $session['staging_key'];
-            $sourceKey = $this->storage->exists($storageKey)
-                ? $storageKey
-                : ($this->storage->exists($stagingKey) ? $stagingKey : null);
-            if ($sourceKey === null) {
-                throw new MediaError(422, 'storage_object_missing');
-            }
-
-            // Verify exact binary size, SHA-256 checksum, and detected MIME from real S3 object
-            $stream = $this->storage->open($sourceKey);
+            // Verify size, checksum and MIME before recovering an incomplete upload.
+            $stream = $this->storage->open($storageKey);
             $actualBytes = 0;
             $hashCtx = hash_init('sha256');
             $sample = '';
@@ -402,30 +437,6 @@ final readonly class MediaService
                 throw new MediaError(422, 'unsupported_mime_type');
             }
 
-            if ($sourceKey !== $storageKey) {
-                $copyStream = $this->storage->open($stagingKey);
-                try {
-                    $this->storage->write($storageKey, $copyStream);
-                } finally {
-                    fclose($copyStream);
-                }
-                if (!$this->storage->exists($storageKey)) {
-                    throw new MediaError(503, 'storage_write_failed');
-                }
-                if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $stagingKey) === 1) {
-                    $this->storage->delete($stagingKey);
-                } elseif ($this->s3Objects !== null && $this->s3Config !== null) {
-                    $this->s3Objects->delete($this->s3Config->bucketStorage, $stagingKey);
-                }
-            }
-
-            $duration = isset($metadata['durationSeconds']) && is_numeric($metadata['durationSeconds'])
-                ? (float) $metadata['durationSeconds']
-                : null;
-            $width = isset($metadata['width']) && is_int($metadata['width']) ? $metadata['width'] : null;
-            $height = isset($metadata['height']) && is_int($metadata['height']) ? $metadata['height'] : null;
-            $codec = isset($metadata['codec']) && is_string($metadata['codec']) ? $metadata['codec'] : null;
-
             $verifiedMime = $detectedMime === 'application/octet-stream'
                 ? self::baseMimeType($originalMime)
                 : self::baseMimeType($detectedMime);
@@ -438,10 +449,10 @@ final readonly class MediaService
                     width = :width,
                     height = :height,
                     codec = :codec,
-                    metadata = CAST(:meta AS jsonb),
+                    metadata = metadata || CAST(:meta AS jsonb),
                     updated_at = now()
                 WHERE id = CAST(:id AS uuid)
-                  AND status IN (:reserved, :uploading, :uploaded, :processing)',
+                  AND deleted_at IS NULL AND status IN (:reserved, :uploading, :uploaded, :processing)',
                 [
                     ':id' => $assetId,
                     ':status' => MediaStatus::Ready->value,
@@ -450,7 +461,7 @@ final readonly class MediaService
                     ':width' => $width,
                     ':height' => $height,
                     ':codec' => $codec,
-                    ':meta' => json_encode($metadata ?? [], JSON_THROW_ON_ERROR),
+                    ':meta' => json_encode((object) $metadata, JSON_THROW_ON_ERROR),
                     ':reserved' => MediaStatus::Reserved->value,
                     ':uploading' => MediaStatus::Uploading->value,
                     ':uploaded' => MediaStatus::Uploaded->value,
@@ -462,31 +473,77 @@ final readonly class MediaService
                 throw new MediaError(409, 'already_ready');
             }
 
-            // Clean up session
-            $this->db->createCommand(
-                'DELETE FROM media.upload_sessions WHERE asset_id = CAST(:id AS uuid)',
-                [':id' => $assetId],
-            )->execute();
-
-            $this->processing?->enqueue($assetId);
-
-            $this->realtime?->publish(
-                organizationId: $scope->organizationId,
-                channel: 'user:' . $scope->personId,
-                eventType: 'media.asset.ready',
-                payload: ['assetId' => $assetId],
-                actorAccountId: $scope->accountId,
-                targetPersonIds: [$scope->personId],
-                aggregateType: 'media.asset',
-                aggregateId: $assetId,
-            );
+            $this->uploadReady($scope, $assetId, (string) $asset['ownerAccountId']);
             return $this->asset($scope, $assetId) ?? throw new MediaError(500, 'database_error');
         });
     }
 
+    /** Locks the asset before its owner links a background operation to it. */
+    public function ownedUploadStatus(MediaScope $scope, string $assetId): ?MediaStatus
+    {
+        $status = $this->db->createCommand(
+            'SELECT status FROM media.assets
+             WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)
+               AND owner_person_id = CAST(:person AS uuid) AND owner_account_id = CAST(:account AS uuid)
+               AND deleted_at IS NULL FOR UPDATE',
+            [
+                ':id' => $assetId, ':org' => $scope->organizationId,
+                ':person' => $scope->personId, ':account' => $scope->identity->accountId,
+            ],
+        )->queryScalar();
+        return is_string($status) ? MediaStatus::from($status) : null;
+    }
+
+    /** The caller has verified the binary and stored it at the reserved key. */
+    public function completeDirectUpload(MediaScope $scope, string $assetId, string $verifiedMime): void
+    {
+        $this->db->transaction(function () use ($scope, $assetId, $verifiedMime): void {
+            $owner = $this->db->createCommand(
+                'UPDATE media.assets
+                 SET status = :ready, verified_mime = :mime, updated_at = now()
+                 WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)
+                   AND owner_person_id = CAST(:person AS uuid) AND deleted_at IS NULL
+                   AND status IN (:reserved, :uploading, :uploaded, :processing)
+                 RETURNING owner_account_id::text',
+                [
+                    ':ready' => MediaStatus::Ready->value, ':mime' => $verifiedMime,
+                    ':id' => $assetId, ':org' => $scope->organizationId, ':person' => $scope->personId,
+                    ':reserved' => MediaStatus::Reserved->value,
+                    ':uploading' => MediaStatus::Uploading->value,
+                    ':uploaded' => MediaStatus::Uploaded->value,
+                    ':processing' => MediaStatus::Processing->value,
+                ],
+            )->queryScalar();
+            if (!is_string($owner)) {
+                throw new MediaError(409, 'already_ready');
+            }
+            $this->uploadReady($scope, $assetId, $owner);
+        });
+    }
+
+    private function uploadReady(MediaScope $scope, string $assetId, string $owner): void
+    {
+        $this->db->createCommand(
+            'DELETE FROM media.upload_sessions WHERE asset_id = CAST(:id AS uuid)',
+            [':id' => $assetId],
+        )->execute();
+
+        $this->processing?->enqueue($assetId);
+        $this->uploads?->settled($assetId, $scope->organizationId, $owner, $scope->personId, MediaStatus::Ready);
+        $this->realtime?->publish(
+            organizationId: $scope->organizationId,
+            channel: 'user:' . $scope->personId,
+            eventType: 'media.asset.ready',
+            payload: ['assetId' => $assetId],
+            actorAccountId: $scope->identity->accountId,
+            targetPersonIds: [$scope->personId],
+            aggregateType: 'media.asset',
+            aggregateId: $assetId,
+        );
+    }
+
     /**
-     * Cancels an in-progress or reserved media upload, purges staged/uploaded S3 objects,
-     * marks the asset CANCELLED, and updates any linked workspace.operations row.
+     * Cancels an upload, notifies observers in the same transaction, then removes unreferenced binaries.
      *
      * @return array{id: string, status: string, cancelled: bool, purgedKeys: list<string>}
      */
@@ -495,11 +552,12 @@ final readonly class MediaService
         if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $assetId) !== 1) {
             throw new MediaError(422, 'invalid_uuid');
         }
-
-        /** @var array{storageKey: string, stagingKeys: list<string>, cancelledOps: list<array<string, mixed>>} $outcome */
-        $outcome = $this->db->transaction(function () use ($scope, $assetId): array {
+        $cleanup = $this->cleanup ?? throw new MediaError(503, 'storage_unavailable');
+        /** @var list<string> $keys */
+        $keys = $this->db->transaction(function () use ($scope, $assetId, $cleanup): array {
             $asset = $this->db->createCommand(
                 'SELECT id::text, organization_id::text AS "organizationId", owner_person_id::text AS "ownerPersonId",
+                        owner_account_id::text AS "ownerAccountId",
                         status, storage_key::text AS "storageKey", deleted_at::text AS "deletedAt"
                  FROM media.assets
                  WHERE id = CAST(:id AS uuid)
@@ -518,16 +576,6 @@ final readonly class MediaService
                 throw new MediaError(409, 'already_ready');
             }
 
-            $sessionRows = $this->db->createCommand(
-                'SELECT staging_key FROM media.upload_sessions WHERE asset_id = CAST(:id AS uuid)',
-                [':id' => $assetId],
-            )->queryAll();
-            $stagingKeys = [];
-            foreach ($sessionRows as $sr) {
-                if (is_string($sr['staging_key'] ?? null) && $sr['staging_key'] !== '') {
-                    $stagingKeys[] = $sr['staging_key'];
-                }
-            }
 
             if ($asset['status'] !== MediaStatus::Cancelled->value) {
                 $this->db->createCommand(
@@ -538,119 +586,31 @@ final readonly class MediaService
                 )->execute();
             }
 
-            $this->db->createCommand(
-                'DELETE FROM media.upload_sessions WHERE asset_id = CAST(:id AS uuid)',
+            /** @var list<string> $stagingKeys */
+            $stagingKeys = $this->db->createCommand(
+                'DELETE FROM media.upload_sessions WHERE asset_id = CAST(:id AS uuid) RETURNING staging_key',
                 [':id' => $assetId],
-            )->execute();
+            )->queryColumn();
+            $keys = [(string) $asset['storageKey'], ...$stagingKeys];
+            $cleanup->queue($keys);
 
-            $cancelledOps = [];
-            $hasWorkspaceOps = $this->db->createCommand("SELECT to_regclass('workspace.operations') IS NOT NULL")->queryScalar();
-            if (in_array($hasWorkspaceOps, [true, 1, '1', 't'], true)) {
-                $opRows = $this->db->createCommand(
-                    "UPDATE workspace.operations
-                     SET status = 'cancelled',
-                         error_code = COALESCE(error_code, 'upload_cancelled'),
-                         finalized_at = COALESCE(finalized_at, now()),
-                         updated_at = now(),
-                         revision = revision + 1
-                     WHERE entity_type = 'media.asset'
-                       AND entity_id = CAST(:id AS uuid)
-                       AND organization_id = CAST(:org AS uuid)
-                       AND status IN ('pending', 'running', 'undoable')
-                     RETURNING id::text, organization_id::text AS \"organizationId\", account_id::text AS \"accountId\",
-                               person_id::text AS \"personId\", action_key AS \"actionKey\", entity_type AS \"entityType\",
-                               entity_id::text AS \"entityId\", mode, status, revision, finalized_at::text AS \"finalizedAt\"",
-                    [':id' => $assetId, ':org' => $scope->organizationId],
-                )->queryAll();
-                /** @var array<string, mixed> $opRow */
-                foreach ($opRows as $opRow) {
-                    $cancelledOps[] = $opRow;
-                }
-            }
+            $this->uploads?->settled(
+                $assetId,
+                $scope->organizationId,
+                (string) $asset['ownerAccountId'],
+                $scope->personId,
+                MediaStatus::Cancelled,
+            );
 
-            return [
-                'storageKey' => (string) $asset['storageKey'],
-                'stagingKeys' => $stagingKeys,
-                'cancelledOps' => $cancelledOps,
-            ];
+            return $keys;
         });
-
-        $purgedKeys = [];
-        $storageKey = $outcome['storageKey'];
-        if ($this->storage !== null && $storageKey !== '' && !$this->isStorageKeyReferencedElsewhere($assetId, $storageKey)) {
-            if ($this->storage->exists($storageKey)) {
-                $this->storage->delete($storageKey);
-                $purgedKeys[] = $storageKey;
-            }
-        }
-
-        foreach ($outcome['stagingKeys'] as $stagingKey) {
-            if ($this->isStagingKeyReferencedElsewhere($stagingKey)) {
-                continue;
-            }
-            if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $stagingKey) === 1) {
-                if ($this->storage !== null && $this->storage->exists($stagingKey)) {
-                    $this->storage->delete($stagingKey);
-                    $purgedKeys[] = $stagingKey;
-                }
-            } elseif ($this->s3Objects !== null && $this->s3Config !== null) {
-                $this->s3Objects->delete($this->s3Config->bucketStorage, $stagingKey);
-                $purgedKeys[] = $stagingKey;
-            } elseif ($this->storage !== null && !$this->storage instanceof S3StorageFileAdapter && $this->storage->exists($stagingKey)) {
-                $this->storage->delete($stagingKey);
-                $purgedKeys[] = $stagingKey;
-            }
-        }
-
-        if ($this->realtime !== null) {
-            foreach ($outcome['cancelledOps'] as $op) {
-                $rawTargetPerson = $op['personId'] ?? null;
-                $targetPerson = is_string($rawTargetPerson) && $rawTargetPerson !== ''
-                    ? $rawTargetPerson
-                    : $scope->personId;
-                $this->realtime->publish(
-                    organizationId: $scope->organizationId,
-                    channel: 'user:' . $targetPerson,
-                    eventType: 'workspace.operation.updated',
-                    payload: $op,
-                    actorAccountId: $scope->accountId,
-                    actorPersonId: $scope->personId,
-                    targetPersonIds: [$targetPerson],
-                    aggregateType: 'workspace_operation',
-                    aggregateId: (string) $op['id'],
-                );
-            }
-        }
 
         return [
             'id' => $assetId,
             'status' => MediaStatus::Cancelled->value,
             'cancelled' => true,
-            'purgedKeys' => $purgedKeys,
+            'purgedKeys' => $cleanup->deleteQueued($keys),
         ];
-    }
-
-    private function isStorageKeyReferencedElsewhere(string $excludeAssetId, string $storageKey): bool
-    {
-        $found = $this->db->createCommand(
-            'SELECT 1 FROM media.assets WHERE storage_key = CAST(:key AS uuid) AND id <> CAST(:id AS uuid)
-             UNION ALL
-             SELECT 1 FROM media.variants WHERE storage_key = CAST(:key AS uuid)
-             UNION ALL
-             SELECT 1 FROM storage.versions WHERE storage_key = CAST(:key AS uuid)
-             LIMIT 1',
-            [':key' => $storageKey, ':id' => $excludeAssetId],
-        )->queryScalar();
-        return $found !== false && $found !== null;
-    }
-
-    private function isStagingKeyReferencedElsewhere(string $stagingKey): bool
-    {
-        $found = $this->db->createCommand(
-            'SELECT 1 FROM media.upload_sessions WHERE staging_key = :key LIMIT 1',
-            [':key' => $stagingKey],
-        )->queryScalar();
-        return $found !== false && $found !== null;
     }
 
     /**
@@ -667,7 +627,8 @@ final readonly class MediaService
                 a.duration_seconds AS "durationSeconds", a.width, a.height, a.codec,
                 a.status, a.media_state AS "mediaState", a.media_error AS "mediaError",
                 a.media_profile_version AS "mediaProfileVersion", a.processed_at::text AS "processedAt",
-                a.metadata, a.created_at::text AS "createdAt", a.updated_at::text AS "updatedAt"
+                CASE WHEN a.owner_person_id = CAST(:person AS uuid) THEN a.metadata
+                     ELSE a.metadata - \'folderPath\' END AS metadata, a.created_at::text AS "createdAt", a.updated_at::text AS "updatedAt"
             FROM media.assets a
             WHERE a.id = CAST(:id AS uuid)
             AND a.organization_id = CAST(:org AS uuid)
@@ -675,6 +636,7 @@ final readonly class MediaService
             [
                 ':id' => $assetId,
                 ':org' => $scope->organizationId,
+                ':person' => $scope->personId,
             ],
         )->queryOne();
 
@@ -713,8 +675,7 @@ final readonly class MediaService
             $key = (string) $v['variantKey'];
             $url = '/api/media/stream/' . $assetId . '?ticket=' . self::generateTicket(
                 $assetId,
-                $scope->organizationId,
-                $scope->personId,
+                $scope,
                 self::TICKET_TTL,
                 $key,
             );
@@ -811,7 +772,7 @@ final readonly class MediaService
         }
         $asset = $this->playableAsset($scope, $assetId, $variant, $authorizer, $original);
         $ticketVariant = $original ? 'original' : $variant;
-        $ticket = self::generateTicket($assetId, $scope->organizationId, $scope->personId, self::TICKET_TTL, $ticketVariant);
+        $ticket = self::generateTicket($assetId, $scope, self::TICKET_TTL, $ticketVariant);
         $expiresAt = (new DateTimeImmutable('+' . self::TICKET_TTL . ' seconds'))->format(DATE_ATOM);
 
         return [
@@ -836,7 +797,7 @@ final readonly class MediaService
             $variant = null;
             $original = true;
         }
-        $asset = $this->assertReadAccess($scope->organizationId, $scope->personId, $assetId, $authorizer);
+        $asset = $this->assertReadAccess($scope, $assetId, $authorizer);
         if ($asset['status'] !== MediaStatus::Ready->value) {
             throw new MediaError(404, 'media_not_ready');
         }
@@ -865,6 +826,50 @@ final readonly class MediaService
             throw new MediaError(404, 'not_found');
         }
         return array_replace($asset, $row);
+    }
+
+    /** @return array{folderPath:string} */
+    public function createFolder(MediaScope $scope, string $folderPath): array
+    {
+        $path = self::normalizeFolderPath($folderPath, allowRoot: false);
+        $this->db->createCommand(
+            'INSERT INTO media.folders(organization_id, owner_person_id, folder_path)
+             VALUES(CAST(:org AS uuid), CAST(:person AS uuid), :path)
+             ON CONFLICT (organization_id, owner_person_id, folder_path) DO NOTHING',
+            [':org' => $scope->organizationId, ':person' => $scope->personId, ':path' => $path],
+        )->execute();
+        return ['folderPath' => $path];
+    }
+
+    /** @return array{folderPath:string} */
+    public function deleteFolder(MediaScope $scope, string $folderPath): array
+    {
+        $path = self::normalizeFolderPath($folderPath, allowRoot: false);
+        $entries = self::FOLDER_ENTRIES;
+        $owner = self::FOLDER_OWNER;
+        // Test the same paths that listing exposes and delete only the explicit
+        // folder record in a single snapshot. Descendants are never removed.
+        $state = $this->db->createCommand(
+            "WITH occupied AS (
+                 SELECT EXISTS (
+                     SELECT 1 FROM ({$entries}) entries
+                     WHERE (NOT folder_record AND path = :path) OR starts_with(path, :prefix)
+                 ) AS busy
+             ), removed AS (
+                 DELETE FROM media.folders WHERE {$owner} AND folder_path = :path
+                     AND NOT (SELECT busy FROM occupied) RETURNING folder_path
+             )
+             SELECT CASE WHEN busy THEN 'occupied' WHEN EXISTS(SELECT 1 FROM removed) THEN 'deleted' ELSE 'absent' END
+             FROM occupied",
+            [':org' => $scope->organizationId, ':person' => $scope->personId, ':path' => $path, ':prefix' => $path . '/'],
+        )->queryScalar();
+        if ($state === 'occupied') {
+            throw new MediaError(409, 'folder_not_empty');
+        }
+        if ($state !== 'deleted' && $state !== 'absent') {
+            throw new MediaError(500, 'database_error');
+        }
+        return ['folderPath' => $path];
     }
 
     /**
@@ -904,20 +909,20 @@ final readonly class MediaService
             'desc' => 'DESC',
             default => throw new MediaError(422, 'invalid_input'),
         };
-        $owner = 'a.organization_id = CAST(:org AS uuid) AND a.owner_person_id = CAST(:person AS uuid) AND a.deleted_at IS NULL';
+        $owner = self::OWNER_FILES;
         $scopeParams = [':org' => $scope->organizationId, ':person' => $scope->personId];
-        $path = "trim(BOTH '/' FROM COALESCE(a.metadata->>'folderPath', ''))";
+        $path = self::ASSET_FOLDER;
         $params = $scopeParams;
         $filters = ['TRUE'];
         $folders = [];
         if ($folder !== null) {
             $folder = self::normalizeFolderPath($folder);
             $prefix = $folder === '' ? '' : $folder . '/';
-            // Project only immediate child names, including ancestors of deeply nested files.
+            $entries = self::FOLDER_ENTRIES;
             $folders = array_map(static fn(array $row): string => (string) $row['name'], $this->db->createCommand(
-                "SELECT DISTINCT split_part(substr({$path}, char_length(:prefix) + 1), '/', 1) AS name
-                 FROM media.assets a WHERE {$owner} AND starts_with({$path}, :prefix)
-                  AND char_length({$path}) > char_length(:prefix) ORDER BY name",
+                "SELECT DISTINCT split_part(substr(path, char_length(:prefix) + 1), '/', 1) AS name
+                 FROM ({$entries}) entries WHERE starts_with(path, :prefix)
+                  AND char_length(path) > char_length(:prefix) ORDER BY name",
                 [...$scopeParams, ':prefix' => $prefix],
             )->queryAll());
             if ($search === '') {
@@ -997,8 +1002,7 @@ final readonly class MediaService
                 $variantKey = (string) $variant['variantKey'];
                 $variantUrls[$assetId][$variantKey] = '/api/media/stream/' . $assetId . '?ticket=' . self::generateTicket(
                     $assetId,
-                    $scope->organizationId,
-                    $scope->personId,
+                    $scope,
                     self::TICKET_TTL,
                     $variantKey,
                 );
@@ -1101,44 +1105,28 @@ final readonly class MediaService
     public function moveAsset(MediaScope $scope, string $assetId, string $folderPath): array
     {
         $normalized = self::normalizeFolderPath($folderPath);
-        $asset = $this->asset($scope, $assetId);
-        if ($asset === null) {
-            throw new MediaError(404, 'not_found');
-        }
-        $ownerCheck = $this->db->createCommand(
-            "SELECT 1 FROM media.assets
-             WHERE id = CAST(:id AS uuid)
-               AND organization_id = CAST(:org AS uuid)
-               AND owner_person_id = CAST(:person AS uuid)
-               AND deleted_at IS NULL
-               AND status <> 'CANCELLED'",
-            [':id' => $assetId, ':org' => $scope->organizationId, ':person' => $scope->personId],
-        )->queryScalar();
-        if ($ownerCheck === false) {
+        $owner = self::OWNER_FILES;
+        $metadata = "CASE WHEN jsonb_typeof(a.metadata) = 'object' THEN a.metadata ELSE '{}'::jsonb END";
+        $affected = $this->db->createCommand(
+            "UPDATE media.assets a SET
+                metadata = CASE WHEN CAST(:path AS text) = '' THEN ({$metadata}) - 'folderPath'
+                    ELSE ({$metadata}) || jsonb_build_object('folderPath', CAST(:path AS text)) END,
+                updated_at = now()
+             WHERE a.id = CAST(:id AS uuid) AND {$owner}",
+            [':id' => $assetId, ':org' => $scope->organizationId, ':person' => $scope->personId, ':path' => $normalized],
+        )->execute();
+        if ($affected === 0) {
+            if ($this->asset($scope, $assetId) === null) {
+                throw new MediaError(404, 'not_found');
+            }
             throw new MediaError(403, 'access_denied');
         }
-
-        /** @var array<string, mixed> $metadata */
-        $metadata = is_array($asset['metadata'] ?? null) ? $asset['metadata'] : [];
-        if ($normalized === '') {
-            unset($metadata['folderPath']);
-        } else {
-            $metadata['folderPath'] = $normalized;
-        }
-
-        $this->db->createCommand(
-            'UPDATE media.assets SET metadata = CAST(:meta AS jsonb), updated_at = now() WHERE id = CAST(:id AS uuid)',
-            [
-                ':meta' => json_encode($metadata, JSON_THROW_ON_ERROR),
-                ':id' => $assetId,
-            ],
-        )->execute();
 
         return $this->asset($scope, $assetId) ?? throw new MediaError(404, 'not_found');
     }
 
     /**
-     * Creates a reference-safe copy of an owned media asset (sharing the physical S3 object key).
+     * Creates an owned copy with a separate physical object.
      *
      * @return array<string, mixed>
      */
@@ -1166,6 +1154,7 @@ final readonly class MediaService
             throw new MediaError(404, 'not_found');
         }
 
+        $normalized = $targetFolderPath === null ? null : self::normalizeFolderPath($targetFolderPath);
         $newId = self::uuidV4();
         $sourceStorageKey = (string) $row['storageKey'];
         $newStorageKey = self::uuidV4();
@@ -1195,8 +1184,7 @@ final readonly class MediaService
         if (!is_array($metadata)) {
             $metadata = [];
         }
-        if ($targetFolderPath !== null) {
-            $normalized = self::normalizeFolderPath($targetFolderPath);
+        if ($normalized !== null) {
             if ($normalized === '') {
                 unset($metadata['folderPath']);
             } else {
@@ -1217,7 +1205,7 @@ final readonly class MediaService
             [
                 ':id' => $newId,
                 ':org' => $scope->organizationId,
-                ':acc' => $scope->accountId,
+                ':acc' => $scope->identity->accountId,
                 ':person' => $scope->personId,
                 ':kind' => (string) $row['kind'],
                 ':origName' => $copyName,
@@ -1240,21 +1228,27 @@ final readonly class MediaService
         return $this->asset($scope, $newId) ?? throw new MediaError(404, 'not_found');
     }
 
-    private static function normalizeFolderPath(string $rawPath): string
+    private static function normalizeFolderPath(string $rawPath, bool $allowRoot = true): string
     {
-        $clean = trim(str_replace('\\', '/', $rawPath));
-        $clean = trim($clean, '/');
-        if ($clean === '') {
-            return '';
+        if (preg_match('/\p{Cc}/u', $rawPath) !== 0) {
+            throw new MediaError(422, 'invalid_folder_path');
         }
-        $segments = array_values(array_filter(explode('/', $clean), static fn(string $s): bool => $s !== '' && $s !== '.'));
-        foreach ($segments as $seg) {
-            if ($seg === '..' || str_contains($seg, "\0")) {
+        $segments = [];
+        foreach (explode('/', str_replace('\\', '/', $rawPath)) as $part) {
+            if ($part === '') {
+                continue;
+            }
+            $segment = preg_replace('/^\s+|\s+$/u', '', $part);
+            if ($segment === '.') {
+                continue;
+            }
+            if ($segment === null || $segment === '..' || preg_match('/^[\p{Z}\p{Cf}]*$/u', $segment) !== 0) {
                 throw new MediaError(422, 'invalid_folder_path');
             }
+            $segments[] = $segment;
         }
         $normalized = implode('/', $segments);
-        if (mb_strlen($normalized) > 500) {
+        if ((!$allowRoot && $normalized === '') || mb_strlen($normalized) > 500) {
             throw new MediaError(422, 'invalid_folder_path');
         }
         return $normalized;

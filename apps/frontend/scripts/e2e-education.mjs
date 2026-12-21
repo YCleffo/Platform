@@ -135,11 +135,11 @@ async function session(actor, width = 393) {
   await page.waitForURL((url) => url.pathname === '/today', { timeout: 30000 });
   async function api(
     path,
-    { method = 'GET', body, organization = actor.organizationId, status = 200 } = {},
+    { method = 'GET', body, organization = actor.organizationId, status = 200, scopeHeaders, conflict = false } = {},
   ) {
     assert.ok(access, 'A real Core access token was not observed.');
     const result = await page.evaluate(
-      async ({ path, method, body, organization, access, headers }) => {
+      async ({ path, method, body, organization, access, headers, scopeHeaders }) => {
         const response = await fetch(
           (path.startsWith('/chat/') ? '/api' : '/api/education') + path,
           {
@@ -148,8 +148,7 @@ async function session(actor, width = 393) {
             headers: {
               ...headers,
               Authorization: `Bearer ${access}`,
-              [path.startsWith('/chat/') ? 'X-Platform-Organization' : 'X-Education-Organization']:
-                organization,
+              ...(scopeHeaders ?? { 'X-Platform-Organization': organization }),
               ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
             },
             body: body === undefined ? undefined : JSON.stringify(body),
@@ -162,10 +161,11 @@ async function session(actor, width = 393) {
           json: await response.json(),
         };
       },
-      { path, method, body, organization, access, headers: clientHeaders },
+      { path, method, body, organization, access, headers: clientHeaders, scopeHeaders },
     );
     assert.equal(result.status, status, `${path}: unexpected HTTP status`);
     assert.equal(result.cache, 'no-store', `${path}: personal response was cacheable`);
+    if (conflict) assert.equal(result.json.error?.meta?.educationCode, 'conflicting_organization_context');
     return result.json.data;
   }
   async function storage() {
@@ -189,7 +189,7 @@ async function eventually(action, message) {
   }
   throw new Error(message);
 }
-const teacherSidebar = '.education-shell .app-workspace-sidebar nav';
+const teacherSidebar = '.app-workspace-shell .app-workspace-sidebar__nav';
 const teacherBottomNav = '.app-bottom-nav';
 function workspaceLink(page, path) {
   return page.locator(
@@ -201,8 +201,13 @@ async function today(page) {
   await page.locator('.edu-quick').waitFor();
 }
 async function openTeacherProfile(page) {
-  await page.getByTestId('education-account-menu').click();
-  await page.getByRole('menuitem', { name: /^(Моя учётная запись|My account)$/ }).click();
+  await page.locator('[data-shell-profile]').click();
+  const account = page.getByRole('menuitem', { name: /^(Моя учётная запись|My account)$/ });
+  await account.first().waitFor();
+  assert.equal(await account.count(), 1);
+  await account.click();
+  await page.waitForURL((url) => url.pathname === '/admin/profile');
+  await page.locator('main a[href="/education/profile"]').click();
   await page.waitForURL((url) => url.pathname === '/education/profile');
 }
 async function openPeriodPicker(page) {
@@ -308,6 +313,16 @@ try {
   );
   assert.equal(await page.locator('.edu-attention').count(), 0);
   await api('/today/header', { organization: seeded.otherOrganizationId, status: 403 });
+  const previousHeader = { 'X-Education-Organization': seeded.organizationId };
+  assert.ok(seeded.organizationId);
+  await api('/today/header', { scopeHeaders: previousHeader });
+  await api('/today/header', {
+    status: 400, conflict: true,
+    scopeHeaders: { ...previousHeader, 'X-Platform-Organization': seeded.otherOrganizationId },
+  });
+  await api('/file-transfers', {
+    method: 'POST', status: 400, conflict: true, body: { organizationId: seeded.otherOrganizationId },
+  });
   report('real empty day, no fabricated next lesson/attention; organization scope denied');
 
   const moreLink = (path) => page.getByRole('main').locator(`a[href="${path}"]:visible`);
@@ -440,8 +455,7 @@ try {
   await page.getByRole('button', { name: 'Создать программу', exact: true }).click();
   await page.locator('#program-name').fill('Программа занятия');
   await page
-    .locator('form')
-    .filter({ has: page.locator('#program-name') })
+    .getByRole('dialog', { name: 'Создать программу', exact: true })
     .getByRole('button', { name: 'Сохранить', exact: true })
     .click();
   await page.waitForURL((url) => /^\/programs\/[a-f0-9-]+$/.test(url.pathname));
@@ -495,7 +509,37 @@ try {
   const created = await api(`/lessons/${lessonId}`);
   assert.equal(created.studentCount, 12);
   assert.equal(created.curriculumLessonId, firstTopic.id);
-  await page.getByRole('link', { name: 'Материалы', exact: true }).click();
+  await page.getByRole('button', { name: /^Действия для / }).click();
+  const lessonHomework = page.getByRole('menuitem', { name: 'Создать ДЗ к уроку', exact: true });
+  const homeworkLink = new URL(await lessonHomework.getAttribute('href'), page.url());
+  assert.equal(homeworkLink.searchParams.get('lessonId'), lessonId);
+  assert.equal(homeworkLink.searchParams.get('groupId'), created.groupId);
+  await lessonHomework.click();
+  await page.waitForURL((url) => url.pathname === '/homework/new');
+  const draftTitle = page.locator('#homework-title');
+  await eventually(async () => (await draftTitle.inputValue()) === created.title, 'Missing lesson title');
+  assert.ok(await draftTitle.evaluate((input) => document.activeElement === input), 'Focus must stay in the title');
+  await page.locator('#homework-lesson-date').waitFor();
+  await draftTitle.fill('Практика по теме урока');
+  await page.locator('#homework-instructions').fill('Отправьте решение задачи.');
+  const [savedDraft] = await Promise.all([
+    page.waitForResponse((response) =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/education/homework',
+    ),
+    page.locator('form button[type=submit]').click(),
+  ]);
+  assert.ok(savedDraft.ok(), 'Could not save homework for the selected lesson');
+  const draftId = (await savedDraft.json()).data.assignment.id;
+  await page.waitForURL((url) => url.pathname === `/homework/${draftId}`);
+  const { assignment } = await api(`/homework/${draftId}`);
+  assert.equal(assignment.status, 'DRAFT');
+  assert.equal(assignment.title, 'Практика по теме урока');
+  assert.equal(assignment.groupId, created.groupId);
+  assert.equal(assignment.lessonId, lessonId);
+  await page.goBack();
+  await page.waitForURL((url) => url.pathname === `/lessons/${lessonId}`);
+  report('Lesson menu opens a focused homework form and preserves the verified group and lesson on save');
+  await page.getByRole('main').getByRole('link', { name: 'Материалы', exact: true }).click();
   await page.getByRole('link', { name: 'Загрузить материалы', exact: true }).click();
   const bytes = Buffer.from(
     'A real Education material uploaded through the browser.\n' +
@@ -577,7 +621,7 @@ try {
   assert.equal((await api(`/lessons/${lessonId}/materials`)).items[0].name, 'lesson-material.txt');
   await openCalendarLesson(page, header.date, lessonId);
   await page.getByText('Завершено', { exact: true }).waitFor();
-  await page.getByRole('link', { name: 'Материалы', exact: true }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Материалы', exact: true }).click();
   await page.getByText('lesson-material.txt', { exact: true }).waitFor();
   await inspect(page, 'lesson-history-ru-light', '/calendar');
   assert.equal((await api(`/lessons/${lessonId}`)).title, 'Python + Ai помощник');
@@ -815,7 +859,7 @@ try {
   );
 
   const returnTo = new URL(page.url()).pathname;
-  await page.getByTestId('education-account-menu').click();
+  await page.locator('[data-shell-profile]').click();
   await page.getByRole('menuitem', { name: 'Безопасность', exact: true }).click();
   const confirmation = page.getByRole('dialog', { name: 'Подтвердите личность', exact: true });
   await confirmation.locator('#core-security-confirm-password').waitFor();

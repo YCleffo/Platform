@@ -11,6 +11,7 @@ use App\Media\Infrastructure\Ffmpeg;
 use App\Media\Infrastructure\Ffprobe;
 use App\Media\Infrastructure\MediaRuntimeConfig;
 use App\PlatformRuntime\Scheduler\BackgroundJobStatusRecorder;
+use App\PlatformRuntime\Scheduler\SchedulerConfig;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -48,9 +49,13 @@ final class ProcessMediaJobsCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $enabled = !in_array(strtolower((string) getenv('MEDIA_WORKER_ENABLED')), ['0', 'false', 'no', 'off'], true);
-        if (!$enabled) {
+        $once = (bool) $input->getOption('once');
+        if (!SchedulerConfig::enabled('MEDIA_WORKER_ENABLED', true)) {
             $this->status->skipped(self::STATUS_CODE, 'disabled');
+            // A supervised process must remain idle until shutdown, without claiming jobs.
+            while (!$once && !$this->stopRequested) {
+                sleep($this->config->workerPollSeconds);
+            }
             return Command::SUCCESS;
         }
         try {
@@ -74,8 +79,6 @@ final class ProcessMediaJobsCommand extends Command
         if (strlen($workerId) > 128) {
             $workerId = substr($workerId, 0, 128);
         }
-        $once = (bool) $input->getOption('once');
-
         try {
             if ((bool) $input->getOption('enqueue-missing')) {
                 $output->writeln('queued=' . $this->queue->enqueueMissing($batch));

@@ -1,6 +1,7 @@
 import { isUuid as uuid, isRecord as record, isString as string } from '@/shared/api/guards';
 import { type Guard, integer, instant, pageGuard } from '../educationGuards';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 import {
   educationUpload,
   educationDownload,
@@ -265,7 +266,7 @@ async function request<T>(
       method,
       body,
       signal,
-      headers: { 'X-Education-Organization': org, 'Cache-Control': 'no-store' },
+      headers: { ...organizationHeaders(org), 'Cache-Control': 'no-store' },
     });
     if (!guard(value)) throw new ApiResponseError(path);
     return value;

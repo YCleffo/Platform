@@ -1,14 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
-import AppRadioGroup from '@/shared/ui/fields/AppRadioGroup.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
-import type { RadioOption } from '@/shared/ui/fields/AppRadioGroup.vue';
-import { useI18n } from 'vue-i18n';
 import type { DropdownOption } from '@/shared/ui/menus/types';
 import type { Invoice, Payment, Subscription } from '@/shared/types';
 
@@ -22,26 +17,16 @@ defineProps<{
   quantity: number;
   changeTargetPriceId: string;
   changeQuantity: number;
-  showCheckout: boolean;
   lastInvoice: Invoice | null;
   lastPayment: Payment | null;
 }>();
 
-const { t } = useI18n();
 const emit = defineEmits<{
   'update:plan': [value: string | number | string[]];
   'update:quantity': [value: string | number];
   'request-plan-change': [];
   'start-subscription': [];
-  'open-checkout': [];
 }>();
-
-const checkoutMethod = defineModel<'bank_card' | 'sbp'>('checkoutMethod', { required: true });
-const paymentOptions = computed<RadioOption[]>(() => [
-  { value: 'bank_card', label: t('billing.bankCard') },
-  { value: 'sbp', label: t('billing.sbp') },
-]);
-const savePaymentMethod = defineModel<boolean>('savePaymentMethod', { required: true });
 </script>
 
 <template>
@@ -71,30 +56,19 @@ const savePaymentMethod = defineModel<boolean>('savePaymentMethod', { required: 
         @update:model-value="emit('update:quantity', $event)"
       />
     </div>
-    <div
-      v-if="!subscription"
-      class="billing__form-grid"
+    <p
+      v-if="subscription ? !changeTargetPriceId : !selectedPriceId"
+      class="billing__muted"
+      role="status"
     >
-      <AppRadioGroup
-        name="billing-payment-method"
-        :label="$t('billing.paymentMethod')"
-        :model-value="checkoutMethod"
-        :options="paymentOptions"
-        :disabled="!canManage || actionBusy"
-        @update:model-value="checkoutMethod = $event as 'bank_card' | 'sbp'"
-      />
-      <AppSwitch
-        id="billing-save-method"
-        v-model="savePaymentMethod"
-        :label="$t('billing.saveMethod')"
-        :disabled="!canManage || actionBusy"
-      />
-    </div>
+      {{ $t('billing.priceUnavailable') }}
+    </p>
+    <slot v-if="!subscription" />
     <div class="billing__actions">
       <AppButton
         v-if="subscription"
         leading-icon="check"
-        :disabled="!canManage || actionBusy"
+        :disabled="!canManage || actionBusy || !changeTargetPriceId"
         :loading="actionBusy"
         @click="emit('request-plan-change')"
       >
@@ -103,18 +77,11 @@ const savePaymentMethod = defineModel<boolean>('savePaymentMethod', { required: 
       <AppButton
         v-else
         leading-icon="check"
-        :disabled="!canManage || !readyForSubscription"
+        :disabled="!canManage || !readyForSubscription || !selectedPriceId"
         :loading="actionBusy"
         @click="emit('start-subscription')"
       >
         {{ $t('billing.startCheckout') }}
-      </AppButton>
-      <AppButton
-        v-if="showCheckout"
-        variant="secondary"
-        @click="emit('open-checkout')"
-      >
-        {{ $t('billing.openCheckout') }}
       </AppButton>
     </div>
     <p
@@ -166,12 +133,6 @@ const savePaymentMethod = defineModel<boolean>('savePaymentMethod', { required: 
 
 .billing__quantity-input {
   width: 100%;
-}
-
-.billing__form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: var(--space-12);
 }
 
 .billing__actions {

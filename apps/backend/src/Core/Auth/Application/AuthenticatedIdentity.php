@@ -23,6 +23,7 @@ final readonly class AuthenticatedIdentity
         public array $permissions,
         public ?string $locale,
         public ?string $timezone,
+        public ?string $platformUserId = null,
     ) {}
 
     public static function fromRequest(ServerRequestInterface $request): self

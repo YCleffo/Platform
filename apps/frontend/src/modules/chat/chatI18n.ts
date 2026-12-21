@@ -1,3 +1,4 @@
+import { personLabel } from '@/shared/formatting/person';
 import { i18n } from '@/shared/i18n';
 
 const dict = {
@@ -328,6 +329,7 @@ const roles: Readonly<Record<string, keyof (typeof dict)['en']>> = {
   teacher: 'roleTeacher',
   student: 'roleStudent',
   parent: 'roleParent',
+  'core.member': 'roleMember',
   'core.admin': 'roleAdmin',
   'core.superadmin': 'roleSuperadmin',
   'education.teacher': 'roleTeacher',
@@ -341,6 +343,14 @@ export function chatRoleLabel(role: string): string {
   return key ? chatT(key) : role;
 }
 
-export function chatContactLabel(contact: { name: string; role: string }): string {
-  return `${contact.name} (${chatRoleLabel(contact.role)})`;
+export function chatContactLabel(contact: {
+  name: string;
+  role: string;
+  contextType?: string | null;
+  contextName?: string | null;
+}): string {
+  const name = `${personLabel(contact.name)} (${chatRoleLabel(contact.role)})`;
+  return contact.contextType === 'student'
+    ? `${name} · ${chatT('roleStudent')} — ${personLabel(contact.contextName)}`
+    : name;
 }

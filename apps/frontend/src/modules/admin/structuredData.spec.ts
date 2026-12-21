@@ -6,12 +6,45 @@ import en from '@/shared/i18n/messages/en';
 import ru from '@/shared/i18n/messages/ru';
 import ConfigValueView from './configuration/ConfigValueView.vue';
 import RecordView from './workbench/RecordView.vue';
+import RecordDetailsDialog from './workbench/RecordDetailsDialog.vue';
+import AppRecordDetailsDialog from '@/shared/ui/overlays/AppRecordDetailsDialog.vue';
 
 function createLocale() {
   return createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: { en, ru } });
 }
 
 describe('structured data in configuration and operation details', () => {
+  it('uses the same record dialog for a record with an operation notice', async () => {
+    const i18n = createLocale();
+    const wrapper = mount(RecordDetailsDialog, {
+      props: { modelValue: true, title: 'Details', data: { given_name: 'Jane' } },
+      slots: { notice: '<p role="status">Completed</p>' },
+      global: { plugins: [i18n], stubs: { Teleport: true } },
+    });
+    try {
+      expect(wrapper.get('[role=dialog] h2').text()).toBe('Details');
+      expect(wrapper.get('[role=status]').text()).toBe('Completed');
+      expect(wrapper.get('dd').text()).toBe('Jane');
+      await wrapper.get('button[aria-label="Close"]').trigger('click');
+      expect(wrapper.emitted('update:modelValue')).toEqual([[false]]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('displays commercial audit metadata without changing its raw field names', () => {
+    const wrapper = mount(AppRecordDetailsDialog, {
+      props: { modelValue: true, title: 'Metadata', data: { given_name: 'Jane' } },
+      global: { plugins: [createLocale()], stubs: { Teleport: true } },
+    });
+    try {
+      expect(wrapper.get('[role=dialog] h2').text()).toBe('Metadata');
+      expect(wrapper.get('dt').text()).toBe('given_name');
+      expect(wrapper.get('dd').text()).toBe('Jane');
+    } finally {
+      wrapper.unmount();
+    }
+  });
   it('shows configuration keys and literal values with localized empty-value labels', () => {
     const i18n = createLocale();
     const wrapper = mount(ConfigValueView, {

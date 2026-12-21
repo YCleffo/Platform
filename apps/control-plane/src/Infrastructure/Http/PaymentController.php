@@ -45,6 +45,12 @@ final class PaymentController extends AbstractController
         return new JsonResponse($this->reader->get($this->user()->id(), $accountId, $created['id']), Response::HTTP_CREATED);
     }
 
+    #[Route('/api/control/me/payments/{paymentId}/return', name: 'control_payment_return', methods: ['GET'])]
+    public function returnStatus(string $paymentId): JsonResponse
+    {
+        return new JsonResponse($this->reader->returnStatus($this->user()->id(), $paymentId), headers: ['Cache-Control' => 'no-store']);
+    }
+
     #[Route('/api/control/accounts/{accountId}/payments/{paymentId}', name: 'control_payment_get', methods: ['GET'])]
     public function get(string $accountId, string $paymentId): JsonResponse
     {

@@ -66,7 +66,7 @@ final readonly class CorePersonAnonymizationHandler implements PersonalDataErasu
         }
         $this->db->createCommand(<<<'SQL'
             UPDATE core.persons SET status = 'archived', archived_at = COALESCE(archived_at, now()),
-                given_name = 'Anonymized', family_name = 'Person', middle_name = NULL,
+                given_name = 'Anonymized', family_name = 'Person', personal_name_pending = false, middle_name = NULL,
                 display_name = NULL, birth_date = NULL, job_title = NULL, avatar_jpeg = NULL, updated_at = now()
             WHERE id = CAST(:id AS uuid)
             SQL, [':id' => $resourceId])->execute();

@@ -64,7 +64,7 @@ final readonly class YooKassaGateway implements PaymentProviderGateway
             $payload['payment_method_id'] = IdentifierPolicy::opaqueKey($request->providerPaymentMethodId);
         } else {
             $payload['payment_method_data'] = ['type' => $request->methodType];
-            $payload['confirmation'] = ['type' => 'redirect', 'return_url' => $this->returnUrl];
+            $payload['confirmation'] = ['type' => 'redirect', 'return_url' => $this->paymentReturnUrl($request->paymentId)];
             if ($request->savePaymentMethod) $payload['save_payment_method'] = true;
         }
 
@@ -72,6 +72,19 @@ final readonly class YooKassaGateway implements PaymentProviderGateway
             'headers' => ['Idempotence-Key' => $requestKey],
             'json' => $payload,
         ], true);
+    }
+
+    /** Preserve merchant routing parameters and fragments. The identifier grants no access. */
+    private function paymentReturnUrl(string $paymentId): string
+    {
+        [$url, $fragment] = array_pad(explode('#', $this->returnUrl, 2), 2, null);
+        [$path, $query] = array_pad(explode('?', $url, 2), 2, '');
+        $parameters = array_filter(
+            explode('&', $query),
+            static fn (string $part): bool => $part !== '' && urldecode(explode('=', $part, 2)[0]) !== 'paymentId',
+        );
+        $parameters[] = 'paymentId=' . rawurlencode($paymentId);
+        return $path . '?' . implode('&', $parameters) . ($fragment === null ? '' : '#' . $fragment);
     }
 
     public function getPayment(ProviderAccount $account, string $providerPaymentId): ProviderPayment

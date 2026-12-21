@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { Trash2 } from '@/shared/ui/icons';
 import FileAttachment from '@/shared/ui/media/FileAttachment.vue';
@@ -13,14 +12,10 @@ import { useEducationWorkspace } from './workspace';
 import { educationMaterialFile } from './downloads';
 import { useEducationMutation, useEducationFeedback } from './resources';
 import { useEducationI18n } from './i18n';
-const props = withDefaults(
-  defineProps<{ page: Page<Material>; deletable?: boolean; hidePagination?: boolean }>(),
-  {
-    deletable: true,
-    hidePagination: false,
-  },
-);
-const emit = defineEmits<{ more: [offset: number]; refresh: [] }>();
+const props = withDefaults(defineProps<{ page: Page<Material>; deletable?: boolean }>(), {
+  deletable: true,
+});
+const emit = defineEmits<{ refresh: [] }>();
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
 const entries = computed(() =>
@@ -98,14 +93,6 @@ function close(): void {
       </FileAttachment>
     </li>
   </AppItemList>
-  <AppButton
-    v-if="!hidePagination && page.nextOffset !== null"
-    type="button"
-    @click="$emit('more', page.nextOffset!)"
-    variant="soft"
-  >
-    {{ t('education.loadMore') }}
-  </AppButton>
   <AppConfirmDialog
     v-model="confirmOpen"
     :title="t('education.deleteMaterial')"

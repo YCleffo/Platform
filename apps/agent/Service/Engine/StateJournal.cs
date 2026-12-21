@@ -204,6 +204,27 @@ public sealed class StateJournal
     public void ClearRetry(string operation) =>
         RetryOperations.RemoveAll(candidate => string.Equals(candidate, operation, StringComparison.Ordinal));
 
+    [JsonIgnore]
+    public bool RecoveryPending => RetryOperations.Count > 0 || SessionStateMachine.BlocksNextSession(SessionStatus)
+        || SessionStatus == SessionStateMachine.Failed;
+
+    public AgentHeartbeatState HeartbeatState(bool testAdapter)
+    {
+        var unfinished = HasUnfinishedDocuments || RecoveryPending;
+        return new(AgentIdentity.WireVersion, testAdapter, SessionId is null && !unfinished, unfinished, SessionId, Progress);
+    }
+
+    public void AcceptHeartbeat(ApiHeartbeat heartbeat)
+    {
+        if (heartbeat.DeviceId is not null && heartbeat.DeviceId != DeviceId)
+            throw new AgentIntegrityException("The heartbeat belongs to a different device.");
+        DeviceNumber = heartbeat.DeviceNumber;
+        ClassroomName = heartbeat.ClassroomName;
+        ServerConnected = true;
+        EnrollmentState = "confirmed";
+        if (LastError is { Code: "network_error" }) LastError = null;
+    }
+
     public void StartSession(string sessionId, string studentId, string status, string? desiredStatus)
     {
         if (HasUnfinishedTransfers) throw new AgentIntegrityException("An upload is still unconfirmed; preserve the previous session.");

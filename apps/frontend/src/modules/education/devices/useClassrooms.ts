@@ -4,11 +4,11 @@ import { useToast } from '@/shared/composables/useToast';
 import { useEducationFeedback, useEducationResource } from '../resources';
 import { useEducationI18n } from '../i18n';
 import { useEducationWorkspace } from '../workspace';
-import { deviceApi, type DeviceClassroom } from './api';
+import { deviceApi, type ClassroomSelection, type DeviceClassroom } from './api';
 import { useDeviceContext } from './deviceContext';
 
 interface ClassroomOptions {
-  selectedClassroomId?: Ref<string>;
+  selectedClassroom?: Ref<ClassroomSelection | null>;
   refreshDevices?: () => Promise<void>;
 }
 
@@ -23,12 +23,13 @@ export function useClassrooms(options: ClassroomOptions = {}) {
   const search = ref('');
   const showArchived = ref(false);
 
-  const all = useEducationResource((org, signal) => deviceApi.allClassrooms(org, signal), []);
+  const open = ref(false);
 
   const list = useEducationResource(
     (org, signal) =>
       deviceApi.classrooms(org, signal, offset.value, search.value.trim(), showArchived.value),
     [offset, search, showArchived],
+    () => open.value,
   );
 
   watch(
@@ -46,11 +47,7 @@ export function useClassrooms(options: ClassroomOptions = {}) {
   const editingName = ref('');
 
   async function refreshClassrooms(): Promise<void> {
-    await Promise.all([
-      all.refresh(),
-      list.refresh(),
-      options.refreshDevices?.() ?? Promise.resolve(),
-    ]);
+    await Promise.all([list.refresh(), options.refreshDevices?.()]);
   }
 
   async function createClassroom(): Promise<void> {
@@ -78,12 +75,15 @@ export function useClassrooms(options: ClassroomOptions = {}) {
     error.value = '';
     const ctx = context();
     try {
-      await deviceApi.updateClassroom(
+      const updated = await deviceApi.updateClassroom(
         workspace.organizationId,
         classroom.id,
         editingName.value.trim(),
       );
       if (!ctx.current()) return;
+      if (options.selectedClassroom?.value?.id === updated.id) {
+        options.selectedClassroom.value = { id: updated.id, name: updated.name };
+      }
       editingId.value = null;
       toast.show(t('education.classroomSaved'), 'success');
       await refreshClassrooms();
@@ -104,9 +104,13 @@ export function useClassrooms(options: ClassroomOptions = {}) {
       await deviceApi.archiveClassroom(workspace.organizationId, classroom.id);
       if (!ctx.current()) return;
       toast.show(t('education.classroomArchived'), 'success');
-      if (options.selectedClassroomId?.value === classroom.id)
-        options.selectedClassroomId.value = '';
-      await refreshClassrooms();
+      if (options.selectedClassroom?.value?.id === classroom.id) {
+        // Clearing the filter already refreshes the device list.
+        options.selectedClassroom.value = null;
+        await list.refresh();
+      } else {
+        await refreshClassrooms();
+      }
     } catch (err) {
       if (!ctx.current()) return;
       error.value = issue(err instanceof Error ? err : new Error(String(err)));
@@ -133,6 +137,7 @@ export function useClassrooms(options: ClassroomOptions = {}) {
   }
 
   function reset(): void {
+    open.value = false;
     offset.value = 0;
     search.value = '';
     showArchived.value = false;
@@ -148,7 +153,7 @@ export function useClassrooms(options: ClassroomOptions = {}) {
   });
 
   return {
-    all,
+    open,
     list,
     offset,
     search,

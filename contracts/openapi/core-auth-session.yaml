@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Вход, сессии, подтверждение личности и восстановление доступа Core
-  version: 1.2.0
+  version: 1.4.0
 paths:
   /api/auth/login:
     post:
@@ -9,6 +9,7 @@ paths:
       summary: Войти по паролю
       parameters:
         - { $ref: '#/components/parameters/BrowserTab' }
+        - { $ref: '#/components/parameters/ClientInstance' }
       requestBody:
         required: true
         content:
@@ -16,6 +17,85 @@ paths:
             schema: { $ref: '#/components/schemas/LoginInput' }
       responses:
         '200': { $ref: '#/components/responses/LoginFlow' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/workspace-login:
+    post:
+      operationId: coreWorkspaceLogin
+      summary: Открыть рабочее пространство в текущем сеансе Platform
+      description: >-
+        Браузер передаёт одноразовую cookie __Secure-platform-workspace-<UUID вкладки>
+        после POST /api/control/me/workspace-login с того же источника.
+        Core проверяет код у доверенного сервера и сопоставляет подтверждённый идентификатор
+        с учётной записью. При первом входе создаётся личное пространство с ролью core.member.
+        Проверка второго фактора и обязательная смена пароля сохраняются.
+        До подтверждения кода действует лимит по IP, после подтверждения — по
+        идентификатору пользователя. Успешные обмены в общей сети освобождают
+        резерв по IP. При 429 запросите новый код после окончания окна.
+      parameters:
+        - { $ref: '#/components/parameters/ClientInstance' }
+        - name: X-Platform-Browser-Tab
+          in: header
+          required: true
+          schema: { type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' }
+        - name: X-Platform-Expected-Control-User
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+        - name: Sec-Fetch-Site
+          in: header
+          required: true
+          schema: { type: string, enum: [same-origin] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, maxProperties: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/LoginFlow' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/workspace-login/native:
+    post:
+      operationId: coreNativeWorkspaceLogin
+      summary: Продолжить вход из нативного приложения по одноразовому коду Commercial
+      description: >-
+        Для requestId используйте UUIDv4 из запроса к POST /api/control/me/workspace-login/native.
+        Передайте code и platformUserId из ответа (code и user_id). Не передавайте пароль, Bearer,
+        cookie и заголовки браузерного входа. Обмен доступен до 60 секунд, пока действуют
+        исходная сессия Commercial и её токен доступа.
+        Успешный обмен использует ту же учётную запись, права и обязательные шаги MFA, что и браузер.
+        Оба способа входа используют общие лимиты для IP и подтверждённого
+        пользователя. После 429 дождитесь окончания окна и запросите новый код.
+        Завершение исходной сессии Commercial прекращает доступ к связанной сессии Core.
+      security: []
+      parameters:
+        - { $ref: '#/components/parameters/ClientInstance' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [requestId, code, platformUserId]
+              properties:
+                requestId: { type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' }
+                code: { type: string, writeOnly: true, pattern: '^[A-Za-z0-9_-]{43}$' }
+                platformUserId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Данные сессии Core или обязательный следующий шаг входа. Cookie не устанавливаются.
+          headers:
+            Cache-Control:
+              schema: { type: string, pattern: 'no-store' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResult' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { $ref: '#/components/responses/InvalidInput' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -32,6 +112,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/IdentityResult' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/logout:
     post:
       operationId: coreLogout
@@ -42,12 +123,14 @@ paths:
       responses:
         '204': { description: Сессия завершена. Cookie вкладки при наличии удалена. }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/password/change-required:
     post:
       operationId: coreCompletePasswordChange
       summary: Выполнить обязательную смену пароля при входе
       parameters:
         - { $ref: '#/components/parameters/BrowserTab' }
+        - { $ref: '#/components/parameters/ClientInstance' }
       requestBody:
         required: true
         content:
@@ -56,6 +139,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/LoginFlow' }
         '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/external/{provider}/start:
     post:
       operationId: coreExternalLogin
@@ -76,6 +160,7 @@ paths:
         - { $ref: '#/components/parameters/OAuthState' }
         - { $ref: '#/components/parameters/AuthorizationCode' }
         - { $ref: '#/components/parameters/BrowserTab' }
+        - { $ref: '#/components/parameters/ClientInstance' }
       responses:
         '200': { $ref: '#/components/responses/LoginFlow' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -152,6 +237,7 @@ paths:
       summary: Завершить вход кодом приложения или резервным кодом
       parameters:
         - { $ref: '#/components/parameters/BrowserTab' }
+        - { $ref: '#/components/parameters/ClientInstance' }
       requestBody:
         required: true
         content:
@@ -362,8 +448,9 @@ paths:
                   status: { type: string, enum: [success] }
                   data:
                     type: object
-                    required: [accessToken, refreshToken, accessExpiresAt, sessionExpiresAt, sessionId]
+                    required: [tokenType, accessToken, refreshToken, accessExpiresAt, sessionExpiresAt, sessionId]
                     properties:
+                      tokenType: { type: string, enum: [Bearer] }
                       accessToken: { type: string }
                       refreshToken: { type: string }
                       accessExpiresAt: { type: string, format: date-time }
@@ -378,6 +465,7 @@ paths:
               schema: { type: string }
         '401':
           description: Сессия отсутствует, истекла, отозвана или учётные данные не подходят.
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/me/security-confirmation:
     get:
       summary: Получить состояние подтверждения личности для текущей сессии
@@ -494,6 +582,10 @@ components:
           properties:
             id: { type: string, format: uuid }
             personId: { type: string, nullable: true, format: uuid }
+            platformUserId:
+              type: string
+              format: uuid
+              description: Подтверждённый владелец связанной сессии браузера или нативного приложения. Отсутствует при самостоятельном входе Core.
         roles: { type: array, items: { type: string } }
         permissions: { type: array, items: { type: string } }
         locale: { type: string, nullable: true }
@@ -751,6 +843,14 @@ components:
           properties:
             status: { type: string, enum: [completed] }
   parameters:
+    ClientInstance:
+      name: X-Client-Instance-ID
+      in: header
+      description: >-
+        Необязательный UUID экземпляра клиента. До завершения MFA или обязательной смены пароля
+        сохраняйте исходные User-Agent и тип клиента. Если передали UUID в начале входа,
+        используйте его без изменений на каждом шаге. Если опустили, не добавляйте позднее.
+      schema: { type: string, format: uuid }
     BrowserTab:
       name: X-Platform-Browser-Tab
       in: header

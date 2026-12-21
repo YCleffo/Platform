@@ -28,6 +28,9 @@ final readonly class BillingNotificationSynchronizer
         if ($limit < 1 || $limit > 100) {
             throw new DomainException('Invalid billing notification batch limit.');
         }
+        if (!$this->inbox->enabled()) {
+            return 0;
+        }
         $binding = $this->recipients->current();
         if ($binding === null) {
             return 0;

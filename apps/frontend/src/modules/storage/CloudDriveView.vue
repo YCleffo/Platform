@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { MediaAsset } from '@/shared/api/mediaApi';
+import { mediaApi, type MediaAsset } from '@/shared/api/mediaApi';
+import { useWorkspaceResource } from '@/modules/workspace/useWorkspaceResource';
 import { formatDateTime } from '@/shared/formatting/date';
 import { formatFileSize } from '@/shared/formatting/fileSize';
-import { useToast } from '@/shared/composables/useToast';
 import { useWorkspacePreference } from '@/shared/composables/useWorkspacePreference';
 import { readCollectionPagination } from '@/shared/ui/data/collectionPreferences';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
@@ -17,7 +17,9 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppMetadataList, { type AppMetadataItem } from '@/shared/ui/surfaces/AppMetadataList.vue';
 import { mediaController } from '@/shared/media/mediaController';
 import { formatClockDuration } from '@/shared/formatting/duration';
-import { realtimeClient } from '@/shared/realtime/realtimeClient';
+import { subscribeUserEvents } from '@/shared/realtime/userChannel';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { getAssetFolder } from './driveModel';
 import { useDriveContextMenu } from './useDriveContextMenu';
 import { useDrivePreview } from './useDrivePreview';
@@ -37,8 +39,8 @@ const props = defineProps<{
 }>();
 
 const { t, locale } = useI18n();
-const toast = useToast();
 const operations = useOperationsCenter();
+const auth = useAdminAuthStore();
 
 const saving = ref(false);
 const activeOrgId = computed(() => props.organizationId || operations.organizationId || '');
@@ -56,7 +58,6 @@ const {
   childFolders,
   openFolder,
   goUpFolder,
-  addCreatedFolder,
   resetFolder,
 } = useDriveBrowser(preferenceOrganization);
 const offset = ref(0);
@@ -232,6 +233,7 @@ const uploads = useDriveUploads({
   },
 });
 const {
+  uploading,
   uploadProgress,
   uploadError,
   uploadFiles,
@@ -249,11 +251,17 @@ const mutations = useDriveMutations({
   currentFolder,
   saving,
   changed,
-  addCreatedFolder,
+  goUp: goUpAndClear,
   clearSelection,
   removeSelection,
 });
 const {
+  showNewFolderModal,
+  newFolderName,
+  openNewFolderModal,
+  handleCreateFolder,
+  showDeleteFolderModal,
+  handleDeleteFolder,
   newFileName,
   showRenameModal,
   openRenameModal,
@@ -269,9 +277,6 @@ const {
   handleCopyFile,
   reset: resetMutations,
 } = mutations;
-
-const showNewFolderModal = ref(false);
-const newFolderName = ref('');
 
 const showInfoModal = ref(false);
 const infoAsset = ref<MediaAsset | null>(null);
@@ -309,25 +314,28 @@ function goUpAndClear(): void {
   clearSelection();
 }
 
-function openNewFolderModal(): void {
-  newFolderName.value = '';
-  showNewFolderModal.value = true;
-}
-
-function handleCreateFolder(name: string): void {
-  const clean = name.replace(/[/\\]+/g, '');
-  if (!clean) return;
-  const full = currentFolder.value ? `${currentFolder.value}/${clean}` : clean;
-  addCreatedFolder(full);
-  showNewFolderModal.value = false;
-  toast.success(t('drive.folderCreated'));
-}
-
 const preview = useDrivePreview({
   activeOrgId: () => activeOrgId.value,
   visibleAssets: assets,
 });
 const { openPreviewModal, close: closeViewer } = preview;
+useWorkspaceResource(
+  'drive',
+  'assetId',
+  activeOrgId,
+  async (org, id, signal) => {
+    const asset = await mediaApi.getAsset(org, id, signal);
+    if (signal.aborted) return;
+    if (asset.status === 'READY') openPreviewModal(asset);
+    else openInfoModal(asset);
+  },
+  () => (showInfoModal.value ? infoAsset.value?.id : preview.currentId()),
+  () => {
+    closeViewer();
+    showInfoModal.value = false;
+    infoAsset.value = null;
+  },
+);
 
 function openInfoModal(asset: MediaAsset): void {
   infoAsset.value = asset;
@@ -366,8 +374,6 @@ watch(
   (_next, previous) => {
     disposeUploads();
     resetMutations();
-    showNewFolderModal.value = false;
-    newFolderName.value = '';
     showInfoModal.value = false;
     infoAsset.value = null;
     closeViewer();
@@ -395,31 +401,40 @@ onBeforeUnmount(() => {
   abortList();
   disposeUploads();
   resetMutations();
-  mediaRealtimeUnsub?.();
-  mediaRealtimeUnsub = null;
-  if (mediaRealtimeTimer !== null) clearTimeout(mediaRealtimeTimer);
 });
 
-let mediaRealtimeUnsub: (() => void) | null = null;
-let mediaRealtimeTimer: ReturnType<typeof setTimeout> | null = null;
+watch(
+  [activeOrgId, () => auth.identity?.account.personId, coreAdminSessionEpoch],
+  ([organizationId, personId], _, onCleanup) => {
+    if (!organizationId || !personId) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function scheduleRefresh() {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (saving.value) changed();
+        else void reload();
+      }, 250);
+    }
+    const unsubscribe = subscribeUserEvents(
+      { organizationId, personId },
+      (event) => {
+        if (
+          event.eventType === 'media.processing.completed' ||
+          event.eventType === 'media.processing.failed'
+        )
+          scheduleRefresh();
+      },
+      scheduleRefresh,
+    );
+    onCleanup(() => {
+      unsubscribe();
+      clearTimeout(timer);
+    });
+  },
+  { immediate: true },
+);
 
-onMounted(() => {
-  mediaRealtimeUnsub = realtimeClient.onAnyEvent((event) => {
-    if (event.organizationId !== activeOrgId.value) return;
-    if (
-      event.eventType !== 'media.processing.completed' &&
-      event.eventType !== 'media.processing.failed'
-    )
-      return;
-    if (mediaRealtimeTimer !== null) clearTimeout(mediaRealtimeTimer);
-    mediaRealtimeTimer = setTimeout(() => {
-      mediaRealtimeTimer = null;
-      if (saving.value) changed();
-      else void reload();
-    }, 250);
-  });
-  void reload();
-});
+onMounted(() => void reload());
 </script>
 
 <template>
@@ -442,6 +457,7 @@ onMounted(() => {
         :empty="emptyFolder"
         :file-count="fileCount"
         :size-text="sizeText"
+        :busy="saving"
         @new-folder="openNewFolderModal"
       />
     </template>
@@ -457,9 +473,10 @@ onMounted(() => {
           :model-value="uploadFiles"
           :removable="false"
           :label="$t('drive.uploadFile')"
-          :busy="saving"
+          :disabled="saving && !uploading"
+          :busy="uploading"
           :progress="uploadProgress"
-          :cancellable="saving"
+          :cancellable="uploading"
           :error="uploadError"
           :retryable="retryFiles.length > 0"
           :retry-label="$t('drive.retryUpload')"
@@ -488,7 +505,6 @@ onMounted(() => {
           @page-size="selectPageSize"
           @sort="changeSort"
           :breadcrumbs="breadcrumbs"
-          :current-folder="currentFolder"
           @open-folder="navigateTo"
         />
       </div>
@@ -504,6 +520,16 @@ onMounted(() => {
         :label="t('common.refresh')"
         variant="secondary"
         @click="reload"
+      />
+      <AppButton
+        v-if="currentFolder && emptyFolder"
+        icon="trash"
+        show-label
+        :label="$t('drive.deleteFolder')"
+        :disabled="saving"
+        variant="secondary"
+        data-testid="drive-delete-folder-btn"
+        @click="showDeleteFolderModal = true"
       />
     </template>
 
@@ -550,6 +576,7 @@ onMounted(() => {
         :title="t('drive.newFolder')"
         :label="t('drive.folderName')"
         :submit-label="t('drive.createFolder')"
+        :busy="saving"
         @submit="handleCreateFolder"
       />
 
@@ -581,10 +608,21 @@ onMounted(() => {
       </AppDialog>
 
       <AppConfirmDialog
+        v-model="showDeleteFolderModal"
+        :title="$t('drive.deleteFolder')"
+        :description="$t('drive.deleteFolderConfirm', { name: currentFolder })"
+        :confirm-label="$t('admin.delete')"
+        :cancel-label="$t('common.cancel')"
+        :busy="saving"
+        danger
+        @confirm="handleDeleteFolder"
+      />
+
+      <AppConfirmDialog
         v-model="showDeleteModal"
         :title="$t('drive.deleteSelected')"
         :description="$t('drive.deleteConfirm')"
-        :confirm-label="$t('admin.delete')"
+        :confirm-label="$t('drive.deleteSelected')"
         :cancel-label="$t('common.cancel')"
         :busy="saving"
         danger

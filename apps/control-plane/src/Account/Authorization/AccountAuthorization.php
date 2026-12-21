@@ -31,6 +31,15 @@ final readonly class AccountAuthorization
         return $role;
     }
 
+    /** @return list<string> */
+    public static function rolesForPermission(string $permission): array
+    {
+        return array_keys(array_filter(
+            self::PERMISSIONS,
+            static fn (array $permissions): bool => in_array($permission, $permissions, true),
+        ));
+    }
+
     public static function assertRole(string $role): void
     {
         if (!array_key_exists($role, self::PERMISSIONS)) {
@@ -41,14 +50,15 @@ final readonly class AccountAuthorization
     /**
      * Read-only capabilities derived from the single RBAC source of truth.
      *
-     * @return array{read_account: bool, view_members: bool, manage_members: bool, manage_ownership: bool, manage_billing: bool, manage_technical: bool}
+     * @return array{read_account: bool, manage_account?: bool, view_members: bool, manage_members: bool, manage_ownership: bool, manage_billing: bool, manage_technical: bool}
      */
-    public static function permissionsForRole(string $role): array
+    public static function permissionsForRole(string $role, bool $includeAccountManagement = false): array
     {
         $permissions = self::PERMISSIONS[$role] ?? [];
 
         return [
             'read_account' => in_array('account.read', $permissions, true),
+            ...($includeAccountManagement ? ['manage_account' => in_array('account.manage', $permissions, true)] : []),
             'view_members' => in_array('membership.read', $permissions, true),
             'manage_members' => in_array('membership.manage', $permissions, true),
             'manage_ownership' => in_array('ownership.manage', $permissions, true),

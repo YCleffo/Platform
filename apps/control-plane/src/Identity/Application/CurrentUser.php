@@ -20,7 +20,7 @@ final readonly class CurrentUser
             throw new \InvalidArgumentException('Invalid public identifier.');
         }
         $row = $this->connection->fetchAssociative(
-            'SELECT id, email, status, email_verified_at, last_login_at, created_at, updated_at FROM commercial.control_users WHERE id = ?',
+            "SELECT id, email, status, email_verified_at, last_login_at, created_at, updated_at FROM commercial.control_users WHERE id = ? AND status = 'active' AND archived_at IS NULL",
             [$userId],
         );
         if ($row === false) {

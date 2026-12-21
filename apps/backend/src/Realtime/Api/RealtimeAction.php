@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Realtime\Api;
 
 use App\Api\Shared\ApiMessage;
+use App\Api\Shared\OrganizationInput;
 use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Client\Domain\ClientContext;
@@ -39,13 +40,7 @@ final readonly class RealtimeAction
             /** @var array<string, mixed> $query */
             $query = $request->getQueryParams();
 
-            $orgId = $request->getHeaderLine('X-Education-Organization');
-            if ($orgId === '') {
-                $orgId = (string) ($request->getHeaderLine('X-Platform-Organization') ?: ($body['organizationId'] ?? $query['organizationId'] ?? ''));
-            }
-            if ($orgId === '') {
-                throw new HttpError(400, 'missing_organization_header');
-            }
+            $orgId = OrganizationInput::Request->resolve($request);
 
             if (in_array($operation, ['ticket', 'typing', 'presence_update'], true)
                 && !$rateLimiter->consume('realtime.' . $operation, hash('sha256', $identity->accountId), 120, 60)) {

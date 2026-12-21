@@ -62,6 +62,15 @@ final readonly class ActivityAttemptService
         $resumeActive = ($input['resumeActive'] ?? false) === true || ($input['resume'] ?? false) === true;
         $rawPlugin = $activity['pluginCode'] ?? null;
         $pluginCode = is_string($rawPlugin) ? $rawPlugin : 'platform-assessment';
+        $rawRepeatAttemptId = $input['repeatAttemptId'] ?? null;
+        if ($rawRepeatAttemptId !== null && !is_string($rawRepeatAttemptId)) {
+            throw new HttpError(422, 'invalid_input');
+        }
+        $repeatAttemptId = $rawRepeatAttemptId !== null
+            ? RealtimeService::assertUuid($rawRepeatAttemptId, 'repeatAttemptId') : null;
+        if ($repeatAttemptId !== null && ($pluginCode !== 'platform-typing' || $assignmentId !== null || $resumeActive || isset($input['config']))) {
+            throw new HttpError(422, 'invalid_input');
+        }
         $plugin = $this->plugins->get($pluginCode);
         $policy = $this->access->policy();
 
@@ -76,6 +85,7 @@ final readonly class ActivityAttemptService
             $resumeActive,
             $plugin,
             $pluginCode,
+            $repeatAttemptId,
             $policy,
             $input,
         ): array {
@@ -220,7 +230,24 @@ final readonly class ActivityAttemptService
             $mergedCfg['passingScorePercent'] = (int) ($versionRow['passingScorePercent'] ?? $mergedCfg['passingScorePercent'] ?? 60);
 
             $seed = random_int(1, 2_000_000_000);
-            $exercise = $plugin->generateExercise($mergedCfg, $seed, $cnt);
+            if ($repeatAttemptId !== null) {
+                $source = $this->db->createCommand(
+                    "SELECT seed, runtime_config::text AS config, draft_state::text AS exercise
+                     FROM activity.attempts WHERE id = CAST(:source AS uuid)
+                       AND organization_id = CAST(:org AS uuid) AND participant_person_id = CAST(:person AS uuid)
+                       AND activity_id = CAST(:activity AS uuid) AND version_id = CAST(:version AS uuid)
+                       AND assignment_id IS NULL AND state NOT IN ('CANCELLED', 'INVALIDATED')",
+                    [':source' => $repeatAttemptId, ':org' => $orgId, ':person' => $personId, ':activity' => $aid, ':version' => $versionId],
+                )->queryOne();
+                if (!is_array($source)) {
+                    throw new HttpError(404, 'attempt_not_found');
+                }
+                $seed = (int) $source['seed'];
+                $mergedCfg = ActivityPayload::decodeObject((string) $source['config']);
+                $exercise = ActivityPayload::decodeObject((string) $source['exercise']);
+            } else {
+                $exercise = $plugin->generateExercise($mergedCfg, $seed, $cnt);
+            }
             if ($assignmentId !== null) {
                 $timeLimit = $mergedCfg['timeLimitSeconds'] ?? $versionRow['timeLimitSeconds'] ?? null;
             } elseif ($pluginCode === 'platform-typing') {
@@ -397,7 +424,7 @@ final readonly class ActivityAttemptService
                 v.version_number AS \"versionNumber\",
                 a.assignment_id::text AS \"assignmentId\",
                 a.participant_person_id::text AS \"participantPersonId\",
-                COALESCE(NULLIF(p.display_name, ''), NULLIF(trim(COALESCE(p.given_name, '') || ' ' || COALESCE(p.family_name, '')), ''), 'Participant') AS \"participantName\",
+                i.author_person_id::text AS \"authorPersonId\",
                 a.state, a.raw_score AS \"rawScore\", a.max_score AS \"maxScore\",
                 a.percentage, a.passed,
                 a.started_at::text AS \"startedAt\", a.submitted_at::text AS \"submittedAt\",
@@ -405,30 +432,26 @@ final readonly class ActivityAttemptService
                 a.review_notes AS \"reviewNotes\",
                 COALESCE((a.evaluation->>'requiresManualReview')::boolean, false) AS \"requiresManualReview\"
              FROM activity.attempts a
-             JOIN activity.versions v ON v.id = a.version_id
-             LEFT JOIN core.persons p ON p.id = a.participant_person_id
+             JOIN activity.versions v ON v.id = a.version_id AND v.activity_id = a.activity_id
+             JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id AND i.deleted_at IS NULL
              WHERE {$where}
-             ORDER BY COALESCE(a.submitted_at, a.started_at, a.created_at) DESC, a.id DESC
-             LIMIT 200",
+             ORDER BY COALESCE(a.submitted_at, a.started_at, a.created_at) DESC, a.id DESC",
             $params,
-        )->queryAll();
+        )->query();
 
-        $policy = $this->access->policy();
-        $rawAuthorId = $activity['authorPersonId'] ?? null;
-        $authorId = is_string($rawAuthorId) ? $rawAuthorId : null;
         $visible = [];
-        foreach ($rows as $r) {
-            $participantId = (string) $r['participantPersonId'];
-            $assignmentId = is_string($r['assignmentId']) && $r['assignmentId'] !== '' ? $r['assignmentId'] : null;
-            if (!$isAuthorOrAdmin && !$policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorId)) {
-                continue;
-            }
+        /** @var iterable<array<string, mixed>> $rows */
+        foreach ($this->access->reviewableAttempts($identity, $orgId, $rows) as $r) {
+            unset($r['authorPersonId']);
             $r['rawScore'] = $r['rawScore'] !== null ? (float) $r['rawScore'] : null;
             $r['maxScore'] = $r['maxScore'] !== null ? (float) $r['maxScore'] : null;
             $r['percentage'] = $r['percentage'] !== null ? (float) $r['percentage'] : null;
             $r['passed'] = $r['passed'] !== null ? (bool) $r['passed'] : null;
             $r['requiresManualReview'] = (bool) ($r['requiresManualReview'] ?? false);
             $visible[] = ActivityPayload::assoc($r);
+            if (count($visible) === 200) {
+                break;
+            }
         }
 
         return ['items' => $visible];
@@ -461,9 +484,10 @@ final readonly class ActivityAttemptService
                 v.config::text AS "versionConfigJson",
                 asg.due_at::text AS "assignmentDueAt"
              FROM activity.attempts a
-             JOIN activity.items i ON i.id = a.activity_id
-             JOIN activity.versions v ON v.id = a.version_id
+             JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
+             JOIN activity.versions v ON v.id = a.version_id AND v.activity_id = a.activity_id
              LEFT JOIN activity.assignments asg ON asg.id = a.assignment_id
+               AND asg.organization_id = a.organization_id AND asg.activity_id = a.activity_id
              WHERE a.id = CAST(:id AS uuid) AND a.organization_id = CAST(:org AS uuid)',
             [':id' => $attId, ':org' => $orgId],
         )->queryOne();
@@ -477,7 +501,8 @@ final readonly class ActivityAttemptService
         $authorPersonId = is_string($row['authorPersonId']) && $row['authorPersonId'] !== '' ? $row['authorPersonId'] : null;
 
         $policy = $this->access->policy();
-        if (!$policy->canAccessParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
+        if (!$this->access->participantActive($orgId, $participantId)
+            || !$policy->canAccessParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId, $attId)) {
             throw new HttpError(403, 'attempt_forbidden');
         }
 

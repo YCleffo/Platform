@@ -1,14 +1,15 @@
 import { mkdirSync } from 'node:fs';
-import { launchBrowser, mockDefaultBranding, selectDropdown } from './e2e-support.mjs';
+import { launchBrowser, mockCommercialGuest, mockDefaultBranding, selectDropdown } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
+const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const browser = await launchBrowser();
 const errors = [];
 let activePage;
 const check = (value, message) => {
   if (!value) throw new Error(message);
 };
-mkdirSync('screenshots', { recursive: true });
+mkdirSync(artifacts, { recursive: true });
 async function bounds(page) {
   // Resize and drill/cascade replacement schedule layout on the next frame.
   // Measure the positioned panels, including their entrance animation.
@@ -47,6 +48,7 @@ async function bounds(page) {
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   await mockDefaultBranding(context);
+  await mockCommercialGuest(context);
   await context.addInitScript(() => {
     localStorage.setItem('platform.locale', 'en');
     localStorage.setItem('platform.theme', 'dark');
@@ -56,8 +58,9 @@ try {
   activePage = page;
   page.on('pageerror', (error) => errors.push(error.stack || String(error)));
   page.on('console', (message) => {
-    if (message.type() === 'error' && !message.location().url?.includes('/api/'))
-      errors.push(message.text());
+    if (message.type() !== 'error') return;
+    if (message.location().url === base + '/api/control/me' && message.text().includes('401')) return;
+    errors.push(message.text());
   });
   await page.goto(`${base}/__dev/components`, { waitUntil: 'networkidle' });
   await selectDropdown(page, 'demo-single', 'en');
@@ -176,7 +179,7 @@ try {
   await page.waitForTimeout(240);
   await page.mouse.move(childEdge + (opensRight ? 3 : -3), crossingY, { steps: 8 });
   check((await page.locator('.app-menu:not([inert]) .app-menu__panel').count()) === 3, 'A slow move across the seam keeps the full cascade open');
-  await page.screenshot({ path: 'screenshots/menus-desktop-cascade.png', animations: 'disabled' });
+  await page.screenshot({ path: `${artifacts}/menus-desktop-cascade.png`, animations: 'disabled' });
   // Keep the trigger in view during the resize test, independently of the gallery's
   // responsive grid reflow. A separate test below scrolls the trigger out of view.
   const resizeCard = page.locator('.app-card').filter({ has: page.locator('#demo-hierarchy') });
@@ -302,19 +305,17 @@ try {
   check(await page.locator('[data-menu-depth="0"]').isVisible(), 'Leaving collapses branches but keeps the root menu open');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelectorAll('.app-menu').length === 0);
-  const brandLink = page.locator('.app-brand-link');
+  const brandLink = page.locator('.app-workspace-sidebar__brand');
   const pageActions = page.getByRole('menu', { name: 'Page actions', exact: true });
   await brandLink.click({ button: 'right' });
   await pageActions.waitFor();
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelectorAll('.app-menu').length === 0);
-  const native = await page
-    .locator('.app-brand-link')
-    .evaluate(
-      (el) => !el.dispatchEvent(new MouseEvent('contextmenu', {
-        bubbles: true, cancelable: true, shiftKey: true,
-      })),
-    );
+  const native = await brandLink.evaluate(
+    (el) => !el.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, shiftKey: true,
+    })),
+  );
   check(
     !native && (await page.locator('.app-menu').count()) === 0,
     'Shift+right click must leave the native link menu available',
@@ -414,7 +415,7 @@ try {
   await page.setViewportSize({ width: 393, height: 852 });
   await page.locator('#demo-hierarchy').click();
   await activeMenu.locator('[data-menu-id="tools"]').click();
-  await page.screenshot({ path: 'screenshots/menus-mobile-back.png', animations: 'disabled' });
+  await page.screenshot({ path: `${artifacts}/menus-mobile-back.png`, animations: 'disabled' });
   await page.locator('.app-menu').getByRole('searchbox').pressSequentially('typography');
   check(
     (await page.locator('.app-menu').getByRole('searchbox').inputValue()) === 'typography',
@@ -533,16 +534,18 @@ try {
     const current = links.find(link => link.getAttribute('aria-current') === 'page');
     const preferences = el.querySelector('.mobile-menu__preferences a[href="/settings/appearance"]');
     const rows = links.map(link => link.getBoundingClientRect());
-    return getComputedStyle(el).backgroundImage === 'none' && rows.length === 4
-      && current && getComputedStyle(current).backgroundColor !== getComputedStyle(links[1]).backgroundColor
+    return getComputedStyle(el).backgroundImage === 'none' && el.querySelectorAll('nav a').length === 3
+      && rows.length === 2
+      && links[0].getAttribute('href') === '/' && links[1].getAttribute('href') === '/settings'
+      && current === links[0] && getComputedStyle(current).backgroundColor !== getComputedStyle(links[1]).backgroundColor
       && preferences && Math.abs(preferences.getBoundingClientRect().width - rows[0].width) < 1
       && rows.every((row, i) => i === 0 || (row.top >= rows[i - 1].bottom && Math.abs(row.width - rows[0].width) < 1));
-  }), 'The flat mobile menu uses full-width rows');
+  }), 'The guest menu marks Plans as current and shows full-width Plans and Settings rows');
   check(
     await page.evaluate(() => getComputedStyle(document.body).overflow === 'hidden'),
     'Mobile menu did not lock body scroll',
   );
-  await page.screenshot({ path: 'screenshots/mobile-menu.png', animations: 'disabled' });
+  await page.screenshot({ path: `${artifacts}/mobile-menu.png`, animations: 'disabled' });
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => Math.abs(document.querySelector('.app-header').getBoundingClientRect().top) < 1);
   check((await mobileMenu.count()) === 0, 'Escape did not close the mobile menu');
@@ -695,7 +698,7 @@ try {
   await context.close();
 } catch (error) {
   if (activePage && !activePage.isClosed()) {
-    await activePage.screenshot({ path: 'screenshots/menus-failure.png', fullPage: true });
+    await activePage.screenshot({ path: `${artifacts}/menus-failure.png`, fullPage: true });
     console.error(
       await activePage
         .locator('.app-menu__panel')

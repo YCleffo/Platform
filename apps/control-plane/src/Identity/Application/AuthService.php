@@ -78,7 +78,7 @@ SQL, [$userId, json_encode($payload, JSON_THROW_ON_ERROR)]);
         $this->rateLimiter->consume('auth.verify_resend.identity', $email['normalized'], 3, 3600);
 
         return $this->connection->transactional(function (Connection $connection) use ($email, $correlationId, $locale): ?string {
-            $user = $connection->fetchAssociative('SELECT id, email, status FROM commercial.control_users WHERE email_normalized = ? FOR UPDATE', [$email['normalized']]);
+            $user = $connection->fetchAssociative('SELECT id, email, status FROM commercial.control_users WHERE email_normalized = ? AND archived_at IS NULL FOR UPDATE', [$email['normalized']]);
             if ($user === false || $user['status'] !== 'pending_verification' || !is_string($user['id']) || !is_string($user['email'])) {
                 return null;
             }
@@ -111,7 +111,7 @@ SQL, [$userId, json_encode($payload, JSON_THROW_ON_ERROR)]);
 SELECT v.id, v.control_user_id, v.expires_at, v.consumed_at, v.invalidated_at, u.status
 FROM commercial.control_user_email_verifications v
 JOIN commercial.control_users u ON u.id = v.control_user_id
-WHERE v.token_hash = decode(?, 'hex')
+WHERE v.token_hash = decode(?, 'hex') AND u.archived_at IS NULL
 FOR UPDATE OF v, u
 SQL, [$this->tokens->hash($token)]);
             if ($verification === false) {
@@ -145,27 +145,6 @@ SQL, [$this->tokens->hash($token)]);
     }
 
     /** @return array{access_token: string, refresh_token: string, access_expires_in: int, session_expires_in: int} */
-    public function login(string $emailInput, string $password, string $ip, string $userAgent, string $correlationId): array
-    {
-        $email = EmailPolicy::normalize($emailInput);
-        $this->rateLimiter->consume('auth.login.ip', $ip, 30, 300);
-        $this->rateLimiter->consume('auth.login.identity', $email['normalized'], 10, 300);
-        $user = $this->connection->fetchAssociative('SELECT id, email_normalized, password_hash, status FROM commercial.control_users WHERE email_normalized = ?', [$email['normalized']]);
-        $valid = false;
-        if ($user !== false && is_string($user['id']) && is_string($user['password_hash'])) {
-            $valid = $this->passwordHasher->isPasswordValid(new ControlUserPrincipal($user['id'], $email['normalized'], $user['password_hash']), $password);
-        } else {
-            $this->passwordHasher->hashPassword(new ControlUserPrincipal(Uuid::v7()->toRfc4122(), $email['normalized'], ''), $password);
-        }
-        if (!$valid || $user === false || $user['status'] !== 'active' || !is_string($user['id'])) {
-            $this->auditLoginFailure($email['normalized'], $correlationId);
-            throw new AuthFailure('invalid_credentials', 'Invalid credentials.');
-        }
-
-        return $this->issueSession($user['id'], $email['normalized'], $ip, $userAgent, $correlationId);
-    }
-
-    /** @return array{access_token: string, refresh_token: string, access_expires_in: int, session_expires_in: int} */
     public function refresh(string $refreshToken, string $ip, string $userAgent, string $correlationId): array
     {
         if ($refreshToken === '' || strlen($refreshToken) > 200) {
@@ -174,14 +153,14 @@ SQL, [$this->tokens->hash($token)]);
         $this->rateLimiter->consume('auth.refresh.ip', $ip, 60, 300);
         $hash = $this->tokens->hash($refreshToken);
 
-        /** @var array{status: string, access_token?: string, refresh_token?: string} $result */
+        /** @var array{status: string, access_token?: string, refresh_token?: string, access_expires_in?: int, session_expires_in?: int} $result */
         $result = $this->connection->transactional(function (Connection $connection) use ($hash, $ip, $userAgent, $correlationId): array {
             $session = $connection->fetchAssociative(<<<'SQL'
 SELECT s.*, u.email_normalized, u.status AS user_status,
        (s.expires_at <= now())::int AS is_expired
 FROM commercial.control_sessions s
 JOIN commercial.control_users u ON u.id = s.control_user_id
-WHERE s.refresh_token_hash = decode(?, 'hex')
+WHERE s.refresh_token_hash = decode(?, 'hex') AND u.archived_at IS NULL
 FOR UPDATE OF s, u
 SQL, [$hash]);
             $reused = false;
@@ -192,7 +171,7 @@ SELECT s.*, u.email_normalized, u.status AS user_status,
 FROM commercial.control_session_refresh_history h
 JOIN commercial.control_sessions s ON s.id = h.control_session_id
 JOIN commercial.control_users u ON u.id = s.control_user_id
-WHERE h.token_hash = decode(?, 'hex')
+WHERE h.token_hash = decode(?, 'hex') AND u.archived_at IS NULL
 FOR UPDATE OF s, u
 SQL, [$hash]);
                 $reused = $session !== false;
@@ -217,57 +196,98 @@ SQL, [$hash]);
             $accessToken = $this->tokens->randomToken();
             $newRefreshToken = $this->tokens->randomToken();
             $connection->executeStatement('INSERT INTO commercial.control_session_refresh_history (token_hash, control_session_id) SELECT refresh_token_hash, id FROM commercial.control_sessions WHERE id = ? ON CONFLICT (token_hash) DO NOTHING', [$session['id']]);
-            $connection->executeStatement(<<<'SQL'
+            $remaining = $connection->fetchAssociative(<<<'SQL'
 UPDATE commercial.control_sessions
 SET previous_refresh_token_hash = refresh_token_hash,
     refresh_token_hash = decode(?, 'hex'), access_token_hash = decode(?, 'hex'),
     access_expires_at = LEAST(expires_at, now() + (? * interval '1 second')), generation = generation + 1,
     rotated_at = now(), last_used_at = now(), ip_hash = decode(?, 'hex'), user_agent = ?
 WHERE id = ?
+RETURNING floor(extract(epoch FROM access_expires_at - now()))::int AS access_seconds,
+          floor(extract(epoch FROM expires_at - now()))::int AS session_seconds
 SQL, [$this->tokens->hash($newRefreshToken), $this->tokens->hash($accessToken), $this->accessTokenTtlSeconds, $this->tokens->pseudonym($ip), mb_substr($userAgent, 0, 300), $session['id']]);
+            if ($remaining === false) {
+                throw new \RuntimeException('The locked session could not be refreshed.');
+            }
 
-            return ['status' => 'ok', 'access_token' => $accessToken, 'refresh_token' => $newRefreshToken];
+            return [
+                'status' => 'ok',
+                'access_token' => $accessToken,
+                'refresh_token' => $newRefreshToken,
+                'access_expires_in' => (int) $remaining['access_seconds'],
+                'session_expires_in' => (int) $remaining['session_seconds'],
+            ];
         });
-        if ($result['status'] !== 'ok' || !isset($result['access_token'], $result['refresh_token'])) {
+        if ($result['status'] !== 'ok' || !isset($result['access_token'], $result['refresh_token'], $result['access_expires_in'], $result['session_expires_in'])) {
             throw new AuthFailure('refresh_' . $result['status'], 'Refresh token is invalid or no longer usable.');
         }
 
         return [
             'access_token' => $result['access_token'],
             'refresh_token' => $result['refresh_token'],
-            'access_expires_in' => $this->accessTokenTtlSeconds,
-            'session_expires_in' => $this->sessionTtlSeconds,
+            'access_expires_in' => $result['access_expires_in'],
+            'session_expires_in' => $result['session_expires_in'],
         ];
     }
 
-    public function logout(string $accessToken, string $correlationId, bool $browser = false): void
+    /** Returns true only for the request that revoked this credential's session. */
+    public function logout(string $accessToken, string $correlationId, bool $browser = false): bool
     {
         if ($accessToken === '' || strlen($accessToken) > 200) {
-            return;
+            return false;
         }
-        $session = $this->connection->fetchAssociative(
-            "UPDATE commercial.control_sessions SET revoked_at = now(), revoke_reason = 'logout' WHERE revoked_at IS NULL AND access_token_hash = decode(?, 'hex') RETURNING id, control_user_id",
-            [$this->accessHash($accessToken, $browser)],
-        );
-        if ($session !== false) {
-            $this->connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, actor_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('control_user', ?, 'control_session.logout', 'control_session', ?, ?, 'success')", [$session['control_user_id'], $session['id'], $correlationId]);
-        }
+        // A refresh can rotate the bearer after the firewall checked it. Confirm
+        // the current hash and lifetime in the same statement as the revocation.
+        $revoked = $this->connection->executeStatement(<<<'SQL'
+WITH revoked AS (
+    UPDATE commercial.control_sessions
+    SET revoked_at = now(), revoke_reason = 'logout'
+    WHERE revoked_at IS NULL AND access_token_hash = decode(?, 'hex')
+      AND (CAST(? AS integer) = 1 OR (access_expires_at > now() AND expires_at > now()))
+    RETURNING id, control_user_id
+)
+INSERT INTO commercial.audit_events (actor_type, actor_id, action, resource_type, resource_id, correlation_id, outcome)
+SELECT 'control_user', control_user_id, 'control_session.logout', 'control_session', id::text, CAST(? AS uuid), 'success' FROM revoked
+SQL, [$this->accessHash($accessToken, $browser), (int) $browser, $correlationId]);
+
+        return $revoked === 1;
     }
 
-    public function authenticateAccessToken(string $accessToken, bool $browser = false): ControlUserPrincipal
+    /** Issue only a short-lived credential for operator endpoints, retaining the original session and MFA timestamps. */
+    public function issueOperatorAccess(ControlUserPrincipal $actor, OperatorAccess $access): string
+    {
+        $sessionId = $actor->sessionId();
+        if ($sessionId === null || !in_array(true, $access->permissions($actor->id()), true)) {
+            throw new \Symfony\Component\Security\Core\Exception\AccessDeniedException('Operator authorization required.');
+        }
+        $this->rateLimiter->consume('auth.operator.access', $actor->id(), 30, 60);
+        return $this->tokens->operatorAccessToken($sessionId);
+    }
+
+    public function authenticateAccessToken(string $accessToken, bool $browser = false, bool $operatorEndpoint = false): ControlUserPrincipal
     {
         if ($accessToken === '' || strlen($accessToken) > 200) {
             throw new AuthFailure('invalid_access_token');
         }
-        $hash = $this->accessHash($accessToken, $browser);
-        $user = $this->connection->fetchAssociative(<<<'SQL'
+        if (!$browser && $operatorEndpoint && str_starts_with($accessToken, 'op1.')) {
+            $credential = $this->tokens->operatorSessionId($accessToken);
+            if ($credential === null) {
+                throw new AuthFailure('invalid_access_token');
+            }
+            $predicate = 's.id = ?';
+        } else {
+            $credential = $this->accessHash($accessToken, $browser);
+            $predicate = "s.access_token_hash = decode(?, 'hex')";
+        }
+        $user = $this->connection->fetchAssociative(<<<SQL
 SELECT u.id, u.email_normalized, u.password_hash, u.status, s.id AS session_id,
        s.primary_authenticated_at, s.mfa_authenticated_at
 FROM commercial.control_sessions s
 JOIN commercial.control_users u ON u.id = s.control_user_id
-WHERE s.access_token_hash = decode(?, 'hex') AND s.revoked_at IS NULL
+WHERE {$predicate} AND s.revoked_at IS NULL
+  AND u.email_verified_at IS NOT NULL AND u.archived_at IS NULL
   AND s.access_expires_at > now() AND s.expires_at > now()
-SQL, [$hash]);
+SQL, [$credential]);
         if ($user === false || $user['status'] !== 'active' || !is_string($user['id']) || !is_string($user['email_normalized']) || !is_string($user['password_hash'])) {
             throw new AuthFailure('invalid_access_token');
         }
@@ -277,9 +297,9 @@ SQL, [$hash]);
         // expiry timestamps are still checked above on every authentication.
         $this->connection->executeStatement(<<<'SQL'
 UPDATE commercial.control_sessions SET last_used_at = now()
-WHERE access_token_hash = decode(?, 'hex') AND revoked_at IS NULL
+WHERE id = ? AND revoked_at IS NULL
   AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')
-SQL, [$hash]);
+SQL, [$user['session_id']]);
 
         return new ControlUserPrincipal($user['id'], $user['email_normalized'], $user['password_hash'],
             is_string($user['session_id'] ?? null) ? $user['session_id'] : null,
@@ -304,18 +324,13 @@ SQL, [$hash]);
         return $this->issueSession($userId, $emailNormalized, $ip, $userAgent, $correlationId, $passkey ? 'passkey' : 'password', $browser);
     }
 
-    public function recordLoginFailure(string $emailNormalized, string $correlationId): void
-    {
-        $this->auditLoginFailure($emailNormalized, $correlationId);
-    }
-
     /** @return array{access_token: string, refresh_token: string, access_expires_in: int, session_expires_in: int} */
     private function issueSession(string $userId, string $emailNormalized, string $ip, string $userAgent, string $correlationId, string $method = 'password', bool $browser = false): array
     {
         $accessToken = $this->tokens->randomToken();
         $refreshToken = $this->tokens->randomToken();
         $sessionId = Uuid::v7()->toRfc4122();
-        $accessTtl = $browser ? $this->sessionTtlSeconds : $this->accessTokenTtlSeconds;
+        $accessTtl = $browser ? $this->sessionTtlSeconds : min($this->accessTokenTtlSeconds, $this->sessionTtlSeconds);
         $refreshHash = $this->tokens->hash($browser ? 'commercial-browser-no-refresh:' . $refreshToken : $refreshToken);
         $this->connection->transactional(function (Connection $connection) use ($userId, $accessToken, $refreshHash, $ip, $userAgent, $sessionId, $correlationId, $method, $browser, $accessTtl): void {
             $connection->executeStatement(<<<'SQL'
@@ -323,7 +338,13 @@ INSERT INTO commercial.control_sessions
  (id, control_user_id, access_token_hash, refresh_token_hash, access_expires_at, expires_at, ip_hash, user_agent, authentication_method, mfa_authenticated_at)
 VALUES (?, ?, decode(?, 'hex'), decode(?, 'hex'), now() + (? * interval '1 second'), now() + (? * interval '1 second'), decode(?, 'hex'), ?, ?, CASE WHEN ? IN ('password','passkey') THEN NULL ELSE now() END)
 SQL, [$sessionId, $userId, $this->accessHash($accessToken, $browser), $refreshHash, $accessTtl, $this->sessionTtlSeconds, $this->tokens->pseudonym($ip), mb_substr($userAgent, 0, 300), $method, $method]);
-            $connection->executeStatement('UPDATE commercial.control_users SET last_login_at = now(), updated_at = now() WHERE id = ?', [$userId]);
+            $updated = $connection->executeStatement(
+                "UPDATE commercial.control_users SET last_login_at = now(), updated_at = now() WHERE id = ? AND status = 'active' AND archived_at IS NULL",
+                [$userId],
+            );
+            if ($updated !== 1) {
+                throw new AuthFailure('invalid_credentials', 'Invalid credentials.');
+            }
             $connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, actor_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('control_user', ?, 'control_session.login', 'control_session', ?, ?, 'success')", [$userId, $sessionId, $correlationId]);
         });
 
@@ -335,7 +356,7 @@ SQL, [$sessionId, $userId, $this->accessHash($accessToken, $browser), $refreshHa
         return $this->tokens->hash($browser ? 'commercial-browser-session:' . $token : $token);
     }
 
-    private function auditLoginFailure(string $emailNormalized, string $correlationId): void
+    public function recordLoginFailure(string $emailNormalized, string $correlationId): void
     {
         $this->connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, action, resource_type, resource_id, correlation_id, outcome, metadata) VALUES ('system', 'control_session.login', 'control_user', ?, ?, 'failure', '{\"reason\":\"invalid_credentials\"}'::jsonb)", [substr($this->tokens->pseudonym($emailNormalized), 0, 64), $correlationId]);
     }

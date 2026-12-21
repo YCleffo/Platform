@@ -39,5 +39,6 @@ final readonly class AuthSession
         public string $expiresAt,
         public ?string $revokedAt,
         public ?string $revokeReason,
+        public ?string $externalSessionRef = null,
     ) {}
 }

@@ -147,9 +147,13 @@ SQL, [':account' => $account, ':organization' => $organization])->queryScalar();
         return is_string($person) && $this->permissions->hasPermission($account, 'notifications.use') ? $person : null;
     }
 
-    public function noticeAllowed(mixed $bindingId, string $organization, string $account): bool
+    public function noticeAllowed(mixed $bindingId, string $organization, string $account, ?string $personId = null): bool
     {
-        if (!BillingNotificationBinding::isUuid($bindingId) || $this->person($organization, $account) === null) {
+        if (!BillingNotificationBinding::isUuid($bindingId)) {
+            return false;
+        }
+        $current = $this->person($organization, $account);
+        if ($current === null || ($personId !== null && $personId !== $current)) {
             return false;
         }
         $binding = $this->current();

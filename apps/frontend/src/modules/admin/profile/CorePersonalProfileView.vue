@@ -6,10 +6,9 @@ import { coreProfile, type CoreOwnProfile } from '@/shared/api/core/profile';
 import { useUnsavedChangesGuard } from '@/shared/composables/useUnsavedChangesGuard';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useAdminOperation } from '../useAdminOperation';
-import AppAvatar from '@/shared/ui/surfaces/AppAvatar.vue';
+import AppProfileAvatarField from '@/shared/ui/settings/AppProfileAvatarField.vue';
+import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
-import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppUnsavedChangesDialog from '@/shared/ui/overlays/AppUnsavedChangesDialog.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
@@ -162,44 +161,39 @@ onMounted(load);
 </script>
 
 <template>
-  <AppSettingsSection :title="$t('coreProfile.personal')">
-    <AppContentState
-      :loading="loading"
-      loading-variant="text"
-      :loading-lines="5"
-      :error="!draft ? error : undefined"
-      :empty="!linked ? t('coreProfile.noPerson') : undefined"
-      retry
-      @retry="load"
+  <AppSettingsSection
+    :title="$t('coreProfile.personal')"
+    :loading="loading"
+    :loading-lines="5"
+    :error="!draft ? error : undefined"
+    :empty="!linked ? t('coreProfile.noPerson') : undefined"
+    retry
+    @retry="load"
+  >
+    <AppFormPage
+      v-if="draft"
+      class="core-personal__form"
+      width="full"
+      :submitting="saving"
+      :submit-disabled="!canSave"
+      :show-cancel="canSave"
+      :action-error="error"
+      :cancel-label="t('coreProfile.cancelChanges')"
+      @submit="save"
+      @cancel="auth.profile && reset(auth.profile)"
     >
-      <AppFormPage
-        v-if="draft"
-        class="core-personal__form"
-        width="full"
-        :submitting="saving"
-        :submit-disabled="!canSave"
-        :show-cancel="canSave"
-        :action-error="error"
-        :cancel-label="t('coreProfile.cancelChanges')"
-        @submit="save"
-        @cancel="auth.profile && reset(auth.profile)"
+      <AppProfileAvatarField
+        class="core-personal__avatar"
+        :src="avatarSrc"
+        :model-value="file"
+        :label="$t('coreProfile.chooseAvatar')"
+        :hint="$t('coreProfile.avatarHint')"
+        :busy="preparing"
+        :disabled="saving"
+        @select="choose"
+        @clear="clearAvatar"
       >
-        <div class="core-personal__avatar">
-          <AppAvatar
-            :src="avatarSrc"
-            size="l"
-          />
-          <AppFileDropzone
-            :model-value="file"
-            :label="$t('coreProfile.chooseAvatar')"
-            :hint="$t('coreProfile.avatarHint')"
-            accept="image/jpeg,image/png,image/webp"
-            compact
-            :busy="preparing"
-            :disabled="saving"
-            @select="choose"
-            @clear="clearAvatar"
-          />
+        <template #remove>
           <AppButton
             v-if="image"
             variant="secondary"
@@ -209,53 +203,61 @@ onMounted(load);
           >
             {{ $t('coreProfile.removeAvatar') }}
           </AppButton>
-        </div>
-        <div class="core-personal__fields">
+        </template>
+      </AppProfileAvatarField>
+      <div class="core-personal__fields app-settings-fields">
+        <AppSettingsRow
+          v-for="field in fields"
+          :key="field"
+          v-slot="{ labelId, describedBy }"
+          :label="$t(`workbench.fields.${field}`)"
+          :description="field === 'displayName' ? t('coreProfile.displayNameHint') : undefined"
+          :label-for="`core-profile-${field}`"
+          control-width="full"
+        >
           <AppInput
-            v-for="field in fields"
             :id="`core-profile-${field}`"
-            :key="field"
             v-model="draft[field]"
             :label="$t(`workbench.fields.${field}`)"
+            :aria-labelledby="labelId"
+            :aria-describedby="describedBy"
+            hide-label
             :type="field === 'birthDate' ? 'date' : 'text'"
             :maxlength="field === 'displayName' ? 255 : 120"
-            :required="field === 'familyName' || field === 'givenName'"
+            :required="
+              (field === 'familyName' || field === 'givenName') &&
+              Boolean(auth.profile?.person[field])
+            "
             :disabled="saving"
           />
+        </AppSettingsRow>
+        <AppSettingsRow
+          v-slot="{ labelId }"
+          :label="$t('workbench.fields.jobTitle')"
+          label-for="core-profile-job-title"
+          control-width="full"
+        >
           <AppInput
             id="core-profile-job-title"
             :model-value="auth.profile?.person.jobTitle || '—'"
             :label="$t('workbench.fields.jobTitle')"
+            :aria-labelledby="labelId"
+            hide-label
             :hint="$t('coreProfile.jobTitleHint')"
             readonly
           />
-        </div>
-        <p
-          v-if="done"
-          role="status"
-        >
-          {{ $t('coreProfile.saved') }}
-        </p>
-      </AppFormPage>
-    </AppContentState>
+        </AppSettingsRow>
+      </div>
+      <p
+        v-if="done"
+        role="status"
+      >
+        {{ $t('coreProfile.saved') }}
+      </p>
+    </AppFormPage>
     <AppUnsavedChangesDialog
       v-model="discardOpen"
       @discard="confirmDiscard"
     />
   </AppSettingsSection>
 </template>
-
-<style scoped>
-.core-personal__avatar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-12);
-}
-
-.core-personal__fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: var(--space-16);
-}
-</style>

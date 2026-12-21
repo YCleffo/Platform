@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppBreadcrumbs from '@/shared/ui/navigation/AppBreadcrumbs.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppTableToolbar, {
   type AppTableSort,
@@ -12,10 +13,9 @@ import AppTableToolbar, {
 import type { DropdownOption } from '@/shared/ui/menus/types';
 import type { DriveBreadcrumb, DriveKindFilter } from './driveModel';
 
-defineProps<{
+const props = defineProps<{
   empty?: boolean;
   breadcrumbs: DriveBreadcrumb[];
-  currentFolder: string;
   sort: AppTableSort;
   pagination: AppTablePagination;
   selection: AppTableSelection;
@@ -36,6 +36,14 @@ const emit = defineEmits<{
 const search = defineModel<string>('search', { default: '' });
 const kind = defineModel<DriveKindFilter>('kind', { required: true });
 const { t } = useI18n();
+
+const pathItems = computed(() => [
+  { label: t('drive.rootFolder'), action: () => emit('openFolder', '') },
+  ...props.breadcrumbs.map((crumb) => ({
+    label: crumb.name,
+    action: () => emit('openFolder', crumb.path),
+  })),
+]);
 
 const kindOptions = computed<DropdownOption<DriveKindFilter>[]>(() => [
   { value: 'all', label: t('drive.filterAll') },
@@ -58,48 +66,11 @@ const sortColumns = computed(
 
 <template>
   <div class="cloud-drive__toolbar">
-    <nav
-      class="cloud-drive__breadcrumbs"
-      :aria-label="$t('drive.breadcrumbs')"
-    >
-      <span
-        v-if="!currentFolder"
-        aria-current="location"
-      >
-        {{ $t('drive.rootFolder') }}
-      </span>
-      <AppButton
-        v-else
-        variant="text"
-        @click="emit('openFolder', '')"
-      >
-        {{ $t('drive.rootFolder') }}
-      </AppButton>
-      <template
-        v-for="crumb in breadcrumbs"
-        :key="crumb.path"
-      >
-        <span
-          class="cloud-drive__crumb-sep"
-          aria-hidden="true"
-        >
-          /
-        </span>
-        <span
-          v-if="currentFolder === crumb.path"
-          aria-current="location"
-        >
-          {{ crumb.name }}
-        </span>
-        <AppButton
-          v-else
-          variant="text"
-          @click="emit('openFolder', crumb.path)"
-        >
-          {{ crumb.name }}
-        </AppButton>
-      </template>
-    </nav>
+    <AppBreadcrumbs
+      :items="pathItems"
+      :label="t('drive.breadcrumbs')"
+      location
+    />
     <AppTableToolbar
       v-if="!empty"
       :label="t('drive.title')"
@@ -152,28 +123,5 @@ const sortColumns = computed(
   display: grid;
   gap: var(--space-8);
   min-width: 0;
-}
-
-.cloud-drive__breadcrumbs {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  min-inline-size: 0;
-}
-
-.cloud-drive__breadcrumbs > * {
-  max-inline-size: 100%;
-}
-
-.cloud-drive__breadcrumbs [aria-current] {
-  color: var(--text-1);
-  font-size: var(--type-body-small-emphasis-size);
-  font-weight: var(--type-body-small-emphasis-weight);
-  line-height: var(--type-body-small-emphasis-line);
-  overflow-wrap: anywhere;
-}
-.cloud-drive__crumb-sep {
-  color: var(--text-2);
 }
 </style>

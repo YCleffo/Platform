@@ -4,24 +4,77 @@ declare(strict_types=1);
 
 namespace App\Storage\Infrastructure;
 
-use App\Storage\Application\StorageFileAdapter;
+use App\Branding\BrandingSettings;
+use App\Core\Settings\Application\SystemSettingsRepository;
+use App\Storage\Application\StorageCleanup;
 use App\Storage\Application\StorageError;
+use App\Storage\Application\StorageFileAdapter;
 use App\Storage\Application\StorageObjectAdapter;
+use App\Storage\Application\StorageReferences;
 use Aws\Exception\AwsException;
 use DateTimeImmutable;
 use DomainException;
+use Throwable;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Committed deletion outboxes are reconciled against references under the backup lock. */
-final readonly class BinaryCleanup
+final readonly class BinaryCleanup implements StorageCleanup
 {
+    private const BATCH_SIZE = 50;
+
     public function __construct(
         private ConnectionInterface $db,
         private StorageFileAdapter $files,
+        private StorageReferences $media,
+        private ?StorageReferences $education,
+        private SystemSettingsRepository $settings,
         private ?S3Objects $objects = null,
         private ?S3Config $config = null,
         private ?S3ClientFactory $clients = null,
     ) {}
+
+    public function queue(array $keys, int $delaySeconds = 0): void
+    {
+        if ($keys === []) {
+            return;
+        }
+        $this->db->createCommand(
+            "INSERT INTO storage.object_cleanup(object_key, not_before)
+             SELECT value, now() + CAST(:delay AS int) * interval '1 second'
+             FROM jsonb_array_elements_text(CAST(:keys AS jsonb)) ORDER BY value
+             ON CONFLICT(object_key) DO UPDATE SET
+                 not_before = CASE WHEN storage.object_cleanup.completed_at IS NULL
+                     THEN greatest(storage.object_cleanup.not_before, EXCLUDED.not_before)
+                     ELSE EXCLUDED.not_before END,
+                 completed_at = NULL, last_error = NULL",
+            [
+                ':keys' => json_encode(self::paths($keys), JSON_THROW_ON_ERROR),
+                ':delay' => max(0, $delaySeconds),
+            ],
+        )->execute();
+    }
+
+    public function deleteQueued(array $keys): array
+    {
+        // A nested transaction may still roll back. Only the worker can drain after its commit.
+        if ($keys === [] || $this->db->getTransaction() !== null) {
+            return [];
+        }
+        return $this->process(self::paths($keys), binaryQueue: false, onlyExisting: true);
+    }
+
+    /**
+     * @param list<string> $keys
+     * @return list<string>
+     */
+    private static function paths(array $keys): array
+    {
+        $paths = [];
+        foreach ($keys as $key) {
+            $paths[] = str_starts_with($key, 'staging/') ? $key : S3Objects::objectKey($key);
+        }
+        return array_values(array_unique($paths));
+    }
 
     public function queueOrphans(): int
     {
@@ -30,66 +83,81 @@ final readonly class BinaryCleanup
         if (!$this->files instanceof StorageObjectAdapter) {
             return $queued;
         }
-        foreach ($this->files->keysBefore(new DateTimeImmutable('-1 day')) as $key) {
-            if ($this->referenced($key)) {
-                continue;
+        $cutoff = new DateTimeImmutable('-1 day');
+        $keys = [];
+        foreach ($this->files->keysBefore($cutoff) as $key) {
+            $keys[] = $key;
+            if (count($keys) === self::BATCH_SIZE) {
+                $queued += $this->queueUnusedBinaries($keys);
+                $keys = [];
             }
-            $queued += $this->db->createCommand('INSERT INTO storage.binary_cleanup(storage_key)
-                VALUES(CAST(:key AS uuid)) ON CONFLICT(storage_key) DO NOTHING', [':key' => $key])->execute();
         }
+        $queued += $this->queueUnusedBinaries($keys);
         if ($this->objects !== null && $this->config !== null) {
-            foreach ($this->objects->objectsBefore($this->config->bucketStorage, 'branding/', new DateTimeImmutable('-1 day')) as $object) {
-                $current = $this->db->createCommand(
-                    "SELECT 1 FROM core.system_settings
-                    WHERE setting_key='platform.favicon' AND :key='branding/'||(value->>'id')",
-                    [':key' => $object['key']],
-                )->queryScalar();
-                if ($current === false) {
-                    $queued += $this->queueObject($object['key']);
+            foreach (['branding/', 'staging/'] as $prefix) {
+                $paths = [];
+                foreach ($this->objects->objectsBefore($this->config->bucketStorage, $prefix, $cutoff) as $object) {
+                    $paths[] = $object['key'];
+                    if (count($paths) === self::BATCH_SIZE) {
+                        $queued += $this->queueUnusedObjects($paths);
+                        $paths = [];
+                    }
                 }
-            }
-            foreach ($this->objects->objectsBefore($this->config->bucketStorage, 'staging/', new DateTimeImmutable('-1 day')) as $object) {
-                $live = $this->db->createCommand("SELECT 1 FROM storage.transfers WHERE staging_key=:key
-                    AND status IN ('pending','uploading','verifying')", [':key' => $object['key']])->queryScalar();
-                if ($live === false) {
-                    $queued += $this->queueObject($object['key']);
-                }
+                $queued += $this->queueUnusedObjects($paths);
             }
         }
         return $queued + $this->queueMultipartOrphans();
+    }
+
+    /** @param list<string> $keys */
+    private function queueUnusedBinaries(array $keys): int
+    {
+        if ($keys === []) {
+            return 0;
+        }
+        $used = $this->references($keys, []);
+        $free = array_diff($keys, array_keys($used));
+        if ($free === []) {
+            return 0;
+        }
+        return $this->db->createCommand(
+            'INSERT INTO storage.binary_cleanup(storage_key)
+             SELECT unnest(CAST(:keys AS uuid[])) ORDER BY 1 ON CONFLICT(storage_key) DO NOTHING',
+            [':keys' => '{' . implode(',', $free) . '}'],
+        )->execute();
+    }
+
+    /** @param list<string> $paths */
+    private function queueUnusedObjects(array $paths): int
+    {
+        if ($paths === []) {
+            return 0;
+        }
+        $used = $this->references([], $paths);
+        $queued = 0;
+        foreach ($paths as $path) {
+            if (!isset($used[$path])) {
+                $queued += $this->queueObject($path);
+            }
+        }
+        return $queued;
     }
 
     public function drain(int $limit = 100): int
     {
         $this->assertCommitted();
         $limit = max(1, min(1000, $limit));
-        $completed = 0;
-        $rows = $this->db->createCommand('SELECT storage_key::text FROM storage.binary_cleanup
-            WHERE completed_at IS NULL ORDER BY queued_at LIMIT :limit', [':limit' => $limit])->queryAll();
-        foreach ($rows as $row) {
-            $key = $row['storage_key'];
-            if (!is_string($key) || $key === '') {
-                throw new DomainException('Missing binary cleanup key.');
-            }
-            try {
-                $completed += $this->db->transaction(function () use ($key): int {
-                    $this->lockBackup();
-                    $pending = $this->db->createCommand('SELECT storage_key FROM storage.binary_cleanup
-                        WHERE storage_key=CAST(:key AS uuid) AND completed_at IS NULL FOR UPDATE', [':key' => $key])->queryScalar();
-                    if ($pending === false || $this->referenced($key)) {
-                        return 0;
-                    }
-                    $this->files->delete($key);
-                    $this->db->createCommand('UPDATE storage.binary_cleanup SET completed_at=now(),attempts=attempts+1,last_error=NULL
-                        WHERE storage_key=CAST(:key AS uuid)', [':key' => $key])->execute();
-                    return 1;
-                });
-            } catch (\Throwable) {
-                $this->db->createCommand("UPDATE storage.binary_cleanup SET attempts=attempts+1,last_error='object_delete_failed'
-                    WHERE storage_key=CAST(:key AS uuid) AND completed_at IS NULL", [':key' => $key])->execute();
-            }
-        }
-        return $completed + $this->drainStaging($limit);
+        // Referenced jobs stay pending. Rotate them behind untried entries.
+        /** @var list<string> $binaries */
+        $binaries = $this->db->createCommand('SELECT storage_key::text FROM storage.binary_cleanup
+            WHERE completed_at IS NULL ORDER BY attempts, queued_at, storage_key LIMIT :limit', [':limit' => $limit])->queryColumn();
+        /** @var list<string> $objects */
+        $objects = $this->db->createCommand(
+            'SELECT object_key FROM storage.object_cleanup
+            WHERE completed_at IS NULL AND not_before <= now() ORDER BY attempts, queued_at, object_key LIMIT :limit',
+            [':limit' => $limit],
+        )->queryColumn();
+        return count($this->process($binaries, binaryQueue: true)) + count($this->process($objects, binaryQueue: false));
     }
 
     public function reconcileTransfers(): int
@@ -117,69 +185,127 @@ final readonly class BinaryCleanup
         });
     }
 
-    private function drainStaging(int $limit): int
+    /**
+     * @param list<string> $keys
+     * @return list<string>
+     */
+    private function process(array $keys, bool $binaryQueue, bool $onlyExisting = false): array
     {
-        $objects = $this->objects;
-        $clients = $this->clients;
-        $bucket = $this->config?->bucketStorage;
-        if ($objects === null || $bucket === null || $clients === null) {
-            return 0;
-        }
-        $rows = $this->db->createCommand('SELECT object_key FROM storage.object_cleanup
-            WHERE completed_at IS NULL AND not_before<=now() ORDER BY queued_at LIMIT :limit', [':limit' => $limit])->queryAll();
-        $completed = 0;
-        foreach ($rows as $item) {
-            $key = $item['object_key'];
-            if (!is_string($key) || $key === '') {
-                throw new DomainException('Missing object cleanup key.');
-            }
+        $completed = [];
+        foreach (array_chunk($keys, self::BATCH_SIZE) as $batch) {
             try {
-                $completed += $this->db->transaction(function () use ($key, $objects, $clients, $bucket): int {
+                /** @var list<string> $deleted */
+                $deleted = $this->db->transaction(function () use ($batch, $binaryQueue, $onlyExisting): array {
                     $this->lockBackup();
-                    $job = $this->db->createCommand('SELECT multipart_upload_id FROM storage.object_cleanup
-                        WHERE object_key=:key AND completed_at IS NULL FOR UPDATE', [':key' => $key])->queryOne();
-                    if (!is_array($job)) {
-                        return 0;
+                    $sql = $binaryQueue
+                        ? 'SELECT storage_key::text AS path, NULL::text AS multipart_upload_id FROM storage.binary_cleanup
+                           WHERE storage_key = ANY(CAST(:keys AS uuid[])) AND completed_at IS NULL ORDER BY storage_key FOR UPDATE SKIP LOCKED'
+                        : 'SELECT object_key AS path, multipart_upload_id FROM storage.object_cleanup
+                           WHERE object_key IN (SELECT jsonb_array_elements_text(CAST(:keys AS jsonb)))
+                             AND completed_at IS NULL AND not_before <= now() ORDER BY object_key FOR UPDATE SKIP LOCKED';
+                    /** @var list<array{path:string,multipart_upload_id:?string}> $rows */
+                    $rows = $this->db->createCommand($sql, [
+                        ':keys' => $binaryQueue ? '{' . implode(',', $batch) . '}' : json_encode($batch, JSON_THROW_ON_ERROR),
+                    ])->queryAll();
+                    if ($rows === []) {
+                        return [];
                     }
-                    if (str_starts_with($key, 'objects/') && $this->referenced(substr($key, strlen('objects/')))) {
-                        return 0;
-                    }
-                    if (str_starts_with($key, 'branding/')) {
-                        $current = $this->db->createCommand(
-                            "SELECT 1 FROM core.system_settings
-                            WHERE setting_key='platform.favicon' AND value->>'id'=:id",
-                            [':id' => substr($key, strlen('branding/'))],
-                        )->queryScalar();
-                        if ($current !== false) {
-                            return 0;
+
+                    $binaries = [];
+                    $objects = [];
+                    foreach ($rows as $row) {
+                        $path = $row['path'];
+                        if (!$binaryQueue) {
+                            $objects[] = $path;
+                        }
+                        if ($binaryQueue || str_starts_with($path, 'objects/')) {
+                            $binaries[$path] = $binaryQueue ? $path : substr($path, 8);
                         }
                     }
-                    $active = $this->db->createCommand("SELECT 1 FROM storage.transfers WHERE staging_key=:key
-                        AND status IN ('pending','uploading','verifying')", [':key' => $key])->queryScalar();
-                    if ($active !== false) {
-                        return 0;
-                    }
-                    if ($job['multipart_upload_id'] !== null) {
-                        try {
-                            $clients->internal()->abortMultipartUpload(['Bucket' => $bucket,
-                                'Key' => $key, 'UploadId' => $job['multipart_upload_id']]);
-                        } catch (AwsException $error) {
-                            if ($error->getAwsErrorCode() !== 'NoSuchUpload') {
-                                throw $error;
+                    $used = $this->references(array_values($binaries), $objects);
+                    $result = [];
+                    $deleted = [];
+                    foreach ($rows as $row) {
+                        $path = $row['path'];
+                        $key = $binaries[$path] ?? $path;
+                        $done = false;
+                        $error = null;
+                        if (!isset($used[$path]) && !isset($used[$key])) {
+                            try {
+                                if (isset($binaries[$path])) {
+                                    if (!$onlyExisting || $this->files->exists($key)) {
+                                        $this->files->delete($key);
+                                        $deleted[] = $key;
+                                    }
+                                } elseif ($this->deleteObject($path, $row['multipart_upload_id']) || !$onlyExisting) {
+                                    $deleted[] = $key;
+                                }
+                                $done = true;
+                            } catch (Throwable) {
+                                $error = 'object_delete_failed';
                             }
                         }
+                        $result[] = ['path' => $path, 'done' => $done, 'error' => $error];
                     }
-                    $objects->delete($bucket, $key);
-                    $this->db->createCommand('UPDATE storage.object_cleanup SET completed_at=now(),attempts=attempts+1,last_error=NULL
-                        WHERE object_key=:key', [':key' => $key])->execute();
-                    return 1;
+                    $this->recordAttempts($binaryQueue, $result);
+                    return $deleted;
                 });
-            } catch (\Throwable) {
-                $this->db->createCommand("UPDATE storage.object_cleanup SET attempts=attempts+1,last_error='staging_delete_failed'
-                    WHERE object_key=:key AND completed_at IS NULL", [':key' => $key])->execute();
+                array_push($completed, ...$deleted);
+            } catch (Throwable) {
+                // In particular, a failed reference check must retain the entire batch.
+                $this->recordAttempts($binaryQueue, array_map(
+                    static fn(string $path): array => ['path' => $path, 'done' => false, 'error' => 'reference_check_failed'],
+                    $batch,
+                ));
             }
         }
         return $completed;
+    }
+
+    /** @param list<array{path:string,done:bool,error:?string}> $attempts */
+    private function recordAttempts(bool $binaryQueue, array $attempts): void
+    {
+        $table = $binaryQueue ? 'storage.binary_cleanup' : 'storage.object_cleanup';
+        $match = $binaryQueue ? 'job.storage_key = result.path::uuid' : 'job.object_key = result.path';
+        $this->db->createCommand(
+            "UPDATE {$table} AS job SET completed_at = CASE WHEN result.done THEN now() END,
+                attempts = job.attempts + 1, last_error = result.error
+             FROM jsonb_to_recordset(CAST(:attempts AS jsonb)) AS result(path text, done boolean, error text)
+             WHERE {$match} AND job.completed_at IS NULL",
+            [':attempts' => json_encode($attempts, JSON_THROW_ON_ERROR)],
+        )->execute();
+    }
+
+    private function deleteObject(string $path, ?string $upload): bool
+    {
+        if (!str_starts_with($path, 'staging/') && !str_starts_with($path, 'branding/')) {
+            throw new DomainException('Unsupported cleanup path.');
+        }
+        $bucket = $this->config?->bucketStorage;
+        if ($this->objects === null || $bucket === null) {
+            if ($upload !== null || $this->files instanceof S3StorageFileAdapter) {
+                throw new StorageError(503, 's3_unavailable');
+            }
+            if (!$this->files->exists($path)) {
+                return false;
+            }
+            $this->files->delete($path);
+            return true;
+        }
+        if ($upload !== null) {
+            if ($this->clients === null) {
+                throw new StorageError(503, 's3_unavailable');
+            }
+            try {
+                $this->clients->internal()->abortMultipartUpload(['Bucket' => $bucket, 'Key' => $path, 'UploadId' => $upload]);
+            } catch (AwsException $error) {
+                if ($error->getAwsErrorCode() !== 'NoSuchUpload') {
+                    throw $error;
+                }
+            }
+        }
+        $this->objects->delete($bucket, $path);
+        return true;
     }
 
     private function queueMultipartOrphans(): int
@@ -237,17 +363,49 @@ final readonly class BinaryCleanup
         )->execute();
     }
 
-    private function referenced(string $key): bool
+    /**
+     * @param list<string> $storageKeys
+     * @param list<string> $objectKeys
+     * @return array<string,true>
+     */
+    private function references(array $storageKeys, array $objectKeys): array
     {
-        return $this->db->createCommand(
-            "SELECT 1 WHERE
-            EXISTS(SELECT 1 FROM storage.versions WHERE storage_key=CAST(:key AS uuid)) OR
-            EXISTS(SELECT 1 FROM media.assets WHERE storage_key=CAST(:key AS uuid)) OR
-            EXISTS(SELECT 1 FROM media.variants WHERE storage_key=CAST(:key AS uuid)) OR
-            EXISTS(SELECT 1 FROM storage.transfers WHERE final_storage_key=CAST(:key AS uuid)
-                AND direction='upload' AND status IN ('pending','uploading','verifying'))",
-            [':key' => $key],
-        )->queryScalar() !== false;
+        /** @var list<string> $own */
+        $own = $this->db->createCommand(
+            "SELECT storage_key::text FROM storage.versions WHERE storage_key = ANY(CAST(:keys AS uuid[]))
+             UNION ALL
+             SELECT final_storage_key::text FROM storage.transfers
+             WHERE direction = 'upload' AND status IN ('pending', 'uploading', 'verifying')
+               AND final_storage_key = ANY(CAST(:keys AS uuid[]))
+             UNION ALL
+             SELECT staging_key FROM storage.transfers
+             WHERE status IN ('pending', 'uploading', 'verifying')
+               AND staging_key IN (SELECT jsonb_array_elements_text(CAST(:objects AS jsonb)))",
+            [
+                ':keys' => '{' . implode(',', $storageKeys) . '}',
+                ':objects' => json_encode($objectKeys, JSON_THROW_ON_ERROR),
+            ],
+        )->queryColumn();
+        $used = [...$own, ...$this->media->referencedKeys($storageKeys, $objectKeys)];
+        // Installed data survives feature deactivation. A missing provider for an installed
+        // schema must keep the queue pending even in a Core-only application build.
+        if ($this->db->createCommand("SELECT 1 FROM pg_namespace WHERE nspname = 'education'")->queryScalar() !== false) {
+            if ($this->education === null) {
+                throw new DomainException('Education reference checks unavailable.');
+            }
+            array_push($used, ...$this->education->referencedKeys($storageKeys, $objectKeys));
+        }
+        foreach ($objectKeys as $path) {
+            if (str_starts_with($path, 'branding/')) {
+                $icon = $this->settings->findByKey(BrandingSettings::FAVICON)?->value;
+                $iconId = is_array($icon) ? ($icon['id'] ?? null) : null;
+                if (is_string($iconId)) {
+                    $used[] = 'branding/' . $iconId;
+                }
+                break;
+            }
+        }
+        return array_fill_keys($used, true);
     }
 
     private function lockBackup(): void

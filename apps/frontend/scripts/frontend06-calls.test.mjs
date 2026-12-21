@@ -39,6 +39,47 @@ test('matches the imported client and actually invoked callbacks, not similar na
   assert.deepEqual(find('student.ts', 'api', 'unused'), []);
 });
 
+test('tracks a destructured lazy import by module, export and local alias', () => {
+  const find = trace({
+    'api.ts': 'export const educationApi = { header() {}, profile() {}, unused() {} };',
+    'other.ts': 'export const educationApi = { header() {} };',
+    'workspace.ts': `
+      export async function refresh(preferences) {
+        const { educationApi: client } = await import('./api')
+        return preferences ? client.profile() : client.header()
+      }
+      async function shadow(client) { return client.unused() }
+    `,
+  });
+  assert.deepEqual(find('api.ts', 'educationApi', 'header'), [resolve('workspace.ts')]);
+  assert.deepEqual(find('api.ts', 'educationApi', 'profile'), [resolve('workspace.ts')]);
+  assert.deepEqual(find('api.ts', 'educationApi', 'unused'), []);
+  assert.deepEqual(find('other.ts', 'educationApi', 'header'), []);
+});
+
+test('follows only the callback actually invoked by the selected store action', () => {
+  const find = trace({
+    'auth.ts': 'export const auth = { issue() {}, skipped() {}, preview() {} };',
+    'store.ts': `
+      export const useSession = defineStore('session', () => {
+        function exchange(first, second) { return request(async () => second()) }
+        function preview(first, second) { return first() }
+        return { exchange, preview }
+      })
+    `,
+    'shell.ts': `
+      import { useSession } from './store'
+      import { auth } from './auth'
+      const session = useSession()
+      session.exchange(auth.skipped, auth.issue)
+      function unused(session) { session.preview(auth.preview) }
+    `,
+  });
+  assert.deepEqual(find('auth.ts', 'auth', 'issue'), [resolve('shell.ts')]);
+  assert.deepEqual(find('auth.ts', 'auth', 'skipped'), []);
+  assert.deepEqual(find('auth.ts', 'auth', 'preview'), []);
+});
+
 test('follows class, local function and object aliases through cycles to real callers', () => {
   const find = trace({
     'transfers.ts': `

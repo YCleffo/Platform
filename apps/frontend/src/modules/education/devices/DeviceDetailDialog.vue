@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import { AppIcon } from '@/shared/ui/icons';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import DeviceDetailsPanel from './DeviceDetailsPanel.vue';
 import { useEducationI18n } from '../i18n';
 import { useEducationWorkspace } from '../workspace';
@@ -33,26 +34,23 @@ const workspace = useEducationWorkspace();
     @update:model-value="emit('close')"
   >
     <div class="edu-dialog-stack">
-      <p
-        v-if="loading && !device"
-        class="app-secondary-text"
-      >
-        {{ t('education.loading') }}
-      </p>
-      <p
-        v-if="error"
-        class="app-feedback-error"
-        role="alert"
-      >
-        {{ error }}
-      </p>
-      <p
+      <AppContentState
+        v-if="!device"
+        :loading="loading"
+        :error="error || null"
+        retry
+        @retry="emit('refresh')"
+      />
+      <AppErrorState
+        v-else-if="error"
+        :message="error"
+        compact
+      />
+      <AppErrorState
         v-if="actionError"
-        class="app-feedback-error"
-        role="alert"
-      >
-        {{ actionError }}
-      </p>
+        :message="actionError"
+        inline
+      />
       <DeviceDetailsPanel
         v-if="device"
         :device="device"
@@ -68,13 +66,8 @@ const workspace = useEducationWorkspace();
           :disabled="loading"
           @click="emit('refresh')"
           variant="soft"
-          tooltip
-        >
-          <AppIcon
-            name="restart"
-            size="var(--icon-control)"
-          />
-        </AppButton>
+          icon="restart"
+        />
         <AppButton
           type="button"
           @click="emit('close')"

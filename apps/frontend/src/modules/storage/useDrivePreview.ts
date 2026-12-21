@@ -23,13 +23,15 @@ export function useDrivePreview(context: DrivePreviewContext) {
       ...assetPlayback(org, asset.id),
       previewSource:
         asset.kind === 'image' && asset.previewUrl ? assetImagePreview(org, asset.id) : undefined,
-      onStart: () => queueFolderMedia(asset.id),
+      onStart: () => queueFolderMedia(asset),
     };
   }
 
-  function queueFolderMedia(selectedId: string): void {
+  function queueFolderMedia(selected: MediaAsset): void {
     const org = context.activeOrgId();
-    const items = context.visibleAssets.value.flatMap((asset) => {
+    const visible = context.visibleAssets.value;
+    const queue = visible.some((asset) => asset.id === selected.id) ? visible : [selected];
+    const items = queue.flatMap((asset) => {
       if (!isPlayableMedia(asset.kind) || asset.status !== 'READY') return [];
       return [
         {
@@ -44,7 +46,7 @@ export function useDrivePreview(context: DrivePreviewContext) {
     });
     mediaController.setQueue(
       items,
-      items.findIndex((item) => item.id === selectedId),
+      items.findIndex((item) => item.id === selected.id),
     );
   }
 
@@ -62,5 +64,5 @@ export function useDrivePreview(context: DrivePreviewContext) {
     viewer.close();
   }
 
-  return { openPreviewModal, close };
+  return { openPreviewModal, close, currentId: viewer.currentId };
 }

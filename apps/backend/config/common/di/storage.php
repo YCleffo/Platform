@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+use App\DeviceManagement\Application\DeviceSyncAccess;
+use App\Education\Infrastructure\EducationStorageReferences;
+use App\Media\Infrastructure\MediaStorageReferences;
+use App\Storage\Application\StorageCleanup;
+use App\Storage\Infrastructure\BinaryCleanup;
+use Yiisoft\Definitions\Reference;
 use App\Storage\Application\Mutation;
 use App\Storage\Application\StorageFileAdapter;
 use App\Storage\Application\StorageStore;
@@ -19,6 +25,7 @@ return [
     StorageStore::class => [
         'class' => PostgresStorageStore::class,
         '__construct()' => [
+            'deviceSync' => interface_exists(DeviceSyncAccess::class) ? \Yiisoft\Definitions\Reference::to(DeviceSyncAccess::class) : null,
             'privacy' => \Yiisoft\Definitions\Reference::to(\App\Core\Privacy\Application\PrivacyResourceUsePolicy::class),
             'realtime' => \Yiisoft\Definitions\Reference::to(\App\Realtime\Application\RealtimeService::class),
             'notifications' => \Yiisoft\Definitions\Reference::to(\App\Notifications\Application\NotificationsService::class),
@@ -31,7 +38,11 @@ return [
         'maxFileSize' => \Yiisoft\Definitions\DynamicReference::to(static fn(S3Config $config): int => $config->uploadMaxBytes),
         'trash' => \Yiisoft\Definitions\Reference::to(WorkspaceStorageTrash::class),
     ]],
-    \App\Storage\Infrastructure\BinaryCleanup::class => ['__construct()' => [
+    StorageCleanup::class => Reference::to(BinaryCleanup::class),
+    BinaryCleanup::class => ['__construct()' => [
+        'media' => Reference::to(MediaStorageReferences::class),
+        // Deactivation does not release references retained by the installed module.
+        'education' => class_exists(EducationStorageReferences::class) ? Reference::to(EducationStorageReferences::class) : null,
         'objects' => \Yiisoft\Definitions\Reference::to(\App\Storage\Infrastructure\S3Objects::class),
         'config' => \Yiisoft\Definitions\Reference::to(S3Config::class),
         'clients' => \Yiisoft\Definitions\Reference::to(\App\Storage\Infrastructure\S3ClientFactory::class),

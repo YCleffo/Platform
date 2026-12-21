@@ -72,13 +72,21 @@ internal static class HttpScenario
                 Require(!state.WindowsLogonConfirmed, "The test adapter must not claim real Windows logon.");
             }
 
-            async Task End(bool local)
+            async Task EndFromTeacher()
             {
                 var root = state.DocumentsRoot!;
-                if (local) await api.RequestEndSessionAsync(state.Credential!, state.SessionId!, cancellation.Token);
-                else await Control("end");
+                await Control("end");
                 await TickUntil(SessionStateMachine.Closed);
                 Require(!Directory.Exists(root), "Profile remains after confirmed cleanup.");
+            }
+
+            async Task InterruptReceipt(string path, Func<JsonElement, bool> matches)
+            {
+                using var transport = new DropConfirmedResponse(path, matches);
+                using var client = new HttpClient(transport, disposeHandler: false) { BaseAddress = http.BaseAddress };
+                var interrupted = new AgentLoop(state, new AgentApiClient(client), new TestSessionManager(profileDirectory));
+                await interrupted.TickOnceAsync(cancellation.Token);
+                Require(transport.Dropped, "The expected successful response was never received.");
             }
 
             Begin("A initial session");
@@ -91,17 +99,11 @@ internal static class HttpScenario
             var aSession = state.SessionId!;
             var aRoot = state.DocumentsRoot!;
             await Control("end");
-            using (var disruptedTransport = new DropConfirmedSyncResponse())
-            using (var disruptedHttp = new HttpClient(disruptedTransport, disposeHandler: false) { BaseAddress = http.BaseAddress })
-            {
-                var disruptedLoop = new AgentLoop(state, new AgentApiClient(disruptedHttp), new TestSessionManager(profileDirectory));
-                await disruptedLoop.TickOnceAsync(cancellation.Token);
-                Require(disruptedTransport.Dropped, "No successful Storage confirmation was interrupted.");
-                Require(state.SessionStatus == SessionStateMachine.SyncPending && !state.StorageConfirmed && !state.CleanupDone,
-                    "A dropped receipt must not authorize cleanup.");
-                Require(File.ReadAllText(aFile) == "A edited over actual HTTP" && File.ReadAllText(Path.Combine(aRoot, "A-notes.txt")) == "A private notes",
-                    "Journal recovery must preserve local Documents byte for byte.");
-            }
+            await InterruptReceipt("/api/device-agent/storage/sync", data => data.GetProperty("confirmed").GetBoolean());
+            Require(state.SessionStatus == SessionStateMachine.SyncPending && !state.StorageConfirmed && !state.CleanupDone,
+                "A dropped receipt must not authorize cleanup.");
+            Require(File.ReadAllText(aFile) == "A edited over actual HTTP" && File.ReadAllText(Path.Combine(aRoot, "A-notes.txt")) == "A private notes",
+                "Journal recovery must preserve local Documents byte for byte.");
             state = StateJournal.Load(Path.Combine(temporary, "state"));
             Require(state.SessionId == aSession && state.PendingManifestVersion > 0, "The restarted agent lost the pending manifest.");
             loop = new AgentLoop(state, api, new TestSessionManager(profileDirectory));
@@ -116,8 +118,18 @@ internal static class HttpScenario
                 == b.GetProperty("initialContent").GetString(), "B did not receive its own document.");
             Require(!File.Exists(Path.Combine(state.DocumentsRoot!, "A-notes.txt")), "B received A's document.");
             File.WriteAllText(Path.Combine(state.DocumentsRoot!, "B-notes.txt"), "B private notes");
-            await End(local: true);
-            Console.WriteLine("PASS HTTP B: isolated Documents, device-authorized local end and confirmed cleanup");
+            var bSession = state.SessionId!;
+            var bRoot = state.DocumentsRoot!;
+            await api.RequestEndSessionAsync(state.Credential!, bSession, cancellation.Token);
+            await InterruptReceipt($"/api/device-agent/session/{bSession}/state", data =>
+                data.GetProperty("sessionId").GetString() == bSession && data.GetProperty("status").GetString() == SessionStateMachine.Closed);
+            state = StateJournal.Load(Path.Combine(temporary, "state"));
+            Require(state.SessionId == bSession && state.CleanupDone && state.StorageConfirmed && !Directory.Exists(bRoot),
+                "A lost CLOSED reply must preserve the identity of the cleaned session.");
+            loop = new AgentLoop(state, api, new TestSessionManager(profileDirectory));
+            await TickUntil(SessionStateMachine.Closed);
+            Require(state.SessionId is null && state.RetryOperations.Count == 0, "A confirmed retry must release the journal.");
+            Console.WriteLine("PASS HTTP B: isolated Documents, local end, lost CLOSED receipt, restart and verified release");
 
             Begin("A restored session");
             await Start("A");
@@ -125,7 +137,7 @@ internal static class HttpScenario
                 == "A edited over actual HTTP", "A's saved edit was not restored.");
             Require(File.ReadAllText(Path.Combine(state.DocumentsRoot!, "A-notes.txt")) == "A private notes", "A's saved notes were not restored.");
             Require(!File.Exists(Path.Combine(state.DocumentsRoot!, "B-notes.txt")), "A received B's document.");
-            await End(local: false);
+            await EndFromTeacher();
             Console.WriteLine("PASS HTTP A again: server-persisted edits restored, B files excluded, empty diff confirmed");
 
             Begin("version conflict and recovery");
@@ -152,12 +164,12 @@ internal static class HttpScenario
             var conflictHash = ManifestEngine.HashBytes(System.Text.Encoding.UTF8.GetBytes("A unique conflict edit"));
             Require(File.ReadAllText(ManifestEngine.ResolvePath(state.DocumentsRoot!, $"Conflicts/{conflictingSession}/{conflictHash}.txt"))
                 == "A unique conflict edit", "The unique student version was not restored from Storage.");
-            await End(local: false);
+            await EndFromTeacher();
             Console.WriteLine("PASS HTTP conflict copies: both independent versions restored in the next session");
 
             Begin("revoke device credential");
             await Control("revoke");
-            try { await api.HeartbeatAsync(state.Credential!, cancellation.Token); throw new InvalidOperationException("Revoked credential was accepted."); }
+            try { await api.HeartbeatAsync(state.Credential!, state.HeartbeatState(testAdapter: true), cancellation.Token); throw new InvalidOperationException("Revoked credential was accepted."); }
             catch (AgentApiException failure) when (failure.StatusCode == 401) { }
             Console.WriteLine("PASS HTTP revoked agent credential is rejected");
             Console.WriteLine($"HTTP scenario completed in {elapsed.Elapsed.TotalSeconds:F1}s.");
@@ -214,22 +226,22 @@ internal static class HttpScenario
     }
 }
 
-internal sealed class DropConfirmedSyncResponse() : DelegatingHandler(new HttpClientHandler())
+internal sealed class DropConfirmedResponse(string path, Func<JsonElement, bool> matches) : DelegatingHandler(new HttpClientHandler())
 {
     public bool Dropped { get; private set; }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var response = await base.SendAsync(request, cancellationToken);
-        if (!Dropped && request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath == "/api/device-agent/storage/sync"
+        if (!Dropped && request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath == path
             && response.IsSuccessStatusCode)
         {
             using var receipt = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-            if (receipt.RootElement.GetProperty("data").GetProperty("confirmed").GetBoolean())
+            if (matches(receipt.RootElement.GetProperty("data")))
             {
                 response.Dispose();
                 Dropped = true;
-                throw new HttpRequestException("Test interruption after confirmed Storage response.");
+                throw new HttpRequestException("Test interruption after a confirmed response.");
             }
         }
         return response;

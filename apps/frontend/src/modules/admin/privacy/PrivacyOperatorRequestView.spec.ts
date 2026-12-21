@@ -1,13 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import { reactive } from 'vue';
 import { i18n } from '@/shared/i18n';
 import { coreAdminSession } from '@/core/admin/session';
 import { privacyOperator } from '@/shared/api/core/privacyOperator';
 import { ApiError, NetworkError } from '@/shared/api/errors';
 import type { OwnPrivacyRequest, PrivacyResponse } from '@/shared/api/core/privacy';
 import PrivacyOperatorRequestView from './PrivacyOperatorRequestView.vue';
-vi.mock('@/core/admin/adminAuthStore', () => ({ useAdminAuthStore: () => ({ can: () => true }) }));
+const permissions = reactive({ read: true, manage: true });
+vi.mock('@/core/admin/adminAuthStore', () => ({
+  useAdminAuthStore: () => ({
+    can: (permission: string) =>
+      permission === 'core.privacy.requests.read' ? permissions.read : permissions.manage,
+  }),
+}));
 vi.mock('@/shared/api/core/privacyOperator', async (original) => ({
   ...(await original<typeof import('@/shared/api/core/privacyOperator')>()),
   privacyOperator: { get: vi.fn(), blocks: vi.fn(), options: vi.fn(), response: vi.fn() },
@@ -78,6 +85,8 @@ async function issue() {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  permissions.read = true;
+  permissions.manage = true;
   coreAdminSession.clear();
   i18n.global.locale.value = 'en';
   vi.mocked(privacyOperator.get).mockResolvedValue({ ...row });
@@ -90,6 +99,23 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe('operator request races and issuance', () => {
+  it('removes the record and aborts issuance when read access is revoked in the current session', async () => {
+    const pending = deferred<PrivacyResponse>();
+    vi.mocked(privacyOperator.response).mockReturnValue(pending.promise);
+    await setup();
+    expect(wrapper!.get('.app-entity-page h1').text()).toBe('Access to personal data');
+    await issue();
+    const signal = vi.mocked(privacyOperator.response).mock.calls[0]![1];
+    permissions.read = false;
+    await flushPromises();
+    pending.resolve(payload);
+    await flushPromises();
+    expect(signal.aborted).toBe(true);
+    expect(wrapper!.text()).not.toContain(row.id);
+    expect(globalThis.document.body.textContent).not.toContain('owned private payload');
+    expect(globalThis.document.querySelector('[role=dialog]')).toBeNull();
+    expect(wrapper!.get('[role=alert]').text()).toContain('Access denied');
+  });
   it('does not offer operator issuance for an online subject request', async () => {
     vi.mocked(privacyOperator.get).mockResolvedValue({ ...row, intakeChannel: null });
     await setup();

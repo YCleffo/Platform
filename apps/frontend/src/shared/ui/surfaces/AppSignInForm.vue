@@ -34,6 +34,8 @@ const password = defineModel<string>('password', { default: '' });
     :title="title"
     :error="error"
     :native-validation="nativeValidation"
+    :submitting="submitting"
+    :submit-disabled="disabled"
     centered
     @submit="emit('submit')"
   >
@@ -60,6 +62,7 @@ const password = defineModel<string>('password', { default: '' });
           type="email"
           inputmode="email"
           autocomplete="username"
+          autofocus
           :disabled="submitting || disabled"
           required
         />

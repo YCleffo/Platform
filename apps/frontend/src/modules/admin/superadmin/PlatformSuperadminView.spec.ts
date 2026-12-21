@@ -265,12 +265,12 @@ describe('PlatformSuperadminView', () => {
       );
       const panel = wrapper.get('[role="tabpanel"]:not([hidden])');
       expect(
-        panel.get('.admin-count-chart__segment[data-status="active"]').attributes('style'),
-      ).toContain('--admin-chart-size: 50%');
-      expect(panel.get('.admin-count-chart__legend').text()).toContain('477');
+        panel.get('.app-bar-chart__segment[data-key="active"]').attributes('style'),
+      ).toContain('--bar-size: 50%');
+      expect(panel.get('.app-bar-chart__legend').text()).toContain('477');
       expect(
-        panel.get('.admin-count-chart__segment[data-status="disabled"]').attributes('style'),
-      ).toContain('--admin-chart-size: 50%');
+        panel.get('.app-bar-chart__segment[data-key="disabled"]').attributes('style'),
+      ).toContain('--bar-size: 50%');
       expect(wrapper.get('a.admin-dashboard__card[href="/admin/accounts"] strong').text()).toBe(
         '954',
       );
@@ -291,7 +291,7 @@ describe('PlatformSuperadminView', () => {
       await wrapper.get('[data-tab-value="accounts"]').trigger('click');
       const panel = wrapper.get('[role="tabpanel"]:not([hidden])');
       expect(panel.find('[role="alert"]').exists()).toBe(true);
-      expect(panel.find('.admin-count-chart__segment').exists()).toBe(false);
+      expect(panel.find('.app-bar-chart__segment').exists()).toBe(false);
     } finally {
       wrapper.unmount();
     }
@@ -307,7 +307,7 @@ describe('PlatformSuperadminView', () => {
     try {
       await flushPromises();
       await wrapper.get('[data-tab-value="accounts"]').trigger('click');
-      expect(wrapper.find('.admin-count-chart__distribution').exists()).toBe(true);
+      expect(wrapper.find('.app-bar-chart__stack').exists()).toBe(true);
       auth.identity = { ...auth.identity!, permissions: ['core.organizations.read'] };
       await flushPromises();
       const statistics = wrapper.get(

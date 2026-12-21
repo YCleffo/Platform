@@ -168,7 +168,7 @@ await context.route('**/api/**', async route => {
     const offset = Number(params.get('offset') ?? 0);
     data = { items: accounts.slice(offset, offset + limit), pagination: { offset, limit, total: accounts.length } };
   } else if (path === '/api/workspace/context') {
-    data = { organizations: [], availableModules: ['chat', 'notifications'] };
+    data = { organizations: [], availableModules: ['workspace', 'chat', 'notifications'] };
   } else if (path === '/api/workspace/preferences') {
     const orgId = route.request().headers()['x-organization-id'] ?? null;
     if (route.request().method() === 'PUT') {
@@ -249,7 +249,16 @@ await context.route('**/api/**', async route => {
 });
 
 async function navigate(path) {
-  await page.locator('a[href="' + path + '"]').first().evaluate(element => element.click());
+  if (path === '/admin/profile' || path === '/admin/security') {
+    await shellAction(page, path === '/admin/profile' ? 'profile' : 'security');
+  } else {
+    const sidebar = page.locator('.app-workspace-sidebar__nav');
+    if (path !== '/admin' && /^\/admin\/(profile|security)(\/|$)/.test(new URL(page.url()).pathname)) {
+      await sidebar.locator('a[href="/admin"]').evaluate(element => element.click());
+      await page.waitForURL(url => url.pathname === '/admin');
+    }
+    await sidebar.locator('a[href="' + path + '"]').evaluate(element => element.click());
+  }
   await page.waitForURL(url => url.pathname === path);
   await page.waitForLoadState('networkidle');
 }
@@ -544,7 +553,7 @@ try {
     assert.ok(layout.every(row => row.fillsWidth && row.sameHeight), 'Every metric row fills the available width');
   }
   await assertMetricRows([5, 4]);
-  const tracks = records.locator('.admin-count-chart__track');
+  const tracks = records.locator('.app-bar-chart__track');
   const chartBounds = () => tracks.evaluateAll(elements => elements.map(element => {
     const { left, right, height } = element.getBoundingClientRect();
     return [left, right, height];
@@ -556,10 +565,10 @@ try {
   }
   await records.getByText('1,000', { exact: true }).waitFor();
   assertAligned(await chartBounds());
-  const organizationBar = records.locator('.admin-count-chart__row').filter({ hasText: 'Organizations' });
-  const personsBar = records.locator('.admin-count-chart__row').filter({ hasText: 'Persons' });
+  const organizationBar = records.locator('.app-bar-chart__row').filter({ hasText: 'Organizations' });
+  const personsBar = records.locator('.app-bar-chart__row').filter({ hasText: 'Persons' });
   const beforeHover = await organizationBar.evaluate(row => getComputedStyle(row).backgroundColor);
-  const organizationBounds = await organizationBar.locator('.admin-count-chart__label').boundingBox();
+  const organizationBounds = await organizationBar.locator('.app-bar-chart__label').boundingBox();
   const labelX = organizationBounds.x + 8;
   await page.mouse.move(labelX, organizationBounds.y + organizationBounds.height / 2);
   const percentTooltip = page.getByRole('tooltip', { name: '10%', exact: true });
@@ -572,7 +581,7 @@ try {
     return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
   }), false, 'The bubble does not intercept pointer hit testing');
   await page.waitForFunction(color => {
-    const row = document.querySelector('.admin-count-chart__row:hover');
+    const row = document.querySelector('.app-bar-chart__row:hover');
     return row && getComputedStyle(row).backgroundColor !== color;
   }, beforeHover);
 
@@ -583,7 +592,7 @@ try {
   await personsTooltip.waitFor();
   assert.equal(await page.getByRole('tooltip').count(), 1);
   assert.equal(await personsBar.evaluate(el => el.matches(':hover')), true);
-  const trackBounds = await personsBar.locator('.admin-count-chart__track').boundingBox();
+  const trackBounds = await personsBar.locator('.app-bar-chart__track').boundingBox();
   await page.mouse.move(trackBounds.x + trackBounds.width / 2, personY);
   await page.waitForFunction(x => {
     const tooltip = document.querySelector('[role="tooltip"]');
@@ -598,7 +607,7 @@ try {
   await statusChart.getByText('190', { exact: true }).waitFor();
   await statusChart.getByText('80%', { exact: true }).waitFor();
   await page.waitForFunction(() => {
-    const segment = document.querySelector('.admin-count-chart__segment[data-status="active"]');
+    const segment = document.querySelector('.app-bar-chart__segment[data-key="active"]');
     return segment && Math.abs(segment.offsetWidth / segment.parentElement.offsetWidth - 0.8) < 0.01;
   });
   const statisticsFormat = statistics.getByRole('button', { name: /Display format/ });
@@ -620,7 +629,7 @@ try {
   await records.getByRole('table', { name: 'Platform records' }).getByRole('cell', { name: '1,000' }).waitFor();
   await statisticsFormat.click();
   await page.getByRole('menuitemradio', { name: 'Chart', exact: true }).click();
-  await records.locator('.admin-count-chart__track').first().waitFor();
+  await records.locator('.app-bar-chart__track').first().waitFor();
   await statisticsFormat.press('Enter');
   await chartChoice.waitFor();
   await page.keyboard.press('Tab');
@@ -673,7 +682,7 @@ try {
     ['Search', '/search'],
     ['Chats', '/chat'],
     ['Notifications', '/notifications-center'],
-    ['Interface settings', '/admin/interface/appearance'],
+    ['Settings', '/settings'],
   ]) {
     const link = sidebar.getByRole('link', { name: label, exact: true });
     assert.equal(await link.getAttribute('href'), path);
@@ -681,7 +690,7 @@ try {
     await page.waitForURL(url => url.pathname === path);
     assert.equal(await link.getAttribute('aria-current'), 'page');
   }
-  await sidebar.getByRole('link', { name: 'Dashboard', exact: true }).click();
+  await sidebar.getByRole('link', { name: 'Admin console', exact: true }).click();
   await page.waitForURL(url => url.pathname === '/admin');
   await sidebar.evaluate(el => { el.scrollTop = 0; });
   await page.mouse.move(400, 20);
@@ -868,7 +877,7 @@ try {
   assert.equal(new Set(icons).size, icons.length, 'Icon-only admin navigation uses a distinct symbol for every route');
   const compactLink = sidebar.locator('nav a').first();
   await compactLink.hover();
-  await page.getByRole('tooltip', { name: 'Dashboard', exact: true }).waitFor();
+  await page.getByRole('tooltip', { name: 'Workspace', exact: true }).waitFor();
   assert.equal(await compactLink.locator('.app-workspace-sidebar__icon').evaluate(icon =>
     getComputedStyle(icon, '::before').opacity), '1', 'The icon tile is visible with reduced motion');
   await sidebar.locator('a').first().focus();
@@ -887,24 +896,25 @@ try {
   await page.mouse.move(500, 100);
   await settled(false);
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
-  const finance = sidebar.locator('a[href="/admin/finance"]');
-  const financeLabel = finance.locator('.app-workspace-sidebar__label');
-  assert.ok(await financeLabel.evaluate(el => el.scrollWidth > el.clientWidth));
-  const financeTooltip = page.getByRole('tooltip', { name: 'Finance compensations', exact: true });
-  await finance.hover();
-  await financeTooltip.waitFor();
-  assert.equal(await financeTooltip.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+  assert.equal(await sidebar.locator('a[href="/admin/finance"], a[href="/operator"]').count(), 0);
+  const privacyLink = sidebar.locator('a[href="/admin/privacy"]');
+  const privacyLinkLabel = privacyLink.locator('.app-workspace-sidebar__label');
+  assert.ok(await privacyLinkLabel.evaluate(el => el.scrollWidth > el.clientWidth));
+  const privacyLinkTooltip = page.getByRole('tooltip', { name: 'Privacy operations', exact: true });
+  await privacyLink.hover();
+  await privacyLinkTooltip.waitFor();
+  assert.equal(await privacyLinkTooltip.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
   await page.mouse.move(500, 100);
-  await financeTooltip.waitFor({ state: 'detached' });
-  await finance.press('Tab');
+  await privacyLinkTooltip.waitFor({ state: 'detached' });
+  await privacyLink.press('Tab');
   await page.keyboard.press('Shift+Tab');
-  await financeTooltip.waitFor();
+  await privacyLinkTooltip.waitFor();
   await page.keyboard.press('Escape');
-  await financeTooltip.waitFor({ state: 'hidden' });
-  assert.ok(await finance.evaluate(el => el === document.activeElement));
+  await privacyLinkTooltip.waitFor({ state: 'hidden' });
+  assert.ok(await privacyLink.evaluate(el => el === document.activeElement));
   await page.evaluate(() => document.documentElement.style.removeProperty('--ui-font-scale'));
   await compactLink.hover();
-  assert.equal(await page.getByRole('tooltip', { name: 'Dashboard', exact: true }).count(), 0);
+  assert.equal(await page.getByRole('tooltip', { name: 'Workspace', exact: true }).count(), 0);
   await page.mouse.move(500, 100);
   const activeMarker = sidebar.locator('.app-nav-rail__marker');
   const markerY = () => activeMarker.evaluate(el => parseFloat(el.style.getPropertyValue('--nav-marker-y')));
@@ -919,12 +929,17 @@ try {
   }, overviewMarker);
   const currentMarker = await markerY();
   const rail = sidebar.locator('nav');
-  const overviewLink = rail.locator('a').first();
-  const overviewBox = await overviewLink.boundingBox();
+  const previousGroupEnd = await currentLink.evaluate((link) => {
+    const group = link.closest('.app-workspace-sidebar__group');
+    return group.previousElementSibling.querySelector('a:last-of-type').getBoundingClientRect().bottom;
+  });
   const currentBox = await currentLink.boundingBox();
   const pointerX = currentBox.x + 12;
   const pointInLink = currentBox.y + 10;
-  const pointInGap = (overviewBox.y + overviewBox.height + currentBox.y) / 2;
+  assert.ok(currentBox.y > previousGroupEnd, 'Organization links start after the previous group');
+  const pointInGap = (previousGroupEnd + currentBox.y) / 2;
+  assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('a') === null,
+    [pointerX, pointInGap]), true, 'The sampled gap must be outside every link');
   const currentCenter = currentBox.y + currentBox.height / 2;
   const expectMarkerAt = (center) => page.waitForFunction(y => {
     const marker = document.querySelector('.app-workspace-sidebar .app-nav-rail__marker');
@@ -1239,7 +1254,7 @@ try {
   }
 
   const routes = ['', 'organizations', 'persons', 'accounts', 'superadmin', 'rbac', 'modules',
-    'settings', 'privacy', 'audit', 'security', 'finance'];
+    'settings', 'privacy', 'audit', 'security', 'privacy/registry'];
   for (const width of [1440, 393, 320]) {
     await page.setViewportSize({ width, height: 900 });
     for (const route of routes) {

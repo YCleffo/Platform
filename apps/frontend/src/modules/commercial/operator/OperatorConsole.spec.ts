@@ -21,7 +21,44 @@ vi.mock('./session', async () => {
   };
 });
 
+function mountConsole(requestCompensations = false) {
+  return mount(OperatorConsole, {
+    props: { requestCompensations },
+    global: {
+      plugins: [
+        createPinia(),
+        createI18n({
+          legacy: false,
+          locale: 'en',
+          messages: { en: { ...messages, operator: operatorEn } },
+        }),
+      ],
+      stubs: { OperatorSecurity: true, OperationDialog: true, Teleport: true },
+    },
+  });
+}
+
 describe('Commercial registers', () => {
+  it.each([true, false])('opens the compensation registry only with finance access (%s)', async (finance) => {
+    const { operatorIdentity } = await import('./session');
+    operatorIdentity.value!.finance = finance;
+    get.mockReset();
+    get.mockImplementation((path: string) => Promise.resolve(
+      path === '/me/interface-preferences' ? { preferences: {} } : { items: [], total: 0 },
+    ));
+    const wrapper = mountConsole(true);
+    try {
+      await flushPromises();
+      expect(get.mock.calls.some(([path]) => path === '/operator/compensations')).toBe(finance);
+      expect(get.mock.calls.some(([path]) => path.startsWith('/operator/privacy/'))).toBe(false);
+      if (finance) expect(wrapper.text()).toContain(operatorEn.registryEmpty.compensations.title);
+      else expect(wrapper.text()).toContain(messages.common.accessDeniedTitle);
+    } finally {
+      wrapper.unmount();
+      operatorIdentity.value!.finance = true;
+    }
+  });
+
   it('keeps refresh mounted and separates empty, failed and superseded tab loads', async () => {
     let finishIncidents: (value: unknown) => void = () => undefined;
     get.mockImplementation((path: string) => {
@@ -34,19 +71,7 @@ describe('Commercial registers', () => {
       if (path === '/operator/compensations') return Promise.reject(new Error('offline'));
       return Promise.resolve({ items: [], total: 0 });
     });
-    const wrapper = mount(OperatorConsole, {
-      global: {
-        plugins: [
-          createPinia(),
-          createI18n({
-            legacy: false,
-            locale: 'en',
-            messages: { en: { ...messages, operator: operatorEn } },
-          }),
-        ],
-        stubs: { OperatorSecurity: true, OperationDialog: true, Teleport: true },
-      },
-    });
+    const wrapper = mountConsole();
     const refresh = () => wrapper.get('button[aria-label="Refresh"]');
     const currentPanel = () => wrapper.get('[role="tabpanel"]:not([hidden])');
     try {

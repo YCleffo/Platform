@@ -52,6 +52,21 @@ final readonly class PersonsCest
         $created = $this->response($I);
         $id = (string) $created['data']['id'];
 
+        foreach ([
+            ['givenName' => ''],
+            ['familyName' => ''],
+            ['givenName' => '  '],
+            ['familyName' => "\t"],
+            ['givenName' => "\u{00a0}"],
+            ['personalNamePending' => true],
+            ['publicName' => 'Other'],
+        ] as $invalid) {
+            $I->sendPOST('/api/core/persons', $invalid + ['givenName' => 'First', 'familyName' => 'Last']);
+            $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+            $I->sendPATCH('/api/core/persons/' . $id, $invalid);
+            $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        }
+
         $I->sendGET('/api/core/persons/' . $id);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([

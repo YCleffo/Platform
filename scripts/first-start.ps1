@@ -37,6 +37,7 @@ if ($localStorage) {
     docker compose --profile setup rm -f s3-init
     if ($LASTEXITCODE -ne 0) { throw 'Could not remove the stopped S3 initializer.' }
 }
-Write-Host 'Runtime is ready. Inspect docker compose --profile control ps for service status.'
 & (Join-Path $PSScriptRoot 'start-php-watch.ps1')
 & (Join-Path $PSScriptRoot 'start-frontend.ps1') -InstallDependencies
+Assert-PlatformWorkspaceEndpoints
+Write-Host 'Platform is ready. Both sign-in APIs are reachable through the frontend.'

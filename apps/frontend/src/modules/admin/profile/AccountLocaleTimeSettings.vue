@@ -131,7 +131,7 @@ async function save(): Promise<void> {
       @submit="save"
       @cancel="discard"
     >
-      <div class="account-locale-time-settings__fields">
+      <div class="app-settings-fields">
         <AppLanguageSetting
           :id="localeId"
           v-model="locale"
@@ -175,12 +175,6 @@ async function save(): Promise<void> {
 </template>
 
 <style scoped>
-.account-locale-time-settings__fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: var(--space-16);
-}
-
 .account-locale-time-settings__browser-zone {
   justify-self: start;
 }

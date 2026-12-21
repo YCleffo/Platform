@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { educationStatusVariant } from './status';
 import { resolvePageErrorKind } from '@/shared/errors/humanize';
@@ -6,9 +7,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { computed, ref, watch } from 'vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
-import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import { isTerminalPageError } from '@/shared/ui/feedback/AppErrorState.vue';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import type { EducationProgram } from './educationTypes';
 import { educationApi } from './api';
@@ -74,46 +73,38 @@ async function create(): Promise<void> {
     :show-pagination="false"
   >
     <template #overlays>
-      <AppDialog
+      <AppFormDialog
         v-model="creating"
         :title="t('education.createProgram')"
-        :persistent="busy"
         :confirm-close="Boolean(name || description)"
         size="s"
+        :submitting="busy"
+        :submit-disabled="uncertain"
+        :submit-label="t('education.save')"
+        :cancel-label="t('education.cancel')"
+        :action-error="
+          actionError ? (uncertain ? t('education.uncertain') : issue(actionError)) : null
+        "
+        @submit="create"
       >
-        <template #default="{ requestClose }">
-          <AppFormPage
-            width="full"
-            :submitting="busy"
-            :submit-disabled="uncertain"
-            :submit-label="t('education.save')"
-            :cancel-label="t('education.cancel')"
-            :action-error="
-              actionError ? (uncertain ? t('education.uncertain') : issue(actionError)) : null
-            "
-            @submit="create"
-            @cancel="requestClose()"
-          >
-            <AppInput
-              id="program-name"
-              v-model="name"
-              :label="t('education.name')"
-              :maxlength="160"
-              required
-              :disabled="busy || uncertain"
-            />
-            <AppInput
-              id="program-description"
-              v-model="description"
-              :label="t('common.description')"
-              multiline
-              :rows="4"
-              maxlength="5000"
-              :disabled="busy || uncertain"
-            />
-          </AppFormPage>
-        </template>
-      </AppDialog>
+        <AppInput
+          id="program-name"
+          v-model="name"
+          :label="t('education.name')"
+          :maxlength="160"
+          required
+          :disabled="busy || uncertain"
+        />
+        <AppInput
+          id="program-description"
+          v-model="description"
+          :label="t('common.description')"
+          multiline
+          :rows="4"
+          maxlength="5000"
+          :disabled="busy || uncertain"
+        />
+      </AppFormDialog>
     </template>
     <AppDataTable
       refreshable

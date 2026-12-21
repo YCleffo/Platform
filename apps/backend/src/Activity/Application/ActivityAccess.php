@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Activity\Application;
 
-use App\Activity\Infrastructure\DefaultActivityDomainPolicy;
+use App\Core\Account\Application\GetAccount;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
 use App\Realtime\Application\RealtimeService;
@@ -21,13 +22,24 @@ final readonly class ActivityAccess
         private ConnectionInterface $db,
         private OrganizationRepository $organizations,
         private PermissionService $permissions,
-        private ?ActivityDomainPolicyInterface $domainPolicy = null,
+        private ActivityDomainPolicyInterface $domainPolicy,
+        private ActivityAssignmentLookup $assignments,
+        private GetAccount $accounts,
+        private ModuleRepository $modules,
     ) {}
+
+    private function enabled(): bool
+    {
+        return $this->modules->findByCode('activity')?->enabled === true;
+    }
 
     public function assertAccess(AuthenticatedIdentity $identity, string $organizationId, string $permission): string
     {
+        if (!$this->enabled()) {
+            throw new HttpError(404, 'module_unavailable');
+        }
         $personId = $identity->personId;
-        if ($personId === null || $personId === '') {
+        if ($personId === null || $personId === '' || $this->accounts->activePersonId($identity->accountId) !== $personId) {
             throw new HttpError(403, 'access_denied');
         }
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
@@ -42,20 +54,86 @@ final readonly class ActivityAccess
 
     public function policy(): ActivityDomainPolicyInterface
     {
-        return $this->domainPolicy ?? new DefaultActivityDomainPolicy($this->db, $this->permissions);
+        return $this->domainPolicy;
+    }
+
+    public function participantActive(string $organizationId, string $personId): bool
+    {
+        return $this->organizations->activeMember($personId, $organizationId);
+    }
+
+    /**
+     * @param iterable<array<string, mixed>> $rows
+     * @return \Generator<int, array<string, mixed>>
+     */
+    public function reviewableAttempts(AuthenticatedIdentity $identity, string $organizationId, iterable $rows): \Generator
+    {
+        foreach (self::batches($rows) as $batch) {
+            yield from $this->reviewableBatch($identity, $organizationId, $batch);
+        }
+    }
+
+    /**
+     * @param iterable<array<string,mixed>> $rows
+     * @return \Generator<int,array<string,mixed>>
+     */
+    public function viewableAssignments(AuthenticatedIdentity $identity, string $organization, iterable $rows): \Generator
+    {
+        foreach (self::batches($rows) as $batch) {
+            $access = $this->domainPolicy->assignmentAccess($identity, $organization, $batch, includeViewers: true);
+            foreach (array_intersect_key($batch, $access) as $row) {
+                yield $row;
+            }
+        }
+    }
+
+    /**
+     * @param iterable<array<string,mixed>> $rows
+     * @return \Generator<int,list<array<string,mixed>>>
+     */
+    private static function batches(iterable $rows): \Generator
+    {
+        $batch = [];
+        foreach ($rows as $row) {
+            $batch[] = $row;
+            if (count($batch) === 100) {
+                yield $batch;
+                $batch = [];
+            }
+        }
+        if ($batch !== []) {
+            yield $batch;
+        }
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @return \Generator<int, array<string, mixed>>
+     */
+    private function reviewableBatch(AuthenticatedIdentity $identity, string $organizationId, array $rows): \Generator
+    {
+        $participants = array_map(static fn(array $row): string => (string) $row['participantPersonId'], $rows);
+        $names = $this->organizations->activeMemberNames(array_values(array_unique($participants)), $organizationId);
+        $policy = $this->policy();
+        foreach ($rows as $row) {
+            $participant = (string) $row['participantPersonId'];
+            if (!isset($names[$participant]) || !$policy->canReviewParticipantAttempt(
+                $identity,
+                $organizationId,
+                $participant,
+                is_string($row['assignmentId']) ? $row['assignmentId'] : null,
+                is_string($row['authorPersonId']) ? $row['authorPersonId'] : null,
+            )) {
+                continue;
+            }
+            $row['participantName'] = $names[$participant];
+            yield $row;
+        }
     }
 
     public function isOrgAdmin(string $accountId): bool
     {
-        if ($this->permissions->hasPermission($accountId, 'organizations.manage')) {
-            return true;
-        }
-        foreach ($this->permissions->getRoles($accountId) as $role) {
-            if (in_array($role->code, ['core.admin', 'core.superadmin'], true)) {
-                return true;
-            }
-        }
-        return false;
+        return $this->domainPolicy->isOrgAdmin($accountId);
     }
 
     /** @return array<string, mixed>|null */
@@ -117,8 +195,77 @@ final readonly class ActivityAccess
         }
     }
 
+    /**
+     * Recheck persisted notifications and events against their current assignment, including older events without a room ID.
+     * @param list<string> $ids
+     * @return list<string>
+     */
+    public function visibleAssignments(string $accountId, string $personId, string $organizationId, array $ids): array
+    {
+        if ($ids === [] || !$this->enabled()) {
+            return [];
+        }
+        $members = $this->organizations->grantedMembers($organizationId, ['activity.use'], [$personId]);
+        if (!in_array($accountId, $members[$personId]['accountIds'] ?? [], true)) {
+            return [];
+        }
+        $rows = $this->assignments->activeByIds($organizationId, $ids);
+        $identity = new AuthenticatedIdentity($accountId, $personId, '', [], [], null, null);
+        $allowed = $this->domainPolicy->assignmentAccess($identity, $organizationId, $rows);
+        return array_column(array_intersect_key($rows, $allowed), 'id');
+    }
+
+    /**
+     * Submitted attempts target the author. Released results target the participant or their authorized parent.
+     * @param list<string> $results
+     * @param list<string> $submissions
+     * @return array{activity_attempt:list<string>,activity_submitted:list<string>}
+     */
+    public function visibleAttemptNotices(
+        AuthenticatedIdentity $identity,
+        string $organization,
+        array $results,
+        array $submissions,
+        ?string $child = null,
+    ): array {
+        $visible = ['activity_attempt' => [], 'activity_submitted' => []];
+        $viewer = $identity->personId;
+        if ($viewer === null || !$this->enabled() || ($results === [] && $submissions === [])) {
+            return $visible;
+        }
+        $accounts = $this->organizations->grantedMembers($organization, ['activity.use'], [$viewer]);
+        if (!in_array($identity->accountId, $accounts[$viewer]['accountIds'] ?? [], true)) {
+            return $visible;
+        }
+        $excluded = $child === null ? [] : $this->domainPolicy->analyticsExclusions($identity, $organization, $child);
+        if ($excluded === null) {
+            return $visible;
+        }
+        $released = array_fill_keys(array_diff($results, $excluded), true);
+        $review = $child === null && $submissions !== []
+            && ($this->isOrgAdmin($identity->accountId) || $this->permissions->hasPermission($identity->accountId, 'activity.review'));
+        $submitted = $review ? array_fill_keys($submissions, true) : [];
+        $rows = $this->assignments->attemptsByIds($organization, array_keys($released + $submitted));
+        $members = $this->organizations->activeMemberNames(array_values(array_unique(array_column($rows, 'participant'))), $organization);
+        foreach ($rows as $row) {
+            if (!isset($members[$row['participant']])) {
+                continue;
+            }
+            if (isset($released[$row['id']]) && $row['participant'] === ($child ?? $viewer) && $row['published'] !== null) {
+                $visible['activity_attempt'][] = $row['id'];
+            }
+            if (isset($submitted[$row['id']]) && $row['author'] === $viewer) {
+                $visible['activity_submitted'][] = $row['id'];
+            }
+        }
+        return $visible;
+    }
+
     public function canSubscribe(string $accountId, string $organizationId, string $personId, string $activityId): bool
     {
+        if (!$this->enabled() || $this->accounts->activePersonId($accountId) !== $personId) {
+            return false;
+        }
         $activity = $this->loadActivityRow($organizationId, $activityId);
         if ($activity === null) {
             return false;
@@ -151,20 +298,7 @@ final readonly class ActivityAccess
             return true;
         }
 
-        $assignments = $this->db->createCommand(
-            "SELECT a.id::text, a.target_type AS \"targetType\", a.target_id::text AS \"targetId\"
-             FROM activity.assignments a
-             WHERE a.activity_id = CAST(:id AS uuid)
-               AND a.organization_id = CAST(:org AS uuid)
-               AND a.status = 'ACTIVE'
-               AND a.revoked_at IS NULL",
-            [':id' => $activityId, ':org' => $organizationId],
-        )->queryAll();
-        foreach ($assignments as $assignment) {
-            if ($this->policy()->isAssignmentRecipient($identity, $organizationId, ActivityPayload::assoc($assignment))) {
-                return true;
-            }
-        }
-        return false;
+        $assignments = $this->assignments->activeForActivity($organizationId, $activityId);
+        return $this->domainPolicy->assignmentAccess($identity, $organizationId, $assignments) !== [];
     }
 }

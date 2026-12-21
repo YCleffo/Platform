@@ -27,17 +27,22 @@ internal static class ProtocolChecks
             ("agent retries sync-out after a network failure without cleanup", AgentNetworkRecovery),
             ("agent keeps the profile when storage confirmation fails", AgentConfirmRetry),
             ("agent resumes from a restarted journal", AgentRestart),
+            ("a lost CLOSED receipt is reconciled after restart without repeating cleanup", AgentLostCloseReceipt),
+            ("a new start and end cannot overwrite unresolved work", AgentPreservesUnfinishedSession),
             ("agent ignores an expired end command", AgentExpiredCommand),
             ("revoked credential stops automatic polling", AgentRevokedCredential),
+            ("revocation during sync stops all retries and preserves files", AgentRevokedDuringSync),
             ("sync-in network recovery retries restoration before any upload", AgentSyncInRecovery),
             ("canceled sync-in resumes without reporting a failure", AgentCanceledSyncIn),
             ("canceled sync-out preserves the pending manifest and student bytes", AgentCanceledSyncOut),
             ("agent polling exits normally when its idle wait is canceled", AgentCanceledWait),
             ("missing Documents blocks deletion and preserves server files", AgentMissingDocuments),
             ("prepared profile alone never confirms native Windows logon", AgentAwaitsWindowsLogon),
+            ("reconnecting after Windows logon progress failed releases only its retry marker", AgentLogonProgressRecovery),
             ("lost native logon after restart preserves Documents for recovery", AgentLostWindowsLogon),
             ("partial preparation failure reports retry and recovers safely", AgentPreparationRetry),
             ("cleanup failure retries only after durable storage confirmation", AgentCleanupRetry),
+            ("late Documents edits are uploaded before cleanup is retried", AgentChangedAfterStorageReceipt),
             ("keep_server preserves the unique local version before cleanup", AgentConflictRebase),
             ("conflict recovery resumes after a journal restart", AgentConflictRebaseRestart),
             ("server deletion retains the unique local conflict copy", AgentDeletedConflictRebase),
@@ -394,6 +399,57 @@ internal static class ProtocolChecks
         Assert.Equal("after restart", server.ReadStudentFile("student-a", "a.txt") ?? string.Empty, "restart retry uploads changes");
     }
 
+    private static void AgentLostCloseReceipt()
+    {
+        using var harness = Harness.Create();
+        var id = harness.Server.StartSession("student-a");
+        harness.RunUntil(() => harness.State.SessionStatus == SessionStateMachine.Active);
+        File.WriteAllText(Path.Combine(harness.State.DocumentsRoot!, "changed.txt"), "preserve");
+        harness.Server.RequestEnd();
+        harness.Server.DropNextCloseReceipt = true;
+        harness.Tick();
+
+        var state = StateJournal.Load(harness.StateDirectory);
+        Assert.Equal(SessionStateMachine.Closed, harness.Server.SessionStatus!, "server already closed");
+        Assert.Equal(id, state.SessionId!, "the journal still owns the original session");
+        Assert.True(state.StorageConfirmed && state.CleanupDone, "cleanup was durable before the lost reply");
+        Assert.True(!Directory.Exists(harness.ProfileRoot("student-a")), "the profile was already cleaned");
+        using var http = harness.Server.CreateHttpClient();
+        var loop = new AgentLoop(state, new AgentApiClient(http), new TestSessionManager(harness.ProfileRootDirectory));
+        loop.TickOnceAsync(default).GetAwaiter().GetResult();
+        Assert.Equal(SessionStateMachine.Closed, state.SessionStatus, "the terminal receipt can be recovered");
+        Assert.True(state.SessionId is null && state.RetryOperations.Count == 0, "the local assignment was released");
+        Assert.Equal(2, harness.Server.Transitions.Count(status => status == "CLOSED"), "server acknowledgement is required");
+        Assert.Equal(1, harness.Server.Transitions.Count(status => status == "CLEANUP"), "cleanup did not run twice");
+        Assert.Equal("preserve", harness.Server.ReadStudentFile("student-a", "changed.txt")!, "confirmed Storage is unchanged");
+        harness.Server.StartSession("student-b");
+        RunUntil(loop, state, () => state.SessionStatus == SessionStateMachine.Active);
+        Assert.Equal("student-b", state.StudentId!, "next student can use the computer");
+    }
+
+    private static void AgentPreservesUnfinishedSession()
+    {
+        using var harness = Harness.Create();
+        var previous = Guid.NewGuid().ToString();
+        harness.State.StartSession(previous, "student-a", SessionStateMachine.SyncPending, SessionStateMachine.Ending);
+        harness.State.ProfilePrepared = harness.State.UserSessionEnded = true;
+        harness.State.DocumentsRoot = Directory.CreateDirectory(harness.Documents("student-a")).FullName;
+        var path = Path.Combine(harness.State.DocumentsRoot, "offline.txt");
+        File.WriteAllText(path, "offline change");
+        harness.State.MarkPending(3, []);
+        harness.State.Save();
+
+        harness.Server.StartSession("student-b");
+        harness.Server.RequestEnd();
+        harness.Tick();
+        var state = StateJournal.Load(harness.StateDirectory);
+        Assert.Equal(previous, state.SessionId!, "an end command cannot replace the previous assignment");
+        Assert.Equal("student-a", state.StudentId!, "previous student is unchanged");
+        Assert.Equal(3L, state.PendingManifestVersion, "the pending manifest was preserved");
+        Assert.Equal("offline change", File.ReadAllText(path), "unconfirmed bytes must survive");
+        Assert.Equal(0, harness.Server.Transitions.Count, "the replacement session is never advanced");
+    }
+
     private static void AgentCanceledSyncIn()
     {
         using var harness = Harness.Create();
@@ -494,6 +550,29 @@ internal static class ProtocolChecks
         harness.Loop.TickOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
         Assert.Equal(calls, harness.Server.HeartbeatCalls, "revoked credentials are not retried automatically");
         Assert.True(harness.State.LastError is not null, "the revoked state remains observable");
+    }
+
+    private static void AgentRevokedDuringSync()
+    {
+        using var harness = Harness.Create();
+        harness.Server.StartSession("student-a");
+        harness.RunUntil(() => harness.State.SessionStatus == SessionStateMachine.Active);
+        var work = Path.Combine(harness.State.DocumentsRoot!, "saved.txt");
+        File.WriteAllText(work, "keep my work");
+        harness.Server.RequestEnd();
+        harness.Server.RevokeOn = "confirm";
+        try
+        {
+            harness.Loop.TickOnceAsync(default).GetAwaiter().GetResult();
+            throw new InvalidOperationException("The first rejected sync request was ignored.");
+        }
+        catch (AgentApiException failure) when (failure.StatusCode == 401) { }
+        var state = StateJournal.Load(harness.StateDirectory);
+        Assert.Equal("revoked", state.EnrollmentState, "the first rejection is durable");
+        Assert.True(!state.StorageConfirmed && !state.CleanupDone, "no cleanup after a rejected receipt");
+        Assert.Equal("keep my work", File.ReadAllText(work), "preserve the unconfirmed files");
+        harness.Loop.TickOnceAsync(default).GetAwaiter().GetResult();
+        Assert.Equal(1, harness.Server.RejectedCalls, "no event, status report or heartbeat after revocation");
     }
 
     private static void AssertTransitionOrder(FakeAgentServer server, params string[] expected)
@@ -659,6 +738,33 @@ internal static class ProtocolChecks
         Assert.True(!harness.State.WindowsLogonConfirmed, "test profile cannot prove native Windows logon");
     }
 
+    private static void AgentLogonProgressRecovery()
+    {
+        using var harness = Harness.Create();
+        var id = harness.Server.StartSession("student-a");
+        var manager = new UnconfirmedLogonManager(new TestSessionManager(harness.ProfileRootDirectory));
+        using var http = harness.Server.CreateHttpClient();
+        var loop = new AgentLoop(harness.State, new AgentApiClient(http), manager);
+        loop.TickOnceAsync(default).GetAwaiter().GetResult();
+        Assert.True(harness.State.DocumentsRestored && !harness.State.WindowsLogonConfirmed, "waiting for a real logon");
+        harness.Server.FailNext("state");
+        loop.TickOnceAsync(default).GetAwaiter().GetResult();
+        Assert.True(harness.State.RetryOperations.Contains($"session:{id}"), "the failed report is tracked");
+        Assert.Equal(SessionStateMachine.SyncPending, harness.State.SessionStatus, "progress delivery is retryable");
+
+        var resumed = StateJournal.Load(harness.StateDirectory);
+        using var restartedHttp = harness.Server.CreateHttpClient();
+        var restarted = new AgentLoop(resumed, new AgentApiClient(restartedHttp), manager);
+        restarted.TickOnceAsync(default).GetAwaiter().GetResult();
+        var ready = StateJournal.Load(harness.StateDirectory);
+        Assert.Equal(SessionStateMachine.SyncingIn, ready.SessionStatus, "still waiting for actual logon");
+        Assert.True(ready.RetryOperations.Count == 0 && ready.LastError is null, "logon is not blocked by a stale retry");
+        Assert.True(!ready.WindowsLogonConfirmed && ready.DocumentsRestored, "no logon inferred from connectivity");
+        manager.Confirmed = true;
+        restarted.TickOnceAsync(default).GetAwaiter().GetResult();
+        Assert.Equal(SessionStateMachine.Active, resumed.SessionStatus, "verified logon still advances the session");
+    }
+
     private static void AgentLostWindowsLogon()
     {
         using var harness = Harness.Create();
@@ -765,6 +871,45 @@ internal static class ProtocolChecks
         Assert.True(harness.State.StorageConfirmed && Directory.Exists(harness.State.DocumentsRoot!), "receipt and local copy survive");
         RunUntil(loop, harness.State, () => harness.State.SessionStatus == SessionStateMachine.Closed);
         Assert.Equal("retained", harness.Server.ReadStudentFile("student-a", "saved.txt")!, "saved copy remains after idempotent retry");
+    }
+
+    private static void AgentChangedAfterStorageReceipt()
+    {
+        using var harness = Harness.Create();
+        harness.Server.StartSession("student-a");
+        var manager = new TransientFailureManager(new TestSessionManager(harness.ProfileRootDirectory)) { FailCleanup = true };
+        using var http = harness.Server.CreateHttpClient();
+        var loop = new AgentLoop(harness.State, new AgentApiClient(http), manager);
+        RunUntil(loop, harness.State, () => harness.State.SessionStatus == SessionStateMachine.Active);
+        var work = Path.Combine(harness.State.DocumentsRoot!, "work.txt");
+        File.WriteAllText(work, "first edit");
+        var saved = Path.Combine(harness.State.DocumentsRoot!, "saved.txt");
+        File.WriteAllText(saved, "already saved");
+        harness.Server.RequestEnd();
+        loop.TickOnceAsync(default).GetAwaiter().GetResult();
+        Assert.True(harness.State.StorageConfirmed && !harness.State.CleanupDone, "the first snapshot was confirmed");
+        File.WriteAllText(work, "later edit");
+        var extra = Path.Combine(harness.State.DocumentsRoot!, "late.txt");
+        File.WriteAllText(extra, "new work");
+
+        var resumed = StateJournal.Load(harness.StateDirectory);
+        using var restoredHttp = harness.Server.CreateHttpClient();
+        var restarted = new AgentLoop(resumed, new AgentApiClient(restoredHttp), new TestSessionManager(harness.ProfileRootDirectory));
+        File.Delete(saved); // A previous cleanup attempt removed one of the files.
+        restarted.TickOnceAsync(default).GetAwaiter().GetResult();
+        Assert.True(!resumed.CleanupDone && resumed.PendingManifestVersion == 0,
+            "mixed edits and partial cleanup must not submit remote deletions");
+        Assert.Equal("already saved", harness.Server.ReadStudentFile("student-a", "saved.txt")!, "the remote copy survives");
+        Assert.Equal("later edit", File.ReadAllText(work), "keep the late edit until the missing file is restored");
+        File.WriteAllText(saved, "already saved");
+        restarted.TickOnceAsync(default).GetAwaiter().GetResult();
+        Assert.True(!resumed.CleanupDone && !resumed.StorageConfirmed, "a receipt for older files cannot authorize cleanup");
+        Assert.Equal("later edit", File.ReadAllText(work), "the new local version survives");
+        Assert.Equal("new work", File.ReadAllText(extra), "the new file survives");
+        RunUntil(restarted, resumed, () => resumed.SessionStatus == SessionStateMachine.Closed);
+        Assert.Equal("later edit", harness.Server.ReadStudentFile("student-a", "work.txt")!, "the late edit was uploaded");
+        Assert.Equal("new work", harness.Server.ReadStudentFile("student-a", "late.txt")!, "the late file was uploaded");
+        Assert.True(!File.Exists(work), "cleanup is allowed after a replacement receipt");
     }
 
     private sealed class TransientFailureManager(TestSessionManager adapter) : IWindowsSessionManager

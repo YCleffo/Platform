@@ -29,7 +29,7 @@ describe('account display preferences', () => {
     const pinia = createPinia();
     const store = createPreferenceStore('displayPreferenceTest', epoch, { read, save })(pinia);
     const lifetime = effectScope();
-    const [rows, sidebar] = lifetime.run(() => [
+    const [rows, sidebar, localSidebar] = lifetime.run(() => [
       useAccountPreference(
         store,
         epoch,
@@ -41,6 +41,13 @@ describe('account display preferences', () => {
         store,
         epoch,
         () => 'sidebar',
+        (value) => value === true,
+        () => organization.value,
+      ),
+      useAccountPreference(
+        store,
+        epoch,
+        () => undefined,
         (value) => value === true,
         () => organization.value,
       ),
@@ -59,9 +66,13 @@ describe('account display preferences', () => {
       await flushPromises();
       expect(rows.value.value).toBe(100);
       expect(sidebar.value.value).toBe(true);
+      localSidebar.value.value = true;
+      expect(localSidebar.value.value).toBe(true);
+      expect(save).toHaveBeenCalledTimes(1);
       organization.value = 'beta';
       expect(rows.value.value).toBe(25);
       expect(sidebar.value.value).toBe(false);
+      expect(localSidebar.value.value).toBe(false);
       await nextTick();
       finishWrite();
       await flushPromises();

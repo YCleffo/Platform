@@ -12,6 +12,7 @@ $definitions = [
     ['GET', '/space', 'space'], ['GET', '/files', 'files'], ['POST', '/tickets', 'ticket'],
     ['PUT', '/files', 'upload'], ['GET', '/file', 'download'],
     ['GET', '/files/versions', 'file_versions'], ['POST', '/files/restore', 'restore_file'],
+    ['GET', '/files/{id}', 'file_details'],
     ['POST', '/files/rename', 'rename_file'], ['GET', '/conflicts', 'conflicts'],
     ['POST', '/conflicts/{id}/resolve', 'resolve_conflict'],
     ['DELETE', '/files', 'delete_file'],

@@ -2,12 +2,14 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, disposePinia } from 'pinia';
 import { expect, it, vi } from 'vitest';
 import { i18n } from '@/shared/i18n';
-import { useOperationsCenterStore } from '@/modules/workspace/useOperationsCenter';
+import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import { homeworkApi } from './api';
 import HomeworkFiles from './HomeworkFiles.vue';
 
 it('marks an uncertain upload as failed and offers one state refresh without resubmitting the file', async () => {
   const pinia = createPinia();
+  const operations = useOperationsCenter(pinia);
+  operations.setOrganizationId('org');
   const upload = vi.spyOn(homeworkApi, 'upload').mockRejectedValue(new Error('lost response'));
   const wrapper = mount(HomeworkFiles, {
     props: {
@@ -29,7 +31,6 @@ it('marks an uncertain upload as failed and offers one state refresh without res
     await input.trigger('change');
     await flushPromises();
     expect(upload).toHaveBeenCalledTimes(1);
-    const operations = useOperationsCenterStore(pinia);
     expect(operations.runningUploads).toHaveLength(0);
     expect(operations.failedUploads[0]?.label).toBe('example.txt');
     expect(input.element.disabled).toBe(true);
@@ -41,6 +42,8 @@ it('marks an uncertain upload as failed and offers one state refresh without res
     expect(upload).toHaveBeenCalledTimes(1);
     expect(input.element.disabled).toBe(false);
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    operations.setOrganizationId(null);
+    expect(operations.failedUploads).toEqual([]);
   } finally {
     wrapper.unmount();
     upload.mockRestore();

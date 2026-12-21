@@ -11,7 +11,7 @@ import AssessmentRunnerPlugin from '@/modules/activity/plugins/AssessmentRunnerP
 import MemoryStudioPlugin from '@/modules/activity/plugins/MemoryStudioPlugin.vue';
 import TypingArenaPlugin from '@/modules/activity/plugins/TypingArenaPlugin.vue';
 import TypingResults from '@/modules/activity/typing/TypingResults.vue';
-import { buildWpmChartGeometry, type TypingCanonicalResult } from '@/modules/activity/typing/typingEngine';
+import type { TypingCanonicalResult } from '@/modules/activity/typing/typingEngine';
 import AppMediaCarousel from '@/shared/ui/media/AppMediaCarousel.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 
@@ -128,7 +128,7 @@ const exercise = {
       :exercise="typing"
       :history="[{ id: result.attemptId, completedAt: result.completedAt, metrics: result }]"
     />
-    <TypingResults assigned :result="result" :chart-points="buildWpmChartGeometry(result.wpmSamples)" />
+    <TypingResults assigned :result="result" :chart-samples="result.wpmSamples" />
     <MemoryStudioPlugin :exercise="{ rounds: [{ id: 'first', gridSize: 6, pattern: [1, 2], previewMs: 100 }] }" />
   </div>
 </template>

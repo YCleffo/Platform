@@ -10,12 +10,12 @@ The JSON catalogs preserve CHECK constraints, partial and expression indexes, tr
 
 | Schema | Tables | Columns | Foreign keys | CHECK constraints | Indexes | User-defined triggers |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `core` | 50 | 563 | 86 | 197 | 164 | 19 |
+| `core` | 50 | 566 | 86 | 199 | 164 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 64 | 637 | 102 | 276 | 185 | 53 |
+| `commercial` | 64 | 638 | 103 | 276 | 186 | 53 |
 | `education` | 55 | 499 | 84 | 124 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
-| `media` | 4 | 65 | 6 | 18 | 20 | 0 |
+| `media` | 5 | 69 | 8 | 19 | 22 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 33 | 0 |
 | `activity` | 8 | 116 | 9 | 33 | 25 | 0 |
 | `chat` | 8 | 79 | 7 | 7 | 32 | 0 |
@@ -355,6 +355,7 @@ Active/historical sessions. Opaque session tokens are stored only as hashes.
 | `geo_city` | `character varying(160)` | yes | — | Approximate city inferred from IP; never exact location. |
 | `geo_timezone` | `character varying(64)` | yes | — | — |
 | `access_expires_at` | `timestamp with time zone` | no | — | Expiry of the current short-lived opaque access token; expires_at is absolute session expiry. |
+| `external_session_ref` | `character varying(160)` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -362,7 +363,7 @@ Active/historical sessions. Opaque session tokens are stored only as hashes.
 
 - `fk_auth_sessions_account`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE CASCADE`.
 
-CHECK constraints: 13, indexes: 7, user-defined triggers: 0.
+CHECK constraints: 14, indexes: 7, user-defined triggers: 0.
 
 ## core.auth_totp_factors
 
@@ -795,12 +796,14 @@ Physical individuals separated from accounts. Core v1 base table (1 of 23). Data
 | `archived_at` | `timestamp with time zone` | yes | — | Archive timestamp; NULL means not archived. |
 | `job_title` | `text` | yes | — | — |
 | `avatar_jpeg` | `bytea` | yes | — | — |
+| `personal_name_pending` | `boolean` | no | false | Personal registration awaiting a given or family name. Missing components are empty strings. |
+| `public_name` | `text` | yes | GENERATED — | Display name or available given and family names. Empty until the person supplies a name. |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
 This table has no outgoing foreign keys.
 
-CHECK constraints: 7, indexes: 7, user-defined triggers: 0.
+CHECK constraints: 8, indexes: 7, user-defined triggers: 0.
 
 ## core.privacy_cleanup_runs
 
@@ -1594,15 +1597,17 @@ CHECK constraints: 6, indexes: 2, user-defined triggers: 3.
 | `invalidated_at` | `timestamp with time zone` | yes | — | — |
 | `created_at` | `timestamp with time zone` | no | now() | — |
 | `passkey_id` | `uuid` | yes | — | — |
+| `control_session_id` | `uuid` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
 **Foreign keys:**
 
+- `control_auth_challenges_control_session_id_fkey`: `FOREIGN KEY (control_session_id) REFERENCES commercial.control_sessions(id) ON DELETE CASCADE`.
 - `control_auth_challenges_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 - `control_auth_challenges_passkey_id_fkey`: `FOREIGN KEY (passkey_id) REFERENCES commercial.control_user_passkeys(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 5, indexes: 5, user-defined triggers: 0.
+CHECK constraints: 5, indexes: 6, user-defined triggers: 0.
 
 ## commercial.control_session_refresh_history
 
@@ -4375,6 +4380,24 @@ CHECK constraints: 1, indexes: 2, user-defined triggers: 0.
 - `assets_owner_person_id_fkey`: `FOREIGN KEY (owner_person_id) REFERENCES core.persons(id)`.
 
 CHECK constraints: 7, indexes: 6, user-defined triggers: 0.
+
+## media.folders
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | no | — | — |
+| `owner_person_id` | `uuid` | no | — | — |
+| `folder_path` | `character varying(500)` | no | — | — |
+| `created_at` | `timestamp with time zone` | no | now() | — |
+
+**Primary key:** `PRIMARY KEY (organization_id, owner_person_id, folder_path)`.
+
+**Foreign keys:**
+
+- `folders_organization_id_fkey`: `FOREIGN KEY (organization_id) REFERENCES core.organizations(id) ON DELETE CASCADE`.
+- `folders_owner_person_id_fkey`: `FOREIGN KEY (owner_person_id) REFERENCES core.persons(id) ON DELETE CASCADE`.
+
+CHECK constraints: 1, indexes: 2, user-defined triggers: 0.
 
 ## media.processing_jobs
 

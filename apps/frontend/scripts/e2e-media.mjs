@@ -445,7 +445,9 @@ try {
     driveRows.getByRole('button', { name: `${action} ${name}`, exact: true });
   const mobileViewport = page.viewportSize();
   await page.setViewportSize({ width: 1440, height: 900 });
-  const thumbnail = driveFile('Picture A.png').locator('img');
+  const thumbnail = driveRows
+    .filter({ has: page.getByRole('button', { name: 'Preview Picture A.png', exact: true }) })
+    .locator('.app-file-summary img');
   await thumbnail.waitFor();
   await thumbnail.evaluate((image) => image.decode());
   assert.ok(await thumbnail.evaluate((image) => image.naturalWidth > 0));
@@ -811,7 +813,7 @@ try {
   assert.ok(await cells.last().getAttribute('aria-label'));
   await page.locator('.app-time-series summary').click();
   await page.locator('.uact-arena__input').fill('полупрофессионально');
-  const scope = '.uact-arena__viewport, .uact-arena__results, .uact-arena__metric-val, .app-time-series, .uact-mem';
+  const scope = '.uact-arena__viewport, .uact-arena__results, .app-metric-card__value, .app-time-series, .uact-mem';
   for (const width of [320, 393, 768, 1440]) {
     await checkGeometry(width, scope);
     const cell = await cells.last().boundingBox();

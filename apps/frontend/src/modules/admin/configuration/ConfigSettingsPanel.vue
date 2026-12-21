@@ -35,6 +35,9 @@ const description = ref('');
 const isPublic = ref(false);
 const ack = ref(false);
 const draft = ref(draftValue());
+const snapshot = () =>
+  JSON.stringify([key.value, description.value, isPublic.value, draft.value, ack.value]);
+const baseline = ref(snapshot());
 const validationError = ref(false);
 const collection = useConfigCollection(
   () => coreConfiguration.settings(props.moduleCode),
@@ -101,6 +104,7 @@ function showEditor(remove = false): void {
   ack.value = false;
   validationError.value = false;
   actionError.value = null;
+  baseline.value = snapshot();
   open.value = true;
 }
 
@@ -119,6 +123,7 @@ function openDetails(settingKey: string): void {
     key.value = incentiveKey;
     description.value = t('configuration.typingIncentive');
     draft.value = draftValue(1);
+    baseline.value = snapshot();
   } else {
     void edit(settingKey);
   }
@@ -250,6 +255,7 @@ watch(
     @remove="edit($event, true)"
   />
   <ConfigEditDialog
+    :dirty="baseline !== snapshot()"
     v-model="open"
     v-model:acknowledged="ack"
     :title="

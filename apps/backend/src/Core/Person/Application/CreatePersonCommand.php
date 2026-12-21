@@ -12,5 +12,6 @@ final readonly class CreatePersonCommand
         public ?string $middleName,
         public ?string $displayName,
         public ?string $birthDate,
+        public bool $personalNamePending = false,
     ) {}
 }

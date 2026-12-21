@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ControlPlane\Tests\Integration;
 
 use ControlPlane\Catalog\Authorization\CatalogOperator;
+use ControlPlane\Identity\Application\OperatorAccess;
 use ControlPlane\Identity\Security\ControlUserPrincipal;
 use ControlPlane\Infrastructure\Http\OperatorWorkspaceController;
 use ControlPlane\Privacy\ControlPrivacyOperator;
@@ -22,10 +23,11 @@ final class OperatorWorkspaceTest extends DatabaseTestCase
         $storage->setToken(new UsernamePasswordToken(new ControlUserPrincipal($id, 'operator@example.test', '!'), 'main'));
         $container = new Container();
         $container->set('security.token_storage', $storage);
+        $privacy = new ControlPrivacyOperator($this->connection);
         $controller = new OperatorWorkspaceController(
             $this->connection,
-            new ControlPrivacyOperator($this->connection),
-            new CatalogOperator($this->connection),
+            $privacy,
+            new OperatorAccess($this->connection, $privacy, new CatalogOperator($this->connection)),
         );
         $controller->setContainer($container);
         return $controller;

@@ -4,14 +4,18 @@
 
 ## Sign-in and account
 
-- Use a **Core** account for Drive, Workspace, and Education. Open the module catalog in the header. Select an available organization context to work with its data.
-- Use the **Commercial customer portal** for subscriptions and billing. An owner or administrator can manage members, plans, and payments. Open **Compare plans** and pick two plans to see prices and features side by side.
-- If sign-in asks for a second factor, enter a code from your authenticator app or use a saved recovery code. Manage your password, MFA, sessions, and passkeys in your account security settings.
+- Sign in to **Platform** at `/login`. Once you verify your email, you have a personal workspace. An ordinary account gives you Drive, chat, notifications and settings without a subscription or administrator privileges.
+- Choose a section from the shared menu. Select your avatar for your profile, settings or sign-out. A direct Drive link takes you to your files. If you have to sign in, you return to your files afterwards. On a computer, the Drive header shows the file count and size. The Notifications header shows the unread count. On a phone, these details appear next to the page controls.
+- Open **My account → Personal details** from your avatar. Choose a display name or enter your given and family names. You can save an avatar separately. Until you add a name, your own menu shows your email address. Other participants do not see your email in place of a name.
+- The **Cabinet** lists commercial accounts you belong to. Your role determines which subscriptions, members and payments you can manage. Organization members also see the modules they can use, such as a classroom. Changing organizations changes the available data.
+- After payment, wait for the return page to show the status. If the payment is still processing, check it in your account before paying again. When a return link has no payment ID, use your account’s payment history.
+- If you received separate organization credentials, choose the organization option on the sign-in page. Matching email addresses do not merge two accounts.
+- When the second factor prompt appears, type or paste all six digits immediately. Verification starts automatically. To use a recovery code, follow the link, enter the code and confirm.
 - Confirm your identity when you open **Security**. If you forgot your password, use the recovery link in the dialog. Closing the dialog takes you out of the protected section.
 - For a second factor, connect Google Authenticator or another TOTP app and save your recovery codes.
-- To sign in without typing a password, open **Passkeys** → **Add a passkey** in your security settings and follow the device prompts. Choose **Sign in with a passkey** on the Core, Education or Commercial customer sign-in form. Register a separate passkey for your Commercial account. If two-factor verification is enabled, enter your code after using your passkey.
-
-- Open **Operator session security** in the operator console to add, rename or remove a passkey. On `/operator`, select **Sign in with a passkey**. The operator and customer workspaces share passkeys for the same Commercial account. Removing a passkey removes it from both.
+- For passwordless sign-in, open **Security → Passkeys → Add a passkey** and follow the device prompts. A passkey belongs to the account that enrolled it. A second factor may still be required.
+- If you have operator permissions, open the operator console from the shared menu. Sensitive actions may require confirmation. The customer and operator areas of the same account share passkeys.
+- If your cabinet opens but Drive, chat and notifications are temporarily unavailable, select **Retry**. Platform checks your current session again. You do not need another account for Drive.
 
 ## Language, theme, and colors
 
@@ -23,11 +27,11 @@ Palette and appearance settings stay in the current browser. **Reset colors** re
 
 In **Keyboard shortcuts**, select a shortcut and enter a new one. Press `Esc` or click outside the button to cancel. Hover over an icon or reach it with `Tab` to read its tooltip.
 
-Open **Interface settings → Bottom navigation** to choose one to five pages for your phone. Remove a page with the cross, then select **Add a page**. Drag the handle on the left or focus it and press `Alt+↑` or `Alt+↓` to reorder pages. Swipes follow the same order. The circular arrow restores the defaults. This browser saves the selection separately for each user and workspace. The full menu still lists all available pages.
+Open **Interface settings → Bottom navigation** to choose one to five pages for your phone. Remove a page with the cross, then select **Add a page**. Drag the handle on the left or focus it and press `Alt+↑` or `Alt+↓` to reorder pages. Swipes follow the same order. The circular arrow restores the defaults. This browser saves the selection separately for each user and workspace. The full menu still lists all available pages. If you have no pinned pages, the learning workspace suggests shortcuts for your role. Pinned pages keep their order across sections while you have access.
 
 ## Notifications and page navigation
 
-Select the bell to see recent notifications. The list opens beneath the button on desktop and from the bottom on mobile. Mark a notification as read or select **All notifications**. Click outside the panel or press `Esc` to close it.
+Select the bell to see recent notifications. The list opens beneath the button on desktop and from the bottom on mobile. Mark a notification as read or select **All notifications**. Click outside the panel or press `Esc` to close it. If the service is temporarily unavailable, the button explains why. On the notifications page, select **Retry**.
 
 File processing notifications show the current file name. Open **All notifications** to read long names in full. If the file moves to the trash or you lose access, only the processing result remains.
 
@@ -49,6 +53,18 @@ Open **Education**, then pick an organization and role. On desktop, select the a
 - **Students** use their workspace for the diary, materials, assignments, and exercises. Activate access with an invitation. In **Progress**, filter the attempt history by typing to see your personal best, speed, accuracy and mistakes.
 - **Parents** activate access with an invitation and can follow available lessons, assignments, and the child's progress. If more than one child is linked, select the relevant child in the workspace.
 
+### Homework from a lesson
+
+Open the lesson menu and choose **Create homework for lesson**. The form fills in the topic, group and lesson date in the organization's time zone. You can edit the title straight away. Wait for the group and lesson checks, enter instructions and save the draft. Review recipients before publishing.
+
+Choose the lesson again if you change the date or group. If the lesson fails to load, retry or choose **Unlink lesson**. The form keeps the text you entered.
+
+### Classroom computers
+
+With device management permission, open **Devices** and select a computer. The device view shows connectivity and available actions. When you lose access to a student, the student's name and sessions disappear from the history. An open session still occupies the computer. End it or retry recovery if the action is available. You can assign another student once the session closes.
+
+When adding or editing a computer, open **Classroom**. Enter part of the name or select **Load more** for the next page. Select **No classroom** and save to remove the assignment. In the computer list, **All classrooms** clears only the search filter. Use **Manage classrooms** to add, rename or archive a classroom.
+
 ### Membership, attendance, and gradebooks
 
 1. Go to **People → Groups**, open a group, and select **Members**. The student's menu lets you add them to another group, transfer them, or remove them from this group. Use the group menu for group actions such as renaming.
@@ -68,9 +84,11 @@ Open the trainer from **Activities** or from an assigned exercise. Wait for the 
 ## Search, chats, notifications, and files
 
 - Open **Spotlight** with the magnifier in the header or your configured shortcut. The default is `Ctrl+K` on Windows and Linux and `⌘K` on macOS. Type a name or command to see results you are allowed to access.
+- In **Search**, choose the current organization or all available organizations. Open a file, student document or device card in the organization shown in the result. If access has been revoked, choose another result. In **Operations**, check status, load the next page of history, cancel eligible operations or retry a deferred action.
 - In **Chats**, use the paperclip to send a file or record a voice or video message. Open **…** on a message to react, reply, download an attachment or see other available actions. You can also right-click or long-press the message. Select an attachment name to preview it. Open **…** in the chat header to see participants and conversation settings.
+- If a teacher works with more than one of your children, select the row with the right child’s name when starting a chat.
 - Select the bell to see recent **Notifications**. Select **All notifications** to open the history, filters, archive, and delivery settings.
 - **Billing notifications** are available when connected to Commercial. Select your organization in Core, copy your address from notification settings, and share it privately with the Commercial account owner. The owner opens **Billing notifications** in Billing, verifies their identity, and chooses **… → Assign recipient** for the installation. Refresh your Core panel and select **Confirm receipt**. You can withdraw consent there. The owner can remove the assignment from the installation menu.
-- Use **Drive** to upload and move files, review versions, and manage sharing where permitted. Images, documents, audio, and video open in the preview. Use **Trash** to restore deleted items.
+- In **Drive**, create folders and upload or move files. Empty folders are saved. To delete a folder, empty it first. Select a file name to preview it. You can restore deleted files from **Trash**.
 
 [Project tour](PROJECT_GUIDE.en.md) · [Administrator and developer documentation](README.en.md)

@@ -1655,12 +1655,17 @@
   "functions": [],
   "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
   "applied_migrations": [
-    "001_universal_workspace.sql"
+    "001_universal_workspace.sql",
+    "002_personal_workspace.sql"
   ],
   "migration_sources": [
     {
       "path": "apps/backend/migrations/workspace/001_universal_workspace.sql",
       "sha256": "d7d907bb1fe88dd5c8913742cef9f688451e267b115b82e9fbc24aa81d2ce877"
+    },
+    {
+      "path": "apps/backend/migrations/workspace/002_personal_workspace.sql",
+      "sha256": "14fbcec331eb1e2778790b112788580da3ec7975b60f152415cda0a65161d6fc"
     }
   ]
 }

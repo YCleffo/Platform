@@ -203,14 +203,13 @@ async function onSubmit(): Promise<void> {
     v-else
     :title="$t(`coreAuth.${kind}Title`)"
     :error="visibleError"
+    :submitting="submitting"
+    @submit="onSubmit"
   >
-    <form
-      class="core-auth-form"
-      novalidate
-      @submit.prevent="onSubmit"
-    >
+    <template #form>
       <AppPasswordInput
         id="core-link-password"
+        autofocus
         v-model="form.values.password"
         :label="$t(kind === 'mfa' ? 'admin.password' : 'auth.newPassword')"
         :hint="$t(kind === 'mfa' ? 'coreAuth.mfaPasswordHint' : 'coreAuth.passwordPolicy')"
@@ -246,6 +245,6 @@ async function onSubmit(): Promise<void> {
         </RouterLink>
         <RouterLink :to="{ name: 'admin-login' }">{{ $t('coreAuth.backToLogin') }}</RouterLink>
       </p>
-    </form>
+    </template>
   </AppFormShell>
 </template>

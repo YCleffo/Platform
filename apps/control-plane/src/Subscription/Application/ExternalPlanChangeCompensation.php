@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Subscription\Application;
 
+use ControlPlane\Billing\Authorization\FinancialOperator;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Uid\Uuid;
@@ -129,10 +130,9 @@ SQL, [$changeId, $payment['id'], $payment['amount_minor'], $payment['currency'],
 
     private function authorize(Connection $db, string $actorId): void
     {
-        if ($db->fetchOne(<<<'SQL'
-SELECT 1 FROM commercial.financial_operators o JOIN commercial.control_users u ON u.id=o.control_user_id
-WHERE o.control_user_id=? AND o.revoked_at IS NULL AND u.status='active' FOR SHARE OF o, u
-SQL, [$actorId]) === false) throw new AccessDeniedException('Active financial operator authorization required.');
+        if (!FinancialOperator::isAuthorized($db, $actorId, lock: true)) {
+            throw new AccessDeniedException('Active financial operator authorization required.');
+        }
     }
 
     /** @return array<string, mixed> */

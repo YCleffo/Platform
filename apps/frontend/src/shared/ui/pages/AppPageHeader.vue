@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, watch } from 'vue';
+import { computed, inject, useSlots, watch } from 'vue';
 import { matchedRouteKey, type RouteLocationRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { AppIcon, ChevronLeft } from '@/shared/ui/icons';
@@ -7,7 +7,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppHelpButton from '@/shared/ui/actions/AppHelpButton.vue';
 import AppBreadcrumbs from '@/shared/ui/navigation/AppBreadcrumbs.vue';
 import type { Breadcrumb } from '@/shared/navigation/breadcrumbs';
-import { registerPageHeading, shellPageLabel } from './pageHeading';
+import { registerPageHeading, shellPageLabel, shellPageSummary } from './pageHeading';
 
 interface Props {
   title: string;
@@ -15,10 +15,14 @@ interface Props {
   icon?: string;
   backTo?: RouteLocationRaw;
   backLabel?: string;
+  backAction?: boolean;
+  backDisabled?: boolean;
   breadcrumbs?: readonly Breadcrumb[];
-  headingLevel?: 1 | 2;
+  headingLevel?: 1 | 2 | 3;
   titleClass?: string;
   titleVisuallyHidden?: boolean;
+  /** A greeting or conversation name is content, not the navigation label. */
+  keepTitleInPage?: boolean;
   size?: 'm' | 'l';
   inlineActions?: boolean;
 }
@@ -28,6 +32,8 @@ const props = withDefaults(defineProps<Props>(), {
   icon: undefined,
   backTo: undefined,
   backLabel: undefined,
+  backAction: false,
+  backDisabled: false,
   breadcrumbs: undefined,
   headingLevel: 1,
   titleClass: undefined,
@@ -35,24 +41,32 @@ const props = withDefaults(defineProps<Props>(), {
   size: 'l',
   inlineActions: false,
 });
+const emit = defineEmits<{ back: [] }>();
 
 const { t } = useI18n();
+const slots = useSlots();
+const summary = () => slots.summary?.() ?? [];
+const shellSummary = inject(shellPageSummary, undefined);
+const localSummary = computed(() => shellSummary?.value !== summary);
 const shellLabel = inject(shellPageLabel, undefined);
 const register = inject(registerPageHeading, undefined);
 if (register) {
   const routeRecord = inject(matchedRouteKey, undefined)?.value;
   const pageTitle = computed(() => props.title);
   watch(
-    () => props.headingLevel,
-    (level, _previous, cleanup) => {
-      if (level === 1) cleanup(register(pageTitle, routeRecord));
+    () => props.headingLevel === 1 && !props.keepTitleInPage,
+    (primary, _previous, cleanup) => {
+      if (primary) cleanup(register(pageTitle, routeRecord, summary));
     },
     { immediate: true },
   );
 }
 const hideTitle = computed(
   () =>
-    props.titleVisuallyHidden || (props.headingLevel === 1 && shellLabel?.value === props.title),
+    props.titleVisuallyHidden ||
+    (!props.keepTitleInPage &&
+      props.headingLevel === 1 &&
+      shellLabel?.value === props.title.trim()),
 );
 </script>
 
@@ -67,17 +81,19 @@ const hideTitle = computed(
           hideTitle &&
           !props.help &&
           !props.backTo &&
+          !props.backAction &&
           !props.breadcrumbs?.length &&
           !$slots.actions &&
           !$slots.menu &&
           !$slots.status &&
           !$slots.description &&
+          !($slots.summary && localSummary) &&
           !$slots.meta,
       },
     ]"
   >
     <div
-      v-if="props.breadcrumbs?.length || props.backTo"
+      v-if="props.breadcrumbs?.length || props.backTo || props.backAction"
       class="app-page-header__navigation"
     >
       <AppBreadcrumbs
@@ -85,12 +101,14 @@ const hideTitle = computed(
         :items="[...props.breadcrumbs]"
       />
       <AppButton
-        v-else-if="props.backTo"
+        v-else
         class="app-page-header__back"
         data-page-back
         variant="ghost"
         size="s"
         :to="props.backTo"
+        :disabled="props.backDisabled"
+        @click="props.backAction && !props.backTo && emit('back')"
       >
         <ChevronLeft
           size="var(--icon-s)"
@@ -107,6 +125,7 @@ const hideTitle = computed(
           !props.help &&
           !$slots.status &&
           !$slots.description &&
+          !($slots.summary && localSummary) &&
           !$slots.meta &&
           !$slots.actions &&
           !$slots.menu,
@@ -115,7 +134,12 @@ const hideTitle = computed(
       <div
         class="app-page-header__identity"
         :class="{
-          'visually-hidden': hideTitle && !$slots.status && !$slots.description && !$slots.meta,
+          'visually-hidden':
+            hideTitle &&
+            !$slots.status &&
+            !$slots.description &&
+            !$slots.meta &&
+            !($slots.summary && localSummary),
         }"
       >
         <span
@@ -143,10 +167,14 @@ const hideTitle = computed(
               {{ props.title }}
             </component>
             <div
-              v-if="$slots.status"
+              v-if="$slots.status || ($slots.summary && localSummary)"
               class="app-page-header__status"
             >
               <slot name="status" />
+              <slot
+                v-if="localSummary"
+                name="summary"
+              />
             </div>
           </div>
           <div

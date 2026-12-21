@@ -4,96 +4,35 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
-use App\Activity\Application\ActivityDomainPolicyInterface;
-use App\Activity\Application\ActivityPayload;
+use App\Activity\Application\ActivityAssignmentLookup;
+use App\Activity\Application\DefaultActivityDomainPolicy;
+use App\Chat\Application\ChatRoomVisibility;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
+use App\Education\Application\EducationAccess;
+use App\Education\Application\EducationError;
+use App\Education\Application\ParentScope;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
-/**
- * Education domain policy adapter for the Universal Activity Engine.
- * Enforces group teaching rights (education.can_teach_group), student enrollment,
- * confirmed parent/guardian representation, and homework recipient scoping.
- */
-final readonly class EducationActivityDomainPolicy implements ActivityDomainPolicyInterface
+final readonly class EducationActivityDomainPolicy extends DefaultActivityDomainPolicy
 {
+    /** @param \Closure():EducationAccess $education Resolved after the Activity and Education services have been built. */
     public function __construct(
         private ConnectionInterface $db,
-        private PermissionService $permissions,
-    ) {}
-
-    public function canAccessActivity(
-        AuthenticatedIdentity $identity,
-        string $organizationId,
-        array $activityRow,
-    ): bool {
-        $personId = $identity->personId ?? '';
-        if ($personId === '') {
-            return false;
-        }
-
-        $authorId = (string) ($activityRow['authorPersonId'] ?? $activityRow['author_person_id'] ?? '');
-        if ($authorId === $personId || $this->isOrgAdmin($identity->accountId)) {
-            return true;
-        }
-
-        $status = (string) ($activityRow['status'] ?? 'DRAFT');
-        if ($status !== 'PUBLISHED') {
-            return false;
-        }
-
-        $visibility = (string) ($activityRow['visibility'] ?? 'organization');
-        $activityId = (string) ($activityRow['id'] ?? '');
-        $config = ActivityPayload::assoc($activityRow['config'] ?? null);
-
-        if ($visibility === 'private') {
-            return $activityId !== '' && $this->hasActiveAssignmentForActivity($identity, $organizationId, $activityId);
-        }
-
-        if ($visibility === 'group') {
-            if ($this->isTeacherInOrg($identity, $organizationId)) {
-                return true;
-            }
-            return $activityId !== '' && $this->hasActiveAssignmentForActivity($identity, $organizationId, $activityId);
-        }
-
-        if ($visibility === 'organization') {
-            if (!empty($config['examOnly']) || (array_key_exists('openPractice', $config) && $config['openPractice'] === false)) {
-                if ($this->isTeacherInOrg($identity, $organizationId)) {
-                    return true;
-                }
-                return $activityId !== '' && $this->hasActiveAssignmentForActivity($identity, $organizationId, $activityId);
-            }
-            return true;
-        }
-
-        // public_catalog
-        return true;
+        ActivityAssignmentLookup $assignments,
+        OrganizationRepository $organizations,
+        PermissionService $permissions,
+        ChatRoomVisibility $chat,
+        private \Closure $education,
+    ) {
+        parent::__construct($assignments, $organizations, $permissions, $chat);
     }
 
-    public function canStartOpenPractice(
-        AuthenticatedIdentity $identity,
-        string $organizationId,
-        array $activityRow,
-    ): bool {
-        if (($activityRow['status'] ?? '') !== 'PUBLISHED') {
-            return false;
-        }
-
-        $config = ActivityPayload::assoc($activityRow['config'] ?? null);
-        if (!empty($config['examOnly'])) {
-            return false;
-        }
-        if (array_key_exists('openPractice', $config) && $config['openPractice'] === false) {
-            return false;
-        }
-
-        $visibility = (string) ($activityRow['visibility'] ?? 'organization');
-        if (in_array($visibility, ['private', 'group'], true)) {
-            return false;
-        }
-
-        return in_array($visibility, ['public_catalog', 'organization'], true);
+    protected function targetTypes(): array
+    {
+        $base = parent::targetTypes();
+        return ($this->education)()->enabled() ? [...$base, 'group', 'lesson', 'student', 'homework'] : $base;
     }
 
     public function canAssignTarget(
@@ -106,6 +45,17 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
         $personId = $identity->personId ?? '';
         if ($personId === '') {
             return false;
+        }
+        if (in_array($targetType, ['room', 'organization'], true) || !($this->education)()->enabled()) {
+            return parent::canAssignTarget($identity, $organizationId, $targetType, $targetId, $creating);
+        }
+        if ($targetType === 'person') {
+            if (!$this->organizations->activeMember($targetId, $organizationId)) {
+                return false;
+            }
+            if ($this->isOrgAdmin($identity->accountId)) {
+                return true;
+            }
         }
         if ($creating && $targetType === 'group') {
             return $this->db->createCommand(
@@ -121,84 +71,67 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
             return $this->assignmentTargetExists($organizationId, $targetType, $targetId);
         }
 
-        return match ($targetType) {
-            'group' => (bool) $this->db->createCommand(
-                'SELECT EXISTS(
-                    SELECT 1 FROM education.groups g
-                    WHERE g.organization_id = CAST(:org AS uuid)
-                      AND g.id = CAST(:gid AS uuid)
-                      AND education.can_teach_group(g.organization_id, CAST(:actor AS uuid), g.id)
-                )',
-                [':org' => $organizationId, ':gid' => $targetId, ':actor' => $identity->accountId],
-            )->queryScalar(),
-            'student' => (bool) $this->db->createCommand(
-                'SELECT EXISTS(
-                    SELECT 1 FROM education.students s
-                    WHERE s.organization_id = CAST(:org AS uuid)
-                      AND s.id = CAST(:sid AS uuid)
-                      AND (
-                          s.owner_account_id = CAST(:actor AS uuid)
-                          OR EXISTS(
-                              SELECT 1 FROM education.group_students gs
-                              WHERE gs.organization_id = s.organization_id
-                                AND gs.student_id = s.id
-                                AND education.can_teach_group(gs.organization_id, CAST(:actor AS uuid), gs.group_id)
-                          )
-                      )
-                )',
-                [':org' => $organizationId, ':sid' => $targetId, ':actor' => $identity->accountId],
-            )->queryScalar(),
-            'person' => $targetId === $personId || (bool) $this->db->createCommand(
-                'SELECT EXISTS(
-                    SELECT 1 FROM education.students s
-                    WHERE s.organization_id = CAST(:org AS uuid)
-                      AND s.person_id = CAST(:pid AS uuid)
-                      AND (
-                          s.owner_account_id = CAST(:actor AS uuid)
-                          OR EXISTS(
-                              SELECT 1 FROM education.group_students gs
-                              WHERE gs.organization_id = s.organization_id
-                                AND gs.student_id = s.id
-                                AND education.can_teach_group(gs.organization_id, CAST(:actor AS uuid), gs.group_id)
-                          )
-                      )
-                )',
-                [':org' => $organizationId, ':pid' => $targetId, ':actor' => $identity->accountId],
-            )->queryScalar(),
-            'lesson' => (bool) $this->db->createCommand(
-                'SELECT EXISTS(
-                    SELECT 1 FROM education.lessons l
-                    WHERE l.organization_id = CAST(:org AS uuid)
-                      AND l.id = CAST(:lid AS uuid)
-                      AND education.can_teach_group(l.organization_id, CAST(:actor AS uuid), l.group_id)
-                )',
-                [':org' => $organizationId, ':lid' => $targetId, ':actor' => $identity->accountId],
-            )->queryScalar(),
-            'homework' => (bool) $this->db->createCommand(
-                'SELECT EXISTS(
-                    SELECT 1 FROM education.homework_assignments h
-                    WHERE h.organization_id = CAST(:org AS uuid)
-                      AND h.id = CAST(:hid AS uuid)
-                      AND (
-                          h.author_account_id = CAST(:actor AS uuid)
-                          OR (h.group_id IS NOT NULL AND education.can_teach_group(h.organization_id, CAST(:actor AS uuid), h.group_id))
-                      )
-                )',
-                [':org' => $organizationId, ':hid' => $targetId, ':actor' => $identity->accountId],
-            )->queryScalar(),
-            'room' => (bool) $this->db->createCommand(
-                'SELECT EXISTS(
-                    SELECT 1 FROM chat.active_members m
-                    WHERE m.organization_id = CAST(:org AS uuid)
-                      AND m.room_id = CAST(:rid AS uuid)
-                      AND m.person_id = CAST(:pid AS uuid)
-                      AND m.left_at IS NULL
-                )',
-                [':org' => $organizationId, ':rid' => $targetId, ':pid' => $personId],
-            )->queryScalar(),
-            'organization' => false,
-            default => false,
-        };
+        if ($targetType === 'person' && $targetId === $personId) {
+            return true;
+        }
+        return $this->teachingTargets($identity, $organizationId, [
+            ['slot' => 0, 'kind' => $targetType, 'target' => $targetId],
+        ]) !== [];
+    }
+
+    /**
+     * @param list<array{slot:int,kind:string,target:string,...}> $targets
+     * @return array<int,true>
+     */
+    private function teachingTargets(AuthenticatedIdentity $identity, string $organization, array $targets): array
+    {
+        if ($targets === [] || !$this->permissions->hasPermission($identity->accountId, 'education.access')) {
+            return [];
+        }
+        /** @var list<array{slot:int,student:?string,person:?string}> $rows */
+        $rows = $this->db->createCommand(
+            <<<'SQL'
+            WITH targets AS (
+                SELECT * FROM jsonb_to_recordset(CAST(:targets AS jsonb)) AS t(slot integer, kind text, target uuid)
+            )
+            SELECT t.slot, NULL::text AS student, NULL::text AS person FROM targets t
+            JOIN education.groups g ON t.kind = 'group' AND g.id = t.target AND g.organization_id = CAST(:org AS uuid)
+            WHERE education.can_teach_group(g.organization_id, CAST(:actor AS uuid), g.id)
+            UNION ALL
+            SELECT t.slot, s.id::text, s.person_id::text FROM targets t
+            JOIN education.students s ON s.organization_id = CAST(:org AS uuid)
+              AND ((t.kind = 'student' AND s.id = t.target) OR (t.kind = 'person' AND s.person_id = t.target))
+            WHERE s.owner_account_id = CAST(:actor AS uuid) OR EXISTS (
+                SELECT 1 FROM education.group_students gs
+                WHERE gs.organization_id = s.organization_id AND gs.student_id = s.id
+                  AND education.can_teach_group(gs.organization_id, CAST(:actor AS uuid), gs.group_id)
+            )
+            UNION ALL
+            SELECT t.slot, NULL, NULL FROM targets t
+            JOIN education.lessons l ON t.kind = 'lesson' AND l.id = t.target AND l.organization_id = CAST(:org AS uuid)
+            WHERE education.can_teach_group(l.organization_id, CAST(:actor AS uuid), l.group_id)
+            UNION ALL
+            SELECT t.slot, NULL, NULL FROM targets t
+            JOIN education.homework_assignments h ON t.kind = 'homework' AND h.id = t.target AND h.organization_id = CAST(:org AS uuid)
+            WHERE h.author_account_id = CAST(:actor AS uuid)
+               OR (h.group_id IS NOT NULL AND education.can_teach_group(h.organization_id, CAST(:actor AS uuid), h.group_id))
+            SQL,
+            [':targets' => json_encode($targets, JSON_THROW_ON_ERROR), ':org' => $organization, ':actor' => $identity->accountId],
+        )->queryAll();
+        $students = [];
+        foreach ($rows as $row) {
+            if ($row['student'] !== null && $row['person'] !== null) {
+                $students[$row['student']] = $row['person'];
+            }
+        }
+        $visible = $students === [] ? [] : ($this->education)()->visibleStudents($students, $organization);
+        $allowed = [];
+        foreach ($rows as $row) {
+            if ($row['student'] === null || isset($visible[$row['student']])) {
+                $allowed[$row['slot']] = true;
+            }
+        }
+        return $allowed;
     }
 
     public function resolveAssignmentRecipients(
@@ -207,49 +140,184 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
         string $targetId,
         string $assignerPersonId,
     ): array {
-        if ($targetType === 'person') {
-            return [$targetId];
+        if (in_array($targetType, ['person', 'room', 'organization'], true) || !($this->education)()->enabled()) {
+            return parent::resolveAssignmentRecipients($organizationId, $targetType, $targetId, $assignerPersonId);
         }
 
-        $sql = match ($targetType) {
-            'student' => 'SELECT person_id::text FROM education.students WHERE organization_id = CAST(:org AS uuid) AND id = CAST(:tid AS uuid)',
-            'group' => 'SELECT s.person_id::text FROM education.group_students gs JOIN education.students s ON s.id = gs.student_id WHERE gs.organization_id = CAST(:org AS uuid) AND gs.group_id = CAST(:tid AS uuid)',
-            'lesson' => 'SELECT DISTINCT s.person_id::text FROM education.lessons l JOIN education.group_students gs ON gs.group_id = l.group_id AND gs.organization_id = l.organization_id JOIN education.students s ON s.id = gs.student_id WHERE l.organization_id = CAST(:org AS uuid) AND l.id = CAST(:tid AS uuid)',
-            'homework' => 'SELECT DISTINCT hr.person_id::text FROM education.homework_recipients hr WHERE hr.organization_id = CAST(:org AS uuid) AND (hr.assignment_id = CAST(:tid AS uuid) OR hr.activity_assignment_id = CAST(:tid AS uuid))',
-            'room' => 'SELECT person_id::text FROM chat.active_members WHERE organization_id = CAST(:org AS uuid) AND room_id = CAST(:tid AS uuid) AND left_at IS NULL AND person_id <> CAST(:by AS uuid)',
-            'organization' => "SELECT person_id::text FROM core.organization_memberships WHERE organization_id = CAST(:org AS uuid) AND status = 'active' AND person_id <> CAST(:by AS uuid)",
-            default => null,
-        };
-
-        if ($sql === null) {
+        $candidates = $this->assignmentStudents($organizationId, [
+            ['slot' => 0, 'kind' => $targetType, 'target' => $targetId, 'assignment' => null],
+        ]);
+        if ($candidates === []) {
             return [];
         }
-
-        $params = [':org' => $organizationId];
-        if ($targetType !== 'organization') {
-            $params[':tid'] = $targetId;
+        $access = ($this->education)();
+        $visible = $access->visibleStudents(array_column($candidates, 'person', 'student'), $organizationId);
+        $members = $this->organizations->grantedMembers(
+            $organizationId,
+            ['activity.use', 'education.access', 'education.student.use'],
+            array_values(array_unique(array_column($visible, 'personId'))),
+            $assignerPersonId,
+        );
+        $recipients = [];
+        foreach ($candidates as $candidate) {
+            $person = $candidate['person'];
+            if (isset($visible[$candidate['student']]) && in_array($candidate['account'], $members[$person]['accountIds'] ?? [], true)) {
+                $recipients[$person] = true;
+            }
         }
-        if (in_array($targetType, ['room', 'organization'], true)) {
-            $params[':by'] = $assignerPersonId;
+        return array_keys($recipients);
+    }
+
+    public function assignmentAccess(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        array $rows,
+        bool $includeViewers = false,
+    ): array {
+        $allowed = parent::assignmentAccess($identity, $organizationId, $rows, $includeViewers);
+        if ($identity->personId === null || $identity->personId === '' || count($allowed) === count($rows)
+            || !($this->education)()->enabled()) {
+            return $allowed;
+        }
+        $canReview = $includeViewers && (
+            $this->permissions->hasPermission($identity->accountId, 'activity.assign')
+            || $this->permissions->hasPermission($identity->accountId, 'activity.review')
+            || $this->permissions->hasPermission($identity->accountId, 'education.activities.manage')
+        );
+        $targets = [];
+        foreach (array_diff_key($rows, $allowed) as $slot => $row) {
+            $kind = $row['targetType'] ?? $row['target_type'] ?? null;
+            $target = $row['targetId'] ?? $row['target_id'] ?? null;
+            if (!is_string($kind) || !is_string($target) || !in_array($kind, ['group', 'student', 'lesson', 'homework', 'person'], true)) {
+                continue;
+            }
+            $id = $row['id'] ?? null;
+            $targets[] = [
+                'slot' => $slot,
+                'kind' => $kind,
+                'target' => $target,
+                'assignment' => is_string($id) ? $id : null,
+            ];
+        }
+        if ($canReview) {
+            $allowed += $this->teachingTargets($identity, $organizationId, $targets);
+            $targets = array_values(array_filter($targets, static fn(array $target): bool => !isset($allowed[$target['slot']])));
+        }
+        if ($targets === []) {
+            return $allowed;
         }
 
-        $rows = $this->db->createCommand($sql, $params)->queryColumn();
-        return array_values(array_unique(ActivityPayload::stringList($rows)));
+        $access = ($this->education)();
+        $students = [];
+        if ($this->permissions->hasPermission($identity->accountId, 'education.student.use')) {
+            try {
+                $scope = $access->studentScope($identity, $organizationId, 'education.student.use');
+                if ($scope->studentId !== null) {
+                    $students[$scope->studentId] = $scope->personId;
+                }
+            } catch (EducationError $error) {
+                if (!in_array($error->status, [403, 404], true)) {
+                    throw $error;
+                }
+            }
+        }
+        if ($includeViewers) {
+            foreach ($access->parentScopes($identity, $organizationId) as $child) {
+                $students[$child->studentId] = $child->studentPersonId;
+            }
+        }
+        if ($students !== []) {
+            foreach ($this->assignmentStudents($organizationId, $targets, array_keys($students), $identity->personId) as $candidate) {
+                if (($students[$candidate['student']] ?? null) === $candidate['person']
+                    && ($candidate['person'] !== $identity->personId || $candidate['account'] === $identity->accountId)) {
+                    $allowed[$candidate['slot']] = true;
+                }
+            }
+        }
+        return $allowed;
+    }
+
+    /**
+     * Resolve a page of assignment targets and their resource restrictions in one pass for both delivery and reads.
+     * @param list<array{slot:int,kind:string,target:string,assignment:?string}> $targets
+     * @param list<string>|null $students
+     * @return list<array{slot:int,student:string,person:string,account:?string,group:?string,lesson:?string,homework:?string}>
+     */
+    private function assignmentStudents(string $organization, array $targets, ?array $students = null, ?string $viewer = null): array
+    {
+        $params = [':org' => $organization, ':targets' => json_encode($targets, JSON_THROW_ON_ERROR)];
+        $sql = <<<'SQL'
+            WITH targets AS (
+                SELECT * FROM jsonb_to_recordset(CAST(:targets AS jsonb)) AS t(slot integer, kind text, target uuid, assignment uuid)
+            ), candidates AS (
+                SELECT t.slot, s.id AS student, NULL::uuid AS group_id, NULL::uuid AS lesson_id, hr.assignment_id AS homework_id
+                FROM targets t
+                JOIN education.students s ON s.organization_id = CAST(:org AS uuid)
+                  AND ((t.kind = 'student' AND s.id = t.target) OR (t.kind = 'person' AND s.person_id = t.target))
+                LEFT JOIN education.homework_recipients hr ON hr.organization_id = s.organization_id
+                  AND hr.activity_assignment_id = t.assignment AND hr.student_id = s.id AND hr.person_id = s.person_id
+                UNION ALL
+                SELECT t.slot, gs.student_id, g.id, l.id, NULL
+                FROM targets t
+                LEFT JOIN education.lessons l ON t.kind = 'lesson' AND l.id = t.target
+                  AND l.organization_id = CAST(:org AS uuid) AND l.status <> 'cancelled'
+                JOIN education.groups g ON g.organization_id = CAST(:org AS uuid) AND g.archived_at IS NULL
+                  AND ((t.kind = 'group' AND g.id = t.target) OR (t.kind = 'lesson' AND g.id = l.group_id))
+                JOIN education.group_students gs ON gs.organization_id = g.organization_id AND gs.group_id = g.id
+                UNION ALL
+                SELECT t.slot, hr.student_id, NULL, NULL, h.id
+                FROM targets t
+                JOIN education.homework_recipients hr ON t.kind = 'homework' AND hr.organization_id = CAST(:org AS uuid)
+                  AND (hr.assignment_id = t.target OR hr.activity_assignment_id = t.assignment OR hr.activity_assignment_id = t.target)
+                JOIN education.homework_assignments h ON h.organization_id = hr.organization_id AND h.id = hr.assignment_id
+                  AND h.status = 'PUBLISHED' AND h.deleted_at IS NULL
+            )
+            SELECT c.slot, s.id::text AS student, s.person_id::text AS person, a.account_id::text AS account,
+                   c.group_id::text AS "group", c.lesson_id::text AS lesson, c.homework_id::text AS homework
+            FROM candidates c JOIN education.students s ON s.organization_id = CAST(:org AS uuid) AND s.id = c.student
+            LEFT JOIN education.student_accounts a ON a.organization_id = s.organization_id AND a.student_id = s.id
+              AND a.person_id = s.person_id AND a.revoked_at IS NULL
+            SQL;
+        if ($students !== null) {
+            $sql .= ' WHERE s.id IN (SELECT jsonb_array_elements_text(CAST(:students AS jsonb))::uuid)';
+            $params[':students'] = json_encode($students, JSON_THROW_ON_ERROR);
+        }
+        /** @var list<array{slot:int,student:string,person:string,account:?string,group:?string,lesson:?string,homework:?string}> $candidates */
+        $candidates = $this->db->createCommand($sql, $params)->queryAll();
+        $access = ($this->education)();
+        foreach (['group', 'lesson', 'homework'] as $type) {
+            $checks = [];
+            foreach ($candidates as $candidate) {
+                $resource = $candidate[$type];
+                if ($resource !== null) {
+                    $checks[] = ['subject' => $candidate['person'], 'resource' => $resource];
+                    if ($viewer !== null && $viewer !== $candidate['person']) {
+                        $checks[] = ['subject' => $viewer, 'resource' => $resource];
+                    }
+                }
+            }
+            if ($checks === []) {
+                continue;
+            }
+            $blocked = $access->blockedPairs($type, $checks);
+            foreach ($candidates as $index => $candidate) {
+                $resource = $candidate[$type];
+                if ($resource !== null && (isset($blocked[$resource][$candidate['person']])
+                    || ($viewer !== null && isset($blocked[$resource][$viewer])))) {
+                    unset($candidates[$index]);
+                }
+            }
+        }
+        return array_values($candidates);
     }
 
     private function assignmentTargetExists(string $organizationId, string $targetType, string $targetId): bool
     {
-        if ($targetType === 'organization') {
-            return $targetId === $organizationId;
-        }
-
         $scope = match ($targetType) {
             'group' => 'education.groups WHERE id = CAST(:target AS uuid)',
             'student' => 'education.students WHERE id = CAST(:target AS uuid)',
             'lesson' => 'education.lessons WHERE id = CAST(:target AS uuid)',
             'homework' => 'education.homework_assignments WHERE id = CAST(:target AS uuid)',
-            'room' => 'chat.rooms WHERE id = CAST(:target AS uuid)',
-            'person' => "core.organization_memberships WHERE person_id = CAST(:target AS uuid) AND status = 'active'",
             default => null,
         };
         if ($scope === null) {
@@ -262,20 +330,11 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
         )->queryScalar();
     }
 
-    public function isAssignmentRecipient(
-        AuthenticatedIdentity $identity,
-        string $organizationId,
-        array $assignmentRow,
-    ): bool {
-        $personId = $identity->personId ?? '';
-        if ($personId === '') {
-            return false;
-        }
-        return $this->isPersonAssignmentRecipient($personId, $organizationId, $assignmentRow);
-    }
-
     public function assignmentAttemptLimit(string $organizationId, string $assignmentId): ?int
     {
+        if (!($this->education)()->enabled()) {
+            return null;
+        }
         $limit = $this->db->createCommand(
             'SELECT h.max_attempts FROM education.homework_recipients r
              JOIN education.homework_assignments h ON h.id = r.assignment_id AND h.organization_id = r.organization_id
@@ -286,63 +345,26 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
         return is_numeric($limit) ? (int) $limit : null;
     }
 
-    public function canViewAssignment(
-        AuthenticatedIdentity $identity,
-        string $organizationId,
-        array $assignmentRow,
-    ): bool {
-        $personId = $identity->personId ?? '';
-        if ($personId === '') {
-            return false;
-        }
-        if ($this->isOrgAdmin($identity->accountId)) {
-            return true;
-        }
-        if ($this->isAssignmentRecipient($identity, $organizationId, $assignmentRow)) {
-            return true;
-        }
-
-        $assignedBy = (string) ($assignmentRow['assignedByPersonId'] ?? $assignmentRow['assigned_by_person_id'] ?? '');
-        if ($assignedBy === $personId) {
-            return true;
-        }
-
-        $targetType = (string) ($assignmentRow['targetType'] ?? $assignmentRow['target_type'] ?? '');
-        $targetId = (string) ($assignmentRow['targetId'] ?? $assignmentRow['target_id'] ?? '');
-
-        if ($this->permissions->hasPermission($identity->accountId, 'activity.assign')
-            || $this->permissions->hasPermission($identity->accountId, 'activity.review')
-            || $this->permissions->hasPermission($identity->accountId, 'education.activities.manage')) {
-            if ($targetType !== '' && $targetId !== '' && $this->canAssignTarget($identity, $organizationId, $targetType, $targetId)) {
-                return true;
-            }
-        }
-
-        if ($this->permissions->hasPermission($identity->accountId, 'education.parent.use')) {
-            foreach ($this->confirmedChildPersonIds($identity->accountId, $personId, $organizationId) as $childPersonId) {
-                if ($this->isPersonAssignmentRecipient($childPersonId, $organizationId, $assignmentRow)) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
     public function canAccessParticipantAttempt(
         AuthenticatedIdentity $identity,
         string $organizationId,
         string $participantPersonId,
         ?string $assignmentId,
         ?string $activityAuthorPersonId,
+        string $attemptId,
     ): bool {
-        $personId = $identity->personId;
-        return $personId !== null && $personId !== '' && (
-            $participantPersonId === $personId
-            || $this->canReviewParticipantAttempt($identity, $organizationId, $participantPersonId, $assignmentId, $activityAuthorPersonId)
-            || ($this->permissions->hasPermission($identity->accountId, 'education.parent.use')
-                && $this->isConfirmedGuardianOfPerson($identity->accountId, $personId, $organizationId, $participantPersonId))
-        );
+        if (parent::canAccessParticipantAttempt(
+            $identity,
+            $organizationId,
+            $participantPersonId,
+            $assignmentId,
+            $activityAuthorPersonId,
+            $attemptId,
+        )) {
+            return true;
+        }
+        $child = $this->guardianScope($identity, $organizationId, $participantPersonId);
+        return $child !== null && ($this->education)()->familyResourceAllowed($child, 'attempt', $attemptId);
     }
 
     public function canReviewParticipantAttempt(
@@ -367,21 +389,16 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
             if ($participantPersonId === $personId) {
                 return false;
             }
-            if ($this->teachesStudentPerson($identity->accountId, $organizationId, $participantPersonId)) {
+            if ($this->teachesStudentPerson($identity, $organizationId, $participantPersonId)) {
                 return true;
             }
             if ($assignmentId !== null) {
-                $asgn = $this->db->createCommand(
-                    'SELECT target_type AS "targetType", target_id::text AS "targetId", assigned_by_person_id::text AS "assignedBy"
-                     FROM activity.assignments
-                     WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)',
-                    [':id' => $assignmentId, ':org' => $organizationId],
-                )->queryOne();
+                $asgn = $this->assignments->forReview($organizationId, $assignmentId);
                 if (is_array($asgn)) {
-                    if ((string) ($asgn['assignedBy'] ?? '') === $personId) {
+                    if ($asgn['assignedBy'] === $personId) {
                         return true;
                     }
-                    if ($this->canAssignTarget($identity, $organizationId, (string) $asgn['targetType'], (string) $asgn['targetId'])) {
+                    if ($this->canAssignTarget($identity, $organizationId, $asgn['targetType'], $asgn['targetId'])) {
                         return true;
                     }
                 }
@@ -391,214 +408,50 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
         return false;
     }
 
-    public function canViewParticipantAnalytics(
+    /** @return list<string>|null Attempt IDs excluded before aggregate calculations, or null when analytics are denied. */
+    public function analyticsExclusions(
         AuthenticatedIdentity $identity,
         string $organizationId,
         string $targetPersonId,
-    ): bool {
+    ): ?array {
         $personId = $identity->personId ?? '';
         if ($personId === '') {
-            return false;
+            return null;
         }
-        if ($targetPersonId === $personId || $this->isOrgAdmin($identity->accountId)) {
-            return true;
+        if ($targetPersonId === $personId || $this->isOrgAdmin($identity->accountId)
+            || ($this->permissions->hasPermission($identity->accountId, 'activity.review')
+                && $this->teachesStudentPerson($identity, $organizationId, $targetPersonId))) {
+            return [];
         }
-        if ($this->permissions->hasPermission($identity->accountId, 'activity.review')
-            && $this->teachesStudentPerson($identity->accountId, $organizationId, $targetPersonId)) {
-            return true;
-        }
-        if ($this->permissions->hasPermission($identity->accountId, 'education.parent.use')
-            && $this->isConfirmedGuardianOfPerson($identity->accountId, $personId, $organizationId, $targetPersonId)) {
-            return true;
-        }
-        return false;
+        $child = $this->guardianScope($identity, $organizationId, $targetPersonId);
+        return $child === null ? null : ($this->education)()->resourceExclusions($child, 'attempt');
     }
 
-    /**
-     * @param array<string, mixed> $assignmentRow
-     */
-    private function isPersonAssignmentRecipient(
-        string $personId,
-        string $organizationId,
-        array $assignmentRow,
-    ): bool {
-        $targetType = (string) ($assignmentRow['targetType'] ?? $assignmentRow['target_type'] ?? '');
-        $targetId = (string) ($assignmentRow['targetId'] ?? $assignmentRow['target_id'] ?? '');
-        $assignId = (string) ($assignmentRow['id'] ?? '');
-
-        $matched = match ($targetType) {
-            'person' => $targetId === $personId,
-            'student' => (bool) $this->db->createCommand(
-                'SELECT EXISTS(
-                    SELECT 1 FROM education.students s
-                    LEFT JOIN education.student_accounts sa ON sa.student_id = s.id AND sa.organization_id = s.organization_id
-                    WHERE s.id = CAST(:tid AS uuid) AND s.organization_id = CAST(:org AS uuid)
-                      AND s.person_id = CAST(:person AS uuid) AND sa.revoked_at IS NULL
-                )',
-                [':tid' => $targetId, ':org' => $organizationId, ':person' => $personId],
-            )->queryScalar(),
-            'group' => (bool) $this->db->createCommand(
-                'SELECT EXISTS(
-                    SELECT 1 FROM education.group_students gs
-                    JOIN education.students s ON s.id = gs.student_id AND s.organization_id = gs.organization_id
-                    LEFT JOIN education.student_accounts sa ON sa.student_id = s.id AND sa.organization_id = s.organization_id
-                    WHERE gs.group_id = CAST(:tid AS uuid) AND gs.organization_id = CAST(:org AS uuid)
-                      AND s.person_id = CAST(:person AS uuid) AND sa.revoked_at IS NULL
-                )',
-                [':tid' => $targetId, ':org' => $organizationId, ':person' => $personId],
-            )->queryScalar(),
-            'lesson' => (bool) $this->db->createCommand(
-                'SELECT EXISTS(
-                    SELECT 1 FROM education.lessons l
-                    JOIN education.group_students gs ON gs.group_id = l.group_id AND gs.organization_id = l.organization_id
-                    JOIN education.students s ON s.id = gs.student_id AND s.organization_id = gs.organization_id
-                    LEFT JOIN education.student_accounts sa ON sa.student_id = s.id AND sa.organization_id = s.organization_id
-                    WHERE l.id = CAST(:tid AS uuid) AND l.organization_id = CAST(:org AS uuid)
-                      AND s.person_id = CAST(:person AS uuid) AND sa.revoked_at IS NULL
-                )',
-                [':tid' => $targetId, ':org' => $organizationId, ':person' => $personId],
-            )->queryScalar(),
-            'homework' => (bool) $this->db->createCommand(
-                "SELECT EXISTS(
-                    SELECT 1 FROM education.homework_recipients hr
-                    JOIN education.homework_assignments ha ON ha.id = hr.assignment_id AND ha.organization_id = hr.organization_id
-                    WHERE hr.organization_id = CAST(:org AS uuid)
-                      AND hr.person_id = CAST(:person AS uuid)
-                      AND ha.status = 'PUBLISHED'
-                      AND (
-                          hr.assignment_id = CAST(:tid AS uuid)
-                          OR hr.activity_assignment_id = CAST(:tid AS uuid)
-                          OR (CAST(:aid AS uuid) IS NOT NULL AND hr.activity_assignment_id = CAST(:aid AS uuid))
-                      )
-                )",
-                [':tid' => $targetId, ':aid' => $assignId !== '' ? $assignId : null, ':org' => $organizationId, ':person' => $personId],
-            )->queryScalar(),
-            'room' => (bool) $this->db->createCommand(
-                'SELECT EXISTS(
-                    SELECT 1 FROM chat.active_members m
-                    WHERE m.organization_id = CAST(:org AS uuid) AND m.room_id = CAST(:tid AS uuid)
-                      AND m.person_id = CAST(:person AS uuid) AND m.left_at IS NULL
-                )',
-                [':tid' => $targetId, ':org' => $organizationId, ':person' => $personId],
-            )->queryScalar(),
-            'organization' => true,
-            default => false,
-        };
-
-        if ($matched) {
-            return true;
-        }
-
-        // Also allow homework-linked activity assignments where recipient record explicitly references assignment ID
-        if ($assignId !== '') {
-            return (bool) $this->db->createCommand(
-                "SELECT EXISTS(
-                    SELECT 1 FROM education.homework_recipients hr
-                    JOIN education.homework_assignments ha ON ha.id = hr.assignment_id AND ha.organization_id = hr.organization_id
-                    WHERE hr.organization_id = CAST(:org AS uuid)
-                      AND hr.person_id = CAST(:person AS uuid)
-                      AND ha.status = 'PUBLISHED'
-                      AND hr.activity_assignment_id = CAST(:aid AS uuid)
-                )",
-                [':org' => $organizationId, ':person' => $personId, ':aid' => $assignId],
-            )->queryScalar();
-        }
-
-        return false;
+    private function teachesStudentPerson(AuthenticatedIdentity $identity, string $organizationId, string $studentPersonId): bool
+    {
+        return ($this->education)()->enabled() && $this->teachingTargets($identity, $organizationId, [
+            ['slot' => 0, 'kind' => 'person', 'target' => $studentPersonId],
+        ]) !== [];
     }
 
-    private function hasActiveAssignmentForActivity(
+    private function guardianScope(
         AuthenticatedIdentity $identity,
         string $organizationId,
-        string $activityId,
-    ): bool {
-        $rows = $this->db->createCommand(
-            "SELECT id::text, target_type AS \"targetType\", target_id::text AS \"targetId\"
-             FROM activity.assignments
-             WHERE organization_id = CAST(:org AS uuid)
-               AND activity_id = CAST(:aid AS uuid)
-               AND status = 'ACTIVE'
-               AND revoked_at IS NULL",
-            [':org' => $organizationId, ':aid' => $activityId],
-        )->queryAll();
-
-        foreach ($rows as $row) {
-            if ($this->isAssignmentRecipient($identity, $organizationId, ActivityPayload::assoc($row))) {
-                return true;
+        string $studentPersonId,
+    ): ?ParentScope {
+        foreach (($this->education)()->parentScopes($identity, $organizationId) as $child) {
+            if ($child->studentPersonId === $studentPersonId) {
+                return $child;
             }
         }
-        return false;
+        return null;
     }
 
-    private function teachesStudentPerson(string $actorAccountId, string $organizationId, string $studentPersonId): bool
+    protected function canBrowseRestricted(AuthenticatedIdentity $identity, string $organizationId, bool $includeReviewers): bool
     {
-        return (bool) $this->db->createCommand(
-            'SELECT EXISTS(
-                SELECT 1 FROM education.students s
-                WHERE s.organization_id = CAST(:org AS uuid)
-                  AND s.person_id = CAST(:pid AS uuid)
-                  AND (
-                      s.owner_account_id = CAST(:actor AS uuid)
-                      OR EXISTS(
-                          SELECT 1 FROM education.group_students gs
-                          WHERE gs.organization_id = s.organization_id
-                            AND gs.student_id = s.id
-                            AND education.can_teach_group(gs.organization_id, CAST(:actor AS uuid), gs.group_id)
-                      )
-                  )
-            )',
-            [':org' => $organizationId, ':pid' => $studentPersonId, ':actor' => $actorAccountId],
-        )->queryScalar();
-    }
-
-    private function isConfirmedGuardianOfPerson(
-        string $accountId,
-        string $guardianPersonId,
-        string $organizationId,
-        string $studentPersonId,
-    ): bool {
-        return (bool) $this->db->createCommand(
-            "SELECT EXISTS(
-                SELECT 1 FROM education.student_guardians sg
-                JOIN education.students s ON s.id = sg.student_id AND s.organization_id = sg.organization_id
-                JOIN education.parent_accounts pa ON pa.organization_id = sg.organization_id AND pa.guardian_person_id = sg.guardian_person_id
-                WHERE sg.organization_id = CAST(:org AS uuid)
-                  AND sg.guardian_person_id = CAST(:guardian AS uuid)
-                  AND pa.account_id = CAST(:account AS uuid)
-                  AND pa.revoked_at IS NULL
-                  AND sg.status = 'confirmed'
-                  AND s.person_id = CAST(:studentPerson AS uuid)
-            )",
-            [
-                ':org' => $organizationId,
-                ':guardian' => $guardianPersonId,
-                ':account' => $accountId,
-                ':studentPerson' => $studentPersonId,
-            ],
-        )->queryScalar();
-    }
-
-    /** @return list<string> */
-    private function confirmedChildPersonIds(string $accountId, string $guardianPersonId, string $organizationId): array
-    {
-        $rows = $this->db->createCommand(
-            "SELECT DISTINCT s.person_id::text
-             FROM education.student_guardians sg
-             JOIN education.students s ON s.id = sg.student_id AND s.organization_id = sg.organization_id
-             JOIN education.parent_accounts pa ON pa.organization_id = sg.organization_id AND pa.guardian_person_id = sg.guardian_person_id
-             WHERE sg.organization_id = CAST(:org AS uuid)
-               AND sg.guardian_person_id = CAST(:guardian AS uuid)
-               AND pa.account_id = CAST(:account AS uuid)
-               AND pa.revoked_at IS NULL
-               AND sg.status = 'confirmed'",
-            [':org' => $organizationId, ':guardian' => $guardianPersonId, ':account' => $accountId],
-        )->queryColumn();
-
-        return ActivityPayload::stringList($rows);
-    }
-
-    private function isTeacherInOrg(AuthenticatedIdentity $identity, string $organizationId): bool
-    {
+        if (!($this->education)()->enabled()) {
+            return parent::canBrowseRestricted($identity, $organizationId, $includeReviewers);
+        }
         if (!$this->permissions->hasPermission($identity->accountId, 'activity.create')
             && !$this->permissions->hasPermission($identity->accountId, 'activity.assign')
             && !$this->permissions->hasPermission($identity->accountId, 'activity.review')
@@ -609,21 +462,9 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
             'SELECT EXISTS(
                 SELECT 1 FROM education.teachers t
                 WHERE t.organization_id = CAST(:org AS uuid) AND t.account_id = CAST(:account AS uuid)
+                  AND t.person_id = CAST(:person AS uuid)
             )',
-            [':org' => $organizationId, ':account' => $identity->accountId],
+            [':org' => $organizationId, ':account' => $identity->accountId, ':person' => $identity->personId],
         )->queryScalar();
-    }
-
-    private function isOrgAdmin(string $accountId): bool
-    {
-        if ($this->permissions->hasPermission($accountId, 'organizations.manage')) {
-            return true;
-        }
-        foreach ($this->permissions->getRoles($accountId) as $role) {
-            if (in_array($role->code, ['core.admin', 'core.superadmin'], true)) {
-                return true;
-            }
-        }
-        return false;
     }
 }

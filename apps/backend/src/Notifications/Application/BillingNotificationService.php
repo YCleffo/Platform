@@ -11,6 +11,11 @@ final readonly class BillingNotificationService
         private NotificationsService $delivery,
     ) {}
 
+    public function enabled(): bool
+    {
+        return $this->delivery->enabled();
+    }
+
     public function ingest(BillingNotificationBinding $binding, BillingNotificationEvent $event): int
     {
         $person = $this->recipients->person($binding->organizationId, $binding->accountId);

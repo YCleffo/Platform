@@ -3,8 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { ChevronRight, Search } from '@/shared/ui/icons';
-import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
-import { useAuthStore } from '@/core/auth/authStore';
+import { useWorkspaceAccess } from './workspaceNavigation';
 import { useTheme } from '@/app/theme';
 import { globalSearchLocation } from '@/shared/navigation/headerSearch';
 import { matchesShortcut, shortcutAria } from '@/shared/navigation/shortcuts';
@@ -21,8 +20,7 @@ import { buildStaticCommands, filterCommands, type CommandEntry } from './comman
 
 const router = useRouter();
 const { t, locale } = useI18n();
-const adminAuth = useAdminAuthStore();
-const commercialAuth = useAuthStore();
+const access = useWorkspaceAccess();
 const { toggleTheme } = useTheme();
 const operations = useOperationsCenter();
 const { run, confirmation, confirm, dismiss } = useWorkspaceAction(closePalette);
@@ -39,10 +37,7 @@ const open = computed({
 
 const staticCommands = computed(() =>
   buildStaticCommands({
-    isAdminAuthenticated: adminAuth.isAuthenticated,
-    isCommercialAuthenticated: commercialAuth.isAuthenticated,
-    can: (perm) => adminAuth.can(perm),
-    educationEnabled: import.meta.env.VITE_EDUCATION_ENABLED === '1',
+    ...access.value,
     t: (k) => t(k),
     toggleTheme,
     toggleLocale: () => setLocale(locale.value === 'ru' ? 'en' : 'ru'),

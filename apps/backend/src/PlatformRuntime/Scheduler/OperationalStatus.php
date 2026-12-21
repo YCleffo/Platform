@@ -42,7 +42,7 @@ SQL)->queryScalar();
     {
         [$code, $enabled, $timeout] = $this->component($component);
         if (!$enabled) {
-            return true;
+            return $component !== 'backend-media-worker' || !SchedulerConfig::enabled('MEDIA_WORKER_REQUIRED', false);
         }
         $age = $this->db->createCommand(<<<'SQL'
 SELECT EXTRACT(EPOCH FROM (clock_timestamp() - heartbeat_at))::integer

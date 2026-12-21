@@ -28,7 +28,9 @@ Short messages about action results are displayed globally via `AppToast` throug
 
 ## Recipients and policy
 
-Before creating a record, the engine checks whether the recipient is an active person with an active account and active membership in the organization. Notification to a specific account additionally requires account and person alignment. Users who lose access to the organization or account will not receive new notifications; the historical record remains, and the associated object is rechecked when opened.
+Recipients need an active profile, an active account with `notifications.use` and current organization membership. The inbox, unread count and saved Web Push links check the same account. Message notifications also require access to the room and the message.
+
+When `notifications` is disabled, the inbox, settings and Web Push links return `404 module_unavailable`. No new items are created. Web Push delivery and billing event imports pause without advancing the import cursor. Once the module is enabled again, history and pending deliveries are subject to fresh access checks. Chat remains available. Core Auth sends transactional security emails independently of the notification center.
 
 Security notifications are not disabled via settings. Custom categories apply server-side settings for in-app, Realtime, Web Push, email, and sound. Category settings are stored in `notifications.preferences`, silent hours and vibrations parameters are stored in `notifications.delivery_settings`. Settings are published in Realtime, so tabs and devices see the change without restarting. Sound plays only through the active tab via the common controller, considering browser autoplay limitations.
 
@@ -41,6 +43,12 @@ Security notifications are not disabled via settings. Custom categories apply se
 History, read state, and archive live in PostgreSQL. The header button opens a compact list of the last five notifications. All Notifications uses `AppDataTable` with the shared search toolbar, pagination, filters, and scrollbar. The server searches titles, body text, and localized event labels before paginating the results. Family history searches localized event labels. The Select button reveals checkboxes and bulk actions. Delivery settings are available above the table. Both views share the API, notification content and action components, and `useNotifications` state. Realtime events carry the unread count and are scoped to the account and family. After reconnection, the page refreshes its state from the server. Delivery to the browser Push Service does not mark a notification as read.
 
 `NotificationsCenterView.vue` assembles the notification center. `useNotificationInbox.ts` manages pagination, filters, and bulk actions. `usePushSubscription.ts` handles permissions and devices, while `useNotificationPreferences.ts` manages delivery settings. The table and compact list both use `NotificationItemContent.vue` and `NotificationItemActions.vue`.
+
+`notificationTarget` opens the current section’s chat and passes `messageId` to locate the message. Without Education, personal notifications open `/chat/{roomId}`. The client hides the link for an unavailable resource, a different child or a missing family route.
+
+The server checks access with the resource owner before displaying a link or sending Web Push or email. For example, the linked student can open a document, while the authorized device owner can see technical session details. For records retained with `resourceAvailable=false`, the server hides the text, event details and link. Search excludes hidden text before counting or paging. A saved push link to an unavailable resource returns `404`.
+
+For `activity_assigned`, the server checks `resourceId` against the current assignment through `ActivityAccess` before counting or paging, when changing read status and before sending push or email. Losing access hides the stored record from the recipient. Even for a room assignment, `resourcePath` opens `/activities/{activityId}/run?assignmentId={assignmentId}` and `roomId` stays null.
 
 ## Web Push
 

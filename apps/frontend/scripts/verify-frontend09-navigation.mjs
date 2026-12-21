@@ -79,7 +79,7 @@ const mobileMenu = async (page) => {
 
 try {
   await scenario({ id: 'desktop-primary-settings', source: 'src/app/layouts/AppLayout.vue:173', scenario: 'Desktop primary link from catalog to Settings', start: '/plans', destination: '/settings', width: 1440 }, async (page) => {
-    const settings = navActive(page, '.app-layout__nav', '/settings');
+    const settings = navActive(page, '.app-workspace-sidebar__nav', '/settings');
     await settings.click();
     await expectPath(page, '/settings');
     await verifyHistory(page, '/plans', '/settings', settings);
@@ -115,13 +115,14 @@ try {
   });
 
   await scenario({ id: 'context-menu-catalog', source: 'src/app/layouts/SiteContextMenu.vue:171', scenario: 'Page context menu routes to Catalog', start: '/plans', destination: '/', width: 1440 }, async (page) => {
-    await title(page).click({ button: 'right' });
+    await title(page).waitFor();
+    await page.locator('.app-header .app-layout__section-title').filter({ hasText: 'Compare plans' }).click({ button: 'right' });
     const catalogAction = page.getByRole('menuitem', { name: 'Plans', exact: true });
     await catalogAction.waitFor();
     assert.equal(await page.locator('[data-menu-id="settings"]').count(), 0);
     await catalogAction.click();
     await expectPath(page, '/');
-    await verifyHistory(page, '/plans', '/', navActive(page, '.app-layout__nav', '/'));
+    await verifyHistory(page, '/plans', '/', navActive(page, '.app-workspace-sidebar__nav', '/'));
     return { action: 'Right click and Catalog selection', history: true, reload: true, active: 'catalog' };
   });
 
@@ -136,7 +137,7 @@ try {
     });
   }
 
-  await scenario({ id: 'mobile-menu-catalog', source: 'src/shared/ui/navigation/AppMobileMenu.vue:272', scenario: 'Main mobile menu navigates to Catalog', start: '/settings', destination: '/' }, async (page) => {
+  await scenario({ id: 'mobile-menu-catalog', source: 'src/app/layouts/AppMobileMenu.vue', scenario: 'Main mobile menu navigates to Catalog', start: '/settings', destination: '/' }, async (page) => {
     const menu = await mobileMenu(page);
     await menu.getByRole('navigation', { name: 'Primary navigation', exact: true }).locator('a[href="/"]').click();
     await expectPath(page, '/');

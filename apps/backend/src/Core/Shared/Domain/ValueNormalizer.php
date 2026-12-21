@@ -102,14 +102,13 @@ final class ValueNormalizer
         }
 
         $normalized = Normalizer::normalize(trim($value), Normalizer::FORM_C);
-        if (!is_string($normalized) || $normalized === '') {
-            return null;
+        if (!is_string($normalized) || preg_match('/[\p{Cc}\x{200B}\x{FEFF}]/u', $normalized) !== 0) {
+            throw new InvalidArgumentException('Display name must be valid text without control characters.');
         }
 
-        $collapsed = (string) preg_replace('/\s+/u', ' ', $normalized);
-
-        if (!mb_check_encoding($collapsed, 'UTF-8')) {
-            throw new InvalidArgumentException('Display name must be valid UTF-8.');
+        $collapsed = trim((string) preg_replace('/\s+/u', ' ', $normalized));
+        if (preg_match('/[^\p{Z}\p{C}\p{M}]/u', $collapsed) !== 1) {
+            throw new InvalidArgumentException('Display name must contain a visible character.');
         }
 
         if (mb_strlen($collapsed) > $maxLength) {

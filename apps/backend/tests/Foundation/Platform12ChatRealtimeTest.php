@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Activity\Application\ActivityEngineService;
 use App\Chat\Application\ChatAccess;
 use App\Chat\Application\ChatAfterCommit;
 use App\Chat\Application\ChatDiscoveryService;
@@ -14,6 +15,7 @@ use App\Chat\Application\ChatRoomService;
 use App\Chat\Application\ChatService;
 use App\Chat\Infrastructure\ChatPrivacyContributor;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Rbac\Application\PermissionService;
@@ -37,11 +39,14 @@ final class Platform12ChatRealtimeTest extends TestCase
 {
     private ConnectionInterface $db;
     private ClientInterface $redis;
+    private ModuleRepository $modules;
     private OrganizationRepository $organizations;
     private PermissionService $permissions;
     private RealtimeChannelAuthorizerInterface $authorizer;
     private RealtimeService $realtime;
     private ChatService $chat;
+    private ActivityEngineService $activities;
+    private NotificationsService $notifications;
     private EducationChatContextPolicy $educationPolicy;
 
     /** @var list<string> */
@@ -62,17 +67,19 @@ final class Platform12ChatRealtimeTest extends TestCase
 
         $this->db = $container->get(ConnectionInterface::class);
         $this->redis = $container->get(ClientInterface::class);
+        $this->modules = $container->get(ModuleRepository::class);
         $this->organizations = $container->get(OrganizationRepository::class);
         $this->permissions = $container->get(PermissionService::class);
         $this->authorizer = $container->get(RealtimeChannelAuthorizerInterface::class);
         $this->realtime = $container->get(RealtimeService::class);
+        $this->activities = $container->get(ActivityEngineService::class);
         $this->educationPolicy = $container->get(EducationChatContextPolicy::class);
 
-        $notifications = $container->get(NotificationsService::class);
-        $access = new ChatAccess($this->db, $this->organizations, $this->permissions);
+        $this->notifications = $container->get(NotificationsService::class);
+        $access = $container->get(ChatAccess::class);
         $afterCommit = new ChatAfterCommit($this->db, $this->realtime);
         $composer = new ChatMessageComposer($this->db, $access);
-        $messages = new ChatMessageService($this->db, $access, $this->realtime, $notifications, $afterCommit, $composer);
+        $messages = new ChatMessageService($this->db, $access, $this->realtime, $this->notifications, $afterCommit, $composer);
         $messageQueries = new ChatMessageQueryService($this->db, $access);
         $rooms = new ChatRoomService(
             $this->db,
@@ -119,6 +126,12 @@ final class Platform12ChatRealtimeTest extends TestCase
             $this->db->createCommand('DELETE FROM core.accounts WHERE id = CAST(:a AS uuid)', [':a' => $aid])->execute();
         }
         if ($this->bulkPersonIds !== []) {
+            $params = [':ids' => '{' . implode(',', $this->bulkPersonIds) . '}'];
+            $this->db->createCommand(
+                'DELETE FROM core.account_roles WHERE account_id IN (SELECT id FROM core.accounts WHERE person_id = ANY(CAST(:ids AS uuid[])))',
+                $params,
+            )->execute();
+            $this->db->createCommand('DELETE FROM core.accounts WHERE person_id = ANY(CAST(:ids AS uuid[]))', $params)->execute();
             $this->db->createCommand(
                 'DELETE FROM core.persons WHERE id = ANY(CAST(:ids AS uuid[]))',
                 [':ids' => '{' . implode(',', $this->bulkPersonIds) . '}'],
@@ -165,15 +178,25 @@ final class Platform12ChatRealtimeTest extends TestCase
         )->execute();
 
         $tokenHashHex = bin2hex(random_bytes(32));
-        $securityStamp = (string) $this->db->createCommand('SELECT uuidv7()::text')->queryScalar();
         $sessionId = (string) $this->db->createCommand(
             "INSERT INTO core.auth_sessions (account_id, session_token_hash, security_stamp, authentication_method, client_type, access_expires_at, expires_at)
-             VALUES (CAST(:a AS uuid), decode(:th, 'hex'), CAST(:ss AS uuid), 'password', 'web', now() + interval '1 hour', now() + interval '1 day') RETURNING id::text",
-            [':a' => $accountId, ':th' => $tokenHashHex, ':ss' => $securityStamp],
+             SELECT id, decode(:th, 'hex'), security_stamp, 'password', 'web', now() + interval '1 hour', now() + interval '1 day'
+             FROM core.accounts WHERE id = CAST(:a AS uuid) RETURNING id::text",
+            [':a' => $accountId, ':th' => $tokenHashHex],
         )->queryScalar();
 
         $identity = new AuthenticatedIdentity($accountId, $personId, $sessionId, [], [], 'en-US', 'UTC');
         return ['personId' => $personId, 'accountId' => $accountId, 'sessionId' => $sessionId, 'identity' => $identity];
+    }
+
+    /** @param array{accountId:string,personId:string,...} $member */
+    private function linkStudentAccount(string $orgId, string $studentId, array $member): void
+    {
+        $this->db->createCommand(
+            'INSERT INTO education.student_accounts (organization_id, student_id, account_id, person_id)
+             VALUES (CAST(:org AS uuid), CAST(:student AS uuid), CAST(:account AS uuid), CAST(:person AS uuid))',
+            [':org' => $orgId, ':student' => $studentId, ':account' => $member['accountId'], ':person' => $member['personId']],
+        )->execute();
     }
 
     public function testGate04EducationChatIsolationAndMembershipRevocation(): void
@@ -210,6 +233,8 @@ final class Platform12ChatRealtimeTest extends TestCase
             [':o' => $orgId, ':a' => $teacher2['accountId'], ':p' => $student2['personId']],
         )->queryScalar();
 
+        $this->linkStudentAccount($orgId, $s1Id, $student1);
+        $this->linkStudentAccount($orgId, $s2Id, $student2);
         $group1Id = (string) $this->db->createCommand(
             "INSERT INTO education.groups (organization_id, owner_account_id, owner_person_id, name) VALUES (CAST(:o AS uuid), CAST(:a AS uuid), CAST(:p AS uuid), 'Group 1') RETURNING id::text",
             [':o' => $orgId, ':a' => $teacher1['accountId'], ':p' => $teacher1['personId']],
@@ -329,6 +354,35 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
+    public function testRealtimeKeepsTheOriginalActivePersonAndSession(): void
+    {
+        $orgId = $this->createOrg('session');
+        $member = $this->createMember($orgId, 'Workspace Member', 'core.member');
+        $other = $this->createMember($orgId, 'Another Member', 'core.member');
+        $account = $member['accountId'];
+        $person = $member['personId'];
+        $session = $member['sessionId'];
+        self::assertTrue($this->authorizer->canConnect($account, $person, $session, $orgId));
+        self::assertFalse($this->authorizer->canConnect($account, $person, '', $orgId));
+        self::assertFalse($this->authorizer->canConnect($account, $person, $other['sessionId'], $orgId));
+        self::assertFalse($this->authorizer->canConnect($account, $other['personId'], $session, $orgId));
+
+        $tickets = new RealtimeService($this->db, $this->redis, $this->authorizer, 'test-secret');
+        $ticket = $tickets->issueWsTicket($member['identity'], $orgId)['ticket'];
+        $this->db->createCommand(
+            "UPDATE core.accounts SET locked_until = now() + interval '5 minutes' WHERE id = CAST(:id AS uuid)",
+            [':id' => $account],
+        )->execute();
+        self::assertFalse($this->authorizer->canConnect($account, $person, $session, $orgId));
+        self::assertNull($tickets->verifyWsTicket($ticket));
+        $this->db->createCommand('UPDATE core.accounts SET locked_until = NULL WHERE id = CAST(:id AS uuid)', [':id' => $account])->execute();
+        self::assertSame($session, $tickets->verifyWsTicket($ticket)['sessionId'] ?? null);
+        self::assertNull($tickets->verifyWsTicket($ticket));
+
+        $this->db->createCommand('UPDATE core.accounts SET security_stamp = uuidv4() WHERE id = CAST(:id AS uuid)', [':id' => $account])->execute();
+        self::assertFalse($this->authorizer->canConnect($account, $person, $session, $orgId));
+    }
+
     public function testGate05ChannelAuthorizerAndSessionRevocationAndWebSocketLimits(): void
     {
         $orgId = $this->createOrg('gate05');
@@ -366,9 +420,9 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
 
         // Session revocation check
-        $this->assertTrue($this->realtime->isConnectionStillAuthorized($assignedStudent['accountId'], $assignedStudent['personId'], $assignedStudent['sessionId'], $orgId));
+        $this->assertTrue($this->authorizer->canConnect($assignedStudent['accountId'], $assignedStudent['personId'], $assignedStudent['sessionId'], $orgId));
         $this->db->createCommand('UPDATE core.auth_sessions SET revoked_at = now() WHERE id = CAST(:s AS uuid)', [':s' => $assignedStudent['sessionId']])->execute();
-        $this->assertFalse($this->realtime->isConnectionStillAuthorized($assignedStudent['accountId'], $assignedStudent['personId'], $assignedStudent['sessionId'], $orgId));
+        $this->assertFalse($this->authorizer->canConnect($assignedStudent['accountId'], $assignedStudent['personId'], $assignedStudent['sessionId'], $orgId));
 
         // WebSocketServer limits & RFC 6455 close 1009 / 4001 over socket pair
         $this->assertSame(2000, WebSocketServer::MAX_CLIENTS);
@@ -488,6 +542,46 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
+    public function testChatUsesTheSamePublicNameForContactsRoomsHistoryAndDelivery(): void
+    {
+        $org = $this->createOrg('personal-name');
+        $sender = $this->createMember($org, 'Private account label', 'core.admin');
+        $reader = $this->createMember($org, 'Reader', 'core.admin');
+        $params = [':person' => $sender['personId']];
+        $this->db->createCommand(
+            "UPDATE core.persons SET given_name = '', family_name = '', display_name = NULL,
+                personal_name_pending = true WHERE id = CAST(:person AS uuid)",
+            $params,
+        )->execute();
+        $contacts = $this->chat->contacts($reader['identity'], $org, null);
+        self::assertSame($sender['personId'], $contacts['items'][0]['personId']);
+        self::assertSame('', $contacts['items'][0]['name']);
+        $room = $this->chat->createRoom($reader['identity'], $org, [
+            'roomType' => 'direct', 'memberPersonIds' => [$sender['personId']],
+        ]);
+        self::assertSame('', $room['peerName']);
+        $roomId = (string) $room['id'];
+        $message = $this->chat->sendMessage($sender['identity'], $org, $roomId, ['body' => 'Hello']);
+        self::assertSame('', $message['senderName']);
+        self::assertSame('', $this->db->createCommand(
+            "SELECT payload->'message'->>'senderName' FROM realtime.outbox_events
+             WHERE organization_id = CAST(:org AS uuid) AND event_type = 'chat.message.created'",
+            [':org' => $org],
+        )->queryScalar());
+        foreach (['' => null, 'First' => null, 'Alias' => 'Alias'] as $expected => $alias) {
+            if ($expected !== '') {
+                $this->db->createCommand(
+                    "UPDATE core.persons SET given_name = 'First', display_name = :alias WHERE id = CAST(:person AS uuid)",
+                    $params + [':alias' => $alias],
+                )->execute();
+            }
+            $rooms = $this->chat->listRooms($reader['identity'], $org, []);
+            self::assertSame($expected, $rooms['items'][0]['peerName']);
+            $history = $this->chat->listMessages($reader['identity'], $org, $roomId, []);
+            self::assertSame($expected, $history['items'][0]['senderName']);
+        }
+    }
+
     public function testLargeHistoryUsesStableCursorsAndKeepsDeletedMessagesOutOfReplay(): void
     {
         $org = $this->createOrg('history');
@@ -544,6 +638,51 @@ final class Platform12ChatRealtimeTest extends TestCase
         $history = $this->realtime->sinceSeq($reader['accountId'], $reader['personId'], $org, 'room:' . $room, 0);
         self::assertNotContains('chat.message.created', array_column($history, 'eventType'));
         self::assertSame('Message 2400', $this->chat->listMessages($reader['identity'], $org, $room, ['limit' => 1])['items'][0]['body']);
+
+        $channel = 'room:' . $room;
+        $cursor = $this->realtime->latestSeq($org);
+        $otherRoom = (string) $this->chat->createRoom($sender['identity'], $org, [
+            'roomType' => 'group', 'title' => 'Other conversation',
+        ])['id'];
+        $otherMessage = $this->chat->sendMessage($sender['identity'], $org, $otherRoom, ['body' => 'Other room']);
+        foreach ([$sent['id'], $otherMessage['id'], 'invalid'] as $hidden) {
+            $this->realtime->publish($org, $channel, 'chat.message.updated', ['roomId' => $room], aggregateId: $hidden);
+        }
+        $visible = $this->chat->sendMessage($sender['identity'], $org, $room, ['body' => 'Visible after hidden messages']);
+        $page = $this->realtime->sinceSeq($reader['accountId'], $reader['personId'], $org, $channel, $cursor, 1);
+        self::assertSame([$visible['id']], array_column($page, 'aggregateId'));
+    }
+
+    public function testChatOrganizationsIgnoreFormerRoomAndRevokedChatPermission(): void
+    {
+        $first = $this->createOrg('a-first');
+        $second = $this->createOrg('b-room');
+        $member = $this->createMember($first, 'Chat Discovery', 'core.member');
+        $this->db->createCommand(
+            'INSERT INTO core.organization_memberships (organization_id, person_id) VALUES (CAST(:org AS uuid), CAST(:person AS uuid))',
+            [':org' => $second, ':person' => $member['personId']],
+        )->execute();
+        $room = $this->chat->createRoom($member['identity'], $second, [
+            'roomType' => 'group',
+            'title' => 'Chat discovery group',
+            'memberPersonIds' => [],
+        ]);
+        $roomId = (string) $room['id'];
+        $ids = fn(): array => array_column($this->chat->myOrganizations($member['identity'], $roomId)['items'], 'id');
+        self::assertSame([$second, $first], $ids());
+        $this->db->createCommand(
+            'DELETE FROM core.organization_memberships WHERE organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid)',
+            [':org' => $second, ':person' => $member['personId']],
+        )->execute();
+        self::assertSame([$first], $ids());
+        $this->db->createCommand('DELETE FROM core.account_roles WHERE account_id = CAST(:id AS uuid)', [':id' => $member['accountId']])->execute();
+        self::assertFalse($this->authorizer->canConnect($member['accountId'], $member['personId'], $member['sessionId'], $first));
+        try {
+            $ids();
+            self::fail('Chat discovery must honor the latest chat.use decision.');
+        } catch (HttpError $e) {
+            self::assertSame(403, $e->status);
+        }
     }
 
     public function testGateChatMembershipRequiresActiveOrganizationMember(): void
@@ -598,6 +737,7 @@ final class Platform12ChatRealtimeTest extends TestCase
             'INSERT INTO education.students (organization_id, owner_account_id, person_id) VALUES (CAST(:o AS uuid), CAST(:a AS uuid), CAST(:p AS uuid)) RETURNING id::text',
             [':o' => $orgId, ':a' => $teacher['accountId'], ':p' => $student['personId']],
         )->queryScalar();
+        $this->linkStudentAccount($orgId, $sid, $student);
         $gid = (string) $this->db->createCommand(
             "INSERT INTO education.groups (organization_id, owner_account_id, owner_person_id, name) VALUES (CAST(:o AS uuid), CAST(:a AS uuid), CAST(:p AS uuid), 'Perf Group') RETURNING id::text",
             [':o' => $orgId, ':a' => $teacher['accountId'], ':p' => $teacher['personId']],
@@ -736,6 +876,23 @@ final class Platform12ChatRealtimeTest extends TestCase
         );
     }
 
+    /** @param list<string> $personIds */
+    private function contactAccounts(array $personIds): void
+    {
+        array_push($this->bulkPersonIds, ...$personIds);
+        $this->db->createCommand(
+            "WITH accounts AS (
+                INSERT INTO core.accounts (person_id, account_type, status, label)
+                SELECT person_id::uuid, 'human', 'active', 'Directory fixture'
+                FROM jsonb_array_elements_text(CAST(:ids AS jsonb)) AS ids(person_id)
+                RETURNING id
+             )
+             INSERT INTO core.account_roles(account_id, role_id)
+             SELECT a.id, r.id FROM accounts a CROSS JOIN core.roles r WHERE r.code = 'core.member'",
+            [':ids' => json_encode($personIds, JSON_THROW_ON_ERROR)],
+        )->execute();
+    }
+
     public function testContactPaginationScalesToTenThousandMembers(): void
     {
         $org = $this->createOrg('contacts-10k');
@@ -751,7 +908,7 @@ final class Platform12ChatRealtimeTest extends TestCase
              RETURNING person_id::text",
             [':org' => $org],
         )->queryColumn();
-        $this->bulkPersonIds = array_values(array_map(static fn(mixed $id): string => (string) $id, $ids));
+        $this->contactAccounts(array_values(array_map(static fn(mixed $id): string => (string) $id, $ids)));
         self::assertCount(10000, $this->bulkPersonIds);
 
         $first = $this->chat->contacts($actor['identity'], $org, null, ['limit' => 100, 'offset' => 0]);
@@ -794,7 +951,7 @@ final class Platform12ChatRealtimeTest extends TestCase
             'INSERT INTO core.persons (given_name, family_name, display_name) VALUES (:g, :f, :d) RETURNING id::text',
             [':g' => $givenName, ':f' => $familyName, ':d' => $displayName],
         )->queryScalar();
-        $this->createdPersonIds[] = $personId;
+        $this->contactAccounts([$personId]);
         $this->db->createCommand(
             'INSERT INTO core.organization_memberships (organization_id, person_id) VALUES (CAST(:o AS uuid), CAST(:p AS uuid))',
             [':o' => $orgId, ':p' => $personId],
@@ -995,12 +1152,11 @@ final class Platform12ChatRealtimeTest extends TestCase
         self::assertSame(1, $count);
     }
 
-    public function testDuplicateRealtimeEventIsDeliveredOncePerConnection(): void
+    /** @return array{WebSocketServer, resource, resource} */
+    private function connectedUserSocket(string $org, array $member): array
     {
-        $org = $this->createOrg('dedupe');
-        $member = $this->createMember($org, 'Dedupe Member', 'core.admin');
         $server = new WebSocketServer($this->realtime, $this->authorizer);
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $pair = stream_socket_pair(PHP_OS_FAMILY === 'Windows' ? STREAM_PF_INET : STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         self::assertIsArray($pair);
         [$serverSock, $clientSock] = $pair;
         stream_set_blocking($serverSock, false);
@@ -1024,6 +1180,318 @@ final class Platform12ChatRealtimeTest extends TestCase
                 'lastAuthCheckAt' => microtime(true),
             ],
         ]);
+        return [$server, $serverSock, $clientSock];
+    }
+
+    public function testInboxFiltersDeletedMessagesBeforeCountsAndPagingAndStillWorksWithoutChat(): void
+    {
+        $org = $this->createOrg('notice-visibility');
+        $sender = $this->createMember($org, 'Sender', 'core.admin');
+        $reader = $this->createMember($org, 'Reader', 'core.member');
+        $room = (string) $this->chat->createRoom($sender['identity'], $org, [
+            'roomType' => 'group', 'title' => 'Inbox', 'memberPersonIds' => [$reader['personId']],
+        ])['id'];
+        $first = $this->chat->sendMessage($sender['identity'], $org, $room, ['body' => 'First entry']);
+        $second = $this->chat->sendMessage($sender['identity'], $org, $room, ['body' => 'Private second entry']);
+        $page = fn() => $this->notifications->listNotifications(
+            $reader['identity'],
+            $org,
+            ['category' => 'message', 'limit' => 1, 'includeTotal' => true],
+        );
+        $before = $page();
+        self::assertSame(2, $before['total']);
+        self::assertSame([$second['id']], array_column($before['items'], 'messageId'));
+        $this->chat->deleteMessage($reader['identity'], $org, $room, $second['id']);
+        $after = $page();
+        self::assertSame(1, $after['total']);
+        self::assertSame([$first['id']], array_column($after['items'], 'messageId'));
+        self::assertFalse($after['hasMore']);
+        self::assertSame($before['unreadCount'] - 1, $after['unreadCount']);
+
+        $transaction = $this->db->beginTransaction();
+        try {
+            $this->modules->setEnabled('chat', false);
+            self::assertSame(0, $page()['total']);
+            $notice = $this->notifications->notify($org, $reader['personId'], 'system', 'fixture', 'Service update');
+            self::assertIsArray($notice);
+            $system = $this->notifications->listNotifications($reader['identity'], $org, ['category' => 'system']);
+            self::assertContains($notice['id'], array_column($system['items'], 'id'));
+        } finally {
+            $transaction->rollBack();
+        }
+        self::assertSame(1, $page()['total']);
+    }
+
+    public function testMissingEducationalResourcesDoNotBlockTheNextAuthorizedPrivateEvent(): void
+    {
+        $org = $this->createOrg('private-resources');
+        $member = $this->createMember($org, 'Subscriber', 'core.member');
+        $person = $member['personId'];
+        $channel = 'user:' . $person;
+        [$server, $serverSock, $clientSock] = $this->connectedUserSocket($org, $member);
+        $transaction = $this->db->beginTransaction();
+        try {
+            $start = $this->realtime->latestSeq($org);
+            $dispatch = new ReflectionMethod(WebSocketServer::class, 'dispatchEventToClients');
+            $emit = fn(string $type, array $payload) => $this->realtime->publish($org, $channel, $type, $payload, targetPersonIds: [$person]);
+            $hidden = [
+                $emit('classroom.session.updated', ['deviceId' => $org, 'sessionId' => $person]),
+                $emit('classroom.device.updated', ['deviceId' => $org]),
+                $emit('storage.file.changed', ['fileId' => $person]),
+                $emit('classroom.session.updated', []),
+                $emit('storage.file.changed', ['fileId' => 'invalid']),
+            ];
+            $allowed = $emit('workspace.trash.updated', ['action' => 'moved', 'trashId' => $org]);
+            foreach ([...$hidden, $allowed] as $event) {
+                $dispatch->invoke($server, $event->toArray());
+            }
+            $raw = (string) stream_get_contents($clientSock);
+            foreach ($hidden as $private) {
+                self::assertStringNotContainsString($private->eventId, $raw);
+            }
+            self::assertStringNotContainsString('unsubscribed', $raw);
+            self::assertStringContainsString($allowed->eventId, $raw);
+            $history = $this->realtime->sinceSeq($member['accountId'], $person, $org, $channel, $start, 1);
+            self::assertSame([$allowed->eventId], array_column($history, 'eventId'));
+        } finally {
+            $transaction->rollBack();
+            if (is_resource($serverSock)) {
+                fclose($serverSock);
+            }
+            fclose($clientSock);
+        }
+    }
+
+    public function testOpenUserChannelSuppressesDisabledModulesButKeepsOtherEvents(): void
+    {
+        $org = $this->createOrg('module-switches');
+        $member = $this->createMember($org, 'Subscriber', 'core.admin');
+        $person = $member['personId'];
+        $channel = 'user:' . $person;
+        [$server, $serverSock, $clientSock] = $this->connectedUserSocket($org, $member);
+        $transaction = $this->db->beginTransaction();
+        try {
+            $room = $this->chat->createRoom($member['identity'], $org, ['roomType' => 'group', 'title' => 'Saved draft']);
+            $start = $this->realtime->latestSeq($org);
+            $dispatch = new ReflectionMethod(WebSocketServer::class, 'dispatchEventToClients');
+            $emit = fn(string $type, array $payload) => $this->realtime->publish($org, $channel, $type, $payload, targetPersonIds: [$person]);
+            $draft = $emit('chat.draft.updated', ['roomId' => $room['id'], 'draftText' => 'Private draft']);
+            $message = $emit('notification.created', ['category' => 'message']);
+            $read = $emit('notifications.updated', ['action' => 'room_read']);
+            $other = $emit('notification.created', ['category' => 'system']);
+            $this->modules->setEnabled('chat', false);
+            foreach ([$draft, $message, $read, $other] as $event) {
+                $dispatch->invoke($server, $event->toArray());
+            }
+            $raw = (string) stream_get_contents($clientSock);
+            self::assertStringNotContainsString('Private draft', $raw);
+            self::assertStringNotContainsString('room_read', $raw);
+            self::assertStringNotContainsString($message->eventId, $raw);
+            self::assertStringContainsString($other->eventId, $raw);
+            $this->modules->setEnabled('notifications', false);
+            $delayed = $emit('notification.read', []);
+            $workspace = $emit('workspace.trash.updated', ['action' => 'moved', 'trashId' => $room['id']]);
+            foreach ([$delayed, $workspace] as $event) {
+                $dispatch->invoke($server, $event->toArray());
+            }
+            $raw = (string) stream_get_contents($clientSock);
+            self::assertStringNotContainsString('notification.read', $raw);
+            self::assertStringNotContainsString('unsubscribed', $raw);
+            self::assertStringContainsString($workspace->eventId, $raw);
+            $history = fn() => $this->realtime->sinceSeq($member['accountId'], $person, $org, $channel, $start, 1);
+            self::assertSame([$workspace->eventId], array_column($history(), 'eventId'));
+            $this->modules->setEnabled('chat', true);
+            self::assertSame([$draft->eventId], array_column($history(), 'eventId'));
+            $dispatch->invoke($server, $draft->toArray());
+            self::assertStringContainsString('Private draft', (string) stream_get_contents($clientSock));
+        } finally {
+            $transaction->rollBack();
+            if (is_resource($serverSock)) {
+                fclose($serverSock);
+            }
+            fclose($clientSock);
+        }
+    }
+
+    public function testAnOpenUserChannelDropsDelayedActivityAfterLeavingItsRoom(): void
+    {
+        $org = $this->createOrg('activity-events');
+        $owner = $this->createMember($org, 'Room owner', 'core.admin');
+        $member = $this->createMember($org, 'Subscriber', 'education.teacher');
+        $person = $member['personId'];
+        $channel = 'user:' . $person;
+        [$server, $serverSock, $clientSock] = $this->connectedUserSocket($org, $member);
+        $transaction = $this->db->beginTransaction();
+        try {
+            $room = $this->chat->createRoom($owner['identity'], $org, [
+                'roomType' => 'group', 'title' => 'Activity group', 'memberPersonIds' => [$person],
+            ]);
+            $activity = $this->activities->createActivity($owner['identity'], $org, [
+                'pluginCode' => 'platform-typing', 'title' => 'Private typing activity', 'visibility' => 'private', 'publish' => true,
+            ]);
+            $start = $this->realtime->latestSeq($org);
+            $assignment = $this->activities->assignActivity(
+                $owner['identity'],
+                $org,
+                $activity['id'],
+                ['targetType' => 'room', 'targetId' => $room['id']],
+            );
+            $history = fn() => $this->realtime->sinceSeq($member['accountId'], $person, $org, $channel, $start);
+            $events = array_values(array_filter($history(), static fn(array $e): bool => $e['eventType'] === 'activity.assigned'));
+            self::assertCount(1, $events);
+            $dispatch = new ReflectionMethod(WebSocketServer::class, 'dispatchEventToClients');
+            $dispatch->invoke($server, $events[0]);
+            self::assertStringContainsString($assignment['id'], (string) stream_get_contents($clientSock));
+            $delayed = $this->realtime->publish(
+                $org,
+                $channel,
+                'activity.assigned',
+                $events[0]['payload'],
+                $owner['accountId'],
+                $owner['personId'],
+                [$person],
+                'activity_assignment',
+                $assignment['id'],
+            );
+
+            $this->chat->leaveRoom($member['identity'], $org, $room['id']);
+            self::assertTrue($this->authorizer->canSubscribe($member['accountId'], $person, $org, $channel));
+            self::assertNotContains('activity.assigned', array_column($history(), 'eventType'));
+            $dispatch->invoke($server, $delayed->toArray());
+            $next = $this->realtime->publish($org, $channel, 'notification.read', [], targetPersonIds: [$person]);
+            $dispatch->invoke($server, $next->toArray());
+            $raw = (string) stream_get_contents($clientSock);
+            self::assertStringNotContainsString('activity.assigned', $raw);
+            self::assertStringNotContainsString($assignment['id'], $raw);
+            self::assertStringNotContainsString('unsubscribed', $raw);
+            self::assertStringContainsString('notification.read', $raw);
+        } finally {
+            $transaction->rollBack();
+            if (is_resource($serverSock)) {
+                fclose($serverSock);
+            }
+            fclose($clientSock);
+        }
+    }
+
+    public function testWorkspaceEventsRespectCurrentPermissionOnReplayAndAnOpenConnection(): void
+    {
+        $org = $this->createOrg('workspace-events');
+        $member = $this->createMember($org, 'Workspace subscriber', 'education.teacher');
+        $owner = $this->createMember($org, 'Room owner', 'core.admin');
+        $account = $member['accountId'];
+        $person = $member['personId'];
+        $channel = 'user:' . $person;
+        [$server, $serverSock, $clientSock] = $this->connectedUserSocket($org, $member);
+        $transaction = $this->db->beginTransaction();
+        try {
+            $room = $this->chat->createRoom($owner['identity'], $org, [
+                'roomType' => 'group', 'title' => 'Shared channel', 'memberPersonIds' => [$person],
+            ]);
+            $start = $this->realtime->latestSeq($org);
+            $operationId = (string) $this->db->createCommand('SELECT uuidv7()::text')->queryScalar();
+            $private = [
+                'id' => $operationId, 'organizationId' => $org, 'actionKey' => 'workspace.preference.set',
+                'status' => 'undoable', 'revision' => 3, 'canCancel' => false, 'canRetry' => false,
+                'accountId' => $account, 'personId' => $person,
+                'payload' => ['value' => 'private input'], 'result' => ['previousValue' => 'private value'],
+                'errorMessage' => 'private diagnostic',
+            ];
+            $event = $this->realtime->publish(
+                $org,
+                $channel,
+                'workspace.operation.updated',
+                $private,
+                $account,
+                $person,
+                [$person],
+            );
+            self::assertSame($operationId, $event->payload['id']);
+            self::assertSame(3, $event->payload['revision']);
+            self::assertFalse($event->payload['canCancel']);
+            self::assertFalse($event->payload['canRetry']);
+            foreach (['payload', 'result', 'accountId', 'personId'] as $field) {
+                self::assertArrayNotHasKey($field, $event->payload);
+            }
+            self::assertNull($event->payload['errorMessage']);
+
+            $common = [
+                'organizationId' => $org, 'channel' => $channel, 'actorAccountId' => $account,
+                'actorPersonId' => $person, 'targetPersonIds' => [$person],
+            ];
+            [$trash, $chat] = $this->realtime->publishBatch([
+                $common + [
+                    'eventType' => 'workspace.trash.updated',
+                    'payload' => ['action' => 'moved', 'trashItem' => ['id' => $operationId, 'title' => 'private file']],
+                ],
+                $common + ['eventType' => 'chat.room.updated', 'payload' => ['roomId' => $room['id']]],
+            ]);
+            self::assertSame('moved', $trash->payload['action']);
+            self::assertSame($operationId, $trash->payload['trashId']);
+            self::assertArrayNotHasKey('trashItem', $trash->payload);
+
+            // Replay an event written before the compact projection was introduced.
+            $this->db->createCommand(
+                'UPDATE realtime.outbox_events SET payload=CAST(:data AS jsonb) WHERE seq=:seq',
+                [':data' => json_encode(['operation' => $private], JSON_THROW_ON_ERROR), ':seq' => $event->seq],
+            )->execute();
+            $history = fn(int $limit): array => $this->realtime->sinceSeq($account, $person, $org, $channel, $start, $limit);
+            $visible = $history(3);
+            self::assertCount(3, $visible);
+            self::assertSame($room['id'], $visible[2]['payload']['roomId']);
+            $stored = $event->payload;
+            $replayed = $visible[0]['payload'];
+            ksort($stored);
+            ksort($replayed);
+            self::assertSame($stored, $replayed);
+            self::assertNull($visible[0]['actorAccountId']);
+            self::assertNull($visible[0]['actorPersonId']);
+            self::assertStringNotContainsString('private', json_encode($visible, JSON_THROW_ON_ERROR));
+            $dispatch = new ReflectionMethod(WebSocketServer::class, 'dispatchEventToClients');
+            $old = $event->toArray();
+            $old['payload'] = $private;
+            $dispatch->invoke($server, $old);
+            $raw = (string) stream_get_contents($clientSock);
+            self::assertStringContainsString('workspace.operation.updated', $raw);
+            self::assertStringNotContainsString('private', $raw);
+
+            // Keep the subscription, session, organization membership and Chat permission.
+            $role = $this->db->createCommand(
+                "INSERT INTO core.roles(code,name) VALUES(:code,'Realtime and Chat') RETURNING id::text",
+                [':code' => 'test.chat.' . bin2hex(random_bytes(6))],
+            )->queryScalar();
+            self::assertSame(2, $this->db->createCommand(
+                "INSERT INTO core.role_permissions(role_id,permission_id) SELECT CAST(:role AS uuid),id
+                 FROM core.permissions WHERE code IN ('realtime.connect','chat.use')",
+                [':role' => $role],
+            )->execute());
+            $this->db->createCommand(
+                'UPDATE core.account_roles SET role_id=CAST(:role AS uuid) WHERE account_id=CAST(:account AS uuid)',
+                [':role' => $role, ':account' => $account],
+            )->execute();
+            self::assertFalse($this->authorizer->canReceiveWorkspaceEvents($account));
+            self::assertTrue($this->authorizer->canSubscribe($account, $person, $org, $channel));
+            self::assertSame(['chat.room.updated'], array_column($history(1), 'eventType'));
+            $dispatch->invoke($server, $trash->toArray());
+            $dispatch->invoke($server, $chat->toArray());
+            $raw = (string) stream_get_contents($clientSock);
+            self::assertStringNotContainsString('workspace.', $raw);
+            self::assertStringNotContainsString('unsubscribed', $raw);
+            self::assertStringContainsString('chat.room.updated', $raw);
+        } finally {
+            $transaction->rollBack();
+            if (is_resource($serverSock)) {
+                fclose($serverSock);
+            }
+            fclose($clientSock);
+        }
+    }
+
+    public function testDuplicateRealtimeEventIsDeliveredOncePerConnection(): void
+    {
+        $org = $this->createOrg('dedupe');
+        $member = $this->createMember($org, 'Dedupe Member', 'core.admin');
+        [$server, $serverSock, $clientSock] = $this->connectedUserSocket($org, $member);
         $event = [
             'organizationId' => $org,
             'channel' => 'user:' . $member['personId'],
@@ -1037,7 +1505,8 @@ final class Platform12ChatRealtimeTest extends TestCase
         usleep(10_000);
         $raw = (string) stream_get_contents($clientSock);
         self::assertSame(1, substr_count($raw, 'chat.test.dedupe'));
-        @fclose($clientSock);
+        fclose($serverSock);
+        fclose($clientSock);
     }
 
     public function testWebSocketSubscriberAuthenticatesAndSubscribes(): void

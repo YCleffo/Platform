@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace App\Workspace\Application;
 
 use App\Chat\Application\ChatService;
+use App\Core\Account\Application\AccountRepository;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Rbac\Application\PermissionService;
+use App\Media\Application\MediaError;
+use App\Media\Application\MediaScope;
+use App\Media\Application\MediaService;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use App\Workspace\Domain\WorkspaceAccess;
-use Throwable;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class WorkspaceOperationService
@@ -23,8 +27,10 @@ final readonly class WorkspaceOperationService
         private WorkspaceAccess $access,
         private WorkspaceTrashService $trash,
         private WorkspacePreferencesService $preferences,
-        private WorkspaceAudit $audit,
-        private RealtimeService $realtime,
+        private WorkspaceOperationLog $log,
+        private AccountRepository $accounts,
+        private PermissionService $permissions,
+        private MediaService $media,
         private NotificationsService $notifications,
         private ChatService $chat,
     ) {}
@@ -60,13 +66,17 @@ final readonly class WorkspaceOperationService
             ? RealtimeService::assertUuid($rawEntityId, 'entityId')
             : null;
 
-        /** @var array<string, mixed> $payload */
-        $payload = is_array($input['payload'] ?? null)
+        $fields = is_array($input['payload'] ?? null)
             ? $input['payload']
             : (is_array($input['params'] ?? null) ? $input['params'] : []);
+        $payload = [];
+        foreach ($fields as $key => $value) {
+            if (!is_string($key)) {
+                throw new HttpError(422, 'invalid_operation');
+            }
+            $payload[$key] = $value;
+        }
         $confirmDangerous = ($input['confirmDangerous'] ?? $input['confirmed'] ?? false) === true;
-
-        $this->assertActionSupported($actionKey);
 
         // Security, auth, finance, and destructive purge actions MUST NEVER be deferred or fake-undoable.
         $isHighRiskNonDeferrable = self::isHighRiskAction($actionKey);
@@ -76,6 +86,14 @@ final readonly class WorkspaceOperationService
 
         if ((in_array($mode, ['irreversible', 'confirmed'], true) || $isHighRiskNonDeferrable) && !$confirmDangerous) {
             throw new HttpError(422, 'confirmation_required');
+        }
+        if (!in_array($actionKey, [...WorkspaceOperationLog::DEFERRABLE, 'trash.purge', 'trash.empty'], true)) {
+            throw new HttpError(422, 'unsupported_action_key');
+        }
+        if (($rawEntityType !== null && !is_string($rawEntityType))
+            || $entityType === 'workspace.upload' || strlen($entityType) > 80
+            || ($entityType !== '' && preg_match('/\A[a-z0-9]+(?:[._-][a-z0-9]+)*\z/', $entityType) !== 1)) {
+            throw new HttpError(422, 'invalid_operation');
         }
 
         $delaySeconds = 0;
@@ -88,6 +106,8 @@ final readonly class WorkspaceOperationService
             }
         }
 
+        // The Trash owner commits the deletion before cleaning up external storage.
+        $purgeResult = null;
         $isPurge = $actionKey === 'trash.purge';
         $isEmptyTrash = $actionKey === 'trash.empty';
         if ($isPurge || $isEmptyTrash) {
@@ -97,41 +117,11 @@ final readonly class WorkspaceOperationService
             $purgeResult = $isPurge
                 ? $this->trash->deletePermanent($identity, $orgId, $entityId)
                 : $this->trash->emptyTrash($identity, $orgId);
-            $op = $this->insertOperation(
-                orgId: $orgId,
-                accountId: $identity->accountId,
-                personId: $personId,
-                actionKey: $actionKey,
-                entityType: $entityType !== '' ? $entityType : (string) ($purgeResult['entityType'] ?? 'workspace.trash'),
-                entityId: $entityId,
-                payload: $payload,
-                mode: $mode,
-                status: 'completed',
-                undoDeadlineSql: null,
-                executeDelaySeconds: null,
-                result: $purgeResult,
-                finalized: true,
-            );
-            $this->audit->record(
-                action: 'workspace.action.executed',
-                actorAccountId: $identity->accountId,
-                resourceType: 'workspace.operation',
-                resourceId: (string) $op['id'],
-                metadata: [
-                    'organizationId' => $orgId,
-                    'actionKey' => $actionKey,
-                    'mode' => (string) $op['mode'],
-                    'status' => (string) $op['status'],
-                    'entityType' => (string) $op['entityType'],
-                    'entityId' => $entityId,
-                    'revision' => (int) $op['revision'],
-                ],
-            );
-            $this->publishOperationUpdated($op);
-            return $op;
+            $entityType = (string) ($purgeResult['entityType'] ?? 'workspace.trash');
+            $payload = [];
         }
 
-        $op = $this->db->transaction(function () use (
+        return $this->log->change('workspace.action.executed', function () use (
             $identity,
             $orgId,
             $personId,
@@ -141,65 +131,22 @@ final readonly class WorkspaceOperationService
             $payload,
             $mode,
             $delaySeconds,
+            $purgeResult,
         ): array {
-            if ($mode === 'deferred') {
-                return $this->insertOperation(
-                    orgId: $orgId,
-                    accountId: $identity->accountId,
-                    personId: $personId,
-                    actionKey: $actionKey,
-                    entityType: $entityType,
-                    entityId: $entityId,
-                    payload: $payload,
-                    mode: 'deferred',
-                    status: 'pending',
-                    undoDeadlineSql: null,
-                    executeDelaySeconds: $delaySeconds,
-                    result: [],
-                    finalized: false,
-                );
-            }
-
-            if ($mode === 'background') {
-                $result = $this->applyEffect($identity, $orgId, $personId, $actionKey, $entityType, $entityId, $payload);
-                $status = ($payload['initialStatus'] ?? null) === 'running' ? 'running' : 'completed';
-                return $this->insertOperation(
-                    orgId: $orgId,
-                    accountId: $identity->accountId,
-                    personId: $personId,
-                    actionKey: $actionKey,
-                    entityType: $entityType,
-                    entityId: $entityId,
-                    payload: $payload,
-                    mode: 'background',
-                    status: $status,
-                    undoDeadlineSql: null,
-                    executeDelaySeconds: null,
-                    result: $result,
-                    finalized: $status === 'completed',
-                );
-            }
-
-            $result = $this->applyEffect($identity, $orgId, $personId, $actionKey, $entityType, $entityId, $payload);
-
-            if ($mode === 'reversible') {
-                return $this->insertOperation(
-                    orgId: $orgId,
-                    accountId: $identity->accountId,
-                    personId: $personId,
-                    actionKey: $actionKey,
-                    entityType: $entityType,
-                    entityId: $entityId,
-                    payload: $payload,
-                    mode: 'reversible',
-                    status: 'undoable',
-                    undoDeadlineSql: sprintf("now() + interval '%d seconds'", self::UNDO_WINDOW_SECONDS),
-                    executeDelaySeconds: null,
-                    result: $result,
-                    finalized: false,
-                );
-            }
-
+            $result = $mode === 'deferred' ? [] : ($purgeResult ?? $this->applyEffect(
+                $identity,
+                $orgId,
+                $actionKey,
+                $entityType,
+                $entityId,
+                $payload,
+            ));
+            // A caller cannot leave a completed effect running via payload.initialStatus.
+            $status = match ($mode) {
+                'deferred' => 'pending',
+                'reversible' => 'undoable',
+                default => 'completed',
+            };
             return $this->insertOperation(
                 orgId: $orgId,
                 accountId: $identity->accountId,
@@ -209,40 +156,21 @@ final readonly class WorkspaceOperationService
                 entityId: $entityId,
                 payload: $payload,
                 mode: $mode,
-                status: 'completed',
-                undoDeadlineSql: null,
-                executeDelaySeconds: null,
+                status: $status,
+                undoDeadlineSql: $status === 'undoable' ? sprintf("now() + interval '%d seconds'", self::UNDO_WINDOW_SECONDS) : null,
+                executeDelaySeconds: $mode === 'deferred' ? $delaySeconds : null,
                 result: $result,
-                finalized: true,
+                finalized: $status === 'completed',
             );
         });
-
-        $this->audit->record(
-            action: 'workspace.action.executed',
-            actorAccountId: $identity->accountId,
-            resourceType: 'workspace.operation',
-            resourceId: (string) $op['id'],
-            metadata: [
-                'organizationId' => $orgId,
-                'actionKey' => $actionKey,
-                'mode' => (string) $op['mode'],
-                'status' => (string) $op['status'],
-                'entityType' => $entityType !== '' ? $entityType : null,
-                'entityId' => $entityId,
-                'revision' => (int) $op['revision'],
-            ],
-        );
-
-        $this->publishOperationUpdated($op);
-
-        return $op;
     }
 
     /**
-     * Registers or updates a tracked background operation (e.g. long upload).
+     * The client may save a private batch history entry or follow its own actual media upload.
+     * Only the Media owner can attest a live asset's state.
      *
-     * @param array<string, mixed> $input
-     * @return array<string, mixed>
+     * @param array<string,mixed> $input
+     * @return array<string,mixed>
      */
     public function trackOperation(AuthenticatedIdentity $identity, string $organizationId, array $input): array
     {
@@ -250,84 +178,91 @@ final readonly class WorkspaceOperationService
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
 
         $rawId = $input['operationId'] ?? $input['id'] ?? null;
-        $rawActionKey = $input['actionKey'] ?? null;
-        $actionKey = is_string($rawActionKey) ? trim($rawActionKey) : 'media.upload';
-        $rawEntityType = $input['entityType'] ?? null;
-        $entityType = is_string($rawEntityType) ? trim($rawEntityType) : 'media.asset';
-        $rawEntityId = $input['entityId'] ?? null;
-        $entityId = is_string($rawEntityId) && $rawEntityId !== ''
-            ? RealtimeService::assertUuid($rawEntityId, 'entityId')
-            : null;
-        $rawStatus = $input['status'] ?? null;
-        $status = is_string($rawStatus) && in_array($rawStatus, ['pending', 'running', 'completed', 'cancelled', 'failed'], true)
-            ? $rawStatus
-            : 'running';
-        /** @var array<string, mixed> $payload */
-        $payload = is_array($input['payload'] ?? null) ? $input['payload'] : [];
-        /** @var array<string, mixed> $result */
-        $result = is_array($input['result'] ?? null) ? $input['result'] : [];
-
-        // A client saves an already completed batch, never an individual file or asset.
+        $asset = $input['entityId'] ?? null;
+        $status = $input['status'] ?? null;
+        $entityType = $input['entityType'] ?? 'media.asset';
+        if (($input['actionKey'] ?? 'media.upload') !== 'media.upload'
+            || !in_array($entityType, ['workspace.upload', 'media.asset'], true)
+            || ($rawId !== null && !is_string($rawId)) || ($asset !== null && !is_string($asset))
+            || ($status !== null && !in_array($status, ['pending', 'running', 'completed', 'failed', 'cancelled'], true))) {
+            throw new HttpError(422, 'invalid_operation');
+        }
+        $entityId = $asset !== null ? RealtimeService::assertUuid($asset, 'entityId') : null;
         if ($entityType === 'workspace.upload') {
-            if ($rawId !== null || $entityId === null || $actionKey !== 'media.upload' || $status !== 'completed') {
+            if ($rawId !== null || $entityId === null || $status !== 'completed') {
                 throw new HttpError(422, 'invalid_operation');
             }
             return $this->saveUploadHistory($orgId, $identity->accountId, $personId, $entityId);
         }
 
-        if (is_string($rawId) && $rawId !== '') {
-            $opId = RealtimeService::assertUuid($rawId, 'operationId');
-            $finalizedSql = in_array($status, ['completed', 'cancelled', 'failed'], true) ? 'COALESCE(finalized_at, now())' : 'NULL';
-            $rawErrCode = $input['errorCode'] ?? null;
-            $rawErrMsg = $input['errorMessage'] ?? null;
-            $row = $this->db->createCommand(
-                "UPDATE workspace.operations
-                 SET status = :status,
-                     result = COALESCE(result, '{}'::jsonb) || CAST(:result AS jsonb),
-                     error_code = :errCode,
-                     error_message = :errMsg,
-                     revision = revision + 1,
-                     updated_at = now(),
-                     finalized_at = {$finalizedSql}
-                 WHERE id = CAST(:id AS uuid)
-                   AND organization_id = CAST(:org AS uuid)
-                   AND account_id = CAST(:account AS uuid)
-                     AND entity_type <> 'workspace.upload'
-                 RETURNING " . self::SELECT_COLUMNS,
-                [
-                    ':status' => $status,
-                    ':result' => json_encode($result, JSON_THROW_ON_ERROR),
-                    ':errCode' => is_string($rawErrCode) ? substr($rawErrCode, 0, 80) : null,
-                    ':errMsg' => is_string($rawErrMsg) ? substr($rawErrMsg, 0, 500) : null,
-                    ':id' => $opId,
-                    ':org' => $orgId,
-                    ':account' => $identity->accountId,
-                ],
-            )->queryOne();
-            if (!is_array($row)) {
+        $opId = $rawId !== null ? RealtimeService::assertUuid($rawId, 'operationId') : null;
+        if ($opId !== null) {
+            $linked = $this->db->createCommand(
+                "SELECT entity_id::text FROM workspace.operations
+                 WHERE id=CAST(:op AS uuid) AND organization_id=CAST(:org AS uuid)
+                   AND account_id=CAST(:account AS uuid) AND person_id=CAST(:person AS uuid)
+                   AND action_key='media.upload' AND entity_type='media.asset' AND mode='background'",
+                [':op' => $opId, ':org' => $orgId, ':account' => $identity->accountId, ':person' => $personId],
+            )->queryScalar();
+            if (!is_string($linked) || ($entityId !== null && strcasecmp($entityId, $linked) !== 0)) {
                 throw new HttpError(404, 'operation_not_found');
             }
-            $op = self::hydrateOperation($row);
-        } else {
+            $entityId = $linked;
+        }
+        if ($entityId === null) {
+            throw new HttpError(422, 'invalid_operation');
+        }
+
+        return $this->db->transaction(function () use ($identity, $orgId, $personId, $entityId, $opId, $status): array {
+            // Lock in the owner's order (asset, then operation). Concurrent tracking and
+            // terminal callbacks cannot miss each other or create duplicate entries.
+            $assetStatus = $this->media->ownedUploadStatus(new MediaScope($orgId, $identity), $entityId);
+            if ($assetStatus === null) {
+                throw new HttpError(404, 'not_found');
+            }
+            $actual = WorkspaceOperationLog::uploadStatus($assetStatus);
+            if ($status !== null && $status !== $actual && !($status === 'pending' && $actual === 'running')) {
+                throw new HttpError(409, 'operation_status_conflict');
+            }
+            if ($assetStatus->isTerminal()) {
+                $this->log->settled($entityId, $orgId, $identity->accountId, $personId, $assetStatus);
+            }
+            $params = [':org' => $orgId, ':account' => $identity->accountId, ':person' => $personId, ':asset' => $entityId];
+            if ($opId !== null) {
+                $params[':op'] = $opId;
+            }
+            $row = $this->db->createCommand(
+                'SELECT ' . WorkspaceOperationLog::SELECT_COLUMNS . " FROM workspace.operations
+                 WHERE organization_id=CAST(:org AS uuid) AND account_id=CAST(:account AS uuid)
+                   AND person_id=CAST(:person AS uuid) AND entity_type='media.asset'
+                   AND entity_id=CAST(:asset AS uuid) AND action_key='media.upload' AND mode='background'"
+                . ($opId === null ? '' : ' AND id=CAST(:op AS uuid)') . ' ORDER BY created_at DESC, id DESC LIMIT 1',
+                $params,
+            )->queryOne();
+            if (is_array($row)) {
+                return WorkspaceOperationLog::hydrate($row);
+            }
+            if ($opId !== null) {
+                throw new HttpError(404, 'operation_not_found');
+            }
             $op = $this->insertOperation(
                 orgId: $orgId,
                 accountId: $identity->accountId,
                 personId: $personId,
-                actionKey: $actionKey,
-                entityType: $entityType,
+                actionKey: 'media.upload',
+                entityType: 'media.asset',
                 entityId: $entityId,
-                payload: $payload,
+                payload: [],
                 mode: 'background',
-                status: $status,
+                status: $actual,
                 undoDeadlineSql: null,
                 executeDelaySeconds: null,
-                result: $result,
-                finalized: in_array($status, ['completed', 'cancelled', 'failed'], true),
+                result: [],
+                finalized: $assetStatus->isTerminal(),
             );
-        }
-
-        $this->publishOperationUpdated($op);
-        return $op;
+            $this->log->record($op);
+            return $op;
+        });
     }
 
     /** @return array<string, mixed> */
@@ -339,13 +274,13 @@ final readonly class WorkspaceOperationService
                 ':key' => strtolower("workspace.upload:$orgId:$accountId:$batchId"),
             ])->queryScalar();
             $existing = $this->db->createCommand(
-                'SELECT ' . self::SELECT_COLUMNS . " FROM workspace.operations
+                'SELECT ' . WorkspaceOperationLog::SELECT_COLUMNS . " FROM workspace.operations
                  WHERE organization_id = CAST(:org AS uuid) AND account_id = CAST(:account AS uuid)
                    AND entity_type = 'workspace.upload' AND entity_id = CAST(:batch AS uuid)",
                 [':org' => $orgId, ':account' => $accountId, ':batch' => $batchId],
             )->queryOne();
             if (is_array($existing)) {
-                return self::hydrateOperation($existing);
+                return WorkspaceOperationLog::hydrate($existing);
             }
 
             $op = $this->insertOperation(
@@ -363,7 +298,7 @@ final readonly class WorkspaceOperationService
                 result: [],
                 finalized: true,
             );
-            $this->publishOperationUpdated($op);
+            $this->log->record($op);
             return $op;
         });
     }
@@ -379,8 +314,7 @@ final readonly class WorkspaceOperationService
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $opId = RealtimeService::assertUuid($operationId, 'operationId');
 
-        /** @var array<string, mixed> $undoneOp */
-        $undoneOp = $this->db->transaction(function () use ($identity, $orgId, $personId, $opId): array {
+        return $this->log->change('workspace.operation.undone', function () use ($identity, $orgId, $personId, $opId): array {
             $row = $this->db->createCommand(
                 "UPDATE workspace.operations
                  SET status = 'undone',
@@ -389,15 +323,15 @@ final readonly class WorkspaceOperationService
                      updated_at = NOW()
                  WHERE id = CAST(:id AS uuid)
                    AND organization_id = CAST(:org AS uuid)
-                   AND account_id = CAST(:account AS uuid)
+                   AND account_id = CAST(:account AS uuid) AND person_id=CAST(:person AS uuid)
                    AND status = 'undoable'
                    AND undo_deadline > NOW()
                    AND finalized_at IS NULL
-                 RETURNING " . self::SELECT_COLUMNS,
+                 RETURNING " . WorkspaceOperationLog::SELECT_COLUMNS,
                 [
                     ':id' => $opId,
                     ':org' => $orgId,
-                    ':account' => $identity->accountId,
+                    ':account' => $identity->accountId, ':person' => $personId,
                 ],
             )->queryOne();
 
@@ -424,158 +358,91 @@ final readonly class WorkspaceOperationService
                 throw new HttpError(409, 'operation_not_undoable');
             }
 
-            $hydrated = self::hydrateOperation($row);
-            $this->reverseEffect($identity, $orgId, $personId, $hydrated);
+            $hydrated = WorkspaceOperationLog::hydrate($row);
+            $this->reverseEffect($identity, $orgId, $hydrated);
 
             return $hydrated;
         });
-
-        $this->audit->record(
-            action: 'workspace.operation.undone',
-            actorAccountId: $identity->accountId,
-            resourceType: 'workspace.operation',
-            resourceId: $opId,
-            metadata: [
-                'organizationId' => $orgId,
-                'actionKey' => (string) $undoneOp['actionKey'],
-                'mode' => (string) $undoneOp['mode'],
-                'status' => 'undone',
-                'revision' => (int) $undoneOp['revision'],
-            ],
-        );
-
-        $this->publishOperationUpdated($undoneOp);
-
-        return $undoneOp;
     }
 
-    /** @return array<string, mixed> */
+    /** @return array<string,mixed> */
+    private function ownOperation(AuthenticatedIdentity $identity, string $orgId, string $opId, bool $lock = false): array
+    {
+        $row = $this->db->createCommand(
+            'SELECT ' . WorkspaceOperationLog::SELECT_COLUMNS . '
+             FROM workspace.operations WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)'
+            . ($lock ? ' FOR UPDATE' : ''),
+            [':id' => $opId, ':org' => $orgId],
+        )->queryOne();
+        if (!is_array($row)) {
+            throw new HttpError(404, 'operation_not_found');
+        }
+        if (strcasecmp((string) $row['accountId'], $identity->accountId) !== 0
+            || strcasecmp((string) $row['personId'], (string) $identity->personId) !== 0) {
+            throw new HttpError(403, 'access_denied');
+        }
+        return WorkspaceOperationLog::hydrate($row);
+    }
+
+    /** @return array<string,mixed> */
     public function cancel(AuthenticatedIdentity $identity, string $organizationId, string $operationId): array
     {
         $this->access->assertAccess($identity, $organizationId);
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $opId = RealtimeService::assertUuid($operationId, 'operationId');
-
-        $row = $this->db->createCommand(
-            "UPDATE workspace.operations
-             SET status = 'cancelled',
-                 revision = revision + 1,
-                 finalized_at = NOW(),
-                 updated_at = NOW()
-             WHERE id = CAST(:id AS uuid)
-               AND organization_id = CAST(:org AS uuid)
-               AND account_id = CAST(:account AS uuid)
-               AND status IN ('pending', 'running')
-               AND finalized_at IS NULL
-             RETURNING " . self::SELECT_COLUMNS,
-            [':id' => $opId, ':org' => $orgId, ':account' => $identity->accountId],
-        )->queryOne();
-
-        if (!is_array($row)) {
-            $existing = $this->db->createCommand(
-                'SELECT account_id::text AS "accountId", status FROM workspace.operations
-                 WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)',
-                [':id' => $opId, ':org' => $orgId],
-            )->queryOne();
-            if (!is_array($existing)) {
-                throw new HttpError(404, 'operation_not_found');
-            }
-            if (strcasecmp((string) $existing['accountId'], $identity->accountId) !== 0) {
-                throw new HttpError(403, 'access_denied');
-            }
+        $operation = $this->ownOperation($identity, $orgId, $opId);
+        if (!$operation['canCancel']) {
             throw new HttpError(409, 'operation_cannot_cancel');
         }
+        if ($operation['mode'] === 'background') {
+            $scope = new MediaScope($orgId, $identity);
+            $assetId = (string) $operation['entityId'];
+            if ($assetId === '' || $this->media->ownedUploadStatus($scope, $assetId) === null) {
+                throw new HttpError(404, 'not_found');
+            }
+            try {
+                $this->media->cancelUpload($scope, $assetId);
+            } catch (MediaError $error) {
+                throw new HttpError($error->status, $error->reason);
+            }
+            $cancelled = $this->ownOperation($identity, $orgId, $opId);
+            if ($cancelled['status'] !== 'cancelled') {
+                throw new HttpError(409, 'operation_cannot_cancel');
+            }
+            return $cancelled;
+        }
 
-        $op = self::hydrateOperation($row);
-
-        $this->audit->record(
-            action: 'workspace.operation.cancelled',
-            actorAccountId: $identity->accountId,
-            resourceType: 'workspace.operation',
-            resourceId: $opId,
-            metadata: [
-                'organizationId' => $orgId,
-                'actionKey' => (string) $op['actionKey'],
-                'status' => 'cancelled',
-                'revision' => (int) $op['revision'],
-            ],
-        );
-
-        $this->publishOperationUpdated($op);
-        return $op;
+        return $this->log->change('workspace.operation.cancelled', function () use ($identity, $orgId, $opId): array {
+            $row = $this->db->createCommand(
+                "UPDATE workspace.operations
+                 SET status = 'cancelled', revision = revision + 1, finalized_at = NOW(), updated_at = NOW()
+                 WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)
+                   AND account_id = CAST(:account AS uuid) AND person_id = CAST(:person AS uuid)
+                   AND mode = 'deferred' AND status IN ('pending', 'running') AND finalized_at IS NULL
+                 RETURNING " . WorkspaceOperationLog::SELECT_COLUMNS,
+                [':id' => $opId, ':org' => $orgId, ':account' => $identity->accountId, ':person' => $identity->personId],
+            )->queryOne();
+            if (!is_array($row)) {
+                throw new HttpError(409, 'operation_cannot_cancel');
+            }
+            return WorkspaceOperationLog::hydrate($row);
+        });
     }
 
     /** @return array<string, mixed> */
     public function retry(AuthenticatedIdentity $identity, string $organizationId, string $operationId): array
     {
-        $personId = $this->access->assertAccess($identity, $organizationId);
+        $this->access->assertAccess($identity, $organizationId);
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $opId = RealtimeService::assertUuid($operationId, 'operationId');
 
-        $op = $this->db->transaction(function () use ($identity, $orgId, $personId, $opId): array {
-            $row = $this->db->createCommand(
-                'SELECT ' . self::SELECT_COLUMNS . '
-                 FROM workspace.operations
-                 WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)
-                 FOR UPDATE',
-                [':id' => $opId, ':org' => $orgId],
-            )->queryOne();
-
-            if (!is_array($row)) {
-                throw new HttpError(404, 'operation_not_found');
-            }
-            if (strcasecmp((string) $row['accountId'], $identity->accountId) !== 0) {
-                throw new HttpError(403, 'access_denied');
-            }
-            if (!in_array($row['status'], ['failed', 'cancelled'], true)) {
+        return $this->log->change('workspace.operation.retried', function () use ($identity, $orgId, $opId): array {
+            $op = $this->ownOperation($identity, $orgId, $opId, true);
+            if (!$op['canRetry']) {
                 throw new HttpError(409, 'operation_cannot_retry');
             }
-
-            $hydrated = self::hydrateOperation($row);
-            /** @var array<string, mixed> $payload */
-            $payload = is_array($hydrated['payload']) ? $hydrated['payload'] : [];
-            $result = $this->applyEffect(
-                $identity,
-                $orgId,
-                $personId,
-                (string) $hydrated['actionKey'],
-                (string) $hydrated['entityType'],
-                $hydrated['entityId'] !== null ? (string) $hydrated['entityId'] : null,
-                $payload,
-            );
-
-            $updated = $this->db->createCommand(
-                "UPDATE workspace.operations
-                 SET status = 'completed',
-                     result = CAST(:result AS jsonb),
-                     error_code = NULL,
-                     error_message = NULL,
-                     revision = revision + 1,
-                     finalized_at = NOW(),
-                     updated_at = NOW()
-                 WHERE id = CAST(:id AS uuid)
-                 RETURNING " . self::SELECT_COLUMNS,
-                [':id' => $opId, ':result' => json_encode($result, JSON_THROW_ON_ERROR)],
-            )->queryOne();
-
-            return is_array($updated) ? self::hydrateOperation($updated) : $hydrated;
+            return $this->finishDeferred($op, $this->executeDeferred($op, $identity, $orgId));
         });
-
-        $this->audit->record(
-            action: 'workspace.operation.retried',
-            actorAccountId: $identity->accountId,
-            resourceType: 'workspace.operation',
-            resourceId: $opId,
-            metadata: [
-                'organizationId' => $orgId,
-                'actionKey' => (string) $op['actionKey'],
-                'status' => (string) $op['status'],
-                'revision' => (int) $op['revision'],
-            ],
-        );
-
-        $this->publishOperationUpdated($op);
-        return $op;
     }
 
     /**
@@ -584,7 +451,7 @@ final readonly class WorkspaceOperationService
      */
     public function listOperations(AuthenticatedIdentity $identity, string $organizationId, array $query = []): array
     {
-        $this->access->assertAccess($identity, $organizationId);
+        $personId = $this->access->assertAccess($identity, $organizationId);
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
 
         // Lazily commit overdue undoable operations so status stays fresh on read
@@ -594,10 +461,10 @@ final readonly class WorkspaceOperationService
         $offset = max(0, isset($query['offset']) && is_numeric($query['offset']) ? (int) $query['offset'] : 0);
         $status = is_string($query['status'] ?? null) && $query['status'] !== '' ? $query['status'] : null;
 
-        $where = 'organization_id = CAST(:org AS uuid) AND account_id = CAST(:account AS uuid)';
+        $where = 'organization_id = CAST(:org AS uuid) AND account_id = CAST(:account AS uuid) AND person_id = CAST(:person AS uuid)';
         $params = [
             ':org' => $orgId,
-            ':account' => $identity->accountId,
+            ':account' => $identity->accountId, ':person' => $personId,
             ':limit' => $limit + 1,
             ':offset' => $offset,
         ];
@@ -607,10 +474,10 @@ final readonly class WorkspaceOperationService
         }
 
         $rows = $this->db->createCommand(
-            'SELECT ' . self::SELECT_COLUMNS . "
+            'SELECT ' . WorkspaceOperationLog::SELECT_COLUMNS . "
              FROM workspace.operations
              WHERE {$where}
-             ORDER BY created_at DESC, id DESC
+             ORDER BY " . WorkspaceOperationLog::ACTIVE_CONDITION . " DESC NULLS LAST, created_at DESC, id DESC
              LIMIT :limit OFFSET :offset",
             $params,
         )->queryAll();
@@ -623,7 +490,7 @@ final readonly class WorkspaceOperationService
         $items = [];
         /** @var array<string, mixed> $r */
         foreach ($rows as $r) {
-            $items[] = self::hydrateOperation($r);
+            $items[] = WorkspaceOperationLog::hydrate($r);
         }
 
         return ['items' => $items, 'hasMore' => $hasMore, 'offset' => $offset];
@@ -642,176 +509,118 @@ final readonly class WorkspaceOperationService
 
     public function commitOverdueUndoable(int $limit = 100): int
     {
-        /** @var list<array<string, mixed>> $committed */
-        $committed = $this->db->transaction(function () use ($limit): array {
+        return $this->db->transaction(function () use ($limit): int {
             $rows = $this->db->createCommand(
                 "WITH due AS (
-                    SELECT id
-                    FROM workspace.operations
-                    WHERE status = 'undoable'
-                      AND undo_deadline <= NOW()
-                      AND finalized_at IS NULL
-                    ORDER BY undo_deadline ASC
-                    LIMIT :limit
-                    FOR UPDATE SKIP LOCKED
+                    SELECT id FROM workspace.operations
+                    WHERE status = 'undoable' AND undo_deadline <= now() AND finalized_at IS NULL
+                    ORDER BY undo_deadline, id
+                    LIMIT :limit FOR UPDATE SKIP LOCKED
                 )
-                UPDATE workspace.operations o
-                SET status = 'committed',
-                    revision = o.revision + 1,
-                    finalized_at = NOW(),
-                    updated_at = NOW()
-                FROM due
-                WHERE o.id = due.id
-                  AND o.status = 'undoable'
-                  AND o.undo_deadline <= NOW()
-                  AND o.finalized_at IS NULL
-                RETURNING " . self::SELECT_COLUMNS_ALIASED,
+                UPDATE workspace.operations SET status='committed', revision=revision+1, finalized_at=now(), updated_at=now()
+                WHERE id IN (SELECT id FROM due) AND status='undoable' AND finalized_at IS NULL
+                RETURNING " . WorkspaceOperationLog::SELECT_COLUMNS,
                 [':limit' => max(1, min(500, $limit))],
             )->queryAll();
-
-            $out = [];
-            /** @var array<string, mixed> $r */
-            foreach ($rows as $r) {
-                $out[] = self::hydrateOperation($r);
+            /** @var array<string,mixed> $row */
+            foreach ($rows as $row) {
+                $this->log->record(WorkspaceOperationLog::hydrate($row), 'workspace.operation.committed');
             }
-            return $out;
+            return count($rows);
         });
-
-        foreach ($committed as $op) {
-            $this->audit->record(
-                action: 'workspace.operation.committed',
-                actorAccountId: (string) $op['accountId'],
-                resourceType: 'workspace.operation',
-                resourceId: (string) $op['id'],
-                metadata: [
-                    'organizationId' => (string) $op['organizationId'],
-                    'actionKey' => (string) $op['actionKey'],
-                    'status' => 'committed',
-                    'revision' => (int) $op['revision'],
-                ],
-            );
-            $this->publishOperationUpdated($op);
-        }
-
-        return count($committed);
     }
 
     private function executeDueDeferred(int $limit): int
     {
-        /** @var list<array<string, mixed>> $claimed */
-        $claimed = $this->db->transaction(function () use ($limit): array {
-            $rows = $this->db->createCommand(
-                "WITH due AS (
-                    SELECT id
-                    FROM workspace.operations
-                    WHERE status = 'pending'
-                      AND mode = 'deferred'
-                      AND execute_at <= NOW()
-                      AND finalized_at IS NULL
-                    ORDER BY execute_at ASC
-                    LIMIT :limit
-                    FOR UPDATE SKIP LOCKED
-                )
-                UPDATE workspace.operations o
-                SET status = 'running',
-                    revision = o.revision + 1,
-                    updated_at = NOW()
-                FROM due
-                WHERE o.id = due.id
-                RETURNING " . self::SELECT_COLUMNS_ALIASED,
-                [':limit' => max(1, min(500, $limit))],
-            )->queryAll();
-
-            $out = [];
-            /** @var array<string, mixed> $r */
-            foreach ($rows as $r) {
-                $out[] = self::hydrateOperation($r);
-            }
-            return $out;
-        });
-
-        foreach ($claimed as $op) {
-            $opId = (string) $op['id'];
-            $orgId = (string) $op['organizationId'];
-            $accountId = (string) $op['accountId'];
-            $rawPerson = $op['personId'] ?? null;
-            $personId = is_string($rawPerson) ? $rawPerson : '';
-
-            try {
-                $identity = $this->loadIdentityForAccount($accountId, $personId);
-                $updated = $this->db->transaction(function () use ($identity, $orgId, $personId, $op, $opId): array {
-                    /** @var array<string, mixed> $payload */
-                    $payload = is_array($op['payload']) ? $op['payload'] : [];
-                    $result = $this->applyEffect(
-                        $identity,
-                        $orgId,
-                        $personId,
-                        (string) $op['actionKey'],
-                        (string) $op['entityType'],
-                        $op['entityId'] !== null ? (string) $op['entityId'] : null,
-                        $payload,
-                    );
-                    $row = $this->db->createCommand(
-                        "UPDATE workspace.operations
-                         SET status = 'completed',
-                             result = CAST(:result AS jsonb),
-                             revision = revision + 1,
-                             finalized_at = NOW(),
-                             updated_at = NOW()
-                         WHERE id = CAST(:id AS uuid)
-                         RETURNING " . self::SELECT_COLUMNS,
-                        [':id' => $opId, ':result' => json_encode($result, JSON_THROW_ON_ERROR)],
-                    )->queryOne();
-                    return is_array($row) ? self::hydrateOperation($row) : $op;
-                });
-
-                $this->audit->record(
-                    action: 'workspace.action.executed',
-                    actorAccountId: $accountId,
-                    resourceType: 'workspace.operation',
-                    resourceId: $opId,
-                    metadata: [
-                        'organizationId' => $orgId,
-                        'actionKey' => (string) $updated['actionKey'],
-                        'mode' => 'deferred',
-                        'status' => 'completed',
-                        'revision' => (int) $updated['revision'],
-                    ],
-                );
-                $this->publishOperationUpdated($updated);
-            } catch (Throwable $e) {
-                $errCode = $e instanceof HttpError ? $e->reason : 'execution_failed';
+        $processed = 0;
+        while ($processed < $limit) {
+            // The row lock is the claim. It disappears on a crash, and the next
+            // worker can also recover rows left running by the previous runner.
+            $found = $this->db->transaction(function (): bool {
                 $row = $this->db->createCommand(
-                    "UPDATE workspace.operations
-                     SET status = 'failed',
-                         error_code = :code,
-                         error_message = :msg,
-                         revision = revision + 1,
-                         finalized_at = NOW(),
-                         updated_at = NOW()
-                     WHERE id = CAST(:id AS uuid)
-                     RETURNING " . self::SELECT_COLUMNS,
-                    [
-                        ':id' => $opId,
-                        ':code' => substr($errCode, 0, 80),
-                        ':msg' => mb_substr($e->getMessage(), 0, 500),
-                    ],
+                    'SELECT ' . WorkspaceOperationLog::SELECT_COLUMNS . "
+                     FROM workspace.operations WHERE mode='deferred' AND status IN ('pending','running')
+                       AND execute_at <= now() AND finalized_at IS NULL
+                     ORDER BY execute_at, id LIMIT 1 FOR UPDATE SKIP LOCKED",
                 )->queryOne();
-                $failedOp = is_array($row) ? self::hydrateOperation($row) : $op;
-                $this->audit->record(
-                    action: 'workspace.operation.failed',
-                    actorAccountId: $accountId,
-                    resourceType: 'workspace.operation',
-                    resourceId: $opId,
-                    metadata: ['organizationId' => $orgId, 'actionKey' => (string) $op['actionKey'], 'status' => 'failed'],
-                    success: false,
-                    errorCode: $errCode,
-                );
-                $this->publishOperationUpdated($failedOp);
+                if (!is_array($row)) {
+                    return false;
+                }
+                $operation = WorkspaceOperationLog::hydrate($row);
+                try {
+                    // A savepoint rolls back any partial domain writes on a business rejection.
+                    $result = $this->db->transaction(function () use ($operation): array {
+                        $identity = $this->loadIdentityForAccount((string) $operation['accountId'], (string) $operation['personId']);
+                        $orgId = (string) $operation['organizationId'];
+                        $this->access->assertAccess($identity, $orgId);
+                        return $this->executeDeferred($operation, $identity, $orgId);
+                    });
+                } catch (HttpError $error) {
+                    if ($error->status >= 500) {
+                        throw $error;
+                    }
+                    $failed = $this->finishDeferred($operation, [], $error->reason);
+                    $this->log->record($failed, 'workspace.operation.failed');
+                    return true;
+                }
+                // Database, audit and outbox failures abort this whole transaction.
+                $completed = $this->finishDeferred($operation, $result);
+                $this->log->record($completed, 'workspace.action.executed');
+                return true;
+            });
+            if (!$found) {
+                break;
             }
+            ++$processed;
         }
+        return $processed;
+    }
 
-        return count($claimed);
+    /**
+     * @param array<string,mixed> $op
+     * @return array<string,mixed>
+     */
+    private function executeDeferred(array $op, AuthenticatedIdentity $identity, string $orgId): array
+    {
+        if (!in_array($op['actionKey'], WorkspaceOperationLog::DEFERRABLE, true)) {
+            throw new HttpError(422, 'unsupported_action_key');
+        }
+        /** @var array<string,mixed> $payload */
+        $payload = $op['payload'];
+        return $this->applyEffect(
+            $identity,
+            $orgId,
+            $op['actionKey'],
+            (string) $op['entityType'],
+            $op['entityId'] === null ? null : (string) $op['entityId'],
+            $payload,
+        );
+    }
+
+    /**
+     * @param array<string,mixed> $op
+     * @param array<string,mixed> $result
+     * @return array<string,mixed>
+     */
+    private function finishDeferred(array $op, array $result, ?string $error = null): array
+    {
+        $row = $this->db->createCommand(
+            "UPDATE workspace.operations
+             SET status=:status, result=CAST(:result AS jsonb), error_code=:error, error_message=NULL,
+                 revision=revision+1, finalized_at=now(), updated_at=now()
+             WHERE id=CAST(:id AS uuid) AND revision=:revision AND mode='deferred'
+             RETURNING " . WorkspaceOperationLog::SELECT_COLUMNS,
+            [
+                ':id' => $op['id'], ':revision' => $op['revision'],
+                ':status' => $error === null ? 'completed' : 'failed',
+                ':result' => $result === [] ? '{}' : json_encode($result, JSON_THROW_ON_ERROR),
+                ':error' => $error === null ? null : substr($error, 0, 80),
+            ],
+        )->queryOne();
+        if (!is_array($row)) {
+            throw new HttpError(409, 'operation_state_conflict');
+        }
+        return WorkspaceOperationLog::hydrate($row);
     }
 
     /**
@@ -821,7 +630,6 @@ final readonly class WorkspaceOperationService
     private function applyEffect(
         AuthenticatedIdentity $identity,
         string $orgId,
-        string $personId,
         string $actionKey,
         string $entityType,
         ?string $entityId,
@@ -829,14 +637,11 @@ final readonly class WorkspaceOperationService
     ): array {
         /** @var array<string, mixed> */
         return match ($actionKey) {
-            'workspace.preference.set' => $this->applyPreferenceSet($identity->accountId, $orgId, $payload),
+            'workspace.preference.set' => $this->preferences->apply($identity, $orgId, $payload),
             'notifications.mark_read' => $this->applyNotificationAction($identity, $orgId, $entityId, $payload, false),
             'notifications.archive' => $this->applyNotificationAction($identity, $orgId, $entityId, $payload, true),
-            'trash.move' => $this->applyTrashMove($identity, $orgId, $personId, $entityType, $entityId),
+            'trash.move' => $this->applyTrashMove($identity, $orgId, $entityType, $entityId),
             'chat.pin' => $this->applyChatPin($identity, $orgId, $entityId, $payload),
-            'workspace.export.prepare', 'media.upload' => ['acknowledged' => true, 'entityType' => $entityType, 'entityId' => $entityId],
-            'trash.purge' => $this->applyTrashPurge($identity, $orgId, $entityId),
-            'auth.logout', 'security.session.revoke_all', 'finance.transfer' => ['executed' => true, 'actionKey' => $actionKey],
             default => throw new HttpError(422, 'unsupported_action_key'),
         };
     }
@@ -845,60 +650,20 @@ final readonly class WorkspaceOperationService
     private function reverseEffect(
         AuthenticatedIdentity $identity,
         string $orgId,
-        string $personId,
         array $op,
     ): void {
         $actionKey = (string) $op['actionKey'];
-        /** @var array<string, mixed> $payload */
-        $payload = is_array($op['payload']) ? $op['payload'] : [];
         /** @var array<string, mixed> $result */
         $result = is_array($op['result']) ? $op['result'] : [];
 
         match ($actionKey) {
-            'workspace.preference.set' => $this->reversePreferenceSet($identity->accountId, $result),
-            'notifications.mark_read' => $this->notifications->bulkRead($identity, $orgId, ['ids' => self::stringList($result['markedReadIds'] ?? null), 'read' => false]),
-            'notifications.archive' => $this->notifications->bulkArchive($identity, $orgId, ['ids' => self::stringList($result['archivedIds'] ?? null), 'archived' => false]),
-            'trash.move' => $this->reverseTrashMove($identity, $orgId, $personId, $result),
+            'workspace.preference.set' => $this->preferences->undo($identity, $orgId, $result),
+            'notifications.mark_read' => $this->reverseNotifications($identity, $orgId, $result, false),
+            'notifications.archive' => $this->reverseNotifications($identity, $orgId, $result, true),
+            'trash.move' => $this->reverseTrashMove($identity, $orgId, $result),
             'chat.pin' => $this->reverseChatPin($identity, $orgId, $result),
             default => throw new HttpError(409, 'action_not_reversible'),
         };
-    }
-
-    /** @param array<string, mixed> $payload @return array<string, mixed> */
-    private function applyPreferenceSet(string $accountId, string $orgId, array $payload): array
-    {
-        $rawKey = $payload['key'] ?? null;
-        $key = is_string($rawKey) ? trim($rawKey) : '';
-        if ($key === '' || strlen($key) > 120 || preg_match('/\A[a-zA-Z0-9._-]+\z/', $key) !== 1) {
-            throw new HttpError(422, 'invalid_preference_key');
-        }
-        $scopeOrg = ($payload['scope'] ?? 'organization') === 'global' ? null : $orgId;
-        $prev = $this->preferences->snapshot($accountId, $scopeOrg, $key);
-        $this->preferences->upsert($accountId, $scopeOrg, $key, $payload['value'] ?? null);
-
-        return [
-            'key' => $key,
-            'scopeOrg' => $scopeOrg,
-            'value' => $payload['value'] ?? null,
-            'previousExisted' => $prev['existed'],
-            'previousValue' => $prev['value'],
-        ];
-    }
-
-    /** @param array<string, mixed> $result */
-    private function reversePreferenceSet(string $accountId, array $result): void
-    {
-        $key = (string) ($result['key'] ?? '');
-        $rawScopeOrg = $result['scopeOrg'] ?? null;
-        $scopeOrg = is_string($rawScopeOrg) ? $rawScopeOrg : null;
-        if ($key === '') {
-            return;
-        }
-        if (($result['previousExisted'] ?? false) === true) {
-            $this->preferences->upsert($accountId, $scopeOrg, $key, $result['previousValue'] ?? null);
-        } else {
-            $this->preferences->deleteKey($accountId, $scopeOrg, $key);
-        }
     }
 
     /** @param array<string, mixed> $payload @return array<string, mixed> */
@@ -913,14 +678,26 @@ final readonly class WorkspaceOperationService
         if ($ids === []) {
             throw new HttpError(422, 'notification_id_required');
         }
-        if ($archive) {
-            $result = $this->notifications->bulkArchive($identity, $orgId, ['ids' => $ids]);
-            if ($result['ids'] === []) {
-                throw new HttpError(404, 'not_found');
-            }
-            return ['archivedIds' => $result['ids']];
+        $changed = $archive
+            ? $this->notifications->bulkArchive($identity, $orgId, ['ids' => $ids])['ids']
+            : $this->notifications->bulkRead($identity, $orgId, ['ids' => $ids])['ids'];
+        if ($changed === []) {
+            throw new HttpError(404, 'not_found');
         }
-        return ['markedReadIds' => $this->notifications->bulkRead($identity, $orgId, ['ids' => $ids])['ids']];
+        return [$archive ? 'archivedIds' : 'markedReadIds' => $changed];
+    }
+
+    /** @param array<string,mixed> $result */
+    private function reverseNotifications(AuthenticatedIdentity $identity, string $orgId, array $result, bool $archive): void
+    {
+        $ids = self::stringList($result[$archive ? 'archivedIds' : 'markedReadIds'] ?? null);
+        $changed = $archive
+            ? $this->notifications->bulkArchive($identity, $orgId, ['ids' => $ids, 'archived' => false])['ids']
+            : $this->notifications->bulkRead($identity, $orgId, ['ids' => $ids, 'read' => false])['ids'];
+        if ($ids === [] || count($ids) !== count($changed)) {
+            // The outer transaction also rolls back the partial changes and their events.
+            throw new HttpError(409, 'operation_conflict');
+        }
     }
 
     /** @return list<string> */
@@ -942,14 +719,13 @@ final readonly class WorkspaceOperationService
     private function applyTrashMove(
         AuthenticatedIdentity $identity,
         string $orgId,
-        string $personId,
         string $entityType,
         ?string $entityId,
     ): array {
         if ($entityType === '' || $entityId === null) {
             throw new HttpError(422, 'entity_required');
         }
-        $trashItem = $this->trash->moveToTrashInTransaction($identity, $orgId, $personId, $entityType, $entityId);
+        $trashItem = $this->trash->moveToTrash($identity, $orgId, $entityType, $entityId);
         return [
             'trashId' => (string) $trashItem['id'],
             'entityType' => $entityType,
@@ -962,33 +738,13 @@ final readonly class WorkspaceOperationService
     private function reverseTrashMove(
         AuthenticatedIdentity $identity,
         string $orgId,
-        string $personId,
         array $result,
     ): void {
         $trashId = (string) ($result['trashId'] ?? '');
         if ($trashId === '') {
             throw new HttpError(409, 'trash_item_missing');
         }
-        $this->trash->restoreInTransaction($identity, $orgId, $personId, $trashId, true);
-    }
-
-    /** @return array<string, mixed> */
-    private function applyTrashPurge(AuthenticatedIdentity $identity, string $orgId, ?string $entityId): array
-    {
-        if ($entityId === null) {
-            throw new HttpError(422, 'trash_id_required');
-        }
-        // Perform inside current or immediate flow via direct purge check
-        $item = $this->db->createCommand(
-            'SELECT id::text, entity_type AS "entityType", entity_id::text AS "entityId", restore_status AS "restoreStatus"
-             FROM workspace.trash_items
-             WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)',
-            [':id' => $entityId, ':org' => $orgId],
-        )->queryOne();
-        if (!is_array($item)) {
-            throw new HttpError(404, 'trash_item_not_found');
-        }
-        return ['trashId' => $entityId, 'confirmed' => true];
+        $this->trash->restore($identity, $orgId, $trashId, true);
     }
 
     /** @param array<string, mixed> $payload @return array<string, mixed> */
@@ -1077,7 +833,7 @@ final readonly class WorkspaceOperationService
                 CAST(:org AS uuid), CAST(:account AS uuid), CAST(:person AS uuid), :actionKey, :entityType, CAST(:entityId AS uuid),
                 CAST(:payload AS jsonb), :mode, :status, {$undoExpr}, {$execExpr}, CAST(:result AS jsonb), {$finalizedExpr}
              )
-             RETURNING " . self::SELECT_COLUMNS,
+             RETURNING " . WorkspaceOperationLog::SELECT_COLUMNS,
             [
                 ':org' => $orgId,
                 ':account' => $accountId,
@@ -1095,81 +851,26 @@ final readonly class WorkspaceOperationService
         if (!is_array($row)) {
             throw new HttpError(500, 'operation_insert_failed');
         }
-        return self::hydrateOperation($row);
-    }
-
-    /** @param array<string, mixed> $op */
-    private function publishOperationUpdated(array $op): void
-    {
-        $orgId = (string) $op['organizationId'];
-        $rawPersonId = $op['personId'] ?? null;
-        $hasPerson = is_string($rawPersonId) && $rawPersonId !== '';
-        $personId = $hasPerson ? $rawPersonId : (string) $op['accountId'];
-        /** @var list<string>|null $targets */
-        $targets = $hasPerson ? [$rawPersonId] : null;
-
-        $this->realtime->publish(
-            organizationId: $orgId,
-            channel: 'user:' . $personId,
-            eventType: 'workspace.operation.updated',
-            payload: $op,
-            actorAccountId: (string) $op['accountId'],
-            actorPersonId: $hasPerson ? $rawPersonId : null,
-            targetPersonIds: $targets,
-            aggregateType: 'workspace_operation',
-            aggregateId: (string) $op['id'],
-        );
+        return WorkspaceOperationLog::hydrate($row);
     }
 
     private function loadIdentityForAccount(string $accountId, string $personId): AuthenticatedIdentity
     {
-        /** @var list<string> $roles */
-        $roles = $this->db->createCommand(
-            'SELECT r.code FROM core.account_roles ar
-             JOIN core.roles r ON r.id = ar.role_id
-             WHERE ar.account_id = CAST(:account AS uuid)',
-            [':account' => $accountId],
-        )->queryColumn();
-
-        /** @var list<string> $perms */
-        $perms = $this->db->createCommand(
-            'SELECT DISTINCT p.code FROM core.account_roles ar
-             JOIN core.role_permissions rp ON rp.role_id = ar.role_id
-             JOIN core.permissions p ON p.id = rp.permission_id
-             WHERE ar.account_id = CAST(:account AS uuid)',
-            [':account' => $accountId],
-        )->queryColumn();
-
+        $account = $this->accounts->findById($accountId);
+        if ($account === null || $account->status !== 'active' || $account->disabledAt !== null
+            || $account->archivedAt !== null || $personId === '' || $account->personId !== $personId) {
+            throw new HttpError(403, 'access_denied');
+        }
+        // Scheduled work belongs to the account, not to a browser session.
         return new AuthenticatedIdentity(
             accountId: $accountId,
-            personId: $personId !== '' ? $personId : null,
-            sessionId: '00000000-0000-0000-0000-000000000000',
-            roles: $roles,
-            permissions: $perms,
-            locale: 'ru-RU',
-            timezone: 'UTC',
+            personId: $personId,
+            sessionId: '',
+            roles: array_column($this->permissions->getRoles($accountId), 'code'),
+            permissions: array_column($this->permissions->getPermissions($accountId), 'code'),
+            locale: null,
+            timezone: null,
         );
-    }
-
-    private function assertActionSupported(string $actionKey): void
-    {
-        $supported = [
-            'workspace.preference.set',
-            'notifications.mark_read',
-            'notifications.archive',
-            'trash.move',
-            'trash.purge',
-            'trash.empty',
-            'chat.pin',
-            'media.upload',
-            'workspace.export.prepare',
-            'auth.logout',
-            'security.session.revoke_all',
-            'finance.transfer',
-        ];
-        if (!in_array($actionKey, $supported, true)) {
-            throw new HttpError(422, 'unsupported_action_key');
-        }
     }
 
     private static function isHighRiskAction(string $actionKey): bool
@@ -1181,33 +882,4 @@ final readonly class WorkspaceOperationService
         }
         return false;
     }
-
-    /**
-     * @param array<string, mixed> $row
-     * @return array<string, mixed>
-     */
-    private static function hydrateOperation(array $row): array
-    {
-        $payload = json_decode((string) ($row['payloadJson'] ?? '{}'), true);
-        $result = json_decode((string) ($row['resultJson'] ?? '{}'), true);
-        $row['payload'] = is_array($payload) ? $payload : [];
-        $row['result'] = is_array($result) ? $result : [];
-        $row['revision'] = (int) ($row['revision'] ?? 1);
-        unset($row['payloadJson'], $row['resultJson']);
-        return $row;
-    }
-
-    private const string SELECT_COLUMNS = 'id::text, organization_id::text AS "organizationId", account_id::text AS "accountId",
-        person_id::text AS "personId", action_key AS "actionKey", entity_type AS "entityType",
-        entity_id::text AS "entityId", payload::text AS "payloadJson", mode, status,
-        undo_deadline::text AS "undoDeadline", execute_at::text AS "executeAt",
-        revision, result::text AS "resultJson", error_code AS "errorCode", error_message AS "errorMessage",
-        created_at::text AS "createdAt", updated_at::text AS "updatedAt", finalized_at::text AS "finalizedAt"';
-
-    private const string SELECT_COLUMNS_ALIASED = 'o.id::text, o.organization_id::text AS "organizationId", o.account_id::text AS "accountId",
-        o.person_id::text AS "personId", o.action_key AS "actionKey", o.entity_type AS "entityType",
-        o.entity_id::text AS "entityId", o.payload::text AS "payloadJson", o.mode, o.status,
-        o.undo_deadline::text AS "undoDeadline", o.execute_at::text AS "executeAt",
-        o.revision, o.result::text AS "resultJson", o.error_code AS "errorCode", o.error_message AS "errorMessage",
-        o.created_at::text AS "createdAt", o.updated_at::text AS "updatedAt", o.finalized_at::text AS "finalizedAt"';
 }

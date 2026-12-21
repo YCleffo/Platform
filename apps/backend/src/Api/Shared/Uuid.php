@@ -6,6 +6,11 @@ namespace App\Api\Shared;
 
 final class Uuid
 {
+    public static function isCanonicalV4(string $value): bool
+    {
+        return self::isValid($value) && $value[14] === '4' && strtolower($value) === $value;
+    }
+
     public static function isValid(string $value): bool
     {
         return preg_match(

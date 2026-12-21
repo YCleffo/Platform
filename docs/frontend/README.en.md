@@ -2,7 +2,7 @@
 
 [Русский](README.md) · English
 
-The Vue 3, TypeScript and Vite SPA uses separate Core and Commercial APIs via their [contracts](../../contracts/openapi/). Core resumes an active session when the same tab reloads. The Commercial customer cabinet uses a server session shared by tabs in the same browser. Vue receives no cabinet tokens and checks the session with `GET /api/control/me`. If the check is temporarily unavailable, the cabinet keeps the original URL and offers a retry without a password. Theme, language and appearance are saved separately.
+The Vue 3, TypeScript and Vite application uses separate Core and Commercial APIs under their [contracts](../../contracts/openapi/). `usePlatformSession` coordinates sign-in, recovery and logout. On personal sign-in, the browser checks the current user through `GET /api/control/me` and opens the workspace without requesting a second password. A new tab gets a Core session linked to the same user. A transient failure allows recovery at the original address. Organization sign-in through Core works without Commercial.
 
 The parent console Education is located at `/parent/*`, activation is `/parent/activate`, selecting multiple allowed roles is `/education/contexts`. It uses its own parent workspace, clears data when changing a child or Core session, and does not provide actions on behalf of student. The existing Core Account can log in to activate before receiving Education role. Contract and data policy: [Parent workspace](../architecture/EDUCATION_PARENT.en.md).
 
@@ -15,10 +15,10 @@ After login, the context loading is handled by the target screen. “Today” do
 | Layer | Responsibility |
 | --- | --- |
 | `app` | Router, templates, theme, layout and build |
-| `core` | Separate sessions for Commercial and Core administration, account context, HTTP client compilation |
+| `core` | Platform sign-in coordination, user context, service sessions and HTTP clients |
 | `modules/commercial` | Login, initial setup, catalog, account, security, invitations, calculations, usage, analytics, auditing |
-| `modules/admin` | Core administrative pages, session generation/caching/operations, individual login, recovery, and callback pages |
-| `modules/commercial/operator` | Independent Commercial session, personal data and finance |
+| `modules/admin` | Core management, shared profile, organization sign-in, recovery and callbacks |
+| `modules/commercial/operator` | Catalog, personal data and finance tools for authorized operators |
 | `modules/education` | Optional teacher, student, and parent workspaces on Core, scoped to the current role and organization |
 | `modules/settings` | Layout, overall configuration template, component examples |
 | `shared` | HTTP transport and checks, interface, localization, formatting, validation, local resources |
@@ -27,7 +27,7 @@ After login, the context loading is handled by the target screen. “Today” do
 
 ## Interface layout
 
-Open **Interface settings → Bottom navigation** to change the order of links on a phone. `AppWorkspaceShell` passes available pages to `app/layouts/bottomNavigation.ts`. The `AppBottomNav` bar and swipe gestures share the same order. The full menu and desktop navigation keep their existing links. For each account and workspace the browser stores only item names. The current menu supplies destinations, selected child parameters, icons and labels. Changes in another tab update the bar without remounting the open page.
+Open **Interface settings → Bottom navigation** to change the order of links on a phone. `AppWorkspaceShell` passes available pages to `app/layouts/bottomNavigation.ts`. The `AppBottomNav` bar and swipe gestures share the same order. The full menu and desktop navigation keep their existing links. For each account and workspace the browser stores only item names. The current menu supplies destinations, selected child parameters, icons and labels. Changes in another tab update the bar without remounting the open page. When the user has no pinned pages, the current section can suggest shortcuts. The shell checks them against the available menu entries. Pinned pages take precedence across modules.
 
 In `AppWorkspaceShell`, scrolling is limited to the `[data-app-scroll]` content area. If the route has a separate scrollable panel `[data-app-scroll-panel]`, the position is saved and restored for that panel. The header is outside the scroll, and the bottom navigation is mounted in `body`. When navigating back or forward, the router smoothly restores the saved position after page transition. With animations disabled, the position is restored immediately. General dialogues block and restore content scrolling.
 
@@ -45,7 +45,7 @@ On the Core dashboard, metric cards fill each row according to the available wid
 
 The Core organization directory uses a [paginated API](../../contracts/openapi/core-organizations-accounts.yaml). Only the rows scroll inside the rounded table frame, so the toolbar and column headings stay in place. The scroll thumb sits beside the frame. The arrows flank the current and total page numbers. Selecting those numbers opens the page jump. When the user changes pages, only the rows slide in from the direction of the selected page. With reduced motion, the rows update immediately. Next to the directory title, the shell displays the total accessible records from the last unfiltered response without making another request. The field instantly filters loaded rows by name and code. Select “Search all organizations” or press Enter to search the accessible organization directory on the server. The default request is 25 records. Changing the server query, sort, or page size returns to the first page.
 
-Core routes `/admin`, `/drive`, `/workspace`, `/modules`, `/search`, `/trash`, `/notifications-center`, `/chat` and `/activities` share an `AppWorkspaceShell` instance in `AdminLayout`. Absolute child paths preserve deep links. Navigation between these pages retains the header, sidebar state and Core session. Account permissions determine which administration links appear. Signing out of Core leaves a concurrent Commercial session intact.
+The root `AppLayout` retains a single `AppWorkspaceShell` across the customer account, Drive, chats, notifications, settings, Education and Core administration. `AppWorkspaceSection` contributes contextual actions and navigation. The header, profile and sidebar state persist. `canOpenWorkspacePage` controls links, cards and commands based on permissions, enabled modules and membership. The server authorizes access to data.
 
 The workspace dashboard, Drive, search and trash load available organizations from `GET /api/workspace/context` separately from chat. These pages, the module directory and the shell share one request per session. Without an active membership, pages skip requests that require an organization.
 
@@ -63,7 +63,9 @@ The list uses `AppDataTable`. Open a file by its name. Both the list and the gri
 
 Uploads require an active organization membership. Drive shows a single success message for the batch and uses the selected files for local thumbnails during processing. After a reload, it uses the available Media variants. For an image without a preview variant the shared viewer opens the original subject to its size limit.
 
-Summary, modules, search, trash, and notifications use one set of tabs. In these sections, the header and mobile menu do not repeat tab links. The header button opens page search or global search for Core users. The Spotlight shortcut opens commands and navigation.
+Summary, modules, search, trash, and notifications use the common sidebar and mobile menu. Available destinations are filtered by the shared permission-aware list. Tabs navigate within the current page. The header button opens page search or global search for Core users. The Spotlight shortcut opens commands and navigation.
+
+Persistent student or parent context occupies the shell's `page-context` slot before the current page and stays in place during navigation. Embedded forms and collections use the shared `AppPage` without a separate page-width constraint.
 
 The workspace summary and Spotlight use `useWorkspaceAction` to confirm and run server commands. Confirmation retains the original request parameters and resets when the organization or session changes.
 
@@ -79,9 +81,9 @@ Background `AppHeader` spans the entire window width. Only its content and works
 
 Education sign-in, invitation activation, and workspace selection use the same header through `AuthLayout`. This layout already provides `main` and the `AppAuthFrame` card. Only `AppWorkspaceShell` mounts the animated `AppBottomNav`.
 
-On desktop, the workspace starts at `--space-12` below the header and maintains a lower margin `--space-24`. The height of a individual scrollable panel is based on both margins.
+On desktop, workspaces with a sidebar use `--space-12` for the content gutters. The shell without a sidebar retains a `--space-24` bottom margin. The height of a separate scrollable panel accounts for the vertical gutters.
 
-In the Education teacher workspace, the shell uses compact margins. Its header shows the current section title. The matching page heading remains available to screen readers. The sidebar contains section links and its collapse button, and search is in the header. The account menu opens the profile, workspace, trash, and role selection when multiple contexts are available.
+`AppPageHeader` registers the active page’s single `h1`. `AppWorkspaceShell` shows its text in the header and uses it for the browser tab. When the texts match, the in-page heading stays available to screen readers and is visually hidden. Use `keep-title-in-page` for greetings and conversation titles. The header and browser tab then retain the section name. A nested page’s own heading takes precedence until the user leaves that page.
 
 `app-scroll-surface` for panels and tables, `app-scroll-surface--compact` for nested lists and small controls. Use `AppButton` at the start or end of a surface to pass `scroll-edge="start"` or `scroll-edge="end"` so that the button radius matches the scroll border without additional padding. The right settings panel does not add background, outline, or padding. Cards in it have no shadow. The "Card Outline" setting is disabled by default and only changes the color of the reserved `AppCard` border. It does not affect size, field borders, buttons or separators. A separate `AppScrollRail` area exists outside the rounded viewport, extends from the top and bottom edges of the viewport at a card size, and controls the same scroll position. Keyboard scroll focus is indicated by a wider scroll bar without the outline of the area or panel. The full-screen scroll frame remains unrounded.
 
@@ -91,7 +93,7 @@ For quantities and numerical parameters, use `AppInput` with `type="number"` and
 
 Page or view coordinates the scenario and owns the screen state. Loading, mutations, and Realtime synchronization are encapsulated in composables (`use*`) with explicit inputs, outputs, and cleanup. Presentation components receive typed props and report actions via emits, without making HTTP requests or reading global stores. Stores only store shared domain state; local state for lists, filters, and dialogues remains within the component or local composable.
 
-Large subsystems follow this rule: Messenger collects `ChatConversationList`, `ChatRoomHeader`, `ChatComposer`, `ChatMessageItem` and dialogues over `useChatSession`/`useChatTimeline`/`useChatComposer`/`useChatOutbound`/`useChatAttachments`; the Assessment constructor uses a typed registry of question editors, and passing and previewing are the same `ActivityRunnerStage`/`AssessmentRunnerPlugin`; Cloud Drive separates the overall state and operations between table and grid; Billing, Devices, Notifications, Developer Settings, and AdminLayout are divided into cards/panels and local composables. New components reuse `shared/ui`, do not duplicate buttons, fields, dialogues, menus, and states.
+Large subsystems follow this rule: Messenger collects `ChatConversationList`, `ChatRoomHeader`, `ChatComposer`, `ChatMessageItem` and dialogues over `useChatSession`/`useChatTimeline`/`useChatComposer`/`useChatOutbound`/`useChatAttachments`; the Assessment constructor uses a typed registry of question editors, and passing and previewing are the same `ActivityRunnerStage`/`AssessmentRunnerPlugin`; Cloud Drive shares state and operations between the table and grid, and Drive, student documents, and attachments use `AppFileIdentity` (name, thumbnail and accessible preview) and the shared file viewer; folder navigation uses `AppBreadcrumbs`; Billing, Devices, Notifications, Developer Settings, and AdminLayout are divided into cards/panels and local composables. New components reuse `shared/ui`, do not duplicate buttons, fields, dialogues, menus, and states.
 
 Activity owns the assessment constructor, question editors, question bank, question types, and their Russian and English copy. Education pages reuse these components and provide the organization context and actions allowed for the current role. Activity Studio can use the constructor with Education disabled.
 
@@ -99,7 +101,7 @@ Activity owns the assessment constructor, question editors, question bank, quest
 
 Students can filter their training history on the progress page to show typing results only. In this mode `GET /api/education/student/typing?offset=…` returns a page of results for the current organization and the all-time personal best. Changing the mode returns to the first page. Parents see the family portal data allowed by their access grants.
 
-`AppWorkspaceShell` displays the `header-meta` slot in the desktop header and in the mobile menu on narrow screens. Education uses this slot to display and switch the current organization.
+`AppWorkspaceShell` displays the `header-meta` slot in the desktop header and in the mobile menu on narrow screens. Education uses this slot to display and switch the current organization. The `summary` slot of `AppPageHeader` and `AppCollectionPage` shows a compact summary beside the title on a wide screen and with the page controls on a phone. Drive supplies the file count and size. Notifications supplies the unread count.
 
 ## Canonical page templates
 
@@ -111,13 +113,21 @@ The standard page is composed of common templates; the markup for the header, co
 | `shared/ui/pages/AppPageHeader.vue` | Single `h1` route, one return method, short status and context, main action and secondary menu |
 | `shared/ui/pages/AppPageSection.vue` | Card section with header, description, actions, and footer |
 | `shared/ui/pages/AppCollectionPage.vue` | Header, toolbar, states, content, and `AppPagination` for typical collections |
-| `shared/ui/pages/AppEntityPage.vue` | Header entity, tabs, metadata, main area, and side column |
+| `shared/ui/pages/AppEntityPage.vue` | Entity heading, tabs, metadata, main area, and side column. Return via `backTo` or the `back` event for a locally opened record. Embedded details use `headingLevel` 2 or 3 and fill the available width |
+| `shared/ui/overlays/AppRecordDetailsDialog.vue` | Common record viewing dialog. Displays structured data by default and supports module-specific field presentation and notices |
 | `shared/ui/pages/AppFormPage.vue` | Form with a header on a separate route or without a header inside the entity page, same actions and sending blocking when saving or uncertain result |
+| `shared/ui/surfaces/AppForm.vue` / `AppFormActions.vue` | Native form, shared actions, duplicate submission protection, and error, success, or uncertain outcome feedback |
+| `shared/ui/overlays/AppFormDialog.vue` | Modal form with shared sticky actions, native form association and dismissal protection |
 | `shared/ui/settings/AppSettingsPage.vue` | Header of settings, navigation, saving, loading/error and tab area |
-| `shared/ui/settings/AppSettingsSection.vue` | Section with settings header and actions |
+| `shared/ui/settings/AppSettingsSection.vue` | Settings section with header, actions, description, and shared loading, error, and empty states |
 | `shared/ui/settings/AppSettingsRow.vue` | Parameter line: label, description, control, status, help, error, unavailable and saving |
 | `shared/ui/settings/AppSessionList.vue` | Session list with current-session status, metadata, and revocation. The caller supplies permitted actions and handles requests |
 | `shared/ui/settings/AppAuthenticatorSetup.vue` | Authenticator app enrollment with a QR code, manual key, and verification code |
+| `shared/ui/settings/AppMfaSettingsSection.vue`, `AppMfaCodeForm.vue` | Shared MFA status and code confirmation form for enrollment, regeneration, and disabling |
+| `shared/ui/settings/AppPasswordChangeForm.vue` | Sequential password change with new-password confirmation and the current password when required |
+| `shared/ui/settings/AppIdentityConfirmationForm.vue` | Identity confirmation in the shared dialog and operator workspace |
+| `shared/ui/settings/AppSessionSettingsSection.vue` | Shared session section with refresh and revocation through `AppSessionList` |
+| `shared/ui/settings/AppProfileAvatarField.vue` | Profile avatar, file selection, and avatar removal action |
 | `shared/ui/data/AppDataTable.vue` | Shared table markup and frame, typed columns, sorting, selection, formatting, and slots. Use the `structure` slot for complex tables. Mobile layouts include a list and an accordion |
 | `shared/ui/data/AppTableToolbar.vue` | Table toolbar for search, top pagination, and actions |
 | `shared/ui/overlays/AppNameDialog.vue` | Single-field dialog to rename an item, change a path, or create a folder, with a saving state |
@@ -132,10 +142,14 @@ Order of page creation:
 3. Format repeated sections using `AppPageSection`/`AppSettingsSection`, parameter lines using `AppSettingsRow`, tables using `AppDataTable`.
 4. Implement tabs through `AppTabs`. They remain on the same line and scroll within the component if they do not fit. `scrollable` preserves the natural width of tabs for long optional navigation.
 5. Pass table pagination to `AppDataTable`. Use the `search` slot for the primary field, `filters` for extra filters, and `toolbar-actions` for table actions. When the page owns the results state, mount the same `AppTableToolbar` in the page's `toolbar` slot. Desktop keeps search, pagination, and actions above the rows. On mobile, a field with `header-search="local"` opens in the header, and sorting has a compact button. “More table controls” expands filters, actions, selection, and pagination. Action buttons fill the available width. `paginationState` hides page navigation for a single page. The size selector stays available if choosing a smaller size can split the results. When both controls are hidden, search expands into the free space. The panel stays expanded when changing pages. Lists use pagination through `AppCollectionPage` and `AppPagination`. The arrow buttons and page jump share an `update:offset` or `update:page` handler. If the API returns the next offset, pass it as `nextOffset` and use `null` on the last page. Cursor mode emits `next` to append new results.
+
+Card collections use the shared `app-card-grid` class with `AppCard` or domain-specific data cards. The `app-card-grid--single` and `app-card-grid--wide` modifiers provide a single column and wide cards. `AppCard` accepts `heading`, `headingAs` and the `heading`, `leading`, `subtitle`, `status`, `header-actions`, `meta` and `actions` slots for a shared card structure. Embedded collections use `headingLevel=2`. Compact previews pass `showHeader=false`, `compact`, and `compactStates`. Additional footer content uses the `footer` slot. When the table owns pagination, the page disables its own pager with `showPagination=false`.
 6. Local styles should be left for unique content only. Do not override general components through `:deep()` or `!important`.
 7. Pages do not contain their own `<h1>`, page width container, local tables, and local loading/error/null states.
 
 In user settings (`/settings/*`), administrator security (`/admin/security/*`), and Core profile (`/admin/profile/*`), the instance `AppSettingsPage` belongs to the parent route. The child `RouterView` changes the tab content, but preserves the header and navigation. Do not set a key named after the child route or `fullPath` to the parent instance. Pass values and parameter handlers to the `AppSettingsRow` slots. Use the `describedBy` slot provided by the slot to attach text to the control for tooltips and errors. The specialized editor may remain as a separate block within `AppSettingsSection`.
+
+Sections that load their own data pass states to `AppSettingsSection`. The `feedback` slot stays available during ordinary loading and recoverable errors, while `description` belongs to the header. Nested groups and card collections can use a section with `surface=false`. Settings fields use the `app-settings-fields` grid. Domain owners retain APIs, authorization, identity confirmation requirements, uncertain-result handling, and secret lifecycles. Shared forms receive these conditions and emit events without mutating domain data.
 
 `AppCollectionPage`, `AppEntityPage`, `AppFormPage` and `AppSettingsPage` transmit common states to `AppPage`. `AppContentState` handles state order in `AppPage` and in sections that load their own data. `AppErrorState` uses `status` for offline and not found, and `alert` for access refusal and action or loading errors. The repeat button for recoverable errors is displayed by `AppErrorState` itself when `retry` is passed. Access refusal and not found have priority over loading. `AppPage` hides the content, navigation, action panel, footer, and dialogs. The title remains unchanged for general back navigation, while specialized titles use the `blocked` slot parameter to remove resource data and actions. Modal windows of the collection, including the creation of the first record, should be placed in `overlays` to prevent empty from unmounting them.
 
@@ -147,7 +161,7 @@ The title indicates where the user is located. The active tab refers to the curr
 
 Use `mobile-layout="accordion"` when it is more convenient on a phone to view one entry at a time. The title of the entry serves as the value of the main column. In details, the values are under the labels, and actions are placed in a separate block. Sorting is available through a common drop-down list, and application filters are passed via slot `filters`.
 
-Architectural checks `scripts/architecture-page-templates.test.mjs` examine imports and Vue templates, distinguish rendered components from unused imports, verify the shared UI boundary, and protect ownership of tables, pagination, and styles. Exception causes are related to specific workspaces and matrices. Negative examples exist only in tests. The overall command is `node --test scripts/*.test.mjs`.
+Architectural checks `scripts/architecture-page-templates.test.mjs` examine imports and Vue templates, require a canonical template at the rendered page root, including routes from `interfaceRoutes`, and protect ownership of navigation, tables, pagination, states, and styles. The checks resolve import aliases and pages that delegate to another component. Negative examples cover a standalone heading without a page template and a local wrapper around a shared component. The overall command is `node --test scripts/*.test.mjs`.
 
 In Yii module Education, 145 HTTP requests are registered. Of these, 101 relate to main Education routes, educational activities, programs, and file transfers, 24 to homework and their integrations, 20 to parent account and family relationship management. By default `VITE_EDUCATION_ENABLED=0` `EDUCATION_ENABLED=0`. For protected operations, permissions and context of the role are checked. Details in [architecture Education](../architecture/EDUCATION_BACKEND.en.md).
 
@@ -160,12 +174,12 @@ The overall transport of signed downloads of Education terminates `PUT` after 15
 | `/` | Published commercial catalog |
 | `/plans` | Comparison of prices and features by rows, vertical presentation on phone, separate tariff selection for viewing or purchase |
 | `/plans/:code` | Tariff details, prices, features, and navigation to purchase |
-| `/operator`, `/operator/catalog` | Separate session; editor for drafts, versions, prices/features, and publications |
-| `/register`, `/verify-email`, `/login`, `/mfa` | Registration, confirmation and login |
+| `/operator`, `/operator/catalog` | Assigned operators enter from the shared menu. Permissions determine access to registers, drafts, versions, prices, features and publication |
+| `/register`, `/verify-email`, `/login`, `/mfa` | Registration, email verification, shared sign-in and second factor. A valid destination is preserved through sign-in |
 | `/resend-verification` | Repeated email confirmation without new registration |
 | `/forgot-password`, `/reset-password?token=…` | Request and confirmation for password reset |
 | `/does-not-exist` and unknown URLs | Localized 404 with return to catalog |
-| `/cabinet` | List and creation of Commercial Account |
+| `/cabinet` | The user’s commercial accounts and account creation. Personal tools remain in the shared menu even when the list is empty |
 | `/accounts/:accountId` | Review, information and current permissions |
 | `/accounts/:accountId/members` | Participants, roles, deletion and protection of last owner |
 | `/accounts/:accountId/invitations` | Creation, list, re-submission and review |
@@ -179,7 +193,7 @@ The overall transport of signed downloads of Education terminates `PUT` after 15
 | `/settings` | Theme, language, sizes, spacing, motion, and shadows, available without signing in |
 | `/search` | Global search over accessible Core workspace data, with the query and filters in the URL |
 | `/__dev/components` | dev/test. Table with filter shows above the grid, and on phone it shows one opened record at a time. You can try a carousel under the grid |
-| `/admin/login` | Separate admin login, without client tokens |
+| `/admin/login` | Organization credentials. Administrative permissions are checked separately. Opening Drive from the personal cabinet continues the active session |
 | `/admin/security`, `/admin/security/mfa`, `/admin/security/sessions` | Password, MFA connection/disconnection, codes, own devices and Core sessions; a separate typed adapter |
 | `/activate`, `/password-reset`, `/mfa-recovery` | One-time Core links from email: activation, password and MFA restoration |
 | `/admin/forgot-password`, `/admin/mfa-recovery`, `/auth/callback/:provider` | Core reset/recovery request, reverse call Google/Telegram |
@@ -187,8 +201,8 @@ The overall transport of signed downloads of Education terminates `PUT` after 15
 | `/admin/profile`, `/admin/profile/preferences`, `/admin/profile/consents` | Personal data, account preferences, and consents for the current Core account |
 | `/admin/profile/privacy`, `/admin/profile/privacy/:id` | Own and representative requests to Core, statuses/durations, one-time response and JSON download |
 | `/admin/privacy/requests/:id` | Operator card: evidence, corrections, deadlines, restrictions/termination; only offline request is accepted |
-| `/admin/finance`, `/operator` | Separate Commercial operator session: requests, incidents, external compensations with MFA and independent verifier |
-| `/education/login`, `/education/profile`, `/today`, `/calendar`, `/people`, `/devices`, `/students/:id`, `/lessons/:id`, `/lessons/:id/edit`, `/lessons/:id/results`, `/messages`, `/more`, `/student/*` | Core login, teacher profile, schedule, people, student card, computers and sessions, messaging, class forms, attendance, results, materials and notifications. In the student’s office — diary, exercises, progress and documents |
+| `/admin/finance` | This previous address opens `/operator?registry=compensations`. The register requires a finance assignment. External compensation requires MFA and an independent reviewer |
+| `/education/login`, `/education/profile`, `/today`, `/calendar`, `/people`, `/devices`, `/students/:id`, `/lessons/:id`, `/lessons/:id/edit`, `/lessons/:id/results`, `/messages`, `/more`, `/student/*` | Organization sign-in, classroom name and photo in the shared profile, schedule, people, student card, computers and sessions, messaging, class forms, attendance, results, materials and notifications. In the student’s office — diary, exercises, progress and documents |
 | `/groups/:id`, `/groups/:id/attendance`, `/groups/:id/journal`, `/groups/:id/activities` | One entity page and child tabs without changing the group header. On phone, attendance shows participants of the selected class, the journal shows a list of classes with accessible detail of the result. The tabular mode remains on the wide screen |
 
 In the journal, the selected format, filters and page are restored from URL. On phone, the result, attendance, publication status and comment are available from the class string. In the desktop attendance, date and time in the header distinguishes even identical classes. When the result is unknown, the interface marks the record as unverified and does not repeat the record blindly.
@@ -197,15 +211,15 @@ In the journal, the selected format, filters and page are restored from URL. On 
 
 Demonstration tariffs, users, and accounts are created only in a one-time project with a verified test profile. See [circuit configuration and commands](../operations/EMAIL_PREVIEW.en.md).
 
-Public pages, Commercial Control Panel, Core Admin, and Education work sections use one `AppWorkspaceShell`. Modules pass through items and navigation groups. On PC, Core Admin, teacher console, and authorized operator zone use `AppWorkspaceSidebar`. The panel is toggled only by its toggle switch, and the selected state is preserved for each work section. In vertical menus, `AppNavRail` keeps the marker on the current section while hover and focus highlight links independently. In horizontal navigation, the marker still previews the link under the pointer or keyboard focus. Access to data and session rules remain with the modules.
+The public catalog, customer cabinet, Core Admin, teacher, student and parent portals, and the authorized operator workspace use `AppWorkspaceShell` and `AppWorkspaceSidebar`. Modules supply items and navigation groups. The header displays the current section title and shared actions. Primary links appear in the sidebar, with bottom navigation and the mobile menu on phones. The sidebar has its own collapse toggle. Workspaces with a sidebar share compact content gutters. In vertical menus, `AppNavRail` keeps the marker on the current section while hover and focus highlight links independently. Access to data and session rules remain with the modules.
 
 Compact choice menus with `size="s"` use the thin `AppNavRail` marker and leave a gap before the label. Regular vertical menus use the standard marker thickness.
 
-Section links in the header, sidebar, bottom navigation, mobile menu, route tabs, and settings directory use `AppNavLink`. The caller sets the current section for `aria-current`, including on nested routes. An ordinary navigation closes the mobile menu, while opening a link in a new tab leaves the menu open.
+Section links in the sidebar, bottom navigation, mobile menu, route tabs, and settings directory use `AppNavLink`. The caller sets the current section for `aria-current`, including on nested routes. An ordinary navigation closes the mobile menu, while opening a link in a new tab leaves the menu open.
 
-In an authenticated workspace, the header avatar opens `AppShellProfile`. The card groups the current identity, account actions, theme, language and sign-out. Switching identities asks for confirmation and signs out of that workspace. Core can open another sign-in in a separate tab without copying session credentials. The mobile drawer also offers interface shortcuts.
+The avatar opens `AppShellProfile` with the shared profile, preferences, theme, language and sign-out. Core owns the user name and account preferences. Education can add a classroom name and photo. Signing out or confirming a user switch ends linked sessions. Unrelated organization sessions in other tabs remain active. Quick settings are also available in the mobile menu.
 
-The monitor icon opens **Interface settings** for appearance, keyboard shortcuts and navigation. `interfaceRoutes` mounts the same sections inside the current Core, teacher, student, parent or operator layout under `interface`. The public site uses `/settings`. **System settings** at `/admin/settings` change platform configuration and require the corresponding permissions.
+The profile, mobile menu and header use `useInterfaceSettingsLink` for **Interface settings**. The common appearance page is `/settings/appearance`. The standalone operator console keeps its own settings route. `interfaceRoutes` also serves direct links from Core and Education. **System settings** at `/admin/settings` change platform configuration and require the corresponding permissions.
 
 The teacher workspace places the organization name or switcher at the center of the header, leaving room for search, notifications, profile, and the menu. `EducationPortalLayout` supplies the tabs and context switching for the student and parent portals.
 
@@ -213,7 +227,7 @@ On mobile width, the menu appears at the top and shifts the page along with the 
 
 `verify-responsive-navigation.mjs` checks the label appearance per frame, gesture touch and cancel, as well as the stability of the header and bottom panel when navigating to the Commercial Control Panel category with a test session.
 
-`AppSignInForm` sets the overall input and identity confirmation layout, while `AppAuthFrame` centers the card and preserves scrolling when height is insufficient. Disk, admin panel, and Education use the same Core scenario. Client login and Commercial Control Panel reuse the form, but retain their accounts and sessions. The six-digit authenticator code is submitted once automatically. Recovery codes still use the submit button, and the form only shows confirmation after the server replies. Additional Core login methods are located in the expandable section under the main button.
+`AppSignInForm` defines the shared sign-in form. `AppAuthFrame` centers the card and allows scrolling on short screens. `AppInput` and `AppMfaFields` use `useFieldAutofocus` to focus the initial field once it is enabled. Navigation preserves that focus. A rejected second factor can be entered again immediately. Additional organization sign-in methods appear below the primary button.
 
 `AppDialog` simultaneously changes blur and opacity during entry and exit. The overall interface does not change transparency, so blur captures the page from the first frame. On phone, the panel follows the held pen directly, and then opacity and blur follow the gesture with a short transition. When releasing the pen, the panel returns or moves to the end starting from the current position. Settings for reduced movement and confirmation to close remain in the general dialog.
 
@@ -223,13 +237,15 @@ Inside `AppDialog`, `useDialogPlacement` manages anchoring and recalculates avai
 
 Forms, details, media view, QR, and full-screen Spotlight use `AppDialog`. The operations panel uses `placement="end"` to open at the edge of the viewport. `AppConfirmDialog`, `AppUnsavedChangesDialog`, and `AppJsonResponseDialog` handle confirmations, unsaved changes, and JSON responses. The mobile menu and centered calendar use the shared overlay stack.
 
+Page, authentication and dialog forms use `AppForm`. Use `AppFormDialog` for a standalone modal form. Footer buttons are associated with the native form, including custom actions through the `formId` provided by the `actions` slot. Pass `unsaved` and `guardUnsaved` on editable pages and `confirmClose` on dialogs. The data owner clears the dirty state after authoritative save confirmation before navigation. On an uncertain outcome, disable submission and offer a state check through `actionRetry` / `retry-action` where safe reconciliation is available.
+
 Pass the invoking element as `:anchor` to attach `AppDialog` to a control on desktop. The panel is centered under the control by default. The notification bell uses `anchor-align="end"`. The panel can open above the control when space is limited. A transparent backdrop intercepts outside clicks. Escape and focus restoration use the shared overlay stack. On mobile, the same dialog retains its bottom sheet or `centered` layout.
 
 `AppToast` is one per application. For actions involving success and errors, call `useToast`; verify the result before showing success. The Workspace card with a timer for cancellation is placed in the same lower area. Notification history, Push, and delivery settings are described separately. [Platform notifications](../architecture/NOTIFICATIONS.en.md)
 
 In the catalog, the comparison button opens the selected tariff next to "Scale," if it is available. When choosing the "Scale" itself or when it is not available, another available tariff is used. Manual selection is saved in the URL; technical versions are not displayed publicly.
 
-The administration has a separate session storage and protection: `/api/auth/login`, MFA, permissions `/api/auth/me`. Pages are loaded on demand in separate parts: [console](../operations/ADMIN_CONSOLE.en.md). Cache and pending requests are tied to the session generation. Exit or user change resets the cache; later HTTP responses, token updates, formatting, and dialogues do not affect the new session.
+Organization accounts use `/api/auth/login` with MFA where enabled. Personal sign-in uses a one-time code and `/api/auth/workspace-login`. Both flows receive permissions from `/api/auth/me`. [Console](../operations/ADMIN_CONSOLE.en.md) pages load on demand. Refocusing a tab refreshes permissions and organization membership. The session generation scopes caches and requests. Switching users clears local state and discards late responses.
 
 External restoration preserves the hash state, provider, assignment, duration, and non-secret client ID in a one-time marker `sessionStorage`. State verification allows for the restoration of the ID for server-based login/restore binding; the marker and URL code/state are removed. A normal new page receives a new ID. The test OAuth transport is enabled only in the protected test environment Core; real Google/Telegram require separate secrets and redirect checks.
 
@@ -262,6 +278,8 @@ For compact actions, use `AppButton` with `icon` and localized `label` or `AppIc
 `AppCard` accepts `as` (`div`, `article`, `section`, `aside`, `form`, `li`, `figure`, `details`) and `padding`, thus object semantics are not replaced by a wrapper. `AppInput` with `multiline`/`rows` owns a multi-line text field, preserving the label, hint, error, `name`, and native form reset; `autoGrow`/`maxRows` allow the composer field to reach a height up to a specified limit without page overflow. `AppCheckbox` with `hideLabel` is used in tables and grids where the label remains accessible name, while `AppFileDropzone` displays a visible repeat button after a network error. The custom classes `.edu-button`, `.edu-icon-button`, `.edu-card`, `.edu-badge`, `.edu-input`, `.edu-field`, and `.edu-modal` in Education and Chat have been removed: their consumers have been transferred to general controls, and the object layouts remain in local styles.
 
 Use `AppItemList` for short lists. Set `ordered` for an ordered list and `flush` for rows with separators inside a single card. `AppProgress` displays learning progress, device synchronization, and file transfers. Supply an accessible label and pass the current and maximum values in the same units shown on screen. Set `value` to `null` when the amount of work is unknown.
+
+Use `AppMetricGrid` and `AppMetricCard` for analytics metrics. The module supplies localized labels, formatted values and actions. Pass separate values for separate currencies. `AppBarChart` renders horizontal, vertical and stacked bars on a shared scale, `AppTimeSeries` renders one or two time series with an accessible data list, and `AppCapacityMeter` displays utilization of an individual limit, including exhaustion and a ring presentation. Metric calculation, monetary amounts, authorization and data retrieval belong to the owning modules.
 
 `AppCard` uses the `stacked` prop to lay out content vertically with shared spacing. Inline notices use `.app-notice` with a modifier for information, success, warning, or error. Use `.app-notice--flush` when the surrounding layout controls spacing between blocks.
 
@@ -332,7 +350,9 @@ The CSS generator expresses typography through the general scale. Below 480 px b
 
 The general `shared/ui/menus/AppMenu.vue` knows no HTTP or routes. `MenuItem` sets the unique `id`, text, optional description/icon/tooltip combination, accessibility, selection state, children and element type/style. `select(item)` passes the action to the owner. IDs are unique across the tree, labels are displayed as text. `searchable` searches for end elements with section paths; parent accessibility is inherited.
 
-`shared/ui/fields/AppDropdown.vue` accepts `options: DropdownOption[]`, `label`, `v-model`, optional `id`, `searchable`, `multiple`, `clearable`, `disabled`, `invalid`, `placeholder`. By default, the `auto` search appears only when there are more than 8 end elements; `true` or an empty attribute is included forcibly. Single model — a string, multiple — a string array. The parent opens the section; the end point is selected. Multiple selection does not close the menu; clearing resets the model. No more than two selected tags and `+N` preserve one string; the full list is available through `title` and accessible name. External `<label for>` is linked to the button ID; mandatory `label` provides a name and without external signature. Serialization and server validation remain with the caller code.
+The required inputs for `shared/ui/fields/AppDropdown.vue` are `options: DropdownOption[]`, `label` and `v-model`. Use a string for a single choice or an array of strings and `multiple` for several. A parent item opens a submenu. Only leaf items can be selected. An explicit option with the value `''` supplies the default label. Otherwise the field uses `placeholder`. The `clearable` button resets the selection. Multiple selection keeps the menu open. The field shows up to two labels and a `+N` count. The full selection is available through `title` and the accessible name. For an external label, match `<label for>` to the button’s `id`.
+
+With `searchable="auto"`, search appears above eight leaf items. Set it to `true` to always show search. For server search use `searchable="remote"`, `@search`, `more` and `@more`. Bind `v-model:open` to fetch options only while the menu is open. On mobile, selection commits after the browser releases the menu history entry, while the selected page is still available. Education uses `useEducationChoices` for students and classrooms. Switching organizations or users cancels pending requests and clears the results. The owner of the data handles serialization and server-side authorization.
 
 ```vue
 <AppDropdown v-model="language" label="Language" :options="languages" />
@@ -374,15 +394,17 @@ Use `AppRange` for settings and media controls. In `compact` mode supply an acce
 
 Vite proxies `/api/control` to Commercial and other `/api` routes and `/ws` to Core. It reads both ports from the root `.env`. See the [app guide](../../apps/frontend/README.en.md) for startup commands and proxy overrides.
 
-The production build emits separate cacheable chunks for the Vue framework and shared message dictionaries. File previews, share QR codes, and the notification panel load on first use. Run `node --test scripts/bundle-budget.test.mjs` in `apps/frontend` to check JavaScript chunk sizes and startup dependencies with Education enabled.
+The production build emits separate cacheable chunks for the Vue framework and shared message dictionaries. File previews, share QR codes, and the notification panel load on first use. Run `node --test scripts/bundle-budget.test.mjs` in `apps/frontend` to build both variants. With `VITE_EDUCATION_ENABLED=0`, the output must contain no modules from `src/modules/education/`. With `1`, the startup size includes the Education routes module. The startup JavaScript limit is 900,000 bytes for either build.
 
 For a separate delivery of Commercial, set `VITE_CORE_BRANDING_ENABLED=0` during build or Vite startup. In this mode, the interface uses basic styling without requiring `/api/branding`. In a general delivery, configure the available Core API and keep the included styling enabled.
+
+`npm run test:e2e:platform-session` covers a direct Drive link, one password submission, a shared profile and menu, page reload and sign-out across two tabs. A second user completes keyboard-only code entry, selects recovery and opens Drive from the cabinet. Run it from `apps/frontend` in a disposable environment with both APIs, Mailpit and the Commercial email worker. Both isolation checks in `acceptance-support.mjs` and `core-e2e-guard.mjs` must pass. Configure `APP_URL`, `CORE_API_URL`, `CONTROL_API_URL`, `MAILPIT_URL` and `CORE_TEST_CONTAINER` for the same test environment.
 
 `node --test scripts/architecture-boundaries.test.mjs` (enters into CI via `node --test scripts/*.test.mjs`) checks for static cyclic imports in SPA, independence of `shared/ui` from `core`/`modules`, absence of static imports for feature modules from `core`, and alerts for sources exceeding 800 lines. This does not replace code review and does not make line count a sole cause of failure.
 
 Vitest checks modules/components without a database. `verify-responsive.mjs` checks public pages and security states at 320–3440 pixels, including portrait, landscape, small height, themes, keyboard, Russian language, document overflow, duplicate DOM id, corrupted images, and available names of interactive elements; `verify-responsive-navigation.mjs` — switching of header and footer navigation, active item, mobile menu, scroll lock, resize without reload, restoration of position and touch targets; this is not confirmation of authorized scenarios. `verify-appearance.mjs` checks variables, storage, reduction of movement, theme and sizes; `verify-menus.mjs` — search, focus/k keyboard, cascades, mobile return, edges, modal and context menu. Formatting is checked in the preview of the production build: debugging tools in the build use localStorage and interfere with the full storage prohibition check. `check:styles` prohibits undefined CSS variables (including links with fallback), own durations and transitions without a common color component. `token-contract.test.mjs` checks the output of the generator, single application of density/margins, and absence of repeated declarations in the token block. All is included in CI.
 
-`npm run verify:typography` checks the calculated size, line height, opacity, family, and overflow of named routes in the main SPA: 320–1440 pixels, text 100/140%, Russian/English, both themes. The list is compared with the router syntax tree. Educational routes (`/today`, `/calendar`, `/people`, groups) are only included when a actual Education profile is registered; when the module is disabled, the check does not require them, but the full matrix for the remaining named routes remains mandatory. Additionally, representative pages of Education in light/dark theme, RU/EN, desktop/mobile, and when 100/140% text, are checked. Safe HTTP substitutions contain filled, empty, and error states: these are styles, not server lifecycle. The numbers of routes/states determine the launch report; Education retains a separate cross-cutting matrix `test:e2e:education`. Screenshots and JSON are located in the excluded from Git `screenshots/`.
+`npm run verify:typography` checks computed typography, overflow, a single `main` and `h1`, and the absence of duplicate workspace headers and sidebars. The cases are compared with every named route in the running Vue Router. The Core and Commercial matrix covers 320–1440 CSS px, RU/EN, light and dark themes, and 100/140% text. CI separately builds with `VITE_EDUCATION_ENABLED=1` and runs `npm run verify:typography -- --education-only`; this mode requires Education to be enabled and checks teacher, student, and parent routes at 320/1440 CSS px with scaled text and light, dark, and custom palettes. Checks cover shell persistence during navigation, calendars, assessments, Typing Arena records, documents, Classroom, and accessible control names. Safe HTTP fixtures cover populated, empty, and error states. The server lifecycle is covered by the separate `test:e2e:education` matrix. CI screenshots and JSON are stored in the Git-ignored `screenshots/` directory.
 
 `verify-ux.mjs` checks cancellation, formatting options, exact steps, and 30 menu cycles with 10 dialogs; global handlers must return to the original count. The full Playwright cycle includes automation and is not equal to the input delay. Examples of components open up by `/__dev/components` only in dev and in a separate optimized build `--mode test` used by CI. The regular build does not contain this route. `verify-accessibility.mjs` uses axe-core for public pages, login, settings, cascades, modal/mobile states in both themes without exception A/AA.. Authorized pages, including QR MFA, are checked in cross-cutting tests. This complements the keyboard and screenshots, but does not prove full WCAG compliance: [boundaries of automation](https://playwright.dev/docs/accessibility-testing)
 
@@ -419,7 +441,9 @@ Account language, time zone, notifications, and interface preferences are at `/a
 
 `core/admin/accountSettingsStore.ts` caches settings in memory, clears them when the session generation changes, and discards stale responses. `AppWorkspaceShell` applies saved animation and transparency restrictions in workspaces with an active Core account. Browser preferences apply after sign-out. User and operating system reduced-motion settings take priority. Form switches take effect after saving. Notification preferences store channel choices without requesting browser permissions.
 
-The consent header/text is ordinary, linked to the server by SHA256. POST transmits viewed version/hash; 409 requires re-reading. Optional document without text and empty registry shows replaceable Russian/English `modules/admin/profile/consentTemplates.ts` templates; viewing them does not create false consent. Published document requires explicitly unmarked flag and confirmation; feedback is a separate dialogue with a retry attempt. The registry is set by Core configuration.
+Core configures the consent registry. The client renders the published title and document as plain text. After review, the user selects an initially unchecked box and confirms their choice. The POST request includes the version and SHA-256 of the reviewed document. A `409` response requires another review and confirmation.
+
+When the text is unavailable, the card shows the code and version without review or grant actions. If withdrawal is permitted for the same processing purpose, the user can still confirm it in a separate dialog and retry on failure. Decisions for retired definitions and former purposes remain in history. The shared empty state appears only when the API returns neither definitions nor decisions.
 
 `verify:core-profile` are HTTP substitutions, adaptability/axe. `test:e2e:core-profile` is a true one-time Core/PostgreSQL/Redis, permanent state, exit/entry and competitive PATCH.
 
@@ -485,7 +509,7 @@ Superadmin panel opens canonical working pages `/admin/organizations` and `/admi
 
 The Core filesystem card reads free and total capacity from the restricted diagnostics endpoint. [Readiness checks and diagnostics](../operations/READINESS.en.md).
 
-`/operator` uses a separate Commercial session in memory. `/operator/me` checks the privacy, finance and catalog grants. There is a [grant procedure for the Platform owner](../architecture/COMMERCIAL_SECURITY.en.md#platform-owner-access). `/operator/catalog` requires a catalog grant. Drafts and new versions are editable, and published terms are immutable.
+For an assigned operator opening `/operator`, `POST /api/control/me/operator-access` supplies an in-memory scoped token without asking for the password again. Standalone operator sign-in uses the shared form. `GET /api/control/operator/me` checks the privacy, finance and catalog grants. There is a [grant procedure for the Platform owner](../architecture/COMMERCIAL_SECURITY.en.md#platform-owner-access). `/operator/catalog` requires a catalog grant. Drafts and new versions are editable, and published terms are immutable.
 
 Registers show privacy requests, incidents and external compensation cases. Each tab distinguishes loading, error and empty states. Record actions live in the row menu. The catalog uses the available page width, and viewing or editing a version opens a dialog.
 

@@ -16,7 +16,7 @@ final class AuthSecurityLifecycleTest extends DatabaseTestCase
         $email = 'reauth-' . bin2hex(random_bytes(5)) . '@example.test';
         $registered = $auth->register($email, $password, '192.0.2.90', $correlation);
         $auth->verifyEmail($registered['verification_token'], $correlation);
-        $session = $auth->login($email, $password, '192.0.2.90', 'reauth test', $correlation);
+        $session = $security->login($email, $password, '192.0.2.90', 'reauth test', $correlation);
         $principal = $auth->authenticateAccessToken($session['access_token']);
         $setup = $security->beginTotpSetup($principal, $correlation);
         $codes = $security->confirmTotpSetup($principal, $setup['factor_id'], $this->totp($setup['secret'], time()), $correlation);
@@ -67,7 +67,7 @@ final class AuthSecurityLifecycleTest extends DatabaseTestCase
     {
         $auth=$this->authService(); $security=$this->authSecurityService(); $id=$this->uuid();
         $registered=$auth->register('reset@example.test','correct horse battery staple','192.0.2.1',$id); $auth->verifyEmail($registered['verification_token'],$id);
-        $session=$auth->login('reset@example.test','correct horse battery staple','192.0.2.1','test',$id);
+        $session=$security->login('reset@example.test','correct horse battery staple','192.0.2.1','test',$id);
         $security->requestPasswordReset('reset@example.test','192.0.2.1',$id);
         $reset=$this->connection->fetchAssociative('SELECT id, encode(token_hash,\'hex\') hash FROM commercial.control_user_password_resets WHERE control_user_id=?',[$registered['user_id']]); self::assertIsArray($reset);
         self::assertNotSame('',(string)$reset['hash']); self::assertSame(0,(int)$this->connection->fetchOne("SELECT count(*) FROM commercial.outbox_events WHERE payload::text LIKE '%password_reset%' AND payload::text LIKE '%r1.%'"));

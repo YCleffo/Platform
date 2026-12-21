@@ -35,6 +35,26 @@ function getNativeContext(selector: string): MouseEvent {
 }
 
 describe('shared menus', () => {
+  it('shows an explicit empty option as the default without a redundant clear button', async () => {
+    const wrapper = mount(AppDropdown, {
+      props: {
+        label: 'Room',
+        modelValue: '',
+        clearable: true,
+        options: [{ value: '', label: 'All rooms' }, ...options],
+      },
+      global,
+    });
+    try {
+      expect(wrapper.get('[data-dropdown-trigger]').text()).toBe('All rooms');
+      expect(wrapper.find('.app-dropdown__clear').exists()).toBe(false);
+      await wrapper.setProps({ options, placeholder: 'Choose a room' });
+      expect(wrapper.get('[data-dropdown-trigger]').text()).toBe('Choose a room');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('pages remote options inside the menu and keeps the selected label after a new search', async () => {
     const wrapper = mount(AppDropdown, {
       attachTo: document.body,
@@ -672,6 +692,52 @@ describe('shared menus', () => {
     }
   });
 
+  it('marks a single current link, preferring the exact page to its primary section', async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/profile', name: 'profile', component: { template: '<div />' } },
+        {
+          path: '/profile/:tab',
+          name: 'tab',
+          meta: { primaryNavigation: 'profile' },
+          component: { template: '<div />' },
+        },
+      ],
+    });
+    await router.push('/profile/security');
+    const wrapper = mount(AppContextMenu, {
+      attachTo: document.body,
+      props: {
+        label: 'Navigation',
+        showTrigger: true,
+        items: [
+          { id: 'profile', label: 'Profile', icon: 'user', to: { name: 'profile' } },
+          { id: 'account', label: 'Account', icon: 'settings', to: '/profile/account' },
+        ],
+      },
+      global: { plugins: [router, i18n] },
+    });
+    try {
+      for (const [tab, link] of [
+        ['security', 'profile'],
+        ['account', 'account'],
+      ] as const) {
+        if (tab === 'account') await router.push('/profile/account');
+        await flush();
+        await wrapper.get('button[aria-haspopup="menu"]').trigger('click');
+        await flush();
+        const active = document.querySelectorAll('[role="menu"] a[aria-current="page"]');
+        expect(active).toHaveLength(1);
+        expect(active[0]?.getAttribute('data-menu-id')).toBe(link);
+        key('Escape');
+        await flush();
+      }
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('renders real hrefs for the allowed navigation and activates a focused link with Space', async () => {
     const router = createRouter({
       history: createMemoryHistory(),
@@ -925,6 +991,27 @@ describe('shared menus', () => {
       const click = new MouseEvent('click', { bubbles: true, cancelable: true });
       area.dispatchEvent(click);
       expect(click.defaultPrevented).toBe(true);
+      area.dispatchEvent(new FocusEvent('blur'));
+      const item = document.querySelector<HTMLElement>('[data-menu-id="act"]')!;
+      const retargeted = new PointerEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        pointerType: 'touch',
+        pointerId: 7,
+      });
+      item.dispatchEvent(retargeted);
+      expect(retargeted.defaultPrevented).toBe(true);
+      expect(wrapper.emitted('select')).toBeUndefined();
+      item.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          pointerType: 'touch',
+          pointerId: 8,
+        }),
+      );
+      item.click();
+      await nextTick();
+      expect(wrapper.emitted('select')).toHaveLength(1);
     } finally {
       wrapper.unmount();
       vi.useRealTimers();

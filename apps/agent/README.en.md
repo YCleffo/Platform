@@ -8,11 +8,23 @@ The installer upgrades an existing `PlatformAgent` service to `Platform.Service.
 
 The device credential is stored with machine-scope DPAPI and the state directory is restricted to SYSTEM/administrators. Journals written by earlier agent versions are upgraded on load and the plaintext credential property is removed on the next save. A credential rejected by the backend is marked revoked and is not polled again; an administrator may enroll a replacement device credential over the authenticated UI IPC.
 
-Windows service and desktop UI for managed classroom sessions and Documents synchronization through the existing Platform DeviceManagement and Storage APIs.
+## Device protocol
+
+The [DeviceManagement contract](../../contracts/openapi/device-management.yaml) defines enrollment, heartbeats, commands and session status. New clients, including the planned Android app, can share these HTTP operations. DPAPI, WTS, the Credential Provider and local IPC belong to Windows. A mobile client needs its own implementation and an agreed way to verify user presence. It must never simulate Windows logon or use `testAdapter` in production.
+
+The Agent sends version, `machineReady`, `hasUnfinishedDocuments`, `testAdapter`, the current `sessionId` and progress in the heartbeat `state`. Assignment requires boolean `true` readiness with no active assignment or unfinished documents. Revocation stops further requests. The current session endpoint returns a session or `null` in `data.session`. The server redelivers unacknowledged commands after 30 seconds. The Agent verifies the command ID in the receipt.
+
+The service receives `sessionId` and `studentId` in a `start_session` command and only `sessionId` in an `end_session` command. The same rules apply to commands already in the queue. The service checks the assignment against the current device session before acting and acknowledges the specific command.
+
+In the device view, `activeSession` contains only the open session ID and its statuses. The server checks teacher access to each student before paginating the history. When student details are hidden, the device state still determines whether ending or recovering the session is available. The teacher log shows status transitions and error categories. Student identifiers in command arguments, raw error messages and file paths are omitted.
+
+## Session lifecycle
 
 The production Core accepts `ACTIVE` only from the enrolled Agent with a prepared profile and confirmed Windows logon. The synthetic adapter sends `testAdapter: true` with no Windows logon confirmation. Core enables it through isolated test configuration with a browser nonce and the existing runtime isolation guard, or through the dedicated Classroom HTTP harness after it verifies the `classroom02_test` database.
 
 An authorized end command and confirmation that the managed user session ended precede `SYNCING_OUT`. If there are no local changes, the Agent posts its last confirmed manifest version and verified snapshot to `POST /api/device-agent/storage/sync`. With no existing Storage space and an empty Documents folder, it posts `{"version":0,"entries":[]}`. Storage initializes the space and verifies the empty snapshot. Core requires a confirmed manifest for the device and student dated from that session’s first `SYNCING_OUT` transition. An earlier sync-in confirmation, an unresolved pending manifest, or a newer archived recovery manifest cannot authorize cleanup. Repeating confirmation of the same settled snapshot returns the existing checkpoint.
+
+DeviceManagement and Storage verify the assignment and receipt in one transaction. They lock the device, session and storage space in that order. Before cleanup the service compares Documents against the confirmed snapshot again. New or modified files require another sync. If partial cleanup left missing files alongside edits, cleanup stays blocked until the missing files are restored. When the `CLOSED` response is lost, the service repeats the report for the same session and waits for confirmation before adopting the next assignment.
 
 ## S3 document transfers
 
@@ -69,9 +81,11 @@ $fixture = python apps/backend/tests/Classroom/http-launch.py `
 dotnet run --project apps/agent/Service -c Verification -- http $fixture.fixturePath
 ```
 
-The scenario verifies student switching, Storage confirmation before cleanup, conflict recovery from a reloaded Agent journal and revocation of the device credential. It drops a successful Storage confirmation response on the first session's sync-out and verifies that the Agent keeps the local bytes, reloads its journal and recovers the receipt before cleaning up. Keep the fixture JSON private because it contains synthetic device enrollment material.
+The scenario verifies student switching, Storage confirmation before cleanup, conflict recovery from a reloaded Agent journal and revocation of the device credential. It drops a successful Storage confirmation response on the first session's sync-out and verifies that the Agent keeps the local bytes, reloads its journal and recovers the receipt before cleaning up. During the second session it drops the committed `CLOSED` response and checks that a restart releases the device only after the server confirms the same session. Keep the fixture JSON private because it contains synthetic device enrollment material.
 
 ## Configuration
+
+Use a base URL without credentials, query parameters or a fragment. The service validates the URL and transfer limits before modifying the journal. `PLATFORM_AGENT_ALLOW_INSECURE_HTTP=1` permits HTTP only on loopback. HTTPS certificate verification stays enabled.
 
 | Variable                                  | Meaning                                                                                                           |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |

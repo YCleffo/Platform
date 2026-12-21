@@ -13,6 +13,18 @@ namespace App\Notifications\Application;
  */
 final readonly class NotificationTypeRegistry
 {
+    public const FAMILY_RESOURCES = [
+        'parent_activity_finished' => 'attempt',
+        'parent_achievement_unlocked' => 'achievement',
+        'parent_homework_published' => 'homework',
+        'parent_homework_recipient_added' => 'homework',
+        'parent_homework_reviewed' => 'homework',
+        'parent_homework_returned' => 'homework',
+        'parent_homework_deadline_changed' => 'homework',
+        'parent_schedule_created' => 'lesson',
+        'parent_schedule_changed' => 'lesson',
+    ];
+
     public const CATEGORIES = [
         'message',
         'homework',

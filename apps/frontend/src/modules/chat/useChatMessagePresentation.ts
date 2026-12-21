@@ -86,7 +86,7 @@ export function useChatMessagePresentation(options: {
       const mine = message.senderPersonId === options.currentPersonId.value;
       result.set(message.id, {
         showSender:
-          Boolean(message.senderName) && !mine && (startsDay || !sameSender || !closeEnough),
+          Boolean(message.senderPersonId) && !mine && (startsDay || !sameSender || !closeEnough),
         dayLabel: startsDay && date ? dayFormatter.value.format(date) : '',
         timeLabel: date ? clockFormatter.value.format(date) : '',
       });

@@ -12,7 +12,7 @@ import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -24,6 +24,7 @@ import EducationGroupPicker from '../EducationGroupPicker.vue';
 import EducationStudentPicker from '../EducationStudentPicker.vue';
 import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
 import { actT } from '@/modules/activity/activityI18n';
+import { useActivityAccess } from '@/modules/activity/activityAccess';
 
 const emit = defineEmits<{
   create: [];
@@ -33,6 +34,7 @@ const emit = defineEmits<{
 
 const router = useRouter();
 const workspace = useEducationWorkspace();
+const access = useActivityAccess();
 const { t } = useEducationI18n();
 const { n, locale } = useI18n();
 const { issue, stateError, actionFailure } = useEducationFeedback();
@@ -55,7 +57,8 @@ function handleEdit(id: string): void {
 const search = ref('');
 const submittedSearch = ref('');
 const statusFilter = ref<string>('');
-const actionError = ref('');
+const publication = useEducationMutation(access.canCreate);
+const { busy: publishing } = publication;
 const offset = ref(0);
 const limit = 25;
 const assessments = useEducationResource(
@@ -72,13 +75,22 @@ const assessments = useEducationResource(
       signal,
     ),
   [submittedSearch, statusFilter, offset],
+  () => access.canUse.value,
 );
 const items = computed(() => assessments.data.value?.items ?? []);
 const { loading } = assessments;
 const error = computed(() =>
-  assessments.error.value ? issue(assessments.error.value) : actionError.value,
+  assessments.error.value
+    ? issue(assessments.error.value)
+    : publication.uncertain.value
+      ? actT('activityUncertain')
+      : publication.error.value
+        ? issue(publication.error.value)
+        : '',
 );
-const errorKind = computed(() => resolvePageErrorKind(assessments.error.value));
+const errorKind = computed(() =>
+  access.canUse.value ? resolvePageErrorKind(assessments.error.value) : 'access-denied',
+);
 const pagination = computed(() => ({
   offset: offset.value,
   limit,
@@ -160,6 +172,7 @@ const assignment = useEducationMutation(() => [
 const { busy: assigning, uncertain, error: assignmentError } = assignment;
 
 function openAssignModal(item: ActivityItem): void {
+  if (!access.canAssign.value || item.status !== 'PUBLISHED') return;
   assignAssessment.value = item;
   assignTargetType.value = 'group';
   assignTargetId.value = '';
@@ -171,6 +184,7 @@ function openAssignModal(item: ActivityItem): void {
 }
 const assignReady = computed(
   () =>
+    access.canAssign.value &&
     showAssignModal.value &&
     !!assignTargetId.value &&
     (assignTargetType.value === 'student' || assignGroup.value?.id === assignTargetId.value),
@@ -198,15 +212,12 @@ const canAssign = computed(
     !assigning.value &&
     !uncertain.value,
 );
-watch(
-  () => workspace.revision,
-  () => {
-    actionError.value = '';
-    showAssignModal.value = false;
-    assignTargetId.value = '';
-    assignGroup.value = null;
-  },
-);
+watch([() => workspace.revision, access.canAssign], () => {
+  assignAssessment.value = null;
+  showAssignModal.value = false;
+  assignTargetId.value = '';
+  assignGroup.value = null;
+});
 
 async function checkAssignments(): Promise<void> {
   await history.refresh();
@@ -240,20 +251,25 @@ function viewAttempts(assessment: ActivityItem): void {
   }
 }
 
+async function refreshAssessments(): Promise<void> {
+  await assessments.refresh();
+  if (assessments.data.value && !assessments.error.value) {
+    publication.error.value = null;
+    publication.uncertain.value = false;
+  }
+}
+
 async function quickPublish(item: ActivityItem): Promise<void> {
   const org = workspace.organizationId;
-  if (!org) return;
-  const revision = workspace.revision;
-  actionError.value = '';
-  try {
-    await activityApi.updateActivity(org, item.id, {
-      publish: true,
-      expectedUpdatedAt: item.updatedAt,
-    });
-    if (revision === workspace.revision) await assessments.refresh();
-  } catch (caught) {
-    if (revision === workspace.revision) actionError.value = issue(caught);
-  }
+  if (!org || item.status !== 'DRAFT' || !access.canEdit(item)) return;
+  await publication.run(
+    () =>
+      activityApi.updateActivity(org, item.id, {
+        publish: true,
+        expectedUpdatedAt: item.updatedAt,
+      }),
+    refreshAssessments,
+  );
 }
 </script>
 
@@ -264,7 +280,7 @@ async function quickPublish(item: ActivityItem): Promise<void> {
     :error="isTerminalPageError(errorKind) ? error : null"
     :error-kind="errorKind"
     :show-pagination="false"
-    @retry="assessments.refresh"
+    @retry="refreshAssessments"
   >
     <AppDataTable
       refreshable
@@ -280,7 +296,7 @@ async function quickPublish(item: ActivityItem): Promise<void> {
       :pagination="pagination"
       row-key="id"
       @clear-search="clearSearch"
-      @retry="assessments.refresh"
+      @retry="refreshAssessments"
       @update:offset="offset = $event"
     >
       <template #search>
@@ -303,7 +319,10 @@ async function quickPublish(item: ActivityItem): Promise<void> {
           @update:model-value="submitSearch"
         />
       </template>
-      <template #toolbar-actions>
+      <template
+        v-if="access.canCreate.value"
+        #toolbar-actions
+      >
         <AppButton
           type="button"
           leading-icon="plus"
@@ -336,6 +355,7 @@ async function quickPublish(item: ActivityItem): Promise<void> {
       </template>
       <template #actions="{ row }">
         <AppButton
+          v-if="access.canEdit(row)"
           type="button"
           @click="handleEdit(row.id)"
           size="s"
@@ -343,6 +363,7 @@ async function quickPublish(item: ActivityItem): Promise<void> {
           {{ actT('editAssessment') }}
         </AppButton>
         <AppButton
+          v-if="access.canReview.value"
           type="button"
           @click="viewAttempts(row)"
           variant="secondary"
@@ -351,7 +372,7 @@ async function quickPublish(item: ActivityItem): Promise<void> {
           {{ t('education.reviewAttempts') }}
         </AppButton>
         <AppButton
-          v-if="row.status === 'PUBLISHED'"
+          v-if="row.status === 'PUBLISHED' && access.canAssign.value"
           type="button"
           @click="openAssignModal(row)"
           variant="primary"
@@ -360,7 +381,8 @@ async function quickPublish(item: ActivityItem): Promise<void> {
           {{ actT('assignAssessment') }}
         </AppButton>
         <AppButton
-          v-if="row.status === 'DRAFT'"
+          v-if="row.status === 'DRAFT' && access.canEdit(row)"
+          :disabled="publishing || publication.uncertain.value"
           type="button"
           @click="quickPublish(row)"
           variant="primary"
@@ -373,112 +395,106 @@ async function quickPublish(item: ActivityItem): Promise<void> {
 
     <!-- Assign Modal -->
     <template #overlays>
-      <AppDialog
+      <AppFormDialog
         v-model="showAssignModal"
-        :persistent="assigning"
+        :submitting="assigning"
+        :submit-disabled="!canAssign"
+        :confirm-close="
+          !uncertain &&
+          Boolean(
+            assignTargetId ||
+            assignTargetType !== 'group' ||
+            assignOpensAt ||
+            assignDueAt ||
+            assignAllowLate,
+          )
+        "
+        :submit-label="actT(previousAssignment ? 'assignAgain' : 'assignSubmit')"
+        @submit="submitAssign"
         :title="actT('assignAssessment')"
         :description="assignAssessment?.title"
       >
-        <div class="edu-assign-form">
-          <AppDropdown
-            id="assessment-assign-target-type"
-            v-model="assignTargetType"
-            :label="actT('assignTargetType')"
-            :options="assignTargetTypeOptions"
-            :disabled="assigning"
-            show-label
-            @update:model-value="setAssignTargetType"
-          />
-          <EducationGroupPicker
-            v-if="assignTargetType === 'group'"
-            id="assessment-assign-target"
-            v-model="assignTargetId"
-            :label="actT('assignTarget')"
-            :disabled="assigning"
-            @update:selection="assignGroup = $event"
-          />
-          <EducationStudentPicker
-            v-else
-            id="assessment-assign-target"
-            v-model="assignTargetId"
-            :label="actT('assignTarget')"
-            :disabled="assigning"
-          />
-          <AppContentState
-            v-if="assignReady"
-            compact
-            :loading="history.loading.value"
-            v-bind="stateError(history.error.value)"
-            retry
-            @retry="checkAssignments"
+        <AppDropdown
+          id="assessment-assign-target-type"
+          v-model="assignTargetType"
+          :label="actT('assignTargetType')"
+          :options="assignTargetTypeOptions"
+          :disabled="assigning"
+          show-label
+          @update:model-value="setAssignTargetType"
+        />
+        <EducationGroupPicker
+          v-if="assignTargetType === 'group'"
+          id="assessment-assign-target"
+          v-model="assignTargetId"
+          :label="actT('assignTarget')"
+          :disabled="assigning"
+          @update:selection="assignGroup = $event"
+        />
+        <EducationStudentPicker
+          v-else
+          id="assessment-assign-target"
+          v-model="assignTargetId"
+          :label="actT('assignTarget')"
+          :disabled="assigning"
+        />
+        <AppContentState
+          v-if="assignReady"
+          compact
+          :loading="history.loading.value"
+          v-bind="stateError(history.error.value)"
+          retry
+          @retry="checkAssignments"
+        >
+          <p
+            v-if="previousAssignment"
+            role="status"
           >
-            <p
-              v-if="previousAssignment"
-              role="status"
-            >
-              {{
-                actT('assignPrevious', {
-                  date: formatDateTime(
-                    previousAssignment.createdAt,
-                    locale,
-                    workspace.header?.timezone,
-                  ),
-                })
-              }}
-            </p>
-          </AppContentState>
-          <div class="edu-grid-2">
-            <AppInput
-              id="assessment-assign-opens-at"
-              v-model="assignOpensAt"
-              :disabled="assigning"
-              :label="actT('opensAtLabel')"
-              type="datetime-local"
-            />
-            <AppInput
-              id="assessment-assign-due-at"
-              v-model="assignDueAt"
-              :disabled="assigning"
-              :label="actT('dueAtLabel')"
-              type="datetime-local"
-            />
-          </div>
-          <AppCheckbox
-            id="assessment-assign-allow-late"
-            v-model="assignAllowLate"
+            {{
+              actT('assignPrevious', {
+                date: formatDateTime(
+                  previousAssignment.createdAt,
+                  locale,
+                  workspace.header?.timezone,
+                ),
+              })
+            }}
+          </p>
+        </AppContentState>
+        <div class="edu-grid-2">
+          <AppInput
+            id="assessment-assign-opens-at"
+            v-model="assignOpensAt"
             :disabled="assigning"
-            :label="actT('allowLateLabel')"
+            :label="actT('opensAtLabel')"
+            type="datetime-local"
           />
-          <AppErrorState
-            v-if="!history.loading.value && !history.error.value"
-            inline
-            v-bind="actionFailure(assignmentError, uncertain)"
-            @retry="checkAssignments"
+          <AppInput
+            id="assessment-assign-due-at"
+            v-model="assignDueAt"
+            :disabled="assigning"
+            :label="actT('dueAtLabel')"
+            type="datetime-local"
           />
-          <div class="app-inline-actions">
-            <AppButton
-              type="button"
-              :disabled="!canAssign"
-              :loading="assigning"
-              @click="submitAssign"
-              variant="primary"
-            >
-              {{ actT(previousAssignment ? 'assignAgain' : 'assignSubmit') }}
-            </AppButton>
-          </div>
         </div>
-      </AppDialog>
+        <AppCheckbox
+          id="assessment-assign-allow-late"
+          v-model="assignAllowLate"
+          :disabled="assigning"
+          :label="actT('allowLateLabel')"
+        />
+        <AppErrorState
+          v-if="!history.loading.value && !history.error.value"
+          inline
+          v-bind="actionFailure(assignmentError, uncertain)"
+          @retry="checkAssignments"
+        />
+      </AppFormDialog>
     </template>
   </AppCollectionPage>
 </template>
 
 <style scoped>
-.edu-assign-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-20);
-}
-
 .edu-grid-2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));

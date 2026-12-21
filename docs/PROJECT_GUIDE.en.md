@@ -2,7 +2,7 @@
 
 [Русский](PROJECT_GUIDE.md) · English
 
-After signing in, select Modules in the header. The catalog shows what is enabled, where to open it, and which tools are integrated into other modules.
+Open [Platform sign-in](http://127.0.0.1:5173/login). Once you sign in, the shared menu shows the sections available to you. Select the avatar to open your profile. Your session, theme and language stay with you as you switch sections.
 
 | Where to go | What it does |
 | --- | --- |
@@ -18,8 +18,8 @@ The links point to a local installation. Use the same paths on the domain of ano
 
 ## Who can access what
 
-- **Core** provides admin, Drive, Education, Chats, and Workspace. After signing in, switch between them in the same tab. Reloading resumes an active Core session. A separate tab, an expired session, or a revoked session may require signing in again.
-- **Commercial** provides plans, subscriptions, and billing. A Commercial customer account cannot access Core, even with the same email address. Commercial operators sign in separately as well.
+- **Personal sign-in** gives access to Drive, chat, notifications and settings without a subscription. Core creates the personal profile and workspace on first sign-in. Reloading and opening another tab in the same browser resume an active personal session.
+- **Cabinet** shows your commercial accounts. Membership and permissions determine which plans, payments and subscriptions you can manage. Operator tools require an assignment. A matching email address does not transfer permissions from an organization account.
 - **Organization and role** determine available data and actions. If you cannot see the Education workspace, check that Education is enabled and that your account has the right membership and role. A platform administrator role does not substitute for membership in every organization.
 
 ## What is in the project

@@ -52,7 +52,7 @@ final class YooKassaGatewayTest extends TestCase
             self::assertSame(['value' => '10.50', 'currency' => 'RUB'], $body['amount']);
             self::assertTrue($body['capture']);
             self::assertSame(['type' => 'sbp'], $body['payment_method_data']);
-            self::assertSame(['type' => 'redirect', 'return_url' => 'https://platform.example/payments/return'], $body['confirmation']);
+            self::assertSame(['type' => 'redirect', 'return_url' => 'https://platform.example/payments/return?paymentId=payment-id'], $body['confirmation']);
             self::assertSame(['payment_id' => 'payment-id', 'attempt_id' => 'attempt-id', 'invoice_id' => 'invoice-id'], $body['metadata']);
 
             return new MockResponse(json_encode($this->pendingResponse(), JSON_THROW_ON_ERROR));
@@ -100,13 +100,17 @@ final class YooKassaGatewayTest extends TestCase
             self::assertSame('https://api.yookassa.ru/v3/payments', $url);
             $body = json_decode((string) $options['body'], true, 16, JSON_THROW_ON_ERROR);
             self::assertSame(['type' => 'bank_card'], $body['payment_method_data']);
+            self::assertSame(
+                'https://platform.example/payments/return?lang=ru&source=a%2Bb&paymentId=payment-id#billing',
+                $body['confirmation']['return_url'],
+            );
             self::assertTrue($body['save_payment_method']);
             self::assertArrayNotHasKey('payment_method_id', $body);
             self::assertArrayNotHasKey('card', $body);
 
             return new MockResponse(json_encode($this->pendingResponse(), JSON_THROW_ON_ERROR));
         });
-        $this->gateway($client)->createPayment($this->account(), new ProviderPaymentRequest(
+        $this->gateway($client, 'https://platform.example/payments/return?lang=ru&paymentId=old&source=a%2Bb#billing')->createPayment($this->account(), new ProviderPaymentRequest(
             1050, 'RUB', 'provider-request-key', 'Invoice invoice-id', 'payment-id', 'attempt-id', 'invoice-id', 'bank_card', true,
         ));
     }
@@ -221,10 +225,10 @@ final class YooKassaGatewayTest extends TestCase
         ];
     }
 
-    private function gateway(MockHttpClient $client): YooKassaGateway
+    private function gateway(MockHttpClient $client, string $returnUrl = 'https://platform.example/payments/return'): YooKassaGateway
     {
         return new YooKassaGateway($client, new EnvPaymentProviderSecretResolver(),
-            'https://platform.example/payments/return', new ControlProviderEgressPolicy(['yookassa' => [
+            $returnUrl, new ControlProviderEgressPolicy(['yookassa' => [
                 'status' => 'allowed', 'country' => 'RU', 'purposes' => ['payment'],
                 'data_categories' => ['payment_reference', 'billing_contact'],
                 'evidence_reference' => 'test-provider', 'notification_status' => 'not_required',

@@ -31,7 +31,7 @@ function operationId(file, route) {
     agent_command_ack: 'device_agent_command_ack', agent_session: 'device_agent_session', agent_session_state: 'device_agent_session_state',
     agent_event: 'device_agent_event', agent_session_end: 'agent_session_end',
     space: 'storage_space', files: 'storage_files', ticket: 'storage_ticket', upload: 'storage_upload', download: 'storage_download',
-    file_versions: 'storage_file_versions', restore_file: 'storage_restore_file', delete_file: 'storage_delete_file',
+    file_details: 'storage_file_details', file_versions: 'storage_file_versions', restore_file: 'storage_restore_file', delete_file: 'storage_delete_file',
     rename_file: 'storage_rename_file', conflicts: 'storage_conflicts', resolve_conflict: 'storage_resolve_conflict',
     agent_storage_manifest: 'storage_agent_manifest', agent_storage_manifest_read: 'storage_agent_manifest_read',
     agent_storage_manifest_rebase: 'agent_storage_manifest_rebase',
@@ -55,7 +55,9 @@ function checkRefs(openapi) {
       if (key === '$ref') {
         const schemasRef = value.startsWith('#/components/schemas/') && schemas[value.slice('#/components/schemas/'.length)];
         const responsesRef = value.startsWith('#/components/responses/') && responses[value.slice('#/components/responses/'.length)];
-        if (!schemasRef && !responsesRef) {
+        const parameterRef = value.startsWith('#/components/parameters/') &&
+          openapi.components?.parameters?.[value.slice('#/components/parameters/'.length)];
+        if (!schemasRef && !responsesRef && !parameterRef) {
           unresolved.push(`${where}: ${value}`);
         }
       } else {
@@ -82,6 +84,62 @@ test('device-management OpenAPI matches registered routes', () => {
   const actual = routes.map(route => ({ method: route.method, path: route.path, operationId: operationId('device-routes.php', route) }));
   assert.deepEqual(documented.sort(byPath), actual.sort(byPath));
   checkRefs(openapi);
+});
+
+test('classrooms and computers share search and status constraints across clients', () => {
+  const { paths, components: { parameters, schemas } } = loadOpenApi('device-management.yaml');
+  assert.equal(parameters.Search.name, 'search');
+  assert.equal(parameters.Search.schema.maxLength, 80);
+  for (const path of ['/classrooms', '/devices']) {
+    assert.ok(paths[path].get.parameters.some(p => p.$ref === '#/components/parameters/Search'));
+  }
+  const filters = paths['/devices'].get.parameters;
+  assert.equal(filters.find(p => p.name === 'classroomId').schema.format, 'uuid');
+  assert.deepEqual(filters.find(p => p.name === 'status').schema, schemas.Device.properties.status);
+  assert.deepEqual(schemas.Device.properties.status, schemas.DeviceDetail.properties.status);
+  assert.equal(schemas.DeviceSave.properties.classroomId.nullable, true);
+});
+
+test('an active device session can be managed without disclosing a student record', () => {
+  const { DeviceDetail, DeviceSession } = loadOpenApi('device-management.yaml').components.schemas;
+  const state = DeviceDetail.properties.activeSession;
+  assert.equal(state.nullable, true);
+  assert.equal(state.additionalProperties, false);
+  assert.deepEqual(Object.keys(state.properties).sort(), ['desiredStatus', 'id', 'status']);
+  assert.deepEqual([...state.required].sort(), ['desiredStatus', 'id', 'status']);
+  for (const key of state.required) assert.deepEqual(state.properties[key], DeviceSession.properties[key]);
+  assert.equal(DeviceDetail.properties.sessions.items.$ref, '#/components/schemas/DeviceSession');
+});
+
+test('command and event history expose only technical fields to a teacher', () => {
+  const { AgentCommand, DeviceCommand, DeviceEvent } = loadOpenApi('device-management.yaml').components.schemas;
+  const history = DeviceCommand.properties.payload;
+  const events = DeviceEvent.properties.payload;
+  assert.equal(history.additionalProperties, false);
+  assert.deepEqual(Object.keys(history.properties), ['sessionId']);
+  assert.equal(events.additionalProperties, false);
+  assert.deepEqual(Object.keys(events.properties).sort(), ['from', 'status']);
+  const assignment = AgentCommand.properties.payload.properties;
+  assert.deepEqual(Object.keys(assignment).sort(), ['sessionId', 'studentId']);
+  for (const field of Object.values(assignment)) assert.equal(field.format, 'uuid');
+});
+
+test('storage keeps device credentials separate from the selected student organization', () => {
+  const api = loadOpenApi('storage.yaml');
+  const organization = api.components.parameters.Organization;
+  assert.equal(organization.name, 'X-Platform-Organization');
+  assert.equal(organization.in, 'header');
+  assert.equal(organization.required, true);
+  for (const { path, method } of documentedOperations(api)) {
+    const operation = api.paths[path][method.toLowerCase()];
+    const device = path.startsWith('/agent/');
+    const scheme = device ? 'deviceBearer' : 'sessionBearer';
+    assert.equal(api.components.securitySchemes[scheme].scheme, 'bearer');
+    assert.deepEqual(operation.security, [{ [scheme]: [] }], method + ' ' + path);
+    const headers = (operation.parameters ?? []).filter((p) => p.$ref === '#/components/parameters/Organization');
+    assert.equal(headers.length, device ? 0 : 1, method + ' ' + path);
+    if (!device) assert.equal(operation.responses['400'].$ref, '#/components/responses/InvalidOrganization');
+  }
 });
 
 test('storage OpenAPI matches registered routes', () => {

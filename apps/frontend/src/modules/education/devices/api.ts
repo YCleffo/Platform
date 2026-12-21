@@ -6,6 +6,7 @@ import {
 } from '@/shared/api/guards';
 import { type Guard, pageGuard, integer, instant } from '../educationGuards';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 import { ApiResponseError } from '@/shared/api/errors';
 
 export interface DeviceClassroom {
@@ -14,6 +15,7 @@ export interface DeviceClassroom {
   createdAt: string;
   archivedAt?: string | null;
 }
+export type ClassroomSelection = Pick<DeviceClassroom, 'id' | 'name'>;
 export interface DeviceSession {
   id: string;
   deviceId: string;
@@ -83,7 +85,9 @@ export interface RecoveryStatus {
   reason: string | null;
   retryAllowed: boolean;
 }
+type ActiveSession = Pick<DeviceSession, 'id' | 'status' | 'desiredStatus'>;
 export interface DeviceDetail extends Device {
+  activeSession?: ActiveSession | null;
   sessions: DeviceSession[];
   stateVersion: number;
   availableActions: DeviceAction[];
@@ -95,8 +99,20 @@ export interface DeviceDetail extends Device {
   online?: boolean;
   testAdapter?: boolean;
 }
-export const canDevice = (device: DeviceDetail | null, action: DeviceAction): boolean =>
-  !!device?.availableActions.includes(action);
+export function activeDeviceSession(device: DeviceDetail): ActiveSession | null {
+  // Older servers omit this field. An explicit null always overrides history.
+  if (device.activeSession !== undefined) return device.activeSession;
+  return (
+    device.sessions.find((item) => item.deviceId === device.id && item.status !== 'CLOSED') ?? null
+  );
+}
+
+export function canDevice(device: DeviceDetail | null, action: DeviceAction): boolean {
+  if (!device?.availableActions.includes(action)) return false;
+  const sessionAction =
+    action === 'end_session' || action === 'cancel_assignment' || action === 'retry_recovery';
+  return sessionAction === !!activeDeviceSession(device);
+}
 export interface DeviceEvent {
   id: string;
   kind: string;
@@ -142,17 +158,21 @@ const deviceGuard: Guard<Device> = (v): v is Device =>
   ['pending', 'confirmed', 'revoked'].includes(String(v.enrollmentState)) &&
   (v.lastSeenAt === null || instant(v.lastSeenAt)) &&
   instant(v.createdAt);
-const sessionGuard: Guard<DeviceSession> = (v): v is DeviceSession =>
+const sessionSummaryGuard: Guard<ActiveSession> = (v): v is ActiveSession =>
   record(v) &&
   uuid(v.id) &&
+  text(v.status) &&
+  sessionStates.includes(v.status) &&
+  (v.desiredStatus === null || (text(v.desiredStatus) && sessionStates.includes(v.desiredStatus)));
+const sessionGuard: Guard<DeviceSession> = (v): v is DeviceSession =>
+  record(v) &&
   uuid(v.deviceId) &&
   uuid(v.studentId) &&
   uuid(v.studentPersonId) &&
   text(v.studentName) &&
-  sessionStates.includes(String(v.status)) &&
-  (v.desiredStatus === null || sessionStates.includes(String(v.desiredStatus))) &&
   instant(v.startedAt) &&
-  (v.endedAt == null || instant(v.endedAt));
+  (v.endedAt == null || instant(v.endedAt)) &&
+  sessionSummaryGuard(v);
 // PHP's associative JSON decoding serializes an empty object as an empty array.
 type DevicePayload = Record<string, unknown> | [];
 const payloadGuard: Guard<DevicePayload> = (v): v is DevicePayload =>
@@ -179,7 +199,10 @@ const detailGuard: Guard<DeviceDetail> = (v): v is DeviceDetail => {
   if (!deviceGuard(v) || !record(v)) return false;
   return (
     Array.isArray(v.sessions) &&
-    v.sessions.every(sessionGuard) &&
+    v.sessions.every((item) => sessionGuard(item) && item.deviceId === v.id) &&
+    (v.activeSession === undefined ||
+      v.activeSession === null ||
+      (sessionSummaryGuard(v.activeSession) && v.activeSession.status !== 'CLOSED')) &&
     integer(v.stateVersion) &&
     Array.isArray(v.availableActions) &&
     v.availableActions.every((a) => deviceActions.includes(a as DeviceAction)) &&
@@ -206,7 +229,7 @@ async function get<T>(
 ): Promise<T> {
   const payload = await coreAdminHttp.request<unknown>(path, {
     method: 'GET',
-    headers: { 'X-Education-Organization': org },
+    headers: organizationHeaders(org),
     signal,
   });
   if (guard(payload)) return payload;
@@ -215,7 +238,7 @@ async function get<T>(
 async function post<T>(path: string, org: string, body: unknown, guard: Guard<T>): Promise<T> {
   const payload = await coreAdminHttp.request<unknown>(path, {
     method: 'POST',
-    headers: { 'X-Education-Organization': org },
+    headers: organizationHeaders(org),
     body,
   });
   if (guard(payload)) return payload;
@@ -224,7 +247,7 @@ async function post<T>(path: string, org: string, body: unknown, guard: Guard<T>
 async function put<T>(path: string, org: string, body: unknown, guard: Guard<T>): Promise<T> {
   const payload = await coreAdminHttp.request<unknown>(path, {
     method: 'PUT',
-    headers: { 'X-Education-Organization': org },
+    headers: organizationHeaders(org),
     body,
   });
   if (guard(payload)) return payload;
@@ -238,21 +261,6 @@ export const deviceApi = {
     if (search) params.set('search', search);
     if (archived) params.set('archived', '1');
     return get(`/device-management/classrooms?${params}`, org, pageGuard(classroomGuard), signal);
-  },
-  allClassrooms: async (
-    org: string,
-    signal?: AbortSignal,
-  ): Promise<{ items: DeviceClassroom[] }> => {
-    const items: DeviceClassroom[] = [];
-    let offset = 0;
-    do {
-      const page = await deviceApi.classrooms(org, signal, offset);
-      items.push(...page.items);
-      if (page.nextOffset === null) return { items };
-      if (page.nextOffset <= offset) throw new ApiResponseError('/device-management/classrooms');
-      offset = page.nextOffset;
-    } while (!signal?.aborted);
-    throw new DOMException('Aborted', 'AbortError');
   },
   createClassroom: (org: string, name: string) =>
     post('/device-management/classrooms', org, { name }, classroomGuard),
@@ -282,7 +290,12 @@ export const deviceApi = {
     );
   },
   device: (org: string, id: string, signal?: AbortSignal) =>
-    get(`/device-management/devices/${pathId(id)}`, org, detailGuard, signal),
+    get(
+      `/device-management/devices/${pathId(id)}`,
+      org,
+      (v): v is DeviceDetail => detailGuard(v) && v.id === id,
+      signal,
+    ),
   createDevice: (
     org: string,
     values: { classroomId?: string | null; name: string; number: string },
@@ -336,7 +349,7 @@ export const deviceApi = {
     get(
       `/device-management/devices/${pathId(id)}/sessions?offset=${offset}`,
       org,
-      pageGuard(sessionGuard),
+      pageGuard((v): v is DeviceSession => sessionGuard(v) && v.deviceId === id),
       signal,
     ),
   commands: (org: string, id: string, offset = 0, signal?: AbortSignal) =>

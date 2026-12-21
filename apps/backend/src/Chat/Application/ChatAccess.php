@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Chat\Application;
 
+use App\Core\Account\Application\GetAccount;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\Organization;
 use App\Core\Organization\Application\OrganizationRepository;
@@ -26,20 +27,29 @@ final readonly class ChatAccess
         private ConnectionInterface $db,
         private OrganizationRepository $organizations,
         private PermissionService $permissions,
+        private GetAccount $accounts,
+        public ChatRoomVisibility $visibility,
     ) {}
+
+    public function assertPermission(AuthenticatedIdentity $identity, string $permission): string
+    {
+        if (!$this->visibility->enabled()) {
+            throw new HttpError(404, 'module_unavailable');
+        }
+        $personId = $identity->personId;
+        if ($personId === null || $personId === '' || $this->accounts->activePersonId($identity->accountId) !== $personId
+            || !$this->permissions->hasPermission($identity->accountId, $permission)) {
+            throw new HttpError(403, 'access_denied');
+        }
+        return $personId;
+    }
 
     public function assertAccess(AuthenticatedIdentity $identity, string $organizationId, string $permission): string
     {
-        $personId = $identity->personId;
-        if ($personId === null || $personId === '') {
-            throw new HttpError(403, 'access_denied');
-        }
+        $personId = $this->assertPermission($identity, $permission);
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         if (!$this->organizations->activeMember($personId, $orgId)) {
             throw new HttpError(403, 'organization_access_denied');
-        }
-        if (!$this->permissions->hasPermission($identity->accountId, $permission)) {
-            throw new HttpError(403, 'access_denied');
         }
         return $personId;
     }
@@ -51,7 +61,16 @@ final readonly class ChatAccess
     }
 
     /** @return array{role: string, canWrite: bool} */
-    public function assertRoomMember(string $organizationId, string $roomId, string $personId): array
+    public function assertRoomMember(AuthenticatedIdentity $identity, string $organizationId, string $roomId): array
+    {
+        if ($identity->personId === null || !$this->visibility->allows($identity->accountId, $identity->personId, $organizationId, $roomId)) {
+            throw new HttpError(404, 'room_not_found');
+        }
+        return $this->memberState($organizationId, $roomId, $identity->personId);
+    }
+
+    /** @return array{role: string, canWrite: bool} */
+    public function memberState(string $organizationId, string $roomId, string $personId): array
     {
         $row = $this->db->createCommand(
             'SELECT role, can_write AS "canWrite" FROM chat.active_members
@@ -85,36 +104,6 @@ final readonly class ChatAccess
         }
     }
 
-    /** @param list<string> $personIds */
-    public function assertActiveOrgMembers(string $organizationId, array $personIds): void
-    {
-        $ids = array_values(array_unique(array_filter($personIds, static fn(string $id): bool => $id !== '')));
-        if ($ids === []) {
-            return;
-        }
-        $rows = $this->db->createCommand(
-            "SELECT membership.person_id::text
-             FROM core.organization_memberships membership
-             JOIN core.persons person ON person.id = membership.person_id
-             WHERE membership.organization_id = CAST(:org AS uuid)
-               AND membership.status = 'active'
-               AND person.status = 'active'
-               AND membership.person_id = ANY(CAST(:people AS uuid[]))",
-            [':org' => $organizationId, ':people' => '{' . implode(',', $ids) . '}'],
-        )->queryColumn();
-        $active = [];
-        foreach ($rows as $row) {
-            if (is_string($row)) {
-                $active[$row] = true;
-            }
-        }
-        foreach ($ids as $id) {
-            if (!isset($active[$id])) {
-                throw new HttpError(403, 'chat_context_denied');
-            }
-        }
-    }
-
     /** @return array<string, mixed> */
     public function fetchSingleMessage(string $orgId, string $roomId, string $personId, string $messageId): array
     {
@@ -122,7 +111,7 @@ final readonly class ChatAccess
             'SELECT
                 m.id::text, m.room_id::text AS "roomId", m.seq, m.client_key AS "clientKey",
                 m.sender_person_id::text AS "senderPersonId",
-                COALESCE(NULLIF(sp.display_name, \'\'), CONCAT_WS(\' \', sp.given_name, sp.family_name), \'User\') AS "senderName",
+                COALESCE(sp.public_name, \'\') AS "senderName",
                 CASE WHEN m.deleted_at IS NOT NULL THEN NULL ELSE m.body END AS body,
                 m.kind, m.media_asset_id::text AS "mediaAssetId",
                 m.reply_to_id::text AS "replyToId",

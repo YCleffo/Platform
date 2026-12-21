@@ -2,6 +2,8 @@
 import { computed, nextTick, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AuthLayout from '@/app/layouts/AuthLayout.vue';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { usePlatformSession } from '@/core/auth/platformSession';
 import { useAuthStore } from '@/core/auth/authStore';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
@@ -10,14 +12,22 @@ import WorkspaceShellOverlays from '@/modules/workspace/WorkspaceShellOverlays.v
 import UndoToastHost from '@/modules/workspace/UndoToastHost.vue';
 
 const auth = useAuthStore();
+const core = useAdminAuthStore();
+const session = usePlatformSession();
 const route = useRoute();
 const router = useRouter();
 const retrying = ref(false);
+const needsWorkspace = computed(
+  () => route.meta.requiresAdminAuth || route.meta.requiresEducationAuth,
+);
 const restoreFailed = computed(
   () =>
-    route.meta.requiresAuth === true &&
-    !auth.isAuthenticated &&
-    (auth.restoreUnavailable || retrying.value),
+    (session.restoreBlocked && route.meta.workspaceShell === true) ||
+    (route.meta.requiresAuth === true && !session.hasPersonalAccount && auth.restoreUnavailable) ||
+    (needsWorkspace.value &&
+      !core.isAuthenticated &&
+      (session.workspaceUnavailable || auth.restoreUnavailable || core.restoreUnavailable)) ||
+    retrying.value,
 );
 
 async function retrySession(): Promise<void> {
@@ -25,12 +35,20 @@ async function retrySession(): Promise<void> {
   const destination = route.fullPath;
   retrying.value = true;
   try {
-    await auth.restoreBrowserSession(true);
-    if (!auth.isAuthenticated && !auth.restoreUnavailable && route.fullPath === destination) {
-      await router.replace({ name: 'login', query: { redirect: destination } });
-    } else if (auth.isAuthenticated && route.fullPath === destination) {
+    await session.restore(true, true);
+    if (route.fullPath !== destination) return;
+    if (session.restoreBlocked) return;
+    if (needsWorkspace.value ? core.isAuthenticated : session.hasPersonalAccount) {
+      retrying.value = false;
       await nextTick();
       document.querySelector<HTMLElement>('main[data-route-focus]')?.focus({ preventScroll: true });
+    } else if (
+      !auth.restoreUnavailable &&
+      !session.workspaceUnavailable &&
+      !core.restoreUnavailable
+    ) {
+      const name = session.hasChallenge ? 'admin-login' : 'login';
+      await router.replace({ name, query: { redirect: destination } });
     }
   } finally {
     retrying.value = false;
@@ -44,7 +62,13 @@ async function retrySession(): Promise<void> {
       kind="recoverable"
       :heading-level="1"
       :title="$t('auth.sessionRestoreTitle')"
-      :message="$t('auth.sessionRestoreFailed')"
+      :message="
+        $t(
+          session.workspaceFailure === 'rate-limited'
+            ? 'errors.rate_limited'
+            : 'auth.sessionRestoreFailed',
+        )
+      "
     >
       <AppButton
         variant="secondary"
@@ -53,10 +77,24 @@ async function retrySession(): Promise<void> {
       >
         {{ $t('auth.retrySessionRestore') }}
       </AppButton>
+      <AppButton
+        v-if="needsWorkspace && session.hasPersonalAccount"
+        variant="ghost"
+        :to="{ name: 'cabinet' }"
+      >
+        {{ $t('nav.cabinet') }}
+      </AppButton>
+      <AppButton
+        v-else-if="needsWorkspace && !core.isAuthenticated"
+        variant="ghost"
+        :to="{ name: 'admin-login', query: { redirect: route.fullPath } }"
+      >
+        {{ $t('auth.organizationSignIn') }}
+      </AppButton>
     </AppErrorState>
   </AuthLayout>
   <RouterView v-else />
-  <WorkspaceShellOverlays />
+  <WorkspaceShellOverlays v-if="!session.restoreBlocked" />
   <AppToast>
     <UndoToastHost />
   </AppToast>

@@ -194,7 +194,11 @@ def render(catalog: Catalog, schema: str) -> str:
             if column["identity"]:
                 notes.append("Автонумерация PostgreSQL: " + column["identity"])
             if column["generated"]:
-                notes.append("Вычисляемое поле PostgreSQL: " + column["generated"])
+                mode = {"s": "STORED", "v": "VIRTUAL"}.get(column["generated"])
+                expression = column.get("generated_expression")
+                if not mode or not expression or column["default"] is not None:
+                    raise ValueError(f"Invalid generated column {table['name']}.{column['name']}")
+                notes.append(f"GENERATED ALWAYS AS ({expression}) {mode}")
             if column["comment"]:
                 notes.append(COMMENT_TRANSLATIONS.get(column["comment"], column["comment"]))
             if notes:

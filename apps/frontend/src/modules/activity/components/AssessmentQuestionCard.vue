@@ -48,7 +48,7 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
   >
     <header class="edu-question-card__head">
       <div class="edu-question-card__meta">
-        <span class="edu-question-num">#{{ index + 1 }}</span>
+        <strong>#{{ index + 1 }}</strong>
         <AppBadge
           variant="neutral"
           size="s"
@@ -195,10 +195,6 @@ const currentEditor = computed(() => questionEditors[props.question.type]);
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-6);
-}
-
-.edu-question-num {
-  font-weight: var(--type-h3-weight);
 }
 
 .edu-points-input {

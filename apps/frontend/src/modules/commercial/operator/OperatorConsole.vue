@@ -11,16 +11,14 @@ import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppTableToolbar from '@/shared/ui/data/AppTableToolbar.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import { formatMoney } from '@/shared/formatting/money';
 import { Eye } from '@/shared/ui/icons';
 import OperationDialog from '@/modules/admin/workbench/OperationDialog.vue';
-import RecordView from '@/modules/admin/workbench/RecordView.vue';
+import RecordDetailsDialog from '@/modules/admin/workbench/RecordDetailsDialog.vue';
 import { rowsFrom, type Operation } from '@/modules/admin/workbench/form';
 import { operatorOperations } from './operations';
 import {
@@ -52,7 +50,17 @@ const passkey = ref<AbortController | null>(null);
 const passkeySubmitted = ref(false);
 const listBusy = ref(false);
 const rows = ref<OperatorRow[]>([]);
-const tab = ref<Registry>('requests');
+const props = defineProps<{ requestCompensations?: boolean }>();
+const tab = ref<Registry>(props.requestCompensations ? 'compensations' : 'requests');
+const financeDenied = computed(
+  () => props.requestCompensations && !!operatorIdentity.value && !operatorIdentity.value.finance,
+);
+watch(
+  () => props.requestCompensations,
+  (requested) => {
+    tab.value = requested ? 'compensations' : 'requests';
+  },
+);
 const details = ref<OperatorRow | null>(null);
 const detailsOpen = ref(false);
 const offset = ref(0);
@@ -62,8 +70,12 @@ const target = ref<Record<string, unknown>>({});
 const open = ref(false);
 let generation = 0;
 let controller: AbortController | undefined;
-const canView = computed(() =>
-  tab.value === 'compensations' ? operatorIdentity.value?.finance : operatorIdentity.value?.privacy,
+const canView = computed(
+  () =>
+    !financeDenied.value &&
+    (tab.value === 'compensations'
+      ? operatorIdentity.value?.finance
+      : operatorIdentity.value?.privacy),
 );
 const { value: savedPagination, ready: preferencesReady } = useOperatorPreference(
   () => (canView.value ? `collections.operator.${tab.value}.pagination` : undefined),
@@ -346,7 +358,7 @@ watch(
     selected.value = null;
     target.value = {};
     const first = tabItems.value[0];
-    if (!canView.value && first) {
+    if (!canView.value && first && !financeDenied.value) {
       selectTab(first.value);
     } else if (canView.value && preferencesReady.value) {
       void load();
@@ -420,14 +432,17 @@ onBeforeUnmount(() => {
       </template>
     </AppSignInForm>
   </AppAuthFrame>
-  <AppPage
+  <AppCollectionPage
     v-else
+    :title="t('operator.registryTitle')"
+    :access-denied="financeDenied"
     width="wide"
+    :show-pagination="false"
   >
-    <template #header>
-      <AppPageHeader :title="t('operator.registryTitle')" />
-    </template>
-    <template v-if="tabItems.length">
+    <template
+      v-if="tabItems.length"
+      #toolbar
+    >
       <AppTableToolbar
         :label="t('operator.registryTitle')"
         :pagination="pagination"
@@ -454,46 +469,46 @@ onBeforeUnmount(() => {
           />
         </template>
       </AppTableToolbar>
-      <AppTabs
-        class="operator-console__tabs"
-        :model-value="tab"
-        :items="tabItems"
-        :label="t('operator.registryTitle')"
-        scrollable
-        @update:model-value="selectTab"
-      >
-        <template #panel="{ value }">
-          <AppPageSection :key="value">
-            <AppDataTable
-              :columns="columns"
-              :pagination="pagination"
-              external-toolbar
-              :rows="rows"
-              :row-key="(row) => String(row.id)"
-              :label="t('operator.' + value)"
-              :loading="listBusy"
-              :error="listError"
-              :empty="t('operator.registryEmpty.' + value + '.title')"
-              :empty-description="t('operator.registryEmpty.' + value + '.description')"
-              :row-menu="rowMenu"
-              mobile-layout="accordion"
-              @retry="load"
-              @row-command="selectRowAction"
-            >
-              <template #cell-status="{ row, value: status }">
-                <AppBadge
-                  :variant="
-                    ['completed', 'closed'].includes(String(row.status)) ? 'success' : 'warning'
-                  "
-                >
-                  {{ status }}
-                </AppBadge>
-              </template>
-            </AppDataTable>
-          </AppPageSection>
-        </template>
-      </AppTabs>
     </template>
+    <AppTabs
+      v-if="tabItems.length"
+      class="operator-console__tabs"
+      :model-value="tab"
+      :items="tabItems"
+      :label="t('operator.registryTitle')"
+      scrollable
+      @update:model-value="selectTab"
+    >
+      <template #panel="{ value }">
+        <AppDataTable
+          :key="value"
+          :columns="columns"
+          :pagination="pagination"
+          external-toolbar
+          :rows="rows"
+          :row-key="(row) => String(row.id)"
+          :label="t('operator.' + value)"
+          :loading="listBusy"
+          :error="listError"
+          :empty="t('operator.registryEmpty.' + value + '.title')"
+          :empty-description="t('operator.registryEmpty.' + value + '.description')"
+          :row-menu="rowMenu"
+          mobile-layout="accordion"
+          @retry="load"
+          @row-command="selectRowAction"
+        >
+          <template #cell-status="{ row, value: status }">
+            <AppBadge
+              :variant="
+                ['completed', 'closed'].includes(String(row.status)) ? 'success' : 'warning'
+              "
+            >
+              {{ status }}
+            </AppBadge>
+          </template>
+        </AppDataTable>
+      </template>
+    </AppTabs>
     <AppPageSection v-else-if="operatorIdentity?.catalog">
       <AppEmptyState :title="t('operator.noRegistries')">
         <AppButton
@@ -505,33 +520,37 @@ onBeforeUnmount(() => {
       </AppEmptyState>
     </AppPageSection>
     <OperatorSecurity manage-passkeys />
-    <AppDialog
-      v-model="detailsOpen"
-      :title="t('operator.references')"
-      size="l"
-    >
-      <template v-if="details">
-        <p
-          v-if="
-            tab === 'compensations' &&
-            details.attestation_status === 'proposed' &&
-            details.proposed_by === operatorIdentity?.user.id
-          "
+    <template #overlays>
+      <RecordDetailsDialog
+        v-model="detailsOpen"
+        :title="t('operator.references')"
+        :data="details"
+      >
+        <template
+          v-if="details"
+          #notice
         >
-          {{ t('operator.secondOperator') }}
-        </p>
-        <RecordView :data="details" />
-      </template>
-    </AppDialog>
-    <OperationDialog
-      v-model="open"
-      :operation="selected"
-      :row="target"
-      :run="run"
-      :session-key="`${operatorEpoch}:${operatorIdentity?.privacy}:${operatorIdentity?.finance}`"
-      @done="load"
-    >
-      <template #authorization><OperatorSecurity /></template>
-    </OperationDialog>
-  </AppPage>
+          <p
+            v-if="
+              tab === 'compensations' &&
+              details.attestation_status === 'proposed' &&
+              details.proposed_by === operatorIdentity?.user.id
+            "
+          >
+            {{ t('operator.secondOperator') }}
+          </p>
+        </template>
+      </RecordDetailsDialog>
+      <OperationDialog
+        v-model="open"
+        :operation="selected"
+        :row="target"
+        :run="run"
+        :session-key="`${operatorEpoch}:${operatorIdentity?.privacy}:${operatorIdentity?.finance}`"
+        @done="load"
+      >
+        <template #authorization><OperatorSecurity /></template>
+      </OperationDialog>
+    </template>
+  </AppCollectionPage>
 </template>

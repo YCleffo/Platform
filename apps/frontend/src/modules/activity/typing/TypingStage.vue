@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { TEXT_LIMITS } from '@/shared/validation/textLimits';
 import { useAppearance } from '@/app/appearance';
 import { actT } from '../activityI18n';
@@ -27,17 +27,25 @@ const emit = defineEmits<{
   'composition-start': [];
   'composition-update': [event: CompositionEvent];
   'composition-end': [event: CompositionEvent];
+  keydown: [event: KeyboardEvent];
+  keyup: [event: KeyboardEvent];
+  blur: [];
 }>();
 
 const inputId = useId();
+const prompt = computed(() =>
+  props.promptWords.flatMap((word) => word.chars.map((item) => item.char)).join(''),
+);
 const { reducedMotion } = useAppearance();
 const inputRef = ref<HTMLTextAreaElement | null>(null);
 const viewportRef = ref<HTMLElement | null>(null);
 const focused = ref(false);
 const caretPos = ref({ x: 0, y: 0, height: 0 });
 let resizeObserver: ResizeObserver | null = null;
+let caretFrame: number | null = null;
 
 function updateCaretPosition(): void {
+  caretFrame = null;
   const viewport = viewportRef.value;
   if (!viewport) return;
   const targetEl =
@@ -60,11 +68,17 @@ function updateCaretPosition(): void {
   }
 }
 
+function scheduleCaretUpdate(): void {
+  if (caretFrame !== null) return;
+  caretFrame = requestAnimationFrame(updateCaretPosition);
+}
+
 function focusInput(): void {
   if (!props.readonly) {
     inputRef.value?.focus();
   }
 }
+defineExpose({ focusInput });
 
 function onInput(event: Event): void {
   emit('input', event as InputEvent);
@@ -81,7 +95,7 @@ function onCompositionEnd(event: CompositionEvent): void {
 watch(
   () => [props.typedText, props.cursorIndex],
   () => {
-    void nextTick(updateCaretPosition);
+    void nextTick(scheduleCaretUpdate);
   },
 );
 
@@ -89,20 +103,27 @@ watch(
   () => props.sessionEpoch,
   () => {
     if (viewportRef.value) viewportRef.value.scrollTop = 0;
-    void nextTick(updateCaretPosition);
+    void nextTick(scheduleCaretUpdate);
   },
 );
 
-onMounted(() => {
-  if (typeof ResizeObserver !== 'undefined' && viewportRef.value) {
-    resizeObserver = new ResizeObserver(() => updateCaretPosition());
-    resizeObserver.observe(viewportRef.value);
-  }
-  void nextTick(updateCaretPosition);
-});
+watch(
+  viewportRef,
+  (viewport) => {
+    resizeObserver?.disconnect();
+    if (viewport && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(scheduleCaretUpdate);
+      resizeObserver.observe(viewport);
+    }
+    scheduleCaretUpdate();
+  },
+  { flush: 'post' },
+);
+onMounted(scheduleCaretUpdate);
 
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
+  if (caretFrame !== null) cancelAnimationFrame(caretFrame);
 });
 </script>
 
@@ -174,6 +195,7 @@ onBeforeUnmount(() => {
       :value="props.typedText"
       :disabled="props.readonly"
       :aria-label="actT('typingPlaceholder')"
+      :aria-describedby="props.isZen ? undefined : `${inputId}-prompt`"
       rows="3"
       :maxlength="TEXT_LIMITS.multiline"
       spellcheck="false"
@@ -185,9 +207,21 @@ onBeforeUnmount(() => {
       @compositionstart="emit('composition-start')"
       @compositionupdate="onCompositionUpdate"
       @compositionend="onCompositionEnd"
+      @keydown="emit('keydown', $event)"
+      @keyup="emit('keyup', $event)"
       @focus="focused = true"
-      @blur="focused = false"
+      @blur="
+        focused = false;
+        emit('blur');
+      "
     />
+    <span
+      v-if="!props.isZen"
+      :id="`${inputId}-prompt`"
+      class="visually-hidden"
+    >
+      {{ prompt }}
+    </span>
   </div>
 </template>
 

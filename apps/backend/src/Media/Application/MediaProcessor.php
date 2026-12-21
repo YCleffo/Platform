@@ -13,6 +13,7 @@ use App\Media\Infrastructure\MediaRuntimeConfig;
 use App\Media\Infrastructure\MediaTempDirectory;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
+use App\Storage\Application\StorageCleanup;
 use App\Storage\Application\StorageFileAdapter;
 use Throwable;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -26,6 +27,7 @@ final readonly class MediaProcessor
     public function __construct(
         private ConnectionInterface $db,
         private StorageFileAdapter $storage,
+        private StorageCleanup $cleanup,
         private MediaProcessingQueue $queue,
         private Ffprobe $ffprobe,
         private Ffmpeg $ffmpeg,
@@ -195,7 +197,7 @@ final readonly class MediaProcessor
                     )->execute();
                     $old = $oldKeys[(string) $artifact['variantKey']] ?? null;
                     if (is_string($old) && $old !== '' && $old !== $artifact['storageKey']) {
-                        $this->queueObjectCleanup($old);
+                        $this->cleanup->queue([$old], 3600);
                     }
                 }
                 foreach ($oldKeys as $oldKey => $oldStorageKey) {
@@ -207,7 +209,7 @@ final readonly class MediaProcessor
                         [':asset' => $assetId, ':key' => $oldKey],
                     )->execute();
                     if ($oldStorageKey !== '') {
-                        $this->queueObjectCleanup($oldStorageKey);
+                        $this->cleanup->queue([$oldStorageKey], 3600);
                     }
                 }
                 $this->queue->markAssetReady($assetId, $profileVersion, $probeArray, $publishedKeys);
@@ -468,30 +470,14 @@ final readonly class MediaProcessor
         return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }
 
-    private function queueObjectCleanup(string $storageKey): void
-    {
-        if (preg_match('/\A[0-9a-f-]{36}\z/i', $storageKey) !== 1) {
-            return;
-        }
-        $this->db->createCommand(
-            "INSERT INTO storage.object_cleanup(object_key, not_before)
-             VALUES(:key, now() + interval '1 hour')
-             ON CONFLICT(object_key) DO UPDATE SET completed_at = NULL, not_before = EXCLUDED.not_before,
-                 last_error = NULL",
-            [':key' => 'objects/' . strtolower($storageKey)],
-        )->execute();
-    }
-
     private function discardKey(string $storageKey): void
     {
         try {
-            $this->storage->delete($storageKey);
+            // A failed commit acknowledgement can leave a published variant behind.
+            $this->cleanup->queue([$storageKey]);
+            $this->cleanup->deleteQueued([$storageKey]);
         } catch (Throwable) {
-            try {
-                $this->queueObjectCleanup($storageKey);
-            } catch (Throwable) {
-                // Reconciliation remains the final safety net.
-            }
+            // The orphan scan can reconcile uploads if the database itself was unavailable.
         }
     }
 

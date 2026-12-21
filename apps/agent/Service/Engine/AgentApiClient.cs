@@ -10,6 +10,9 @@ namespace Platform.Service;
 public sealed record ApiEnrollment(string DeviceId, string CredentialId, string Credential);
 public sealed record ApiCommand(string Id, string Kind, JsonElement Payload, string ExpiresAt);
 public sealed record ApiSession(string Id, string StudentId, string Status, string? DesiredStatus, string StartedAt);
+public sealed record AgentHeartbeatState(string Version, bool TestAdapter, bool MachineReady, bool HasUnfinishedDocuments,
+    string? SessionId, SessionProgress? Progress);
+public sealed record ApiHeartbeat(ApiSession? Session, string? DeviceId, string? DeviceNumber, string? ClassroomName);
 public sealed record ApiStateReport(string SessionId, string Status);
 public sealed record ApiManifestMerge(string ManifestId, long Version, UploadTicket[] Uploads,
     ConflictEntry[] Conflicts, string[] UpToDate, bool Confirmed, string AcceptedAt);
@@ -57,8 +60,6 @@ public sealed partial class AgentApiClient
 {
     private static readonly JsonSerializerOptions WireJson = new(JsonSerializerDefaults.Web);
     private readonly HttpClient _http;
-    public string? DeviceNumber { get; private set; }
-    public string? ClassroomName { get; private set; }
 
     public AgentApiClient(HttpClient http, AgentTransferOptions? options = null)
     {
@@ -77,6 +78,11 @@ public sealed partial class AgentApiClient
         {
             throw new InvalidOperationException("Agent base URL must be an absolute URI.");
         }
+        if (string.IsNullOrEmpty(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo)
+            || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+        {
+            throw new InvalidOperationException("Agent base URL must identify a host without credentials, query or fragment.");
+        }
         if (uri.Scheme == Uri.UriSchemeHttp)
         {
             if (!allowInsecureLocalHttp || !uri.IsLoopback)
@@ -89,13 +95,8 @@ public sealed partial class AgentApiClient
         {
             throw new InvalidOperationException("Agent base URL must use HTTPS.");
         }
-        var handler = new HttpClientHandler();
-        if (allowInsecureLocalHttp && uri.IsLoopback && uri.Scheme == Uri.UriSchemeHttps)
-        {
-            handler.ServerCertificateCustomValidationCallback = (request, _, _, _) =>
-                request.RequestUri?.IsLoopback == true;
-        }
-        return new HttpClient(handler)
+        // The local HTTP opt-in never changes HTTPS certificate validation.
+        return new HttpClient()
         {
             BaseAddress = new Uri(uri.ToString().TrimEnd('/') + "/"),
             Timeout = TimeSpan.FromSeconds(30),
@@ -119,24 +120,25 @@ public sealed partial class AgentApiClient
         using var response = await SendAsync(request, cancellation);
         await EnsureAsync(response, cancellation);
         var data = await ReadAsync(response, cancellation);
-        return new ApiEnrollment(data.GetProperty("deviceId").GetString()!,
-            data.GetProperty("credentialId").GetString()!, data.GetProperty("credential").GetString()!);
+        return new ApiEnrollment(RequiredString(data, "deviceId"), RequiredString(data, "credentialId"),
+            RequiredString(data, "credential"));
     }
 
-    public async Task<ApiSession?> HeartbeatAsync(string token, CancellationToken cancellation, object? state = null)
+    public async Task<ApiHeartbeat> HeartbeatAsync(string token, AgentHeartbeatState state, CancellationToken cancellation)
     {
         using var request = Request(HttpMethod.Post, "api/device-agent/heartbeat", token);
-        request.Content = JsonContent(new { state = state ?? new { version = AgentIdentity.WireVersion, machineReady = false } });
+        request.Content = JsonContent(new { state });
         using var response = await SendAsync(request, cancellation);
         await EnsureAsync(response, cancellation);
         var data = await ReadAsync(response, cancellation);
-        if (data.TryGetProperty("device", out var device) && device.ValueKind == JsonValueKind.Object)
-        {
-            DeviceNumber = device.TryGetProperty("number", out var number) ? number.GetString() : null;
-            ClassroomName = device.TryGetProperty("classroomName", out var classroom) && classroom.ValueKind == JsonValueKind.String ? classroom.GetString() : null;
-        }
-        return data.TryGetProperty("session", out var session) && session.ValueKind == JsonValueKind.Object
-            ? ParseSession(session) : null;
+        if (RequiredString(data, "status") != "ok" || !data.TryGetProperty("session", out var session)
+            || session.ValueKind is not (JsonValueKind.Object or JsonValueKind.Null))
+            throw new AgentIntegrityException("The heartbeat did not confirm the current session.");
+        var active = session.ValueKind == JsonValueKind.Null ? null : ParseSession(session);
+        if (!data.TryGetProperty("device", out var device))
+            return new ApiHeartbeat(active, null, null, null);
+        return new ApiHeartbeat(active, RequiredString(device, "id"), RequiredString(device, "number"),
+            device.TryGetProperty("classroomName", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null);
     }
 
     public async Task<ApiCommand[]> PollCommandsAsync(string token, CancellationToken cancellation)
@@ -163,18 +165,23 @@ public sealed partial class AgentApiClient
         request.Content = JsonContent(new { });
         using var response = await SendAsync(request, cancellation);
         await EnsureAsync(response, cancellation);
+        var data = await ReadAsync(response, cancellation);
+        if (RequiredString(data, "commandId") != commandId || !data.TryGetProperty("acknowledged", out var confirmed)
+            || confirmed.ValueKind != JsonValueKind.True)
+            throw new AgentIntegrityException("The acknowledgement does not confirm the requested command.");
     }
 
     public async Task<ApiStateReport> ReportSessionStateAsync(string token, string sessionId, string status,
         CancellationToken cancellation, object? evidence = null, SessionProgress? progress = null, object? error = null)
     {
         using var request = Request(HttpMethod.Post, $"api/device-agent/session/{sessionId}/state", token);
-        request.Content = JsonContent(new { status, evidence, progress, error });
+        request.Content = JsonContent(new { status, evidence = evidence ?? new { }, progress, error });
         using var response = await SendAsync(request, cancellation);
         await EnsureAsync(response, cancellation);
         var data = await ReadAsync(response, cancellation);
-        return new ApiStateReport(data.GetProperty("sessionId").GetString()!,
-            data.GetProperty("status").GetString()!);
+        if (RequiredString(data, "sessionId") != sessionId || RequiredString(data, "status") != status)
+            throw new AgentIntegrityException("The state receipt does not match the requested session and transition.");
+        return new ApiStateReport(sessionId, status);
     }
 
     public async Task<ApiManifestMerge> PostManifestAsync(string token, long version,
@@ -289,7 +296,8 @@ public sealed partial class AgentApiClient
         using var response = await SendAsync(request, cancellation);
         await EnsureAsync(response, cancellation);
         var data = await ReadAsync(response, cancellation);
-        if (data.GetProperty("sessionId").GetString() != sessionId || !data.GetProperty("ending").GetBoolean())
+        if (RequiredString(data, "sessionId") != sessionId || !data.TryGetProperty("ending", out var ending)
+            || ending.ValueKind != JsonValueKind.True)
             throw new AgentIntegrityException("End-session confirmation does not match this session.");
     }
 
@@ -329,13 +337,19 @@ public sealed partial class AgentApiClient
     private static async Task<JsonElement> ReadAsync(HttpResponseMessage response, CancellationToken cancellation)
     {
         var body = await response.Content.ReadAsStringAsync(cancellation);
-        using var document = JsonDocument.Parse(body);
-        var root = document.RootElement;
-        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("data", out var data))
+        try
         {
-            throw new AgentApiException((int) response.StatusCode, "unexpected_response");
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var data)
+                && data.ValueKind == JsonValueKind.Object)
+                return data.Clone();
         }
-        return data.Clone();
+        catch (JsonException)
+        {
+            // A malformed response must not escape the service IPC loop or expose its contents.
+        }
+        throw new AgentIntegrityException("The platform response is not a valid data object.");
     }
 
     private static async Task EnsureAsync(HttpResponseMessage response, CancellationToken cancellation)
@@ -349,9 +363,10 @@ public sealed partial class AgentApiClient
         try
         {
             using var document = JsonDocument.Parse(body);
-            if (document.RootElement.TryGetProperty("error", out var error))
+            if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("error", out var error)
+                && error.ValueKind == JsonValueKind.Object)
             {
-                if (error.TryGetProperty("meta", out var meta))
+                if (error.TryGetProperty("meta", out var meta) && meta.ValueKind == JsonValueKind.Object)
                 {
                     if (meta.TryGetProperty("storageCode", out var storageCode)
                         && storageCode.ValueKind == JsonValueKind.String)
@@ -378,11 +393,15 @@ public sealed partial class AgentApiClient
         throw new AgentApiException((int) response.StatusCode, reason);
     }
 
+    private static string RequiredString(JsonElement data, string name) =>
+        data.ValueKind == JsonValueKind.Object && data.TryGetProperty(name, out var property)
+            && property.ValueKind == JsonValueKind.String && property.GetString() is { Length: > 0 } value
+            ? value
+            : throw new AgentIntegrityException($"The platform response has no valid {name} field.");
+
     private static ApiSession ParseSession(JsonElement session) =>
-        new(session.GetProperty("id").GetString()!,
-            session.GetProperty("studentId").GetString()!,
-            session.GetProperty("status").GetString()!,
+        new(RequiredString(session, "id"), RequiredString(session, "studentId"), RequiredString(session, "status"),
             session.TryGetProperty("desiredStatus", out var desired) && desired.ValueKind == JsonValueKind.String
                 ? desired.GetString() : null,
-            session.GetProperty("startedAt").GetString()!);
+            RequiredString(session, "startedAt"));
 }

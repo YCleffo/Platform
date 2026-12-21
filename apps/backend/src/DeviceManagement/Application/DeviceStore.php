@@ -26,8 +26,18 @@ interface DeviceStore
     public function devices(Scope $scope, int $offset, ?string $classroomId = null, ?string $status = null, ?string $search = null): array;
     /** @return array<string,mixed>|null */
     public function device(Scope $scope, string $id): ?array;
-    /** @return list<array<string,mixed>> */
-    public function deviceSessions(Scope $scope, string $deviceId, int $offset = 0): array;
+    /**
+     * @param list<string> $ids
+     * @return list<string>
+     */
+    public function visibleResourceIds(Scope $scope, string $type, array $ids): array;
+    /** @return list<string> Student IDs for authorization, never a public roster. */
+    public function deviceSessionStudentIds(Scope $scope, string $deviceId): array;
+    /**
+     * @param list<string> $allowedStudentIds
+     * @return list<array<string,mixed>>
+     */
+    public function deviceSessions(Scope $scope, string $deviceId, array $allowedStudentIds, int $offset = 0): array;
     /**
      * @return array<string,mixed>
      */
@@ -80,7 +90,6 @@ interface DeviceStore
     public function recordEvent(string $deviceId, string $kind, array $payload): void;
     /** @return list<array<string,mixed>> */
     public function deviceEvents(Scope $scope, string $deviceId, int $offset): array;
-    public function markSeen(string $deviceId): void;
     /** @return array<string,mixed> */
     public function agentInfo(string $deviceId): array;
     /** @return array<string,mixed> */

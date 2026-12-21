@@ -1,20 +1,27 @@
 <script setup lang="ts">
-import { chatApi } from '@/modules/chat/chatApi';
+import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
-import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
 import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import { i18n } from '@/shared/i18n';
-import { realtimeClient } from '@/shared/realtime/realtimeClient';
+import { subscribeUserEvents } from '@/shared/realtime/userChannel';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-import { activityApi, type ActivityAttempt, type ActivityFinishedResult } from './activityApi';
+import {
+  activityApi,
+  type ActivityAnalytics,
+  type ActivityAttempt,
+  type ActivityFinishedResult,
+} from './activityApi';
 import { actT, attemptStateLabel } from './activityI18n';
+import { useActivityAccess } from './activityAccess';
 import { createAttemptTabSync } from './attemptTabSync';
 import {
   loadLocalDraft,
@@ -34,6 +41,7 @@ const props = defineProps<{
   organizationId?: string;
   participantPersonId?: string;
   embedded?: boolean;
+  headingLevel?: 1 | 2;
   showClose?: boolean;
   initialConfig?: Record<string, unknown>;
 }>();
@@ -46,14 +54,19 @@ const emit = defineEmits<{
 
 const route = useRoute();
 const router = useRouter();
+const operations = useOperationsCenter();
+const access = useActivityAccess();
+const organization = computed(() => props.organizationId || operations.organizationId || '');
+const participant = computed(() => props.participantPersonId || access.personId.value);
 
 const orgId = ref('');
 const personId = ref('');
 const attempt = ref<ActivityAttempt | null>(null);
-const runner = ref<HTMLElement | null>(null);
+const runner = ref<InstanceType<typeof AppPage> | null>(null);
 const loading = ref(true);
 const submitting = ref(false);
 const errorMsg = ref('');
+const loadFailure = ref<ReturnType<typeof resolvePageErrorKind>>();
 const statusMsg = ref('');
 const saveState = ref<'idle' | 'saving' | 'saved' | 'offline' | 'conflict' | 'error'>('idle');
 const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -61,8 +74,12 @@ const currentSubmission = ref<Record<string, unknown>>({});
 const initialAnswers = ref<Record<string, unknown>>({});
 const currentTelemetry = ref<Record<string, unknown>>({});
 const typingHistory = ref<Array<Record<string, unknown>>>([]);
+const typingSummary = ref<ActivityAnalytics['summary'] | null>(null);
 const typingHistoryError = ref(false);
+const typingHistoryLoading = ref(false);
 let historyGeneration = 0;
+let reads: AbortController | undefined;
+let historyRequest: AbortController | undefined;
 
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 let draftInFlight: Promise<void> | null = null;
@@ -150,7 +167,7 @@ async function syncAttemptStateFromServer(attId: string): Promise<void> {
   if (!orgId.value || attempt.value?.id !== attId) return;
   let fresh: ActivityAttempt;
   try {
-    fresh = await activityApi.getAttempt(orgId.value, attId);
+    fresh = await activityApi.getAttempt(orgId.value, attId, reads?.signal);
   } catch (error) {
     if (operation === generation) throw error;
     return;
@@ -178,6 +195,8 @@ async function syncAttemptStateFromServer(attId: string): Promise<void> {
 }
 
 function clearAttemptResources(): void {
+  reads?.abort();
+  historyRequest?.abort();
   countdown.stop();
   if (autosaveTimer) clearTimeout(autosaveTimer);
   autosaveTimer = null;
@@ -188,12 +207,18 @@ function clearAttemptResources(): void {
   tabSync.close();
 }
 
-async function initAttempt(restartConfig?: Record<string, unknown>): Promise<void> {
+async function initAttempt(
+  restartConfig?: Record<string, unknown>,
+  repeatAttemptId?: string,
+): Promise<void> {
   const operation = ++generation;
-  const selectedAttemptId = restartConfig ? undefined : resolvedAttemptId.value;
+  const restarting = Boolean(restartConfig || repeatAttemptId);
+  const selectedAttemptId = restarting ? undefined : resolvedAttemptId.value;
   const activityId = props.activityId ?? attempt.value?.activityId;
   const assignmentId = resolvedAssignmentId.value;
   clearAttemptResources();
+  reads = new AbortController();
+  const { signal } = reads;
   countdown.reset();
   submitIdempotencyKey = null;
   finishedRevision = null;
@@ -201,32 +226,42 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
   submitting.value = false;
   loading.value = true;
   errorMsg.value = '';
+  loadFailure.value = undefined;
   statusMsg.value = '';
   typingHistory.value = [];
+  typingSummary.value = null;
   typingHistoryError.value = false;
+  typingHistoryLoading.value = false;
   attempt.value = null;
+  orgId.value = '';
+  personId.value = '';
+  currentSubmission.value = {};
+  currentTelemetry.value = {};
+  initialAnswers.value = {};
   try {
-    let organization = props.organizationId ?? '';
-    let person = props.participantPersonId ?? '';
-    if (!organization || !person) {
-      const context = await chatApi.listOrganizations();
-      organization ||= context.items[0]?.id ?? '';
-      person ||= context.personId;
+    if (!access.canUse.value) {
+      loadFailure.value = 'access-denied';
+      return;
     }
+    const person = participant.value;
+    const activeOrganization = organization.value || (await operations.ensureOrganization());
     if (operation !== generation) return;
-    if (!organization) throw new Error('Organization context is unavailable');
+    if (!activeOrganization || !person) {
+      errorMsg.value = i18n.global.t('workspace.noOrganization');
+      return;
+    }
 
     let current: ActivityAttempt | undefined;
     if (selectedAttemptId) {
-      current = await activityApi.getAttempt(organization, selectedAttemptId);
+      current = await activityApi.getAttempt(activeOrganization, selectedAttemptId, signal);
     } else if (activityId) {
       const storedId =
-        person && !restartConfig
-          ? readStoredAttemptId(organization, person, activityId, assignmentId)
+        person && !restarting
+          ? readStoredAttemptId(activeOrganization, person, activityId, assignmentId)
           : null;
       if (storedId) {
         try {
-          const stored = await activityApi.getAttempt(organization, storedId);
+          const stored = await activityApi.getAttempt(activeOrganization, storedId, signal);
           if (isActiveAttempt(stored)) current = stored;
         } catch (error) {
           if (operation !== generation) return;
@@ -234,14 +269,15 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
         }
         if (operation !== generation) return;
         if (!current)
-          void clearAttemptDraft(organization, person, activityId, storedId, assignmentId);
+          void clearAttemptDraft(activeOrganization, person, activityId, storedId, assignmentId);
       }
 
       if (!current) {
-        const config = restartConfig ?? props.initialConfig;
-        current = await activityApi.startAttempt(organization, activityId, {
+        const config = repeatAttemptId ? undefined : (restartConfig ?? props.initialConfig);
+        current = await activityApi.startAttempt(activeOrganization, activityId, {
           assignmentId,
-          resumeActive: !restartConfig,
+          resumeActive: !restarting,
+          ...(repeatAttemptId ? { repeatAttemptId } : {}),
           ...(!assignmentId && config ? { config } : {}),
         });
       }
@@ -250,16 +286,20 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
     }
 
     if (operation !== generation) return;
-    if (assignmentId && current.assignmentId !== assignmentId) {
+    if (
+      (assignmentId && current.assignmentId !== assignmentId) ||
+      (props.activityId && current.activityId !== props.activityId) ||
+      (selectedAttemptId && current.id !== selectedAttemptId)
+    ) {
       throw new Error(actT('loadError'));
     }
     const local =
       person && isActiveAttempt(current)
-        ? await loadLocalDraft(organization, person, current.id)
+        ? await loadLocalDraft(activeOrganization, person, current.id)
         : null;
     if (operation !== generation) return;
 
-    orgId.value = organization;
+    orgId.value = activeOrganization;
     personId.value = person;
     attempt.value = current;
     restoreSubmission(
@@ -272,7 +312,7 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
     if (person) {
       if (isActiveAttempt(current)) {
         storeActiveAttemptId(
-          organization,
+          activeOrganization,
           person,
           current.activityId,
           current.id,
@@ -280,25 +320,28 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
         );
       } else {
         void clearAttemptDraft(
-          organization,
+          activeOrganization,
           person,
           current.activityId,
           current.id,
           current.assignmentId ?? undefined,
         );
       }
-      unsubRealtime = realtimeClient.subscribe(`user:${person}`, (event) => {
-        const currentId = attempt.value?.id;
-        if (
-          currentId &&
-          ['activity.attempt.evaluated', 'activity.attempt.results_published'].includes(
-            event.eventType,
-          ) &&
-          event.payload.attemptId === currentId
-        ) {
-          void syncAttemptStateFromServer(currentId).catch(reportSyncFailure);
-        }
-      });
+      unsubRealtime = subscribeUserEvents(
+        { organizationId: activeOrganization, personId: person },
+        (event) => {
+          const currentId = attempt.value?.id;
+          if (
+            currentId &&
+            ['activity.attempt.evaluated', 'activity.attempt.results_published'].includes(
+              event.eventType,
+            ) &&
+            event.payload.attemptId === currentId
+          ) {
+            void syncAttemptStateFromServer(currentId).catch(reportSyncFailure);
+          }
+        },
+      );
     }
 
     if (!selectedAttemptId && isActiveAttempt(current)) {
@@ -311,6 +354,7 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
     if (current.pluginCode === 'platform-typing') void refreshTypingHistory();
   } catch (error) {
     if (operation === generation) {
+      loadFailure.value = resolvePageErrorKind(error);
       errorMsg.value = resolveErrorMessage(error, actT('loadError'));
     }
   } finally {
@@ -320,18 +364,20 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
 
 watch(
   [
-    () => props.organizationId,
-    () => props.participantPersonId,
+    organization,
+    participant,
     () => props.activityId,
     resolvedAssignmentId,
     coreAdminSessionEpoch,
     resolvedAttemptId,
+    access.canUse,
   ],
   (next, previous) => {
     // A route can reflect a freshly started attempt without triggering a duplicate read.
     if (
       next[5] &&
       next[5] === attempt.value?.id &&
+      next[6] === previous[6] &&
       next.slice(0, 5).every((value, index) => value === previous[index])
     )
       return;
@@ -533,15 +579,32 @@ async function refreshTypingHistory(): Promise<void> {
   if (!orgId.value) return;
   const operation = generation;
   const request = ++historyGeneration;
+  historyRequest?.abort();
+  historyRequest = new AbortController();
+  typingHistoryLoading.value = true;
   try {
-    const res = await activityApi.analytics(orgId.value, { pluginCode: 'platform-typing' });
+    const res = await activityApi.analytics(
+      orgId.value,
+      {
+        pluginCode: 'platform-typing',
+        ...(attempt.value?.participantPersonId &&
+        attempt.value.participantPersonId !== personId.value
+          ? { personId: attempt.value.participantPersonId }
+          : {}),
+      },
+      historyRequest.signal,
+    );
     if (operation !== generation || request !== historyGeneration) return;
     typingHistory.value = res.recentAttempts.filter((r) =>
       ['EVALUATED', 'COMPLETED', 'EXPIRED'].includes(String(r.state ?? '')),
     );
+    typingSummary.value = res.summary;
     typingHistoryError.value = false;
   } catch {
     if (operation === generation && request === historyGeneration) typingHistoryError.value = true;
+  } finally {
+    if (operation === generation && request === historyGeneration)
+      typingHistoryLoading.value = false;
   }
 }
 
@@ -559,12 +622,28 @@ async function restartPractice(config: object): Promise<void> {
     (document.activeElement && document.activeElement !== document.body)
   )
     return;
-  const group = Array.from(runner.value?.querySelectorAll('[data-typing-selection]') ?? []).find(
-    (element) => element.getAttribute('data-typing-selection') === selection,
-  );
+  const group = Array.from(
+    (runner.value?.$el as HTMLElement | undefined)?.querySelectorAll('[data-typing-selection]') ??
+      [],
+  ).find((element) => element.getAttribute('data-typing-selection') === selection);
   group
-    ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"], input:checked')
+    ?.querySelector<HTMLElement>(
+      '[role="tab"][aria-selected="true"], input:checked, [data-dropdown-trigger]',
+    )
     ?.focus({ preventScroll: true });
+}
+
+async function repeatPractice(): Promise<void> {
+  const current = attempt.value;
+  if (
+    !current ||
+    current.assignmentId ||
+    current.pluginCode !== 'platform-typing' ||
+    loading.value ||
+    submitting.value
+  )
+    return;
+  await initAttempt(undefined, current.id);
 }
 
 defineExpose({ restartPractice });
@@ -584,8 +663,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section
+  <AppPage
     ref="runner"
+    :embedded="embedded"
+    width="full"
     class="uact-runner"
   >
     <AppSkeleton
@@ -594,8 +675,11 @@ onBeforeUnmount(() => {
       :lines="3"
     />
     <AppErrorState
-      v-if="errorMsg"
+      v-if="errorMsg || loadFailure"
       :message="errorMsg"
+      :kind="loadFailure"
+      :retry="!attempt && !loading"
+      @retry="initAttempt()"
     />
     <AppErrorState
       v-if="typingHistoryError"
@@ -605,17 +689,19 @@ onBeforeUnmount(() => {
       @retry="refreshTypingHistory"
     />
 
-    <template v-if="attempt">
+    <template #header>
       <AppPageHeader
-        class="uact-runner__head"
-        :title="attempt.activityTitle"
-        :heading-level="embedded ? 2 : 1"
+        :title="attempt?.activityTitle ?? actT('runnerTitle')"
+        :heading-level="headingLevel ?? (embedded ? 2 : 1)"
         :title-visually-hidden="
-          embedded && attempt.pluginCode === 'platform-typing' && !attempt.assignmentId
+          embedded && attempt?.pluginCode === 'platform-typing' && !attempt.assignmentId
         "
         size="m"
       >
-        <template #status>
+        <template
+          v-if="attempt"
+          #status
+        >
           <AppBadge variant="primary">{{ attemptStateLabel(attempt.state) }}</AppBadge>
           <span
             v-if="formattedTimeLeft !== null"
@@ -627,30 +713,30 @@ onBeforeUnmount(() => {
           </span>
         </template>
         <template
-          v-if="!isReadonly || showClose"
+          v-if="attempt && (!isReadonly || showClose)"
           #actions
         >
-          <div class="uact-runner__btns">
-            <AppButton
-              v-if="!isReadonly"
-              size="s"
-              variant="secondary"
-              @click="saveDraftNow"
-            >
-              {{ actT('saveDraft') }}
-            </AppButton>
-            <AppButton
-              v-if="showClose"
-              size="s"
-              variant="ghost"
-              @click="emit('close')"
-            >
-              {{ actT('cancelBtn') }}
-            </AppButton>
-          </div>
+          <AppButton
+            v-if="!isReadonly"
+            size="s"
+            variant="secondary"
+            @click="saveDraftNow"
+          >
+            {{ actT('saveDraft') }}
+          </AppButton>
+          <AppButton
+            v-if="showClose"
+            size="s"
+            variant="ghost"
+            @click="emit('close')"
+          >
+            {{ actT('cancelBtn') }}
+          </AppButton>
         </template>
       </AppPageHeader>
+    </template>
 
+    <template v-if="attempt">
       <div
         v-if="submitting"
         class="uact-result"
@@ -716,22 +802,20 @@ onBeforeUnmount(() => {
         :is-online="isOnline"
         :submitting="submitting"
         :typing-history="typingHistory"
+        :typing-summary="typingSummary"
+        :typing-history-loading="typingHistoryLoading"
+        :typing-history-error="typingHistoryError"
         @update:submission="onSubmissionUpdate"
         @submit="submitNow"
         @restart="restartPractice"
+        @repeat="repeatPractice"
         @retry-sync="saveDraftNow"
       />
     </template>
-  </section>
+  </AppPage>
 </template>
 
 <style scoped>
-.uact-runner {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-  padding: var(--space-16);
-}
 .uact-runner__timer {
   padding: var(--space-4) var(--space-10);
   border-radius: var(--radius-control-s);
@@ -742,11 +826,6 @@ onBeforeUnmount(() => {
 .uact-runner__timer.is-urgent {
   border-color: var(--danger);
   color: var(--danger);
-}
-.uact-runner__btns {
-  display: flex;
-  align-items: center;
-  gap: var(--space-10);
 }
 .uact-result {
   padding: var(--space-12);

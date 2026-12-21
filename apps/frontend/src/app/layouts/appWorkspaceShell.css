@@ -51,10 +51,6 @@
   overflow: hidden;
 }
 
-.app-layout__nav {
-  display: none;
-}
-
 .app-layout__controls {
   display: flex;
   align-items: center;
@@ -170,41 +166,39 @@
   display: none;
 }
 
-.app-layout--desktop .app-layout__nav {
-  display: flex;
-  flex-wrap: wrap;
-  min-width: 0;
-  align-items: center;
-  gap: var(--gap-s);
-}
-
-.app-layout--desktop .app-layout__nav-link {
-  padding: var(--space-8) var(--space-12);
-  border-radius: var(--radius-control-m);
-  font-size: var(--type-body-medium-emphasis-size);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  color: var(--text-2);
-  transition: var(--theme-transition);
-}
-
-.app-layout--desktop .app-layout__nav-link:hover {
-  background: var(--surface-hover);
-  color: var(--text-1);
-  transition: var(--theme-transition);
-}
-
-.app-layout--desktop .app-layout__nav-link--active {
-  color: var(--accent-text);
-  transition: var(--theme-transition);
-}
 .app-layout__title-group {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-4) var(--space-12);
   min-inline-size: 0;
+}
+
+.app-layout__summary {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+  font-size: var(--type-body-small-size);
+  line-height: var(--type-body-small-line);
+  font-weight: var(--type-body-small-weight);
+}
+
+.app-layout__summary:empty {
+  display: none;
+}
+
+.app-layout--mobile .app-layout__title-group {
+  inline-size: 100%;
+}
+
+.app-layout--mobile .app-layout__section-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .app-layout__header-search {
@@ -346,6 +340,27 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
+/* Persistent workspace context is outside the routed page. A contained page
+   takes the remaining height while long content can still scroll in main. */
+.app-layout__page--with-context {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-blocks);
+}
+.app-layout__page-context {
+  display: grid;
+  gap: var(--gap-blocks);
+  min-inline-size: 0;
+}
+.app-layout__page--with-context:has(> .app-layout__route [data-app-contained-body]) {
+  block-size: max(0px, var(--app-layout-content-block-size));
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.app-layout__page--with-context:has(> .app-layout__route [data-app-contained-body])
+  > .app-layout__route {
+  --app-layout-content-block-size: 100%;
+  min-block-size: 0;
+}
 .app-layout__route--scrubbing {
   transition: none;
 }
@@ -356,6 +371,9 @@
   background: var(--surface);
   color: var(--accent-text);
   pointer-events: none;
+}
+.app-layout__page--with-context > .app-layout__page-preview {
+  grid-row: 2;
 }
 .app-layout__page-preview-label {
   position: sticky;

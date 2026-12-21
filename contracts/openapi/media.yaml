@@ -1,8 +1,66 @@
 openapi: 3.0.3
 info:
   title: Platform Media API
-  version: 1.1.0
+  version: 1.5.0
+  description: >-
+    Supply the organization UUID in X-Platform-Organization. X-Education-Organization,
+    the org or organizationId query parameter and organizationId in a JSON body are
+    also accepted. An authenticated playback ticket supplies its organization.
+    All nonempty values must agree, including the organization in the ticket.
+    Organization selection never grants membership or access to an asset.
 paths:
+  /api/media/folders:
+    parameters:
+      - { $ref: '#/components/parameters/Organization' }
+      - { $ref: '#/components/parameters/EducationOrganization' }
+      - { $ref: '#/components/parameters/OrganizationQuery' }
+      - { $ref: '#/components/parameters/OrgQuery' }
+    post:
+      operationId: media_create_folder
+      summary: Save a folder in the caller's Drive
+      description: >-
+        Requires current membership in the selected organization. Saving the same path again
+        succeeds without duplicates. Saving a path already implied by files keeps the folder
+        visible when those files leave. Parent paths are inferred.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateFolderInput' }
+            example: { folderPath: 'Art/Album' }
+      responses:
+        '200': { $ref: '#/components/responses/FolderResult' }
+        '400': { $ref: '#/components/responses/MissingOrganization' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/InvalidFolderPath' }
+        '500': { $ref: '#/components/responses/DatabaseError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      operationId: media_delete_folder
+      summary: Remove an empty saved folder from the caller's Drive
+      description: >-
+        Requires current membership in the selected organization. An absent path succeeds.
+        A visible file or saved subfolder at any depth prevents deletion. This operation
+        never moves files to Trash or removes descendant folders.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: folderPath
+          required: true
+          schema: { $ref: '#/components/schemas/ExplicitFolderPath' }
+          example: 'Art/Album'
+      responses:
+        '200': { $ref: '#/components/responses/FolderResult' }
+        '400': { $ref: '#/components/responses/MissingOrganization' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: The path contains a visible file or a saved subfolder (folder_not_empty).
+        '422': { $ref: '#/components/responses/InvalidFolderPath' }
+        '500': { $ref: '#/components/responses/DatabaseError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/media/reserve:
     post:
       operationId: media_reserve
@@ -10,6 +68,9 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/Organization' }
+        - { $ref: '#/components/parameters/EducationOrganization' }
+        - { $ref: '#/components/parameters/OrganizationQuery' }
+        - { $ref: '#/components/parameters/OrgQuery' }
       requestBody:
         required: true
         content:
@@ -26,6 +87,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/InvalidInput' }
         '500': { $ref: '#/components/responses/DatabaseError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/media/upload/{id}:
     post:
       operationId: media_upload
@@ -34,6 +96,9 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/AssetId' }
         - { $ref: '#/components/parameters/Organization' }
+        - { $ref: '#/components/parameters/EducationOrganization' }
+        - { $ref: '#/components/parameters/OrganizationQuery' }
+        - { $ref: '#/components/parameters/OrgQuery' }
       requestBody:
         required: true
         content:
@@ -57,10 +122,19 @@ paths:
     post:
       operationId: media_confirm
       summary: Confirm the original object and attach media metadata
+      description: >-
+        Direct upload already verifies the original. This optional call can recover after a
+        storage write or fill missing media properties. A missing original leaves a valid
+        reservation intact (422 storage_object_missing). Inconsistent size or checksum returns
+        422 size_mismatch or checksum_mismatch. Any metadata.folderPath is ignored,
+        including on replay after a move.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/AssetId' }
         - { $ref: '#/components/parameters/Organization' }
+        - { $ref: '#/components/parameters/EducationOrganization' }
+        - { $ref: '#/components/parameters/OrganizationQuery' }
+        - { $ref: '#/components/parameters/OrgQuery' }
       requestBody:
         required: false
         content:
@@ -68,6 +142,42 @@ paths:
             schema: { $ref: '#/components/schemas/ConfirmationInput' }
       responses:
         '200': { $ref: '#/components/responses/MediaResult' }
+        '400': { $ref: '#/components/responses/MissingOrganization' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '500': { $ref: '#/components/responses/DatabaseError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/media/{id}/cancel:
+    post:
+      operationId: media_cancel
+      summary: Cancel an unfinished upload owned by the active person
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/AssetId' }
+        - { $ref: '#/components/parameters/Organization' }
+        - { $ref: '#/components/parameters/EducationOrganization' }
+        - { $ref: '#/components/parameters/OrganizationQuery' }
+        - { $ref: '#/components/parameters/OrgQuery' }
+      responses:
+        '200':
+          description: Pending upload cancelled and related operations stopped.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, enum: [success] }
+                  data:
+                    type: object
+                    required: [id, status, cancelled]
+                    properties:
+                      id: { type: string, format: uuid }
+                      status: { type: string, enum: [CANCELLED] }
+                      cancelled: { type: boolean, enum: [true] }
         '400': { $ref: '#/components/responses/MissingOrganization' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -84,6 +194,9 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/AssetId' }
         - { $ref: '#/components/parameters/Organization' }
+        - { $ref: '#/components/parameters/EducationOrganization' }
+        - { $ref: '#/components/parameters/OrganizationQuery' }
+        - { $ref: '#/components/parameters/OrgQuery' }
       requestBody:
         required: true
         content:
@@ -96,6 +209,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/media/{id}/move:
     post:
       operationId: media_move
@@ -104,6 +218,9 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/AssetId' }
         - { $ref: '#/components/parameters/Organization' }
+        - { $ref: '#/components/parameters/EducationOrganization' }
+        - { $ref: '#/components/parameters/OrganizationQuery' }
+        - { $ref: '#/components/parameters/OrgQuery' }
       requestBody:
         required: true
         content:
@@ -116,6 +233,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/media/{id}/copy:
     post:
       operationId: media_copy
@@ -124,6 +242,9 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/AssetId' }
         - { $ref: '#/components/parameters/Organization' }
+        - { $ref: '#/components/parameters/EducationOrganization' }
+        - { $ref: '#/components/parameters/OrganizationQuery' }
+        - { $ref: '#/components/parameters/OrgQuery' }
       requestBody:
         required: false
         content:
@@ -139,10 +260,17 @@ paths:
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/media:
     parameters:
-      - $ref: '#/components/parameters/Organization'
+      - { $ref: '#/components/parameters/Organization' }
+      - { $ref: '#/components/parameters/EducationOrganization' }
+      - { $ref: '#/components/parameters/OrganizationQuery' }
+      - { $ref: '#/components/parameters/OrgQuery' }
     get:
       operationId: media_list
       summary: List the caller's media assets with processing state and derivative URLs
+      description: >-
+        Only the caller's files in the selected organization appear. Deleted, CANCELLED and
+        EXPIRED files are excluded from items, counts, byte totals and inferred folders.
+        Saved folders do not count as files or consume file bytes.
       security:
         - bearerAuth: []
       parameters:
@@ -153,7 +281,7 @@ paths:
         - in: query
           name: folder
           description: Direct directory path. Use / for root. Omit for the flat feed. Directory audio and video filters also include voice and video notes.
-          schema: { type: string, maxLength: 500 }
+          schema: { $ref: '#/components/schemas/DrivePath' }
         - in: query
           name: q
           description: Case-insensitive literal filename substring across the owner's folders.
@@ -202,7 +330,7 @@ paths:
                         description: File count after directory and search filters, before pagination.
                       fileCount:
                         type: integer
-                        description: Count of non-deleted files owned by the caller in the selected organization.
+                        description: Count of visible files owned by the caller in the selected organization before filters.
                       totalBytes:
                         type: integer
                         format: int64
@@ -210,15 +338,24 @@ paths:
                       folders:
                         type: array
                         items: { type: string }
-                        description: Immediate child names in the requested folder, independent of file pagination.
+                        uniqueItems: true
+                        description: >-
+                          Immediate child names from saved folders and visible file paths,
+                          independent of file filters and pagination. Empty if folder is omitted.
         '422':
           description: Invalid directory, search, sorting or pagination parameters.
+        '400': { $ref: '#/components/responses/MissingOrganization' }
         '401':
           description: Authentication required
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/media/{id}:
     parameters:
       - $ref: '#/components/parameters/AssetId'
-      - $ref: '#/components/parameters/Organization'
+      - { $ref: '#/components/parameters/Organization' }
+      - { $ref: '#/components/parameters/EducationOrganization' }
+      - { $ref: '#/components/parameters/OrganizationQuery' }
+      - { $ref: '#/components/parameters/OrgQuery' }
     get:
       operationId: media_asset
       summary: Read one authorized media asset
@@ -231,20 +368,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MediaAssetResult'
+        '400': { $ref: '#/components/responses/MissingOrganization' }
         '401':
           description: Authentication required
         '403':
           description: Access denied
         '404':
           description: Asset not found
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/media/{id}/playback:
 
     parameters:
       - $ref: '#/components/parameters/AssetId'
-      - $ref: '#/components/parameters/Organization'
+      - { $ref: '#/components/parameters/Organization' }
+      - { $ref: '#/components/parameters/EducationOrganization' }
+      - { $ref: '#/components/parameters/OrganizationQuery' }
+      - { $ref: '#/components/parameters/OrgQuery' }
     get:
       operationId: media_playback
-      summary: Issue a signed playback URL for an authorized ready asset
+      summary: Issue a session-bound playback URL for an authorized ready asset
       security:
         - bearerAuth: []
       parameters:
@@ -292,26 +434,21 @@ paths:
                       variant:
                         type: string
                         nullable: true
+        '400': { $ref: '#/components/responses/MissingOrganization' }
         '401':
           description: Authentication required
         '403':
           description: The viewer cannot read the asset
         '404':
           description: Asset or requested variant unavailable
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/media/stream/{id}:
     parameters:
       - $ref: '#/components/parameters/AssetId'
-      - in: header
-        name: X-Education-Organization
-        description: Required for Bearer authentication unless the org query parameter is supplied
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: org
-        schema:
-          type: string
-          format: uuid
+      - { $ref: '#/components/parameters/Organization' }
+      - { $ref: '#/components/parameters/EducationOrganization' }
+      - { $ref: '#/components/parameters/OrganizationQuery' }
+      - { $ref: '#/components/parameters/OrgQuery' }
     get:
       operationId: media_stream
       summary: Stream the full representation or one byte range with a live access check
@@ -348,8 +485,9 @@ paths:
             Content-Disposition:
               schema:
                 type: string
+        '400': { $ref: '#/components/responses/MissingOrganization' }
         '401':
-          description: Missing authentication or invalid or expired ticket
+          description: Missing authentication, invalid or expired ticket, session mismatch or session no longer active
         '403':
           description: Access denied or revoked
         '404':
@@ -360,6 +498,7 @@ paths:
             Content-Range:
               schema:
                 type: string
+        '503': { $ref: '#/components/responses/Unavailable' }
     head:
       operationId: media_stream_headers
       summary: Return the permitted representation metadata without a body
@@ -378,16 +517,21 @@ paths:
               schema:
                 type: string
                 enum: [bytes]
+        '400': { $ref: '#/components/responses/MissingOrganization' }
         '401':
-          description: Missing authentication or invalid or expired ticket
+          description: Missing authentication, invalid or expired ticket, session mismatch or session no longer active
         '403':
           description: Access denied or revoked
         '404':
           description: Asset or requested variant unavailable
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/media/{id}/reprocess:
     parameters:
       - $ref: '#/components/parameters/AssetId'
-      - $ref: '#/components/parameters/Organization'
+      - { $ref: '#/components/parameters/Organization' }
+      - { $ref: '#/components/parameters/EducationOrganization' }
+      - { $ref: '#/components/parameters/OrganizationQuery' }
+      - { $ref: '#/components/parameters/OrgQuery' }
     post:
       operationId: media_reprocess
       summary: Queue a fresh canonical processing pass for an owned verified asset
@@ -436,6 +580,7 @@ paths:
                       waveformUrl:
                         type: string
                         nullable: true
+        '400': { $ref: '#/components/responses/MissingOrganization' }
         '401':
           description: Authentication required
         '403':
@@ -446,15 +591,24 @@ paths:
           description: The original upload is not verified
         '422':
           description: Documents are not processed by the media engine
+        '503': { $ref: '#/components/responses/Unavailable' }
 components:
   responses:
+    FolderResult:
+      description: Normalized folder path, including when the request was a repeat.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/FolderResult' }
+          example: { status: success, data: { folderPath: 'Art/Album' } }
+    InvalidFolderPath:
+      description: Missing, invalid or root folder path (invalid_folder_path).
     MediaResult:
       description: Updated or copied asset.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/MediaAssetResult' }
     MissingOrganization:
-      description: Organization context missing.
+      description: Missing, invalid or conflicting organization (missing_organization_header, invalid_organization_context or conflicting_organization_context).
     Unauthorized:
       description: Authentication required.
     Forbidden:
@@ -466,11 +620,11 @@ components:
     TooLarge:
       description: Upload exceeds the allowed size.
     InvalidInput:
-      description: Invalid metadata, name, media type, size, checksum or original object.
+      description: Invalid folder path (invalid_folder_path), metadata, name, media type, size, checksum or original object.
     DatabaseError:
       description: Database operation failed.
     Unavailable:
-      description: A required storage dependency is unavailable.
+      description: A required storage, ticket or authorization service is temporarily unavailable. Retry without clearing the user's session.
   schemas:
     MediaKind:
       type: string
@@ -478,6 +632,34 @@ components:
     Checksum:
       type: string
       pattern: '^[0-9a-fA-F]{64}$'
+    DrivePath:
+      type: string
+      description: >-
+        Case-sensitive path with up to 500 characters after normalization. Backslashes map
+        to slashes. Repeated and outer separators, dots used as whole segments and surrounding
+        whitespace on each segment are removed. A parent segment (..), control characters
+        and whitespace-only segments are invalid. An empty string or / denotes the root.
+    ExplicitFolderPath:
+      description: A non-root path after normalization.
+      allOf:
+        - { $ref: '#/components/schemas/DrivePath' }
+        - { type: string, minLength: 1, not: { enum: ['/'] } }
+    CreateFolderInput:
+      type: object
+      required: [folderPath]
+      properties:
+        folderPath: { $ref: '#/components/schemas/ExplicitFolderPath' }
+        organizationId: { type: string, format: uuid }
+    FolderResult:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+        data:
+          type: object
+          required: [folderPath]
+          properties:
+            folderPath: { type: string, minLength: 1, maxLength: 500 }
     ReservationInput:
       type: object
       required: [kind, mime, sizeBytes, sha256]
@@ -485,6 +667,12 @@ components:
         kind: { $ref: '#/components/schemas/MediaKind' }
         name: { type: string }
         originalName: { type: string, description: Alternative to name. }
+        folderPath:
+          allOf:
+            - { $ref: '#/components/schemas/DrivePath' }
+          description: >-
+            Drive folder recorded on reservation before the bytes arrive. Omit for the root folder.
+            Invalid paths produce HTTP 422 invalid_folder_path. A repeated confirmation cannot move a file.
         mime: { type: string }
         sizeBytes: { type: integer, format: int64, minimum: 1 }
         sha256: { $ref: '#/components/schemas/Checksum' }
@@ -542,11 +730,11 @@ components:
       type: object
       required: [folderPath]
       properties:
-        folderPath: { type: string, maxLength: 500, description: Use / for the root folder. }
+        folderPath: { $ref: '#/components/schemas/DrivePath' }
     CopyInput:
       type: object
       properties:
-        folderPath: { type: string, maxLength: 500, description: Use / for the root folder. }
+        folderPath: { $ref: '#/components/schemas/DrivePath' }
     MediaAssetResult:
       type: object
       required: [status, data]
@@ -637,6 +825,10 @@ components:
           nullable: true
         metadata:
           type: object
+          properties:
+            folderPath:
+              type: string
+              description: Optional private Drive path. Omitted for recipients with shared read access.
           additionalProperties: true
         variants:
           type: array
@@ -670,11 +862,22 @@ components:
         format: uuid
     Organization:
       in: header
+      name: X-Platform-Organization
+      description: Preferred organization UUID. Required unless an alternative or playback ticket supplies it.
+      schema: { type: string, format: uuid }
+    EducationOrganization:
+      in: header
       name: X-Education-Organization
-      required: true
-      schema:
-        type: string
-        format: uuid
+      description: Compatible organization header.
+      schema: { type: string, format: uuid }
+    OrganizationQuery:
+      in: query
+      name: organizationId
+      schema: { type: string, format: uuid }
+    OrgQuery:
+      in: query
+      name: org
+      schema: { type: string, format: uuid }
   securitySchemes:
     bearerAuth:
       type: http
@@ -683,3 +886,9 @@ components:
       type: apiKey
       in: query
       name: ticket
+      description: >-
+        Opaque, private ticket for this asset, variant, organization, account,
+        person and session. The maximum lifetime is two hours. Recheck session,
+        membership and access on every GET, HEAD and byte range. If a Bearer token
+        is also sent, it must belong to the same session. Obtain a fresh URL from
+        the playback endpoint after expiry or rejection of an older ticket.

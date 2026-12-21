@@ -8,11 +8,12 @@ namespace Platform.Agent;
 internal static class ServicePipeClient
 {
     internal static async Task<AgentIpcResponse> SendAsync(
-        string command, string? code = null, string? sessionId = null)
+        string command, string? code = null, string? sessionId = null, CancellationToken cancellation = default)
     {
         await using var pipe = new NamedPipeClientStream(".", AgentIdentity.PipeName, PipeDirection.InOut,
             PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(8));
         await pipe.ConnectAsync(timeout.Token);
         AgentPipeIdentity.VerifyServer(pipe,
             Environment.GetEnvironmentVariable("PLATFORM_AGENT_ALLOW_CONSOLE_IPC") == "1");

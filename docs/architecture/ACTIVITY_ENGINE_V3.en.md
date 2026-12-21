@@ -93,11 +93,19 @@ Review of saved attempts uses `UnifiedAttemptResultPanel`.
 
 ## API and permissions
 
-`/api/activity` serves plugins, items, versions, assignments, attempts, results, analytics, and the
-question bank. The [permissions migration](../../apps/backend/migrations/activity/001_activity_engine.sql)
-registers `activity.use`, `activity.create`, `activity.assign`, and `activity.review`.
-`X-Education-Organization` selects the organization. The HTTP adapter also accepts
-`X-Platform-Organization` or `organizationId` when the primary header is absent.
+`/api/activity` serves plugins, items, versions, assignments, attempts, results, analytics and the question bank. The catalog, editor and runner use the shared organization context from `/api/workspace/context` without requiring `chat.use`. The client ignores late responses after an organization switch.
+
+The client sends `X-Platform-Organization`. The server also accepts `X-Education-Organization` and `organizationId` in the query or JSON body. Conflicting identifiers return `400 conflicting_organization_context`.
+
+[Activity permissions](../../apps/backend/migrations/activity/001_activity_engine.sql) govern browsing and running activities (`activity.use`), creation (`activity.create`), assignment (`activity.assign`) and review (`activity.review`). Only the author or an organization administrator with `activity.create` can edit an activity.
+
+When the `activity` module is disabled, its API returns `404 module_unavailable`. Activity subscriptions and assignment notifications are unavailable. Disabling Education preserves personal assignments and assignments in accessible chats.
+
+Assigning to `targetType=room` requires `activity.assign` and current access to the chat. `ChatRoomVisibility` selects participants with `activity.use` for their actual account, organization and room context. Leaving the room ends access through that assignment.
+
+`ActivityDomainPolicyInterface::assignmentAccess` checks assignment access. The list returns up to 100 accessible records, newest first. Authors, reviewers and parents need a separate participant grant to run an assignment. For Education targets, `EducationActivityDomainPolicy` checks the student's current account link, group enrollment and processing restrictions. Parents can view a child's data only through a confirmed family link. Attempts restricted for the family are excluded from history and aggregate calculations.
+
+For metadata changes alone, the editor omits `content` to preserve questions and answer keys.
 
 With `EDUCATION_ENABLED=1`, `EducationActivityDomainPolicy` combines Activity permissions with
 organization membership and the Education role. `HomeworkAttemptLinker` links the stored result to

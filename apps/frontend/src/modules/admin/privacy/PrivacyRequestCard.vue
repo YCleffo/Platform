@@ -18,45 +18,26 @@ const label = usePrivacyRequestLabel();
     as="article"
     class="privacy-request-card"
   >
-    <header class="privacy-request-card__header">
-      <h3 class="privacy-request-card__title">
-        <RouterLink :to="to">
-          {{ label('type', request.requestType) }} · {{ request.id.slice(-8) }}
-        </RouterLink>
-      </h3>
+    <template #heading>
+      <RouterLink :to="to">
+        {{ label('type', request.requestType) }} · {{ request.id.slice(-8) }}
+      </RouterLink>
+    </template>
+    <template #status>
       <PrivacyRequestStatus :status="request.status" />
-    </header>
+    </template>
     <slot />
-    <p>{{ t('corePrivacy.submittedAt') }}: {{ formatDateTime(request.submittedAt, locale) }}</p>
-    <AppBadge
-      v-if="request.deadlines.some((deadline) => deadline.overdue)"
-      variant="danger"
-    >
-      {{ t('corePrivacy.overdue') }}
-    </AppBadge>
-    <RouterLink :to="to">{{ t('corePrivacy.openRequest') }}</RouterLink>
+    <template #meta>
+      <p>{{ t('corePrivacy.submittedAt') }}: {{ formatDateTime(request.submittedAt, locale) }}</p>
+      <AppBadge
+        v-if="request.deadlines.some((deadline) => deadline.overdue)"
+        variant="danger"
+      >
+        {{ t('corePrivacy.overdue') }}
+      </AppBadge>
+    </template>
+    <template #actions>
+      <RouterLink :to="to">{{ t('corePrivacy.openRequest') }}</RouterLink>
+    </template>
   </AppCard>
 </template>
-
-<style scoped>
-.privacy-request-card {
-  display: grid;
-  gap: var(--space-12);
-  justify-items: start;
-  min-width: 0;
-}
-
-.privacy-request-card__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8) var(--space-16);
-  width: 100%;
-}
-
-.privacy-request-card__title {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-</style>

@@ -5,10 +5,15 @@ import AppAvatar from '@/shared/ui/surfaces/AppAvatar.vue';
 import AppNavLink from '@/shared/ui/navigation/AppNavLink.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AccountStatus from './AccountStatus.vue';
-import { roleVariant } from './accountPresentation';
+import { accountDestination, roleVariant } from './accountPresentation';
 import type { CommercialAccountSummary } from '@/shared/types';
 
-defineProps<{ account: CommercialAccountSummary; current: boolean; compact?: boolean }>();
+defineProps<{
+  account: CommercialAccountSummary;
+  current: boolean;
+  compact?: boolean;
+  planPrice?: string;
+}>();
 const emit = defineEmits<{ activate: [] }>();
 
 const { t } = useI18n();
@@ -17,7 +22,7 @@ const { t } = useI18n();
 <template>
   <AppNavLink
     class="account-link"
-    :to="{ name: 'account-overview', params: { accountId: account.id } }"
+    :to="accountDestination(account.id, planPrice)"
     :current="current"
     @activate="emit('activate')"
   >
@@ -25,20 +30,21 @@ const { t } = useI18n();
       :padding="compact ? 'compact' : 'default'"
       interactive
       class="account"
+      :heading="account.display_name"
+      heading-as="p"
     >
-      <div class="account__head">
+      <template #leading>
         <AppAvatar :name="account.display_name" />
-        <div class="account__identity">
-          <p class="account__name">{{ account.display_name }}</p>
-          <p
-            v-if="!compact"
-            class="account__code"
-          >
-            {{ account.code }}
-          </p>
-        </div>
-      </div>
-      <div class="account__meta">
+      </template>
+      <template
+        v-if="!compact"
+        #subtitle
+      >
+        <p class="account__code">
+          {{ account.code }}
+        </p>
+      </template>
+      <template #meta>
         <AppBadge :variant="roleVariant(account.role)">
           {{ t(`cabinet.role_${account.role}`) }}
         </AppBadge>
@@ -46,7 +52,7 @@ const { t } = useI18n();
           :status="account.status"
           :onboarding-state="compact ? undefined : account.onboarding_state"
         />
-      </div>
+      </template>
     </AppCard>
   </AppNavLink>
 </template>
@@ -71,46 +77,6 @@ const { t } = useI18n();
 .account-link:focus-visible {
   outline: var(--focus-outline);
   outline-offset: var(--focus-inset);
-}
-
-.account {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--gap-m);
-}
-
-.account__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-12);
-}
-
-.account__meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
-.account__identity {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-  flex: 1 1 min(8rem, 100%);
-  min-width: 0;
-}
-
-.account__name {
-  font-size: var(--type-body-large-emphasis-size);
-  letter-spacing: var(--type-body-large-emphasis-tracking);
-  line-height: var(--type-body-large-emphasis-line);
-  font-weight: var(--type-body-large-emphasis-weight);
-  color: var(--text-1);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: var(--theme-transition);
 }
 
 .account__code {

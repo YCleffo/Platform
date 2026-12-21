@@ -15,13 +15,14 @@ import MfaSetupDialog from './MfaSetupDialog.vue';
 import PasswordChangeDialog from './PasswordChangeDialog.vue';
 import ReauthenticateDialog from './ReauthenticateDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppSessionList, { type AppSessionItem } from '@/shared/ui/settings/AppSessionList.vue';
+import AppMfaSettingsSection from '@/shared/ui/settings/AppMfaSettingsSection.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import type { AppSessionItem } from '@/shared/ui/settings/AppSessionList.vue';
+import AppSessionSettingsSection from '@/shared/ui/settings/AppSessionSettingsSection.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppPasskeys from '@/shared/ui/settings/AppPasskeys.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppRecoveryCodes from '@/shared/ui/surfaces/AppRecoveryCodes.vue';
 
 const auth = useAuthStore();
@@ -243,10 +244,22 @@ function revokeOtherSessions(): void {
 </script>
 
 <template>
-  <div class="security-view">
-    <AppSettingsSection
+  <AppPage
+    class="security-view"
+    embedded
+    as="div"
+  >
+    <AppMfaSettingsSection
       id="commercial-mfa"
-      :title="$t('security.mfaTitle')"
+      :enabled="status?.enabled ?? null"
+      :recovery-remaining="status?.recovery_codes_remaining"
+      :loading="statusLoading"
+      :error="statusError"
+      :busy="actionBusy"
+      @retry="loadStatus"
+      @setup="setupOpen = true"
+      @regenerate="regenerateCodes"
+      @disable="disableMfa"
     >
       <template
         v-if="billingReturn"
@@ -259,60 +272,7 @@ function revokeOtherSessions(): void {
           {{ $t('billing.returnToBilling') }}
         </AppButton>
       </template>
-      <AppContentState
-        :loading="statusLoading"
-        :error="statusError"
-        loading-variant="text"
-        :loading-lines="2"
-        compact
-        retry
-        @retry="loadStatus"
-      >
-        <div
-          v-if="status"
-          class="security-view__status"
-        >
-          <AppBadge
-            :variant="status.enabled ? 'success' : 'warning'"
-            dot
-          >
-            {{ status.enabled ? $t('security.mfaEnabled') : $t('security.mfaDisabled') }}
-          </AppBadge>
-          <p class="security-view__muted">{{ $t('security.mfaDescription') }}</p>
-          <p
-            v-if="status.enabled"
-            class="security-view__muted"
-          >
-            {{ $t('security.recoveryRemaining', { count: status.recovery_codes_remaining }) }}
-          </p>
-          <div class="security-view__actions">
-            <AppButton
-              v-if="!status.enabled"
-              @click="setupOpen = true"
-            >
-              {{ $t('security.connectMfa') }}
-            </AppButton>
-            <template v-else>
-              <AppButton
-                variant="secondary"
-                :loading="actionBusy"
-                @click="regenerateCodes"
-              >
-                {{ $t('security.regenerateCodes') }}
-              </AppButton>
-              <AppButton
-                variant="danger"
-                :loading="actionBusy"
-                @click="disableMfa"
-              >
-                {{ $t('security.disableMfa') }}
-              </AppButton>
-            </template>
-          </div>
-        </div>
-      </AppContentState>
-    </AppSettingsSection>
-
+    </AppMfaSettingsSection>
     <AppPasskeys
       :key="`${sessionEpoch}-${passkeyRevision}`"
       :epoch="sessionEpoch"
@@ -332,103 +292,52 @@ function revokeOtherSessions(): void {
       </template>
     </AppSettingsSection>
 
-    <AppSettingsSection
+    <AppSessionSettingsSection
       id="commercial-sessions"
       :title="$t('security.sessionsTitle')"
-    >
-      <template
-        v-if="canRevokeOtherSessions"
-        #actions
-      >
-        <AppButton
-          size="s"
-          variant="danger"
-          :loading="actionBusy"
-          @click="revokeOtherSessions"
-        >
-          {{ $t('security.revokeOthers') }}
-        </AppButton>
-      </template>
-      <AppContentState
-        :loading="sessionsLoading"
-        :error="sessionsError"
-        :empty="sessionItems.length === 0 ? $t('security.noSession') : null"
-        loading-variant="text"
-        :loading-lines="3"
-        compact
-        retry
-        @retry="loadSessions"
-      >
-        <AppSessionList
-          :sessions="sessionItems"
-          :busy="actionBusy"
-          @revoke="revokeSession"
-        />
-      </AppContentState>
-    </AppSettingsSection>
-
-    <MfaSetupDialog
-      v-model="setupOpen"
-      @enabled="onMfaEnabled"
-    />
-    <PasswordChangeDialog
-      v-model="passwordOpen"
-      @completed="onPasswordChanged"
-      @enrollment-required="setupOpen = true"
-    />
-    <ReauthenticateDialog
-      v-model="sensitiveReauthOpen"
-      @authenticated="onSensitiveReauthenticated"
-      @cancelled="cancelConfirmation"
-    />
-    <AppConfirmDialog
-      v-model="confirmOpen"
-      :title="confirmTitle"
-      :description="confirmDescription"
-      :confirm-label="confirmLabel"
+      :sessions="sessionItems"
+      :loading="sessionsLoading"
+      :error="sessionsError"
       :busy="actionBusy"
-      @confirm="confirm"
+      :can-revoke-others="canRevokeOtherSessions"
+      @refresh="loadSessions"
+      @revoke="revokeSession"
+      @revoke-others="revokeOtherSessions"
     />
-    <AppDialog
-      v-model="codesOpen"
-      confirm-close="sensitive"
-      :title="$t('security.recoveryCodesTitle')"
-    >
-      <AppRecoveryCodes
-        :codes="recoveryCodes"
-        @done="codesOpen = false"
+
+    <template #overlays>
+      <MfaSetupDialog
+        v-model="setupOpen"
+        @enabled="onMfaEnabled"
       />
-    </AppDialog>
-  </div>
+      <PasswordChangeDialog
+        v-model="passwordOpen"
+        @completed="onPasswordChanged"
+        @enrollment-required="setupOpen = true"
+      />
+      <ReauthenticateDialog
+        v-model="sensitiveReauthOpen"
+        @authenticated="onSensitiveReauthenticated"
+        @cancelled="cancelConfirmation"
+      />
+      <AppConfirmDialog
+        v-model="confirmOpen"
+        :title="confirmTitle"
+        :description="confirmDescription"
+        :confirm-label="confirmLabel"
+        :busy="actionBusy"
+        @confirm="confirm"
+      />
+      <AppDialog
+        v-model="codesOpen"
+        confirm-close="sensitive"
+        :title="$t('security.recoveryCodesTitle')"
+      >
+        <AppRecoveryCodes
+          :codes="recoveryCodes"
+          @done="codesOpen = false"
+        />
+      </AppDialog>
+    </template>
+  </AppPage>
 </template>
-
-<style scoped>
-.security-view {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-16);
-  min-width: 0;
-}
-
-.security-view__muted {
-  margin: 0;
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
-}
-
-.security-view__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
-.security-view__status {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-12);
-}
-</style>

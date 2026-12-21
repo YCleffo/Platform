@@ -12,6 +12,12 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
  */
 interface ChatContextPolicyInterface
 {
+    /**
+     * @param list<array{room:string,person:string,kind:?string,resource:?string,accounts:list<string>}> $members
+     * @return array<string,array<string,list<string>>> Eligible account IDs by room and person.
+     */
+    public function roomAccounts(string $organizationId, array $members): array;
+
     public function canCreateRoomWith(
         AuthenticatedIdentity $identity,
         string $organizationId,

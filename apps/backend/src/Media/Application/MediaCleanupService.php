@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace App\Media\Application;
 
+use App\Media\Domain\MediaStatus;
+use App\Storage\Application\StorageCleanup;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Bounded, idempotent maintenance for expired uploads and stuck processing jobs. */
 final readonly class MediaCleanupService
 {
-    public function __construct(private ConnectionInterface $db) {}
+    public function __construct(
+        private ConnectionInterface $db,
+        private StorageCleanup $cleanup,
+        private ?MediaUploadObserver $uploads = null,
+    ) {}
 
     public function cleanup(int $limit = 100): int
     {
@@ -21,12 +27,13 @@ final readonly class MediaCleanupService
     {
         $rows = $this->db->createCommand(
             "SELECT a.id::text, a.storage_key::text AS \"storageKey\",
-                    s.staging_key
+                    a.organization_id::text, a.owner_account_id::text, a.owner_person_id::text
              FROM media.assets a
-             LEFT JOIN media.upload_sessions s ON s.asset_id = a.id
              WHERE a.deleted_at IS NULL
                AND a.status IN ('RESERVED', 'UPLOADING')
-               AND (s.expires_at <= now() OR (s.id IS NULL AND a.created_at < now() - interval '24 hours'))
+               AND (a.created_at < now() - interval '24 hours' OR EXISTS (
+                   SELECT 1 FROM media.upload_sessions s WHERE s.asset_id = a.id AND s.expires_at <= now()))
+               AND NOT EXISTS (SELECT 1 FROM media.upload_sessions s WHERE s.asset_id = a.id AND s.expires_at > now())
              ORDER BY a.created_at ASC
              LIMIT :limit
              FOR UPDATE OF a SKIP LOCKED",
@@ -39,21 +46,26 @@ final readonly class MediaCleanupService
                 $affected = $this->db->createCommand(
                     "UPDATE media.assets
                      SET status = 'EXPIRED', failure_code = 'upload_expired', media_state = 'NONE', updated_at = now()
-                     WHERE id = CAST(:id AS uuid) AND status IN ('RESERVED', 'UPLOADING')",
+                     WHERE id = CAST(:id AS uuid) AND status IN ('RESERVED', 'UPLOADING') AND deleted_at IS NULL
+                       AND NOT EXISTS (SELECT 1 FROM media.upload_sessions s WHERE s.asset_id = media.assets.id AND s.expires_at > now())",
                     [':id' => $assetId],
                 )->execute();
                 if ($affected === 0) {
                     return 0;
                 }
-                $this->db->createCommand(
-                    'DELETE FROM media.upload_sessions WHERE asset_id = CAST(:id AS uuid)',
+                /** @var list<string> $stagingKeys */
+                $stagingKeys = $this->db->createCommand(
+                    'DELETE FROM media.upload_sessions WHERE asset_id = CAST(:id AS uuid) RETURNING staging_key',
                     [':id' => $assetId],
-                )->execute();
-                $this->queueObject((string) ($row['storageKey'] ?? ''));
-                $stagingKey = $row['staging_key'] ?? null;
-                if (is_string($stagingKey) && $stagingKey !== '') {
-                    $this->queueObject($stagingKey);
-                }
+                )->queryColumn();
+                $this->cleanup->queue([(string) $row['storageKey'], ...$stagingKeys], 3600);
+                $this->uploads?->settled(
+                    $assetId,
+                    (string) $row['organization_id'],
+                    (string) $row['owner_account_id'],
+                    (string) $row['owner_person_id'],
+                    MediaStatus::Expired,
+                );
                 return 1;
             });
         }
@@ -87,23 +99,5 @@ final readonly class MediaCleanupService
             )->execute();
         }
         return count($rows);
-    }
-
-    private function queueObject(string $key): void
-    {
-        $objectKey = $key;
-        if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $key) === 1) {
-            $objectKey = 'objects/' . strtolower($key);
-        }
-        if ($objectKey === '' || strlen($objectKey) > 160) {
-            return;
-        }
-        $this->db->createCommand(
-            "INSERT INTO storage.object_cleanup(object_key, not_before)
-             VALUES(:key, now() + interval '1 hour')
-             ON CONFLICT(object_key) DO UPDATE SET completed_at = NULL, not_before = EXCLUDED.not_before,
-                 last_error = NULL",
-            [':key' => $objectKey],
-        )->execute();
     }
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
@@ -55,7 +56,7 @@ const relations = computed(() =>
   })),
 );
 const people = computed(() =>
-  candidates.value.map((item) => ({ value: item.id, label: item.name })),
+  candidates.value.map((item) => ({ value: item.id, label: personLabel(item.name) })),
 );
 const changes = ref<Record<string, Relationship>>({});
 const revokeTarget = computed(() =>
@@ -277,7 +278,7 @@ onScopeDispose(() => {
         >
           <div class="edu-family-row">
             <div>
-              <strong>{{ guardian.name }}</strong>
+              <strong>{{ personLabel(guardian.name) }}</strong>
               <p>
                 {{ t(`education.${guardian.relationship}`) }} ·
                 {{ t(`education.family${guardian.status}`) }}
@@ -334,7 +335,7 @@ onScopeDispose(() => {
                 show-trigger
                 :contextual="false"
                 :items="familyActions(guardian)"
-                :label="t('menus.actionsFor', { name: guardian.name })"
+                :label="t('menus.actionsFor', { name: personLabel(guardian.name) })"
                 @select="selectFamilyAction(guardian, $event)"
               />
             </div>
@@ -456,8 +457,10 @@ onScopeDispose(() => {
               <p class="app-secondary-text">
                 {{ when(entry.createdAt) }} ·
                 {{
-                  data.items.find((item) => item.personId === entry.personId)?.name ??
-                  t('education.familyPerson')
+                  personLabel(
+                    data.items.find((item) => item.personId === entry.personId)?.name ??
+                      t('education.familyPerson'),
+                  )
                 }}
                 · {{ t(`education.family${entry.status}`) }}
               </p>

@@ -1,13 +1,24 @@
-import { interfaceRouteName, interfaceRoutes, type InterfaceSection } from '@/modules/settings/interfaceRoutes';
+import {
+  interfaceRouteName,
+  interfaceRoutes,
+  type InterfaceSection,
+} from '@/modules/settings/interfaceRoutes';
 import { nextTick } from 'vue';
-import { createRouter, createWebHistory, type RouteLocationNormalized, type RouterHistory } from 'vue-router';
-import AppLayout from '@/app/layouts/AppLayout.vue';
+import {
+  createRouter,
+  createWebHistory,
+  type RouteLocationNormalized,
+  type RouterHistory,
+  type RouteRecordRaw,
+} from 'vue-router';
 import AuthLayout from '@/app/layouts/AuthLayout.vue';
+import { hasPlatformSessionHint, usePlatformSession } from '@/core/auth/platformSession';
+import { platformRedirect } from './redirect';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
-import { educationRoutes } from '@/modules/education/routes';
+import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
+import { linkedOrganization } from '@/modules/workspace/workspaceLinks';
 import { safeCoreAdminRedirect } from '@/modules/admin/auth/externalRecovery';
-import { safeEducationRedirect } from '@/modules/education/contexts';
 import { appScrollContainer } from '@/shared/navigation/appScroll';
 
 const CatalogView = () => import('@/modules/commercial/catalog/CatalogView.vue');
@@ -18,6 +29,7 @@ const AccountLayout = () => import('@/modules/commercial/account/AccountLayout.v
 const AccountOverviewView = () => import('@/modules/commercial/account/AccountOverviewView.vue');
 const AccountMembersView = () => import('@/modules/commercial/account/AccountMembersView.vue');
 const AccountBillingView = () => import('@/modules/commercial/billing/AccountBillingView.vue');
+const PaymentReturnView = () => import('@/modules/commercial/billing/PaymentReturnView.vue');
 const AccountUsageView = () => import('@/modules/commercial/usage/AccountUsageView.vue');
 const AccountAnalyticsView = () =>
   import('@/modules/commercial/analytics/AccountAnalyticsView.vue');
@@ -60,10 +72,12 @@ function usesAppScroll(route: RouteLocationNormalized): boolean {
 }
 
 export function usesCommercialSession(route: RouteLocationNormalized): boolean {
-  return route.meta.requiresAuth === true ||
+  return (
+    route.meta.requiresAuth === true ||
     (route.meta.restoreCommercialSession === true &&
       route.meta.requiresAdminAuth !== true &&
-      route.meta.requiresEducationAuth !== true);
+      route.meta.requiresEducationAuth !== true)
+  );
 }
 
 function restoreAppScroll(isCurrent: () => boolean, top: number, hash: string): void {
@@ -96,9 +110,14 @@ function restoreAppScroll(isCurrent: () => boolean, top: number, hash: string): 
   check();
 }
 
+const installedRoutes =
+  import.meta.env.VITE_EDUCATION_ENABLED === '1'
+    ? (await import('@/modules/education/routes')).educationRoutes
+    : [];
+
 export function createAppRouter(
   history: RouterHistory = createWebHistory(import.meta.env.BASE_URL),
-  educationEnabled = import.meta.env.VITE_EDUCATION_ENABLED === '1',
+  moduleRoutes: readonly RouteRecordRaw[] = installedRoutes,
 ) {
   const contentPositions = new Map<number, number>();
   let activeHistoryPosition: number | null = null;
@@ -108,9 +127,10 @@ export function createAppRouter(
     scrollBehavior(to, from, savedPosition) {
       if (usesAppScroll(to)) {
         const position = history.state.position;
-        const restored = savedPosition && typeof position === 'number'
-          ? contentPositions.get(position)
-          : undefined;
+        const restored =
+          savedPosition && typeof position === 'number'
+            ? contentPositions.get(position)
+            : undefined;
         if (to.path !== from.path || to.hash || restored !== undefined) {
           restoreAppScroll(() => router.currentRoute.value === to, restored ?? 0, to.hash);
         }
@@ -124,32 +144,301 @@ export function createAppRouter(
       return { top: 0 };
     },
     routes: [
-      ...(educationEnabled ? educationRoutes : []),
+      ...moduleRoutes.filter((record) => !record.meta?.workspaceShell),
       {
-        path: '/operator',
-        component: () => import('@/modules/commercial/operator/OperatorLayout.vue'),
-        meta: { workspaceShell: true, interfaceScope: 'operator' },
+        path: '/login',
+        component: AuthLayout,
+        meta: { restoreCommercialSession: true },
+        children: [{ path: '', name: 'login', component: LoginView }],
+      },
+      {
+        path: '/admin/login',
+        component: AuthLayout,
         children: [
-          interfaceRoutes('operator'),
           {
             path: '',
-            name: 'operator-console',
-            component: () => import('@/modules/commercial/operator/OperatorConsole.vue'),
-          },
-          {
-            path: 'catalog',
-            name: 'operator-catalog',
-            component: () => import('@/modules/commercial/operator/OperatorCatalogView.vue'),
+            name: 'admin-login',
+            component: LoginView,
           },
         ],
       },
       {
         path: '/',
-        component: AppLayout,
+        component: () => import('@/app/layouts/AppLayout.vue'),
         meta: { workspaceShell: true, restoreCommercialSession: true },
         children: [
+          ...moduleRoutes.filter((record) => record.meta?.workspaceShell),
+          {
+            path: '/operator',
+            component: () => import('@/modules/commercial/operator/OperatorLayout.vue'),
+            meta: { restoreCommercialSession: false, interfaceScope: 'operator' },
+            children: [
+              interfaceRoutes('operator'),
+              {
+                path: '',
+                name: 'operator-console',
+                props: (route) => ({
+                  requestCompensations: route.query.registry === 'compensations',
+                }),
+                component: () => import('@/modules/commercial/operator/OperatorConsole.vue'),
+              },
+              {
+                path: 'catalog',
+                name: 'operator-catalog',
+                component: () => import('@/modules/commercial/operator/OperatorCatalogView.vue'),
+              },
+            ],
+          },
+          {
+            path: '/admin',
+            component: () => import('@/modules/admin/AdminLayout.vue'),
+            meta: { requiresAdminAuth: true, interfaceScope: 'admin' },
+            children: [
+              interfaceRoutes('admin'),
+              {
+                path: '',
+                name: 'admin-dashboard',
+                component: () => import('@/modules/admin/AdminDashboardView.vue'),
+              },
+              // Common tools share the human session guard with protected account pages.
+              {
+                path: '/workspace',
+                name: 'workspace',
+                component: () => import('@/modules/workspace/WorkspaceDashboardView.vue'),
+                meta: { primaryNavigation: 'workspace', workspaceTool: true },
+              },
+              {
+                path: '/modules',
+                name: 'workspace-modules',
+                component: () => import('@/modules/workspace/WorkspaceModulesView.vue'),
+                meta: { primaryNavigation: 'workspace-modules' },
+              },
+              {
+                path: '/search',
+                name: 'search',
+                component: () => import('@/modules/workspace/GlobalSearchView.vue'),
+                meta: { primaryNavigation: 'search', workspaceTool: true },
+              },
+              {
+                path: '/trash',
+                name: 'trash',
+                component: () => import('@/modules/workspace/TrashView.vue'),
+                meta: { primaryNavigation: 'trash', workspaceTool: true },
+              },
+              {
+                path: '/drive',
+                name: 'drive',
+                component: () => import('@/modules/storage/CloudDriveView.vue'),
+                meta: { primaryNavigation: 'drive' },
+              },
+              {
+                path: '/chat',
+                name: 'universal-chat',
+                component: () => import('@/modules/chat/UniversalChatPage.vue'),
+                meta: { hideMobileBottomNavigation: true, workspaceTool: true },
+              },
+              {
+                path: '/chat/:id',
+                name: 'universal-chat-room',
+                component: () => import('@/modules/chat/UniversalChatPage.vue'),
+                meta: {
+                  hideMobileBottomNavigation: true,
+                  primaryNavigation: 'universal-chat',
+                  workspaceTool: true,
+                },
+              },
+              {
+                path: '/notifications-center',
+                name: 'universal-notifications',
+                meta: { workspaceTool: true },
+                component: () => import('@/modules/notifications/UniversalNotificationsPage.vue'),
+              },
+              {
+                path: '/activities',
+                name: 'universal-activities',
+                meta: { workspaceTool: true },
+                component: () => import('@/modules/activity/ActivityCatalogView.vue'),
+              },
+              {
+                path: '/activities/studio',
+                name: 'universal-activity-studio',
+                component: () => import('@/modules/activity/ActivityStudioView.vue'),
+                meta: {
+                  hideMobileBottomNavigation: true,
+                  primaryNavigation: 'universal-activities',
+                  workspaceTool: true,
+                },
+              },
+              {
+                path: '/activities/studio/:activityId',
+                name: 'universal-activity-studio-edit',
+                component: () => import('@/modules/activity/ActivityStudioView.vue'),
+                props: true,
+                meta: {
+                  hideMobileBottomNavigation: true,
+                  primaryNavigation: 'universal-activities',
+                  workspaceTool: true,
+                },
+              },
+              {
+                path: '/activities/:activityId/run',
+                name: 'universal-activity-run',
+                component: () => import('@/modules/activity/ActivityRunnerView.vue'),
+                props: true,
+                meta: {
+                  hideMobileBottomNavigation: true,
+                  primaryNavigation: 'universal-activities',
+                  workspaceTool: true,
+                },
+              },
+              {
+                path: '/activities/attempts/:attemptId',
+                name: 'universal-activity-attempt',
+                component: () => import('@/modules/activity/ActivityRunnerView.vue'),
+                props: true,
+                meta: {
+                  hideMobileBottomNavigation: true,
+                  primaryNavigation: 'universal-activities',
+                  workspaceTool: true,
+                },
+              },
+              {
+                path: 'organizations',
+                name: 'admin-organizations',
+                component: () => import('@/modules/admin/AdminResourcePageView.vue'),
+                meta: { adminResource: 'organizations' },
+              },
+              {
+                path: 'persons',
+                name: 'admin-persons',
+                component: () => import('@/modules/admin/AdminResourcePageView.vue'),
+                meta: { adminResource: 'persons' },
+              },
+              {
+                path: 'accounts',
+                name: 'admin-accounts',
+                component: () => import('@/modules/admin/AdminResourcePageView.vue'),
+                meta: { adminResource: 'accounts' },
+              },
+              {
+                path: 'rbac',
+                name: 'admin-rbac',
+                component: () => import('@/modules/admin/AdminRbacView.vue'),
+              },
+              {
+                path: 'superadmin',
+                name: 'admin-superadmin',
+                component: () => import('@/modules/admin/superadmin/PlatformSuperadminView.vue'),
+              },
+              {
+                path: 'modules',
+                name: 'admin-modules',
+                component: () => import('@/modules/admin/AdminModulesView.vue'),
+              },
+              {
+                path: 'settings',
+                name: 'admin-settings',
+                component: () => import('@/modules/admin/AdminSettingsView.vue'),
+              },
+              {
+                path: 'profile',
+                meta: { primaryNavigation: 'admin-profile' },
+                component: () => import('@/modules/admin/profile/CoreProfileLayout.vue'),
+                children: [
+                  {
+                    path: '',
+                    name: 'admin-profile',
+                    component: () => import('@/modules/admin/profile/CorePersonalProfileView.vue'),
+                  },
+                  {
+                    path: 'preferences',
+                    name: 'admin-profile-preferences',
+                    component: () => import('@/modules/admin/profile/CorePreferencesView.vue'),
+                  },
+                  {
+                    path: 'consents',
+                    name: 'admin-profile-consents',
+                    component: () => import('@/modules/admin/profile/CoreConsentsView.vue'),
+                  },
+                  {
+                    path: 'privacy',
+                    name: 'admin-profile-privacy',
+                    component: () => import('@/modules/admin/profile/CorePrivacyRequestsView.vue'),
+                  },
+                  {
+                    path: 'privacy/:id',
+                    name: 'admin-profile-privacy-request',
+                    component: () => import('@/modules/admin/profile/CorePrivacyRequestView.vue'),
+                  },
+                ],
+              },
+              {
+                path: 'privacy',
+                name: 'admin-privacy',
+                component: () => import('@/modules/admin/AdminPrivacyView.vue'),
+              },
+              {
+                path: 'privacy/registry/:kind?',
+                name: 'admin-privacy-registry',
+                component: () => import('@/modules/admin/AdminPrivacyRegistryView.vue'),
+              },
+              {
+                path: 'privacy/requests/:id',
+                name: 'admin-privacy-request',
+                component: () => import('@/modules/admin/privacy/PrivacyOperatorRequestView.vue'),
+              },
+              {
+                path: 'audit',
+                name: 'admin-audit',
+                component: () => import('@/modules/admin/AdminResourcePageView.vue'),
+                meta: { adminResource: 'audit' },
+              },
+              {
+                path: 'security',
+                meta: { primaryNavigation: 'admin-security' },
+                component: () => import('@/modules/admin/AdminSecurityLayout.vue'),
+                children: [
+                  {
+                    path: '',
+                    name: 'admin-security',
+                    component: () => import('@/modules/admin/AdminSecurityView.vue'),
+                  },
+                  {
+                    path: 'mfa',
+                    name: 'admin-security-mfa',
+                    component: () => import('@/modules/admin/AdminMfaView.vue'),
+                  },
+                  {
+                    path: 'sessions',
+                    name: 'admin-security-sessions',
+                    component: () => import('@/modules/admin/AdminSessionsView.vue'),
+                  },
+                  {
+                    path: 'passkeys',
+                    name: 'admin-security-passkeys',
+                    component: () => import('@/modules/admin/AdminPasskeysView.vue'),
+                  },
+                  {
+                    path: 'identities',
+                    name: 'admin-security-identities',
+                    component: () => import('@/modules/admin/AdminIdentitiesView.vue'),
+                  },
+                ],
+              },
+              {
+                path: 'finance',
+                redirect: { name: 'operator-console', query: { registry: 'compensations' } },
+              },
+            ],
+          },
           ...(import.meta.env.DEV || import.meta.env.MODE === 'test'
-            ? [{ path: '__dev/components', name: 'dev-components', component: ComponentsSettingsView }]
+            ? [
+                {
+                  path: '__dev/components',
+                  name: 'dev-components',
+                  component: ComponentsSettingsView,
+                },
+              ]
             : []),
           { path: '', name: 'catalog', component: CatalogView },
           {
@@ -169,6 +458,12 @@ export function createAppRouter(
             name: 'cabinet',
             component: AccountCabinetView,
             meta: { requiresAuth: true },
+          },
+          {
+            path: 'payments/return',
+            name: 'payment-return',
+            component: PaymentReturnView,
+            meta: { requiresAuth: true, primaryNavigation: 'cabinet' },
           },
           interfaceRoutes(undefined, [
             {
@@ -239,242 +534,6 @@ export function createAppRouter(
             ],
           },
           { path: ':pathMatch(.*)*', name: 'not-found', component: NotFoundView },
-        ],
-      },
-      {
-        path: '/login',
-        component: AuthLayout,
-        meta: { restoreCommercialSession: true },
-        children: [{ path: '', name: 'login', component: LoginView }],
-      },
-      {
-        path: '/admin/login',
-        component: AuthLayout,
-        children: [
-          {
-            path: '',
-            name: 'admin-login',
-            component: () => import('@/modules/admin/CoreSignInView.vue'),
-          },
-        ],
-      },
-      {
-        path: '/admin',
-        component: () => import('@/modules/admin/AdminLayout.vue'),
-        meta: { requiresAdminAuth: true, workspaceShell: true, interfaceScope: 'admin' },
-        children: [
-          interfaceRoutes('admin'),
-          {
-            path: '',
-            name: 'admin-dashboard',
-            component: () => import('@/modules/admin/AdminDashboardView.vue'),
-          },
-          // Absolute URLs share the Core shell and its session guard with /admin.
-          {
-            path: '/workspace',
-            name: 'workspace',
-            component: () => import('@/modules/workspace/WorkspaceDashboardView.vue'),
-            meta: { primaryNavigation: 'workspace' },
-          },
-          {
-            path: '/modules',
-            name: 'workspace-modules',
-            component: () => import('@/modules/workspace/WorkspaceModulesView.vue'),
-            meta: { primaryNavigation: 'workspace' },
-          },
-          {
-            path: '/search',
-            name: 'search',
-            component: () => import('@/modules/workspace/GlobalSearchView.vue'),
-            meta: { primaryNavigation: 'search' },
-          },
-          {
-            path: '/trash',
-            name: 'trash',
-            component: () => import('@/modules/workspace/TrashView.vue'),
-            meta: { primaryNavigation: 'trash' },
-          },
-          {
-            path: '/drive',
-            name: 'drive',
-            component: () => import('@/modules/storage/CloudDriveView.vue'),
-            meta: { primaryNavigation: 'drive' },
-          },
-          {
-            path: '/chat',
-            name: 'universal-chat',
-            component: () => import('@/modules/chat/UniversalChatPage.vue'),
-            meta: { hideMobileBottomNavigation: true },
-          },
-          {
-            path: '/chat/:id',
-            name: 'universal-chat-room',
-            component: () => import('@/modules/chat/UniversalChatPage.vue'),
-            meta: { hideMobileBottomNavigation: true, primaryNavigation: 'universal-chat' },
-          },
-          {
-            path: '/notifications-center',
-            name: 'universal-notifications',
-            component: () => import('@/modules/notifications/UniversalNotificationsPage.vue'),
-          },
-          {
-            path: '/activities',
-            name: 'universal-activities',
-            component: () => import('@/modules/activity/ActivityCatalogView.vue'),
-          },
-          {
-            path: '/activities/studio',
-            name: 'universal-activity-studio',
-            component: () => import('@/modules/activity/ActivityStudioView.vue'),
-            meta: { hideMobileBottomNavigation: true },
-          },
-          {
-            path: '/activities/studio/:activityId',
-            name: 'universal-activity-studio-edit',
-            component: () => import('@/modules/activity/ActivityStudioView.vue'),
-            props: true,
-            meta: { hideMobileBottomNavigation: true },
-          },
-          {
-            path: '/activities/:activityId/run',
-            name: 'universal-activity-run',
-            component: () => import('@/modules/activity/ActivityRunnerView.vue'),
-            props: true,
-            meta: { hideMobileBottomNavigation: true },
-          },
-          {
-            path: '/activities/attempts/:attemptId',
-            name: 'universal-activity-attempt',
-            component: () => import('@/modules/activity/ActivityRunnerView.vue'),
-            props: true,
-            meta: { hideMobileBottomNavigation: true },
-          },
-          {
-            path: 'organizations',
-            name: 'admin-organizations',
-            component: () => import('@/modules/admin/AdminResourcePageView.vue'),
-            meta: { adminResource: 'organizations' },
-          },
-          {
-            path: 'persons',
-            name: 'admin-persons',
-            component: () => import('@/modules/admin/AdminResourcePageView.vue'),
-            meta: { adminResource: 'persons' },
-          },
-          {
-            path: 'accounts',
-            name: 'admin-accounts',
-            component: () => import('@/modules/admin/AdminResourcePageView.vue'),
-            meta: { adminResource: 'accounts' },
-          },
-          {
-            path: 'rbac',
-            name: 'admin-rbac',
-            component: () => import('@/modules/admin/AdminRbacView.vue'),
-          },
-          {
-            path: 'superadmin',
-            name: 'admin-superadmin',
-            component: () => import('@/modules/admin/superadmin/PlatformSuperadminView.vue'),
-          },
-          {
-            path: 'modules',
-            name: 'admin-modules',
-            component: () => import('@/modules/admin/AdminModulesView.vue'),
-          },
-          {
-            path: 'settings',
-            name: 'admin-settings',
-            component: () => import('@/modules/admin/AdminSettingsView.vue'),
-          },
-          {
-            path: 'profile',
-            component: () => import('@/modules/admin/profile/CoreProfileLayout.vue'),
-            children: [
-              {
-                path: '',
-                name: 'admin-profile',
-                component: () => import('@/modules/admin/profile/CorePersonalProfileView.vue'),
-              },
-              {
-                path: 'preferences',
-                name: 'admin-profile-preferences',
-                component: () => import('@/modules/admin/profile/CorePreferencesView.vue'),
-              },
-              {
-                path: 'consents',
-                name: 'admin-profile-consents',
-                component: () => import('@/modules/admin/profile/CoreConsentsView.vue'),
-              },
-              {
-                path: 'privacy',
-                name: 'admin-profile-privacy',
-                component: () => import('@/modules/admin/profile/CorePrivacyRequestsView.vue'),
-              },
-              {
-                path: 'privacy/:id',
-                name: 'admin-profile-privacy-request',
-                component: () => import('@/modules/admin/profile/CorePrivacyRequestView.vue'),
-              },
-            ],
-          },
-          {
-            path: 'privacy',
-            name: 'admin-privacy',
-            component: () => import('@/modules/admin/AdminPrivacyView.vue'),
-          },
-          {
-            path: 'privacy/registry/:kind?',
-            name: 'admin-privacy-registry',
-            component: () => import('@/modules/admin/AdminPrivacyRegistryView.vue'),
-          },
-          {
-            path: 'privacy/requests/:id',
-            name: 'admin-privacy-request',
-            component: () => import('@/modules/admin/privacy/PrivacyOperatorRequestView.vue'),
-          },
-          {
-            path: 'audit',
-            name: 'admin-audit',
-            component: () => import('@/modules/admin/AdminResourcePageView.vue'),
-            meta: { adminResource: 'audit' },
-          },
-          {
-            path: 'security',
-            component: () => import('@/modules/admin/AdminSecurityLayout.vue'),
-            children: [
-              {
-                path: '',
-                name: 'admin-security',
-                component: () => import('@/modules/admin/AdminSecurityView.vue'),
-              },
-              {
-                path: 'mfa',
-                name: 'admin-security-mfa',
-                component: () => import('@/modules/admin/AdminMfaView.vue'),
-              },
-              {
-                path: 'sessions',
-                name: 'admin-security-sessions',
-                component: () => import('@/modules/admin/AdminSessionsView.vue'),
-              },
-              {
-                path: 'passkeys',
-                name: 'admin-security-passkeys',
-                component: () => import('@/modules/admin/AdminPasskeysView.vue'),
-              },
-              {
-                path: 'identities',
-                name: 'admin-security-identities',
-                component: () => import('@/modules/admin/AdminIdentitiesView.vue'),
-              },
-            ],
-          },
-          {
-            path: 'finance',
-            name: 'admin-finance',
-            component: () => import('@/modules/admin/AdminFinanceView.vue'),
-          },
         ],
       },
       ...[
@@ -579,53 +638,71 @@ export function createAppRouter(
       const scroll = appScrollContainer();
       if (scroll) contentPositions.set(activeHistoryPosition, scroll.scrollTop);
     }
-    if (from.meta.interfaceScope && to.meta.interfaceSection && !to.meta.interfaceScope) {
+    const session = usePlatformSession();
+    if (
+      from.meta.interfaceScope === 'operator' &&
+      !session.hasOperatorAccess &&
+      to.meta.interfaceSection &&
+      !to.meta.interfaceScope
+    ) {
       return {
-        name: interfaceRouteName(from.meta.interfaceScope, to.meta.interfaceSection as InterfaceSection),
-        query: to.query, hash: to.hash,
+        name: interfaceRouteName(
+          from.meta.interfaceScope,
+          to.meta.interfaceSection as InterfaceSection,
+        ),
+        query: to.query,
+        hash: to.hash,
       };
     }
     const adminAuth = useAdminAuthStore();
     const auth = useAuthStore();
-    if (
-      !adminAuth.isAuthenticated &&
-      (to.name === 'education-login' ||
-        to.name === 'admin-login' ||
-        to.matched.some(({ meta }) => meta.requiresEducationAuth || meta.requiresAdminAuth))
-    ) await adminAuth.restoreBrowserSession();
-    if (
-      to.matched.some((record) => record.meta.requiresEducationAuth === true) &&
-      !adminAuth.isAuthenticated
-    ) {
-      return { name: 'education-login', query: { redirect: to.fullPath } };
+    const requiresCore =
+      to.meta.requiresEducationAuth === true || to.meta.requiresAdminAuth === true;
+    const commonTool = to.meta.requiresAdminAuth === true && !to.path.startsWith('/admin');
+    const login = to.name === 'login' || to.name === 'admin-login' || to.name === 'education-login';
+    const personal = usesCommercialSession(to);
+    const operator = to.meta.interfaceScope === 'operator';
+    if (requiresCore || login || personal || (operator && hasPlatformSessionHint())) {
+      await session.restore(personal || commonTool);
     }
-    if (to.name === 'education-login' && adminAuth.isAuthenticated) {
-      const target = typeof to.query.redirect === 'string' ? to.query.redirect : '';
-      return safeEducationRedirect(target) ?? { name: 'education-contexts' };
+    if (requiresCore && !adminAuth.isAuthenticated) {
+      if (
+        session.workspaceUnavailable ||
+        (commonTool && (auth.restoreUnavailable || adminAuth.restoreUnavailable))
+      )
+        return true;
+      const name =
+        commonTool && !session.hasChallenge && !adminAuth.restoreUnavailable
+          ? 'login'
+          : to.meta.requiresEducationAuth
+            ? 'education-login'
+            : 'admin-login';
+      return { name, query: { redirect: to.fullPath } };
     }
     if (
-      to.matched.some((record) => record.meta.requiresAdminAuth === true) &&
-      !adminAuth.isAuthenticated
+      to.meta.workspaceShell &&
+      (!to.meta.requiresEducationAuth || linkedOrganization(to) !== undefined) &&
+      (!operator || session.hasOperatorAccess) &&
+      adminAuth.isAuthenticated &&
+      !session.restoreBlocked
     ) {
-      return { name: 'admin-login', query: { redirect: to.fullPath } };
+      // Synchronize the menu before the first page. Subsequent visits reuse the same
+      // request and organization until the session or the selection changes.
+      await useOperationsCenter()
+        .ensureOrganization()
+        .catch(() => undefined);
     }
     if (to.name === 'admin-login' && adminAuth.isAuthenticated) {
       return safeCoreAdminRedirect(to.query.redirect, router);
     }
-
-    if (!auth.isAuthenticated && usesCommercialSession(to)) {
-      if (to.meta.requiresAuth === true || to.name === 'login') {
-        await auth.restoreBrowserSession();
-      } else {
-        void auth.restoreBrowserSession();
-      }
-    }
-    if (to.meta.requiresAuth === true && !auth.isAuthenticated && !auth.restoreUnavailable) {
+    if (to.meta.requiresAuth === true && !session.hasPersonalAccount && !auth.restoreUnavailable) {
+      if (adminAuth.isAuthenticated) return { name: 'workspace' };
       return { name: 'login', query: { redirect: to.fullPath } };
     }
     if (to.name === 'login' && auth.isAuthenticated) {
-      return { name: 'cabinet' };
+      return platformRedirect(to.query.redirect, router) ?? { name: 'cabinet' };
     }
+    if (to.name === 'login' && adminAuth.isAuthenticated) return { name: 'workspace' };
     if (to.name === 'mfa' && auth.status !== 'mfa_required') {
       return { name: 'login' };
     }
@@ -634,6 +711,12 @@ export function createAppRouter(
 
   router.afterEach((to, from, failure) => {
     if (failure) return;
+    const requested = linkedOrganization(to);
+    if (requested) {
+      const operations = useOperationsCenter();
+      if (operations.organizations.some((org) => org.id === requested))
+        operations.setOrganizationId(requested);
+    }
     const position = history.state.position;
     activeHistoryPosition = typeof position === 'number' ? position : null;
     if (to.path === from.path || to.hash) return;
@@ -647,7 +730,9 @@ export function createAppRouter(
         if (
           active instanceof HTMLElement &&
           active !== document.body &&
-          active.closest('[role="dialog"], [role="menu"], [role="listbox"], [data-route-focus-preserve]')
+          active.closest(
+            '[role="dialog"], [role="menu"], [role="listbox"], [autofocus], [data-route-focus-preserve]',
+          )
         ) {
           return;
         }

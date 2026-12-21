@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AttemptResultBadge from '@/modules/activity/components/AttemptResultBadge.vue';
+import { personLabel } from '@/shared/formatting/person';
 import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
 import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
@@ -10,8 +11,7 @@ import { actT } from '@/modules/activity/activityI18n';
 import UnifiedAttemptResultPanel from '@/modules/activity/components/UnifiedAttemptResultPanel.vue';
 import { useEducationWorkspace } from '../workspace';
 import { studentSession } from '../student/session';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 
 const props = defineProps<{
@@ -134,99 +134,87 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
 </script>
 
 <template>
-  <AppPage
+  <AppEntityPage
     class="edu-results-workspace"
     width="full"
+    :title="list?.activity.title || actT('resultsTitle')"
+    :back-to="{ name: 'education-assessments' }"
+    :loading="loadingList"
+    :error="listError ? resolveErrorMessage(listError, actT('loadError')) : null"
+    :error-kind="resolvePageErrorKind(listError)"
+    :empty="!attempts.length && !resolvedAttemptId ? actT('noAttempts') : undefined"
+    @retry="loadList"
   >
-    <template #header>
-      <AppPageHeader
-        class="edu-page-title"
-        :title="list?.activity.title || actT('resultsTitle')"
-        :back-to="{ name: 'education-assessments' }"
-      />
-    </template>
+    <div class="edu-results-workspace__grid">
+      <aside class="edu-results-workspace__sidebar">
+        <AppTabs
+          class="edu-results-workspace__filters"
+          :model-value="activeFilter"
+          :items="filterTabs"
+          :label="actT('resultsTitle')"
+          size="s"
+          scrollable
+          @update:model-value="onFilter"
+        />
 
-    <AppContentState
-      :loading="loadingList"
-      :error="listError ? resolveErrorMessage(listError, actT('loadError')) : undefined"
-      :error-kind="resolvePageErrorKind(listError)"
-      :empty="!attempts.length && !resolvedAttemptId ? actT('noAttempts') : undefined"
-      retry
-      @retry="loadList"
-    >
-      <div class="edu-results-workspace__grid">
-        <aside class="edu-results-workspace__sidebar">
-          <AppTabs
-            class="edu-results-workspace__filters"
-            :model-value="activeFilter"
-            :items="filterTabs"
-            :label="actT('resultsTitle')"
-            size="s"
-            scrollable
-            @update:model-value="onFilter"
-          />
-
-          <AppContentState
-            compact
-            :empty="!filteredAttempts.length ? actT('noAttempts') : undefined"
-          >
-            <ul class="edu-attempt-list">
-              <li
-                v-for="att in filteredAttempts"
-                :key="att.id"
+        <AppContentState
+          compact
+          :empty="!filteredAttempts.length ? actT('noAttempts') : undefined"
+        >
+          <ul class="edu-attempt-list">
+            <li
+              v-for="att in filteredAttempts"
+              :key="att.id"
+            >
+              <button
+                type="button"
+                class="edu-attempt-item"
+                :class="{ 'edu-attempt-item--active': selectedAttempt?.id === att.id }"
+                :aria-current="selectedAttempt?.id === att.id || undefined"
+                @click="void selectAttempt(att.id)"
               >
-                <button
-                  type="button"
-                  class="edu-attempt-item"
-                  :class="{ 'edu-attempt-item--active': selectedAttempt?.id === att.id }"
-                  :aria-current="selectedAttempt?.id === att.id || undefined"
-                  @click="void selectAttempt(att.id)"
-                >
-                  <div class="edu-attempt-item__top">
-                    <strong>{{ att.participantName }}</strong>
-                    <AttemptResultBadge
-                      :attempt="att"
-                      show-score
-                    />
-                  </div>
-                  <div class="edu-attempt-item__meta">
-                    <span>v{{ att.versionNumber }}</span>
-                    <span>
-                      {{
-                        att.resultsPublishedAt ? actT('publishedBadge') : actT('unpublishedBadge')
-                      }}
-                    </span>
-                  </div>
-                </button>
-              </li>
-            </ul>
-          </AppContentState>
-        </aside>
+                <div class="edu-attempt-item__top">
+                  <strong>{{ personLabel(att.participantName) }}</strong>
+                  <AttemptResultBadge
+                    :attempt="att"
+                    show-score
+                  />
+                </div>
+                <div class="edu-attempt-item__meta">
+                  <span>v{{ att.versionNumber }}</span>
+                  <span>
+                    {{ att.resultsPublishedAt ? actT('publishedBadge') : actT('unpublishedBadge') }}
+                  </span>
+                </div>
+              </button>
+            </li>
+          </ul>
+        </AppContentState>
+      </aside>
 
-        <section class="edu-results-workspace__main">
-          <AppContentState
-            compact
-            :loading="loadingAttempt"
-            :error="attemptError ? resolveErrorMessage(attemptError, actT('loadError')) : undefined"
-            :error-kind="resolvePageErrorKind(attemptError)"
-            :empty="!selectedAttempt ? actT('selectAttemptHint') : undefined"
-            retry
-            @retry="loadAttempt"
-          >
-            <UnifiedAttemptResultPanel
-              v-if="selectedAttempt && organizationId"
-              :key="selectedAttempt.id"
-              @refresh="loadList"
-              :organization-id="organizationId"
-              :attempt="selectedAttempt"
-              :can-review="true"
-              @updated="onAttemptUpdated"
-            />
-          </AppContentState>
-        </section>
-      </div>
-    </AppContentState>
-  </AppPage>
+      <section class="edu-results-workspace__main">
+        <AppContentState
+          compact
+          :loading="loadingAttempt"
+          :error="attemptError ? resolveErrorMessage(attemptError, actT('loadError')) : undefined"
+          :error-kind="resolvePageErrorKind(attemptError)"
+          :empty="!selectedAttempt ? actT('selectAttemptHint') : undefined"
+          retry
+          @retry="loadAttempt"
+        >
+          <UnifiedAttemptResultPanel
+            v-if="selectedAttempt && organizationId"
+            :key="selectedAttempt.id"
+            @refresh="loadList"
+            :organization-id="organizationId"
+            :attempt="selectedAttempt"
+            :can-review="true"
+            @updated="onAttemptUpdated"
+          />
+        </AppContentState>
+      </section>
+    </div>
+  </AppEntityPage>
 </template>
 
 <style scoped>

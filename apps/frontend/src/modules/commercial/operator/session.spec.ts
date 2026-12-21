@@ -3,6 +3,7 @@ import {
   clearOperator,
   loginOperator,
   loginOperatorWithPasskey,
+  openOperatorWorkspace,
   logoutOperator,
   operatorHttp,
   operatorIdentity,
@@ -40,6 +41,48 @@ afterEach(() => {
   clearOperator();
   vi.unstubAllGlobals();
 });
+describe('operator access from a signed-in workspace', () => {
+  it('uses only scoped bearer requests and renews them through the current user', async () => {
+    const issue = vi
+      .fn()
+      .mockResolvedValueOnce({ access_token: 'scope-first' })
+      .mockResolvedValueOnce({ access_token: 'scope-second' });
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(response(identity('a')))
+      .mockResolvedValueOnce(
+        response({ error: { code: 'authentication_required', message: 'Expired' } }, 401),
+      )
+      .mockResolvedValueOnce(response({ items: [], total: 0 }));
+    vi.stubGlobal('fetch', fetch);
+    await openOperatorWorkspace({ userId: 'a', issue });
+    await operatorHttp.get('/operator/privacy/requests');
+    expect(issue).toHaveBeenCalledTimes(2);
+    expect(
+      fetch.mock.calls.map(([, options]) => new Headers(options.headers).get('Authorization')),
+    ).toEqual(['Bearer scope-first', 'Bearer scope-first', 'Bearer scope-second']);
+    expect(fetch.mock.calls.every(([, options]) => options.credentials === 'omit')).toBe(true);
+    await logoutOperator();
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(operatorIdentity.value).toBeNull();
+  });
+
+  it('rejects a second identity and ignores a grant issued after leaving', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(response(identity('other')));
+    vi.stubGlobal('fetch', fetch);
+    const issue = async () => ({ access_token: 'scope-current' });
+    await expect(openOperatorWorkspace({ userId: 'current', issue })).rejects.toThrow();
+    expect(operatorIdentity.value).toBeNull();
+    const next = deferred<{ access_token: string }>();
+    const pending = openOperatorWorkspace({ userId: 'current', issue: () => next.promise });
+    clearOperator();
+    next.resolve({ access_token: 'scope-late' });
+    await expect(pending).rejects.toBeInstanceOf(SupersededOperationError);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(operatorIdentity.value).toBeNull();
+  });
+});
+
 describe('independent Commercial operator session', () => {
   it('refuses a passkey challenge without user verification before opening the device', async () => {
     const fetch = vi.fn().mockResolvedValue(

@@ -52,16 +52,21 @@ final readonly class LegalDestructionPackageService
     {
         $previous = $this->db->createCommand(<<<'SQL'
             SELECT subject_name FROM core.privacy_legal_destruction_packages
-            WHERE case_id = CAST(:case AS uuid) ORDER BY created_at LIMIT 1
-            SQL, [':case' => $caseId])->queryScalar();
-        if (is_string($previous) && $previous !== '') {
+            WHERE case_id = CAST(:case AS uuid) AND subject_person_id = CAST(:subject AS uuid)
+            ORDER BY created_at LIMIT 1
+            SQL, [':case' => $caseId, ':subject' => $subjectPersonId])->queryScalar();
+        // An explicitly unnamed subject has an empty snapshot. Keep it even
+        // after erasure replaces the original profile with a tombstone.
+        if (is_string($previous)) {
             return $previous;
         }
         $name = $this->db->createCommand(<<<'SQL'
-            SELECT concat_ws(' ', family_name, given_name, middle_name) FROM core.persons
+            SELECT concat_ws(' ', NULLIF(family_name, ''), NULLIF(given_name, ''), middle_name)
+            FROM core.persons
             WHERE id = CAST(:subject AS uuid)
+              AND (personal_name_pending OR (given_name <> '' AND family_name <> ''))
             SQL, [':subject' => $subjectPersonId])->queryScalar();
-        if (!is_string($name) || trim($name) === '') {
+        if (!is_string($name)) {
             throw new DomainException('Legal destruction subject identity is unavailable.');
         }
         return $name;

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Platform Realtime API
-  version: 1.0.0
+  version: 1.1.0
 security:
   - bearerAuth: []
 paths:
@@ -10,7 +10,16 @@ paths:
       - $ref: '#/components/parameters/Organization'
     post:
       operationId: realtimeTicket
+      description: >-
+        Use a fresh single-use ticket on each WebSocket connection. Close code 4001
+        means the session or access was revoked. Close code 1013 and HTTP 503 at
+        the WebSocket handshake signal temporary unavailability. Retry with backoff
+        and restore only the subscriptions of the current session and organization.
+        Workspace updates (workspace.operation.updated and workspace.trash.updated)
+        require current workspace.use on both live delivery and replay. Match
+        the organization and operation ID and ignore duplicate or older revisions.
       responses:
+        '400': { $ref: '#/components/responses/OrganizationError' }
         '200': { description: 'Data contains a short-lived ticket, wsPath, expiresAt, latestSeq and heartbeatMs.' }
         '403': { description: The active account cannot connect to this organization. }
         '429': { description: Too many requests. }
@@ -21,6 +30,10 @@ paths:
       operationId: realtimeEvents
       description: >
         Replays the same authorized envelopes used on the realtime channel.
+        Live delivery and replay require the enabled module and its current permission
+        (chat.use or notifications.use). Message notifications require both.
+        Private drafts require current room access. Other authorized events on the
+        same user channel remain available.
         On notification.created, payload.present=false refreshes the inbox silently.
         A non-family media processing failure may carry payload.kind=media_processing_failed.
         File names, paths and notification text are not included in that envelope.
@@ -29,6 +42,7 @@ paths:
         - { in: query, name: sinceSeq, schema: { type: integer, minimum: 0, default: 0 } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 500, default: 200 } }
       responses:
+        '400': { $ref: '#/components/responses/OrganizationError' }
         '200': { description: Data contains authorized events ordered by sequence and the latest sequence in the organization. }
         '403': { description: The active account cannot subscribe to this channel. }
   /api/realtime/typing:
@@ -47,6 +61,7 @@ paths:
                 roomId: { type: string, format: uuid }
                 typing: { type: boolean }
       responses:
+        '400': { $ref: '#/components/responses/OrganizationError' }
         '200': { description: Typing state was accepted for the current participant. }
         '403': { description: The active account cannot access this room. }
         '429': { description: Too many requests. }
@@ -58,6 +73,7 @@ paths:
       parameters:
         - { in: query, name: personIds, description: "Comma-separated person UUIDs. The server uses at most 100 valid UUIDs per request.", schema: { type: string } }
       responses:
+        '400': { $ref: '#/components/responses/OrganizationError' }
         '200': { description: Data contains presence for this organization. }
         '403': { description: The active account cannot access this organization. }
     post:
@@ -70,15 +86,20 @@ paths:
               properties:
                 status: { type: string, enum: [online, offline] }
       responses:
+        '400': { $ref: '#/components/responses/OrganizationError' }
         '200': { description: Presence was updated for the current person. }
         '403': { description: The active account cannot access this organization. }
         '429': { description: Too many requests. }
 components:
+  responses:
+    OrganizationError:
+      description: Missing, invalid or conflicting organization scope (missing_organization_header, invalid_organization_context or conflicting_organization_context).
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
   parameters:
     Organization:
       in: header
       name: X-Platform-Organization
+      description: Preferred organization UUID. X-Education-Organization or organizationId in the query or body is also accepted. All supplied values must agree.
       required: true
       schema: { type: string, format: uuid }

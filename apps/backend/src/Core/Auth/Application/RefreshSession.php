@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Core\Auth\Application;
 
-use App\Core\Account\Application\AccountSecurityRepository;
 use App\Core\Client\Domain\ClientContext;
 use App\Core\Security\Application\SecurityAuditService;
 use App\Core\Time\Application\ClockInterface;
@@ -14,7 +13,7 @@ final readonly class RefreshSession
 {
     public function __construct(
         private SessionRepository $sessions,
-        private AccountSecurityRepository $accounts,
+        private AuthenticationService $authentication,
         private OpaqueTokenService $tokens,
         private AuthRuntimePolicy $policy,
         private ClockInterface $clock,
@@ -23,28 +22,12 @@ final readonly class RefreshSession
 
     public function execute(string $rawRefreshToken, ClientContext $context): ?AuthenticationResult
     {
-        if (!$this->tokens->hasValidFormat($rawRefreshToken)) {
+        $verified = $this->authentication->authenticateForRefresh($rawRefreshToken, $context);
+        if ($verified === null) {
             return null;
         }
-
-        $refreshHash = $this->tokens->hashHex($rawRefreshToken);
-        $session = $this->sessions->findByRefreshTokenHashHex($refreshHash);
+        [$session, $identity] = $verified;
         $now = $this->clock->now();
-        if ($session === null
-            || $session->revokedAt !== null
-            || new DateTimeImmutable($session->expiresAt) <= $now
-        ) {
-            return null;
-        }
-
-        $account = $this->accounts->findSecurityState($session->accountId);
-        if ($account === null
-            || !$account->allowsHumanAuthentication($now)
-            || !hash_equals($account->securityStamp, $session->securityStamp)
-        ) {
-            return null;
-        }
-
         $pair = $this->policy->issuePair($this->tokens);
         $accessExpiresAt = $now->modify(sprintf('+%d seconds', $this->policy->accessTokenTtlSeconds));
         $absoluteExpiry = new DateTimeImmutable($session->expiresAt);
@@ -53,17 +36,17 @@ final readonly class RefreshSession
         }
 
         $rotated = $this->sessions->rotateTokens(new RotateSessionTokensCommand(
-            currentRefreshTokenHashHex: $refreshHash,
+            currentRefreshTokenHashHex: (string) $session->refreshTokenHashHex,
             newAccessTokenHashHex: $pair->accessToken->hashHex,
             newRefreshTokenHashHex: $pair->refreshToken->hashHex,
             accessExpiresAt: $accessExpiresAt->format('Y-m-d\TH:i:s\Z'),
-            expectedSecurityStamp: $account->securityStamp,
+            expectedSecurityStamp: $session->securityStamp,
         ));
         if ($rotated === null) {
             return null;
         }
 
-        $this->securityAudit->sessionRefreshed($account->accountId, $rotated->id, $context);
+        $this->securityAudit->sessionRefreshed($identity->accountId, $rotated->id, $context);
 
         return new AuthenticationResult(
             accessToken: $pair->accessToken->raw,
@@ -71,6 +54,7 @@ final readonly class RefreshSession
             accessExpiresAt: $rotated->accessExpiresAt,
             sessionExpiresAt: $rotated->expiresAt,
             sessionId: $rotated->id,
+            identity: $identity,
         );
     }
 }

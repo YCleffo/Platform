@@ -5,7 +5,6 @@ import {
   buildPromptWords,
   buildTypingSubmission,
   buildTypingTelemetry,
-  buildWpmChartGeometry,
   calculateTypingStats,
   computeCharacterStates,
   defaultTypingArenaConfig,
@@ -39,7 +38,7 @@ export interface TypingSessionCallbacks {
 
 export function useTypingSession(props: TypingSessionProps, callbacks: TypingSessionCallbacks) {
   const localConfig = ref<TypingArenaConfig>(
-    defaultTypingArenaConfig({ ...props.config, ...props.exercise }),
+    defaultTypingArenaConfig({ ...props.exercise, ...props.config }),
   );
   const showCustomEditor = ref(false);
   const customTextDraft = ref(localConfig.value.customText);
@@ -115,7 +114,6 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
     const samples = canonicalResult.value?.wpmSamples;
     return samples && samples.length ? samples : wpmSamples.value;
   });
-  const chartPoints = computed(() => buildWpmChartGeometry(chartSamples.value));
 
   function stopTimer(): void {
     if (timer !== null) {
@@ -258,7 +256,7 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
   }
 
   function updateConfigAndRestart(patch: Partial<TypingArenaConfig>): void {
-    if (props.assigned) return;
+    if (props.assigned || props.readonly || submittedLocally.value) return;
     const next: TypingArenaConfig = { ...localConfig.value, ...patch };
     if (patch.submode === 'zen') {
       next.mode = 'zen';
@@ -280,6 +278,7 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
   }
 
   function applyCustomText(): void {
+    if (props.assigned || props.readonly || submittedLocally.value) return;
     const cleaned = customTextDraft.value.trim();
     if (!cleaned) return;
     showCustomEditor.value = false;
@@ -300,7 +299,7 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
     () => [props.exercise, props.attempt?.id],
     () => {
       stopTimer();
-      localConfig.value = defaultTypingArenaConfig({ ...props.config, ...props.exercise });
+      localConfig.value = defaultTypingArenaConfig({ ...props.exercise, ...props.config });
       customTextDraft.value = localConfig.value.customText;
       typedText.value = String(props.initialAnswers?.typedText ?? '');
       actualGraphemes.value = splitGraphemes(typedText.value, language.value);
@@ -360,7 +359,7 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
     remainingSeconds,
     isEvaluated,
     canonicalResult,
-    chartPoints,
+    chartSamples,
     applyTypedValue,
     onInput,
     onCompositionStart,

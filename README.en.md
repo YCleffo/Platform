@@ -6,13 +6,13 @@ Platform combines an organization workspace, education portals, and subscription
 
 ## Getting started
 
-On Windows, the local setup requires Docker with Compose Watch, PowerShell, Python 3.12+, and Node.js 24 with npm. Run this command from the repository root.
+On Windows, the local setup requires Docker with Compose Watch, PowerShell, Python 3.12+, and Node.js 24 with npm. Drive uploads and downloads require S3. For local SeaweedFS, follow the [storage setup](docs/operations/STORAGE_02.en.md#local-execution), which includes starting the platform. For a standard start, run this command from the repository root.
 
 ```powershell
 ./scripts/first-start.ps1
 ```
 
-The script fills in missing `.env` settings, builds the server images, starts infrastructure, initializes S3 when SeaweedFS is configured, applies the Core and Commercial migrations, and provisions PostgreSQL roles. It then checks the services and starts PHP synchronization through Compose Watch and the Vite server. Existing passwords and data are not reset. To sign in to a new installation, create the first administrator using the [Core instructions](docs/operations/ADMIN_CONSOLE.en.md#local-sign-in). The Commercial portal requires a separate account.
+The script fills in missing `.env` settings, builds the server images, starts infrastructure, initializes S3 when SeaweedFS is configured, applies the Core and Commercial migrations, and provisions PostgreSQL roles. It then checks the services and starts PHP synchronization through Compose Watch and the Vite server. Existing passwords and data are not reset. To sign in to a new installation, create the first administrator using the [Core instructions](docs/operations/ADMIN_CONSOLE.en.md#local-sign-in). For personal access, open `/login`, register and verify your email. Platform creates your personal workspace on first sign-in. Finally it checks that both sign-in APIs can be reached through `127.0.0.1:5173` and reject anonymous requests.
 
 | Default address | What it opens |
 | --- | --- |
@@ -28,9 +28,11 @@ docker compose --profile control up -d --wait --no-build --pull never
 docker compose --profile control ps
 ./scripts/start-php-watch.ps1
 ./scripts/start-frontend.ps1 -InstallDependencies
+. ./scripts/common.ps1
+Assert-PlatformWorkspaceEndpoints
 ```
 
-Compose Watch copies edits from the checkout into the containers' filesystems. Its `platform-php-watch.out.log` and `platform-php-watch.err.log` files are in the system temp directory. When Composer dependencies, a Dockerfile, or the database schema changes, rebuild the affected images and follow the [safe upgrade procedure](docs/operations/SAFE_DATABASE_UPGRADE.en.md).
+Compose Watch copies edits from the checkout into the containers' filesystems. Its `platform-php-watch.out.log` and `platform-php-watch.err.log` files are in the system temp directory. When Composer dependencies, a Dockerfile, or the database schema changes, rebuild the affected images and follow the [safe upgrade procedure](docs/operations/SAFE_DATABASE_UPGRADE.en.md). Changes to routes, the Symfony cache or Compose networking can require recreating application containers. Check routing through the proxy using the [upgrade procedure](docs/operations/SAFE_DATABASE_UPGRADE.en.md#checks).
 
 If Vite does not start, check whether port 5173 is free and read `platform-vite-5173.out.log` and `platform-vite-5173.err.log` in the system temp directory. For server errors, use `docker compose --profile control logs --tail 100 backend control-plane`. See the [configuration reference](docs/operations/ENVIRONMENT.en.md) for ports and optional services.
 
@@ -48,13 +50,13 @@ If Vite does not start, check whether port 5173 is free and read `platform-vite-
 | [`docs`](docs/README.en.md) | Guides, architecture, operations, and PostgreSQL schemas |
 | `compose.yaml`, `compose.ci.yaml` | Runtime services and a separate CI overlay |
 
-Core and Commercial have separate databases and credentials. Education uses Core accounts and is disabled by default. Storage and Media keep originals and derivatives in object storage. PostgreSQL stores the profile avatar thumbnail in `core.persons.avatar_jpeg`. Runtime secrets, caches, and dumps do not belong in Git.
+Core and Commercial have separate databases and service credentials. Education uses Core accounts and is disabled by default. Storage and Media keep originals and derivatives in object storage. PostgreSQL stores the profile avatar thumbnail in `core.persons.avatar_jpeg`. Runtime secrets, caches, and dumps do not belong in Git.
 
 ## Frontend
 
 In development, Vite proxies `/api/control/*` to Commercial and the remaining `/api/*` routes and `/ws` to Core. Vite and Compose read both ports from the root `.env`. The defaults are `8090` for `CONTROL_PORT` and `8080` for `BACKEND_PORT`. For a different server, use the [proxy overrides](apps/frontend/.env.example). Education requires organization membership and the relevant permissions. [Set up Education](docs/architecture/EDUCATION_BACKEND.en.md)
 
-A valid Core session can resume when you reload the same tab. The Commercial customer cabinet uses a separate server session shared by tabs in the same browser. Vue receives user data, not cabinet tokens. Inter, Roboto, Space Mono, and Solar SVG icons are bundled locally. See the [frontend guide](docs/frontend/README.en.md) and [third-party notices](THIRD_PARTY_NOTICES.en.md).
+One Platform sign-in opens the account page, Drive, chats, notifications and settings. The profile and menu persist across sections. Permissions determine access to administration, Education and subscription management. Organization sign-in is available from the same page. Only the server can establish a verified link between identities. Inter, Roboto, Space Mono, and Solar SVG icons are bundled locally. See the [frontend guide](docs/frontend/README.en.md) and [third-party notices](THIRD_PARTY_NOTICES.en.md).
 
 For local passkey sign-in, open `http://localhost:5173` unless you configured a different WebAuthn origin. Browsers treat `localhost` and `127.0.0.1` as different origins.
 

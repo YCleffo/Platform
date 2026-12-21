@@ -60,15 +60,15 @@ final readonly class ConsentService
     /** @return array<string, mixed> */
     public function grant(string $accountId, string $code, string $locale, string $requestId, ?string $reviewedVersion = null, ?string $reviewedSha256 = null): array
     {
-        if ($reviewedVersion !== null || $reviewedSha256 !== null) {
-            $definition = $this->definitions->get($code) ?? throw new UnknownConsentException('Unknown consent code.');
-            if ($definition->documentText === null || $reviewedVersion !== $definition->currentDocumentVersion
-                || $reviewedSha256 !== $definition->currentDocumentSha256Hex) {
-                throw new ConsentReviewMismatchException('The reviewed consent document is no longer available.');
-            }
-        }
-        $personId = $this->personForAccount($accountId);
-        return $this->grantForSubject($accountId, $personId, $code, $locale, $requestId);
+        return $this->grantForSubject(
+            $accountId,
+            $this->personForAccount($accountId),
+            $code,
+            $locale,
+            $requestId,
+            reviewedVersion: $reviewedVersion,
+            reviewedSha256: $reviewedSha256,
+        );
     }
 
     /**
@@ -83,10 +83,15 @@ final readonly class ConsentService
         string $locale,
         string $requestId,
         ?string $representationId = null,
+        ?string $reviewedVersion = null,
+        ?string $reviewedSha256 = null,
     ): array {
-        $definition = $this->definitions->get($code);
-        if ($definition === null) {
-            throw new UnknownConsentException('Unknown consent code.');
+        $definition = $this->definitions->get($code) ?? throw new UnknownConsentException('Unknown consent code.');
+        $reviewProvided = $reviewedVersion !== null || $reviewedSha256 !== null;
+        if ($definition->documentText === null
+            || ($reviewProvided && ($reviewedVersion !== $definition->currentDocumentVersion
+                || $reviewedSha256 !== $definition->currentDocumentSha256Hex))) {
+            throw new ConsentReviewMismatchException('The reviewed consent document is no longer available.');
         }
         return $this->db->transaction(function () use ($actorAccountId, $subjectPersonId, $definition, $locale, $requestId, $representationId): array {
             $actorPersonId = $this->personForAccount($actorAccountId);

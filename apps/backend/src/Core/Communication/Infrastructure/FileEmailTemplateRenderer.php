@@ -174,6 +174,11 @@ final readonly class FileEmailTemplateRenderer implements TemplateRendererInterf
      */
     private function renderBody(string $source, array $variables, bool $escapeHtml): string
     {
+        // Both locales use the same comma-delimited salutation. Keep the
+        // placeholder mandatory and remove its punctuation only for an empty name.
+        if (array_key_exists('displayName', $variables) && trim((string) $variables['displayName']) === '') {
+            $source = str_replace(', {{ displayName }}!', '!', $source);
+        }
         $rendered = preg_replace_callback(
             '/{{\s*([A-Za-z][A-Za-z0-9]*)\s*}}/',
             static function (array $match) use ($variables, $escapeHtml): string {

@@ -7,14 +7,11 @@ import {
   FolderSecurity,
   History,
   LayoutGrid,
-  Lock,
   People,
-  Settings,
   ShieldCheck,
   ShieldStar,
-  User,
+  Tuning,
   UserId,
-  Wallet,
 } from '@/shared/ui/icons';
 
 export interface AdminNavItem {
@@ -84,7 +81,7 @@ export function createAdminSections(t: AdminTranslate): AdminSection[] {
         {
           label: t('admin.settings'),
           name: 'admin-settings',
-          icon: Settings,
+          icon: Tuning,
           permission: 'core.settings.read',
         },
       ],
@@ -106,9 +103,6 @@ export function createAdminSections(t: AdminTranslate): AdminSection[] {
           permission: 'core.privacy.read',
         },
         { label: t('admin.audit'), name: 'admin-audit', icon: History, permission: 'core.superadmin' },
-        { label: t('admin.security'), name: 'admin-security', icon: Lock },
-        { label: t('coreProfile.title'), name: 'admin-profile', icon: User },
-        { label: t('admin.finance'), name: 'admin-finance', icon: Wallet },
       ],
     },
   ];
@@ -118,17 +112,19 @@ export function filterAdminSections(
   sections: readonly AdminSection[],
   can: (permission: string) => boolean,
 ): AdminSection[] {
-  return sections
-    .map((section) => ({
-      ...section,
-      items: section.items.filter(
-        (item) =>
-          item.permission === undefined ||
-          can(item.permission) ||
-          (item.name === 'admin-settings' && can('core.feature_flags.read')),
-      ),
-    }))
-    .filter((section) => section.items.length > 0);
+  const filtered = sections.map((section) => ({
+    ...section,
+    items: section.items.filter((item) =>
+      (item.permission !== undefined && can(item.permission)) ||
+      (item.name === 'admin-settings' && can('core.feature_flags.read')),
+    ),
+  })).filter((section) => section.items.length > 0);
+  const overview = sections.find((section) => section.key === 'overview');
+  return filtered.length && overview ? [overview, ...filtered] : filtered;
+}
+
+export function canAdminister(can: (permission: string) => boolean): boolean {
+  return filterAdminSections(createAdminSections((key) => key), can).length > 0;
 }
 
 export function normalizeAdminRouteName(name: unknown): string {

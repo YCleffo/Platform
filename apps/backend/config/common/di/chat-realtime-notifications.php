@@ -2,9 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Activity\Application\ActivityAccess;
+use App\Core\Account\Application\GetAccount;
 use App\Core\Auth\Application\AccountSecurityNotifier;
+use App\Core\Auth\Application\AuthenticationService;
 use App\Core\Communication\Application\EmailService;
 use App\Core\Communication\Application\ProductNotificationEmailGuard;
+use App\Core\Module\Application\ModuleRepository;
 use App\Core\Notification\Application\SecurityNotificationPort;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
@@ -16,14 +20,19 @@ use App\Chat\Application\ChatMessageComposer;
 use App\Chat\Application\ChatMessageQueryService;
 use App\Chat\Application\ChatMessageService;
 use App\Chat\Application\ChatRoomService;
+use App\Chat\Application\ChatRoomVisibility;
 use App\Chat\Application\ChatService;
+use App\Chat\Application\DefaultChatContextPolicy;
 use App\Chat\Infrastructure\ChatMediaAccessAuthorizer;
-use App\Chat\Infrastructure\DefaultChatContextPolicy;
+use App\DeviceManagement\Application\DeviceAccess;
 use App\Education\Application\EducationAccess;
 use App\Education\Infrastructure\EducationChatContextPolicy;
 use App\Education\Infrastructure\EducationMediaAccessAuthorizer;
+use App\Education\Infrastructure\NotificationEducationAdapter;
 use App\Media\Application\MediaAccessAuthorizer;
 use App\Media\Infrastructure\NotificationMediaAdapter;
+use App\Notifications\Application\NotificationAccess;
+use App\Notifications\Application\NotificationsAvailability;
 use App\Notifications\Application\NotificationsService;
 use App\Notifications\Application\BillingNotificationFeedClient;
 use App\Notifications\Application\BillingNotificationRecipientPolicy;
@@ -35,11 +44,17 @@ use App\Realtime\Application\RealtimeChannelAuthorizerInterface;
 use App\Realtime\Application\RealtimeService;
 use App\Realtime\Infrastructure\DefaultRealtimeChannelAuthorizer;
 use App\Realtime\Infrastructure\WebSocketServer;
+use App\Storage\Application\StorageAccess;
 use Psr\Container\ContainerInterface;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** @var array<string, mixed> $params */
 $redis = $params['redis'] ?? [];
+$educationEnabled = getenv('EDUCATION_ENABLED') === '1' && class_exists(EducationAccess::class);
+$deviceAccess = static fn(ContainerInterface $container): ?Closure => $educationEnabled && class_exists(DeviceAccess::class)
+    ? static fn(): DeviceAccess => $container->get(DeviceAccess::class) : null;
+$storageAccess = static fn(ContainerInterface $container): ?Closure => $educationEnabled && class_exists(StorageAccess::class)
+    ? static fn(): StorageAccess => $container->get(StorageAccess::class) : null;
 
 return [
     BillingNotificationFeedClient::class => HttpBillingNotificationFeedClient::class,
@@ -64,27 +79,44 @@ return [
             'organizations' => \Yiisoft\Definitions\Reference::to(OrganizationRepository::class),
         ],
     ],
-    WebPushDelivery::class => [
-        '__construct()' => ['notifications' => \Yiisoft\Definitions\Reference::to(NotificationsService::class),
-            'billing' => \Yiisoft\Definitions\Reference::to(BillingNotificationRecipientPolicy::class)],
-    ],
+    WebPushDelivery::class => WebPushDelivery::class,
     SecurityNotificationPort::class => SecurityNotificationAdapter::class,
-    NotificationsService::class => static function (ContainerInterface $container): NotificationsService {
-        $education = getenv('EDUCATION_ENABLED') === '1' && class_exists(EducationAccess::class)
+    NotificationsService::class => [
+        '__construct()' => ['email' => \Yiisoft\Definitions\Reference::to(EmailService::class)],
+    ],
+    NotificationAccess::class => static function (ContainerInterface $container) use ($educationEnabled, $deviceAccess, $storageAccess): NotificationAccess {
+        $education = $educationEnabled
             ? static fn(): EducationAccess => $container->get(EducationAccess::class)
             : null;
-        return new NotificationsService(
+        return new NotificationAccess(
             $container->get(ConnectionInterface::class),
             $container->get(OrganizationRepository::class),
             $container->get(PermissionService::class),
-            $container->get(RealtimeService::class),
+            $container->get(NotificationsAvailability::class),
+            $container->get(GetAccount::class),
             $education,
-            $container->get(EmailService::class),
             $container->get(BillingNotificationRecipientPolicy::class),
             class_exists(NotificationMediaAdapter::class) ? $container->get(NotificationMediaAdapter::class) : null,
+            $container->get(ChatRoomVisibility::class),
+            $container->get(ActivityAccess::class),
+            $deviceAccess($container),
+            $storageAccess($container),
+            $educationEnabled && class_exists(NotificationEducationAdapter::class)
+                ? static fn(): NotificationEducationAdapter => $container->get(NotificationEducationAdapter::class) : null,
         );
     },
-    RealtimeChannelAuthorizerInterface::class => DefaultRealtimeChannelAuthorizer::class,
+    RealtimeChannelAuthorizerInterface::class => static function (ContainerInterface $container) use ($deviceAccess, $storageAccess): DefaultRealtimeChannelAuthorizer {
+        return new DefaultRealtimeChannelAuthorizer(
+            $container->get(ChatRoomVisibility::class),
+            $container->get(OrganizationRepository::class),
+            $container->get(PermissionService::class),
+            $container->get(ActivityAccess::class),
+            $container->get(AuthenticationService::class),
+            $container->get(NotificationsAvailability::class),
+            $deviceAccess($container),
+            $storageAccess($container),
+        );
+    },
     WebSocketServer::class => [
         '__construct()' => [
             'redisHost' => (string) ($redis['host'] ?? '127.0.0.1'),
@@ -99,15 +131,26 @@ return [
             'ticketSecret' => (string) ($params['auth']['totpEncryptionKey'] ?? ''),
         ],
     ],
+    EducationChatContextPolicy::class => static fn(ContainerInterface $container): EducationChatContextPolicy =>
+        new EducationChatContextPolicy(
+            $container->get(ConnectionInterface::class),
+            $container->get(OrganizationRepository::class),
+            $container->get(DefaultChatContextPolicy::class),
+            $container->get(ModuleRepository::class),
+            $container->get(PermissionService::class),
+            static fn(): EducationAccess => $container->get(EducationAccess::class),
+        ),
     ChatContextPolicyInterface::class => getenv('EDUCATION_ENABLED') === '1' && class_exists(EducationChatContextPolicy::class)
-        ? ['class' => EducationChatContextPolicy::class]
-        : ['class' => DefaultChatContextPolicy::class],
+        ? \Yiisoft\Definitions\Reference::to(EducationChatContextPolicy::class)
+        : \Yiisoft\Definitions\Reference::to(DefaultChatContextPolicy::class),
     MediaAccessAuthorizer::class => static function (
         ConnectionInterface $db,
+        ChatRoomVisibility $visibility,
+        ContainerInterface $container,
     ): MediaAccessAuthorizer {
         $education = getenv('EDUCATION_ENABLED') === '1' && class_exists(EducationMediaAccessAuthorizer::class)
-            ? new EducationMediaAccessAuthorizer($db)
+            ? $container->get(EducationMediaAccessAuthorizer::class)
             : null;
-        return new ChatMediaAccessAuthorizer($db, $education);
+        return new ChatMediaAccessAuthorizer($db, $visibility, $education);
     },
 ];

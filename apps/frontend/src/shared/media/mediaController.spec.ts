@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { effectScope } from 'vue';
 import { ApiError } from '@/shared/api/errors';
+import { mediaApi } from '@/shared/api/mediaApi';
+import { assetImagePreview, assetPlayback } from './assetPlayback';
+import { fileViewerSession, useFileViewer } from './fileViewer';
 import { mediaController } from './mediaController';
 import type { GlobalMediaHostControls, MediaControllerTrack, MediaSource } from './types';
 
@@ -42,6 +46,7 @@ describe('mediaController', () => {
     unregister();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('keeps already hosted playback and position when the originating player unmounts', async () => {
@@ -114,14 +119,16 @@ describe('mediaController', () => {
   });
 
   it('refreshes an expired URL when resuming and restores position after a network error', async () => {
+    vi.setSystemTime(0);
     const resolveSource = vi
       .fn()
-      .mockResolvedValueOnce({ url: '/old', expiresAt: new Date(0).toISOString() })
+      .mockResolvedValueOnce({ url: '/old', expiresAt: new Date(10000).toISOString() })
       .mockResolvedValueOnce({ url: '/fresh' })
       .mockResolvedValueOnce({ url: '/recovered' });
     await mediaController.playTrack({ ...audio, resolveSource });
     mediaController.seek(43);
     mediaController.pause();
+    vi.setSystemTime(11000);
     await mediaController.play();
     expect(host.load).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: audio.id }),
@@ -140,20 +147,148 @@ describe('mediaController', () => {
     expect(resolveSource).toHaveBeenCalledTimes(3);
   });
 
-  it('releases the old source and stops retrying after ACL revocation', async () => {
-    const release = vi.fn();
+  it.each([audio, video])(
+    'never loads an already expired $kind ticket or renews it in a loop',
+    async (track) => {
+      const release = vi.fn();
+      const resolveSource = vi
+        .fn()
+        .mockResolvedValue({ url: '/expired', expiresAt: new Date(0).toISOString(), release });
+      await mediaController.playTrack({ ...track, resolveSource });
+      expect(resolveSource).toHaveBeenCalledTimes(2);
+      expect(release).toHaveBeenCalledTimes(2);
+      expect(host.load).not.toHaveBeenCalled();
+      expect(host.play).not.toHaveBeenCalled();
+      expect(mediaController.state.error).toBeTruthy();
+      expect(mediaController.state).toMatchObject({ playing: false, loading: false });
+    },
+  );
+
+  it('obtains a fresh scoped playback ticket once before loading an expired stream', async () => {
+    const ticket = {
+      url: '/expired',
+      mime: 'audio/ogg',
+      durationSeconds: 60,
+      expiresAt: new Date(0).toISOString(),
+    };
+    const get = vi
+      .spyOn(mediaApi, 'getPlaybackUrl')
+      .mockResolvedValueOnce(ticket)
+      .mockResolvedValueOnce({
+        ...ticket,
+        url: '/fresh',
+        expiresAt: new Date(Date.now() + 60000).toISOString(),
+      });
+    const track = { ...audio, ...assetPlayback('school', 'voice') };
+    await mediaController.playTrack(track);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenLastCalledWith('school', 'voice', undefined, expect.any(AbortSignal));
+    expect(host.load).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: audio.id }),
+      '/fresh',
+      0,
+    );
+    expect(mediaController.state.playing).toBe(true);
+  });
+
+  it('falls back to the original only for a missing preview, never after revocation', async () => {
+    const signal = new AbortController().signal;
+    const load = assetImagePreview('org', 'asset');
+    const denied = new ApiError(403, 'access_denied', 'Denied');
+    const get = vi
+      .spyOn(mediaApi, 'getPlaybackUrl')
+      .mockRejectedValueOnce(denied)
+      .mockRejectedValueOnce(new ApiError(404, 'not_found', 'Missing preview'))
+      .mockResolvedValueOnce({
+        url: '/original',
+        mime: 'image/png',
+        durationSeconds: null,
+        expiresAt: new Date(Date.now() + 60000).toISOString(),
+      });
+    await expect(load(signal)).rejects.toBe(denied);
+    expect(get).toHaveBeenCalledExactlyOnceWith('org', 'asset', 'preview', signal);
+    await expect(load(signal)).resolves.toMatchObject({ url: '/original' });
+    expect(get).toHaveBeenLastCalledWith('org', 'asset', undefined, signal);
+  });
+
+  it('coalesces duplicate errors and ignores stale host events while the ticket is being renewed', async () => {
+    let finish!: (value: MediaSource) => void;
     const resolveSource = vi
       .fn()
-      .mockResolvedValueOnce({ url: '/old', release })
-      .mockRejectedValue(new ApiError(403, 'access_denied', 'Access denied'));
-    await mediaController.playTrack({ ...audio, resolveSource });
-    mediaController.recover(new Error('Network failed'));
-    await vi.waitFor(() => expect(mediaController.state.error).toBe('Access denied'));
+      .mockResolvedValueOnce({ url: '/old' })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+    await mediaController.playTrack({ ...video, resolveSource });
+    mediaController.seek(19);
+    mediaController.recover(new Error('stalled'));
+    mediaController.recover(new Error('old stream failed'));
+    mediaController.reportGlobalHostState({ currentTime: 0, ended: true });
+    finish({ url: '/renewed' });
+    await vi.waitFor(() => expect(mediaController.state.playing).toBe(true));
     expect(resolveSource).toHaveBeenCalledTimes(2);
-    expect(host.stop).toHaveBeenCalledOnce();
-    expect(release).toHaveBeenCalledOnce();
-    expect(mediaController.state).toMatchObject({ playing: false, loading: false, buffered: 0 });
+    expect(host.load).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: video.id }),
+      '/renewed',
+      19,
+    );
   });
+
+  it('drops the viewer, queue and pending renewal at a scope boundary even when the ticket arrives late', async () => {
+    const scope = effectScope();
+    const release = vi.fn();
+    let finish!: (value: MediaSource) => void;
+    const resolveSource = vi
+      .fn()
+      .mockResolvedValueOnce({ url: '/old' })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+    const track = { ...audio, resolveSource };
+    try {
+      scope.run(() => useFileViewer().open({ ...track, name: 'voice.ogg' }));
+      await mediaController.playTrack(track, { queue: [track] });
+      mediaController.recover(new Error('expired'));
+      mediaController.reset();
+      expect(resolveSource.mock.calls[1]![0].aborted).toBe(true);
+      finish({ url: '/late', release });
+      await vi.waitFor(() => expect(release).toHaveBeenCalledOnce());
+      await mediaController.play();
+      expect(fileViewerSession.value).toBeNull();
+      expect(mediaController.state).toMatchObject({
+        queue: [],
+        activeTrack: null,
+        playing: false,
+        currentTime: 0,
+      });
+      expect(host.load).toHaveBeenCalledOnce();
+      expect(host.play).toHaveBeenCalledOnce();
+    } finally {
+      scope.stop();
+    }
+  });
+
+  it.each([401, 403, 404, 410])(
+    'releases the old source and stops retrying after revocation (%s)',
+    async (status) => {
+      const release = vi.fn();
+      const resolveSource = vi
+        .fn()
+        .mockResolvedValueOnce({ url: '/old', release })
+        .mockRejectedValue(new ApiError(status, 'access_denied', 'Access denied'));
+      await mediaController.playTrack({ ...audio, resolveSource });
+      mediaController.recover(new Error('Network failed'));
+      await vi.waitFor(() => expect(mediaController.state.error).toBe('Access denied'));
+      expect(resolveSource).toHaveBeenCalledTimes(2);
+      expect(host.stop).toHaveBeenCalledOnce();
+      expect(release).toHaveBeenCalledOnce();
+      expect(mediaController.state).toMatchObject({ playing: false, loading: false, buffered: 0 });
+    },
+  );
 
   it('runs one bounded recovery for a stalled element', async () => {
     vi.useFakeTimers();

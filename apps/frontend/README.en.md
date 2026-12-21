@@ -2,7 +2,7 @@
 
 [Русский](README.md) · English
 
-A Vue 3 and TypeScript SPA for Core administration and self-service, Commercial, the separate operator console, and the optional Education workspace.
+The Vue 3 and TypeScript frontend uses the [shared Platform sign-in, profile and navigation](../../docs/frontend/README.en.md). User permissions determine access to Core administration, Commercial features, the operator console and optional modules such as Education.
 
 Education is off by default. Routes such as `/education/login`, `/today`, `/calendar`, `/people`, `/messages`, and `/more` require `VITE_EDUCATION_ENABLED=1`, server-side `EDUCATION_ENABLED=1`, migrations, module activation, and a teacher assignment. [Education setup](../../docs/architecture/EDUCATION_BACKEND.en.md)
 
@@ -62,7 +62,9 @@ Fonts and SVGs are local. `npm run generate:icons` builds the sprite from `src/s
 
 ## Core sign-in and security
 
-Core sign-in and recovery routes include `/admin/login`, `/activate`, `/password-reset`, `/mfa-recovery`, `/admin/forgot-password`, and `/admin/mfa-recovery`. Core and Commercial use separate APIs and sessions. `node scripts/verify-core-auth.mjs` uses mocked HTTP responses. The real `npm run test:e2e:core-auth` job uses isolated API and SMTP services with `APP_URL`, `CORE_API_URL`, `MAILPIT_URL`, `CORE_TEST_CONTAINER`, a test password, and an isolation proof checked through Core and the frontend proxy. See `core-auth-browser` in [CI](../../.github/workflows/ci.yml).
+Use `/login` for personal sign-in and `/admin/login` for an organization account. `platformSession` links the profile to its workspace using a verified identifier and keeps the shared interface across routes. Each API validates its own session. `npm run test:e2e:platform-session` exercises single sign-in and revocation against both APIs in an isolated environment. The scenario also checks [cookie-free sign-in](../../docs/architecture/AUTHENTICATION_AUTHORIZATION.en.md), a shared profile, single-use redemption and session refresh.
+
+Core activation and recovery routes include `/activate`, `/password-reset`, `/mfa-recovery`, `/admin/forgot-password`, and `/admin/mfa-recovery`. `node scripts/verify-core-auth.mjs` uses mocked HTTP responses. The real `npm run test:e2e:core-auth` job uses isolated API and SMTP services with `APP_URL`, `CORE_API_URL`, `MAILPIT_URL`, `CORE_TEST_CONTAINER`, a test password, and an isolation proof checked through Core and the frontend proxy. See `core-auth-browser` in [CI](../../.github/workflows/ci.yml).
 
 At `/admin/security/mfa` and `/admin/security/sessions`, `npm run verify:core-security` checks dialogs with stubs at `BASE_URL`. It covers narrow screens, Russian and English, light and dark themes, 140% text, QR and manual secrets, an invalid code, recovery codes, session revocation, and expired recent authentication. It is not a full live MFA test.
 
@@ -70,9 +72,9 @@ At `/admin/security/mfa` and `/admin/security/sessions`, `npm run verify:core-se
 
 ## Core profile and consent
 
-Signed-in users can open `/admin/profile` and `/admin/profile/consents` without administrative privileges. The API manages language, time zone, six schema-v2 settings, saving, canceling, and confirmed resets. Core account preferences and browser-local `/settings` are separate. Users can read, grant, and withdraw consent, and reread it when the version changes. Editable language variants are in `src/modules/admin/profile/consentTemplates.ts`.
+Signed-in users can open `/admin/profile` and `/admin/profile/consents` without administrative privileges. The API stores language, time zone and six schema-v2 settings. Users can discard changes and must confirm resets. Browser-local `/settings` are stored separately. Users can grant consent after reviewing a document published in Core. When the text is unavailable, history and permitted withdrawals remain available. The section shows an empty state when there are no documents or decisions.
 
-`npm run verify:core-profile` covers mocked responses, including an empty registry with templates. `npm run test:e2e:core-profile` uses real isolated Core, PostgreSQL, and Redis. It covers save/reset, consent grant/withdrawal, concurrent partial PATCH requests, and a new sign-in.
+`npm run verify:core-profile` uses synthetic responses to cover version changes, unavailable documents, withdrawal, history and an empty registry. In CI, `npm run test:e2e:core-profile` runs in a disposable environment with Core, PostgreSQL and Redis. It covers saving and resetting settings, reviewing a registered document, granting and withdrawing consent, concurrent partial PATCH requests and signing in again. Never run this scenario against a working database.
 
 ## Passkeys and external accounts
 

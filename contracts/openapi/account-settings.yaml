@@ -15,11 +15,16 @@ paths:
           $ref: "#/components/responses/OwnPersonProfile"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/Unavailable"
         "404":
           description: Активная карточка человека не привязана.
     patch:
       operationId: patchOwnPersonProfile
       summary: Сохранить личные данные или аватар текущей учётной записи
+      description: >-
+        Отправляйте только изменённые значения. При регистрации без имени и фамилии можно
+        обновить отображаемое имя или аватар отдельно. Переданные имя и фамилия должны быть непустыми.
       security:
         - BearerAuth: []
       requestBody:
@@ -47,6 +52,8 @@ paths:
           $ref: "#/components/responses/OwnPersonProfile"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/Unavailable"
         "404":
           description: Активная карточка человека не привязана.
         "422":
@@ -66,6 +73,8 @@ paths:
                 $ref: "#/components/schemas/SettingsSuccess"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     patch:
       operationId: patchOwnAccountSettings
       summary: Глубоко объединить настройки текущего аккаунта
@@ -101,6 +110,8 @@ paths:
           description: Некорректный JSON.
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/Unavailable"
         "413":
           description: Содержимое превышает 32768 байт.
         "422":
@@ -164,6 +175,8 @@ paths:
                           - "null"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/Unavailable"
         "422":
           description: Неверные или неподдерживаемые язык/часовой пояс
   /api/auth/me/consents:
@@ -201,6 +214,8 @@ paths:
                           $ref: "#/components/schemas/ConsentRecord"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/Unavailable"
         "422":
           description: Аккаунт не связан с человеком Person
   /api/auth/me/consents/{code}:
@@ -214,8 +229,9 @@ paths:
       operationId: grantOwnConsent
       summary: Записать согласие с зарегистрированным документом
       description: >-
-        Браузер передаёт просмотренные версию и хеш. Менять серверные метаданные документа нельзя; несовпадение или
-        недоступный полный текст дают 409. Пустое тело сохраняет совместимость с прежними внутренними клиентами.
+        Браузер и приложение передают версию и хеш просмотренного документа. Сервер сверяет их
+        с опубликованным текстом. Несовпадение данных или отсутствие полного текста даёт 409.
+        Для прежних внутренних клиентов допускается пустое тело только при опубликованном документе.
       security:
         - BearerAuth: []
       requestBody:
@@ -255,6 +271,8 @@ paths:
                     $ref: "#/components/schemas/ConsentRecord"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/Unavailable"
         "404":
           description: Неизвестный код согласия
         "409":
@@ -271,6 +289,8 @@ paths:
           description: Согласие отозвано; запись остаётся в истории
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/Unavailable"
         "404":
           description: Нет активного согласия
         "422":
@@ -498,11 +518,13 @@ components:
                     required: [id, givenName, familyName, middleName, displayName, birthDate, jobTitle]
                     properties:
                       id: { type: string, format: uuid }
-                      givenName: { type: string }
-                      familyName: { type: string }
+                      givenName: { type: string, description: После личной регистрации строка пуста до первого ввода имени. }
+                      familyName: { type: string, description: После личной регистрации строка пуста до первого ввода фамилии. }
                       middleName: { type: [string, "null"] }
                       displayName: { type: [string, "null"] }
                       birthDate: { type: [string, "null"], format: date }
                       jobTitle: { type: [string, "null"], readOnly: true }
+    Unavailable:
+      description: Не удалось проверить связанную сессию Commercial. Повторите запрос после восстановления связи.
     Unauthorized:
       description: Сессия отсутствует, недействительна, истекла или отозвана.

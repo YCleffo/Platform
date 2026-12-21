@@ -11,12 +11,17 @@ final readonly class ControlPrivacyOperator
 {
     public function __construct(private Connection $connection) {}
 
+    public function isAuthorized(string $userId): bool
+    {
+        return $this->connection->fetchOne(<<<'SQL'
+SELECT 1 FROM commercial.privacy_operators o JOIN commercial.control_users u ON u.id = o.control_user_id
+WHERE o.control_user_id = ? AND o.authorization_reference <> '' AND u.status = 'active' AND u.archived_at IS NULL LIMIT 1
+SQL, [$userId]) !== false;
+    }
+
     public function assertAuthorized(string $userId): void
     {
-        if ($this->connection->fetchOne(<<<'SQL'
-SELECT 1 FROM commercial.privacy_operators o JOIN commercial.control_users u ON u.id = o.control_user_id
-WHERE o.control_user_id = ? AND o.authorization_reference <> '' AND u.status = 'active' LIMIT 1
-SQL, [$userId]) === false) {
+        if (!$this->isAuthorized($userId)) {
             throw new AccessDeniedException('Privacy operator authorization required.');
         }
     }

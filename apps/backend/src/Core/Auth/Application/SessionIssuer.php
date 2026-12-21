@@ -32,12 +32,14 @@ final readonly class SessionIssuer
         string $authenticationMethod,
         ClientContext $context,
         bool $mfaVerified,
+        ?string $externalSessionRef = null,
     ): AuthenticationResult {
         return $this->db->transaction(fn(): AuthenticationResult => $this->issueWithinTransaction(
             $accountId,
             $authenticationMethod,
             $context,
             $mfaVerified,
+            $externalSessionRef,
         ));
     }
 
@@ -46,6 +48,7 @@ final readonly class SessionIssuer
         string $authenticationMethod,
         ClientContext $context,
         bool $mfaVerified,
+        ?string $externalSessionRef = null,
     ): AuthenticationResult {
         if ($mfaVerified) {
             [$firstFactor] = explode('+', $authenticationMethod, 2);
@@ -73,6 +76,7 @@ final readonly class SessionIssuer
             refreshTokenHashHex: $pair->refreshToken->hashHex,
             securityStamp: $account->securityStamp,
             authenticationMethod: $authenticationMethod,
+            externalSessionRef: $externalSessionRef,
             mfaVerifiedAt: $mfaVerified ? self::timestamp($now) : null,
             clientType: $context->device->clientType,
             deviceName: null,

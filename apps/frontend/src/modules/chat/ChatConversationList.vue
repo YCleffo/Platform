@@ -3,7 +3,7 @@ import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import { computed } from 'vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
@@ -110,30 +110,17 @@ function roomPreview(room: ChatRoomSummary): string {
             name="uchat-rooms"
           >
             <li
-              v-if="roomsLoading && rooms.length === 0"
-              key="loading"
-              role="status"
+              v-if="rooms.length === 0"
+              key="state"
             >
-              <span class="visually-hidden">{{ chatT('loadingRooms') }}</span>
-              <AppSkeleton
-                variant="list"
-                :lines="5"
+              <AppContentState
+                :loading="roomsLoading"
+                loading-variant="list"
+                :loading-lines="5"
+                :error="roomsError"
+                :empty="chatT('emptyRooms')"
+                compact
               />
-            </li>
-            <li
-              v-else-if="roomsError && rooms.length === 0"
-              key="error"
-              class="uchat__empty"
-              role="alert"
-            >
-              {{ roomsError }}
-            </li>
-            <li
-              v-else-if="rooms.length === 0"
-              key="empty"
-              class="uchat__empty"
-            >
-              {{ chatT('emptyRooms') }}
             </li>
             <li
               v-for="room in rooms"

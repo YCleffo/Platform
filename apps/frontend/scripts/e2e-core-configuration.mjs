@@ -171,11 +171,11 @@ async function verifyAuditFilters() {
 
 async function auditWorkspace() {
   await observeAuthenticated(page);
-  const sidebar = page.locator('.admin .app-workspace-sidebar nav');
+  const sidebar = page.locator('.app-workspace-sidebar__nav');
   const sidebarLink = (path) => sidebar.locator(`a[href="${path}"]`);
   const main = page.getByRole('main');
   const heading = main.getByRole('heading', { level: 1 });
-  const sections = ['/admin', '/admin/organizations', '/admin/persons', '/admin/accounts', '/admin/rbac', '/admin/modules', '/admin/settings', '/admin/profile', '/admin/security', '/admin/privacy', '/admin/audit'];
+  const sections = ['/admin/profile', '/admin/security', '/admin', '/admin/organizations', '/admin/persons', '/admin/accounts', '/admin/rbac', '/admin/modules', '/admin/settings', '/admin/privacy', '/admin/audit'];
   const banner = page.getByRole('banner');
   const themeName = /^(?:Light theme|Dark theme|Светлая тема|Тёмная тема)$/;
   async function changePreference(preference) {
@@ -199,10 +199,27 @@ async function auditWorkspace() {
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'hidden' });
   }
+  const profile = banner.locator('[data-shell-profile]');
+  const personal = (path) => /^\/admin\/(profile|security)(\/|$)/.test(path);
+  const personalLink = (path) => page.locator(`[role="menuitem"][href="/admin/${path.split('/')[2]}"]`);
+  async function openPersonalMenu(path) {
+    await profile.press('Enter');
+    const link = personalLink(path);
+    await link.waitFor();
+    return link;
+  }
   async function check(path, link) {
     await page.waitForURL((url) => url.pathname === path);
     await main.waitFor();
-    await link.and(page.locator('[aria-current="page"]')).waitFor();
+    if (personal(path)) {
+      const current = await openPersonalMenu(path);
+      await current.and(page.locator('[aria-current="page"]')).waitFor();
+      await page.keyboard.press('Escape');
+      await current.waitFor({ state: 'hidden' });
+      await profile.and(page.locator(':focus')).waitFor();
+    } else {
+      await link.and(page.locator('[aria-current="page"]')).waitFor();
+    }
     await heading.waitFor();
     assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1, `Duplicate page title for ${path}`);
     assert.ok((await heading.innerText()).trim(), `Missing heading for ${path}`);
@@ -217,11 +234,11 @@ async function auditWorkspace() {
   }
   const sessions = '/admin/security/sessions';
   const mfa = '/admin/security/mfa';
-  const securityLink = sidebarLink('/admin/security');
+  const securityLink = personalLink('/admin/security');
   const securityTab = (path) => main.getByRole('link').and(page.locator(`a[href="${path}"]`));
   const challenge = page.getByRole('dialog', { name: 'Confirm your identity', exact: true });
   for (const path of sections) {
-    const link = sidebarLink(path);
+    const link = personal(path) ? await openPersonalMenu(path) : sidebarLink(path);
     await link.focus();
     await link.press('Enter');
     if (path === '/admin/security') {
@@ -257,7 +274,7 @@ async function auditWorkspace() {
   await page.keyboard.press('Escape');
   await actorSearch.waitFor({ state: 'hidden' });
   assert.ok(await actorTrigger.evaluate(button => document.activeElement === button), 'Actor menu returns focus after browser Forward');
-  await securityLink.click();
+  await (await openPersonalMenu('/admin/security')).click();
   await securityTab(sessions).waitFor();
   assert.equal(await challenge.count(), 0, 'A valid confirmation should persist in this session');
   await securityTab(sessions).click();
@@ -279,7 +296,7 @@ async function auditWorkspace() {
   assert.equal(refreshed.status(), 200, 'Core browser session must refresh on reload');
   access = (await refreshed.json()).data.accessToken;
   assert.ok(access, 'Core refresh did not issue an access token');
-  await check(sessions, sidebarLink('/admin/security'));
+  await check(sessions, securityLink);
   await securityTab(sessions).and(page.locator('[aria-current="page"]')).waitFor();
   navigation.push({ path: sessions, action: 'password gate, nested Sessions/MFA, Back/Forward, authenticated reload and active parent link' });
   await measureAuthenticatedNavigation(page, {
@@ -290,9 +307,11 @@ async function auditWorkspace() {
       ready: () => sidebarLink(path).and(page.locator('[aria-current="page"]')),
     })),
   });
+  await sidebarLink('/admin').click();
+  await check('/admin', sidebarLink('/admin'));
   await sidebarLink('/admin/settings').click();
   await check('/admin/settings', sidebarLink('/admin/settings'));
-  const capture = { suite: 'core-admin', screen: 'settings', mask: ['.admin__identity'] };
+  const capture = { suite: 'core-admin', screen: 'settings', mask: ['[data-shell-profile]'] };
   const variants = [
     [320, 740, 'ru', 'light'], [393, 852, 'en', 'dark'], [430, 932, 'en', 'light'],
     [768, 1024, 'ru', 'dark'], [1024, 768, 'en', 'light'], [1440, 900, 'ru', 'dark'],
@@ -325,6 +344,12 @@ async function auditWorkspace() {
     await preferences.getByRole('radio', { name: 'Dark', exact: true }).check();
     await page.waitForFunction(() => document.documentElement.lang === 'en' && document.documentElement.dataset.theme === 'dark');
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    const discard = page.getByRole('dialog', { name: 'Unsaved changes', exact: true });
+    await discard.getByRole('button', { name: 'Keep editing', exact: true }).click();
+    await discard.waitFor({ state: 'hidden' });
+    assert.equal(await input.inputValue(), 'invalid key!');
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await discard.getByRole('button', { name: 'Discard changes', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
     states.push('Real Core settings dialog keeps invalid draft, validation and focus through cross-tab RU/EN and Light/Dark');
   } finally {

@@ -22,6 +22,32 @@ final readonly class NotificationInboxService
         private RealtimeService $realtime,
     ) {}
 
+    /** @return list<array{id: string, kind: string, createdAt: string, readAt: ?string}> */
+    public function familyNotices(AuthenticatedIdentity $identity): array
+    {
+        $audience = $this->access->familyNoticeAudience($identity);
+        if ($audience === []) {
+            return [];
+        }
+        /** @var list<array{id: string, kind: string, createdAt: string, readAt: ?string}> $rows */
+        $rows = $this->db->createCommand(<<<'SQL'
+            SELECT i.id::text, i.kind, i.created_at::text AS "createdAt", i.read_at::text AS "readAt"
+            FROM notifications.items i
+            JOIN jsonb_to_recordset(CAST(:audience AS jsonb)) links(organization uuid, student uuid, revoked boolean)
+              ON links.organization=i.organization_id AND links.student=i.parent_student_id
+            WHERE i.person_id=CAST(:person AS uuid) AND (i.account_id IS NULL OR i.account_id=CAST(:account AS uuid))
+              AND i.archived_at IS NULL AND i.category='family'
+              AND (i.kind='parent_family_revoked' OR (NOT links.revoked AND i.kind IN
+                    ('parent_family_invitation_revoked','parent_family_confirmed','parent_family_invited')))
+            ORDER BY i.created_at DESC, i.id DESC LIMIT 20
+            SQL, [
+            ':person' => $identity->personId,
+            ':account' => $identity->accountId,
+            ':audience' => json_encode($audience, JSON_THROW_ON_ERROR),
+        ])->queryAll();
+        return $rows;
+    }
+
     /**
      * @param array<string, mixed> $query
      * @return array{items: list<array<string, mixed>>, hasMore: bool, offset: int, total?: int, unreadCount: int, pushStatus: array<string, mixed>, groups?: list<array<string, mixed>>}
@@ -30,7 +56,7 @@ final readonly class NotificationInboxService
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        [$visibility, $recipient] = $this->access->recipientFilter($identity, $orgId, $personId, $studentId);
+        [$visibility, $recipient, $parent] = $this->access->recipientFilter($identity, $orgId, $personId, $studentId);
 
         $limit = max(1, min(100, isset($query['limit']) && is_numeric($query['limit']) ? (int) $query['limit'] : 50));
         $offset = max(0, isset($query['offset']) && is_numeric($query['offset']) ? (int) $query['offset'] : 0);
@@ -74,8 +100,10 @@ final readonly class NotificationInboxService
         if ($search !== '') {
             $matches = [];
             if ($studentId === null) {
-                $matches[] = "strpos(lower(concat_ws(chr(10), title, body)), lower(:search)) > 0";
                 $params[':search'] = $search;
+                $textMatch = 'strpos(lower(concat_ws(chr(10), title, body)), lower(:search)) > 0';
+                $params[':searchable'] = $this->searchableTargets($identity, $orgId, $where . ' AND ' . $textMatch, $params);
+                $matches[] = "((resource_type IS NULL AND resource_id IS NULL AND {$textMatch}) OR id = ANY(CAST(:searchable AS uuid[])))";
             }
             $rawKinds = $query['searchKinds'] ?? null;
             if (is_string($rawKinds)) {
@@ -122,10 +150,10 @@ final readonly class NotificationInboxService
         /** @var list<array<string, mixed>> $typedRows */
         $typedRows = $rows;
         ['available' => $availability, 'fileNames' => $fileNames] = $this->access->resolveResources(
+            $identity,
             $orgId,
             $typedRows,
-            $personId,
-            $studentId === null ? $identity->accountId : null,
+            $parent,
         );
 
         $items = [];
@@ -133,30 +161,24 @@ final readonly class NotificationInboxService
             $payload = json_decode((string) ($r['payloadJson'] ?? '{}'), true);
             $r['payload'] = is_array($payload) ? $payload : [];
             unset($r['payloadJson']);
-            $rawRtype = $r['resourceType'] ?? null;
-            $rawRid = $r['resourceId'] ?? null;
-            $rawMid = $r['messageId'] ?? null;
-            $rtype = is_string($rawRtype) ? $rawRtype : null;
-            $rid = is_string($rawRid) ? $rawRid : null;
-            $mid = is_string($rawMid) && $rawMid !== '' ? $rawMid : null;
-            $resourceKey = $rtype !== null && $rid !== null ? $rtype . ':' . strtolower($rid) : null;
-            $resAvail = $resourceKey === null || ($availability[$resourceKey] ?? true);
-            if ($resAvail && $mid !== null) {
-                $resAvail = $availability['chat_message:' . strtolower($mid)] ?? true;
+            $notice = (string) $r['id'];
+            $resAvail = $availability[$notice] ?? false;
+            if (!$resAvail) {
+                $r['resourcePath'] = null;
             }
-            if ($studentId !== null) {
-                // Family notices use localized event labels and omit publisher-supplied private text.
+            if ($studentId !== null || !$resAvail) {
+                // Inaccessible resources and family notices expose only the localized event label.
                 $r['title'] = '';
                 $r['body'] = '';
                 $r['payload'] = [];
                 $r['roomId'] = $r['messageId'] = null;
             }
             $r['resourceAvailable'] = $resAvail;
-            if ($resAvail && $resourceKey !== null && isset($fileNames[$resourceKey])
+            if ($resAvail && isset($fileNames[$notice])
                 && $r['category'] === 'media'
                 && in_array($r['kind'], ['media_processing_completed', 'media_processing_failed'], true)
             ) {
-                $r['fileName'] = $fileNames[$resourceKey];
+                $r['fileName'] = $fileNames[$notice];
             }
             $items[] = $r;
         }
@@ -210,15 +232,47 @@ final readonly class NotificationInboxService
         return $response;
     }
 
-    public function unreadCount(string $organizationId, string $personId, ?string $accountId = null): int
+    /**
+     * Check matching resources before pagination so neither counts nor offsets disclose hidden text.
+     * @param array<non-empty-string,string> $params
+     */
+    private function searchableTargets(AuthenticatedIdentity $identity, string $orgId, string $where, array $params): string
     {
-        return $this->access->countUnread(
-            'organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid)
-             AND (account_id IS NULL OR account_id = CAST(:account AS uuid)) AND ' . NotificationAccess::PERSONAL_VISIBILITY
-                . ' AND ' . NotificationAccess::BILLING_VISIBILITY,
-            [':org' => $organizationId, ':person' => $personId, ':account' => $accountId,
-                ':billingBinding' => $this->access->billingBinding($organizationId, $accountId)],
-        );
+        $visible = [];
+        $cursor = null;
+        do {
+            $after = $cursor === null ? '' : ' AND id > CAST(:after AS uuid)';
+            /** @var list<array<string,mixed>> $rows */
+            $rows = $this->db->createCommand(
+                'SELECT ' . NotificationAccess::RESOURCE_COLUMNS . ' FROM notifications.items
+                 WHERE resource_type IS NOT NULL AND resource_id IS NOT NULL AND ' . $where . $after . ' ORDER BY id LIMIT 250',
+                $cursor === null ? $params : [...$params, ':after' => $cursor],
+            )->queryAll();
+            if ($rows === []) {
+                break;
+            }
+            $access = $this->access->resolveResources($identity, $orgId, $rows, null);
+            foreach ($access['available'] as $id => $allowed) {
+                if ($allowed) {
+                    $visible[] = $id;
+                }
+            }
+            $cursor = (string) $rows[array_key_last($rows)]['id'];
+        } while (count($rows) === 250);
+
+        return '{' . implode(',', $visible) . '}';
+    }
+
+    public function unreadCount(string $organizationId, string $personId, string $accountId): int
+    {
+        try {
+            return $this->inboxUnreadCount(new AuthenticatedIdentity($accountId, $personId, '', [], [], null, null), $organizationId);
+        } catch (HttpError $error) {
+            if (!in_array($error->status, [403, 404], true)) {
+                throw $error;
+            }
+            return 0;
+        }
     }
 
     public function inboxUnreadCount(AuthenticatedIdentity $identity, string $organizationId, ?string $studentId = null): int
@@ -413,6 +467,7 @@ final readonly class NotificationInboxService
     /** @return array<string, mixed> */
     public function resolvePushClick(AuthenticatedIdentity $identity, string $token): array
     {
+        $this->access->availability->assertEnabled();
         $delivery = RealtimeService::assertUuid($token, 'delivery');
         $row = $this->db->createCommand(
             "SELECT n.organization_id::text AS org, n.id::text, n.parent_student_id::text AS student
@@ -436,7 +491,7 @@ final readonly class NotificationInboxService
             ['id' => $row['id'], 'includeArchived' => true, 'limit' => 1],
             is_string($student) ? $student : null,
         );
-        if ($list['items'] === []) {
+        if (($list['items'][0]['resourceAvailable'] ?? false) !== true) {
             throw new HttpError(404, 'not_found');
         }
         return [

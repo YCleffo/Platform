@@ -49,6 +49,13 @@ final class AccountDetailTest extends DatabaseTestCase
         self::assertSame($viewMembers, $detail['permissions']['view_members']);
         self::assertSame($manageMembers, $detail['permissions']['manage_members']);
         self::assertSame($manageOwnership, $detail['permissions']['manage_ownership']);
+        self::assertArrayNotHasKey('manage_account', $detail['permissions']);
+
+        $expanded = $this->service()->forUser($userId, $accountId, 'manage_account');
+        self::assertSame(in_array($role, ['owner', 'admin'], true), $expanded['permissions']['manage_account']);
+        self::assertSame(in_array($role, ['owner', 'billing'], true), $expanded['permissions']['manage_billing']);
+        unset($expanded['permissions']['manage_account']);
+        self::assertSame($detail, $expanded);
     }
 
     /** @return array<string, array{string, bool, bool, bool}> */

@@ -1,17 +1,31 @@
 import type { Router } from 'vue-router';
 import type { NotificationItem } from '@/shared/api/notificationsApi';
+import { chatLocation } from '@/modules/chat/chatLocation';
 
 export function notificationTarget(
   item: NotificationItem,
   router: Router,
-  roomsPath = '/chat',
+  scope?: {
+    organizationId: string;
+    parentStudentId?: string | null;
+    student?: boolean;
+    education?: boolean;
+  },
 ): string | null {
   if (item.resourceAvailable === false) return null;
-  let path = item.resourcePath;
+  if (item.parentStudentId && item.parentStudentId !== scope?.parentStudentId) return null;
   if (item.roomId) {
-    path = roomsPath + '/' + encodeURIComponent(item.roomId);
-    if (item.messageId) path += '?messageId=' + encodeURIComponent(item.messageId);
+    const surface = scope?.parentStudentId
+      ? { child: scope.parentStudentId, organization: scope.organizationId }
+      : scope?.student && router.hasRoute('education-student-thread')
+        ? 'student'
+        : scope?.education && router.hasRoute('education-thread')
+          ? 'teacher'
+          : 'workspace';
+    const target = chatLocation(surface, item.roomId, item.messageId);
+    return router.hasRoute(target.name) ? router.resolve(target).fullPath : null;
   }
+  const path = item.resourcePath;
   if (!path || !/^\/(?!\/)[^\\\s]*$/.test(path) || router.resolve(path).name === 'not-found')
     return null;
   return path;

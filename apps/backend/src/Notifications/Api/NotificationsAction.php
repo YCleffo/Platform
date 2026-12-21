@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Notifications\Api;
 
 use App\Api\Shared\ApiMessage;
+use App\Api\Shared\OrganizationInput;
 use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Security\Application\RateLimiterInterface;
@@ -48,13 +49,7 @@ final readonly class NotificationsAction
                 return $responses->success($notifications->resolvePushClick($identity, $id));
             }
 
-            $orgId = $request->getHeaderLine('X-Education-Organization');
-            if ($orgId === '') {
-                $orgId = (string) ($request->getHeaderLine('X-Platform-Organization') ?: ($body['organizationId'] ?? $query['organizationId'] ?? ''));
-            }
-            if ($orgId === '') {
-                throw new HttpError(400, 'missing_organization_header');
-            }
+            $orgId = OrganizationInput::Request->resolve($request);
             if (!$availability->ready()) {
                 $access->assertAccess($identity, $orgId);
                 return $responses->error(ApiMessage::HTTP_SERVICE_UNAVAILABLE, 503);

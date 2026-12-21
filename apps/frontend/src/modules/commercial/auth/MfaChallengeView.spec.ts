@@ -145,7 +145,11 @@ describe('MfaChallengeView', () => {
       rejectCode = reject;
     });
     const verify = vi.spyOn(auth, 'verifyMfa').mockReturnValueOnce(pending);
-    const wrapper = mount(MfaChallengeView, { global: { plugins: [router, i18n] } });
+    const wrapper = mount(MfaChallengeView, {
+      attachTo: document.body,
+      global: { plugins: [router, i18n] },
+    });
+    onTestFinished(() => wrapper.unmount());
 
     await wrapper.get('#mfa-code').setValue('123 456');
     await wrapper.get('form').trigger('submit');
@@ -155,12 +159,12 @@ describe('MfaChallengeView', () => {
     await flushPromises();
     expect(wrapper.get('#mfa-code').attributes('aria-invalid')).toBe('true');
     expect(wrapper.find('.mfa-pin--error').exists()).toBe(true);
+    expect(document.activeElement).toBe(wrapper.get('#mfa-code').element);
     expect((wrapper.get('#mfa-code').element as HTMLInputElement).value).toBe('');
 
     await wrapper.get('#mfa-code').setValue('6');
     expect(wrapper.find('.mfa-pin--error').exists()).toBe(false);
     expect(verify).toHaveBeenCalledOnce();
-    wrapper.unmount();
   });
 
   it('shows verified feedback before leaving the code screen', async () => {

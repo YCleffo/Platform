@@ -28,7 +28,8 @@ final readonly class ActivityAnalyticsService
         $targetPerson = is_string($rawPersonId) && $rawPersonId !== ''
             ? RealtimeService::assertUuid($rawPersonId, 'personId') : $personId;
 
-        if (!$this->access->policy()->canViewParticipantAnalytics($identity, $orgId, $targetPerson)) {
+        $excluded = $this->access->policy()->analyticsExclusions($identity, $orgId, $targetPerson);
+        if ($excluded === null || ($targetPerson !== $personId && !$this->access->participantActive($orgId, $targetPerson))) {
             throw new HttpError(403, 'access_denied');
         }
 
@@ -36,6 +37,11 @@ final readonly class ActivityAnalyticsService
         $where = 'organization_id = CAST(:org AS uuid) AND participant_person_id = CAST(:person AS uuid)';
         $params = [':org' => $orgId, ':person' => $targetPerson];
         $whereJoin = 'a.organization_id = CAST(:org AS uuid) AND a.participant_person_id = CAST(:person AS uuid)';
+        if ($excluded !== []) {
+            $where .= ' AND id <> ALL(CAST(:blocked AS uuid[]))';
+            $whereJoin .= ' AND a.id <> ALL(CAST(:blocked AS uuid[]))';
+            $params[':blocked'] = '{' . implode(',', $excluded) . '}';
+        }
         if ($rawPlugin !== null) {
             $where .= ' AND activity_id IN (SELECT id FROM activity.items WHERE organization_id = CAST(:org AS uuid) AND plugin_code = :pcode)';
             $whereJoin .= ' AND i.plugin_code = :pcode';
@@ -57,6 +63,18 @@ final readonly class ActivityAnalyticsService
                         THEN CAST(a.evaluation #>> '{metrics,incentiveCurrency}' AS integer) ELSE 0 END)
                     OVER (ORDER BY $completed, a.id ROWS UNBOUNDED PRECEDING) AS \"currencyTotal\""
             : '';
+        // Match the all-time personal record shown in the Education student portal.
+        // Expired partial attempts remain in the recent activity history.
+        $published = "state IN ('EVALUATED', 'COMPLETED') AND results_published_at IS NOT NULL";
+        $wpm = "COALESCE(NULLIF(evaluation #>> '{metrics,wpm}', '')::numeric, raw_score, 0)";
+        $accuracy = "COALESCE(NULLIF(evaluation #>> '{metrics,accuracy}', '')::numeric, percentage, 0)";
+        $typingSummary = $typing ? ",
+                count(*) FILTER (WHERE $published)::int AS \"typingResultCount\",
+                MAX($wpm) FILTER (WHERE $published)::float AS \"typingBestWpm\",
+                MAX($accuracy) FILTER (WHERE $published)::float AS \"typingBestAccuracy\",
+                ROUND(AVG($wpm) FILTER (WHERE $published), 1)::float AS \"typingAverageWpm\",
+                MAX(NULLIF(evaluation #>> '{metrics,consistency}', '')::numeric) FILTER (WHERE $published)::float AS \"typingBestConsistency\""
+            : '';
 
         $summary = $this->db->createCommand(
             "SELECT
@@ -64,7 +82,7 @@ final readonly class ActivityAnalyticsService
                 count(*) FILTER (WHERE $completedState)::int AS \"completedAttempts\",
                 count(*) FILTER (WHERE passed = true AND results_published_at IS NOT NULL)::int AS \"passedAttempts\",
                 ROUND(AVG(percentage) FILTER (WHERE $completedState AND results_published_at IS NOT NULL), 2) AS \"averagePercentage\",
-                MAX(percentage) FILTER (WHERE $completedState AND results_published_at IS NOT NULL) AS \"bestPercentage\"
+                MAX(percentage) FILTER (WHERE $completedState AND results_published_at IS NOT NULL) AS \"bestPercentage\" $typingSummary
              FROM activity.attempts
              WHERE {$where}",
             $params,
@@ -81,7 +99,7 @@ final readonly class ActivityAnalyticsService
                 CASE WHEN a.results_published_at IS NOT NULL THEN a.evaluation::text END AS \"evJson\",
                 $completed::text AS \"completedAt\" $reward
              FROM activity.attempts a
-             JOIN activity.items i ON i.id = a.activity_id
+             JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
              WHERE {$recentScope}
              ORDER BY $recentOrder LIMIT 30",
             $params,

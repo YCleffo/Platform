@@ -63,10 +63,8 @@ describe('admin modules directory', () => {
       expect(wrapper.findAll('button').some((button) => button.text() === 'Enable module')).toBe(
         false,
       );
-      await wrapper
-        .findAll('button')
-        .find((button) => button.text() === 'All modules')!
-        .trigger('click');
+      expect(wrapper.get('[data-page-back]').text()).toBe('All modules');
+      await wrapper.get('[data-page-back]').trigger('click');
       expect(wrapper.get<HTMLInputElement>('#config-module-search').element.value).toBe(
         '  EDUCATION  ',
       );

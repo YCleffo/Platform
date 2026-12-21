@@ -49,6 +49,7 @@ import {
   savedResultGuard,
 } from './educationGuards';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 import { educationUpload, educationDownload, educationPreviewSource } from './fileTransfer';
 import { ApiError, ApiResponseError } from '@/shared/api/errors';
 import {
@@ -74,7 +75,7 @@ async function get<T>(
     checked(
       await coreAdminHttp.request<unknown>(`/education${path}`, {
         signal: requestSignal,
-        headers: organization ? { 'X-Education-Organization': organization } : {},
+        headers: organizationHeaders(organization),
       }),
       guard,
       path,
@@ -94,7 +95,7 @@ async function write<T>(
       await coreAdminHttp.request<unknown>(`/education${path}`, {
         method,
         body,
-        headers: { 'X-Education-Organization': organization },
+        headers: organizationHeaders(organization),
       }),
       guard,
       path,

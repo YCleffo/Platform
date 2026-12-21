@@ -26,6 +26,7 @@ function createBottomNavigation(
   owner: () => string,
   primary: () => BottomNavItem[],
   additional: () => BottomNavItem[],
+  sectionDefaults: () => string[] = () => [],
 ) {
   const storageKey = computed(() => `platform.bottomNav.v1.${owner()}`);
   const order = shallowRef<string[]>([]);
@@ -67,7 +68,9 @@ function createBottomNavigation(
       .slice(0, maxBottomPages);
   const items = computed(() => {
     const selected = resolve(order.value);
-    return selected.length ? selected : primary().slice(0, maxBottomPages);
+    if (selected.length) return selected;
+    const contextual = resolve(sectionDefaults());
+    return contextual.length ? contextual : primary().slice(0, maxBottomPages);
   });
   const names = computed(() => items.value.map((item) => item.routeName));
   const available = computed(() =>

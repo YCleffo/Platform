@@ -95,7 +95,7 @@ SQL, [$user->id(), $label, $record]);
             $owner = $db->fetchAssociative(<<<'SQL'
 SELECT u.id, u.email_normalized, k.id AS passkey_id
 FROM commercial.control_user_passkeys k JOIN commercial.control_users u ON u.id=k.control_user_id
-WHERE k.credential->>'publicKeyCredentialId'=? AND k.revoked_at IS NULL AND u.status='active'
+WHERE k.credential->>'publicKeyCredentialId'=? AND k.revoked_at IS NULL AND u.status='active' AND u.archived_at IS NULL
 FOR UPDATE OF u
 SQL, [Base64UrlSafe::encodeUnpadded($key->rawId)]);
             if ($owner === false) {
@@ -150,7 +150,7 @@ SQL, [Base64UrlSafe::encodeUnpadded($key->rawId)]);
 
     private function requireMutation(ControlUserPrincipal $user): void
     {
-        $active = $this->db->fetchOne("SELECT 1 FROM commercial.control_users WHERE id=? AND status='active' FOR UPDATE", [$user->id()]);
+        $active = $this->db->fetchOne("SELECT 1 FROM commercial.control_users WHERE id=? AND status='active' AND archived_at IS NULL FOR UPDATE", [$user->id()]);
         if (!$active || !$this->db->fetchOne(<<<'SQL'
 SELECT 1 FROM commercial.control_sessions WHERE id=? AND control_user_id=? AND revoked_at IS NULL
  AND access_expires_at > clock_timestamp() AND expires_at > clock_timestamp() FOR UPDATE

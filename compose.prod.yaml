@@ -65,6 +65,9 @@ services:
       APP_DEBUG: "0"
       XDEBUG_MODE: "off"
       LOCAL_MAIL_ENABLED: "false"
+      WORKSPACE_IDENTITY_ORIGIN: ${WORKSPACE_IDENTITY_ORIGIN:-}
+      MEDIA_WORKER_ENABLED: "true"
+      MEDIA_WORKER_REQUIRED: "true"
     volumes: !override
       - ./deployment/privacy:/run/privacy:ro
     depends_on: !override
@@ -109,6 +112,7 @@ services:
       XDEBUG_MODE: "off"
       LOCAL_MAIL_ENABLED: "false"
       MEDIA_WORKER_ENABLED: "true"
+      MEDIA_WORKER_REQUIRED: "true"
     volumes: !override
       - ./deployment/privacy:/run/privacy:ro
     stop_grace_period: 60s
@@ -128,6 +132,7 @@ services:
       APP_ENV: prod
       APP_DEBUG: "0"
       XDEBUG_MODE: "off"
+      WORKSPACE_IDENTITY_ORIGIN: ${WORKSPACE_IDENTITY_ORIGIN:-}
     volumes: !override
       - ./deployment/privacy:/run/privacy:ro
     stop_grace_period: 15s

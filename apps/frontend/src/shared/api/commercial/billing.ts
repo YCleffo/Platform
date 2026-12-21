@@ -24,6 +24,7 @@ import type {
 import {
   isRecord,
   isString,
+  isUuid,
   isNullableString,
   isAutoRenewalDisabled,
   isBillingProfileResult,
@@ -94,6 +95,12 @@ function isRecipientPage(value: unknown): value is BillingRecipientPage {
                 !!row.organization_id))),
     )
   );
+}
+
+export interface PaymentReturnStatus {
+  payment_id: string;
+  account_id: string;
+  status: 'pending' | 'succeeded' | 'cancelled';
 }
 
 export interface CommercialBillingApi {
@@ -175,8 +182,22 @@ export interface CommercialBillingApi {
 
 const accountBase = (accountId: string) => `/accounts/${encodeURIComponent(accountId)}`;
 
-export function createCommercialBillingApi(http: HttpClient): CommercialBillingApi {
+export function createCommercialBillingApi(http: HttpClient): CommercialBillingApi & {
+  paymentReturnStatus(paymentId: string, signal: AbortSignal): Promise<PaymentReturnStatus>;
+} {
   return {
+    paymentReturnStatus: (paymentId, signal) =>
+      http.get<PaymentReturnStatus>(`/me/payments/${encodeURIComponent(paymentId)}/return`, {
+        signal,
+        validate: (value: unknown): value is PaymentReturnStatus =>
+          isRecord(value) &&
+          isUuid(value.payment_id) &&
+          value.payment_id === paymentId &&
+          isUuid(value.account_id) &&
+          (value.status === 'pending' ||
+            value.status === 'succeeded' ||
+            value.status === 'cancelled'),
+      }),
     recipients: (accountId, offset, signal) =>
       http.get<BillingRecipientPage>(`${accountBase(accountId)}/billing-recipients`, {
         query: { offset },

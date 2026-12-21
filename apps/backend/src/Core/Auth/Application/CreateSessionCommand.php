@@ -33,5 +33,6 @@ final readonly class CreateSessionCommand
         public ?string $geoRegion = null,
         public ?string $geoCity = null,
         public ?string $geoTimezone = null,
+        public ?string $externalSessionRef = null,
     ) {}
 }

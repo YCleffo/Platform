@@ -16,10 +16,10 @@ defineProps<{ plan: Plan; target: RouteLocationRaw; comparable: boolean }>();
   <AppCard
     as="article"
     class="plan"
-    stacked
+    :heading="plan.name"
+    heading-as="h2"
   >
-    <header class="plan__header">
-      <h2 class="plan__name">{{ plan.name }}</h2>
+    <template #header-actions>
       <AppIconButton
         class="plan__details"
         size="s"
@@ -29,7 +29,7 @@ defineProps<{ plan: Plan; target: RouteLocationRaw; comparable: boolean }>();
       >
         <FileText size="var(--icon-control)" />
       </AppIconButton>
-    </header>
+    </template>
 
     <PlanPrices
       :prices="plan.prices"
@@ -37,7 +37,7 @@ defineProps<{ plan: Plan; target: RouteLocationRaw; comparable: boolean }>();
     />
     <AppDivider />
     <PlanFeatureList :features="plan.features" />
-    <footer class="plan__actions">
+    <template #actions>
       <AppButton
         class="plan__cta"
         :to="target"
@@ -57,30 +57,6 @@ defineProps<{ plan: Plan; target: RouteLocationRaw; comparable: boolean }>();
       >
         {{ $t('plans.compare') }}
       </AppButton>
-    </footer>
+    </template>
   </AppCard>
 </template>
-
-<style scoped>
-.plan__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-8);
-}
-
-.plan__name {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: var(--type-h2-size);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-  letter-spacing: var(--type-h2-tracking);
-}
-
-.plan__actions {
-  display: grid;
-  gap: var(--space-8);
-  margin-block-start: auto;
-}
-</style>

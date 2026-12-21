@@ -122,6 +122,100 @@ describe('TypingArenaPlugin', () => {
     expect(input.element.value).toBe('ab');
   });
 
+  it('tracks the next key without injecting input and retains the draft across records navigation', async () => {
+    const wrapper = mount(TypingArenaPlugin, {
+      global,
+      props: {
+        exercise: { promptText: 'a0B', submode: 'words', mode: 'words', language: 'en' },
+        config: { mode: 'words', submode: 'words', timeLimitSeconds: 60 },
+        history: [
+          {
+            id: 'recent',
+            metrics: { wpm: 10, accuracy: 80, mode: 'words' },
+            completedAt: '2026-11-27T00:00:00Z',
+          },
+        ],
+        summary: {
+          totalAttempts: 42,
+          completedAttempts: 42,
+          passedAttempts: 42,
+          averagePercentage: 80,
+          bestPercentage: 100,
+          typingResultCount: 42,
+          typingBestWpm: 93,
+          typingBestAccuracy: 100,
+          typingAverageWpm: 40,
+          currencyBalance: 25,
+        },
+      },
+    });
+    try {
+      const input = wrapper.get('textarea');
+      expect(wrapper.get('[data-key-code="KeyA"]').classes()).toContain(
+        'typing-keyboard__key--next',
+      );
+      await input.trigger('keydown', { code: 'KeyA', key: 'a' });
+      expect(wrapper.get('[data-key-code="KeyA"]').classes()).toContain(
+        'typing-keyboard__key--pressed',
+      );
+      expect(input.element.value).toBe('');
+      await input.setValue('a');
+      expect(wrapper.get('[data-key-code="Digit0"]').classes()).toContain(
+        'typing-keyboard__key--next',
+      );
+      const tabs = wrapper.findAll('[role="tab"]');
+      await tabs[1]!.trigger('click');
+      expect(wrapper.get('.uact-arena__history .app-metric-grid').text()).toContain('93');
+      expect(wrapper.get('.uact-arena__history .app-metric-grid').text()).toContain('42');
+      expect(wrapper.get('.uact-arena__history .app-metric-grid').text()).toContain('25');
+      await wrapper.setProps({ historyLoading: true });
+      expect(wrapper.find('[data-typing-stat="best"]').exists()).toBe(false);
+      await wrapper.setProps({
+        historyLoading: false,
+        summary: { ...wrapper.props('summary')!, typingResultCount: 43, typingBestWpm: 120 },
+      });
+      expect(wrapper.get('[data-typing-stat="best"] strong').text()).toBe('120');
+      expect(wrapper.get('[data-typing-stat="total"] strong').text()).toBe('43');
+      await tabs[0]!.trigger('click');
+      expect(wrapper.get('textarea').element.value).toBe('a');
+      expect(wrapper.emitted('restart')).toBeUndefined();
+      expect(wrapper.emitted('submit')).toBeUndefined();
+      const keyboardToggle = wrapper.get(
+        'button[aria-label="' + i18n.global.t('activity.typingHideKeyboard') + '"]',
+      );
+      await keyboardToggle.trigger('click');
+      expect(wrapper.find('.typing-keyboard').exists()).toBe(false);
+      expect(wrapper.get('textarea').element.value).toBe('a');
+      await wrapper
+        .get('button[aria-label="' + i18n.global.t('activity.typingShowKeyboard') + '"]')
+        .trigger('click');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('requests a server exercise for Python and a server-owned repeat', async () => {
+    const wrapper = mount(TypingArenaPlugin, {
+      global,
+      props: { exercise: { promptText: 'abc', submode: 'words', mode: 'words', language: 'ru' } },
+    });
+    try {
+      await wrapper
+        .findAll('[role="tab"]')
+        .find((tab) => tab.text().includes('Python'))!
+        .trigger('click');
+      const config = wrapper.emitted('restart')?.[0]?.[0];
+      expect(config).toMatchObject({ mode: 'python', submode: 'words', language: 'en' });
+      const restart = wrapper
+        .findAll('button')
+        .find((button) => button.text() === i18n.global.t('activity.typingRestart'))!;
+      await restart.trigger('click');
+      expect(wrapper.emitted('repeat')).toHaveLength(1);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('locks mode controls when assigned and renders results screen with SVG chart', async () => {
     const evaluatedAttempt: ActivityAttempt = {
       id: 'att-1',
@@ -186,7 +280,7 @@ describe('TypingArenaPlugin', () => {
 
     expect(wrapper.find('.uact-arena__toolbar').exists()).toBe(false);
     expect(wrapper.find('.uact-arena__results').exists()).toBe(true);
-    expect(wrapper.find('svg.uact-arena__chart').exists()).toBe(true);
+    expect(wrapper.find('svg.app-time-series__svg').exists()).toBe(true);
     expect(wrapper.text()).toContain('55');
     expect(wrapper.text()).toContain('275');
   });

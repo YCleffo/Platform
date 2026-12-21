@@ -30,17 +30,25 @@ internal static class RecoveryChecks
             ("another SID cannot end current session", SessionEndAuthorization),
             ("administrator cannot end a different session", SessionMismatch),
             ("managed SID requests end through actual agent endpoint", ManagedSessionEnd),
+            ("revoked credentials disable and block local end", RevokedSessionCannotEnd),
+            ("unexpected API replies preserve the IPC service and its state", UnexpectedServiceReply),
             ("offline end request preserves active state and files", OfflineEndPreservesState),
             ("recovery session rejects local end request", RecoverySessionCannotEnd),
-            ("unrelated user sees no student identity or private error", ReadStatusRedaction),
+            ("unrelated user sees no student identity, transfer progress or private error", ReadStatusRedaction),
             ("IPC available actions match actual enrollment guards", EnrollmentActionConsistency),
             ("account names distinguish identical ID prefixes", AccountIdentityUniqueness),
             ("test profiles isolate A to B to A sessions", TestProfileIsolation),
             ("native profile operation is disabled by default", NativeGuardRejects),
             ("logon broker rejects non-SYSTEM peers before native operations", LogonBrokerAuthorization),
             ("state progress uses the backend camelCase wire contract", StateProgressWireContract),
+            ("IPC heartbeat matches the worker contract and rejects a different device", HeartbeatWireContract),
+            ("a state receipt must match both the session and the transition", StateReceiptMatchesRequest),
+            ("a command receipt must identify the acknowledged operation", CommandReceiptMatchesRequest),
             ("server manifest reads the documented sizeBytes field", ServerManifestWireContract),
             ("HTTP timeouts retry while caller cancellation stops", TimeoutIsNotShutdown),
+            ("agent endpoint validation agrees with installer restrictions", EndpointRestrictions),
+            ("any failed service worker cancels and drains its siblings", WorkerSupervision),
+            ("service shutdown drains canceled workers without reporting an error", NormalServiceShutdown),
             ("repository contains only the canonical Platform agent", CanonicalRepository),
         };
         var failures = 0;
@@ -121,6 +129,8 @@ internal static class RecoveryChecks
         using var fixture = new Fixture();
         fixture.State.EnrollmentState = "revoked";
         fixture.State.Credential = "revoked-device-token";
+        fixture.State.DeviceNumber = "old number";
+        fixture.State.ClassroomName = "old classroom";
         Error("enrollment_revoked", await fixture.Handler.HandleAsync(Request("confirm_enrollment"), Admin, default));
         Equal(0, fixture.Http.Calls.Count);
         var status = await fixture.Handler.HandleAsync(Request("status"), Admin, default);
@@ -131,6 +141,8 @@ internal static class RecoveryChecks
         Equal("api/device-agent/enroll", fixture.Http.Calls.Single().Path);
         Equal("replacement-token", StateJournal.Load(fixture.Root).Credential);
         Equal("confirmed", fixture.State.EnrollmentState);
+        True(reply.State!.DeviceNumber is null && reply.State.ClassroomName is null, "new binding inherited another device's name");
+        True(reply.State.ServerConnected, "the server just verified the enrollment");
     }
 
     private static async Task SessionEndAuthorization()
@@ -159,6 +171,38 @@ internal static class RecoveryChecks
         Equal(SessionStateMachine.Ending, fixture.State.DesiredStatus);
         Equal(SessionStateMachine.Ending, StateJournal.Load(fixture.Root).DesiredStatus);
         Equal(0, fixture.Sessions.SystemCalls, "IPC must ask the authenticated backend before local destructive actions.");
+        True(!reply.State!.CanEndSession, "the accepted request should not be offered again");
+        var duplicate = await fixture.Handler.HandleAsync(Request("end_session", session: Session), Owner, default);
+        True(duplicate.Ok && !duplicate.State!.CanEndSession);
+        Equal(1, fixture.Http.Calls.Count, "a confirmed end must not be sent twice");
+    }
+
+    private static async Task RevokedSessionCannotEnd()
+    {
+        using var fixture = new Fixture(active: true);
+        fixture.State.EnrollmentState = "revoked";
+        var reply = await fixture.Handler.HandleAsync(Request("status"), Owner, default);
+        True(!reply.State!.CanEndSession, "a revoked device cannot end a session");
+        Error("enrollment_revoked", await fixture.Handler.HandleAsync(Request("end_session", session: Session), Owner, default));
+        Equal(0, fixture.Http.Calls.Count);
+        Equal(SessionStateMachine.Active, fixture.State.SessionStatus);
+    }
+
+    private static async Task UnexpectedServiceReply()
+    {
+        using var fixture = new Fixture(active: true);
+        foreach (var response in new[] {
+            """{"data":{"sessionId":"another","ending":true}}""",
+            """{"data":{}}""",
+            "not JSON"
+        })
+        {
+            fixture.Http.Response = response;
+            Error("service_operation_failed", await fixture.Handler.HandleAsync(Request("end_session", session: Session), Owner, default));
+            var status = await fixture.Handler.HandleAsync(Request("status"), Owner, default);
+            True(status.Ok && status.State!.SessionId == Session, "the same session must still be readable");
+            Equal(null, fixture.State.DesiredStatus);
+        }
     }
 
     private static async Task OfflineEndPreservesState()
@@ -188,15 +232,18 @@ internal static class RecoveryChecks
     {
         using var fixture = new Fixture(active: true);
         fixture.State.LastError = new SessionError("private", "student-private-error", DateTimeOffset.UtcNow);
+        fixture.State.Progress = new SessionProgress("sync_out", 3, 5);
         var other = await fixture.Handler.HandleAsync(Request("status"), Other, default);
         True(other.Ok);
         Equal(null, other.State!.SessionId);
         Equal(null, other.State.StudentId);
         Equal(null, other.State.LastError);
+        Equal(null, other.State.Progress);
         True(!other.State.CanEndSession);
         var own = await fixture.Handler.HandleAsync(Request("status"), Owner, default);
         Equal(Student, own.State!.StudentId);
         Equal("private", own.State.LastError!.Code);
+        Equal(3, own.State.Progress!.Completed);
     }
 
     private static async Task EnrollmentActionConsistency()
@@ -210,6 +257,12 @@ internal static class RecoveryChecks
         fixture.State.DocumentsRoot = Path.Combine(fixture.Root, "Documents");
         status = await fixture.Handler.HandleAsync(Request("status"), Admin, default);
         True(!status.State!.CanEnroll, "The UI must not offer enrollment while unsynchronized Documents exist.");
+        fixture.State.DocumentsRoot = null;
+        fixture.State.SessionStatus = SessionStateMachine.RecoveryRequired;
+        status = await fixture.Handler.HandleAsync(Request("status"), Admin, default);
+        True(!status.State!.CanEnroll);
+        Error("enrollment_blocked", await fixture.Handler.HandleAsync(Request("enroll", "code"), Admin, default));
+        Equal(0, fixture.Http.Calls.Count);
     }
 
     private static Task AccountIdentityUniqueness()
@@ -297,6 +350,100 @@ internal static class RecoveryChecks
         True(!progress.TryGetProperty("Stage", out _), "PascalCase progress is rejected by the real PHP API.");
     }
 
+    private static async Task HeartbeatWireContract()
+    {
+        using var fixture = new Fixture(active: true);
+        fixture.State.DeviceId = "device-1";
+        fixture.State.Progress = new SessionProgress("sync_in", 2, 4);
+        fixture.State.RequireRetry($"session:{Session}");
+        fixture.Http.Response = """{"data":{"status":"ok","session":null,"device":{"id":"device-1","number":"17","name":"PC","enrollmentState":"confirmed","classroomName":"North"}}}""";
+        var reply = await fixture.Handler.HandleAsync(Request("confirm_enrollment"), Admin, default);
+        True(reply.Ok);
+        Equal("17", reply.State!.DeviceNumber);
+        Equal("North", reply.State.ClassroomName);
+        using var body = JsonDocument.Parse(fixture.Http.Calls.Single().Body);
+        var state = body.RootElement.GetProperty("state");
+        Equal(AgentIdentity.WireVersion, state.GetProperty("version").GetString());
+        True(state.GetProperty("testAdapter").GetBoolean());
+        True(!state.GetProperty("machineReady").GetBoolean());
+        True(state.GetProperty("hasUnfinishedDocuments").GetBoolean());
+        Equal(Session, state.GetProperty("sessionId").GetString());
+        Equal(2, state.GetProperty("progress").GetProperty("completed").GetInt32());
+        True(!state.TryGetProperty("credential", out _));
+
+        var contract = Path.Combine(RepositoryHygiene.FindRoot(), "contracts", "openapi", "device-management.yaml");
+        using var document = JsonDocument.Parse(File.ReadAllText(contract));
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        var fields = schemas.GetProperty("AgentHeartbeatRequest").GetProperty("properties")
+            .GetProperty("state").GetProperty("properties");
+        foreach (var member in state.EnumerateObject())
+            True(fields.TryGetProperty(member.Name, out _), $"Missing heartbeat field in OpenAPI: {member.Name}");
+        Equal("boolean", fields.GetProperty("machineReady").GetProperty("type").GetString());
+        var assignment = schemas.GetProperty("AgentSession").GetProperty("properties").GetProperty("session");
+        Equal(schemas.GetProperty("AgentHeartbeat").GetProperty("properties").GetProperty("session")
+            .GetProperty("$ref").GetString(), assignment.GetProperty("$ref").GetString());
+        var assignmentData = schemas.GetProperty("AgentSessionState");
+        True(assignmentData.GetProperty("nullable").GetBoolean(), "An idle device has no current assignment.");
+        var statuses = assignmentData.GetProperty("properties").GetProperty("status").GetProperty("enum");
+        foreach (var status in SessionStateMachine.KnownStates)
+            True(statuses.EnumerateArray().Any(item => item.GetString() == status), $"Missing session status in OpenAPI: {status}");
+
+        foreach (var malformed in new[] {
+            """{"data":{"status":"ok"}}""",
+            """{"data":{"status":"ok","session":false}}""",
+            """{"data":{"status":"ok","session":null,"device":{"id":"device-2","number":"99"}}}""",
+        })
+        {
+            fixture.Http.Response = malformed;
+            var failure = await fixture.Handler.HandleAsync(Request("confirm_enrollment"), Admin, default);
+            Error("service_operation_failed", failure);
+            True(!failure.State!.ServerConnected);
+            Equal("17", failure.State.DeviceNumber);
+            Equal(Session, failure.State.SessionId);
+        }
+    }
+
+    private static async Task StateReceiptMatchesRequest()
+    {
+        using var transport = new StubHttp();
+        using var http = new HttpClient(transport) { BaseAddress = new Uri("http://127.0.0.1/") };
+        var client = new AgentApiClient(http);
+        foreach (var receipt in new[] {
+            new { sessionId = Guid.NewGuid().ToString(), status = "CLOSED" },
+            new { sessionId = Session, status = "CLEANUP" },
+        })
+        {
+            transport.Response = JsonSerializer.Serialize(new { data = receipt });
+            try
+            {
+                await client.ReportSessionStateAsync("credential", Session, "CLOSED", default);
+                throw new InvalidOperationException("The client accepted a receipt for a different operation.");
+            }
+            catch (AgentIntegrityException) { }
+        }
+    }
+
+    private static async Task CommandReceiptMatchesRequest()
+    {
+        using var transport = new StubHttp();
+        using var http = new HttpClient(transport) { BaseAddress = new Uri("http://127.0.0.1/") };
+        var client = new AgentApiClient(http);
+        var command = Guid.NewGuid().ToString();
+        foreach (var receipt in new[] {
+            new { commandId = Guid.NewGuid().ToString(), acknowledged = true },
+            new { commandId = command, acknowledged = false },
+        })
+        {
+            transport.Response = JsonSerializer.Serialize(new { data = receipt });
+            try
+            {
+                await client.AcknowledgeAsync("credential", command, default);
+                throw new InvalidOperationException("The client accepted a mismatched command acknowledgement.");
+            }
+            catch (AgentIntegrityException) { }
+        }
+    }
+
     private static async Task ServerManifestWireContract()
     {
         using var transport = new StubHttp { Response = """{"data":{"version":0,"entries":[{"fileId":"01961be3-2d44-7000-8000-000000000001","path":"work.txt","versionId":"01961be3-2d44-7000-8000-000000000002","version":1,"sizeBytes":26,"sha256":"b198d02b0b916523b0aabbd22c820acfdfb73020c0cd26f707a786ad7b69427e"}]}}""" };
@@ -304,6 +451,67 @@ internal static class RecoveryChecks
         var manifest = await new AgentApiClient(http).GetManifestAsync("credential", default);
         Equal(26L, manifest.Entries.Single().Size);
         Equal("work.txt", manifest.Entries.Single().Path);
+    }
+
+    private static async Task WorkerSupervision()
+    {
+        foreach (var failingIndex in new[] { 0, 1, 2 })
+        {
+            using var shutdown = new CancellationTokenSource();
+            var failed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var workers = Enumerable.Range(0, 3).Select(index => index == failingIndex
+                ? failed.Task : Task.Delay(Timeout.Infinite, shutdown.Token)).ToArray();
+            var supervised = Program.SuperviseWorkersAsync(shutdown, workers);
+            True(!supervised.IsCompleted);
+            failed.SetException(new IOException("test worker stopped"));
+            try
+            {
+                await supervised.WaitAsync(TimeSpan.FromSeconds(2));
+                throw new InvalidOperationException("The worker failure was hidden.");
+            }
+            catch (IOException failure) when (failure.Message == "test worker stopped") { }
+            True(shutdown.IsCancellationRequested);
+            True(workers.All(worker => worker.IsCompleted), "All sibling workers must finish before the service returns.");
+        }
+    }
+
+    private static async Task NormalServiceShutdown()
+    {
+        using var shutdown = new CancellationTokenSource();
+        var polling = Task.Delay(Timeout.Infinite, shutdown.Token);
+        var ipc = Task.Delay(Timeout.Infinite, shutdown.Token);
+        var supervised = Program.SuperviseWorkersAsync(shutdown, polling, ipc);
+        shutdown.Cancel();
+        await supervised.WaitAsync(TimeSpan.FromSeconds(2));
+        True(polling.IsCanceled && ipc.IsCanceled);
+
+        using var unexpected = new CancellationTokenSource();
+        try
+        {
+            await Program.SuperviseWorkersAsync(unexpected, Task.CompletedTask, Task.Delay(Timeout.Infinite, unexpected.Token));
+            throw new InvalidOperationException("Short-lived worker returned without an error.");
+        }
+        catch (InvalidOperationException failure) when (failure.Message == "An agent worker stopped unexpectedly.") { }
+        True(unexpected.IsCancellationRequested);
+    }
+
+    private static Task EndpointRestrictions()
+    {
+        foreach (var (endpoint, allowLocalHttp) in new[] {
+            ("http://example.invalid/", true), ("https://test@example.invalid/", true),
+            ("https://example.invalid/?x=1", true), ("https://example.invalid/#config", true),
+            ("ftp://example.invalid/", true), ("relative", true), ("http://127.0.0.1:8080/", false),
+        })
+        {
+            try { using var rejected = AgentApiClient.CreateHttpClient(endpoint, allowLocalHttp); }
+            catch (InvalidOperationException) { continue; }
+            throw new InvalidOperationException("The service accepted an invalid endpoint.");
+        }
+        using var dev = AgentApiClient.CreateHttpClient("http://127.0.0.1:8080", true);
+        Equal("http://127.0.0.1:8080/", dev.BaseAddress!.AbsoluteUri);
+        using var remote = AgentApiClient.CreateHttpClient("https://example.invalid/platform", false);
+        Equal("https://example.invalid/platform/", remote.BaseAddress!.AbsoluteUri);
+        return Task.CompletedTask;
     }
 
     private static async Task TimeoutIsNotShutdown()

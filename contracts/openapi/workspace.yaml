@@ -1,19 +1,21 @@
 openapi: 3.0.3
 info:
   title: Platform Universal Workspace API
-  version: 1.0.0
+  version: 1.2.0
   description: >-
-    Универсальный Workspace Dashboard (provider-based), единый FTS/trigram поиск с ACL-изоляцией,
-    Action Engine (включая отложенные и обратимые операции с 10-секундным окном Undo и CAS),
-    единая корзина (Trash с 409 restore_conflict и очисткой S3), центр операций,
-    отмена загрузки медиа и расширенный центр уведомлений.
+    Сводка, поиск, настройки, операции и корзина используют текущий Bearer Core.
+    Для работы в организации нужны активное членство, workspace.use и доступ к ресурсу.
+    Передавайте X-Platform-Organization. Совместимые источники — X-Education-Organization,
+    organizationId в строке запроса или теле. Все явно заданные значения должны совпадать.
+    Контекст и личные настройки доступны без выбранной организации.
+    Содержимое ответов относится к текущей сессии, учётной записи и выбранной организации.
 security:
-  - bearerAuth: {}
+  - bearerAuth: []
 paths:
   /api/workspace/context:
     get:
       summary: Получить свои организации и включённые модули без выбора организации
-      description: Не включает чужие организации даже для администратора. Наличие модуля не заменяет проверку разрешений на его маршрутах и в API.
+      description: Возвращает только активные членства пользователя. Доступ к функциям каждого модуля проверяется отдельно.
       responses:
         "200":
           description: Активные членства текущей учётной записи Core и коды включённых модулей
@@ -43,114 +45,104 @@ paths:
                         items: { type: string }
                       notificationsAvailable:
                         type: boolean
-                        description: Готовность схемы уведомлений и зависимостей чата. Не заменяет проверку разрешений и членства.
-        "401":
-          description: Требуется сессия Core
+                        description: Готовность уведомлений и зависимостей чата. Отображение центра уведомлений требует notifications.use.
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "503": { $ref: '#/components/responses/Unavailable' }
   /api/workspace/dashboard:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
     get:
-      summary: Получить агрегированный workspace dashboard с учётом модулей и прав
+      summary: Получить сводку по доступным разделам
+      description: >-
+        Без параметров сводка объединяет разрешённые виджеты организации.
+        В режиме ученика или родителя возвращаются только учебные блоки и доступные уведомления.
+        Для ученика обязателен виджет education.student, для родителя education.overview.
+        Недоступные дополнительные поставщики перечислены в unavailableProviders.
       parameters:
         - in: query
           name: view
-          description: Возвращает учебный обзор и уведомления для активной учётной записи ученика в выбранной организации.
-          schema:
-            type: string
-            enum: [student]
+          description: Выбрать собственный учебный обзор по действующей привязке ученика.
+          schema: { type: string, enum: [student] }
         - in: query
           name: studentId
-          description: Выбранный ребёнок для родительского обзора.
-          schema:
-            type: string
-            format: uuid
+          description: Выбрать ребёнка с подтверждённым доступом родителя. Используется отдельно от view=student.
+          schema: { type: string, format: uuid }
       responses:
         "200":
-          description: Обзор с доступными виджетами. Поле unavailableProviders перечисляет поставщиков, которые временно не вернули данные.
-        "401":
-          description: Требуется аутентификация
-        "403":
-          description: Доступ запрещён
-  /api/workspace/search:
-    get:
-      summary: Единый RU/EN FTS и trigram поиск с нулевой утечкой между организациями и ролями
-      parameters:
-        - in: query
-          name: q
-          required: true
-          schema:
-            type: string
-        - in: query
-          name: category
-          schema:
-            type: string
-        - in: query
-          name: scope
-          schema:
-            type: string
-            enum: [organization, global, current_org, all]
-        - in: query
-          name: limit
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 50
-            default: 20
-        - in: query
-          name: offset
-          schema:
-            type: integer
-            minimum: 0
-            default: 0
-      responses:
-        "200":
-          description: Результаты и фасеты
+          description: Сводка и состояние поставщиков данных
           content:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required: [status, data]
                 properties:
+                  status: { type: string, enum: [success] }
                   data:
-                    type: object
-                    required: [query, scope, category, items, total, limit, offset, hasMore, facets]
-                    properties:
-                      query: { type: string }
-                      scope: { type: string, enum: [organization, global] }
-                      category: { type: string, nullable: true }
-                      limit: { type: integer }
-                      offset: { type: integer }
-                      total: { type: integer, minimum: 0 }
-                      hasMore:
-                        type: boolean
-                        description: Доступна следующая страница в пределах первых 200 результатов ранжирования.
-                      facets:
-                        type: object
-                        additionalProperties: { type: integer, minimum: 0 }
-                      items:
-                        type: array
-                        items:
-                          type: object
-                          required: [id, entityType, entityId, category, title, route]
-                          properties:
-                            id: { type: string }
-                            entityType: { type: string }
-                            entityId: { type: string }
-                            category: { type: string }
-                            title: { type: string }
-                            subtitle: { type: string }
-                            snippet: { type: string }
-                            route: { type: string }
-                            module: { type: string }
-                            organizationId: { type: string, format: uuid }
-                            updatedAt: { type: string, nullable: true }
-                            score: { type: number }
-        "401":
-          description: Требуется аутентификация
-        "403":
-          description: Доступ запрещён
+                    $ref: '#/components/schemas/Dashboard'
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "422":
+          description: Одновременно переданы view=student и studentId (invalid_input) или указан некорректный UUID (invalid_uuid).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+  /api/workspace/search:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      summary: Найти доступные объекты и разделы
+      description: >-
+        Права и доступ к ресурсу проверяются до подсчёта результатов.
+        Для перехода используйте route результата и его organizationId.
+        Уточните запрос после первых 200 совпадений.
+      parameters:
+        - in: query
+          name: q
+          required: true
+          description: Поиск использует первые 200 символов после удаления крайних пробелов. Пустая строка даёт пустой результат.
+          schema: { type: string }
+        - in: query
+          name: category
+          description: >-
+            Без фильтра или при all поиск охватывает все доступные категории. Фильтр documents объединяет
+            личный Диск и учебные документы. Параметр files ограничивает поиск учебными файлами Storage.
+            Совместимые имена users, orgs и tests соответствуют people, organizations и activities.
+            Параметры students, teachers, groups, lessons и homework выбирают конкретный тип Education.
+          schema:
+            type: string
+            enum: [all, sections, people, organizations, education, activities, documents, chats, messages, devices, users, orgs, tests, files, students, teachers, groups, lessons, homework]
+        - in: query
+          name: scope
+          description: organization и current_org выбирают текущую организацию. global и all охватывают только организации с активным членством пользователя.
+          schema: { type: string, enum: [organization, global, current_org, all], default: organization }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        "200":
+          description: Страница результатов и счётчики доступных категорий
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, enum: [success] }
+                  data:
+                    $ref: '#/components/schemas/SearchPage'
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "422": { $ref: '#/components/responses/InvalidInput' }
+        "503": { $ref: '#/components/responses/Unavailable' }
   /api/workspace/preferences:
     parameters:
       - in: header
-        name: X-Education-Organization
+        name: X-Platform-Organization
         required: false
         description: Опускается для личных настроек аккаунта. Настройки организации требуют действующего членства и права workspace.use.
         schema: { type: string, format: uuid }
@@ -158,131 +150,279 @@ paths:
       summary: Прочитать настройки рабочего пространства пользователя
       description: Без организации возвращает только личные настройки текущего аккаунта.
       responses:
-        "200":
-          $ref: '#/components/responses/Preferences'
+        "200": { $ref: '#/components/responses/Preferences' }
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "503": { $ref: '#/components/responses/Unavailable' }
     put:
-      summary: Сохранить настройку рабочего пространства пользователя
-      description: Без организации допустим только явно указанный scope global.
+      summary: Сохранить личную настройку или настройку текущей организации
+      description: Без организации укажите scope=global. Настройка организации с тем же ключом имеет приоритет при чтении этой организации.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PreferenceInput' }
+            example: { key: collections.drive.pagination, value: { size: 25, offset: 0 }, scope: global }
+      responses:
+        "200": { $ref: '#/components/responses/Preferences' }
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "422": { $ref: '#/components/responses/InvalidInput' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+  /api/workspace/actions/execute:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    post:
+      summary: Выполнить действие или поставить его в очередь
+      description: >-
+        Для workspace.preference.set, notifications.mark_read, notifications.archive, trash.move и chat.pin
+        доступны все режимы. Для trash.purge и trash.empty обязательно явное подтверждение,
+        а режимы reversible и deferred запрещены. Ответ содержит саму операцию в data.
+        При deferred статус pending подтверждает только постановку в очередь.
+        Для загрузки используйте Media и POST /api/workspace/operations.
+        Вход, выход, управление сессиями, платежи и экспорт выполняют соответствующие сервисы.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ActionRequest' }
+            examples:
+              preference:
+                value:
+                  actionKey: workspace.preference.set
+                  mode: reversible
+                  payload: { key: collections.drive.pagination, value: { size: 25, offset: 0 } }
+              reminder:
+                value:
+                  actionKey: notifications.mark_read
+                  mode: deferred
+                  delaySeconds: 30
+                  payload: { ids: ['01950000-0000-7000-8000-000000000001'] }
+              move:
+                value:
+                  actionKey: trash.move
+                  mode: reversible
+                  entityType: media.asset
+                  entityId: '01950000-0000-7000-8000-000000000002'
+              empty:
+                value: { actionCode: trash.empty, confirmed: true }
+      responses:
+        "200": { $ref: '#/components/responses/Operation' }
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/InvalidInput' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+  /api/workspace/operations:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      summary: Прочитать личный журнал операций в выбранной организации
+      description: >-
+        Сначала возвращаются активные записи — pending, running и undoable до undoDeadline. За ними идёт история.
+        Обе группы сортируются по createdAt и id в убывающем порядке. Для подгрузки следующей страницы
+        используйте offset и hasMore. Сопоставляйте ответы HTTP и события Realtime по id и revision.
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/OperationStatus' }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        "200":
+          description: Личные операции, смещение и признак следующей страницы
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, enum: [success] }
+                  data:
+                    $ref: '#/components/schemas/OperationPage'
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "422": { $ref: '#/components/responses/InvalidInput' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+    post:
+      summary: Отслеживать свою загрузку Media или сохранить завершённую партию в истории
+      description: >-
+        Для media.asset укажите entityId принадлежащего вам ресурса или operationId ранее связанной с ним операции.
+        Сервер сверяет состояние в Media. Можно опустить status или передать ожидаемый статус.
+        Для текущей загрузки допустимы pending и running. Подтверждение, отмена и истечение срока
+        сессии обновляют связанную операцию на сервере.
+        Для workspace.upload используйте один entityId на завершённую партию и status=completed.
+        Повтор той же учётной записи в той же организации возвращает прежнюю запись.
+        Историю партии нельзя изменить через operationId. Имена файлов, payload, result и произвольная
+        диагностика клиента в журнал загрузок не переносятся.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/TrackMedia'
+                - $ref: '#/components/schemas/SaveUploadBatch'
+            examples:
+              media:
+                value: { actionKey: media.upload, entityType: media.asset, entityId: '01950000-0000-7000-8000-000000000002' }
+              batch:
+                value: { actionKey: media.upload, entityType: workspace.upload, entityId: '01950000-0000-7000-8000-000000000003', status: completed }
+      responses:
+        "201": { $ref: '#/components/responses/Operation' }
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/InvalidInput' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+  /api/workspace/operations/{id}/undo:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    post:
+      summary: Откатить обратимое действие в течение десяти секунд
+      description: >-
+        Требуется собственная операция в статусе undoable с действующим undoDeadline.
+        При успехе статус меняется на undone. При конфликте с более свежей записью
+        или невозможности полного отката уведомлений возвращается 409 operation_conflict.
+        Изменение и запись об откате фиксируются одной транзакцией.
+      responses:
+        "200": { $ref: '#/components/responses/Operation' }
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/InvalidInput' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+  /api/workspace/operations/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    post:
+      summary: Отменить ожидающее действие или текущую загрузку
+      description: >-
+        Ориентируйтесь на canCancel. Для операции deferred отмена доступна до фиксации результата.
+        Для media.asset запрос отменяет саму загрузку в Media. Успешный ответ содержит статус cancelled.
+      responses:
+        "200": { $ref: '#/components/responses/Operation' }
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/InvalidInput' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+  /api/workspace/operations/{id}/retry:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    post:
+      summary: Сразу повторить доступное отложенное действие
+      description: >-
+        Требуется canRetry у собственной операции deferred со статусом failed или cancelled.
+        Сервер заново проверяет права и выполняет действие в рамках той же записи.
+        Для повторной загрузки файла начните новую сессию Media.
+      responses:
+        "200": { $ref: '#/components/responses/Operation' }
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/InvalidInput' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+  /api/workspace/trash:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      summary: Прочитать корзину выбранной организации
+      description: >-
+        Обычно видны записи текущего пользователя. Администраторы Core и обладатели workspace.manage
+        могут управлять всей корзиной этой организации. Фильтры category и entityType применяются вместе.
+        Несовместимые или неизвестные значения дают пустую страницу с total=0.
+      parameters:
+        - name: category
+          in: query
+          description: >-
+            files объединяет storage.file и media.asset, documents сохраняет выбор только media.asset.
+            activities и tests выбирают activity.definition, homework выбирает education.homework.
+            Поддерживаются также точные типы объектов.
+          schema:
+            type: string
+            enum: [all, files, documents, activities, tests, homework, storage.file, media.asset, activity.definition, activity.item, education.homework]
+        - name: entityType
+          in: query
+          description: Для фильтрации activity.item также принимается как имя activity.definition.
+          schema: { type: string, enum: [storage.file, media.asset, activity.definition, activity.item, education.homework] }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        "200":
+          description: Доступные записи и число совпадений после фильтрации
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, enum: [success] }
+                  data:
+                    $ref: '#/components/schemas/TrashPage'
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "422": { $ref: '#/components/responses/InvalidInput' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+    post:
+      summary: Переместить объект в корзину
+      description: Поставщик соответствующего типа проверяет доступ и возможность удаления. Для обратимого действия используйте trash.move в режиме reversible.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [key, value]
+              required: [entityType, entityId]
               properties:
-                key: { type: string, maxLength: 120, pattern: '^[a-zA-Z0-9._-]+$' }
-                value: {}
-                scope: { type: string, enum: [organization, global], default: organization }
-      responses:
-        "200":
-          $ref: '#/components/responses/Preferences'
-        "400":
-          description: Для настройки организации требуется организация.
-        "422":
-          description: Некорректный ключ настройки
-  /api/workspace/actions/execute:
-    post:
-      summary: Выполнить действие через Universal Action Engine
-      responses:
-        "200":
-          description: Запись операции (completed, undoable, pending, running)
-        "422":
-          description: Требуется подтверждение (confirmation_required) или недопустимый режим
-  /api/workspace/operations:
-    get:
-      summary: Список операций пользователя в текущем центре операций
-      responses:
-        "200":
-          description: Список операций
-    post:
-      summary: Зарегистрировать или обновить фоновую операцию
-      description: >-
-        Для сохранения завершённой загрузки из центра операций клиент по выбору пользователя
-        передаёт media.upload, workspace.upload, completed и один UUID в entityId на всю партию.
-        Повтор с тем же UUID для той же организации и учётной записи возвращает прежнюю запись.
-        Это запись в личной истории. Имена файлов, payload и result для неё не сохраняются.
-        Обновление такой записи через operationId недоступно.
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                actionKey: { type: string }
-                entityType: { type: string }
-                entityId: { type: string, format: uuid, nullable: true }
-                operationId: { type: string, format: uuid }
-                status: { type: string, enum: [pending, running, completed, cancelled, failed] }
-                payload: { type: object }
-                result: { type: object }
-                errorCode: { type: string }
-                errorMessage: { type: string }
+                entityType: { $ref: '#/components/schemas/TrashEntityType' }
+                entityId: { type: string, format: uuid }
       responses:
         "201":
-          description: Операция создана/обновлена
-        "422":
-          description: Некорректная запись истории загрузки
-  /api/workspace/operations/{id}/undo:
-    post:
-      summary: Атомарно отменить обратимую операцию в окне Undo (CAS)
-      responses:
-        "200":
-          description: Операция отменена и откат выполнен
-        "409":
-          description: Окно отмены истекло или операция уже финализирована (undo_window_expired)
-  /api/workspace/operations/{id}/cancel:
-    post:
-      summary: Отменить ожидающую/выполняемую операцию
-      responses:
-        "200":
-          description: Операция отменена
-        "409":
-          description: Недопустимый статус для отмены
-  /api/workspace/operations/{id}/retry:
-    post:
-      summary: Повторить отменённую или упавшую операцию
-      responses:
-        "200":
-          description: Операция повторно выполнена
-  /api/workspace/trash:
-    get:
-      summary: Список объектов в универсальной корзине
-      responses:
-        "200":
-          description: Элементы корзины
+          description: Запись корзины с собственным идентификатором
           content:
             application/json:
               schema:
                 type: object
+                required: [status, data]
                 properties:
                   status: { type: string, enum: [success] }
                   data:
-                    type: object
-                    properties:
-                      items:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            id: { type: string, format: uuid }
-                            thumbnailAvailable:
-                              type: boolean
-                              description: Для текущего владельца есть готовая миниатюра медиа. При отсутствии поля клиент показывает значок типа файла.
-                      total: { type: integer }
-                      hasMore: { type: boolean }
-                      offset: { type: integer }
-    post:
-      summary: Переместить поддерживаемую сущность в корзину
-      responses:
-        "201":
-          description: Элемент перемещён в корзину
+                    $ref: '#/components/schemas/TrashItem'
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/InvalidInput' }
+        "503": { $ref: '#/components/responses/Unavailable' }
   /api/workspace/trash/{id}/thumbnail:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
     get:
       summary: Миниатюра медиафайла в корзине для владельца файла
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
-        - { name: X-Education-Organization, in: header, required: true, schema: { type: string, format: uuid } }
       responses:
         "200":
           description: Готовая миниатюра с запретом кеширования
@@ -293,66 +433,247 @@ paths:
               schema: { type: string, format: binary }
             image/webp:
               schema: { type: string, format: binary }
-        "400":
-          description: Организация не указана
-        "401":
-          description: Требуется аутентификация
-        "403":
-          description: Нет доступа к организации или записи корзины
-        "404":
-          description: Запись или готовая миниатюра недоступна
-        "422":
-          description: Некорректный UUID
-        "503":
-          description: Хранилище миниатюр недоступно
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "422": { $ref: '#/components/responses/InvalidInput' }
+        "503": { $ref: '#/components/responses/Unavailable' }
   /api/workspace/trash/{id}/restore:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
     post:
-      summary: Восстановить элемент из корзины
+      summary: Восстановить объект по идентификатору записи корзины
+      description: >-
+        При конфликте имени или пути проверьте error.code=restore_conflict и error.meta.
+        Если пользователь согласился на предложенное переименование, повторите запрос с renameOnConflict=true.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                renameOnConflict: { type: boolean, default: false }
       responses:
         "200":
-          description: Элемент восстановлен
-        "409":
-          description: Конфликт восстановления (restore_conflict); требуется renameOnConflict=true
+          description: Восстановленный объект и его итоговое имя
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, enum: [success] }
+                  data:
+                    $ref: '#/components/schemas/RestoreResult'
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/InvalidInput' }
+        "503": { $ref: '#/components/responses/Unavailable' }
   /api/workspace/trash/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
     delete:
-      summary: Окончательно удалить элемент из корзины и очистить S3-объекты
+      summary: Окончательно удалить объект по идентификатору записи корзины
+      description: Необратимое удаление. Физическая очистка проверяет оставшиеся ссылки на объект после фиксации удаления в базе.
       responses:
         "200":
-          description: Удалено окончательно
+          description: Подтверждённое удаление и фактически очищенные ключи хранилища
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, enum: [success] }
+                  data:
+                    $ref: '#/components/schemas/PurgeResult'
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/InvalidInput' }
+        "503": { $ref: '#/components/responses/Unavailable' }
   /api/workspace/trash/empty:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
     post:
-      summary: Очистить доступные элементы корзины и связанные S3-объекты
+      summary: Очистить всю доступную корзину текущей организации
+      description: >-
+        Обрабатываются все видимые записи, выбранные в момент начала очистки, даже если
+        их больше 200. Последующие добавления сохраняются. Фильтры списка не ограничивают эту операцию.
       responses:
         "200":
-          description: Корзина очищена
-  /api/media/{id}/cancel:
-    post:
-      summary: Реальная отмена загрузки медиа с очисткой staging-объекта S3 и статусом CANCELLED
-      responses:
-        "200":
-          description: Загрузка отменена
-        "409":
-          description: Загрузка уже подтверждена или отменена
-  /api/notifications/bulk-read:
-    post:
-      summary: Массовая отметка уведомлений как прочитанных
-      responses:
-        "200":
-          description: Обновлено
-  /api/notifications/bulk-archive:
-    post:
-      summary: Массовое архивирование уведомлений
-      responses:
-        "200":
-          description: Архивировано
-  /api/notifications/push-status:
-    get:
-      summary: Честный статус конфигурации и подписок Web Push
-      responses:
-        "200":
-          description: Статус Web Push
+          description: Количество обработанных записей и фактически очищенные ключи хранилища
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, enum: [success] }
+                  data:
+                    $ref: '#/components/schemas/EmptyTrashResult'
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/InvalidInput' }
+        "503": { $ref: '#/components/responses/Unavailable' }
 components:
+  parameters:
+    Organization:
+      name: X-Platform-Organization
+      in: header
+      required: true
+      description: Канонический UUID активной организации. Сервер также принимает согласованные источники из описания API.
+      schema: { type: string, format: uuid }
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
   schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            requestId: { type: string }
+            meta:
+              type: object
+              additionalProperties: true
+              properties:
+                conflictField: { type: string }
+                existingId: { type: string, format: uuid }
+                suggestedName: { type: string }
+    Fields:
+      description: Объект свойств. Пустое значение также может сериализоваться как пустой массив.
+      oneOf:
+        - { type: object, additionalProperties: true }
+        - { type: array, maxItems: 0, items: {} }
+    Dashboard:
+      type: object
+      required: [organizationId, accountId, personId, roleContext, availableModules, unavailableProviders, summary, widgets, quickActions, recentActivity]
+      properties:
+        organizationId: { type: string, format: uuid }
+        accountId: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        roleContext:
+          type: object
+          required: [roles, isSuperadmin, isOrgAdmin, education]
+          properties:
+            roles: { type: array, items: { type: string } }
+            isSuperadmin: { type: boolean }
+            isOrgAdmin:
+              type: boolean
+              description: Управление рабочей областью в этой организации. Права на ресурсы каждого модуля проверяются отдельно.
+            education:
+              type: object
+              required: [teacher, student, parent, admin]
+              properties:
+                teacher: { type: boolean }
+                student: { type: boolean }
+                parent: { type: boolean }
+                admin: { type: boolean, description: Признак управления рабочей областью. }
+        availableModules: { type: array, items: { type: string } }
+        unavailableProviders: { type: array, items: { type: string } }
+        summary: { $ref: '#/components/schemas/Fields' }
+        widgets:
+          type: array
+          items:
+            type: object
+            required: [id, module, title, data]
+            properties:
+              id: { type: string }
+              module: { type: string }
+              title: { type: string }
+              data: { $ref: '#/components/schemas/Fields' }
+        quickActions:
+          type: array
+          items:
+            type: object
+            required: [key, label, route, module]
+            properties:
+              key: { type: string }
+              label: { type: string }
+              route: { type: string }
+              module: { type: string }
+        recentActivity:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              type: { type: string }
+              module: { type: string }
+              title: { type: string }
+              occurredAt: { type: string }
+              route: { type: string }
+    SearchPage:
+      type: object
+      required: [query, scope, category, items, total, limit, offset, hasMore, facets]
+      properties:
+        query: { type: string }
+        scope: { type: string, enum: [organization, global] }
+        category: { type: string, nullable: true }
+        limit: { type: integer }
+        offset: { type: integer }
+        total: { type: integer, minimum: 0, description: Все доступные совпадения до ограничения окна выдачи. }
+        hasMore:
+          type: boolean
+          description: Следующая страница доступна в пределах первых 200 результатов ранжирования.
+        facets:
+          oneOf:
+            - type: object
+              additionalProperties: { type: integer, minimum: 0 }
+            - { type: array, maxItems: 0, items: {} }
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, entityType, entityId, category, title, route, organizationId]
+            properties:
+              id: { type: string }
+              entityType: { type: string }
+              entityId: { type: string, description: Идентификатор объекта или код раздела. }
+              category: { type: string }
+              title: { type: string }
+              subtitle: { type: string }
+              snippet: { type: string }
+              route: { type: string }
+              module: { type: string }
+              organizationId: { type: string, format: uuid }
+              updatedAt: { type: string, nullable: true }
+              score: { type: number }
+    PreferenceKey:
+      type: string
+      maxLength: 120
+      pattern: '^[a-zA-Z0-9._-]+$'
+    PreferenceInput:
+      type: object
+      required: [key, value]
+      properties:
+        key: { $ref: '#/components/schemas/PreferenceKey' }
+        value: {}
+        scope: { type: string, enum: [organization, global], default: organization }
     WorkspacePreferences:
       type: object
       required: [preferences, items]
@@ -372,7 +693,198 @@ components:
               value: {}
               organizationId: { type: string, format: uuid, nullable: true }
               updatedAt: { type: string }
+    ActionKey:
+      type: string
+      enum: [workspace.preference.set, notifications.mark_read, notifications.archive, trash.move, chat.pin, trash.purge, trash.empty]
+    ActionMode:
+      type: string
+      enum: [immediate, reversible, deferred, background, irreversible, confirmed]
+      description: >-
+        По умолчанию выбран immediate. Режимы immediate и background выполняют действие сразу. Завершённый эффект получает completed.
+        reversible сразу применяет эффект и открывает окно undoable на 10 секунд.
+        deferred создаёт pending до executeAt. Для confirmed и irreversible нужно явное подтверждение.
+    ActionInput:
+      type: object
+      description: >-
+        Для workspace.preference.set передайте key и value. Для уведомлений передайте ids или entityId.
+        Для chat.pin укажите roomId или entityId комнаты, а также messageId закрепляемого сообщения.
+        Явное значение null у messageId снимает закрепление.
+      properties:
+        key: { $ref: '#/components/schemas/PreferenceKey' }
+        value: {}
+        scope: { type: string, enum: [organization, global] }
+        ids: { type: array, maxItems: 100, items: { type: string, format: uuid } }
+        roomId: { type: string, format: uuid }
+        messageId: { type: string, format: uuid, nullable: true }
+    ActionRequest:
+      type: object
+      description: >-
+        Канонические поля — actionKey, payload, entityType, entityId и confirmDangerous.
+        Для совместимости поддерживаются actionCode, params, targetType, targetId и confirmed соответственно.
+        Для trash.move требуется тип и UUID объекта, для trash.purge требуется UUID записи корзины.
+        Для trash.empty подтверждается удаление всех доступных записей текущей организации.
+      anyOf:
+        - required: [actionKey]
+        - required: [actionCode]
+      properties:
+        actionKey: { $ref: '#/components/schemas/ActionKey' }
+        actionCode: { $ref: '#/components/schemas/ActionKey' }
+        mode: { $ref: '#/components/schemas/ActionMode' }
+        entityType: { $ref: '#/components/schemas/ActionEntityType' }
+        targetType: { $ref: '#/components/schemas/ActionEntityType' }
+        entityId: { type: string, format: uuid, nullable: true }
+        targetId: { type: string, format: uuid, nullable: true }
+        confirmDangerous: { type: boolean, default: false }
+        confirmed: { type: boolean }
+        delaySeconds: { type: integer, minimum: 1, maximum: 86400, default: 15 }
+        payload: { $ref: '#/components/schemas/ActionInput' }
+        params: { $ref: '#/components/schemas/ActionInput' }
+    ActionEntityType:
+      type: string
+      maxLength: 80
+      pattern: '^[a-z0-9]+([._-][a-z0-9]+)*$'
+      not: { enum: [workspace.upload] }
+      description: Значение workspace.upload зарезервировано для записи партии через POST /operations.
+    TrackMedia:
+      type: object
+      description: >-
+        Отслеживание собственного ресурса Media. Если указаны оба идентификатора, они должны относиться к одной загрузке.
+        В запросе по операции допустимо совместимое имя id вместо operationId.
+      anyOf:
+        - required: [entityId]
+        - required: [operationId]
+        - required: [id]
+      properties:
+        actionKey: { type: string, enum: [media.upload], default: media.upload }
+        entityType: { type: string, enum: [media.asset], default: media.asset }
+        entityId: { type: string, format: uuid }
+        operationId: { type: string, format: uuid }
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, running, completed, cancelled, failed] }
+    SaveUploadBatch:
+      type: object
+      required: [entityType, entityId, status]
+      not:
+        anyOf:
+          - required: [id]
+          - required: [operationId]
+      properties:
+        actionKey: { type: string, enum: [media.upload], default: media.upload }
+        entityType: { type: string, enum: [workspace.upload] }
+        entityId: { type: string, format: uuid, description: Стабильный идентификатор партии. }
+        status: { type: string, enum: [completed] }
+    OperationStatus:
+      type: string
+      enum: [pending, running, undoable, committed, completed, undone, cancelled, failed]
+      description: >-
+        committed означает истечение окна обратимого действия, undone — успешный откат.
+        completed подтверждает завершение операции или регистрацию завершённой партии.
+        pending и running обозначают незавершённую работу.
+    Operation:
+      type: object
+      required: [id, organizationId, actionKey, entityType, mode, status, revision, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        actionKey: { type: string, description: Код исходного действия или media.upload. }
+        entityType: { type: string }
+        entityId: { type: string, format: uuid, nullable: true }
+        mode: { $ref: '#/components/schemas/ActionMode' }
+        status: { $ref: '#/components/schemas/OperationStatus' }
+        revision: { type: integer, minimum: 1 }
+        undoDeadline: { type: string, nullable: true }
+        executeAt: { type: string, nullable: true }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+        finalizedAt: { type: string, nullable: true }
+        errorCode: { type: string, nullable: true }
+        errorMessage: { type: string, nullable: true, description: Показывайте локализованный текст по коду errorCode. }
+        canCancel: { type: boolean }
+        canRetry: { type: boolean }
+        accountId: { type: string, format: uuid }
+        personId: { type: string, format: uuid, nullable: true }
+        payload: { $ref: '#/components/schemas/Fields' }
+        result: { $ref: '#/components/schemas/Fields' }
+    OperationPage:
+      type: object
+      required: [items, offset, hasMore]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Operation' }
+        offset: { type: integer, minimum: 0 }
+        hasMore: { type: boolean }
+    TrashEntityType:
+      type: string
+      enum: [storage.file, media.asset, activity.definition, education.homework]
+    TrashItem:
+      type: object
+      required: [id, organizationId, entityType, entityId, title, restoreStatus, deletedAt, expiresAt]
+      properties:
+        id: { type: string, format: uuid, description: Идентификатор записи корзины. }
+        organizationId: { type: string, format: uuid }
+        entityType: { $ref: '#/components/schemas/TrashEntityType' }
+        entityId: { type: string, format: uuid, description: Идентификатор исходного объекта. }
+        moduleCode: { type: string }
+        title: { type: string }
+        subtitle: { type: string }
+        deletedByAccountId: { type: string, format: uuid }
+        deletedByPersonId: { type: string, format: uuid, nullable: true }
+        deletedAt: { type: string }
+        expiresAt: { type: string }
+        restoreStatus: { type: string, enum: [trashed] }
+        metadata: { $ref: '#/components/schemas/Fields' }
+        thumbnailAvailable:
+          type: boolean
+          description: В списке отмечает готовую миниатюру медиа, доступную владельцу. При отсутствии поля используйте значок типа файла.
+    TrashPage:
+      type: object
+      required: [items, total, hasMore, offset]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/TrashItem' }
+        total: { type: integer, minimum: 0 }
+        offset: { type: integer, minimum: 0 }
+        hasMore: { type: boolean }
+    RestoreResult:
+      type: object
+      required: [id, entityType, entityId, restoredTitle, renamed, restoreStatus]
+      properties:
+        id: { type: string, format: uuid }
+        entityType: { $ref: '#/components/schemas/TrashEntityType' }
+        entityId: { type: string, format: uuid }
+        restoredTitle: { type: string }
+        renamed: { type: boolean }
+        restoreStatus: { type: string, enum: [restored] }
+    PurgeResult:
+      type: object
+      required: [id, entityType, entityId, purged, purgedStorageKeys]
+      properties:
+        id: { type: string, format: uuid }
+        entityType: { $ref: '#/components/schemas/TrashEntityType' }
+        entityId: { type: string, format: uuid }
+        purged: { type: boolean, enum: [true] }
+        purgedStorageKeys: { type: array, items: { type: string } }
+    EmptyTrashResult:
+      type: object
+      required: [purgedCount, purgedStorageKeys]
+      properties:
+        purgedCount: { type: integer, minimum: 0 }
+        purgedStorageKeys: { type: array, items: { type: string } }
   responses:
+    Operation:
+      description: >-
+        Текущее состояние операции. Для интерфейса используйте статус, сроки, canCancel, canRetry и revision.
+        Данные для отката хранятся на сервере. События Realtime опускают payload и result.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status, data]
+            properties:
+              status: { type: string, enum: [success] }
+              data: { $ref: '#/components/schemas/Operation' }
     Preferences:
       description: Настройки организации имеют приоритет над глобальными. В items сохранены оба значения.
       content:
@@ -384,8 +896,61 @@ components:
               status: { type: string, enum: [success] }
               data:
                 $ref: "#/components/schemas/WorkspacePreferences"
+    InvalidOrganization:
+      description: >-
+        Организация не указана, контекст задан неверно или источники расходятся (missing_organization_header,
+        invalid_organization_context, conflicting_organization_context).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthenticated:
+      description: >-
+        Сессия Core отсутствует, истекла или отозвана (auth.required).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: >-
+        Недостаточно прав, нет активного членства в организации или доступ к объекту запрещён (access_denied,
+        organization_access_denied).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: >-
+        Объект не найден или недоступен. Возможны not_found, operation_not_found, trash_item_not_found,
+        source_entity_missing и module_unavailable. Для действий с уведомлениями not_found означает, что ни одну
+        доступную запись изменить не удалось.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: >-
+        Состояние изменилось. Для операций возможны operation_status_conflict, operation_state_conflict,
+        operation_conflict, operation_cannot_cancel, operation_cannot_retry, already_undone, undo_window_expired
+        и operation_not_undoable. Для корзины возможны already_trashed, restore_conflict, quota_exceeded,
+        activity_active_cannot_trash, homework_active_cannot_trash, trash_item_not_restorable и
+        trash_item_already_finalized. При restore_conflict проверьте error.meta.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InvalidInput:
+      description: >-
+        Возможны invalid_uuid, invalid_preference_key, invalid_operation, invalid_action_key,
+        unsupported_action_key, invalid_action_mode, action_mode_not_allowed, confirmation_required,
+        invalid_delay_seconds, trash_id_required, entity_required, notification_id_required, room_id_required и
+        unsupported_trash_entity_type.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: >-
+        Временно недоступна проверка связанной сессии (auth.login_unavailable) или хранилище
+        (storage_unavailable). Перед повтором изменения сверьте текущее состояние.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
-      bearerFormat: JWT

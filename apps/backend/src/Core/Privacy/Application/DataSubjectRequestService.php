@@ -324,7 +324,7 @@ final readonly class DataSubjectRequestService
         $this->assertHumanActor($actor);
         $rows = $this->db->createCommand(<<<'SQL'
             SELECT a.id::text, a.subject_person_id::text,
-                   NULLIF(trim(concat_ws(' ', p.given_name, p.family_name)), '') AS subject_name,
+                   NULLIF(concat_ws(' ', NULLIF(p.given_name, ''), NULLIF(p.family_name, '')), '') AS subject_name,
                    a.valid_until, json_agg(s.scope_code ORDER BY s.scope_code)::text AS scopes
             FROM core.legal_representations a
             JOIN core.persons p ON p.id = a.subject_person_id

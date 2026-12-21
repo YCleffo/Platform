@@ -64,19 +64,44 @@ async function directoryLayout(page, widths) {
         workspace: frame.querySelector('.app-settings-page-frame__workspace').getBoundingClientRect().width,
         wider: bounds.width > frame.parentElement.getBoundingClientRect().width,
         insideShell: bounds.left >= shell.left && bounds.right <= shell.right,
-        broken: [...sidebar.querySelectorAll('a > span')].filter(span => {
-          const label = document.createRange();
-          label.selectNodeContents(span);
-          return label.getClientRects().length !== 1 || span.scrollWidth > span.clientWidth + 1;
-        }).map(span => span.textContent?.trim()),
+        frameWidth: bounds.width,
+        labels: [...sidebar.querySelectorAll('a > span')].map(span => {
+          const range = document.createRange();
+          range.selectNodeContents(span);
+          const style = getComputedStyle(span);
+          return {
+            text: span.textContent?.trim() ?? '',
+            lines: new Set([...range.getClientRects()].map(rect => Math.round(rect.top * 10) / 10)).size,
+            truncated: span.scrollWidth > span.clientWidth + 1,
+            ellipsis: style.whiteSpace === 'nowrap' && style.overflowX === 'hidden' && style.textOverflow === 'ellipsis',
+            name: span.closest('a')?.getAttribute('aria-label'),
+          };
+        }),
       };
     });
+    const invalid = layout.labels.filter(label => label.lines !== 1 || label.name !== label.text || (label.truncated && !label.ellipsis));
+    const truncated = layout.labels.filter(label => label.truncated);
     check(!layout.clipped, `${width}px: settings directory must not scroll horizontally`);
-    check(layout.broken.length === 0, `${width}px: settings links must fit on one line: ${layout.broken.join(', ')}`);
+    check(invalid.length === 0, `${width}px: settings links must remain single-line, named and safely truncated: ${JSON.stringify(invalid)}`);
     check(layout.wider && layout.insideShell, `${width}px: settings must use more of the shell without overflowing`);
+    check(layout.sidebar <= layout.frameWidth * 0.45 + 1, `${width}px: settings directory exceeds its reserved width`);
     if (first) {
-      check(Math.abs(first.sidebar - layout.sidebar) < 1 && first.workspace < layout.workspace,
-        `${width}px: only the settings workspace should absorb the change in width: ${JSON.stringify({ first, layout })}`);
+      const bothFit = !first.labels.some(label => label.truncated) && truncated.length === 0;
+      check(layout.sidebar >= first.sidebar - 1 && first.workspace < layout.workspace,
+        `${width}px: settings workspace must grow as the viewport widens: ${JSON.stringify({ first, layout })}`);
+      if (bothFit) check(Math.abs(first.sidebar - layout.sidebar) < 1,
+        `${width}px: the fully visible directory should keep its intrinsic width`);
+    }
+    if (truncated.length > 0) {
+      const link = directory.getByRole('link', { name: truncated[0].text, exact: true });
+      await page.keyboard.press('Tab');
+      await link.focus();
+      const tooltip = page.getByRole('tooltip');
+      await tooltip.waitFor();
+      check((await tooltip.textContent())?.trim() === truncated[0].text, `${width}px: truncated setting must expose its full name on keyboard focus`);
+      await page.keyboard.press('Escape');
+      await tooltip.waitFor({ state: 'hidden' });
+      await link.evaluate(element => element.blur());
     }
     first = layout;
   }
@@ -92,7 +117,7 @@ try {
   const page = await context.newPage(); track(page);
   await page.goto(`${base}/settings/appearance`, { waitUntil: 'domcontentloaded' });
   await page.locator('.appearance-view').waitFor();
-  check((await page.locator('.app-layout__nav-link--active').getAttribute('href')) === '/settings', 'Settings navigation is not active');
+  check((await page.locator('.app-workspace-sidebar__nav a[aria-current="page"]').getAttribute('href')) === '/settings', 'Settings navigation is not active');
   {
     await page.setViewportSize({ width: 1440, height: 540 });
     const scrollPanel = page.locator('[data-app-scroll-panel]');
@@ -253,9 +278,9 @@ try {
   }));
   check(measured.font > initialFont && Math.abs(confirmPadding - 36.8) < .2, `Font/button settings not applied: ${JSON.stringify({ ...measured, confirmPadding })}`);
   check(measured.shadow === 'none' && measured.radius === '0px', 'Shadow/radius settings not applied');
-  // The desktop gutter starts at the 2.5vi part of its clamp; increasing the
-  // spacing moves it to the scaled 32px minimum rather than scaling 2.5vi.
-  check(Math.abs(initialSpacing.page - 36) < .02 && Math.abs(measured.pagePadding - 46) < .02
+  // The unified sidebar shell uses the compact 12px gutter. Both density
+  // and spacing scale it once, just as they scale the card padding.
+  check(Math.abs(initialSpacing.page - 12) < .02 && Math.abs(measured.pagePadding - 17.25) < .02
     && Math.abs(measured.cardPadding - 28.75) < .02,
   `Spacing settings do not scale adaptive page/card padding: ${JSON.stringify({ initialSpacing, measured })}`);
   for (const width of [320, 393, 768, 1024, 1440]) {

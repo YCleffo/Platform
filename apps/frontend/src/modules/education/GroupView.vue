@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
+import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
@@ -11,7 +13,6 @@ import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { ApiError, SupersededOperationError } from '@/shared/api/errors';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
 import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
@@ -22,6 +23,7 @@ import type { Group, Student } from './educationTypes';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
 import { useEducationFeedback, useEducationMutation, useEducationResource } from './resources';
+import { formatNumber } from '@/shared/formatting/number';
 import { useEducationI18n } from './i18n';
 import GroupCurriculumPanel from './GroupCurriculumPanel.vue';
 import GroupTeachersPanel from './GroupTeachersPanel.vue';
@@ -29,14 +31,13 @@ import GroupNavigation from './GroupNavigation.vue';
 import GroupLinksPanel from './GroupLinksPanel.vue';
 import EducationGroupPicker from './EducationGroupPicker.vue';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
-import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 const route = useRoute();
 const router = useRouter();
 const workspace = useEducationWorkspace();
 const auth = useAdminAuthStore();
-const { t, students } = useEducationI18n();
+const { t, students, locale } = useEducationI18n();
 const { issue, stateError, actionFailure } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? ''));
 const active = computed(() => {
@@ -73,7 +74,7 @@ const rosterPage = computed(() =>
 );
 const rosterRows = computed(() => rosterPage.value?.items ?? []);
 const rosterColumns = computed<AppDataTableColumn<Student>[]>(() => [
-  { key: 'name', label: t('education.students'), mobile: 'primary', value: personLabel },
+  { key: 'name', label: t('education.students'), mobile: 'primary', value: rosterLabel },
 ]);
 const name = ref('');
 const archived = computed(() => !!group.value?.archivedAt);
@@ -161,13 +162,13 @@ const studentActions = computed<ContextMenuItem[]>(() => {
   ];
 });
 
-function personLabel(student: Student): string {
-  const name = student.name?.trim();
-  if (!name) return student.id;
-  const duplicates = rosterRows.value.some(
-    (person) => person.id !== student.id && person.name?.trim() === name,
-  );
-  return duplicates ? `${name} (${student.id.slice(0, 8)})` : name;
+function rosterLabel(student: Student): string {
+  const name = personLabel(student.name);
+  const matches = rosterRows.value.filter((row) => personLabel(row.name) === name);
+  const index = matches.findIndex((row) => row.id === student.id);
+  return matches.length > 1 && index >= 0
+    ? `${name} (${formatNumber(index + 1, locale.value)})`
+    : name;
 }
 
 function rosterElement(): HTMLElement | null {
@@ -589,7 +590,7 @@ async function reconcile(): Promise<void> {
               :data-student-id="row.id"
               class="app-compact-link"
             >
-              {{ personLabel(row) }}
+              {{ rosterLabel(row) }}
             </RouterLink>
           </template>
         </AppDataTable>
@@ -611,41 +612,33 @@ async function reconcile(): Promise<void> {
         />
       </AppDisclosure>
     </template>
-    <AppDialog
+    <AppFormDialog
       v-model="renameOpen"
       :title="t('education.renameGroup')"
       :confirm-close="name !== group?.name"
       size="s"
-      :persistent="busy"
+      :submitting="busy"
+      :submit-disabled="
+        !canManageRoster || uncertain || !name.trim() || name.trim() === group?.name
+      "
+      :submit-label="t('education.save')"
+      :cancel-label="t('education.cancel')"
+      @submit="saveName"
     >
-      <template #default="{ requestClose }">
-        <AppFormPage
-          width="full"
-          :submitting="busy"
-          :submit-disabled="
-            !canManageRoster || uncertain || !name.trim() || name.trim() === group?.name
-          "
-          :submit-label="t('education.save')"
-          :cancel-label="t('education.cancel')"
-          @submit="saveName"
-          @cancel="requestClose()"
-        >
-          <AppInput
-            id="education-group-name"
-            v-model="name"
-            :label="t('education.groupName')"
-            :maxlength="160"
-            required
-            :disabled="busy || uncertain"
-          />
-          <AppErrorState
-            inline
-            v-bind="actionFailure(actionError, uncertain)"
-            @retry="reconcile"
-          />
-        </AppFormPage>
-      </template>
-    </AppDialog>
+      <AppInput
+        id="education-group-name"
+        v-model="name"
+        :label="t('education.groupName')"
+        :maxlength="160"
+        required
+        :disabled="busy || uncertain"
+      />
+      <AppErrorState
+        inline
+        v-bind="actionFailure(actionError, uncertain)"
+        @retry="reconcile"
+      />
+    </AppFormDialog>
     <AppConfirmDialog
       v-model="archiveOpen"
       :title="t('education.archiveGroup')"
@@ -668,7 +661,7 @@ async function reconcile(): Promise<void> {
       :title="t('education.removeFromGroup')"
       :description="
         selected
-          ? t('education.removeStudentConfirm', { student: personLabel(selected) })
+          ? t('education.removeStudentConfirm', { student: rosterLabel(selected) })
           : undefined
       "
       :confirm-label="t('education.removeFromGroup')"
@@ -684,44 +677,37 @@ async function reconcile(): Promise<void> {
         @retry="reconcile"
       />
     </AppConfirmDialog>
-    <AppDialog
+    <AppFormDialog
       v-model="transferOpen"
       :title="t('education.transferStudent')"
       :description="t('education.transferExplanation')"
       size="s"
-      :persistent="busy"
       @update:model-value="
         (value) => {
           if (!value) closeDialogs();
         }
       "
+      :submitting="busy"
+      :submit-disabled="!targetGroup || uncertain || !canManageRoster"
+      :submit-label="t('education.transfer')"
+      :cancel-label="t('education.cancel')"
+      @submit="transfer"
     >
-      <AppFormPage
-        v-if="transferOpen"
-        width="full"
-        :submitting="busy"
-        :submit-disabled="!targetGroup || uncertain || !canManageRoster"
-        :submit-label="t('education.transfer')"
-        :cancel-label="t('education.cancel')"
-        @submit="transfer"
-        @cancel="closeDialogs"
-      >
-        <p v-if="selected">{{ personLabel(selected) }}</p>
-        <EducationGroupPicker
-          id="education-transfer-target"
-          v-model="targetGroupId"
-          :label="t('education.transferTo')"
-          :exclude-id="id"
-          :same-owner-as="id"
-          :disabled="busy || uncertain"
-          @update:selection="targetGroup = $event"
-        />
-        <AppErrorState
-          inline
-          v-bind="actionFailure(actionError, uncertain)"
-          @retry="reconcile"
-        />
-      </AppFormPage>
-    </AppDialog>
+      <p v-if="selected">{{ rosterLabel(selected) }}</p>
+      <EducationGroupPicker
+        id="education-transfer-target"
+        v-model="targetGroupId"
+        :label="t('education.transferTo')"
+        :exclude-id="id"
+        :same-owner-as="id"
+        :disabled="busy || uncertain"
+        @update:selection="targetGroup = $event"
+      />
+      <AppErrorState
+        inline
+        v-bind="actionFailure(actionError, uncertain)"
+        @retry="reconcile"
+      />
+    </AppFormDialog>
   </AppEntityPage>
 </template>

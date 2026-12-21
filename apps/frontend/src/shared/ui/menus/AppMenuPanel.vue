@@ -176,6 +176,7 @@ const nestedId = computed(() => `${props.menuId}-${props.level.depth + 1}`);
               "
               :type="level.links.has(item.id) ? undefined : 'button'"
               :href="level.links.get(item.id)"
+              :aria-current="level.currentId === item.id ? 'page' : undefined"
               :target="item.newTab ? '_blank' : undefined"
               :rel="item.newTab ? 'noopener noreferrer' : undefined"
               :data-menu-id="item.id"
@@ -374,11 +375,13 @@ const nestedId = computed(() => `${props.menuId}-${props.level.depth + 1}`);
   outline: none;
   transition: var(--theme-transition);
 }
+.app-menu__item[aria-current='page'],
 .app-menu__item[aria-checked='true'] {
   color: var(--text-1);
   background: var(--accent-soft-2);
 }
 
+.app-menu__item[aria-current='page'] .app-menu__label,
 .app-menu__item[aria-checked='true'] .app-menu__label {
   font-weight: var(--type-body-medium-emphasis-weight);
 }

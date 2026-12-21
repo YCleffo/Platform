@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue';
+import { computed, nextTick, ref, useId } from 'vue';
+import { useFieldAutofocus } from '@/shared/composables/useFieldAutofocus';
 import AppButton from '../actions/AppButton.vue';
 import AppInput from './AppInput.vue';
 
@@ -34,16 +35,10 @@ function focus(): void {
   else recoveryField.value?.focus();
 }
 
-// The challenge can render before the sign-in request has released the field.
-watch(
-  () =>
-    props.autofocus &&
-    !props.disabled &&
-    !verified.value &&
-    Boolean(mode.value === 'totp' ? codeInput.value : recoveryField.value),
-  focus,
-  { flush: 'post', once: true },
-);
+useFieldAutofocus(() => {
+  if (!props.autofocus || props.disabled || verified.value) return null;
+  return mode.value === 'totp' ? codeInput.value : recoveryField.value;
+});
 
 function onCodeInput(event: Event): void {
   if (props.disabled || verified.value) return;
@@ -100,6 +95,7 @@ defineExpose({ focus, showSuccess });
           type="text"
           inputmode="numeric"
           autocomplete="one-time-code"
+          :autofocus="autofocus"
           class="mfa-pin__input"
           :aria-describedby="helpId"
           :aria-invalid="(invalid && !verified) || undefined"

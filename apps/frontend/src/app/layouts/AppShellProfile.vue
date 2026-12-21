@@ -12,7 +12,7 @@ export interface WorkspaceProfileMenu {
 <script setup lang="ts">
 import { computed, ref, shallowRef, useId, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { interfaceRouteName } from '@/modules/settings/interfaceRoutes';
+import { useInterfaceSettingsLink } from './appNavigationLinks';
 import { useShellPreferences } from './useShellPreferences';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { useI18n } from 'vue-i18n';
@@ -30,6 +30,7 @@ const props = defineProps<{
 }>();
 const { t } = useI18n();
 const route = useRoute();
+const appearance = useInterfaceSettingsLink();
 const emit = defineEmits<{ signOut: [] }>();
 const { toggleLocale, toggleTheme, isDark, localeLabel } = useShellPreferences();
 const confirmSwitch = ref(false);
@@ -37,30 +38,42 @@ const auth = useAdminAuthStore();
 const id = `shell-profile-${useId()}`;
 const open = ref(false);
 const anchor = shallowRef<HTMLElement | null>(null);
-const identity = computed(() => (props.core ? auth.displayName : props.menu?.identity));
+const identity = computed(() =>
+  props.core ? auth.displayName || props.menu?.identity : props.menu?.identity,
+);
 const label = computed(() => {
   const title = props.menu?.label ?? t('coreProfile.title');
   return identity.value ? `${identity.value} · ${title}` : title;
 });
 const items = computed<MenuItem[]>(() => [
-  ...(props.menu?.items ?? [
-    { id: 'profile', label: t('coreProfile.title'), icon: 'user', to: { name: 'admin-profile' } },
-    {
-      id: 'account',
-      label: t('coreProfile.preferences'),
-      icon: 'settings',
-      to: { name: 'admin-profile-preferences' },
-    },
-  ]),
   ...(props.core
+    ? [
+        {
+          id: 'profile',
+          label: t('coreProfile.title'),
+          description:
+            auth.profile?.person && !auth.displayName ? t('coreProfile.chooseName') : undefined,
+          icon: 'user',
+          to: { name: 'admin-profile' },
+        },
+        {
+          id: 'account',
+          label: t('coreProfile.preferences'),
+          icon: 'settings',
+          to: { name: 'admin-profile-preferences' },
+        },
+      ]
+    : []),
+  ...(props.menu?.items ?? []),
+  ...(props.core && !props.menu?.identity
     ? [{ id: 'security', label: t('admin.security'), icon: 'lock', to: { name: 'admin-security' } }]
     : []),
   { id: 'preferences', label: '', kind: 'separator' },
   {
     id: 'interface',
-    label: t('nav.interfaceSettings'),
+    label: appearance.value.label,
     icon: 'monitor',
-    to: { name: interfaceRouteName(route.meta.interfaceScope, 'settings-appearance') },
+    to: { name: appearance.value.routeName },
   },
   {
     id: 'theme',
@@ -69,7 +82,7 @@ const items = computed<MenuItem[]>(() => [
   },
   { id: 'locale', label: `${localeLabel.value}: ${t('theme.locale')}`, icon: 'earth' },
   { id: 'sessions', label: '', kind: 'separator' },
-  ...(props.core
+  ...(props.core && !props.menu?.identity
     ? [
         {
           id: 'add-account',
@@ -156,6 +169,12 @@ function toggle(event: MouseEvent): void {
           size="l"
         />
         <strong>{{ identity || menu?.label || $t('coreProfile.title') }}</strong>
+        <span
+          v-if="menu?.identity && menu.identity !== identity"
+          class="app-secondary-text"
+        >
+          {{ menu.identity }}
+        </span>
       </div>
     </template>
   </AppMenu>

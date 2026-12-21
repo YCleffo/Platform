@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -21,14 +21,93 @@ export async function mockCommercialGuest(context) {
   );
 }
 
+/** HTTP fixture for a verified personal account. Register only for isolated UI scenarios. */
+export function createWorkspaceSessionFixture(platformUserId) {
+  const account = { id: randomUUID(), personId: randomUUID(), platformUserId };
+  const issued = new Set();
+  const sessions = new Map();
+  const expiry = '2099-01-01T00:00:00Z';
+  return async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    const headers = request.headers();
+    const tab = headers['x-platform-browser-tab'];
+    const reply = async (json) => {
+      await route.fulfill({ json });
+      return true;
+    };
+    const core = (data) => reply({ status: 'success', data });
+    if (method === 'POST' && ['/api/control/me/workspace-login', '/api/auth/workspace-login'].includes(path)) {
+      assert.equal(headers['x-platform-expected-control-user'], platformUserId);
+      assert.match(tab, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      assert.deepEqual(request.postDataJSON(), {});
+      if (path === '/api/control/me/workspace-login') {
+        assert.equal(headers['x-platform-commercial-session'], '1');
+        assert.equal(headers.authorization, undefined);
+        issued.add(tab);
+        return reply({ status: 'issued' });
+      }
+      assert.ok(issued.delete(tab), 'Exchange requires a login issued for this tab');
+      const sessionId = randomUUID();
+      const tokens = {
+        sessionId, accessToken: randomUUID(), refreshToken: randomUUID(),
+        accessExpiresAt: expiry, sessionExpiresAt: expiry,
+      };
+      const identity = {
+        account, sessionId, roles: ['core.member'], permissions: ['workspace.use'], locale: null, timezone: 'UTC',
+      };
+      sessions.set(tab, { ...tokens, identity });
+      return core({ status: 'authenticated', tokenType: 'Bearer', ...tokens });
+    }
+    if (method === 'POST' && path === '/api/auth/refresh' && request.postDataJSON()?.browserSession && sessions.has(tab)) {
+      return core(sessions.get(tab));
+    }
+    const session = [...sessions.values()].find((item) => headers.authorization === `Bearer ${item.accessToken}`);
+    if (!session) return false;
+    if (method === 'POST' && path === '/api/auth/logout') {
+      sessions.delete(tab);
+      await route.fulfill({ status: 204 });
+      return true;
+    }
+    if (method !== 'GET') return false;
+    if (path === '/api/auth/me') return core(session.identity);
+    if (path === '/api/auth/me/profile') return core({
+      person: {
+        id: account.personId, givenName: 'UI', familyName: 'Fixture', middleName: null,
+        displayName: 'UI Fixture', birthDate: null, jobTitle: null,
+      },
+      avatarBase64: null,
+    });
+    if (path === '/api/auth/me/settings') return core({
+      schema_version: 2,
+      settings: {
+        interface: { animations: true, transparency: true },
+        notifications: { browser: true, sound: true, email: false },
+        privacy: { show_online_status: false },
+      },
+    });
+    if (path === '/api/workspace/context') return core({
+      organizations: [], availableModules: ['workspace'], notificationsAvailable: false,
+    });
+    if (path === '/api/workspace/preferences') return core({ items: [], preferences: {} });
+    return false;
+  };
+}
+
 export async function mockSignedInCommercialUi(context) {
+  const platformUserId = '01900000-0000-7000-8000-000000000001';
+  const workspace = createWorkspaceSessionFixture(platformUserId);
   await mockDefaultBranding(context);
+  await context.route('**/api/**', async (route) => {
+    if (!(await workspace(route))) await route.fallback();
+  });
   await context.route('**/api/control/me', (route) => route.fulfill({
     json: {
-      id: '01900000-0000-7000-8000-000000000001',
+      id: platformUserId,
       email: 'controls@example.test',
       status: 'active',
-      email_verified_at: null,
+      email_verified_at: '2026-01-01T00:00:00Z',
       last_login_at: null,
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
@@ -43,6 +122,50 @@ export async function selectDropdown(page, id, value) {
   if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
   await page.getByRole('menu').and(page.locator(`[id="${id}-menu"]`))
     .locator(`[data-menu-id="${value}"]`).click();
+}
+
+export async function verifyBottomNavigationSettings(screen, original, removedRoute) {
+  const section = screen.locator('[data-settings-section-link="settings-bottom-nav"]:visible');
+  const touch = await screen.evaluate(() => navigator.maxTouchPoints > 0);
+  const activate = (item) => (touch ? item.tap() : item.click());
+  const bar = screen.locator('.app-bottom-nav');
+  const order = () => bar.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+  await bar.locator('a[href="' + original[0] + '"]').waitFor();
+  assert.equal(await screen.locator('.app-header').count(), 1);
+  assert.equal(await bar.count(), 1);
+  assert.deepEqual(await order(), original);
+  const sizes = await bar.locator('a').evaluateAll((links) => links.map((link) => {
+    const { width, height } = link.getBoundingClientRect();
+    return { width, height };
+  }));
+  for (const { width, height } of sizes) assert.ok(width >= 44 && height >= 44, JSON.stringify({ width, height }));
+  await activate(section);
+  const rows = screen.locator('.sortable__item');
+  await rows.first().waitFor();
+  const remaining = original.filter((_, position) => position !== 1);
+  await activate(rows.nth(1).locator('.app-icon-button'));
+  assert.deepEqual(await order(), remaining);
+  const focusIsOn = (row) => row.locator('.sortable__handle').evaluate((el) => el === document.activeElement);
+  assert.equal(await focusIsOn(rows.nth(Math.min(1, remaining.length - 1))), true);
+  await selectDropdown(screen, 'bottom-navigation-add', removedRoute);
+  const restored = [...remaining, original[1]];
+  assert.deepEqual(await order(), restored);
+  assert.equal(await focusIsOn(rows.last()), true);
+  await rows.first().locator('.sortable__handle').press('Alt+ArrowDown');
+  const reordered = [restored[1], restored[0], ...restored.slice(2)];
+  assert.deepEqual(await order(), reordered);
+  assert.equal(await bar.locator('a[aria-current="page"]').getAttribute('href'), '/settings');
+  assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await screen.reload();
+  await rows.first().waitFor();
+  assert.deepEqual(await order(), reordered);
+  await screen.setViewportSize({ width: 1366, height: 850 });
+  await screen.locator('.app-workspace-sidebar__nav:visible').waitFor();
+  const desktop = screen.locator('.app-workspace-sidebar__group').first().locator('a');
+  assert.deepEqual(await desktop.evaluateAll((links) => links.map((link) => link.getAttribute('href'))), original,
+    'Customizing the phone leaves desktop links unchanged');
+  await screen.locator('.app-settings-section__actions .app-icon-button').click();
+  assert.deepEqual(await order(), original);
 }
 
 export function localDateTime(instant, timezone) {
@@ -130,7 +253,9 @@ export async function setupAuthenticator(page) {
   const nextCode = totpFactory((await secret.textContent()).trim());
   await setup.locator('#totp-code').fill(await nextCode());
   await setup.getByRole('button', { name: 'Confirm code', exact: true }).click();
-  await setup.getByRole('button', { name: 'I have saved the codes', exact: true }).click();
+  const recovery = page.getByRole('dialog', { name: 'Recovery codes', exact: true });
+  await recovery.getByRole('button', { name: 'I have saved the codes', exact: true }).click();
+  await recovery.waitFor({ state: 'hidden' });
   return nextCode;
 }
 
@@ -233,7 +358,7 @@ export async function navigateClientSide(page, path) {
 
 export function studentDocumentInput(page) {
   // The outgoing messenger also owns a file input while the route is changing.
-  return page.locator('.edu-toolbar:has(#upload-folder) input[type="file"]');
+  return page.locator('main .app-toolbar:has(#upload-folder) input[type="file"]');
 }
 
 export async function verifyChatActions(page) {
@@ -310,17 +435,28 @@ export async function assertPrimaryNavigation(page, path) {
     : path.startsWith('/accounts/')
       ? '/cabinet'
       : path;
-  // history.pushState updates the URL before Vue Router resolves lazy views.
-  // Wait for both navigation components, not a heading left on the previous page.
-  const selectors = ['.app-layout__nav-link--active', '.app-bottom-nav__link--active'];
-  await page.waitForFunction(
-    ({ selectors, expected }) =>
-      selectors.every((selector) => {
-        const active = document.querySelectorAll(selector);
-        return active.length === 1 && active[0].getAttribute('href') === expected;
-      }),
-    { selectors, expected },
-  );
+  // Vue Router updates the URL before a lazy view is ready. Members reach
+  // the catalog from the shared menu, outside the five pinned destinations.
+  const sidebar = page.locator('.app-workspace-sidebar__nav');
+  await sidebar.locator(`a[href="${expected}"][aria-current="page"]`).waitFor({ state: 'attached' });
+  assert.equal(await sidebar.locator('a[aria-current="page"]').count(), 1);
+  const bar = page.locator('.app-bottom-nav');
+  const current = bar.locator('.app-bottom-nav__link--active');
+  if (expected !== '/') {
+    await bar.locator(`a.app-bottom-nav__link--active[href="${expected}"][aria-current="page"]`).waitFor({ state: 'attached' });
+    assert.equal(await current.count(), 1);
+    return;
+  }
+  assert.deepEqual(await bar.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+    ['/cabinet', '/drive', '/chat', '/notifications-center', '/settings']);
+  assert.equal(await current.count(), 0, 'Catalog must not highlight a different pinned destination');
+  assert.equal(await bar.locator('a[aria-current="page"]').count(), 0);
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  const menu = page.getByRole('dialog', { name: 'Menu' });
+  await menu.locator('a[href="/"][aria-current="page"]').waitFor();
+  assert.equal(await menu.locator('a[aria-current="page"]').count(), 1);
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'detached' });
 }
 
 export async function verifySecuritySession(page) {
@@ -349,7 +485,7 @@ export async function assertAccountNavigation(page, path) {
 }
 
 export function dialog(page, title) {
-  return page.locator('[role="dialog"]').filter({ hasText: title });
+  return page.getByRole('dialog', { name: title, exact: true });
 }
 
 export async function shellAction(page, action, name) {

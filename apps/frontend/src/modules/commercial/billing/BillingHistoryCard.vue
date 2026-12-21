@@ -5,7 +5,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
 import type { AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
-import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import { formatMoney } from '@/shared/formatting/money';
 import type { BillingHistoryItem, BillingState } from '@/shared/api/commercial/billingState';
 import { billingStatusLabel, documentNumber } from './billingPresentation';
@@ -52,7 +52,12 @@ function clearSearch(): void {
 </script>
 
 <template>
-  <AppPageSection :title="$t('billing.historyTitle')">
+  <AppCollectionPage
+    :title="$t('billing.historyTitle')"
+    :heading-level="2"
+    width="full"
+    :show-pagination="false"
+  >
     <AppDataTable
       class="billing__history"
       :columns="columns"
@@ -130,7 +135,7 @@ function clearSearch(): void {
         </AppButton>
       </template>
     </AppDataTable>
-  </AppPageSection>
+  </AppCollectionPage>
 </template>
 
 <style scoped>

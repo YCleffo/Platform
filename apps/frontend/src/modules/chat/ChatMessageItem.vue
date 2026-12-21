@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import { computed } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { AppIcon } from '@/shared/ui/icons';
@@ -72,7 +73,7 @@ function mediaStart(): void {
       v-if="meta.showSender"
       class="uchat__msg-sender"
     >
-      {{ message.senderName }}
+      {{ personLabel(message.senderName) }}
     </div>
 
     <div

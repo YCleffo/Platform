@@ -39,6 +39,26 @@ function resolveItem(document, item) {
   return resolveItem(target, referenced);
 }
 
+function checkOrganizationContract(document, path, item, operation, key) {
+  // Discovery, enrollment, invite acceptance and signed click links have their own scope contracts.
+  if (![
+    'activity.yaml', 'workspace.yaml', 'notifications.yaml', 'realtime.yaml', 'storage.yaml',
+    'chat.yaml', 'media.yaml', 'device-management.yaml', 'education.yaml', 'education-activities.yaml',
+    'education-parent.yaml', 'homework.yaml',
+  ].includes(document) || path.startsWith('/agent/') || path.startsWith('/api/notifications/billing-recipients/') ||
+      ['/api/chat/organizations', '/api/workspace/context', '/api/notifications/push-click/{id}',
+        '/context', '/student-activate', '/parent/context', '/parent/register', '/parent/activate'].includes(path)) return;
+  const parameters = [...(item.parameters ?? []), ...(operation.parameters ?? [])]
+    .map(parameter => resolveItem(document, parameter).item)
+    .filter(parameter => parameter.in === 'header' && parameter.name.toLowerCase() === 'x-platform-organization');
+  const required = !['activity.yaml', 'media.yaml'].includes(document) && path !== '/api/workspace/preferences';
+  const [header] = parameters;
+  if (parameters.length !== 1 || header.schema?.format !== 'uuid' ||
+      (header.required ?? false) !== required || !operation.responses?.['400']) {
+    throw new Error(`${document} ${key}: expected one X-Platform-Organization UUID header (required=${required}) and a 400 response for conflicting context.`);
+  }
+}
+
 const documented = new Map();
 for (const [document, contract] of Object.entries(contracts)) {
   for (const [path, pathItem] of Object.entries(contract.paths)) {
@@ -47,6 +67,7 @@ for (const [document, contract] of Object.entries(contracts)) {
       if (!methods.has(method.toUpperCase())) continue;
       const fullPath = contractPath(document, path);
       const key = routeKey(method.toUpperCase(), fullPath);
+      checkOrganizationContract(resolved.document, path, resolved.item, operation, key);
       const entries = documented.get(key) ?? [];
       entries.push({
         file: document,
@@ -134,6 +155,20 @@ function expand(expression, depth = 0) {
   return ['{}'];
 }
 
+function requestMethod(init, depth = 0) {
+  if (!init || depth > 5) return;
+  if (ts.isIdentifier(init)) return requestMethod(declaration(init, init.text), depth + 1);
+  if (ts.isCallExpression(init) && init.expression.getText() === 'jsonInit') return init.arguments[0];
+  if (!ts.isObjectLiteralExpression(init)) return;
+  for (const field of [...init.properties].reverse()) {
+    if (ts.isPropertyAssignment(field) && field.name.getText() === 'method') return field.initializer;
+    if (ts.isSpreadAssignment(field)) {
+      const inherited = requestMethod(field.expression, depth + 1);
+      if (inherited) return inherited;
+    }
+  }
+}
+
 function httpCall(node, file) {
   const called = node.expression.getText();
   const args = node.arguments;
@@ -168,11 +203,7 @@ function httpCall(node, file) {
     return { path: args[0], verb: 'POST', prefix: '/api/control/auth' };
   }
   if (!/(?:^|\.)(?:request|fetch)$/.test(called)) return;
-  const init = args[1];
-  const jsonInit = init && ts.isCallExpression(init) && init.expression.getText() === 'jsonInit' && init.arguments[0];
-  const spread = init && ts.isObjectLiteralExpression(init) && init.properties.find(field =>
-    ts.isSpreadAssignment(field) && ts.isCallExpression(field.expression) && field.expression.expression.getText() === 'jsonInit');
-  const method = property(init, 'method') || jsonInit || (spread && spread.expression.arguments[0]);
+  const method = requestMethod(args[1]);
   return { path: args[0], verbs: method ? expand(method) : ['GET'] };
 }
 
@@ -266,6 +297,9 @@ function planeFor(route) {
 }
 
 function internalReason(route) {
+  if (/^\/api\/control\/auth\/workspace-login\/v1\/(exchange|status)$/.test(route.path)) {
+    return 'Core validates a one-time sign-in or rechecks the parent session over its server channel.';
+  }
   if (/^\/api\/device-agent\//.test(route.path)) return 'Windows Agent device channel. Enrollment uses an enrollment token and subsequent requests use device authentication.';
   if (/^\/api\/m2m\//.test(route.path)) return 'Service-to-service deployment, metering or entitlement exchange.';
   if (/^\/api\/control\/webhooks\//.test(route.path)) return 'Payment-provider callback governed by provider verification.';
@@ -371,6 +405,8 @@ function permissionFor(route, plane) {
 }
 
 const coverageNotes = new Map([
+  ['POST /api/control/me/workspace-login/native', 'Cookie-free grant for a native client. The web shell uses the browser-specific workspace login endpoint.'],
+  ['POST /api/auth/workspace-login/native', 'Cookie-free redemption for a native client. The web shell exchanges its tab-bound cookie.'],
   ['GET /api/core/organizations', 'The organization workbench uses GET /api/core/organizations/page for server-side sorting, search and pagination. The unpaginated form has no direct browser call.'],
   ['GET /api/notifications/push-status', 'The notification inbox reads pushStatus from GET /api/notifications. It does not request a separate status.'],
   ['GET /api/media/stream/{}', 'The playback response supplies a signed URL. The waveform client fetches this URL directly.'],
@@ -399,6 +435,20 @@ const coverageNotes = new Map([
 ]);
 
 const browserScenarios = [
+  {
+    file: 'apps/frontend/scripts/e2e-platform-session.mjs',
+    scope: 'Verified login and MFA, linked profile, Drive folders and upload, scoped search preview, operator grant, revocation and cross-tab logout.',
+    result: 'PASS',
+    operations: [
+      'POST /api/control/me/workspace-login', 'POST /api/auth/workspace-login',
+      'POST /api/control/me/operator-access', 'GET /api/control/operator/me',
+      'GET /api/control/me', 'GET /api/workspace/context', 'PATCH /api/auth/me/profile',
+      'POST /api/media/folders', 'DELETE /api/media/folders', 'GET /api/media',
+      'POST /api/media/reserve', 'POST /api/media/upload/{}', 'POST /api/media/{}/confirm',
+      'GET /api/workspace/search', 'GET /api/media/{}',
+      'POST /api/control/auth/browser/mfa/login/verify', 'POST /api/control/auth/browser/logout',
+    ],
+  },
   {
     file: 'apps/frontend/scripts/e2e-core-profile.mjs',
     scope: 'Core profile saves and resets sparse settings, updates locale and timezone, and records and withdraws consent through the browser',
@@ -443,6 +493,7 @@ const browserScenarios = [
     operations: [
       'PUT /api/control/accounts/{}/billing-profile', 'POST /api/control/accounts/{}/onboarding/catalog-reviewed',
       'POST /api/control/accounts/{}/subscriptions', 'POST /api/control/accounts/{}/payments/{}/checkout',
+      'GET /api/control/me/payments/{}/return',
     ],
   },
   {
@@ -514,6 +565,12 @@ const browserScenarios = [
       'GET /api/storage/space', 'GET /api/storage/files', 'POST /api/storage/tickets',
       'POST /api/storage/transfers', 'POST /api/storage/transfers/{}/complete',
     ],
+  },
+  {
+    file: 'apps/frontend/scripts/e2e-education-storage.mjs',
+    scope: 'Open a selected document from all-organization search after switching to another organization.',
+    result: 'PASS',
+    operations: ['GET /api/workspace/search', 'GET /api/storage/files/{}'],
   },
   {
     file: 'apps/frontend/scripts/e2e-education-roles.mjs',
@@ -594,6 +651,9 @@ function testEvidence(route, plane, frontendApi) {
   }
   if (plane === 'DeviceManagement') {
     tests.push({ type: 'Integration', file: 'apps/backend/tests/Foundation/DeviceManagementTest.php', scope: 'Device service scope and lifecycle; individual assertions vary by operation' });
+  }
+  if (route.path.endsWith('/workspace-login/native')) {
+    tests.push({ type: 'Integration', file: 'apps/frontend/scripts/e2e-platform-session.mjs', scope: 'MFA, two simultaneous exchanges, shared identity, parent logout and refresh denial', result: 'PASS' });
   }
   if (key === 'GET /api/control/accounts/{}/refunds/{}') {
     tests.push({ type: 'Browser simulation', file: 'apps/frontend/scripts/verify-billing.mjs', scope: 'Fixture-backed refund details, receipt and responsive accessibility' });

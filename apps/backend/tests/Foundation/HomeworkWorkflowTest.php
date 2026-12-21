@@ -95,6 +95,9 @@ final class HomeworkWorkflowTest extends HomeworkFixture
         $returned = $this->detail($assignment['id'])['submission'];
         self::assertSame('RETURNED', $returned['state']);
         self::assertSame('Show how it stops.', $returned['reviews'][0]['comment']);
+        self::assertSame($this->teacher->actor(), $returned['reviews'][0]['teacherAccountId']);
+        self::assertSame('Homework teacher QA', $returned['reviews'][0]['teacherName']);
+        self::assertArrayNotHasKey('reviewerName', $returned['reviews'][0]);
         $this->answer($assignment['id'], 'A condition stops the loop.');
         $this->submit($assignment['id']);
         $second = $this->detail($assignment['id'])['submission'];
@@ -115,6 +118,7 @@ final class HomeworkWorkflowTest extends HomeworkFixture
         $reviewed = $this->detail($assignment['id'])['submission'];
         self::assertSame('REVIEWED', $reviewed['state']);
         self::assertCount(2, $reviewed['reviews']);
+        self::assertSame(['Homework teacher QA', 'Homework teacher QA'], array_column($reviewed['reviews'], 'teacherName'));
         $this->rejection(409, fn() => $this->answer($assignment['id'], 'Changed after acceptance'));
         self::assertSame(2, $this->rowCount('homework_submission_versions', 'submission_id', $first['id']));
     }
@@ -149,6 +153,16 @@ final class HomeworkWorkflowTest extends HomeworkFixture
         self::assertSame(1, $this->rowCount('homework_submission_versions', 'submission_id', $submitted['id']));
         $review = ['version' => $submitted['version'], 'idempotencyKey' => $this->id(), 'decision' => 'accepted', 'resultStatus' => 'developing', 'comment' => 'Accepted.'];
         $firstReview = $this->homework->write('review', $this->teacher, $review, $submitted['id']);
+        $this->sameResponse($firstReview, $this->homework->write('review', $this->teacher, $review, $submitted['id']));
+        self::assertSame('Homework teacher QA', $firstReview['submission']['reviews'][0]['teacherName']);
+        self::assertSame(1, $this->db->createCommand(<<<'SQL'
+            UPDATE education.homework_idempotency
+            SET response = jsonb_set(response, '{submission,reviews,0}',
+                ((response #> '{submission,reviews,0}') - 'teacherName')
+                || jsonb_build_object('reviewerName', response #> '{submission,reviews,0,teacherName}'))
+            WHERE organization_id = CAST(:org AS uuid) AND actor_account_id = CAST(:actor AS uuid)
+              AND operation = 'review' AND idempotency_key = CAST(:key AS uuid)
+            SQL, [':org' => $this->teacher->organizationId, ':actor' => $this->teacher->actor(), ':key' => $review['idempotencyKey']])->execute());
         $this->sameResponse($firstReview, $this->homework->write('review', $this->teacher, $review, $submitted['id']));
         self::assertSame(1, $this->rowCount('homework_reviews', 'submission_id', $submitted['id']));
         $params = [':org' => $this->teacher->organizationId, ':id' => $assignment['id']];

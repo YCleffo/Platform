@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import en from '@/shared/i18n/messages/en';
 import AppEntityPage from './AppEntityPage.vue';
+import AppCollectionPage from './AppCollectionPage.vue';
 import AppFormPage from './AppFormPage.vue';
 import AppPage from './AppPage.vue';
 import AppSettingsPage from '@/shared/ui/settings/AppSettingsPage.vue';
@@ -31,6 +32,26 @@ describe('AppPage', () => {
     expect(wrapper.get('h1').text()).toBe('Page');
     expect(wrapper.text()).toContain('Body');
     expect(wrapper.text()).toContain('Footer');
+  });
+
+  it('renders embedded forms and collections without their own page frame', () => {
+    const wrapper = mountPage({ embedded: true, width: 'narrow' }, { default: '<p>Section</p>' });
+    expect(wrapper.classes()).toContain('app-page-content');
+    expect(wrapper.classes()).not.toContain('app-page');
+    expect(wrapper.classes()).not.toContain('app-page--narrow');
+    expect(wrapper.text()).toContain('Section');
+    const form = mount(AppFormPage, {
+      slots: { default: '<input aria-label="Name">' },
+      global: { plugins: [i18n] },
+    });
+    expect(form.classes()).toContain('app-page-content');
+    expect(form.find('form').exists()).toBe(true);
+    const collection = mount(AppCollectionPage, {
+      props: { title: 'Records', headingLevel: 2 },
+      global: { plugins: [i18n] },
+    });
+    expect(collection.classes()).toContain('app-page-content');
+    expect(collection.get('h2').text()).toBe('Records');
   });
 
   it('replaces content with a labelled loading state', () => {

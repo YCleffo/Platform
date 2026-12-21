@@ -15,6 +15,7 @@ import type { TemporalMode } from '@/shared/formatting/temporal';
 import { matchesShortcut, shortcutAria } from '@/shared/navigation/shortcuts';
 import { defaultTextLimit } from '@/shared/validation/textLimits';
 import { useAppearance } from '@/app/appearance';
+import { useFieldAutofocus } from '@/shared/composables/useFieldAutofocus';
 
 defineOptions({ inheritAttrs: false });
 
@@ -24,6 +25,7 @@ interface Props {
   type?: string;
   placeholder?: string;
   autocomplete?: string;
+  autofocus?: boolean;
   inputmode?: 'text' | 'numeric' | 'decimal' | 'email' | 'tel';
   hint?: string;
   error?: string;
@@ -51,6 +53,7 @@ const props = withDefaults(defineProps<Props>(), {
   type: 'text',
   placeholder: undefined,
   autocomplete: undefined,
+  autofocus: false,
   inputmode: undefined,
   hint: undefined,
   error: undefined,
@@ -95,6 +98,9 @@ const temporal = computed<TemporalMode | null>(() =>
 const controlEl = computed<HTMLInputElement | HTMLTextAreaElement | null>(() =>
   props.multiline ? textareaEl.value : inputEl.value,
 );
+if (props.autofocus) {
+  useFieldAutofocus(() => (props.autofocus && !props.disabled ? controlEl.value : null));
+}
 const showStepper = computed(
   () => props.stepper && !props.multiline && props.type === 'number' && props.step !== 'any',
 );
@@ -397,6 +403,7 @@ onBeforeUnmount(() => {
                 : undefined)
         "
         :autocomplete="autocomplete"
+        :autofocus="autofocus"
         :inputmode="inputmode ?? (temporal ? 'numeric' : undefined)"
         :required="required"
         :disabled="disabled"
@@ -426,6 +433,7 @@ onBeforeUnmount(() => {
         :maxlength="textLimit"
         :placeholder="placeholder"
         :autocomplete="autocomplete"
+        :autofocus="autofocus"
         :required="required"
         :disabled="disabled"
         :readonly="readonly"

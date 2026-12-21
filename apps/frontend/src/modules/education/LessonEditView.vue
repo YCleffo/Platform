@@ -36,11 +36,23 @@ const startsAt = ref('');
 const endsAt = ref('');
 const location = ref('');
 const localError = ref('');
+const snapshot = () =>
+  JSON.stringify([
+    title.value,
+    groupId.value,
+    curriculumLessonId.value,
+    startsAt.value,
+    endsAt.value,
+    location.value,
+  ]);
+const baseline = ref<string | null>(null);
+const dirty = computed(() => baseline.value !== null && baseline.value !== snapshot());
 let loaded = false;
 watch(
   [id, () => workspace.revision],
   () => {
     loaded = false;
+    baseline.value = null;
     selectedGroup.value = null;
     groupId.value = '';
   },
@@ -65,6 +77,7 @@ watch(
     startsAt.value = isoToZonedDateTime(value.lesson.startsAt, workspace.header!.timezone);
     endsAt.value = isoToZonedDateTime(value.lesson.endsAt, workspace.header!.timezone);
     location.value = value.lesson.location;
+    baseline.value = snapshot();
   },
   { immediate: true },
 );
@@ -130,6 +143,7 @@ async function submit(): Promise<void> {
           : {}),
       }),
     async () => {
+      baseline.value = snapshot();
       await workspace.refreshHeader();
       await router.push(`/lessons/${id.value}`);
     },
@@ -144,6 +158,8 @@ async function submit(): Promise<void> {
     :loading="loading"
     :error="error ? issue(error) : null"
     :action-error="actionMessage"
+    :unsaved="dirty && !locked"
+    guard-unsaved
     :submitting="busy || uncertain"
     :show-actions="!locked"
     :submit-disabled="!selectedGroup"

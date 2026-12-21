@@ -1,4 +1,4 @@
-"""Check reciprocal language links and local Markdown destinations."""
+"""Check reciprocal language links, local Markdown destinations and health URLs."""
 
 import re
 import subprocess
@@ -14,6 +14,9 @@ INLINE_LINK = re.compile(r"(?<!\\)\]\(\s*(?:<([^>\n]+)>|((?:\\.|[^\s\\()]|\([^()
 REFERENCE_LINK = re.compile(r"^\s*\[[^\]]+\]:\s*(?:<([^>\n]+)>|(\S+))")
 HTML_ANCHOR = re.compile(r"<a\s+[^>]*(?:id|name)=[\"']([^\"']+)[\"']", re.IGNORECASE)
 URI_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+HEALTH_REFERENCE = re.compile(
+    r"(?:`|https?://[^/\s`]+)(/(?:api/)?health(?:/[\w-]+)*)(?=[`?\s)#]|$)"
+)
 
 
 def repository_documents() -> list[Path]:
@@ -90,6 +93,12 @@ def main() -> None:
     files = repository_documents()
     sources = {path: path.read_text(encoding="utf-8") for path in files}
     heading_ids = {path: anchors(content) for path, content in sources.items()}
+    api_paths = {
+        line.strip().removesuffix(":")
+        for name in ("core-runtime.yaml", "control-plane.yaml")
+        for line in (ROOT / "contracts" / "openapi" / name).read_text(encoding="utf-8").splitlines()
+        if line.startswith("  /") and line.rstrip().endswith(":")
+    }
     errors: list[str] = []
     count = 0
 
@@ -100,6 +109,13 @@ def main() -> None:
             errors.append(f"{relative}: missing language version {other.name}")
         elif f"[{label}]({other.name})" not in "\n".join(content.splitlines()[:8]):
             errors.append(f"{relative}: missing language switch to {other.name}")
+
+        # Operational examples include commands in fenced code blocks as well as inline URLs.
+        if relative.startswith("docs/operations/") or file.parent == ROOT:
+            for number, line in enumerate(content.splitlines(), 1):
+                for endpoint in HEALTH_REFERENCE.findall(line):
+                    if endpoint not in api_paths:
+                        errors.append(f"{relative}:{number}: unknown health endpoint {endpoint}")
 
         for number, line in markdown_lines(content):
             for target in targets(line):

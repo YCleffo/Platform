@@ -28,7 +28,6 @@ export function useAssessmentEditorModel(options: AssessmentEditorModelOptions) 
   const gradingPolicy = ref<GradingPolicy>('highest');
   const questions = ref<AssessmentQuestion[]>([]);
   const initialSnapshot = ref('');
-  const loading = ref(false);
   const editingNewVersion = ref(false);
 
   const isPublishedLocked = computed(
@@ -124,7 +123,6 @@ export function useAssessmentEditorModel(options: AssessmentEditorModelOptions) 
   }
 
   const isDirty = computed(() => {
-    if (loading.value) return false;
     if (!initialSnapshot.value) return false;
     return buildSnapshot() !== initialSnapshot.value;
   });
@@ -150,9 +148,7 @@ export function useAssessmentEditorModel(options: AssessmentEditorModelOptions) 
     gradingPolicy,
     questions,
     initialSnapshot,
-    loading,
     editingNewVersion,
-    isPublishedLocked,
     isReadOnly,
     totalPoints,
     normalizeLoadedQuestion,

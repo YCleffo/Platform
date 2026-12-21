@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import { useEducationFeedback } from '../resources';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -56,6 +57,7 @@ const editingName = defineModel<string>('editingName', { required: true });
     <div class="edu-dialog-stack">
       <AppFormPage
         width="full"
+        :submitting="busy"
         :submit-disabled="busy || !newName.trim()"
         :submit-label="t('education.createClassroom')"
         :show-cancel="false"
@@ -71,13 +73,11 @@ const editingName = defineModel<string>('editingName', { required: true });
         />
       </AppFormPage>
 
-      <p
+      <AppErrorState
         v-if="error"
-        class="app-feedback-error"
-        role="alert"
-      >
-        {{ error }}
-      </p>
+        :message="error"
+        inline
+      />
 
       <AppSearchField
         id="classroom-search"
@@ -174,17 +174,16 @@ const editingName = defineModel<string>('editingName', { required: true });
         :loading="loading || busy"
         @update:offset="emit('update:offset', $event)"
       />
-
-      <div class="app-inline-actions">
-        <AppButton
-          type="button"
-          @click="emit('close')"
-          variant="soft"
-        >
-          {{ t('education.back') }}
-        </AppButton>
-      </div>
     </div>
+    <template #footer="{ requestClose }">
+      <AppButton
+        type="button"
+        variant="secondary"
+        @click="requestClose"
+      >
+        {{ t('education.back') }}
+      </AppButton>
+    </template>
   </AppDialog>
 </template>
 

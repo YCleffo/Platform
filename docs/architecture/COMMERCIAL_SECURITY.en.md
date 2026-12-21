@@ -12,6 +12,10 @@ One-time email verification and password reset credentials expire and are stored
 
 User activity, cancellation, and both session durations are checked on each access token request. `last_used_at` is approximate: first entry writes time, subsequent requests — no more than once per minute. Token update writes immediately. This reduces competition for a single line entry; authentication and MFA evidence are not cached.
 
+`POST /api/control/me/workspace-login` requires the owner of a verified same-origin browser session. Its single-use cookie lasts 60 seconds, is bound to the tab and is scoped to `/api/auth/workspace-login`. The [Commercial contract](../../contracts/openapi/control-plane.yaml) defines server-side `exchange` and `status` operations. The status reference only verifies the parent session. Each Commercial resource enforces its own permissions. The `operator_access` flag on `/me` reflects operator assignments for navigation.
+
+For [native sign-in](AUTHENTICATION_AUTHORIZATION.en.md), send a bearer credential and a new `request_id` to `POST /api/control/me/workspace-login/native`. The code is bound to the user, session, request and sign-in channel. Commercial stores its digest in `control_auth_challenges` and accepts it only on exchange for the same user. Browser and native codes are scoped to their respective channels. Token rotation preserves the link to Core. Session revocation and reuse of a rotated refresh token end access.
+
 The TOTP secret is encrypted with a 32-byte key. Connection switch from `pending` to `active` after code verification; reusing TOTP or used backup code is prohibited. Password reset cancels sessions and verification data by lifecycle.
 
 Fresh TOTP or backup code raises the password session to `password_totp`/`password_recovery` and atomically writes `mfa_authenticated_at`. Token update preserves the certificate, but does not create a new MFA verification.
@@ -24,7 +28,9 @@ The sign-in origin must match the scheme, host and port in `CONTROL_VERIFICATION
 
 When MFA is enabled, the server issues a session only after verifying a TOTP or a recovery code. The recorded sign-in methods are `passkey`, `passkey_totp` and `passkey_recovery`. Only the owner with recent primary authentication and, if enabled, recent MFA can register, rename or revoke a credential. Revocation invalidates its pending MFA checks. Use session management to end existing sessions. Password reset via a recovery link revokes all passkeys and sessions.
 
-Passkeys belong to a Commercial account. The operator console uses `POST /api/control/auth/passkeys/authentication/start` and `complete` to obtain tokens. It keeps tokens in memory and sends requests without cookies. The customer workspace uses `/api/control/auth/browser/passkeys/authentication/` and HttpOnly cookies. WebAuthn and MFA challenges are bound to the session transport. An in-progress login may need to restart during an upgrade. Existing sessions remain valid.
+Passkeys belong to a Commercial account. For standalone sign-in the operator console uses `POST /api/control/auth/passkeys/authentication/start` and `complete` to obtain tokens. It keeps tokens in memory and sends requests without cookies. The customer workspace uses `/api/control/auth/browser/passkeys/authentication/` and HttpOnly cookies. WebAuthn and MFA challenges are bound to the session transport. An in-progress login may need to restart during an upgrade. Existing sessions remain valid.
+
+When entering from the shared menu, `POST /api/control/me/operator-access` checks the browser session, expected user and active assignments. It issues a bearer valid for up to five minutes on `/api/control/operator/`, `/api/control/privacy/operator/` and `/api/control/finance/` only. The client keeps it in memory and discards it on leaving the section. Each operation verifies the parent session and enforces its own permissions. The original password and MFA timestamps remain in force. Profile, settings and identity confirmation use the parent session.
 
 The operator workspace opens after a successful `GET /api/control/operator/me` check. A credential grants no operator rights. The server checks permissions on each operation.
 

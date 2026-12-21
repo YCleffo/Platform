@@ -18,11 +18,33 @@ use App\Activity\Application\ActivityPluginRegistry;
 use App\Activity\Application\ActivityQuestionBankService;
 use App\Activity\Application\TypingIncentive;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Activity\Application\DefaultActivityDomainPolicy;
+use App\Activity\Infrastructure\PostgresActivityAssignmentLookup;
+use App\Core\Account\Application\AccountRepository;
+use App\Core\Account\Application\AccountSecurityRepository;
+use App\Core\Account\Application\AccountSecurityState;
+use App\Core\Account\Application\GetAccount;
+use App\Core\Module\Application\ModuleRepository;
+use App\Core\Module\Application\ModuleView;
+use App\Core\Person\Application\GetPerson;
+use App\Core\Person\Application\PersonRepository;
+use App\Core\Privacy\Application\DataCategoryRegistry;
+use App\Core\Privacy\Application\PrivacyResourceUsePolicy;
+use App\Core\Privacy\Application\ProcessingBlockPolicy;
+use App\Core\Privacy\Application\ProcessingPurposeRegistry;
+use App\Core\Privacy\Application\RetentionPolicyRegistry;
+use App\Core\Time\Infrastructure\SystemClock;
+use App\Education\Application\EducationAccess;
+use App\Education\Application\EducationStore;
+use App\Chat\Application\ChatRoomVisibility;
+use App\Chat\Application\DefaultChatContextPolicy;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionRepository;
 use App\Core\Rbac\Application\PermissionService;
 use App\Core\Rbac\Application\RoleRepository;
 use App\Education\Infrastructure\EducationActivityDomainPolicy;
+use App\Notifications\Application\NotificationAccess;
+use App\Notifications\Application\NotificationsAvailability;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeChannelAuthorizerInterface;
 use App\Realtime\Application\RealtimeEvent;
@@ -40,6 +62,7 @@ final class Platform10And11DomainTest extends TestCase
     private const TEACHER_PERSON_ID = '01950000-0000-7000-8000-000000000021';
     private const OTHER_TEACHER_ACCOUNT_ID = '01950000-0000-7000-8000-000000000022';
     private const OTHER_TEACHER_PERSON_ID = '01950000-0000-7000-8000-000000000023';
+    private const STUDENT_ID = '01950000-0000-7000-8000-000000000033';
     private const STUDENT_ACCOUNT_ID = '01950000-0000-7000-8000-000000000030';
     private const STUDENT_PERSON_ID = '01950000-0000-7000-8000-000000000031';
     private const PARENT_ACCOUNT_ID = '01950000-0000-7000-8000-000000000040';
@@ -210,7 +233,7 @@ final class Platform10And11DomainTest extends TestCase
         $this->assertIsString($engineSource);
         $this->assertStringNotContainsString('education.', $engineSource);
 
-        $defaultPolicySource = file_get_contents(dirname(__DIR__, 2) . '/src/Activity/Infrastructure/DefaultActivityDomainPolicy.php');
+        $defaultPolicySource = file_get_contents(dirname(__DIR__, 2) . '/src/Activity/Application/DefaultActivityDomainPolicy.php');
         $this->assertIsString($defaultPolicySource);
         $this->assertStringNotContainsString('education.', $defaultPolicySource);
 
@@ -227,27 +250,33 @@ final class Platform10And11DomainTest extends TestCase
     public function testGate01EducationActivityDomainPolicyEnforcesGroupsParentsAndPractice(): void
     {
         $perms = $this->makePermissionService([
-            self::TEACHER_ACCOUNT_ID => ['activity.use', 'activity.create', 'activity.assign', 'activity.review'],
-            self::STUDENT_ACCOUNT_ID => ['activity.use'],
-            self::PARENT_ACCOUNT_ID => ['activity.use', 'education.parent.use', 'activity.review'],
+            self::TEACHER_ACCOUNT_ID => ['activity.use', 'activity.create', 'activity.assign', 'activity.review', 'education.access'],
+            self::STUDENT_ACCOUNT_ID => ['activity.use', 'education.access', 'education.student.use'],
+            self::PARENT_ACCOUNT_ID => ['activity.use', 'education.access', 'education.parent.use', 'activity.review'],
         ]);
 
         $db = $this->makeRoutingDb(
-            scalarHandler: static function (string $sql, array $params): mixed {
-                if (str_contains($sql, 'education.can_teach_group') && str_contains($sql, 'education.groups')) {
-                    return ($params[':gid'] ?? '') === '01950000-0000-7000-8000-000000000777';
+            allHandler: static function (string $sql, array $params): array {
+                if (str_contains($sql, 'education.can_teach_group')) {
+                    $rows = json_decode($params[':targets'], true, flags: JSON_THROW_ON_ERROR);
+                    return $params[':actor'] === self::TEACHER_ACCOUNT_ID
+                        && ($rows[0]['target'] ?? '') === '01950000-0000-7000-8000-000000000777'
+                        ? [['slot' => 0, 'student' => null, 'person' => null]]
+                        : [];
+                }
+                if (str_contains($sql, 'FROM education.student_guardians')) {
+                    return ($params[':person'] ?? null) === self::PARENT_PERSON_ID && ($params[':account'] ?? null) === self::PARENT_ACCOUNT_ID
+                        ? [['organization' => self::ORG_ID, 'student' => self::STUDENT_ID, 'child' => self::STUDENT_PERSON_ID, 'status' => 'confirmed']]
+                        : [];
                 }
                 if (str_contains($sql, 'education.group_students')) {
-                    return ($params[':tid'] ?? '') === '01950000-0000-7000-8000-000000000777'
-                        && ($params[':person'] ?? '') === self::STUDENT_PERSON_ID;
+                    $rows = json_decode($params[':targets'], true, flags: JSON_THROW_ON_ERROR);
+                    return ($rows[0]['target'] ?? '') === '01950000-0000-7000-8000-000000000777'
+                        && json_decode($params[':students'], true, flags: JSON_THROW_ON_ERROR) === [self::STUDENT_ID]
+                        ? [['slot' => 0, 'student' => self::STUDENT_ID, 'person' => self::STUDENT_PERSON_ID,
+                            'account' => self::STUDENT_ACCOUNT_ID, 'group' => $rows[0]['target'], 'lesson' => null, 'homework' => null]]
+                        : [];
                 }
-                if (str_contains($sql, 'education.student_guardians')) {
-                    return ($params[':guardian'] ?? '') === self::PARENT_PERSON_ID
-                        && ($params[':studentPerson'] ?? '') === self::STUDENT_PERSON_ID;
-                }
-                return false;
-            },
-            allHandler: static function (string $sql, array $params): array {
                 if (str_contains($sql, 'FROM activity.assignments')) {
                     return [[
                         'id' => self::ASSIGNMENT_ID,
@@ -259,7 +288,37 @@ final class Platform10And11DomainTest extends TestCase
             },
         );
 
-        $policy = new EducationActivityDomainPolicy($db, $perms);
+        $organizations = $this->createMock(OrganizationRepository::class);
+        $chat = new ChatRoomVisibility($db, $organizations, new DefaultChatContextPolicy($organizations), $this->enabledModule('chat'));
+        $organizations->method('activeMember')->willReturn(true);
+        $organizations->method('activeMemberNames')->willReturn([self::STUDENT_PERSON_ID => 'Student', self::PARENT_PERSON_ID => 'Parent']);
+        $store = $this->createMock(EducationStore::class);
+        $store->method('studentByAccount')->with(self::STUDENT_ACCOUNT_ID, self::ORG_ID, self::STUDENT_PERSON_ID)
+            ->willReturn(['id' => self::STUDENT_ID, 'personId' => self::STUDENT_PERSON_ID]);
+        $modules = $this->enabledModule('education');
+        $privacy = $this->createMock(ProcessingBlockPolicy::class);
+        $privacy->method('excludedResources')->willReturn([]);
+        $access = new EducationAccess(
+            $store,
+            $modules,
+            $organizations,
+            new GetPerson($this->createMock(PersonRepository::class)),
+            $this->activeAccounts(),
+            $perms,
+            new PrivacyResourceUsePolicy(
+                $privacy,
+                new ProcessingPurposeRegistry([], new DataCategoryRegistry(), new RetentionPolicyRegistry()),
+            ),
+            $db,
+        );
+        $policy = new EducationActivityDomainPolicy(
+            $db,
+            new PostgresActivityAssignmentLookup($db),
+            $organizations,
+            $perms,
+            $chat,
+            static fn(): EducationAccess => $access,
+        );
         $teacher = $this->identity(self::TEACHER_ACCOUNT_ID, self::TEACHER_PERSON_ID);
         $student = $this->identity(self::STUDENT_ACCOUNT_ID, self::STUDENT_PERSON_ID);
         $parent = $this->identity(self::PARENT_ACCOUNT_ID, self::PARENT_PERSON_ID);
@@ -299,12 +358,12 @@ final class Platform10And11DomainTest extends TestCase
         $this->assertFalse($policy->canAssignTarget($teacher, self::ORG_ID, 'group', '01950000-0000-7000-8000-000000000999'));
 
         // Parent confirmed guardian can view child's attempt & analytics, cannot view unrelated person
-        $this->assertTrue($policy->canAccessParticipantAttempt($parent, self::ORG_ID, self::STUDENT_PERSON_ID, null, self::TEACHER_PERSON_ID));
-        $this->assertFalse($policy->canAccessParticipantAttempt($parent, self::ORG_ID, self::OTHER_TEACHER_PERSON_ID, null, self::TEACHER_PERSON_ID));
+        $this->assertTrue($policy->canAccessParticipantAttempt($parent, self::ORG_ID, self::STUDENT_PERSON_ID, null, self::TEACHER_PERSON_ID, self::ATTEMPT_ID));
+        $this->assertFalse($policy->canAccessParticipantAttempt($parent, self::ORG_ID, self::OTHER_TEACHER_PERSON_ID, null, self::TEACHER_PERSON_ID, self::ATTEMPT_ID));
         $this->assertFalse($policy->canReviewParticipantAttempt($parent, self::ORG_ID, self::STUDENT_PERSON_ID, null, self::TEACHER_PERSON_ID));
         $this->assertTrue($policy->canReviewParticipantAttempt($teacher, self::ORG_ID, self::STUDENT_PERSON_ID, null, self::TEACHER_PERSON_ID));
-        $this->assertTrue($policy->canViewParticipantAnalytics($parent, self::ORG_ID, self::STUDENT_PERSON_ID));
-        $this->assertFalse($policy->canViewParticipantAnalytics($parent, self::ORG_ID, self::OTHER_TEACHER_PERSON_ID));
+        $this->assertSame([], $policy->analyticsExclusions($parent, self::ORG_ID, self::STUDENT_PERSON_ID));
+        $this->assertNull($policy->analyticsExclusions($parent, self::ORG_ID, self::OTHER_TEACHER_PERSON_ID));
     }
 
     public function testGate02StartAttemptEnforcesAssignmentIntegrityPinnedVersionAndConfigWhitelist(): void
@@ -909,6 +968,30 @@ final class Platform10And11DomainTest extends TestCase
         return ActivityPayload::assoc($bd[0]);
     }
 
+    private function enabledModule(string $code): ModuleRepository
+    {
+        $modules = $this->createMock(ModuleRepository::class);
+        $modules->method('findByCode')->with($code)->willReturn(
+            new ModuleView(self::ORG_ID, $code, ucfirst($code), null, '1', 1, true, '2026-01-01', '2026-01-01', null),
+        );
+        return $modules;
+    }
+
+    private function activeAccounts(): GetAccount
+    {
+        $security = $this->createMock(AccountSecurityRepository::class);
+        $security->method('findSecurityState')->willReturnCallback(static function (string $account): AccountSecurityState {
+            $person = match ($account) {
+                self::STUDENT_ACCOUNT_ID => self::STUDENT_PERSON_ID,
+                self::TEACHER_ACCOUNT_ID => self::TEACHER_PERSON_ID,
+                self::OTHER_TEACHER_ACCOUNT_ID => self::OTHER_TEACHER_PERSON_ID,
+                self::PARENT_ACCOUNT_ID => self::PARENT_PERSON_ID,
+            };
+            return new AccountSecurityState($account, $person, 'human', 'active', 'stamp', null, null, null, null, null, 'active', null);
+        });
+        return new GetAccount($this->createMock(AccountRepository::class), $security, new SystemClock());
+    }
+
     private function identity(string $accountId, string $personId): AuthenticatedIdentity
     {
         return new AuthenticatedIdentity(
@@ -950,9 +1033,13 @@ final class Platform10And11DomainTest extends TestCase
         $redis = $this->createMock(RedisClientInterface::class);
         $authz = $this->createMock(RealtimeChannelAuthorizerInterface::class);
         $realtime = new RealtimeService($db, $redis, $authz, 'test-secret');
-        $notifications = new NotificationsService($db, $orgs, $perms, $realtime);
+        $availability = new NotificationsAvailability($db, $this->enabledModule('notifications'));
+        $notifications = new NotificationsService($db, new NotificationAccess($db, $orgs, $perms, $availability, $this->activeAccounts()), $realtime);
         $plugins = new ActivityPluginRegistry();
-        $access = new ActivityAccess($db, $orgs, $perms, $policy);
+        $chat = new ChatRoomVisibility($db, $orgs, new DefaultChatContextPolicy($orgs), $this->enabledModule('chat'));
+        $assignments = new PostgresActivityAssignmentLookup($db);
+        $policy ??= new DefaultActivityDomainPolicy($assignments, $orgs, $perms, $chat);
+        $access = new ActivityAccess($db, $orgs, $perms, $policy, $assignments, $this->activeAccounts(), $this->enabledModule('activity'));
         $authoring = new ActivityAuthoringService($db, $access, $plugins, $realtime, $notifications);
         $rows = new ActivityAttemptRows($db, $plugins);
         $attempts = new ActivityAttemptService($db, $access, $plugins, $realtime, $notifications, $rows);

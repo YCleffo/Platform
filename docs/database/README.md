@@ -4,6 +4,10 @@
 
 Диаграммы строятся по PostgreSQL после миграций. JSON-каталоги сохраняют типы, значения по умолчанию, ограничения, индексы, триггеры, представления и функции. Каждая связь в DBML соответствует внешнему ключу SQL. Совпадение имён столбцов в разных базах не устанавливает связь между записями.
 
+Для вычисляемых столбцов JSON хранит режим PostgreSQL в `generated` и формулу в `generated_expression`. В DBML примечание к столбцу показывает выражение `GENERATED ALWAYS AS` и режим `VIRTUAL` или `STORED`. Значение по умолчанию для такого поля отсутствует.
+
+При [личном входе в Platform](../architecture/AUTHENTICATION_AUTHORIZATION.md#личный-вход-в-platform) поле `commercial.control_auth_challenges.control_session_id` указывает на сессию, выдавшую одноразовый код `workspace_login`. Эта связь показана в диаграмме Commercial. В диаграмме Core запись `core.auth_external_identities` связывает подтверждённую личность провайдера `platform` с учётной записью. Поле `core.auth_sessions.external_session_ref` хранит непрозрачную ссылку для серверной проверки через API. Между базами внешнего ключа нет. Права `core.member` описаны в данных миграции Workspace, поэтому их изменение не добавляет таблиц на диаграмму.
+
 | Область | Диаграмма | Каталог PostgreSQL |
 | --- | --- | --- |
 | Core | [Core_v2.dbml](core/Core_v2.dbml) | [schema.catalog.json](core/schema.catalog.json) |

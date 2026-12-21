@@ -2,6 +2,7 @@ import { isUuid as uuid, isRecord as record, isString as text } from '@/shared/a
 import { type Guard, pageGuard, instant, integer } from '../educationGuards';
 import { watch } from 'vue';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { ApiError, ApiResponseError, NetworkError } from '@/shared/api/errors';
 import {
@@ -133,7 +134,7 @@ async function get<T>(
 ): Promise<T> {
   const payload = await coreAdminHttp.request<unknown>(path, {
     method: 'GET',
-    headers: { 'X-Education-Organization': org },
+    headers: organizationHeaders(org),
     signal,
   });
   if (guard(payload)) return payload;
@@ -148,7 +149,7 @@ async function post<T>(
 ): Promise<T> {
   const payload = await coreAdminHttp.request<unknown>(path, {
     method: 'POST',
-    headers: { 'X-Education-Organization': org },
+    headers: organizationHeaders(org),
     body,
     signal,
   });
@@ -194,7 +195,7 @@ async function transferPost(
 ): Promise<ObjectTransfer> {
   const value = await coreAdminHttp.request<unknown>(path, {
     method: 'POST',
-    headers: { 'X-Education-Organization': org },
+    headers: organizationHeaders(org),
     body,
     signal,
   });
@@ -338,7 +339,7 @@ export async function uploadStorageFile(
             assertTransferCurrent(epoch, options.signal);
             const value = await coreAdminHttp.request<unknown>(metadata + '/parts', {
               method: 'POST',
-              headers: { 'X-Education-Organization': org },
+              headers: organizationHeaders(org),
               signal: options.signal,
               body: { parts: [{ partNumber: number, sha256: partSha, sizeBytes: part.size }] },
             });
@@ -427,6 +428,12 @@ export async function uploadStorageFile(
 }
 
 export const storageApi = {
+  file: async (org: string, id: string, signal?: AbortSignal) => {
+    const endpoint = `${storagePath}/files/${encodeURIComponent(id)}`;
+    const file = await get(endpoint, org, fileGuard, signal);
+    if (file.id !== id) throw new ApiResponseError(endpoint);
+    return file;
+  },
   space: (org: string, signal?: AbortSignal) =>
     get(`${storagePath}/space`, org, spaceGuard, signal),
   directory: async (org: string, folder: string, offset = 0, signal?: AbortSignal) => {
@@ -466,7 +473,7 @@ export const storageApi = {
   ): Promise<{ path: string; deleted: true; trashItemId?: string }> => {
     const payload = await coreAdminHttp.request<unknown>(`${storagePath}/files`, {
       method: 'DELETE',
-      headers: { 'X-Education-Organization': org },
+      headers: organizationHeaders(org),
       body: { path, ...(fileId ? { fileId } : {}) },
     });
     if (

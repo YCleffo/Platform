@@ -44,6 +44,10 @@ public sealed class AgentLoop
             {
                 throw; // Never replace a damaged journal or delete documents silently.
             }
+            catch (AgentApiException failure) when (failure.StatusCode == 401)
+            {
+                // TickOnceAsync persisted revocation. Never send another event with this credential.
+            }
             catch (Exception failure)
             {
                 try
@@ -77,6 +81,9 @@ public sealed class AgentLoop
         finally { _gate.Release(); }
     }
 
+    private static bool CanRecover(Exception failure) =>
+        failure is not (OperationCanceledException or JournalCorruptedException or AgentApiException { StatusCode: 401 });
+
     private async Task TickCoreAsync(CancellationToken cancellation)
     {
         if (string.IsNullOrEmpty(_state.Credential))
@@ -87,18 +94,20 @@ public sealed class AgentLoop
         {
             return; // A revoked credential is never retried; an administrator must re-enroll the device.
         }
-        var serverSession = await _api.HeartbeatAsync(_state.Credential, cancellation, new
+        var heartbeat = await _api.HeartbeatAsync(_state.Credential, _state.HeartbeatState(_sessions.IsTestAdapter), cancellation);
+        _state.AcceptHeartbeat(heartbeat);
+        var serverSession = heartbeat.Session;
+        // CLOSED assignments disappear from heartbeat. Only a receipt for the
+        // exact previous session can release a durable cleanup after a lost reply.
+        if (_state.SessionId is { } finished && finished != serverSession?.Id && AwaitingCloseReceipt)
         {
-            version = AgentIdentity.WireVersion, testAdapter = _sessions.IsTestAdapter,
-            machineReady = _state.SessionId is null && !_state.HasUnfinishedDocuments && _state.RetryOperations.Count == 0,
-            hasUnfinishedDocuments = _state.HasUnfinishedDocuments || _state.RetryOperations.Count > 0,
-            sessionId = _state.SessionId, progress = _state.Progress,
-        });
-        _state.ServerConnected = true;
-        if (_state.LastError is { Code: "network_error" }) _state.LastError = null;
-        _state.EnrollmentState = "confirmed";
-        _state.DeviceNumber = _api.DeviceNumber;
-        _state.ClassroomName = _api.ClassroomName;
+            var receipt = await _api.ReportSessionStateAsync(_state.Credential, finished,
+                SessionStateMachine.Closed, cancellation, Evidence(), _state.Progress);
+            CompleteSession(receipt.Status);
+        }
+        // Adopt once from the authenticated heartbeat, before either command can
+        // mutate state. A queued end must respect the same boundary as a start.
+        if (serverSession is not null && !AdoptSession(serverSession)) return;
         var commands = await _api.PollCommandsAsync(_state.Credential, cancellation);
 
         foreach (var command in commands)
@@ -119,7 +128,7 @@ public sealed class AgentLoop
                     _ => true,
                 };
             }
-            catch (Exception failure) when (failure is not OperationCanceledException and not JournalCorruptedException)
+            catch (Exception failure) when (CanRecover(failure))
             {
                 acknowledge = false;
                 _state.Record($"command.{command.Kind}", "retry", SafeMessage(failure), _state.SessionId);
@@ -152,34 +161,39 @@ public sealed class AgentLoop
             return;
         }
 
-        if (_state.SessionId != serverSession.Id)
-        {
-            if (_state.SessionId is not null
-                && (!SessionStateMachine.IsTerminal(_state.SessionStatus)
-                    || _state.SessionStatus == SessionStateMachine.Failed))
-            {
-                _state.Record("session.blocked", "blocked", "unfinished_previous_session", _state.SessionId);
-                _state.Save();
-                return;
-            }
-            _state.StartSession(serverSession.Id, serverSession.StudentId, serverSession.Status,
-                serverSession.DesiredStatus);
-            _state.Save();
-        }
-        else
-        {
-            _state.SessionStatus = serverSession.Status;
-            _state.DesiredStatus = serverSession.DesiredStatus;
-            _state.StudentId = serverSession.StudentId;
-            _state.Save();
-        }
-
         _sessions.BindSession(serverSession.Id, serverSession.StudentId);
         try { await ResumeAsync(serverSession, cancellation); }
-        catch (Exception failure) when (failure is not OperationCanceledException and not JournalCorruptedException)
+        catch (Exception failure) when (CanRecover(failure))
         {
             await FailAsync(serverSession, failure, cancellation);
         }
+    }
+
+    private bool AwaitingCloseReceipt => _state.UserSessionEnded && _state.StorageConfirmed && _state.CleanupDone
+        && _state.PendingManifestVersion == 0 && !_state.HasUnfinishedTransfers;
+
+    private bool AdoptSession(ApiSession session)
+    {
+        if (_state.SessionId != session.Id)
+        {
+            if (_state.SessionId is not null)
+            {
+                _state.Record("session.blocked", "blocked", "unfinished_previous_session", _state.SessionId);
+                _state.Save();
+                return false;
+            }
+            _state.StartSession(session.Id, session.StudentId, session.Status, session.DesiredStatus);
+        }
+        else
+        {
+            if (_state.StudentId is not null && _state.StudentId != session.StudentId)
+                throw new AgentIntegrityException("The student assigned to an existing session changed.");
+            _state.StudentId = session.StudentId;
+            _state.SessionStatus = session.Status;
+            _state.DesiredStatus = session.DesiredStatus;
+        }
+        _state.Save();
+        return true;
     }
 
     private async Task<bool> HandleStartSessionAsync(ApiCommand command, ApiSession? serverSession,
@@ -192,24 +206,11 @@ public sealed class AgentLoop
         {
             throw new AgentApiException(422, "invalid_start_session");
         }
-        if (serverSession is null || serverSession.Id != sessionId)
+        if (serverSession is null || serverSession.Id != sessionId || serverSession.StudentId != studentId)
         {
             _state.Record("command.start_session", "blocked", "stale_session", sessionId);
             _state.Save();
             return true; // Acknowledge a stale command; it no longer describes the device session.
-        }
-        if (!string.IsNullOrEmpty(_state.SessionId) && _state.SessionId != sessionId
-            && (!SessionStateMachine.IsTerminal(_state.SessionStatus)
-                || _state.SessionStatus == SessionStateMachine.Failed))
-        {
-            _state.Record("command.start_session", "blocked", "previous_session_unfinished", _state.SessionId);
-            _state.Save();
-            return false; // Never start the next student before recovery completes.
-        }
-        if (_state.SessionId != sessionId)
-        {
-            _state.StartSession(sessionId, studentId, serverSession.Status, serverSession.DesiredStatus);
-            _state.Save();
         }
         if (serverSession.Status == SessionStateMachine.Authorized)
         {
@@ -245,11 +246,6 @@ public sealed class AgentLoop
             _state.Record("command.end_session", "blocked", "end_not_authorized", serverSession.Id);
             _state.Save();
             return Task.FromResult(true);
-        }
-        if (_state.SessionId != serverSession.Id)
-        {
-            _state.StartSession(serverSession.Id, serverSession.StudentId,
-                serverSession.Status, serverSession.DesiredStatus);
         }
         _state.DesiredStatus = SessionStateMachine.Ending;
         _state.Record("command.end_session", "performed", null, serverSession.Id);
@@ -294,10 +290,11 @@ public sealed class AgentLoop
                             _state.Progress = new SessionProgress("awaiting_windows_logon", 0, 1);
                             _state.Save();
                             await ReportProgressAsync(cancellation);
+                            ConfirmSessionReady(session.Id);
                             return;
                         }
                     }
-                    catch (Exception failure) when (failure is not OperationCanceledException and not JournalCorruptedException)
+                    catch (Exception failure) when (CanRecover(failure))
                     {
                         await FailAsync(session, failure, cancellation);
                         return;
@@ -318,7 +315,7 @@ public sealed class AgentLoop
                                 throw new AgentIntegrityException("The managed Windows logon is no longer present; recovery is required.");
                         }
                         _state.SessionStatus = SessionStateMachine.Active;
-                        _state.Save(); // ACTIVE only ends after an authorized end command.
+                        ConfirmSessionReady(session.Id); // ACTIVE only ends after an authorized end command.
                         return;
                     }
                     status = await ReportAsync(session, SessionStateMachine.Ending, cancellation);
@@ -332,7 +329,7 @@ public sealed class AgentLoop
                     {
                         await SyncOutAsync(cancellation);
                     }
-                    catch (Exception failure) when (failure is not OperationCanceledException and not JournalCorruptedException)
+                    catch (Exception failure) when (CanRecover(failure))
                     {
                         await FailAsync(session, failure, cancellation);
                         return;
@@ -368,6 +365,18 @@ public sealed class AgentLoop
             }
         }
         CompleteSession(status);
+    }
+
+    private void ConfirmSessionReady(string sessionId)
+    {
+        // Documents may already have been restored when progress delivery failed.
+        // Release only this retry after the platform acknowledged the resumed state.
+        if (_state.DocumentsRestored && _state.ProfilePrepared && !_state.UserSessionEnded)
+        {
+            _state.ClearRetry($"session:{sessionId}");
+            _state.LastError = null;
+        }
+        _state.Save();
     }
 
     private async Task PrepareProfileOnceAsync(ApiSession session, CancellationToken cancellation)
@@ -410,6 +419,19 @@ public sealed class AgentLoop
             throw new AgentIntegrityException("Cleanup requires ended user session and confirmed manifest.");
         _state.ClearRetry($"session:{session.Id}"); // Retrying cleanup after a durable Storage receipt is idempotent.
         if (_state.RetryOperations.Count > 0) throw new AgentIntegrityException("Recovery must finish before cleanup.");
+        cancellation.ThrowIfCancellationRequested();
+        var root = _state.DocumentsRoot ?? throw new AgentIntegrityException("Documents root is not recorded.");
+        var changes = ManifestEngine.Diff(_state.ConfirmedManifest.ToArray(), ManifestEngine.Build(root));
+        if (changes.Any(entry => entry.Operation != ManifestOperation.Delete))
+        {
+            // Partial cleanup can remove previously saved files. Never turn those into remote deletions.
+            if (changes.Any(entry => entry.Operation == ManifestOperation.Delete))
+                throw new AgentIntegrityException("Documents changed during partial cleanup. Restore missing files before retrying.");
+            _state.StorageConfirmed = false;
+            _state.MarkPending(checked(_state.LastManifestVersion + 1), changes);
+            _state.Save();
+            throw new AgentIntegrityException("Documents changed after the Storage receipt. Synchronization must resume.");
+        }
         _sessions.ConfirmStorage(session.Id);
         await _sessions.CleanupProfileAsync(session.StudentId, cancellation);
         _state.CleanupDone = true;
@@ -433,6 +455,7 @@ public sealed class AgentLoop
         _state.Record("session.sync_error", "retry", SafeMessage(failure), session.Id);
         _state.RequireRetry($"session:{session.Id}");
         _state.Save();
+        if (AwaitingCloseReceipt) return; // Cleanup is finished. Retry only the terminal report.
         try
         {
             var next = failure is AgentConflictException or AgentIntegrityException || _state.StorageConfirmed
@@ -443,7 +466,7 @@ public sealed class AgentLoop
             _state.SessionStatus = report.Status;
             _state.Record($"state.{report.Status}", "server_confirmed", SafeMessage(failure), session.Id);
         }
-        catch
+        catch (Exception reportFailure) when (CanRecover(reportFailure))
         {
             // The server is unreachable; the next heartbeat resumes the same state and retries.
         }

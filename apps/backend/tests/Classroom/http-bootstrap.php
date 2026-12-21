@@ -6,6 +6,7 @@ use App\Api\Shared\ResponseFactory;
 use App\Core\Internationalization\Application\SupportedLocales;
 use App\Core\Internationalization\Application\TranslationService;
 use App\DeviceManagement\Application\DeviceService;
+use App\DeviceManagement\Application\DeviceSyncAccess;
 use App\DeviceManagement\Infrastructure\PostgresDeviceStore;
 use App\Storage\Application\StorageFileAdapter;
 use App\Storage\Application\StorageService;
@@ -45,7 +46,8 @@ function classroomHttpRuntime(): array
     if (!is_dir($runtime)) {
         throw new RuntimeException('Create the dedicated HTTP harness runtime directory first.');
     }
-    $deviceStore = new PostgresDeviceStore($db, allowTestAdapter: true);
+    $storageStore = new PostgresStorageStore($db, deviceSync: $container->get(DeviceSyncAccess::class));
+    $deviceStore = new PostgresDeviceStore($db, allowTestAdapter: true, storage: $storageStore);
     // Agent endpoints do not use teacher mutation or access ports. Resolve the
     // actual production ports, but keep this scenario's binary data isolated.
     $deviceService = new DeviceService(
@@ -55,7 +57,6 @@ function classroomHttpRuntime(): array
         $container->get(App\Education\Application\EducationAccess::class),
     );
     $files = $container->get(StorageFileAdapter::class);
-    $storageStore = new PostgresStorageStore($db);
     $storageService = new StorageService(
         $storageStore,
         $files,

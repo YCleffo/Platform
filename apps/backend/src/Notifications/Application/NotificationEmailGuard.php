@@ -4,33 +4,59 @@ declare(strict_types=1);
 
 namespace App\Notifications\Application;
 
+use App\Core\Auth\Application\AuthIdentifierNormalizer;
+use App\Core\Auth\Application\IdentifierRepository;
 use App\Core\Communication\Application\ProductNotificationEmailGuard;
 use App\Core\Messaging\Application\OutboxEvent;
+use InvalidArgumentException;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class NotificationEmailGuard implements ProductNotificationEmailGuard
 {
-    public function __construct(private ConnectionInterface $db, private BillingNotificationRecipientPolicy $billing) {}
+    public function __construct(
+        private ConnectionInterface $db,
+        private BillingNotificationRecipientPolicy $billing,
+        private IdentifierRepository $identifiers,
+        private AuthIdentifierNormalizer $normalizer,
+        private NotificationAccess $access,
+    ) {}
 
     public function allowed(OutboxEvent $event, string $recipient): bool
     {
-        if ($event->aggregateType !== 'notification' || !BillingNotificationBinding::isUuid($event->aggregateId)) {
+        if ($event->aggregateType !== 'notification' || !is_string($event->aggregateId)
+            || !BillingNotificationBinding::isUuid($event->aggregateId) || !$this->access->availability->enabled()) {
             return false;
         }
         $row = $this->db->createCommand(<<<'SQL'
-SELECT n.category, n.organization_id::text AS org, n.account_id::text AS account, n.payload->>'billingBindingId' AS binding,
-       EXISTS (SELECT 1 FROM core.auth_identifiers i WHERE i.account_id = n.account_id AND i.identifier_type = 'email'
-               AND i.verified_at IS NOT NULL AND i.value = :recipient) AS recipient_still_verified
-FROM notifications.items n WHERE n.id = CAST(:id AS uuid)
-SQL, [':id' => $event->aggregateId, ':recipient' => $recipient])->queryOne();
-        if (!is_array($row)) {
+            SELECT category, organization_id::text AS org, account_id::text AS account, person_id::text AS person,
+                   parent_student_id::text AS student, payload->>'billingBindingId' AS binding
+            FROM notifications.items WHERE id = CAST(:id AS uuid) AND archived_at IS NULL
+            SQL, [':id' => $event->aggregateId])->queryOne();
+        if (!is_array($row) || !NotificationTypeRegistry::allowsProductEmail((string) $row['category'])) {
             return false;
         }
-        if ($row['category'] !== 'billing') {
-            return true;
+
+        try {
+            $address = $this->normalizer->normalize('email', $recipient);
+        } catch (InvalidArgumentException) {
+            return false;
         }
-        return in_array($row['recipient_still_verified'], [true, 1, '1', 't'], true)
-            && is_string($row['account'])
-            && $this->billing->noticeAllowed($row['binding'], (string) $row['org'], $row['account']);
+        $identifier = $this->identifiers->findByNormalized('email', $address);
+        if ($identifier === null || $identifier->verifiedAt === null || $identifier->value !== $recipient
+            || ($row['account'] !== null && $row['account'] !== $identifier->accountId)) {
+            return false;
+        }
+        if ($row['category'] === 'billing') {
+            return is_string($row['account'])
+                && $this->billing->noticeAllowed($row['binding'], (string) $row['org'], $row['account'], (string) $row['person']);
+        }
+
+        return $this->access->canDeliverStored(
+            (string) $row['org'],
+            $identifier->accountId,
+            (string) $row['person'],
+            $event->aggregateId,
+            is_string($row['student']) ? $row['student'] : null,
+        );
     }
 }

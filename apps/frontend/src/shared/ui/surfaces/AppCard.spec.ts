@@ -22,4 +22,27 @@ describe('AppCard', () => {
     const item = mount(AppCard, { props: { as: 'li' } });
     expect(item.get('li').classes()).toContain('app-card');
   });
+
+  it('renders the shared collection heading, status, metadata and actions in reading order', () => {
+    const wrapper = mount(AppCard, {
+      props: { as: 'li', heading: 'Activity', headingAs: 'h2' },
+      slots: {
+        status: '<span>Published</span>',
+        default: '<p>Description</p>',
+        meta: '<p>Last result</p>',
+        actions: '<button>Open</button>',
+      },
+    });
+    const card = wrapper.get('li');
+    expect(card.classes()).toContain('app-card--stacked');
+    expect(card.get('header h2').text()).toBe('Activity');
+    expect(card.get('header').text()).toContain('Published');
+    expect(card.get('footer button').text()).toBe('Open');
+    expect(Array.from(card.element.children).map((child) => child.tagName)).toEqual([
+      'HEADER',
+      'P',
+      'DIV',
+      'FOOTER',
+    ]);
+  });
 });

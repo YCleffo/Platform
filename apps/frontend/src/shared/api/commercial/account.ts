@@ -24,6 +24,7 @@ export interface CommercialAccountApi {
     limit?: number,
     offset?: number,
     signal?: AbortSignal,
+    permission?: 'billing.manage',
   ): Promise<CommercialAccountList>;
   getAccount(accountId: string): Promise<CommercialAccountDetail>;
   listMemberships(
@@ -45,14 +46,15 @@ export interface CommercialAccountApi {
 export function createCommercialAccountApi(http: HttpClient): CommercialAccountApi {
   return {
     me: (signal) => http.get<CurrentUser>('/me', { validate: isCurrentUser, signal }),
-    listAccounts: (limit = 20, offset = 0, signal) =>
+    listAccounts: (limit = 20, offset = 0, signal, permission) =>
       http.get<CommercialAccountList>('/accounts', {
-        query: { limit, offset },
+        query: permission ? { limit, offset, permission } : { limit, offset },
         validate: isCommercialAccountList,
         signal,
       }),
     getAccount: (accountId) =>
       http.get<CommercialAccountDetail>(`/accounts/${accountId}`, {
+        query: { include: 'manage_account' },
         validate: isCommercialAccountDetail,
       }),
     listMemberships: (accountId, limit = 50, offset = 0, signal) =>

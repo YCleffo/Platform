@@ -1,4 +1,5 @@
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 import type { PresenceEntry } from '@/shared/realtime/realtimeClient';
 import type { ChatContext } from './chatTypes';
 
@@ -90,10 +91,6 @@ export interface ChatContact {
   contextName?: string | null;
 }
 
-function orgHeaders(organizationId: string): Record<string, string> {
-  return { 'X-Platform-Organization': organizationId };
-}
-
 export type ChatMessageSearchHit = {
   id: string;
   roomId: string;
@@ -106,9 +103,10 @@ export type ChatMessageSearchHit = {
 export const chatApi = {
   listOrganizations(
     roomId = '',
+    signal?: AbortSignal,
   ): Promise<{ items: Array<{ id: string; name: string }>; personId: string }> {
     const query = roomId ? '?' + new URLSearchParams({ roomId }) : '';
-    return coreAdminHttp.request('/chat/organizations' + query, { method: 'GET' });
+    return coreAdminHttp.request('/chat/organizations' + query, { method: 'GET', signal });
   },
 
   async listRooms(
@@ -133,7 +131,7 @@ export const chatApi = {
     const qs = q.toString();
     return coreAdminHttp.request(`/chat/rooms${qs ? '?' + qs : ''}`, {
       method: 'GET',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       signal: params?.signal,
     });
   },
@@ -151,7 +149,7 @@ export const chatApi = {
       : '';
     return coreAdminHttp.request(`/chat/rooms/${encodeURIComponent(roomId)}${query}`, {
       method: 'GET',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       signal,
     });
   },
@@ -174,7 +172,7 @@ export const chatApi = {
   ): Promise<ChatRoomSummary & { members: ChatMember[] }> {
     return coreAdminHttp.request('/chat/rooms', {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: payload,
       signal: options.signal,
     });
@@ -208,7 +206,7 @@ export const chatApi = {
       `/chat/rooms/${encodeURIComponent(roomId)}/messages${qs ? '?' + qs : ''}`,
       {
         method: 'GET',
-        headers: orgHeaders(organizationId),
+        headers: organizationHeaders(organizationId),
         signal: params?.signal,
       },
     );
@@ -229,7 +227,7 @@ export const chatApi = {
   ): Promise<ChatMessage> {
     return coreAdminHttp.request(`/chat/rooms/${encodeURIComponent(roomId)}/messages`, {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: payload,
     });
   },
@@ -244,7 +242,7 @@ export const chatApi = {
       `/chat/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}`,
       {
         method: 'PUT',
-        headers: orgHeaders(organizationId),
+        headers: organizationHeaders(organizationId),
         body: { body },
       },
     );
@@ -260,7 +258,7 @@ export const chatApi = {
       `/chat/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}?mode=${mode}`,
       {
         method: 'DELETE',
-        headers: orgHeaders(organizationId),
+        headers: organizationHeaders(organizationId),
       },
     );
   },
@@ -276,7 +274,7 @@ export const chatApi = {
   }> {
     return coreAdminHttp.request(`/chat/rooms/${encodeURIComponent(roomId)}/reactions`, {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: { messageId, emoji },
     });
   },
@@ -288,7 +286,7 @@ export const chatApi = {
   ): Promise<{ read: boolean }> {
     return coreAdminHttp.request(`/chat/rooms/${encodeURIComponent(roomId)}/read`, {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: lastSeenMessageId ? { lastSeenMessageId } : {},
     });
   },
@@ -300,7 +298,7 @@ export const chatApi = {
   ): Promise<{ acknowledged: boolean }> {
     return coreAdminHttp.request(`/chat/rooms/${encodeURIComponent(roomId)}/delivery`, {
       method: 'PUT',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: { messageId },
     });
   },
@@ -312,7 +310,7 @@ export const chatApi = {
   ): Promise<{ pinnedMessageId: string | null }> {
     return coreAdminHttp.request(`/chat/rooms/${encodeURIComponent(roomId)}/pin`, {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: { messageId },
     });
   },
@@ -325,7 +323,7 @@ export const chatApi = {
   ): Promise<{ saved: boolean }> {
     return coreAdminHttp.request(`/chat/rooms/${encodeURIComponent(roomId)}/draft`, {
       method: 'PUT',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: { draftText, replyToId },
     });
   },
@@ -337,7 +335,7 @@ export const chatApi = {
   ): Promise<ChatRoomSummary> {
     return coreAdminHttp.request(`/chat/rooms/${encodeURIComponent(roomId)}/preferences`, {
       method: 'PUT',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: prefs,
     });
   },
@@ -360,7 +358,7 @@ export const chatApi = {
       params.set('offset', String(options.offset));
     return coreAdminHttp.request(`/chat/search?${params.toString()}`, {
       method: 'GET',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       signal: options.signal,
     });
   },
@@ -383,7 +381,7 @@ export const chatApi = {
     const qs = params.toString();
     return coreAdminHttp.request(`/chat/contacts${qs ? '?' + qs : ''}`, {
       method: 'GET',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       signal: options.signal,
     });
   },
@@ -395,7 +393,7 @@ export const chatApi = {
   ): Promise<{ added: boolean; roomId: string; personId: string }> {
     return coreAdminHttp.request(`/chat/rooms/${encodeURIComponent(roomId)}/members`, {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: { personId },
     });
   },
@@ -410,7 +408,7 @@ export const chatApi = {
       `/chat/rooms/${encodeURIComponent(roomId)}/members/${encodeURIComponent(personId)}`,
       {
         method: 'PUT',
-        headers: orgHeaders(organizationId),
+        headers: organizationHeaders(organizationId),
         body: { role },
       },
     );
@@ -425,7 +423,7 @@ export const chatApi = {
       `/chat/rooms/${encodeURIComponent(roomId)}/members/${encodeURIComponent(personId)}`,
       {
         method: 'DELETE',
-        headers: orgHeaders(organizationId),
+        headers: organizationHeaders(organizationId),
       },
     );
   },
@@ -436,7 +434,7 @@ export const chatApi = {
   ): Promise<{ left: boolean; roomId: string; personId: string }> {
     return coreAdminHttp.request(`/chat/rooms/${encodeURIComponent(roomId)}/leave`, {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: {},
     });
   },

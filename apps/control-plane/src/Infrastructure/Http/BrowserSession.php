@@ -16,11 +16,11 @@ final class BrowserSession
     private const PATH = '/api/control';
     private const MFA_NAME = '__Secure-platform-commercial-mfa';
     private const MFA_PATH = '/api/control/auth/browser';
-    private const HEADER = 'X-Platform-Commercial-Session';
+    public const TRANSPORT_HEADER = 'X-Platform-Commercial-Session';
 
     public static function requested(Request $request): bool
     {
-        return $request->headers->get(self::HEADER) === '1';
+        return $request->headers->get(self::TRANSPORT_HEADER) === '1';
     }
 
     public static function accepts(Request $request): bool

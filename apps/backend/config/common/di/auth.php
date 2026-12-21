@@ -35,6 +35,10 @@ $auth = $params['auth'];
 $redis = $params['redis'];
 
 return [
+    \App\Core\Auth\Application\ExternalSessionVerifier::class => Reference::to(\App\PlatformRuntime\WorkspaceIdentityClient::class),
+    \App\PlatformRuntime\WorkspaceIdentityClient::class => [
+        '__construct()' => ['origin' => $params['workspaceIdentityOrigin']],
+    ],
     PasswordHasherInterface::class => ['class' => NativePasswordHasher::class],
     TotpSecretCipher::class => [
         'class' => SodiumTotpSecretCipher::class,

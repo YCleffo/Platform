@@ -35,7 +35,7 @@ describe('workspaceApi', () => {
     });
     expect(coreAdminHttp.request).toHaveBeenCalledWith('/workspace/operations', {
       method: 'POST',
-      headers: { 'X-Education-Organization': 'org-1' },
+      headers: { 'X-Platform-Organization': 'org-1' },
       body,
     });
     vi.mocked(coreAdminHttp.request).mockResolvedValueOnce({ ...op, organizationId: 'org-2' });
@@ -62,7 +62,7 @@ describe('workspaceApi', () => {
       method: 'GET',
       retryTransient: false,
       query: undefined,
-      headers: { 'X-Education-Organization': 'org-1' },
+      headers: { 'X-Platform-Organization': 'org-1' },
       signal: undefined,
     });
   });
@@ -79,7 +79,7 @@ describe('workspaceApi', () => {
       method: 'GET',
       retryTransient: false,
       query: { studentId: 'student-1', view: 'student' },
-      headers: { 'X-Education-Organization': 'org-1' },
+      headers: { 'X-Platform-Organization': 'org-1' },
       signal,
     });
   });
@@ -103,7 +103,18 @@ describe('workspaceApi', () => {
   });
 
   it('executes actions, manages operations and trash', async () => {
-    vi.mocked(coreAdminHttp.request).mockResolvedValue({ ok: true });
+    const receipt = { organizationId: 'org-1', actionKey: 'chat.pin', revision: 2 };
+    vi.mocked(coreAdminHttp.request)
+      .mockResolvedValueOnce({
+        ...receipt,
+        id: 'op-0',
+        actionKey: 'trash.empty',
+        status: 'completed',
+      })
+      .mockResolvedValueOnce({ ...receipt, id: 'op-1', status: 'undone' })
+      .mockResolvedValueOnce({ ...receipt, id: 'op-2', status: 'cancelled' })
+      .mockResolvedValueOnce({ ...receipt, id: 'op-3', status: 'completed' })
+      .mockResolvedValue({ ok: true });
 
     await workspaceApi.executeAction({
       actionCode: 'trash.empty',
@@ -113,7 +124,7 @@ describe('workspaceApi', () => {
     expect(coreAdminHttp.request).toHaveBeenCalledWith('/workspace/actions/execute', {
       method: 'POST',
       body: { actionCode: 'trash.empty', confirmed: true },
-      headers: { 'X-Education-Organization': 'org-1' },
+      headers: { 'X-Platform-Organization': 'org-1' },
       signal: undefined,
     });
 
@@ -155,8 +166,62 @@ describe('workspaceApi', () => {
     expect(coreAdminHttp.request).toHaveBeenCalledWith('/workspace/trash/empty', {
       method: 'POST',
       body: {},
-      headers: { 'X-Education-Organization': 'org-1' },
+      headers: { 'X-Platform-Organization': 'org-1' },
     });
+  });
+
+  it('rejects missing, stale or mismatched action receipts', async () => {
+    const operation = {
+      id: 'op',
+      organizationId: 'org',
+      actionKey: 'trash.empty',
+      status: 'completed',
+      revision: 1,
+    };
+    for (const invalid of [
+      { ok: true },
+      { ...operation, id: '' },
+      { ...operation, organizationId: 'other' },
+      { ...operation, status: 'pending' },
+      { ...operation, actionKey: 'chat.pin' },
+      { ...operation, revision: -1 },
+    ]) {
+      vi.mocked(coreAdminHttp.request).mockResolvedValueOnce(invalid);
+      await expect(
+        workspaceApi.executeAction({
+          organizationId: 'org',
+          actionCode: 'trash.empty',
+          confirmed: true,
+        }),
+      ).rejects.toBeInstanceOf(ApiResponseError);
+    }
+    vi.mocked(coreAdminHttp.request).mockResolvedValue(operation);
+    await expect(workspaceApi.undoOperation('op', 'org')).rejects.toBeInstanceOf(ApiResponseError);
+    await expect(workspaceApi.cancelOperation('op', 'org')).rejects.toBeInstanceOf(
+      ApiResponseError,
+    );
+    await expect(workspaceApi.retryOperation('other', 'org')).rejects.toBeInstanceOf(
+      ApiResponseError,
+    );
+    vi.mocked(coreAdminHttp.request).mockResolvedValueOnce({ items: [operation] });
+    await expect(workspaceApi.listOperations({ organizationId: 'other' })).rejects.toBeInstanceOf(
+      ApiResponseError,
+    );
+  });
+
+  it('groups both kinds of files and real activity definitions in trash', async () => {
+    vi.mocked(coreAdminHttp.request).mockResolvedValueOnce({
+      items: [
+        { entityType: 'media.asset', category: 'documents' },
+        { entityType: 'storage.file' },
+        { entityType: 'activity.definition' },
+      ],
+    });
+    expect((await workspaceApi.listTrash()).items.map((item) => item.category)).toEqual([
+      'files',
+      'files',
+      'activities',
+    ]);
   });
 
   it('requests trash thumbnails as organization-scoped blobs', async () => {
@@ -169,7 +234,7 @@ describe('workspaceApi', () => {
     );
     expect(coreAdminHttp.binary).toHaveBeenCalledWith(
       '/workspace/trash/trash-1/thumbnail',
-      { 'X-Education-Organization': 'org-1' },
+      { 'X-Platform-Organization': 'org-1' },
       signal,
     );
   });
@@ -188,7 +253,7 @@ describe('workspaceApi', () => {
   });
 
   it('sends one preference and preserves organization overrides alongside global values', async () => {
-    const headers = { 'X-Education-Organization': 'org-1' };
+    const headers = { 'X-Platform-Organization': 'org-1' };
     const signal = new AbortController().signal;
     const key = 'defaultScope';
     const updatedAt = '2026-12-13T12:00:00Z';

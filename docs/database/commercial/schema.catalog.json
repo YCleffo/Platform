@@ -3165,6 +3165,18 @@
           "generated": "",
           "type_name": "uuid",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "control_session_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -3234,6 +3246,19 @@
           "predicate": "(passkey_id IS NOT NULL)",
           "definition": "CREATE INDEX control_challenge_passkey_idx ON commercial.control_auth_challenges USING btree (passkey_id) WHERE (passkey_id IS NOT NULL)",
           "attribute_count": 1
+        },
+        {
+          "keys": [
+            "control_session_id"
+          ],
+          "name": "control_challenge_session_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": "(control_session_id IS NOT NULL)",
+          "definition": "CREATE INDEX control_challenge_session_idx ON commercial.control_auth_challenges USING btree (control_session_id) WHERE (control_session_id IS NOT NULL)",
+          "attribute_count": 1
         }
       ],
       "policies": [],
@@ -3292,12 +3317,13 @@
           "columns": [
             "kind",
             "control_user_id",
+            "control_session_id",
             "passkey_id"
           ],
           "on_delete": " ",
           "on_update": " ",
           "deferrable": false,
-          "definition": "CHECK (kind::text = 'mfa_login'::text AND control_user_id IS NOT NULL OR kind::text = 'passkey_register'::text AND control_user_id IS NOT NULL AND passkey_id IS NULL OR kind::text = 'passkey_login'::text AND control_user_id IS NULL AND passkey_id IS NULL)",
+          "definition": "CHECK (kind::text = 'mfa_login'::text AND control_user_id IS NOT NULL AND control_session_id IS NULL OR kind::text = 'passkey_register'::text AND control_user_id IS NOT NULL AND passkey_id IS NULL AND control_session_id IS NULL OR kind::text = 'passkey_login'::text AND control_user_id IS NULL AND passkey_id IS NULL AND control_session_id IS NULL OR kind::text = 'workspace_login'::text AND control_user_id IS NOT NULL AND passkey_id IS NULL AND control_session_id IS NOT NULL)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -3332,6 +3358,23 @@
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "control_auth_challenges_control_session_id_fkey",
+          "columns": [
+            "control_session_id"
+          ],
+          "on_delete": "c",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (control_session_id) REFERENCES commercial.control_sessions(id) ON DELETE CASCADE",
+          "target_table": "control_sessions",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
           "initially_deferred": false
         },
         {
@@ -26374,7 +26417,8 @@
     "ControlPlane\\Migrations\\Version20261209000100",
     "ControlPlane\\Migrations\\Version20261213000100",
     "ControlPlane\\Migrations\\Version20261213000200",
-    "ControlPlane\\Migrations\\Version20261214000100"
+    "ControlPlane\\Migrations\\Version20261214000100",
+    "ControlPlane\\Migrations\\Version20261220000100"
   ],
   "migration_sources": [
     {
@@ -26564,6 +26608,10 @@
     {
       "path": "apps/control-plane/migrations/Version20261214000100.php",
       "sha256": "c51983473a71a5de1439342a42ebdca74d3849e158c13fdabee5c466eb89b232"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261220000100.php",
+      "sha256": "6f2a447fe9fd93731a9a1e5dcb1994e82bb199ea7c7ff327bad0d12d276f2b11"
     }
   ]
 }

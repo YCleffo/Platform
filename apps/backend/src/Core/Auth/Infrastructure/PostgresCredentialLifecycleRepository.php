@@ -194,7 +194,7 @@ final readonly class PostgresCredentialLifecycleRepository implements Credential
             <<<'SQL'
             SELECT i.account_id::text AS account_id, i.value AS email,
                    i.normalized_value AS normalized_email,
-                   COALESCE(NULLIF(a.label, ''), 'Platform user') AS display_name,
+                   p.public_name AS display_name,
                    COALESCE(a.locale, 'ru-RU') AS locale
             FROM core.auth_identifiers i
             INNER JOIN core.accounts a ON a.id = i.account_id

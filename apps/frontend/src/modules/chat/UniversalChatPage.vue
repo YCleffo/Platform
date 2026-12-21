@@ -1,20 +1,24 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
+import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
+import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
+import { ApiResponseError } from '@/shared/api/errors';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-import { useEducationWorkspace } from '@/modules/education/workspace';
-import { studentSession } from '@/modules/education/student/session';
 import UniversalMessenger from './UniversalMessenger.vue';
 import { chatApi } from './chatApi';
 import { chatT } from './chatI18n';
+import { chatLocation, type ChatSurface } from './chatLocation';
 
 const props = withDefaults(
   defineProps<{
-    surface?: 'workspace' | 'teacher' | 'student';
+    surface?: ChatSurface;
+    context?: { organizationId: string; personId?: string; timezone?: string };
     startNew?: boolean;
   }>(),
   { surface: 'workspace' },
@@ -22,31 +26,34 @@ const props = withDefaults(
 
 const route = useRoute();
 const router = useRouter();
+const auth = useAdminAuthStore();
 const operations = useOperationsCenter();
-const education = props.surface === 'teacher' ? useEducationWorkspace() : null;
-const organizations = ref<Array<{ id: string; name: string }>>([]);
-const selectedOrgId = ref('');
-const personId = ref('');
-const unavailable = ref(false);
+const allowed = computed(() => auth.isAuthenticated && auth.can('chat.use'));
+const initialRoomId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''));
+const personId = computed(() =>
+  allowed.value && props.surface === 'workspace' ? (auth.identity?.account.personId ?? '') : '',
+);
+const { data, loading, error, refresh } = useOrganizationResource(
+  () => personId.value,
+  async (person, signal) => {
+    const result = await chatApi.listOrganizations(initialRoomId.value, signal);
+    if (result.personId !== person) throw new ApiResponseError('/chat/organizations');
+    return result.items;
+  },
+);
+const organizations = computed(() => data.value ?? []);
+const selectedOrgId = computed(
+  () => organizations.value.find(({ id }) => id === operations.organizationId)?.id ?? '',
+);
+watch(data, (items) => {
+  if (!items?.length || (!initialRoomId.value && selectedOrgId.value)) return;
+  operations.setOrganizationId(items[0]!.id);
+});
 const workspace = computed(() => {
-  if (education)
-    return {
-      organizationId: education.organizationId,
-      personId: education.header?.personId,
-      timezone: education.header?.timezone,
-    };
-  if (props.surface === 'student') return studentSession;
+  if (props.surface !== 'workspace') return props.context;
   return { organizationId: selectedOrgId.value, personId: personId.value, timezone: undefined };
 });
 
-const path = computed(() =>
-  props.surface === 'teacher'
-    ? '/messages'
-    : props.surface === 'student'
-      ? '/student/messages'
-      : '/chat',
-);
-const initialRoomId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''));
 const initialMessageId = computed(() =>
   typeof route.query.messageId === 'string' ? route.query.messageId : '',
 );
@@ -54,36 +61,36 @@ const initialRecipientId = computed(() =>
   typeof route.query.recipient === 'string' ? route.query.recipient : '',
 );
 
-function onSelectRoom(id: string): void {
-  if (route.params.id !== id) void router.push(`${path.value}/${id}`);
+let selectingRoom = '';
+async function onSelectRoom(id: string): Promise<void> {
+  if (initialRoomId.value === id) return;
+  selectingRoom = id;
+  try {
+    await router.push(chatLocation(props.surface, id));
+  } finally {
+    if (selectingRoom === id) selectingRoom = '';
+  }
 }
 
 function onCloseRoom(): void {
-  if (route.path !== path.value) void router.push(path.value);
+  const inbox = chatLocation(props.surface);
+  if (route.name !== inbox.name) void router.push(inbox);
 }
 
-watch(
-  selectedOrgId,
-  (org) => {
-    if (props.surface === 'workspace' && org) operations.setOrganizationId(org);
-  },
-  { flush: 'sync' },
-);
-
-onMounted(async () => {
-  if (props.surface !== 'workspace') return;
-  try {
-    const result = await chatApi.listOrganizations(initialRoomId.value);
-    organizations.value = result.items;
-    personId.value = result.personId;
-    selectedOrgId.value =
-      !initialRoomId.value && result.items.some(({ id }) => id === operations.organizationId)
-        ? (operations.organizationId ?? '')
-        : (result.items[0]?.id ?? '');
-    unavailable.value = !selectedOrgId.value;
-  } catch {
-    unavailable.value = true;
+async function selectOrganization(id: string | string[]): Promise<void> {
+  if (typeof id !== 'string') return;
+  if (id === selectedOrgId.value || !id) return;
+  if (initialRoomId.value || initialRecipientId.value) {
+    if (await router.push(chatLocation('workspace'))) return;
   }
+  if (organizations.value.some((entry) => entry.id === id)) operations.setOrganizationId(id);
+}
+
+// An external link or history navigation can target a different organization.
+// A room already opened by this messenger was checked in the selected one.
+watch(initialRoomId, (room) => {
+  if (!personId.value || (room ? room === selectingRoom : data.value)) return;
+  void refresh();
 });
 </script>
 
@@ -99,8 +106,9 @@ onMounted(async () => {
     >
       <AppDropdown
         class="uchat-page__org-bar"
-        v-model="selectedOrgId"
+        :model-value="selectedOrgId"
         :label="chatT('organization')"
+        @update:model-value="selectOrganization"
         :options="
           organizations.map((organization) => ({
             value: organization.id,
@@ -110,7 +118,12 @@ onMounted(async () => {
       />
     </template>
     <UniversalMessenger
-      v-if="workspace.organizationId && workspace.personId"
+      v-if="
+        allowed &&
+        workspace?.organizationId &&
+        workspace.personId &&
+        workspace.personId === auth.identity?.account.personId
+      "
       :heading-level="1"
       :organization-id="workspace.organizationId"
       :current-person-id="workspace.personId"
@@ -124,9 +137,14 @@ onMounted(async () => {
     />
     <template v-else>
       <AppPageHeader :title="chatT('title')" />
-      <AppEmptyState
-        v-if="unavailable"
-        :title="chatT('roomUnavailable')"
+      <AppContentState
+        :loading="loading"
+        loading-variant="list"
+        :error-kind="allowed ? resolvePageErrorKind(error) : 'access-denied'"
+        :error="error ? resolveErrorMessage(error, chatT('roomsUnavailable')) : null"
+        :empty="chatT('roomUnavailable')"
+        retry
+        @retry="refresh"
       />
     </template>
   </AppPage>

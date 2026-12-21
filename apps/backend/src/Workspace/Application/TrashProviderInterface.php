@@ -28,7 +28,7 @@ interface TrashProviderInterface
     public function restore(string $organizationId, array $trashItem, bool $renameOnConflict): array;
 
     /**
-     * Permanently removes DB rows for the entity and returns storage keys eligible for S3 cleanup.
+     * Permanently removes DB rows for the entity and returns candidate keys for the Storage reference check.
      *
      * @param array<string, mixed> $trashItem
      * @return list<string>

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API Commercial Control Plane платформы Platform
-  version: 3.13.0
+  version: 3.15.0
   description: >-
     Пользовательский API Commercial. Секреты провайдеров, ключи запросов, исходные уведомления и фискальные ПД клиента
     не возвращаются. Неизвестный маршрут даёт 404 с error.code resource_not_found; неподдерживаемый метод — 405 с
@@ -344,6 +344,192 @@ paths:
           $ref: "#/components/responses/CurrentUser"
         "401":
           $ref: "#/components/responses/Error"
+  /api/control/me/operator-access:
+    post:
+      operationId: issueOperatorAccess
+      summary: Открыть панель оператора в текущей браузерной сессии
+      description: >-
+        Только для пользователя с действующим назначением оператора и подтверждённой сессией
+        на этом же источнике. Короткоживущий Bearer действует до пяти минут для маршрутов
+        /operator/, /privacy/operator/ и /finance/ в пределах исходной сессии.
+        Отзыв сессии прекращает доступ. Каждая операция заново проверяет права и
+        необходимую давность подтверждения личности. Метод не обновляет время входа или MFA.
+      security:
+        - commercialBrowserSession: []
+          commercialBrowserTransport: []
+          expectedControlUser: []
+      requestBody:
+        $ref: "#/components/requestBodies/EmptyObject"
+      responses:
+        "200":
+          description: Временный доступ к панели оператора. Ответ содержит Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [access_token]
+                properties:
+                  access_token: { type: string, minLength: 1, maxLength: 200 }
+        default:
+          $ref: "#/components/responses/Error"
+  /api/control/me/workspace-login:
+    post:
+      operationId: issueWorkspaceLogin
+      summary: Подтвердить текущий вход для рабочего пространства
+      description: >-
+        Запрос с того же источника требует активной браузерной сессии с подтверждённой почтой.
+        Одноразовый код привязан к этой сессии и вкладке. Заголовок Authorization запрещён.
+      security:
+        - commercialBrowserSession: []
+          commercialBrowserTransport: []
+          expectedControlUser: []
+      parameters:
+        - name: X-Platform-Browser-Tab
+          in: header
+          required: true
+          schema: { type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' }
+      requestBody:
+        $ref: "#/components/requestBodies/EmptyObject"
+      responses:
+        "200":
+          description: Код установлен в защищённой cookie на 60 секунд.
+          headers:
+            Set-Cookie:
+              description: __Secure-platform-workspace-<UUID вкладки>, Path=/api/auth/workspace-login, Secure, HttpOnly, SameSite=Strict.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: { const: issued }
+        default:
+          $ref: "#/components/responses/Error"
+  /api/control/me/workspace-login/native:
+    post:
+      operationId: issueNativeWorkspaceLogin
+      summary: Получить одноразовый код для входа в Core из нативного приложения
+      description: >-
+        Требуется действующий пользовательский Bearer Commercial после завершения входа и MFA.
+        Для каждой попытки создайте новый UUIDv4. Cookie и заголовки браузерного входа запрещены.
+        Код, ожидаемый user_id и исходный UUID передайте только в POST /api/auth/workspace-login/native.
+        Код предназначен для однократного использования. Ответ не устанавливает cookie.
+        Срок действия ограничен 60 секундами и остатком срока текущего токена доступа.
+        При истечении токена обновите пару и запросите новый код с новым UUIDv4.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request_id]
+              properties:
+                request_id: { type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' }
+      responses:
+        "200":
+          description: Код привязан к запросу, пользователю, исходной сессии и нативному приложению.
+          headers:
+            Cache-Control:
+              schema: { type: string, pattern: 'no-store' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code, user_id, expires_in]
+                properties:
+                  code: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+                  user_id: { type: string, format: uuid }
+                  expires_in: { type: integer, const: 60 }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/control/auth/workspace-login/v1/exchange:
+    post:
+      operationId: exchangeWorkspaceLogin
+      summary: Однократно погасить подтверждение входа на сервере Core
+      description: >-
+        Сервер предъявляет одноразовый код с UUID вкладки либо с UUID нативного запроса
+        и ожидаемым идентификатором пользователя. Ответ с Cache-Control no-store
+        содержит идентификатор пользователя и ссылку только для проверки статуса.
+        Ссылка не даёт прав доступа к данным Commercial.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [tab, code]
+                  properties:
+                    tab: { type: string, format: uuid }
+                    code: { type: string, writeOnly: true, pattern: '^[A-Za-z0-9_-]{43}$' }
+                - type: object
+                  additionalProperties: false
+                  required: [requestId, code, platformUserId]
+                  properties:
+                    requestId: { type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' }
+                    code: { type: string, writeOnly: true, pattern: '^[A-Za-z0-9_-]{43}$' }
+                    platformUserId: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Подтверждение погашено.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [subject, reference]
+                properties:
+                  subject: { type: string, format: uuid }
+                  reference: { type: string, minLength: 1, maxLength: 160 }
+        "401":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/control/auth/workspace-login/v1/status:
+    post:
+      operationId: checkWorkspaceSession
+      summary: Проверить исходную сессию по подписанной ссылке
+      description: >-
+        Проверка не продлевает сессию. Для нативного входа обновление короткого Bearer
+        не прерывает связанную сессию до её отзыва или абсолютного срока.
+        Ответ содержит Cache-Control no-store.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reference]
+              properties:
+                reference: { type: string, minLength: 1, maxLength: 160, writeOnly: true }
+      responses:
+        "200":
+          description: Пользователь и сессия активны.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [subject]
+                properties:
+                  subject: { type: string, format: uuid }
+        "401":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
   /api/control/me/interface-preferences:
     get:
       security:
@@ -427,6 +613,7 @@ paths:
     post:
       security: []
       operationId: refresh
+      description: Передайте текущий refresh_token без заголовка Authorization. Замените оба токена одновременно.
       requestBody:
         $ref: "#/components/requestBodies/RefreshToken"
       responses:
@@ -439,6 +626,11 @@ paths:
       security:
         - bearerAuth: []
       operationId: logout
+      description: >-
+        Отзывает текущую сессию Commercial и прекращает доступ к связанному сеансу Core.
+        Используйте действующий Bearer. При истёкшем access_token сначала обновите пару
+        и завершите сеанс с новым токеном. Сериализуйте обновление и выход.
+        Ответ 401 не подтверждает отзыв сессии.
       responses:
         "204":
           description: Выход выполнен
@@ -747,6 +939,10 @@ paths:
           $ref: "#/components/responses/Tokens"
         "400":
           $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/control/auth/mfa/recovery-codes/regenerate:
     post:
       operationId: regenerateRecoveryCodes
@@ -868,7 +1064,15 @@ paths:
   /api/control/accounts:
     get:
       operationId: listAccounts
+      description: По умолчанию возвращает все действующие членства пользователя. Фильтр применяется до подсчёта total и разбивки на страницы.
       parameters:
+        - name: permission
+          in: query
+          required: false
+          description: Только аккаунты с правом управления оплатой.
+          schema:
+            type: string
+            enum: [billing.manage]
         - name: limit
           in: query
           required: false
@@ -889,6 +1093,8 @@ paths:
           $ref: "#/components/responses/CommercialAccounts"
         "401":
           $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
     post:
       operationId: createAccount
       parameters:
@@ -905,10 +1111,23 @@ paths:
       - $ref: "#/components/parameters/AccountId"
     get:
       operationId: getAccount
+      description: По умолчанию возвращает исходный набор прав без manage_account.
+      parameters:
+        - name: include
+          in: query
+          required: false
+          description: Добавляет к permissions логический флаг manage_account из политики account.manage.
+          schema:
+            type: string
+            enum: [manage_account]
       responses:
         "200":
           $ref: "#/components/responses/CommercialAccountDetail"
+        "401":
+          $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/control/accounts/{accountId}/memberships:
     parameters:
@@ -1096,6 +1315,7 @@ paths:
       - $ref: "#/components/parameters/AccountId"
     post:
       operationId: markCatalogReviewed
+      description: Владельцы и администраторы с правом account.manage подтверждают каталог при активном платёжном профиле и состоянии catalog_selection_pending. Право billing.manage для этого действия не требуется.
       responses:
         "200":
           description: Состояние начальной настройки обновлено
@@ -1108,6 +1328,10 @@ paths:
                 properties:
                   onboarding_state:
                     const: ready_for_subscription
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
   /api/control/accounts/{accountId}/subscriptions:
@@ -1324,6 +1548,30 @@ paths:
           $ref: "#/components/responses/Payment"
         "409":
           $ref: "#/components/responses/Error"
+  /api/control/me/payments/{paymentId}/return:
+    parameters:
+      - $ref: "#/components/parameters/PaymentId"
+    get:
+      operationId: getPaymentReturnStatus
+      summary: Проверить состояние платежа после возврата от провайдера
+      description: >-
+        Только чтение сохранённого состояния для действующего участника с billing.manage.
+        Идентификатор из URL не подтверждает оплату и не предоставляет доступа.
+        Отсутствие членства или права на платёж и неизвестный платёж дают одинаковый ответ 404.
+      responses:
+        "200":
+          description: Текущее состояние платежа по данным Commercial.
+          headers:
+            Cache-Control:
+              schema: { type: string, pattern: '(^|,\s*)no-store(\s*,|$)' }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentReturnStatus"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/control/accounts/{accountId}/payments/{paymentId}:
     parameters:
       - $ref: "#/components/parameters/AccountId"
@@ -1342,8 +1590,10 @@ paths:
     post:
       operationId: startCheckout
       description: >-
-        Идентичные Idempotency-Key и запрос возвращают исходную попытку, включая состояние после достоверной оплаты.
-        Новая оплата отклоняется после подтверждения платежа.
+        Требует billing.manage и актуального подтверждения MFA. Для действующей попытки сохраняется её
+        способ оплаты. Идентичные Idempotency-Key и запрос возвращают исходную попытку, включая состояние
+        после достоверной оплаты. Неопределённый результат требует сверки. После отмены попытки можно
+        явно начать новую для неоплаченного счёта. После подтверждения платежа новая оплата отклоняется.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -1351,6 +1601,14 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/CheckoutResult"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
   /api/control/accounts/{accountId}/payment-methods:
@@ -1415,8 +1673,11 @@ paths:
     post:
       operationId: createRefund
       description: >-
-        Требует billing.manage. Те же Idempotency-Key и данные возвращают тот же возврат; другое содержимое даёт
-        конфликт. Идемпотентность провайдера независима и не раскрывается.
+        Требует billing.manage и актуального подтверждения MFA. Те же Idempotency-Key и данные
+        возвращают тот же возврат. Изменённое содержимое вызывает конфликт. Код 201 означает
+        создание запроса. Результат возврата определяет status. Строка исходного счёта может встречаться
+        в одном запросе только один раз. Суммы ожидающих и выполненных возвратов учитываются по каждой
+        строке и по платежу. Новый запрос сверх остатка отклоняется.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -1428,7 +1689,13 @@ paths:
       responses:
         "201":
           $ref: "#/components/responses/Refund"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
@@ -2407,6 +2674,11 @@ components:
             required:
               - provider
               - method
+            not:
+              required: [method, save_payment_method]
+              properties:
+                method: { const: sbp }
+                save_payment_method: { const: true }
             properties:
               provider:
                 const: yookassa
@@ -2419,8 +2691,8 @@ components:
                 type: boolean
                 default: false
                 description: >-
-                  Только для bank_card. Ввод карты остаётся на странице провайдера; исходные данные карты API не
-                  принимает.
+                  Сохранение доступно только для bank_card. Для sbp поле должно отсутствовать или быть false.
+                  Данные карты вводятся на странице провайдера.
     PrivacyRequestIntake:
       required: true
       content:
@@ -3558,6 +3830,9 @@ components:
         - created_at
         - updated_at
       properties:
+        operator_access:
+          type: boolean
+          description: Активное назначение оператора для отображения входа в панель. Сама панель проверяет разрешения для каждой операции.
         id:
           type: string
           format: uuid
@@ -3647,6 +3922,7 @@ components:
             - profile_required
             - catalog_selection_pending
             - ready_for_subscription
+            - completed
         role:
           type: string
           enum:
@@ -3673,6 +3949,34 @@ components:
       properties:
         read_account:
           type: boolean
+        view_members:
+          type: boolean
+        manage_members:
+          type: boolean
+        manage_ownership:
+          type: boolean
+        manage_billing:
+          type: boolean
+        manage_technical:
+          type: boolean
+    CommercialAccountPermissionsWithManagement:
+      description: Права при явном запросе include=manage_account.
+      type: object
+      additionalProperties: false
+      required:
+        - read_account
+        - manage_account
+        - view_members
+        - manage_members
+        - manage_ownership
+        - manage_billing
+        - manage_technical
+      properties:
+        read_account:
+          type: boolean
+        manage_account:
+          type: boolean
+          description: Разрешение account.manage для подтверждения выбора каталога.
         view_members:
           type: boolean
         manage_members:
@@ -3722,6 +4026,7 @@ components:
             - profile_required
             - catalog_selection_pending
             - ready_for_subscription
+            - completed
         role:
           type: string
           enum:
@@ -3736,7 +4041,9 @@ components:
           type: string
           format: date-time
         permissions:
-          $ref: "#/components/schemas/CommercialAccountPermissions"
+          oneOf:
+            - $ref: "#/components/schemas/CommercialAccountPermissions"
+            - $ref: "#/components/schemas/CommercialAccountPermissionsWithManagement"
     CommercialMembership:
       type: object
       additionalProperties: false
@@ -3912,8 +4219,12 @@ components:
           type: string
         access_expires_in:
           type: integer
+          minimum: 0
+          description: Оставшееся время действия токена в секундах, ограниченное сроком сессии.
         session_expires_in:
           type: integer
+          minimum: 0
+          description: Оставшееся время сессии в секундах. Обновление токена не продлевает сессию.
     CommercialBrowserAuthenticated:
       type: object
       required: [status]
@@ -4177,6 +4488,14 @@ components:
             - string
             - "null"
           format: date-time
+    PaymentReturnStatus:
+      type: object
+      additionalProperties: false
+      required: [payment_id, account_id, status]
+      properties:
+        payment_id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, succeeded, cancelled] }
     Payment:
       type: object
       required:
@@ -4187,6 +4506,10 @@ components:
         - amount_minor
         - refunded_minor
         - refundable_minor
+        - created_at
+        - succeeded_at
+        - cancelled_at
+        - attempts
       properties:
         id:
           type: string
@@ -4213,6 +4536,29 @@ components:
         refundable_minor:
           type: integer
           minimum: 0
+          description: >-
+            Остаток в минорных единицах для успешно проведённого платежа с подтверждённой
+            попыткой провайдера. Учитывает ожидающие и выполненные возвраты. Равен нулю до оплаты,
+            при неполной настройке фискализации или действующей внешней компенсации.
+        created_at: { type: string, format: date-time }
+        succeeded_at: { type: [string, "null"], format: date-time }
+        cancelled_at: { type: [string, "null"], format: date-time }
+        attempts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentAttempt"
+    PaymentAttempt:
+      type: object
+      required: [id, provider_account_id, method_type, provider_payment_id, status, failure_code, created_at, completed_at]
+      properties:
+        id: { type: string, format: uuid }
+        provider_account_id: { type: string, format: uuid }
+        method_type: { type: string }
+        provider_payment_id: { type: [string, "null"] }
+        status: { type: string, enum: [pending, succeeded, failed, cancelled] }
+        failure_code: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        completed_at: { type: [string, "null"], format: date-time }
     CheckoutResult:
       type: object
       additionalProperties: false
@@ -4241,9 +4587,13 @@ components:
           type: string
           enum:
             - pending
+            - waiting_for_capture
             - succeeded
             - cancelled
         confirmation:
+          description: >-
+            Переход на страницу оплаты доступен при статусе pending и наличии ссылки.
+            Пустое значение допускается в том числе при немедленном завершении попытки.
           oneOf:
             - type: "null"
             - type: object
@@ -4285,6 +4635,9 @@ components:
         unit_amount_minor:
           type: integer
           minimum: 0
+          description: >-
+            Сумма за единицу в минорных единицах. Допускается частичная сумма до цены исходной единицы.
+            Нулевой итог строки вызывает конфликт.
     Refund:
       type: object
       required:
@@ -4293,7 +4646,10 @@ components:
         - amount_minor
         - currency
         - status
+        - provider_refund_id
         - created_at
+        - last_attempted_at
+        - completed_at
       properties:
         id:
           type: string
@@ -4321,6 +4677,9 @@ components:
         created_at:
           type: string
           format: date-time
+        last_attempted_at:
+          type: [string, "null"]
+          format: date-time
         completed_at:
           type:
             - string
@@ -4332,26 +4691,30 @@ components:
             $ref: "#/components/schemas/RefundItem"
         receipt:
           oneOf:
-            - $ref: "#/components/schemas/Receipt"
+            - $ref: "#/components/schemas/RefundReceipt"
             - type: "null"
+    RefundReceipt:
+      type: object
+      required: [id, status, external_receipt_id, created_at, completed_at]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, succeeded, canceled] }
+        external_receipt_id: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        completed_at: { type: [string, "null"], format: date-time }
     RefundItem:
-      allOf:
-        - $ref: "#/components/schemas/RefundItemInput"
-        - type: object
-          properties:
-            description:
-              type: string
-            total_minor:
-              type: integer
-              minimum: 1
-            currency:
-              type: string
-            vat_code:
-              type: integer
-            payment_subject:
-              type: string
-            payment_mode:
-              type: string
+      type: object
+      required: [invoice_line_id, quantity, unit_amount_minor, description, total_minor, currency, vat_code, payment_subject, payment_mode]
+      properties:
+        invoice_line_id: { type: string, format: uuid }
+        quantity: { type: integer, minimum: 1 }
+        unit_amount_minor: { type: integer, minimum: 1 }
+        description: { type: string }
+        total_minor: { type: integer, minimum: 1 }
+        currency: { type: string }
+        vat_code: { type: integer }
+        payment_subject: { type: string }
+        payment_mode: { type: string }
     Receipt:
       type: object
       required:

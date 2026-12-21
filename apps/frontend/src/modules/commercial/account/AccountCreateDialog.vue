@@ -6,8 +6,7 @@ import { useAsyncAction } from '@/shared/composables/useAsyncAction';
 import { useForm } from '@/shared/composables/useForm';
 import { label, machineCode } from '@/shared/validation/rules';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
+import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 
 const open = defineModel<boolean>({ default: false });
 
@@ -62,48 +61,40 @@ async function onSubmit(): Promise<void> {
 </script>
 
 <template>
-  <AppDialog
+  <AppFormDialog
     v-model="open"
     :title="$t('cabinet.createTitle')"
-    :persistent="submitting"
     :confirm-close="form.isDirty.value"
+    :native-validation="false"
+    :submitting="submitting"
+    :action-error="message"
+    :submit-label="$t('cabinet.create')"
+    submit-icon="plus"
+    @submit="onSubmit"
   >
-    <template #default="{ requestClose }">
-      <AppFormPage
-        width="full"
-        :native-validation="false"
-        :submitting="submitting"
-        :action-error="message"
-        :submit-label="$t('cabinet.create')"
-        submit-icon="plus"
-        @submit="onSubmit"
-        @cancel="requestClose"
-      >
-        <AppInput
-          id="account-code"
-          v-model="form.values.code"
-          :label="$t('cabinet.code')"
-          :error="form.errors.code ? $t(form.errors.code) : undefined"
-          placeholder="acme"
-          autocomplete="off"
-          required
-        />
-        <AppInput
-          id="account-name"
-          v-model="form.values.displayName"
-          :label="$t('cabinet.displayName')"
-          :error="form.errors.displayName ? $t(form.errors.displayName) : undefined"
-          autocomplete="off"
-          required
-        />
-        <AppInput
-          id="account-legal"
-          v-model="form.values.legalName"
-          :label="$t('cabinet.legalName')"
-          :error="form.errors.legalName ? $t(form.errors.legalName) : undefined"
-          autocomplete="off"
-        />
-      </AppFormPage>
-    </template>
-  </AppDialog>
+    <AppInput
+      id="account-code"
+      v-model="form.values.code"
+      :label="$t('cabinet.code')"
+      :error="form.errors.code ? $t(form.errors.code) : undefined"
+      placeholder="acme"
+      autocomplete="off"
+      required
+    />
+    <AppInput
+      id="account-name"
+      v-model="form.values.displayName"
+      :label="$t('cabinet.displayName')"
+      :error="form.errors.displayName ? $t(form.errors.displayName) : undefined"
+      autocomplete="off"
+      required
+    />
+    <AppInput
+      id="account-legal"
+      v-model="form.values.legalName"
+      :label="$t('cabinet.legalName')"
+      :error="form.errors.legalName ? $t(form.errors.legalName) : undefined"
+      autocomplete="off"
+    />
+  </AppFormDialog>
 </template>

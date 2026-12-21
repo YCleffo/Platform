@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { educationStatusVariant } from './status';
 import { resolvePageErrorKind } from '@/shared/errors/humanize';
@@ -16,12 +17,14 @@ import type { Group, Student } from './educationTypes';
 import { educationApi } from './api';
 import { useEducationResource, useEducationFeedback } from './resources';
 import { useEducationI18n } from './i18n';
+import { useEducationNavigation } from './secondaryNavigation';
 import { useEducationCollectionSearch } from './useEducationCollectionSearch';
 
 const route = useRoute();
 const router = useRouter();
 const { t, students } = useEducationI18n();
 const auth = useAdminAuthStore();
+const { canOpen } = useEducationNavigation();
 const canManagePeople = computed(() => auth.can('education.people.manage'));
 const { issue } = useEducationFeedback();
 const groups = computed(() => route.query.tab === 'groups');
@@ -58,7 +61,7 @@ const columns = computed<AppDataTableColumn<PersonRow>[]>(() => [
     key: 'name',
     label: singularLabel.value,
     mobile: 'primary',
-    value: (row) => row.name || row.id,
+    value: (row) => ('personId' in row ? personLabel(row.name) : row.name),
   },
   groups.value
     ? {
@@ -184,6 +187,7 @@ function page(next: number): void {
       </template>
       <template #toolbar-actions>
         <AppButton
+          v-if="canOpen('education-devices')"
           to="/devices"
           variant="secondary"
         >
@@ -204,7 +208,7 @@ function page(next: number): void {
             :to="`/${groups ? 'groups' : 'students'}/${row.id}`"
             class="app-compact-link"
           >
-            {{ row.name ?? row.id }}
+            {{ 'personId' in row ? personLabel(row.name) : row.name }}
           </RouterLink>
           <AppBadge
             size="s"

@@ -35,10 +35,10 @@ The presence of an alert does not prove delivery. The external recipient is set 
 
 ## Basic performance measurements
 
-Single tool: [performance-basic-measures.mjs](../../scripts/observability/capacity-baseline.mjs). Explicit goals and environment are required, and for production environment, a separate confirmation is needed. Minimum deployment in test environment:
+Use [capacity-baseline.mjs](../../scripts/observability/capacity-baseline.mjs) with an explicit target and environment. Production requires separate confirmation. This example checks the Core process on staging.
 
 ```bash
-CAPACITY_TARGET_URL=https://staging.example/api/health/live \
+CAPACITY_TARGET_URL=https://staging.example/health/live \
 CAPACITY_ENVIRONMENT=staging \
 CAPACITY_DURATION_SECONDS=300 \
 CAPACITY_CONCURRENCY=20 \

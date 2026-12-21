@@ -43,24 +43,25 @@ function select(item: MenuItem) {
 </script>
 
 <template>
-  <AppCard
-    class="config-card"
-    as="article"
-    padding="compact"
+  <AppContextMenu
+    v-slot="{ triggerAttrs }"
+    as="div"
+    :items="actions"
+    :disabled="disabled || !action"
+    :label="$t('menus.actionsFor', { name: title })"
+    @select="select"
   >
-    <AppContextMenu
-      v-slot="{ triggerAttrs }"
-      as="div"
-      class="config-card__content"
-      :items="actions"
-      :disabled="disabled || !action"
-      :label="$t('menus.actionsFor', { name: title })"
-      @select="select"
+    <AppCard
+      class="config-card"
+      as="article"
+      padding="compact"
+      :heading="title"
     >
-      <header class="config-card__head">
-        <h3>{{ title }}</h3>
+      <template
+        v-if="action"
+        #header-actions
+      >
         <AppIconButton
-          v-if="action"
           v-bind="triggerAttrs(title)"
           :disabled="disabled"
           :label="$t('menus.actionsFor', { name: title })"
@@ -68,8 +69,8 @@ function select(item: MenuItem) {
         >
           <MoreHorizontal size="var(--icon-control)" />
         </AppIconButton>
-      </header>
+      </template>
       <slot />
-    </AppContextMenu>
-  </AppCard>
+    </AppCard>
+  </AppContextMenu>
 </template>

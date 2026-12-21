@@ -26,6 +26,32 @@ describe('AppCollectionPage', () => {
     expect(wrapper.text()).toContain('Rows');
   });
 
+  it('shares collection layout with a compact embedded preview without an extra heading', async () => {
+    const wrapper = mountCollection(
+      {
+        headingLevel: 2,
+        showHeader: false,
+        compact: true,
+        compactStates: true,
+        showPagination: false,
+      },
+      { default: '<article>Preview rows</article>', footer: '<button>Open history</button>' },
+    );
+    expect(wrapper.classes()).toContain('app-page-content');
+    expect(wrapper.classes()).toContain('app-page--compact');
+    expect(wrapper.find('h1,h2').exists()).toBe(false);
+    expect(wrapper.get('.app-page__footer').text()).toBe('Open history');
+    expect(wrapper.find('.app-pagination').exists()).toBe(false);
+    await wrapper.setProps({ showHeader: true, showPagination: true, total: 40 });
+    expect(wrapper.get('h2').text()).toBe('People');
+    expect(wrapper.get('.app-page__footer').find('.app-pagination').exists()).toBe(true);
+    expect(wrapper.get('.app-page__footer').text()).toContain('Open history');
+    await wrapper.setProps({ accessDenied: true });
+    expect(wrapper.find('.app-page__footer').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Preview rows');
+    wrapper.unmount();
+  });
+
   it('constrains the body without moving the toolbar into it', async () => {
     const wrapper = mountCollection(
       {},

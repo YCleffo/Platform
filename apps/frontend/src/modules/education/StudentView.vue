@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
+import AppMetricCard from '@/shared/ui/data/AppMetricCard.vue';
+import AppMetricGrid from '@/shared/ui/data/AppMetricGrid.vue';
+import { formatNumber } from '@/shared/formatting/number';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { educationStatusVariant } from './status';
@@ -23,6 +27,7 @@ import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
 import { useEducationFeedback, useEducationMutation, useEducationResource } from './resources';
 import { useEducationI18n } from './i18n';
+import { useEducationNavigation } from './secondaryNavigation';
 import { resultStatusKey, resultStatusTone } from './journal';
 import StudentCurriculumProgress from './StudentCurriculumProgress.vue';
 import HomeworkSummary from './homework/HomeworkSummary.vue';
@@ -34,6 +39,7 @@ const route = useRoute();
 const auth = useAdminAuthStore();
 const workspace = useEducationWorkspace();
 const { t, locale } = useEducationI18n();
+const { canOpen } = useEducationNavigation();
 const { issue, actionFailure } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? ''));
 const attendanceOffset = ref(0);
@@ -134,7 +140,7 @@ async function reconcileAccount(): Promise<void> {
 <template>
   <AppEntityPage
     width="wide"
-    :title="data?.card.name ?? t('education.studentCard')"
+    :title="data ? personLabel(data.card.name) : t('education.studentCard')"
     :back-to="'/people'"
     :loading="loading && !data"
     :error="error ? issue(error) : null"
@@ -142,7 +148,7 @@ async function reconcileAccount(): Promise<void> {
     @retry="refresh"
   >
     <template
-      v-if="data"
+      v-if="data && canOpen('education-create-message')"
       #actions
     >
       <AppButton
@@ -297,13 +303,28 @@ async function reconcileAccount(): Promise<void> {
             {{ date(`${data.progress.from}T00:00:00Z`) }} –
             {{ date(`${data.progress.to}T00:00:00Z`) }}
           </p>
-          <p>{{ t('education.masteredCount', { count: data.progress.results.mastered }) }}</p>
-          <p>{{ t('education.developingCount', { count: data.progress.results.developing }) }}</p>
-          <p>
-            {{ t('education.needsSupportCount', { count: data.progress.results.needs_support }) }}
-          </p>
-          <p>{{ t('education.presentCount', { count: data.progress.attendance.present }) }}</p>
-          <p>{{ t('education.absentCount', { count: data.progress.attendance.absent }) }}</p>
+          <AppMetricGrid density="compact">
+            <AppMetricCard
+              :label="t('education.mastered')"
+              :value="formatNumber(data.progress.results.mastered, locale)"
+            />
+            <AppMetricCard
+              :label="t('education.developing')"
+              :value="formatNumber(data.progress.results.developing, locale)"
+            />
+            <AppMetricCard
+              :label="t('education.needsSupport')"
+              :value="formatNumber(data.progress.results.needs_support, locale)"
+            />
+            <AppMetricCard
+              :label="t('education.present')"
+              :value="formatNumber(data.progress.attendance.present, locale)"
+            />
+            <AppMetricCard
+              :label="t('education.absentStatus')"
+              :value="formatNumber(data.progress.attendance.absent, locale)"
+            />
+          </AppMetricGrid>
         </template>
       </AppPageSection>
       <AppPageSection

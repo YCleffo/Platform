@@ -257,10 +257,12 @@ def main() -> None:
     print(f"Isolated Education API: http://127.0.0.1:{ports['api']}")
     print(f"Isolated S3 endpoint: http://127.0.0.1:{ports['s3']}")
     print("Credentials: runtime/education-local/data/access.json (local, ignored by Git)")
-    print(
-        f"Frontend: set VITE_EDUCATION_ENABLED=1 and VITE_CORE_PROXY_TARGET=http://127.0.0.1:{ports['api']}, "
-        f"then run npm run dev -- --host 127.0.0.1 --port {ports['vite']} --strictPort from apps/frontend."
-    )
+    print("In another PowerShell session, run these commands from apps/frontend:")
+    print("$env:VITE_EDUCATION_ENABLED = '1'")
+    print(f"$env:VITE_CORE_PROXY_TARGET = 'http://127.0.0.1:{ports['api']}'")
+    print(f"$env:VITE_REALTIME_PROXY_TARGET = 'ws://127.0.0.1:{ports['api']}'")
+    print("$env:VITE_COMMERCIAL_PROXY_TARGET = 'http://127.0.0.1:1'")
+    print(f"npm run dev -- --host 127.0.0.1 --port {ports['vite']} --strictPort")
 
 
 if __name__ == "__main__":

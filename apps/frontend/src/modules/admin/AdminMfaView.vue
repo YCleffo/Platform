@@ -1,24 +1,19 @@
 <script setup lang="ts">
 import { inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import AppAuthenticatorSetup from '@/shared/ui/settings/AppAuthenticatorSetup.vue';
+import AppMfaCodeForm from '@/shared/ui/settings/AppMfaCodeForm.vue';
+import AppMfaSettingsSection from '@/shared/ui/settings/AppMfaSettingsSection.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { coreSecurity, type CoreMfaStatus, type CoreTotpSetup } from '@/shared/api/core/security';
 import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import { formatDateTime } from '@/shared/formatting/date';
 import { useAdminOperation } from './useAdminOperation';
 import { requestSecurityConfirmation } from './securityConfirmation';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppRecoveryCodes from '@/shared/ui/surfaces/AppRecoveryCodes.vue';
-import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const confirmAgain = inject(requestSecurityConfirmation);
 const reads = useAdminOperation();
 const actions = useAdminOperation();
@@ -136,184 +131,95 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="core-mfa">
-    <AppSkeleton
-      v-if="loading"
-      variant="card"
-      :lines="4"
-    />
-    <AppErrorState
-      v-else-if="error"
-      :message="error"
+  <AppMfaSettingsSection
+    class="core-mfa"
+    :enabled="status?.totpEnabled ?? null"
+    :recovery-remaining="status?.recoveryCodesRemaining"
+    :verified-at="status?.verifiedAt"
+    :loading="loading"
+    :error="error"
+    :busy="busy"
+    title-visually-hidden
+    @retry="load"
+    @setup="startSetup"
+    @regenerate="open('regenerate')"
+    @disable="open('disable')"
+  >
+    <template
+      v-if="success"
+      #feedback
     >
-      <AppButton
-        leading-icon="restart"
-        variant="secondary"
-        @click="load"
-      >
-        {{ $t('common.retry') }}
-      </AppButton>
-    </AppErrorState>
-    <AppCard
-      v-else-if="status"
-      stacked
-    >
-      <AppPageHeader
-        :title="$t('security.mfaTitle')"
-        :heading-level="2"
-        title-visually-hidden
-        size="m"
-      >
-        <template
-          v-if="!status.totpEnabled"
-          #description
-        >
-          {{ $t('security.mfaDescription') }}
-        </template>
-        <template #status>
-          <AppBadge :variant="status.totpEnabled ? 'success' : 'warning'">
-            {{ $t(status.totpEnabled ? 'security.mfaEnabled' : 'security.mfaDisabled') }}
-          </AppBadge>
-        </template>
-      </AppPageHeader>
-      <p v-if="status.totpEnabled">
-        {{ $t('security.recoveryRemaining', { count: status.recoveryCodesRemaining }) }}
-      </p>
-      <p v-if="status.verifiedAt">
-        {{ $t('security.mfaAt') }}: {{ formatDateTime(status.verifiedAt, locale) }}
-      </p>
-      <div class="app-inline-actions">
-        <AppButton
-          v-if="!status.totpEnabled"
-          :loading="busy"
-          @click="startSetup"
-        >
-          {{ $t('security.connectMfa') }}
-        </AppButton>
-        <template v-else>
-          <AppButton
-            variant="secondary"
-            :disabled="busy"
-            @click="open('regenerate')"
-          >
-            {{ $t('security.regenerateCodes') }}
-          </AppButton>
-          <AppButton
-            variant="danger"
-            :disabled="busy"
-            @click="open('disable')"
-          >
-            {{ $t('security.disableMfa') }}
-          </AppButton>
-        </template>
-      </div>
       <p
-        v-if="success"
+        class="app-notice app-notice--success app-notice--flush"
         role="status"
       >
         {{ success }}
       </p>
-    </AppCard>
-
-    <AppDialog
-      :model-value="mode !== null"
-      :title="
-        $t(
-          mode === 'codes'
-            ? 'security.recoveryTitle'
-            : mode === 'disable'
-              ? 'security.disableMfaTitle'
-              : mode === 'regenerate'
-                ? 'security.recoveryCodesTitle'
-                : 'security.mfaSetupTitle',
-        )
-      "
-      :persistent="busy"
-      :confirm-close="mode === 'codes' ? 'sensitive' : false"
-      @update:model-value="
-        (value) => {
-          if (!value) close();
-        }
-      "
-    >
-      <template #default>
-        <AppRecoveryCodes
-          v-if="mode === 'codes'"
-          :codes="codes"
-          :disabled="busy"
-          @done="close"
-        />
-        <form
-          v-else
-          class="core-mfa__content"
-          @submit.prevent="submit"
-        >
-          <AppAuthenticatorSetup
-            v-if="mode === 'setup' && setup"
-            :uri="setup.provisioningUri"
-            :secret="setup.secret"
-            :expires-at="setup.expiresAt"
-          />
-          <p v-if="mode === 'disable'">{{ $t('coreSecurity.disableWarning') }}</p>
-          <p v-if="mode === 'regenerate'">{{ $t('coreSecurity.regenerateWarning') }}</p>
-          <template v-if="mode !== 'setup' || setup">
-            <AppInput
-              id="core-mfa-code"
-              v-model="code"
-              :label="$t('security.codeLabel')"
-              inputmode="numeric"
-              autocomplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxlength="6"
-              required
-            />
-            <AppButton
-              leading-icon="check"
-              type="submit"
-              :variant="mode === 'disable' ? 'danger' : 'primary'"
-              :loading="busy"
-            >
-              {{ $t(mode === 'disable' ? 'security.disableMfa' : 'security.confirm') }}
-            </AppButton>
-          </template>
-          <AppSkeleton
-            v-else-if="busy"
-            :lines="3"
-          />
-          <AppButton
-            leading-icon="restart"
-            v-else-if="!recentRequired"
-            variant="secondary"
-            @click="startSetup"
-          >
-            {{ $t('common.retry') }}
-          </AppButton>
-          <p
-            v-if="formError"
-            role="alert"
-          >
-            {{ formError }}
-          </p>
-          <AppButton
-            v-if="recentRequired"
-            variant="secondary"
-            @click="confirmIdentityAgain"
-          >
-            {{ $t('coreSecurity.confirmIdentityTitle') }}
-          </AppButton>
-        </form>
-      </template>
-    </AppDialog>
-  </section>
+    </template>
+  </AppMfaSettingsSection>
+  <AppDialog
+    :model-value="mode !== null"
+    :title="
+      $t(
+        mode === 'codes'
+          ? 'security.recoveryTitle'
+          : mode === 'disable'
+            ? 'security.disableMfaTitle'
+            : mode === 'regenerate'
+              ? 'security.recoveryCodesTitle'
+              : 'security.mfaSetupTitle',
+      )
+    "
+    :persistent="busy"
+    :confirm-close="mode === 'codes' ? 'sensitive' : false"
+    @update:model-value="
+      (value) => {
+        if (!value) close();
+      }
+    "
+  >
+    <template #default>
+      <AppRecoveryCodes
+        v-if="mode === 'codes'"
+        :codes="codes"
+        :disabled="busy"
+        @done="close"
+      />
+      <AppMfaCodeForm
+        v-else-if="mode !== 'setup' || setup"
+        v-model="code"
+        code-id="core-mfa-code"
+        :setup="
+          setup
+            ? { uri: setup.provisioningUri, secret: setup.secret, expiresAt: setup.expiresAt }
+            : null
+        "
+        :submitting="busy"
+        :action-error="formError"
+        :submit-label="$t(mode === 'disable' ? 'security.disableMfa' : 'security.confirm')"
+        :submit-variant="mode === 'disable' ? 'danger' : 'primary'"
+        native-validation
+        @submit="submit"
+      >
+        <p v-if="mode === 'disable'">{{ $t('coreSecurity.disableWarning') }}</p>
+        <p v-if="mode === 'regenerate'">{{ $t('coreSecurity.regenerateWarning') }}</p>
+      </AppMfaCodeForm>
+      <AppContentState
+        v-else
+        :loading="busy"
+        :error="formError"
+        loading-variant="text"
+        :loading-lines="3"
+        :retry="!recentRequired"
+        @retry="startSetup"
+      />
+      <AppButton
+        v-if="recentRequired"
+        variant="secondary"
+        @click="confirmIdentityAgain"
+      >
+        {{ $t('coreSecurity.confirmIdentityTitle') }}
+      </AppButton>
+    </template>
+  </AppDialog>
 </template>
-
-<style scoped>
-.core-mfa,
-.core-mfa__content {
-  display: grid;
-  gap: var(--space-16);
-}
-.core-mfa p {
-  color: var(--text-2);
-}
-</style>

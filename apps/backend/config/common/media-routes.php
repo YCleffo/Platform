@@ -8,6 +8,16 @@ use App\Media\Api\MediaAction;
 use Yiisoft\Router\Route;
 
 return [
+    Route::post('/api/media/folders')
+        ->defaults(['operation' => 'create_folder'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(MediaAction::class)
+        ->name('media/create-folder'),
+    Route::delete('/api/media/folders')
+        ->defaults(['operation' => 'delete_folder'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(MediaAction::class)
+        ->name('media/delete-folder'),
     Route::post('/api/media/reserve')
         ->defaults(['operation' => 'reserve'])
         ->middleware(PrivateResponse::class, RequireAuthentication::class)

@@ -1,8 +1,11 @@
 """Credential resolution must match Compose, including quotes and percent-encoded URLs."""
 
 import importlib.util
+import io
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
+from unittest.mock import call, patch
 
 spec = importlib.util.spec_from_file_location(
     'roles', Path(__file__).with_name('provision-runtime-roles.py')
@@ -10,6 +13,34 @@ spec = importlib.util.spec_from_file_location(
 assert spec is not None and spec.loader is not None
 roles = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(roles)
+
+
+class ProvisionTargetsTest(unittest.TestCase):
+    def test_only_selected_databases_are_provisioned(self):
+        for argv, targets in (
+            ([], ('core', 'commercial')),
+            (['all'], ('core', 'commercial')),
+            (['core'], ('core',)),
+            (['commercial'], ('commercial',)),
+        ):
+            with (
+                self.subTest(argv=argv),
+                patch.object(roles.subprocess, 'run') as compose,
+                patch.object(roles, 'provision') as provision,
+            ):
+                compose.return_value.returncode = 0
+                compose.return_value.stdout = b'{"services": {}}'
+                roles.main(argv)
+                compose.assert_called_once()
+                self.assertEqual('commercial' in targets, 'control' in compose.call_args.args[0])
+                self.assertEqual(provision.call_args_list, [call(target, {}) for target in targets])
+
+    def test_invalid_selection_stops_before_reading_compose_config(self):
+        with patch.object(roles.subprocess, 'run') as compose, redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as failure:
+                roles.main(['unknown'])
+            self.assertEqual(failure.exception.code, 2)
+            compose.assert_not_called()
 
 
 class ComposeCredentialsTest(unittest.TestCase):

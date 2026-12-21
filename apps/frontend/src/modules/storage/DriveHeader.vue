@@ -4,17 +4,17 @@ import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import type { DriveViewMode } from './driveModel';
 
 const viewMode = defineModel<DriveViewMode>('viewMode', { required: true });
-defineProps<{ fileCount: number; sizeText: string | null; empty?: boolean }>();
+defineProps<{ fileCount: number; sizeText: string | null; empty?: boolean; busy?: boolean }>();
 const emit = defineEmits<{ newFolder: [] }>();
 </script>
 
 <template>
   <AppPageHeader :title="$t('drive.title')">
-    <template
-      v-if="sizeText !== null"
-      #meta
-    >
-      <span data-testid="drive-storage-summary">
+    <template #summary>
+      <span
+        v-if="sizeText !== null"
+        data-testid="drive-storage-summary"
+      >
         {{ $t('drive.storageSummary', { count: $n(fileCount), size: sizeText }) }}
       </span>
     </template>
@@ -49,6 +49,7 @@ const emit = defineEmits<{ newFolder: [] }>();
         icon="folder-plus"
         :label="$t('drive.newFolder')"
         data-testid="drive-new-folder-btn"
+        :disabled="busy"
         @click="emit('newFolder')"
       />
       <AppButton

@@ -30,9 +30,10 @@ final readonly class WorkspaceAudit
             }
             if (in_array($k, ['actionKey', 'mode', 'status', 'entityType', 'moduleCode'], true) && is_string($v)) {
                 $normalized = strtolower(preg_replace('/[^a-z0-9._-]+/i', '_', $v) ?? '');
-                $normalized = trim($normalized, '._-');
+                $normalized = preg_replace('/[._-]{2,}/', '_', $normalized) ?? '';
+                $normalized = trim(substr($normalized, 0, 120), '._-');
                 if ($normalized !== '') {
-                    $cleanMeta[$k] = substr($normalized, 0, 120);
+                    $cleanMeta[$k] = $normalized;
                 }
                 continue;
             }

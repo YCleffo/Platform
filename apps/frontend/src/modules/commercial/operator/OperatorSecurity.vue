@@ -1,27 +1,26 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, useId, watch } from 'vue';
+import { inject, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppRecoveryCodes from '@/shared/ui/surfaces/AppRecoveryCodes.vue';
-import AppAuthenticatorSetup from '@/shared/ui/settings/AppAuthenticatorSetup.vue';
+import AppMfaCodeForm from '@/shared/ui/settings/AppMfaCodeForm.vue';
 import AppPasskeys from '@/shared/ui/settings/AppPasskeys.vue';
 import { createCommercialAuthApi } from '@/shared/api/commercial/auth';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import type { TotpSetup } from '@/shared/types';
 import { operatorHttp, operatorEpoch } from './session';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
+import { workspaceAccountKey } from './useOperatorPreference';
 import AppMfaFields from '@/shared/ui/fields/AppMfaFields.vue';
-import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
+import AppIdentityConfirmationForm from '@/shared/ui/settings/AppIdentityConfirmationForm.vue';
 
 const { t } = useI18n();
 defineProps<{ managePasskeys?: boolean }>();
 const expanded = ref(false);
-const passwordField = ref<InstanceType<typeof AppPasswordInput> | null>(null);
+const passwordField = ref<InstanceType<typeof AppIdentityConfirmationForm> | null>(null);
 const passkeyRevision = ref(0);
 const uid = useId();
-const api = createCommercialAuthApi(operatorHttp);
+const api = inject(workspaceAccountKey, null) ?? createCommercialAuthApi(operatorHttp);
 const password = ref('');
 const reauthCode = ref('');
 const reauthRecoveryCode = ref('');
@@ -110,21 +109,16 @@ onBeforeUnmount(() => {
   >
     <div class="operator-security__body">
       <p>{{ t('operator.securityHint') }}</p>
-      <AppFormPage
-        width="full"
+      <AppIdentityConfirmationForm
+        ref="passwordField"
+        v-model:password="password"
+        :password-id="uid + 'operator-reauth-password'"
         :submitting="busy"
         :show-cancel="false"
+        :autofocus="false"
         :submit-label="t('operator.reauthenticate')"
         @submit="reauth"
       >
-        <AppPasswordInput
-          ref="passwordField"
-          :id="uid + 'operator-reauth-password'"
-          v-model="password"
-          :label="t('auth.password')"
-          autocomplete="current-password"
-          :disabled="busy"
-        />
         <AppMfaFields
           v-model:mode="mode"
           v-model:code="reauthCode"
@@ -134,7 +128,7 @@ onBeforeUnmount(() => {
           :autofocus="false"
           :disabled="busy"
         />
-      </AppFormPage>
+      </AppIdentityConfirmationForm>
       <AppButton
         variant="secondary"
         :disabled="busy"
@@ -142,27 +136,15 @@ onBeforeUnmount(() => {
       >
         {{ t('operator.enroll') }}
       </AppButton>
-      <AppFormPage
+      <AppMfaCodeForm
         v-if="setup"
-        width="full"
+        v-model="setupCode"
+        :code-id="uid + 'operator-setup-code'"
+        :setup="{ uri: setup.otpauth_uri, secret: setup.secret }"
         :submitting="busy"
-        :show-cancel="false"
         :submit-label="t('operator.confirmMfa')"
         @submit="confirm"
-      >
-        <AppAuthenticatorSetup
-          :uri="setup.otpauth_uri"
-          :secret="setup.secret"
-        />
-        <AppInput
-          :id="uid + 'operator-setup-code'"
-          v-model="setupCode"
-          :label="t('security.codeLabel')"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-          :disabled="busy"
-        />
-      </AppFormPage>
+      />
       <AppRecoveryCodes
         v-if="recoveryCodes.length"
         :codes="recoveryCodes"

@@ -89,6 +89,8 @@ export function breadcrumbs(
       { label: code },
     ];
   }
+  if (route === 'payment-return')
+    return [item('nav.cabinet', { name: 'cabinet' }), item('billing.paymentReturnTitle')];
   if (route === 'cabinet') return [item('nav.cabinet')];
   if (route === 'settings') return [item('nav.settings')];
   if (route === 'not-found') return [item('notFound.title')];

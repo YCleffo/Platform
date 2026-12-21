@@ -7,7 +7,8 @@ import { ChevronRight } from '@/shared/ui/icons';
 import AppMenu from '@/shared/ui/menus/AppMenu.vue';
 import type { MenuItem } from '@/shared/ui/menus/types';
 import type { Breadcrumb } from '@/shared/navigation/breadcrumbs';
-const props = defineProps<{ items: Breadcrumb[] }>();
+type BreadcrumbItem = Breadcrumb & { action?: () => void };
+const props = defineProps<{ items: BreadcrumbItem[]; label?: string; location?: boolean }>();
 const { t } = useI18n();
 const router = useRouter();
 const open = ref(false);
@@ -28,11 +29,16 @@ const hidden = computed(() =>
   props.items.length > 1 ? props.items.slice(compact.value ? 0 : 1, -1) : [],
 );
 const options = computed<MenuItem[]>(() =>
-  hidden.value.map((item, index) => ({ id: String(index), label: item.label, disabled: !item.to })),
+  hidden.value.map((item, index) => ({
+    id: String(index),
+    label: item.label,
+    disabled: !item.to && !item.action,
+  })),
 );
 function choose(item: MenuItem): void {
-  const to = hidden.value[Number(item.id)]?.to;
-  if (to) void router.push(to);
+  const breadcrumb = hidden.value[Number(item.id)];
+  if (breadcrumb?.action) breadcrumb.action();
+  else if (breadcrumb?.to) void router.push(breadcrumb.to);
 }
 </script>
 <template>
@@ -40,7 +46,7 @@ function choose(item: MenuItem): void {
     ref="navigation"
     v-if="items.length"
     class="app-breadcrumbs"
-    :aria-label="t('navigation.path')"
+    :aria-label="label ?? t('navigation.path')"
   >
     <ol>
       <li
@@ -54,6 +60,14 @@ function choose(item: MenuItem): void {
         >
           {{ items[0].label }}
         </RouterLink>
+        <button
+          v-else-if="items[0]?.action"
+          type="button"
+          :title="items[0].label"
+          @click="items[0].action()"
+        >
+          {{ items[0].label }}
+        </button>
         <span v-else>{{ items[0]?.label }}</span>
       </li>
       <li
@@ -97,7 +111,7 @@ function choose(item: MenuItem): void {
       </li>
       <li
         class="app-breadcrumbs__current"
-        aria-current="page"
+        :aria-current="location ? 'location' : 'page'"
         :title="items.at(-1)?.label"
       >
         {{ items.at(-1)?.label }}
@@ -136,11 +150,20 @@ function choose(item: MenuItem): void {
   max-width: 6rem;
 }
 .app-breadcrumbs__root a,
+.app-breadcrumbs__root button,
 .app-breadcrumbs__root span {
   color: inherit;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.app-breadcrumbs__root button {
+  text-align: start;
+  padding: 0;
+  min-height: var(--control-h-s);
+}
+.app-breadcrumbs__root button:hover {
+  text-decoration: underline;
 }
 .app-breadcrumbs__overflow {
   gap: var(--space-4);

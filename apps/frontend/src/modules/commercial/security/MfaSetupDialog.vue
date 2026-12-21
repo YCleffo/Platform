@@ -7,9 +7,7 @@ import { useSensitiveAction } from '@/shared/composables/useSensitiveAction';
 import ReauthenticateDialog from './ReauthenticateDialog.vue';
 import AppRecoveryCodes from '@/shared/ui/surfaces/AppRecoveryCodes.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppAuthenticatorSetup from '@/shared/ui/settings/AppAuthenticatorSetup.vue';
+import AppMfaCodeForm from '@/shared/ui/settings/AppMfaCodeForm.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 
 const open = defineModel<boolean>({ default: false });
@@ -89,45 +87,24 @@ function done(): void {
 <template>
   <AppDialog
     v-model="open"
-    :title="$t('security.mfaSetupTitle')"
+    :title="$t(recoveryCodes.length ? 'security.recoveryTitle' : 'security.mfaSetupTitle')"
+    :confirm-close="recoveryCodes.length ? 'sensitive' : false"
     :persistent="busy || enrollmentLoading"
   >
-    <div
-      v-if="recoveryCodes.length > 0"
-      class="mfa-setup"
-    >
-      <h3 class="mfa-setup__title">{{ $t('security.recoveryTitle') }}</h3>
-      <AppRecoveryCodes
-        :codes="recoveryCodes"
-        @done="done"
-      />
-    </div>
-
-    <AppFormPage
+    <AppRecoveryCodes
+      v-if="recoveryCodes.length"
+      :codes="recoveryCodes"
+      @done="done"
+    />
+    <AppMfaCodeForm
       v-else-if="setup"
-      width="full"
-      :native-validation="false"
+      v-model="code"
+      code-id="totp-code"
+      :setup="{ uri: setup.otpauth_uri, secret: setup.secret }"
       :submitting="busy"
-      :submit-disabled="!code.trim()"
       :action-error="errorText"
-      :submit-label="$t('security.confirm')"
-      :show-cancel="false"
       @submit="confirm"
-    >
-      <AppAuthenticatorSetup
-        :uri="setup.otpauth_uri"
-        :secret="setup.secret"
-      />
-      <AppInput
-        id="totp-code"
-        v-model="code"
-        :label="$t('security.codeLabel')"
-        inputmode="numeric"
-        autocomplete="one-time-code"
-        :disabled="busy"
-      />
-    </AppFormPage>
-
+    />
     <AppContentState
       v-else
       :loading="errorText === null"
@@ -146,20 +123,3 @@ function done(): void {
     />
   </AppDialog>
 </template>
-
-<style scoped>
-.mfa-setup {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-
-.mfa-setup__title {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  color: var(--text-1);
-  transition: var(--theme-transition);
-}
-</style>

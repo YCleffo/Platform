@@ -33,11 +33,13 @@ it('publishes primary headings from workspace, settings and portal route layouts
         EducationPortalLayout,
         {
           mainId: 'portal-main',
+          sidebarId: 'student',
+          home: '/school/documents',
           items: [],
           groups: [],
           activeRoute: 'portal',
-          tabs: [],
           label: 'Education',
+          contextReady: true,
         },
         {
           default: () => [
@@ -72,14 +74,15 @@ it('publishes primary headings from workspace, settings and portal route layouts
               { path: 'navigation', name: 'settings-navigation', component: blank },
             ],
           },
-        ],
-      },
-      {
-        path: '/school',
-        component: portal,
-        children: [
-          { path: 'documents', name: 'student-documents', component: heading('Student documents') },
-          { path: 'activity', name: 'student-activity', component: heading('Recent activity', 2) },
+          {
+            path: '/school',
+            component: portal,
+            meta: { interfaceScope: 'student' },
+            children: [
+              { path: 'documents', name: 'student-documents', component: heading('Student documents') },
+              { path: 'activity', name: 'student-activity', component: heading('Recent activity', 2) },
+            ],
+          },
         ],
       },
     ],
@@ -96,13 +99,19 @@ it('publishes primary headings from workspace, settings and portal route layouts
     await flushPromises();
     const driveTitle = i18n.global.t('drive.title');
     expect(wrapper.get('h1').text()).toBe(driveTitle);
-    expect(wrapper.get('h1').classes()).not.toContain('visually-hidden');
+    expect(wrapper.findAll('main h1')).toHaveLength(1);
+    expect(wrapper.get('.app-layout__section-title').text()).toBe(driveTitle);
+    expect(wrapper.get('h1').classes()).toContain('visually-hidden');
+    expect(wrapper.get('h1').attributes('aria-hidden')).toBeUndefined();
+    expect(wrapper.findAll('[data-testid="drive-storage-summary"]')).toHaveLength(1);
     expect(document.title).toBe(`${driveTitle} · Platform`);
 
     await router.push('/settings/shortcuts');
     await flushPromises();
     const shortcutTitle = i18n.global.t('shortcuts.title');
     expect(wrapper.get('h1').classes()).toContain('visually-hidden');
+    expect(wrapper.get('.app-layout__section-title').text()).toBe(shortcutTitle);
+    expect(wrapper.find('[data-testid="drive-storage-summary"]').exists()).toBe(false);
     expect(document.title).toBe(`${shortcutTitle} · Platform`);
     await router.push('/settings/appearance');
     await flushPromises();
@@ -116,6 +125,7 @@ it('publishes primary headings from workspace, settings and portal route layouts
     await router.push('/school/activity');
     await flushPromises();
     expect(wrapper.get('h1').text()).toBe('Student documents');
+    expect(wrapper.get('.app-header').text()).not.toContain('Student documents');
     expect(wrapper.findAll('h2').map((heading) => heading.text())).toContain('Recent activity');
     expect(document.title).toBe('Platform');
 

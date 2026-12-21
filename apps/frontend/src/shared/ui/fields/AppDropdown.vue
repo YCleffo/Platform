@@ -52,7 +52,7 @@ const emit = defineEmits<{
 }>();
 const uid = useId();
 const fieldId = computed(() => props.id ?? `dropdown-${uid}`);
-const open = ref(false);
+const open = defineModel<boolean>('open', { default: false });
 const trigger = ref<HTMLButtonElement | null>(null);
 const control = ref<HTMLElement | null>(null);
 const numericMenuMinimumWidth = 112;
@@ -67,9 +67,7 @@ const compactDigits = computed(() => {
   return Math.max(...props.options.map((option) => option.label.length));
 });
 const initialFocus = ref<'first' | 'last' | 'selected'>('selected');
-const selected = computed(() =>
-  Array.isArray(model.value) ? model.value : model.value ? [model.value] : [],
-);
+const selected = computed(() => (Array.isArray(model.value) ? model.value : [model.value]));
 function convert(options: readonly DropdownOption<Value>[], disabled = false): MenuItem[] {
   return options.map((option) => ({
     id: option.value,
@@ -338,7 +336,7 @@ watch(
         />
       </button>
       <AppIconButton
-        v-if="clearable && selected.length"
+        v-if="clearable && selected.some(Boolean)"
         class="app-dropdown__clear"
         variant="secondary"
         :size="size"

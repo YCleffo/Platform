@@ -13,11 +13,10 @@ defineProps<{
   versionNumber: number;
   isDirty: boolean;
   isReadOnly: boolean;
-  isPublishedLocked: boolean;
   previewMode: boolean;
   saving: boolean;
   publishing: boolean;
-  loading: boolean;
+  busy: boolean;
   editingNewVersion: boolean;
   showBackButton: boolean;
   headingLevel: 1 | 2;
@@ -58,70 +57,60 @@ const { t } = useI18n();
     </template>
 
     <template #actions>
-      <div class="edu-editor-bar__actions">
-        <AppButton
-          v-if="showBackButton"
-          type="button"
-          @click="emit('back')"
-          variant="secondary"
-          size="s"
-        >
-          <AppIcon
-            name="arrow-left"
-            size="var(--icon-s)"
-          />
-          {{ actT('backToList') }}
-        </AppButton>
-        <AppButton
-          type="button"
-          @click="emit('togglePreview')"
-          variant="secondary"
-          size="s"
-        >
-          {{ previewMode ? actT('exitPreview') : actT('assessmentPreview') }}
-        </AppButton>
-        <AppButton
-          v-if="currentId"
-          type="button"
-          @click="emit('toggleVersions')"
-          variant="secondary"
-          size="s"
-        >
-          {{ actT('versionHistory') }}
-        </AppButton>
-        <AppButton
-          v-if="!isReadOnly && status !== 'PUBLISHED'"
-          type="button"
-          :disabled="saving || publishing || loading"
-          @click="emit('saveDraft')"
-          variant="secondary"
-        >
-          {{ saving ? t('common.saving') : actT('saveDraft') }}
-        </AppButton>
-        <AppButton
-          v-if="!isPublishedLocked"
-          type="button"
-          :disabled="saving || publishing || loading"
-          @click="emit('publish')"
-          variant="primary"
-        >
-          {{
-            publishing
-              ? actT('publishingLabel')
-              : editingNewVersion
-                ? actT('publishNewVersion')
-                : actT('publishAssessment')
-          }}
-        </AppButton>
-      </div>
+      <AppButton
+        v-if="showBackButton"
+        type="button"
+        @click="emit('back')"
+        variant="secondary"
+        size="s"
+      >
+        <AppIcon
+          name="arrow-left"
+          size="var(--icon-s)"
+        />
+        {{ actT('backToList') }}
+      </AppButton>
+      <AppButton
+        type="button"
+        @click="emit('togglePreview')"
+        variant="secondary"
+        size="s"
+      >
+        {{ previewMode ? actT('exitPreview') : actT('assessmentPreview') }}
+      </AppButton>
+      <AppButton
+        v-if="currentId"
+        type="button"
+        @click="emit('toggleVersions')"
+        variant="secondary"
+        size="s"
+      >
+        {{ actT('versionHistory') }}
+      </AppButton>
+      <AppButton
+        v-if="!isReadOnly && status !== 'PUBLISHED'"
+        type="button"
+        :disabled="busy"
+        @click="emit('saveDraft')"
+        variant="secondary"
+      >
+        {{ saving ? t('common.saving') : actT('saveDraft') }}
+      </AppButton>
+      <AppButton
+        v-if="!isReadOnly"
+        type="button"
+        :disabled="busy"
+        @click="emit('publish')"
+        variant="primary"
+      >
+        {{
+          publishing
+            ? actT('publishingLabel')
+            : editingNewVersion
+              ? actT('publishNewVersion')
+              : actT('publishAssessment')
+        }}
+      </AppButton>
     </template>
   </AppPageHeader>
 </template>
-
-<style scoped>
-.edu-editor-bar__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-</style>

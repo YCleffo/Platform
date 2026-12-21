@@ -6,6 +6,7 @@ namespace App\Core\Auth\Api;
 
 use App\Api\Shared\ApiMessage;
 use App\Api\Shared\ResponseFactory;
+use App\Core\Auth\Application\ExternalSessionUnavailableException;
 use App\Core\Auth\Application\MfaVerificationException;
 use App\Core\Auth\Application\MfaVerificationService;
 use App\Core\Auth\Application\LoginRateLimitedException;
@@ -34,7 +35,7 @@ final readonly class MfaVerifyAction
             return $responses->error(ApiMessage::AUTH_MFA_INVALID, httpCode: Status::UNAUTHORIZED);
         } catch (LoginRateLimitedException) {
             return $responses->error(ApiMessage::AUTH_RATE_LIMITED, httpCode: Status::TOO_MANY_REQUESTS);
-        } catch (RateLimiterUnavailableException) {
+        } catch (RateLimiterUnavailableException|ExternalSessionUnavailableException) {
             return $responses->error(ApiMessage::AUTH_LOGIN_UNAVAILABLE, httpCode: Status::SERVICE_UNAVAILABLE);
         }
 

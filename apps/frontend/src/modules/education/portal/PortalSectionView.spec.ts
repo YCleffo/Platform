@@ -220,7 +220,7 @@ it('filters training history on the server, shows the all-time record and drops 
     await flushPromises();
     expect(request).toHaveBeenCalledExactlyOnceWith('/education/student/typing?offset=0', {
       method: 'GET',
-      headers: { 'X-Education-Organization': 'school-a' },
+      headers: { 'X-Platform-Organization': 'school-a' },
       signal: expect.any(AbortSignal),
     });
     const loc = i18n.global.locale.value;

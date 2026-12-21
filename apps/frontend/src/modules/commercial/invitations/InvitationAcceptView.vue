@@ -141,10 +141,7 @@ function statusVariant(status: string): 'neutral' | 'primary' | 'success' | 'war
     :empty-description="missingToken ? $t('invitations.missingTokenHint') : undefined"
     @retry="load"
   >
-    <template
-      v-if="declined || preview"
-      #header
-    >
+    <template #header>
       <AppPageHeader
         :title="declined ? $t('invitations.declined') : $t('invitations.acceptTitle')"
         :icon="declined ? 'check-circle' : undefined"

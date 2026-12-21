@@ -19,6 +19,7 @@ final class Configuration
             'action.executed',
             'operation.undone',
             'operation.committed',
+            'operation.completed',
             'operation.cancelled',
             'operation.retried',
             'operation.failed',

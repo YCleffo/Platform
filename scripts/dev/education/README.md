@@ -14,12 +14,14 @@ python scripts/dev/education-local.py start
 
 Откройте локально `runtime/education-local/data/access.json` для входа преподавателя, коллеги или пользователя другой организации. Учётные данные ученика — в `curriculum.studentAccount`. Не публикуйте файл. В стенде есть две группы, четыре ученика, три преподавателя из двух организаций, программа с двумя разделами и четырьмя уроками, четыре занятия, посещаемость, результаты, закрытый материал, один активированный ученик и два макета устройств со статусом «не в сети». Макеты не подтверждают вход Windows.
 
-В другом PowerShell:
+Запустите Vite в отдельном окне PowerShell. Адреса Core и WebSocket должны вести на API учебного стенда. У этого стенда нет Commercial. Как и в CI, явное значение `VITE_COMMERCIAL_PROXY_TARGET` исключает отправку запросов на рабочий сервер Commercial.
 
 ```powershell
 Set-Location C:\Platform\apps\frontend
 $env:VITE_EDUCATION_ENABLED = '1'
 $env:VITE_CORE_PROXY_TARGET = 'http://127.0.0.1:8088'
+$env:VITE_REALTIME_PROXY_TARGET = 'ws://127.0.0.1:8088'
+$env:VITE_COMMERCIAL_PROXY_TARGET = 'http://127.0.0.1:1'
 npm run dev -- --host 127.0.0.1 --port 5178 --strictPort
 ```
 

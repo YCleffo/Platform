@@ -138,9 +138,9 @@ describe('account analytics request scope', () => {
     try {
       await flushPromises();
       const paid = wrapper
-        .findAll('.analytics__kpi-label')
+        .findAll('.app-metric-card__label')
         .find((label) => label.text() === 'Paid in period')?.element.parentElement;
-      const values = [...(paid?.querySelectorAll('.analytics__kpi-value') ?? [])];
+      const values = [...(paid?.querySelectorAll('.app-metric-card__value') ?? [])];
       expect(values.map((value) => value.textContent?.trim())).toEqual([
         formatMoney(0, 'EUR', 'en'),
         formatMoney(3333, 'RUB', 'en'),
@@ -186,7 +186,7 @@ describe('account analytics request scope', () => {
     await flushPromises();
     old.resolve(analytics(30, 333));
     await flushPromises();
-    expect(wrapper.find('.analytics__kpi-value').text()).toBe('777');
+    expect(wrapper.find('.app-metric-card__value').text()).toBe('777');
     wrapper.unmount();
   });
   it('does not let an old failure dismiss the new loading state', async () => {

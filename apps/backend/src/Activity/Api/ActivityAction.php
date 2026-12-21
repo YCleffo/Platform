@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Activity\Api;
 
 use App\Activity\Application\ActivityEngineService;
+use App\Api\Shared\OrganizationInput;
 use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Shared\Application\HttpError;
@@ -33,13 +34,7 @@ final readonly class ActivityAction
             /** @var array<string, mixed> $query */
             $query = $request->getQueryParams();
 
-            $orgId = $request->getHeaderLine('X-Education-Organization');
-            if ($orgId === '') {
-                $orgId = (string) ($request->getHeaderLine('X-Platform-Organization') ?: ($body['organizationId'] ?? $query['organizationId'] ?? ''));
-            }
-            if ($orgId === '') {
-                throw new HttpError(400, 'missing_organization_header');
-            }
+            $orgId = OrganizationInput::Request->resolve($request);
 
             $result = match ($operation) {
                 'plugins' => $engine->listPlugins($identity, $orgId),

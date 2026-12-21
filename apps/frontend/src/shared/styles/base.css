@@ -42,7 +42,9 @@ html[data-theme='dark'] {
   }
 
   :where(.app-scroll-fade, .app-scroll-surface, .app-scroll-surface--compact, [data-app-scroll]):is(
-    :hover, :focus-visible, :has(:focus-visible)
+    :hover,
+    :focus-visible,
+    :has(:focus-visible)
   ) {
     --app-scroll-reveal: 100%;
   }
@@ -61,14 +63,22 @@ html[data-theme='dark'] {
   }
 
   :where(*)::-webkit-scrollbar-thumb {
-    background-color: color-mix(in srgb, var(--focus-border) var(--app-scroll-reveal, 100%), transparent);
+    background-color: color-mix(
+      in srgb,
+      var(--focus-border) var(--app-scroll-reveal, 100%),
+      transparent
+    );
     background-clip: padding-box;
     border: var(--space-4) solid transparent;
     border-radius: var(--radius-circle);
   }
 
   :where(*)::-webkit-scrollbar-thumb:hover {
-    background-color: color-mix(in srgb, var(--accent-strong) var(--app-scroll-reveal, 100%), transparent);
+    background-color: color-mix(
+      in srgb,
+      var(--accent-strong) var(--app-scroll-reveal, 100%),
+      transparent
+    );
   }
 
   :where(*)::-webkit-scrollbar-thumb:active {
@@ -80,13 +90,17 @@ html[data-theme='dark'] {
     width: 0;
     height: 0;
   }
-
 }
 
 @supports not selector(::-webkit-scrollbar) {
   :where(*) {
     scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--focus-border) var(--app-scroll-reveal, 100%), transparent) transparent;
+    scrollbar-color: color-mix(
+        in srgb,
+        var(--focus-border) var(--app-scroll-reveal, 100%),
+        transparent
+      )
+      transparent;
   }
 }
 
@@ -159,7 +173,10 @@ a:hover {
 }
 
 /* Inline links remain identifiable without relying on color perception. */
-p a { text-decoration: underline; text-underline-offset: .15em; }
+p a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
 
 button,
 input,
@@ -350,13 +367,29 @@ fieldset.app-field-stack {
     max-width: 760px;
   }
 }
+.app-settings-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-16);
+  min-width: 0;
+}
 .app-card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
   gap: var(--space-12);
   list-style: none;
   padding: 0;
-  margin: var(--space-16) 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.app-card-grid > * {
+  min-inline-size: 0;
+}
+.app-card-grid--wide {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+}
+.app-card-grid--single {
+  grid-template-columns: minmax(0, 1fr);
 }
 .app-row-meta {
   display: flex;

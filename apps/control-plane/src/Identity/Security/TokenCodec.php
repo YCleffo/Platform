@@ -35,6 +35,50 @@ final readonly class TokenCodec
         $this->validateArtifactToken($token, 'v1', 'verify');
     }
 
+    /** Status checks only. This reference cannot be used to sign in or rotate credentials. */
+    public function operatorAccessToken(string $sessionId): string
+    {
+        $expires = time() + 300;
+        return $this->artifactToken($sessionId, 'op1', 'operator-access:' . $expires) . '.' . $expires;
+    }
+
+    public function operatorSessionId(string $token): ?string
+    {
+        $parts = explode('.', $token);
+        if (count($parts) !== 4 || $parts[0] !== 'op1' || !ctype_digit($parts[3]) || (int) $parts[3] <= time()) {
+            return null;
+        }
+        try {
+            $this->validateArtifactToken(implode('.', array_slice($parts, 0, 3)), 'op1', 'operator-access:' . $parts[3]);
+            return $parts[1];
+        } catch (\DomainException) {
+            return null;
+        }
+    }
+
+    public function workspaceSessionReference(string $sessionId, bool $native): string
+    {
+        return $native
+            ? $this->artifactToken($sessionId, 'w2', 'workspace-session-native')
+            : $this->artifactToken($sessionId, 'w1', 'workspace-session');
+    }
+
+    /** @return array{id:string,native:bool}|null */
+    public function workspaceSession(string $reference): ?array
+    {
+        try {
+            $native = str_starts_with($reference, 'w2.');
+            if ($native) {
+                $this->validateArtifactToken($reference, 'w2', 'workspace-session-native');
+            } else {
+                $this->validateArtifactToken($reference, 'w1', 'workspace-session');
+            }
+            return ['id' => explode('.', $reference, 3)[1], 'native' => $native];
+        } catch (\DomainException) {
+            return null;
+        }
+    }
+
     public function passwordResetToken(string $resetId): string
     {
         return $this->artifactToken($resetId, 'r1', 'password-reset');

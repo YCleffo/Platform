@@ -1,4 +1,5 @@
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 
 export interface NotificationItem {
   id: string;
@@ -99,13 +100,6 @@ export interface NotificationDeliverySettings {
   quiet?: boolean;
 }
 
-function orgHeaders(organizationId: string, studentId?: string): Record<string, string> {
-  return {
-    'X-Platform-Organization': organizationId,
-    ...(studentId ? { 'X-Platform-Student': studentId } : {}),
-  };
-}
-
 export type BillingRecipientStatus =
   | { status: 'disabled' }
   | { status: 'none'; address: string; bindingId: null }
@@ -119,7 +113,7 @@ export const notificationsApi = {
         method: 'GET',
         signal,
         retryTransient: false,
-        headers: orgHeaders(organizationId),
+        headers: organizationHeaders(organizationId),
       },
     );
   },
@@ -129,7 +123,7 @@ export const notificationsApi = {
       {
         method: 'PUT',
         body: {},
-        headers: orgHeaders(organizationId),
+        headers: organizationHeaders(organizationId),
       },
     );
   },
@@ -138,7 +132,7 @@ export const notificationsApi = {
       `/notifications/billing-recipients/${encodeURIComponent(organizationId)}/${encodeURIComponent(bindingId)}`,
       {
         method: 'DELETE',
-        headers: orgHeaders(organizationId),
+        headers: organizationHeaders(organizationId),
       },
     );
   },
@@ -149,7 +143,7 @@ export const notificationsApi = {
     return coreAdminHttp.request('/notifications/delivery-settings', {
       method: 'GET',
       retryTransient: false,
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       signal,
     });
   },
@@ -160,7 +154,7 @@ export const notificationsApi = {
   ): Promise<NotificationDeliverySettings> {
     return coreAdminHttp.request('/notifications/delivery-settings', {
       method: 'PUT',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body,
     });
   },
@@ -183,7 +177,7 @@ export const notificationsApi = {
     return coreAdminHttp.request('/notifications/summary', {
       method: 'GET',
       retryTransient: false,
-      headers: orgHeaders(organizationId, studentId),
+      headers: organizationHeaders(organizationId, studentId),
       signal,
     });
   },
@@ -209,7 +203,7 @@ export const notificationsApi = {
     return coreAdminHttp.request<NotificationListResponse>(`/notifications${qs ? '?' + qs : ''}`, {
       method: 'GET',
       retryTransient: false,
-      headers: orgHeaders(organizationId, studentId),
+      headers: organizationHeaders(organizationId, studentId),
       signal,
     });
   },
@@ -222,7 +216,7 @@ export const notificationsApi = {
   ): Promise<{ read: boolean; unreadCount: number }> {
     return coreAdminHttp.request(`/notifications/${encodeURIComponent(id)}/read`, {
       method: 'POST',
-      headers: orgHeaders(organizationId, studentId),
+      headers: organizationHeaders(organizationId, studentId),
       body: {},
       signal,
     });
@@ -236,7 +230,7 @@ export const notificationsApi = {
   ): Promise<{ readAll: boolean; unreadCount: number }> {
     return coreAdminHttp.request('/notifications/read-all', {
       method: 'POST',
-      headers: orgHeaders(organizationId, studentId),
+      headers: organizationHeaders(organizationId, studentId),
       body: category ? { category } : {},
       signal,
     });
@@ -253,7 +247,7 @@ export const notificationsApi = {
       ids: string[];
     }>('/notifications/bulk-read', {
       method: 'POST',
-      headers: orgHeaders(organizationId, studentId),
+      headers: organizationHeaders(organizationId, studentId),
       body: payload,
     });
     return { updatedCount: res.updated, unreadCount: res.unreadCount, ids: res.ids };
@@ -270,7 +264,7 @@ export const notificationsApi = {
       ids: string[];
     }>('/notifications/bulk-archive', {
       method: 'POST',
-      headers: orgHeaders(organizationId, studentId),
+      headers: organizationHeaders(organizationId, studentId),
       body: payload,
     });
     return { archivedCount: res.archived, unreadCount: res.unreadCount, ids: res.ids };
@@ -282,7 +276,7 @@ export const notificationsApi = {
   ): Promise<{ items: NotificationPreference[] }> {
     return coreAdminHttp.request('/notifications/preferences', {
       method: 'GET',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       signal,
     });
   },
@@ -294,7 +288,7 @@ export const notificationsApi = {
   ): Promise<{ items: NotificationPreference[] }> {
     return coreAdminHttp.request('/notifications/preferences', {
       method: 'PUT',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: pref,
     });
   },
@@ -305,7 +299,7 @@ export const notificationsApi = {
   ): Promise<{ id: string; registered: boolean }> {
     return coreAdminHttp.request('/notifications/push-subscriptions', {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: sub,
     });
   },
@@ -317,7 +311,7 @@ export const notificationsApi = {
   ): Promise<void> {
     await coreAdminHttp.request(`/notifications/push-subscriptions/${encodeURIComponent(id)}`, {
       method: 'DELETE',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       signal,
     });
   },
@@ -325,7 +319,7 @@ export const notificationsApi = {
   async listPushSubscriptions(organizationId: string): Promise<{ items: PushSubscriptionInfo[] }> {
     return coreAdminHttp.request('/notifications/push-subscriptions', {
       method: 'GET',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
     });
   },
 };

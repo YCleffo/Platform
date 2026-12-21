@@ -4,8 +4,7 @@ import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
@@ -88,40 +87,33 @@ const errorKind = computed(() => resolvePageErrorKind(error.value));
 </script>
 
 <template>
-  <AppPage
+  <AppCollectionPage
+    :title="t('education.documents')"
+    title-class="edu-page-title"
+    :show-pagination="false"
     :loading="loading && !data"
     :error="error && !data ? issue(error) : null"
     :error-kind="errorKind"
     @retry="refresh"
   >
-    <template #header="{ blocked }">
-      <AppPageHeader
-        class="edu-page-title"
-        :title="t('education.documents')"
+    <template #header-actions>
+      <AppIconButton
+        :label="t('education.refresh')"
+        :disabled="loading || uploadBusy"
+        @click="refresh"
       >
-        <template
-          v-if="!blocked"
-          #actions
-        >
-          <AppIconButton
-            :label="t('education.refresh')"
-            :disabled="loading || uploadBusy"
-            @click="refresh"
-          >
-            <AppIcon
-              name="restart"
-              size="var(--icon-control)"
-            />
-          </AppIconButton>
-          <AppButton
-            :to="{ name: 'trash' }"
-            variant="soft"
-            size="s"
-          >
-            {{ $t('workspace.trashTitle') }}
-          </AppButton>
-        </template>
-      </AppPageHeader>
+        <AppIcon
+          name="restart"
+          size="var(--icon-control)"
+        />
+      </AppIconButton>
+      <AppButton
+        :to="{ name: 'trash' }"
+        variant="soft"
+        size="s"
+      >
+        {{ $t('workspace.trashTitle') }}
+      </AppButton>
     </template>
     <p
       v-if="uploadError"
@@ -260,42 +252,44 @@ const errorKind = computed(() => resolvePageErrorKind(error.value));
         />
       </AppPageSection>
     </template>
-    <AppNameDialog
-      v-model="newPath"
-      :open="renameOpen"
-      :title="t('education.renameFile')"
-      :label="t('education.newFilePath')"
-      :maxlength="500"
-      :busy="uploadBusy"
-      @update:open="setRenameOpen"
-      @submit="renameFile"
-    />
-    <StudentDocumentVersionsDialog
-      :open="versionsOpen"
-      :file="versionFile"
-      :versions="fileVersions"
-      :loading="versionLoading"
-      :error="versionError"
-      :busy="uploadBusy"
-      @update:open="setVersionsOpen"
-      @restore="restoreSelectedVersion"
-    />
-    <AppConfirmDialog
-      :model-value="Boolean(confirmation)"
-      :title="confirmation?.title ?? ''"
-      :description="confirmation?.description"
-      :confirm-label="confirmation?.confirmLabel ?? ''"
-      :cancel-label="t('education.cancel')"
-      :busy="uploadBusy"
-      :danger="confirmation?.danger ?? false"
-      @confirm="confirm"
-      @update:model-value="
-        (value) => {
-          if (!value) cancelConfirmation();
-        }
-      "
-    />
-  </AppPage>
+    <template #overlays>
+      <AppNameDialog
+        v-model="newPath"
+        :open="renameOpen"
+        :title="t('education.renameFile')"
+        :label="t('education.newFilePath')"
+        :maxlength="500"
+        :busy="uploadBusy"
+        @update:open="setRenameOpen"
+        @submit="renameFile"
+      />
+      <StudentDocumentVersionsDialog
+        :open="versionsOpen"
+        :file="versionFile"
+        :versions="fileVersions"
+        :loading="versionLoading"
+        :error="versionError"
+        :busy="uploadBusy"
+        @update:open="setVersionsOpen"
+        @restore="restoreSelectedVersion"
+      />
+      <AppConfirmDialog
+        :model-value="Boolean(confirmation)"
+        :title="confirmation?.title ?? ''"
+        :description="confirmation?.description"
+        :confirm-label="confirmation?.confirmLabel ?? ''"
+        :cancel-label="t('education.cancel')"
+        :busy="uploadBusy"
+        :danger="confirmation?.danger ?? false"
+        @confirm="confirm"
+        @update:model-value="
+          (value) => {
+            if (!value) cancelConfirmation();
+          }
+        "
+      />
+    </template>
+  </AppCollectionPage>
 </template>
 
 <style scoped>

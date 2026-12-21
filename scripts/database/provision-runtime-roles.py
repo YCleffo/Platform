@@ -1,9 +1,10 @@
 """Provision isolated HTTP and scheduler database logins on existing Platform databases."""
 
+import argparse
 import json
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TypedDict
 from urllib.parse import unquote, urlsplit
@@ -92,10 +93,15 @@ def provision(plane: str, services: Mapping[str, ComposeService]) -> None:
     print(plane + ': runtime and scheduler roles provisioned; migration owner preserved')
 
 
-if __name__ == '__main__':
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('plane', nargs='?', choices=('core', 'commercial', 'all'), default='all')
+    args = parser.parse_args(argv)
+    planes = ('core', 'commercial') if args.plane == 'all' else (args.plane,)
+    profile = ['--profile', 'control'] if 'commercial' in planes else []
     # Never print config: it contains the resolved private credentials.
     result = subprocess.run(
-        ['docker', 'compose', '--profile', 'control', 'config', '--format', 'json'],
+        ['docker', 'compose', *profile, 'config', '--format', 'json'],
         cwd=ROOT,
         capture_output=True,
         check=False,
@@ -103,5 +109,9 @@ if __name__ == '__main__':
     if result.returncode:
         raise RuntimeError('Compose configuration failed; private diagnostics are suppressed')
     services = json.loads(result.stdout)['services']
-    for current in ('core', 'commercial'):
+    for current in planes:
         provision(current, services)
+
+
+if __name__ == '__main__':
+    main()

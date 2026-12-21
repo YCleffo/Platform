@@ -4,6 +4,10 @@
 
 Each diagram is generated from PostgreSQL after migrations. The JSON catalogs retain column types, defaults, constraints, indexes, triggers, views and functions. A relationship in DBML represents a SQL foreign key. Identical column names across databases do not establish identity.
 
+For computed columns, JSON stores the PostgreSQL mode in `generated` and the expression in `generated_expression`. The DBML column note includes the `GENERATED ALWAYS AS` expression and its `VIRTUAL` or `STORED` mode. These columns have no default value.
+
+For [personal Platform sign-in](../architecture/AUTHENTICATION_AUTHORIZATION.en.md#personal-platform-sign-in), `commercial.control_auth_challenges.control_session_id` points to the session that issued the `workspace_login` code. The Commercial diagram shows this relationship. In Core, `core.auth_external_identities` associates a verified `platform` identity with an account. The opaque `core.auth_sessions.external_session_ref` is checked through the issuer API. There is no cross-database foreign key. The Workspace migration grants `core.member` permissions through data changes, so the diagram gains no new tables.
+
 | Domain | Diagram | PostgreSQL catalog |
 | --- | --- | --- |
 | Core | [Core_v2.dbml](core/Core_v2.dbml) | [schema.catalog.json](core/schema.catalog.json) |

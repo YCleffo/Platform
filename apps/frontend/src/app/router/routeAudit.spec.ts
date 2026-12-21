@@ -7,6 +7,7 @@ import ts from 'typescript';
 import { expect, it } from 'vitest';
 import { createMemoryHistory } from 'vue-router';
 import { createAppRouter } from './index';
+import { educationRoutes } from '@/modules/education/routes';
 
 type Status = 'resolved' | 'browser-verification' | 'external' | 'fragment' | 'broken';
 type Result = { source: string; kind: string; target: string; status: Status; detail?: string };
@@ -53,10 +54,10 @@ function classifyRuntimeLink({ source, kind, target }: Result): RuntimeClass {
 }
 
 it('checks static navigation against the registered Vue Router routes', () => {
-  const router = createAppRouter(createMemoryHistory(), true);
+  const router = createAppRouter(createMemoryHistory(), educationRoutes);
   const configurations = [false, true].map((educationEnabled) => ({
     educationEnabled,
-    records: createAppRouter(createMemoryHistory(), educationEnabled)
+    records: createAppRouter(createMemoryHistory(), educationEnabled ? educationRoutes : [])
       .getRoutes()
       .map((record) => ({
         name: typeof record.name === 'string' ? record.name : null,
@@ -308,11 +309,17 @@ it('checks static navigation against the registered Vue Router routes', () => {
 
   expect(routes.length).toBeGreaterThan(0);
   expect(results.filter(({ status }) => status === 'broken')).toEqual([]);
-  const output = process.env.FRONTEND09_ROUTE_AUDIT ?? join('screenshots', 'frontend09-route-audit.json');
-  const evidence = process.env.FRONTEND09_ROUTE_EVIDENCE && JSON.parse(process.env.FRONTEND09_ROUTE_EVIDENCE);
+  const output =
+    process.env.FRONTEND09_ROUTE_AUDIT ?? join('screenshots', 'frontend09-route-audit.json');
+  const evidence =
+    process.env.FRONTEND09_ROUTE_EVIDENCE && JSON.parse(process.env.FRONTEND09_ROUTE_EVIDENCE);
   mkdirSync(dirname(output), { recursive: true });
   const runtimeLinks = results
     .filter(({ status }) => status === 'browser-verification')
     .map((link) => ({ ...link, classification: classifyRuntimeLink(link) }));
-  writeFileSync(output, JSON.stringify({ evidence, configurations, routes, links: results, runtimeLinks }, null, 2) + '\n');
+  writeFileSync(
+    output,
+    JSON.stringify({ evidence, configurations, routes, links: results, runtimeLinks }, null, 2) +
+      '\n',
+  );
 }, 20_000);

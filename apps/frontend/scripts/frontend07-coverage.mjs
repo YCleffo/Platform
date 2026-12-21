@@ -50,6 +50,8 @@ const scenariosForEndpoint = new Map([
   ]],
 ]);
 const alternativeEndpoints = new Map([
+  ['POST /api/control/me/workspace-login/native', 'POST /api/control/me/workspace-login'],
+  ['POST /api/auth/workspace-login/native', 'POST /api/auth/workspace-login'],
   ['GET /api/core/organizations', 'GET /api/core/organizations/page'],
   ['GET /api/notifications/push-status', 'GET /api/notifications'],
   ['HEAD /api/media/stream/{}', 'GET /api/media/stream/{}'],

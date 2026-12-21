@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DeviceManagement\Application;
 
+use App\Core\Account\Application\GetAccount;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\OrganizationRepository;
@@ -18,6 +19,8 @@ final readonly class DeviceAccess
         private OrganizationRepository $organizations,
         private PermissionService $permissions,
         private PrivacyResourceUsePolicy $privacy,
+        private GetAccount $accounts,
+        private DeviceStore $store,
     ) {}
 
     public function assertAvailable(AuthenticatedIdentity $identity): string
@@ -26,7 +29,8 @@ final readonly class DeviceAccess
             throw new DeviceError(404, 'module_unavailable');
         }
         $personId = $identity->personId;
-        if ($personId === null || !$this->organizations->activePerson($personId)
+        if ($personId === null || $this->accounts->activePersonId($identity->accountId) !== $personId
+            || !$this->organizations->activePerson($personId)
             || !$this->permissions->hasPermission($identity->accountId, 'education.devices.manage')) {
             throw new DeviceError(403, 'access_denied');
         }
@@ -50,6 +54,26 @@ final readonly class DeviceAccess
             throw new DeviceError(422, 'invalid_timezone');
         }
         return new Scope($organizationId, $identity->accountId, $personId, $identity->locale ?? 'ru-RU', $timezone);
+    }
+
+    /**
+     * @param list<string> $ids
+     * @return list<string>
+     */
+    public function visibleResourceIds(AuthenticatedIdentity $identity, string $organization, string $type, array $ids): array
+    {
+        if ($ids === [] || !in_array($type, ['device', 'classroom.session'], true)) {
+            return [];
+        }
+        try {
+            $scope = $this->scope($identity, $organization);
+        } catch (DeviceError $error) {
+            if (!in_array($error->status, [403, 404], true)) {
+                throw $error;
+            }
+            return [];
+        }
+        return $this->store->visibleResourceIds($scope, $type, $ids);
     }
 
     public function studentAllowed(string $personId, string $type, string $id, string $category): bool

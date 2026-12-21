@@ -2,7 +2,7 @@
 
 [Русский](DATABASE_ROLES.md) · English
 
-The local Compose uses PostgreSQL users for initial setup to facilitate development. This is not a production model: the web application and background processes should not be accessible to superusers, and they should not have the ability to perform DDL operations.
+In local Compose, `scripts/database/migrate.py` connects as the database owner to apply migrations. `scripts/database/provision-runtime-roles.py` provisions access to existing objects for the HTTP applications, workers and schedulers. Core and Commercial use their own connections.
 
 ## Role separation
 
@@ -57,7 +57,7 @@ Commercial: `SELECT` script has been verified on a separate Commercial: `commerc
 
 ## Limitations
 
-- The local Compose still uses the initial setup superuser. This is a development model, not production credentials; before production launch, both databases must be switched to the application role.
+- If provisioning fails with `already owns database objects`, inspect `pg_namespace.nspowner` and `pg_class.relowner`, including `workspace.module_migrations`. Back up the installation and stop writers before transferring only the confirmed objects to the migration role or owner in a transaction. Provision the roles again and verify the application can read the ledger without changing it.
 - The script does not automatically switch the working installation: this is an operator’s conscious action.
 - Existing objects must belong to the migrator or owner; `REASSIGN OWNED` is not executed automatically. ```
 - User password for initial Compose setup remains a local secret and should not be used in a production application.

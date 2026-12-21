@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Platform Education Homework",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Core Bearer identity and live Education organization/relationship access. No-store. Immutable answer revisions and transactional notifications/files. DRAFT > PUBLISHED > CLOSED > ARCHIVED. Draft edits survive deadline expiry; late submission requires allowLate. Published recipients are frozen and survive group removal. Client version conflicts use HTTP409 meta.homeworkCode=version_conflict; reused idempotency key with another payload uses idempotency_conflict. Only IN_PROGRESS/RETURNED answers are editable. Returned exercise work requires a fresh verified Activities attempt. Exercise metrics are never accepted in a Homework request."
   },
   "servers": [
@@ -93,6 +93,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -155,6 +158,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "201": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -245,6 +251,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -312,6 +321,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -377,6 +389,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -454,6 +469,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -531,6 +549,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -608,6 +629,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -685,6 +709,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -770,6 +797,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -845,6 +875,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -912,6 +945,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -979,6 +1015,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -1099,6 +1138,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -1166,6 +1208,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -1233,6 +1278,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -1310,6 +1358,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -1387,6 +1438,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "201": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -1475,6 +1529,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "201": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -1572,6 +1629,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -1636,6 +1696,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -1703,6 +1766,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -1807,6 +1873,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -1894,6 +1963,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result. now uses the server UTC clock.",
             "headers": {
@@ -1943,9 +2015,10 @@
     },
     "parameters": {
       "Organization": {
+        "name": "X-Platform-Organization",
         "in": "header",
-        "name": "X-Education-Organization",
         "required": true,
+        "description": "Current organization UUID. X-Education-Organization is accepted for compatibility. All supplied organization values must agree. Access requires an active session and the appropriate membership.",
         "schema": {
           "type": "string",
           "format": "uuid"
@@ -1962,6 +2035,9 @@
       }
     },
     "responses": {
+      "InvalidOrganization": {
+        "description": "The validation.failed error includes conflicting_organization_context or invalid_organization_context under error.meta (educationCode, homeworkCode)."
+      },
       "Error": {
         "description": "Authorization, tenant isolation, invalid lifecycle/version/idempotency, deadline or input error.",
         "content": {

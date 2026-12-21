@@ -68,16 +68,31 @@ final readonly class PostgresAccountRepository implements AccountRepository
         return is_array($row) ? self::map($row) : null;
     }
 
+    public function lockForFirstAccount(string $personId): bool
+    {
+        $params = [':person' => $personId];
+        $person = $this->db->createCommand(
+            "SELECT id::text FROM core.persons WHERE id=CAST(:person AS uuid) AND status='active' AND archived_at IS NULL FOR UPDATE",
+            $params,
+        )->queryScalar();
+        // Keep this second statement separate so an account committed while waiting for the lock is visible.
+        return is_string($person) && !is_array($this->db->createCommand(
+            'SELECT id FROM core.accounts WHERE person_id=CAST(:person AS uuid) LIMIT 1',
+            $params,
+        )->queryOne());
+    }
+
     public function create(CreateAccountCommand $command): AccountView
     {
         try {
             $row = $this->db->createCommand(
                 <<<'SQL'
-                INSERT INTO core.accounts (person_id, account_type, label)
+                INSERT INTO core.accounts (person_id, account_type, label, status)
                 VALUES (
                     CAST(:person_id AS uuid),
                     CAST(:account_type AS core.account_type),
-                    :label
+                    :label,
+                    CAST(:status AS core.account_status)
                 )
                 RETURNING
                     id::text AS id,
@@ -94,6 +109,7 @@ final readonly class PostgresAccountRepository implements AccountRepository
                     ':person_id' => $command->personId,
                     ':account_type' => $command->accountType,
                     ':label' => $command->label,
+                    ':status' => $command->externallyVerified ? 'active' : 'pending_verification',
                 ],
             )->queryOne();
         } catch (IntegrityException $exception) {

@@ -2,98 +2,75 @@
 
 declare(strict_types=1);
 
-use App\Activity\Application\ActivityDomainPolicyInterface;
-use App\Education\Application\EducationAccess;
-use App\Education\Application\EducationService;
-use App\Media\Application\MediaAccessAuthorizer;
+use App\Activity\Infrastructure\ActivityDashboardProvider;
+use App\Activity\Infrastructure\ActivitySearchProvider;
+use App\Chat\Infrastructure\ChatDashboardProvider;
+use App\Chat\Infrastructure\ChatSearchProvider;
+use App\Core\Organization\Infrastructure\CoreDashboardProvider;
+use App\Core\Organization\Infrastructure\CoreDirectorySearchProvider;
+use App\DeviceManagement\Infrastructure\DeviceDashboardProvider;
+use App\DeviceManagement\Infrastructure\DeviceSearchProvider;
+use App\Education\Infrastructure\EducationDashboardProvider;
+use App\Education\Infrastructure\EducationSearchProvider;
+use App\Education\Infrastructure\WorkspaceEducationRoles;
 use App\Media\Application\MediaService;
-use App\Notifications\Application\NotificationsService;
+use App\Media\Application\MediaUploadObserver;
+use App\Media\Infrastructure\MediaAssetTrashProvider;
 use App\Realtime\Application\RealtimeService;
-use App\Storage\Application\StorageFileAdapter;
+use App\Storage\Application\StorageCleanup;
+use App\Storage\Application\WorkspaceDocuments;
 use App\Storage\Application\WorkspaceStorageTrash;
-use App\Storage\Infrastructure\S3Config;
-use App\Storage\Infrastructure\S3Objects;
 use App\Storage\Infrastructure\StorageFileTrashProvider;
 use App\Workspace\Application\DashboardProviderRegistry;
-use App\Workspace\Application\DashboardContext;
 use App\Workspace\Application\SearchProviderRegistry;
 use App\Workspace\Application\TrashProviderRegistry;
 use App\Workspace\Application\WorkspaceAudit;
 use App\Workspace\Application\WorkspaceDashboardService;
+use App\Workspace\Application\WorkspaceOperationLog;
 use App\Workspace\Application\WorkspaceOperationService;
 use App\Workspace\Application\WorkspacePreferencesService;
 use App\Workspace\Application\WorkspaceSearchService;
 use App\Workspace\Application\WorkspaceTrashService;
 use App\Workspace\Domain\WorkspaceAccess;
 use App\Workspace\Infrastructure\ActivityItemTrashProvider;
-use App\Workspace\Infrastructure\Dashboard\ActivityDashboardProvider;
-use App\Workspace\Infrastructure\Dashboard\ChatDashboardProvider;
-use App\Workspace\Infrastructure\Dashboard\CoreDashboardProvider;
-use App\Workspace\Infrastructure\Dashboard\DeviceDashboardProvider;
-use App\Workspace\Infrastructure\Dashboard\EducationDashboardProvider;
 use App\Workspace\Infrastructure\Dashboard\NotificationsDashboardProvider;
-use App\Notifications\Application\NotificationsAvailability;
 use App\Workspace\Infrastructure\Dashboard\StorageMediaDashboardProvider;
 use App\Workspace\Infrastructure\Dashboard\WorkspaceOperationsDashboardProvider;
 use App\Workspace\Infrastructure\EducationHomeworkTrashProvider;
-use App\Workspace\Infrastructure\MediaAssetTrashProvider;
-use App\Workspace\Infrastructure\Search\ActivitySearchProvider;
-use App\Workspace\Infrastructure\Search\ChatSearchProvider;
-use App\Workspace\Infrastructure\Search\CoreDirectorySearchProvider;
-use App\Workspace\Infrastructure\Search\DeviceSearchProvider;
 use App\Workspace\Infrastructure\Search\DocumentsSearchProvider;
-use App\Workspace\Infrastructure\Search\EducationSearchProvider;
 use App\Workspace\Infrastructure\Search\SectionSearchProvider;
-use Psr\Container\ContainerInterface;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Definitions\Reference;
 
+$educationEnabled = getenv('EDUCATION_ENABLED') === '1' && class_exists(WorkspaceEducationRoles::class);
+$devicesEnabled = $educationEnabled && class_exists(DeviceDashboardProvider::class);
+$documents = $educationEnabled && class_exists(WorkspaceDocuments::class) ? Reference::to(WorkspaceDocuments::class) : null;
+
 return [
-    DashboardProviderRegistry::class => static function (
-        ConnectionInterface $db,
-        WorkspaceAccess $access,
-        ActivityDomainPolicyInterface $activityPolicy,
-        NotificationsService $notifications,
-        ContainerInterface $container,
-    ): DashboardProviderRegistry {
-        $studentHome = null;
-        if (getenv('EDUCATION_ENABLED') === '1' && class_exists(EducationService::class)) {
-            $studentHome = static function (DashboardContext $context) use ($container): array {
-                $scope = $container->get(EducationAccess::class)->studentScope(
-                    $context->identity,
-                    $context->organizationId,
-                    'education.student.use',
-                );
-                return $container->get(EducationService::class)->read('student_dashboard', $scope, []) ?? [];
-            };
-        }
-        return new DashboardProviderRegistry([
-            new CoreDashboardProvider($db),
-            new NotificationsDashboardProvider($notifications, $container->get(NotificationsAvailability::class)),
-            new WorkspaceOperationsDashboardProvider($db),
-            new StorageMediaDashboardProvider($db),
-            new ActivityDashboardProvider($db, $activityPolicy),
-            new ChatDashboardProvider($db),
-            new EducationDashboardProvider($db, $access, $studentHome),
-            new DeviceDashboardProvider($db, $access),
-        ]);
-    },
-    SearchProviderRegistry::class => static function (
-        ConnectionInterface $db,
-        WorkspaceAccess $access,
-        ActivityDomainPolicyInterface $activityPolicy,
-        ?MediaAccessAuthorizer $mediaAuthorizer = null,
-    ): SearchProviderRegistry {
-        return new SearchProviderRegistry([
-            new CoreDirectorySearchProvider($db, $access),
-            new EducationSearchProvider($db, $access),
-            new ActivitySearchProvider($db, $activityPolicy),
-            new DocumentsSearchProvider($db, $mediaAuthorizer),
-            new ChatSearchProvider($db),
-            new DeviceSearchProvider($db, $access),
-            new SectionSearchProvider(),
-        ]);
-    },
+    StorageMediaDashboardProvider::class => ['__construct()' => ['documents' => $documents]],
+    DocumentsSearchProvider::class => ['__construct()' => ['documents' => $documents]],
+    WorkspaceAccess::class => ['__construct()' => [
+        'education' => $educationEnabled ? Reference::to(WorkspaceEducationRoles::class) : null,
+    ]],
+    DashboardProviderRegistry::class => ['__construct()' => ['providers' => [
+        Reference::to(CoreDashboardProvider::class),
+        Reference::to(NotificationsDashboardProvider::class),
+        Reference::to(WorkspaceOperationsDashboardProvider::class),
+        Reference::to(StorageMediaDashboardProvider::class),
+        Reference::to(ActivityDashboardProvider::class),
+        Reference::to(ChatDashboardProvider::class),
+        ...($educationEnabled ? [Reference::to(EducationDashboardProvider::class)] : []),
+        ...($devicesEnabled ? [Reference::to(DeviceDashboardProvider::class)] : []),
+    ]]],
+    SearchProviderRegistry::class => ['__construct()' => ['providers' => [
+        Reference::to(CoreDirectorySearchProvider::class),
+        ...($educationEnabled ? [Reference::to(EducationSearchProvider::class)] : []),
+        Reference::to(ActivitySearchProvider::class),
+        Reference::to(DocumentsSearchProvider::class),
+        Reference::to(ChatSearchProvider::class),
+        ...($devicesEnabled ? [Reference::to(DeviceSearchProvider::class)] : []),
+        Reference::to(SectionSearchProvider::class),
+    ]]],
     TrashProviderRegistry::class => static function (
         ConnectionInterface $db,
         WorkspaceAccess $access,
@@ -114,9 +91,7 @@ return [
         WorkspaceAudit $audit,
         RealtimeService $realtime,
         MediaService $media,
-        ?StorageFileAdapter $storage = null,
-        ?S3Objects $s3Objects = null,
-        ?S3Config $s3Config = null,
+        StorageCleanup $cleanup,
     ): WorkspaceTrashService {
         return new WorkspaceTrashService(
             $db,
@@ -124,14 +99,13 @@ return [
             $providers,
             $audit,
             $realtime,
-            $storage,
-            $s3Objects,
-            $s3Config,
+            $cleanup,
             $media,
         );
     },
     WorkspaceDashboardService::class => WorkspaceDashboardService::class,
     WorkspaceSearchService::class => WorkspaceSearchService::class,
+    MediaUploadObserver::class => Reference::to(WorkspaceOperationLog::class),
     WorkspaceOperationService::class => WorkspaceOperationService::class,
     WorkspacePreferencesService::class => WorkspacePreferencesService::class,
 ];

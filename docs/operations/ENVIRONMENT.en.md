@@ -2,13 +2,16 @@
 
 [Русский](ENVIRONMENT.md) · English
 
-The root `.env` stores the local configuration and is excluded from Git and project repository. `scripts/init-env.ps1` saves filled values, generates missing secrets using a cryptographic generator, and restricts access to the file by current Windows user and SYSTEM.
+The root `.env` stores local configuration and is excluded from Git and the project archive. For `scripts/init-env.ps1`, use one `NAME=value` entry per line with no spaces around the equals sign. The script generates missing secrets and restricts file access to the current Windows user and SYSTEM.
+
+On subsequent runs the script rebuilds the file from `.env.example`. It keeps populated values, but derives `DB_USER` and `DB_PASSWORD` from `CORE_RUNTIME_ROLE` and `CORE_RUNTIME_PASSWORD`, sets `BACKUP_ENABLED=false` and skips additional variables beginning with `CONTROL_TEST_` or `POSTGRES_TEST_`. Blank fields take the template defaults. For standalone Core, set `WORKSPACE_IDENTITY_ORIGIN` to an empty value after preparing the file.
 
 For staging and production, use template [.env.prod.example](../../.env.prod.example) with override [compose.prod.yaml](../../compose.prod.yaml) (immutable `prod`/`app` images, `APP_DEBUG=0`, disabled Mailpit, removed host ports for DB/Redis, Redis with mandatory password and CPU/RAM/pids restrictions) and example reverse proxy [infra/proxy/Caddyfile.example](../../infra/proxy/Caddyfile.example) with HSTS, CSP and body limits. Do not transfer development keys, `TRUSTED_PROXIES=""` or `LOCAL_MAIL_ENABLED=true` into the production environment.
 
 | Parameters | Purpose |
 | --- | --- |
-| `BACKEND_PORT`, `CONTROL_PORT` | Local Core and Commercial HTTP ports shared by Compose and Vite. Defaults are `8080` and `8090` |
+| `BACKEND_PORT`, `CONTROL_PORT`, `REALTIME_PORT` | Host ports for Core, Commercial and Realtime. Defaults are `8080`, `8090` and `8084`. Vite reads the first two from the root `.env`. It proxies `/ws` through Core to `backend-realtime:8084` inside Docker |
+| `WORKSPACE_IDENTITY_ORIGIN` | Trusted Commercial server for the Core API and Realtime. Use an HTTPS origin without a path, for example `https://accounts.example.org`. Leave empty for standalone Core. Local Compose uses `http://control-plane:8000` and isolated tests use `http://control-plane-test:8000`. The browser must reach `/api/control` and `/api/auth` on the same origin |
 | `POSTGRES_*`, `CONTROL_POSTGRES_*` | Two independent databases; PASSWORD values are passwords for existing PostgreSQL roles |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | The obvious configuration of Core connection outside of Compose |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DATABASE` | Redis runtime; in production, a password is required, and the service is not published online |
@@ -18,8 +21,8 @@ For staging and production, use template [.env.prod.example](../../.env.prod.exa
 | OAuth, SMTP, YooKassa | The actual values are provided by the corresponding provider; the generator does not replace them. |
 | `CONTROL_YOOKASSA_WEBHOOK_IPS` | An optional CIDR range for YooKassa notification sources; an empty value leaves only a frequency limit. |
 | `S3_*` | Internal endpoint, bucket, and keys of SeaweedFS; keys are provided only to the backend containers and do not reach the frontend or agents. |
-| `MEDIA_*` | Media Worker limits: timeouts FFmpeg/FFprobe, input/output sizes, duration, pixels, profiles, job and batch rental; FFmpeg/FFprobe already included in backend image |
-| `MEDIA_WORKER_ENABLED`, `MEDIA_WORKER_REQUIRED` | Disables processing or makes `/health/ready` dependent on the fresh heartbeat of the Media Worker |
+| `MEDIA_*` | The API and worker share timeouts, file size and duration limits, and processing settings. The scheduler receives `MEDIA_CLEANUP_*`. The Core image includes FFmpeg and FFprobe |
+| `MEDIA_WORKER_ENABLED`, `MEDIA_WORKER_REQUIRED` | Use `true` or `false`. Development enables the worker by default and makes it optional for Core readiness. With `MEDIA_WORKER_REQUIRED=true`, a disabled or unresponsive worker blocks `/health/ready`. The production override `compose.prod.yaml` enforces both flags |
 | `WEB_PUSH_*` | `WEB_PUSH_ENABLED`, VAPID subject/public/private and an accurate allowlist of browser Push hosts; the private key is transmitted only as a secret backend |
 | `WEB_PUSH_PREVIEW` | `generic` by default; `title` and `full` allow more text in system notifications and require informed privacy decision |
 | `NOTIFICATIONS_EMAIL_LINK_BASE` | Absolute origin for applications in product emails and notifications; a blank value disables the email channel for general categories |
@@ -51,19 +54,27 @@ Scripts update the role, verify TCP authentication, write `.env` and recreate de
 
 CI generates its own values for each task, masks them in logs, and does not use local `.env`. Fixed fake keys in isolated data of module tests are not settings of the working application.
 
+## Local port checks
+
+After recreating containers, compare `docker compose --profile control ps` with responses from the host. Open `/health/ready` on the published Core and Commercial ports at `127.0.0.1`. Both should return HTTP 200. Then check `/health/ready`, `/health/storage` and `/api/control/catalog/plans` through Vite. Test WebSocket at `/ws` with upgrade headers. A client without a session should be denied access.
+
+If the container reports `healthy` and `curl.exe --noproxy "*" -i` against its host address reports `Empty reply from server`, check the published port and its listener. If the binding fails, set the corresponding key in the root `.env` to an available local port and recreate just the affected service. For Core, run `docker compose --profile control up -d --no-deps --force-recreate --wait backend`. Use `control-plane` for Commercial and `backend-realtime` for direct Realtime connections. Restart Vite after changing the proxy address. Explicit `VITE_CORE_PROXY_TARGET` and `VITE_COMMERCIAL_PROXY_TARGET` take precedence. Repeat the checks from the host.
+
 ## Manual commands
 
 | Script | When to Use |
 | --- | --- |
-| `scripts/first-start.ps1` | Primary preparation, migrations, launching permanent services and Vite |
+| `scripts/first-start.ps1` | Setup, migrations, service and Vite startup, and a check of the sign-in routes through the proxy |
 | `scripts/start-frontend.ps1` | Run Vite in the background at `127.0.0.1:5173`. The `-InstallDependencies` parameter sets dependencies if they are missing |
-| `scripts/init-env.ps1` | Complete `.env` with missing parameters and secrets, preserving existing values |
+| `scripts/init-env.ps1` | Prepare the local `.env` from the template and generate missing secrets |
 | `scripts/db-status.ps1` | Read the service status and compare both live diagrams, migration history, and DBML. |
 | `scripts/database/migrate.py` | Apply migrations for the arguments `core`, `commercial` or `all` in one-time containers |
+| `scripts/database/provision-runtime-roles.py` | After migrations, provision [PostgreSQL roles](DATABASE_ROLES.en.md) for `core`, `commercial` or `all`. Omitting the argument selects both databases |
+| `python -m unittest scripts.operations.test_compose_runtime` | Check Media and passkey settings in development, production and test configurations. The checks run `docker compose config` with synthetic values without starting containers or reading the local `.env` |
 | `scripts/change-platform-db-password.ps1` | Agree to change the password and update the dependent services. |
 | `scripts/change-control-db-password.ps1` | Agreed to change the password for Commercial and update the dependent services. |
 | `scripts/restore-db.ps1` | Clearly restore the specified database from a specific dump in a special format of PostgreSQL. |
-| `scripts/create-project-zip.ps1` | Collect the changes in the files tracked by Git into a ZIP file; when there is a clean working tree, collect all Git files of the project. |
+| `scripts/create-project-zip.ps1` | Archive changes or, for a clean working tree, source files excluding fonts, SVGs, images and other large assets. Use `-Full -IncludeAssets` for a complete archive of Git-visible files |
 
 `common.ps1` and `rotate-db-password.ps1` — common implementations of these commands, they are not run independently. `scripts/ci` contains only checks and infrastructure that actually trigger CI checks. The ZIP regression has been moved there and is verified by a separate Windows task.
 

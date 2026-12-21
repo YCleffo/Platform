@@ -8,42 +8,67 @@ Upgrade Core and Commercial independently. Core runs SQL files from `apps/backen
 
 Record the active Compose files, profiles, and module flags. Use the same settings when stopping and restarting services. Before stopping anything, run `php yii runtime:migrations:validate-history` against the Core target release. Use `docker compose exec -T backend` only after confirming that the container actually has the target revision in its image or mounted sources. Unapplied known migrations make up the plan. An unknown history entry or unverified SHA-256 mismatch blocks the upgrade. `public.platform_migrations` stores names but no checksums, so only names can be checked there.
 
+For a local update affecting shared sign-in, build both images with `docker compose --profile control build backend control-plane`. Before stopping services, validate the target image with `docker compose --profile control run --rm --no-deps -T backend php yii runtime:migrations:validate-history`. Source synchronization alone does not apply migrations or reconfigure running container networks.
+
 Stop incoming traffic and all enabled services that write to the affected databases and object store. Use this command for an installation with Core and Commercial.
 
 ```powershell
 docker compose --profile control stop backend backend-realtime backend-email-worker backend-media-worker backend-scheduler control-plane control-scheduler control-outbox-worker
 ```
 
-Before backing up, block external writers, including already-issued signed S3 write operations, and wait for writes already in progress. Verify that a consistent database and S3 backup can be restored in a separate environment. Local backups are not created automatically. On staging and production, use the target release images with their bundled migrations.
+Before backing up, block external writers, including already-issued signed S3 write operations, and wait for writes in progress to finish. Verify that a [consistent database and S3 backup](BACKUP_RESTORE.en.md) can be restored in isolation. Local backups are not created automatically.
+
+These upgrade commands assume the standard Compose project `platform` with databases `platform` and `platform_commercial`. Prepare images before starting. On staging and production keep the [release configuration](ENVIRONMENT.en.md) with `compose.prod.yaml` and verified images, including infrastructure. Mailpit is for development only. Local Compose starts it with Core. For local S3, retain the [Compose files and SeaweedFS settings](STORAGE_02.en.md).
+
+When enabling [Education](../architecture/EDUCATION_BACKEND.en.md), set `EDUCATION_ENABLED=1` before migrating, provisioning roles and starting applications. Build the frontend with `VITE_EDUCATION_ENABLED=1`. Leave both flags at `0` when the module is disabled.
+
+Run one command at a time. Stop on any error and keep writes paused. The last command reruns migrations and must report an empty plan for both databases.
 
 ```powershell
-docker compose --profile control up -d --wait postgres control-postgres redis mailpit
-python scripts/database/migrate.py core
-python scripts/database/migrate.py commercial
-python scripts/database/provision-runtime-roles.py
-docker compose --profile control up -d --wait --wait-timeout 120
+docker compose --profile control up -d --wait --no-build --pull never postgres control-postgres redis
+python scripts/database/migrate.py all
+python scripts/database/provision-runtime-roles.py all
+python scripts/database/migrate.py all
 ```
 
-The Core plan is transactional. Unknown history entries and unverified checksums block it. The runner and catalog export use exact SHA-256 pairs from the [compatibility manifest](../../apps/backend/migrations/checksum-compatibility.json). History retains the SHA-256 of the bytes actually applied. The recovered early Activity 004 and Education 024 sources match the published files up to the later idempotent permission grants. Education 032 restores the teacher grants for the early 024 source. To install Education, set `EDUCATION_ENABLED=1` before running migrations and provisioning roles. The launcher checks the database name and that the PostgreSQL container belongs to the project. It runs migrations from the Core and Commercial images in one-off containers with owner credentials. With local Compose, rebuild `backend` and `control-plane` from the current checkout before running migrations. On staging and production, use the target release images. Compose removes the one-off containers on exit.
+The scripts check the project, PostgreSQL service and database name. Each migration runs in a one-off container from the target release image using the database owner's credentials. Compose removes the container on exit. To upgrade one database, replace `all` with `core` or `commercial` in all three Python commands.
+
+- For standalone Core, leave `WORKSPACE_IDENTITY_ORIGIN` empty, omit `--profile control` and exclude all `control-*` services from the commands.
+- For a separate Commercial upgrade, keep `--profile control`. Start only `control-postgres` for infrastructure and only `control-plane`, `control-scheduler` and `control-outbox-worker` for applications. Stop those same applications before upgrading and verify compatibility with the installed Core version.
+
+The Core plan is transactional. Unknown history entries and unverified checksums block it. The runner and catalog export use exact SHA-256 pairs from the [compatibility manifest](../../apps/backend/migrations/checksum-compatibility.json). History retains the SHA-256 of the bytes actually applied. The recovered early Activity 004 and Education 024 sources match the published files up to the later idempotent permission grants. Education 032 restores the teacher grants for the early 024 source.
 
 When migrating Education messaging, reconciliation preserves the earlier creation time of mirrored rooms with matching organization, title and context and no recorded Chat creator. For deleted organizations, it removes a legacy homework notice only when Notifications already retains the complete record with the same UUID and preserves its read state. Other discrepancies still stop the migration.
 
 ## Checks
 
+Start applications after role provisioning succeeds and the repeated migration plan is empty. The commands below apply to combined Core and Commercial installations. Skip the Core connection check for a separate Commercial upgrade.
+
 ```powershell
+docker compose --profile control up -d --wait --wait-timeout 120 --no-build --pull never
 docker compose exec -T backend php yii db:check
-python scripts/database/migrate.py all
 ```
 
 Run the [live catalog check](../database/README.en.md#checking-and-refreshing-catalogs) for every installed plane, including Education and DeviceManagement when enabled. The `core` export covers only `core` and `platform_runtime`. Investigate each difference before refreshing the reference files.
 
-The migration rerun must apply nothing. Check HTTP readiness using the actual client addresses. Verify loaded image IDs, mounted code, restart counters, worker heartbeats, constraints, and triggers. Do not send traffic to Commercial until migrations and role provisioning are complete. HTTP availability alone does not establish that financial data is intact.
+Check `/health/live` and `/health/ready` directly on each installed server. The defaults are `127.0.0.1:8080` for Core and `127.0.0.1:8090` for Commercial. The [example proxy](../../infra/proxy/Caddyfile.example) sends `/health*` to Core. Check S3 separately with `/health/storage` on Core. Verify image IDs, mounted code, restart counters, worker heartbeats, constraints and triggers. Keep user traffic paused until checks pass. HTTP availability alone does not establish that financial data is intact.
+
+For a local installation with the cabinet, start Vite and run the following check from the repository root.
+
+```powershell
+. ./scripts/common.ps1
+Assert-PlatformWorkspaceEndpoints
+```
+
+The check sends empty anonymous requests through `127.0.0.1:5173`. Both sign-in steps and the operator access endpoint must return `401`. For `404`, check both server images and their routes. For `502`, compare the ports in `.env` with `docker compose --profile control ps`. Look for an actual host-to-container mapping. If Docker holds a stale port without a binding, choose a free [local port](ENVIRONMENT.en.md), recreate the affected applications and restart Vite with the updated configuration. Keep existing volumes and data.
+
+For a combined installation, verify that the Core API and Realtime can reach `WORKSPACE_IDENTITY_ORIGIN`. Sign in as an ordinary user, navigate from the cabinet to Drive, chat, notifications and settings, return to the cabinet and reload. The profile and menu should stay available throughout the active session. Admin and operator sections require the corresponding assignments.
 
 If you changed the schema intentionally, export JSON catalogs and DBML without `--check`, then rerun the documentation generators and link checker. DBML reflects the real catalog. Cross-database links are not SQL foreign keys.
 
 ## Database access
 
-Local Compose uses PostgreSQL bootstrap roles. In production, separate application accounts from schema owners and migrators. Do not grant the application `SUPERUSER`, `CREATEDB`, `CREATEROLE`, or `BYPASSRLS`. A successful migration under a bootstrap role does not prove that the application uses least privilege.
+Local migrations run as the owner. `scripts/database/provision-runtime-roles.py` configures separate [PostgreSQL roles](DATABASE_ROLES.en.md) for applications and schedulers. The application role must not own schemas, tables or migration ledgers or have `SUPERUSER`, `CREATEDB`, `CREATEROLE` or `BYPASSRLS`.
 
 Clean up working data separately from migrations, using verified identifiers and after checking dependencies. Preserve financial history and constraints on immutable rows.
 

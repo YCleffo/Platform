@@ -268,10 +268,10 @@ function confirmSubmit(): void {
     >
       <header class="uact-assess__qhead">
         <div class="uact-assess__qmeta">
-          <span class="uact-assess__qindex">
+          <strong>
             {{ actT('questionOf') }} {{ currentIndex + 1 }} {{ actT('ofLabel') }}
             {{ questions.length }}
-          </span>
+          </strong>
           <span class="uact-assess__qpts">
             {{ currentQuestion.points }} {{ actT('pointsLabel') }}
             <template v-if="isAssessmentQuestionType(currentQuestion.questionType)">
@@ -518,10 +518,6 @@ function confirmSubmit(): void {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-10);
-}
-.uact-assess__qindex {
-  font-weight: var(--type-h3-weight);
-  color: var(--text-1);
 }
 .uact-assess__qpts {
   font-size: var(--type-body-medium-size);

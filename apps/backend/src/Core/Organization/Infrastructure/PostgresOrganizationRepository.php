@@ -124,28 +124,169 @@ final readonly class PostgresOrganizationRepository implements OrganizationRepos
 
     public function activeMember(string $personId, string $organizationId): bool
     {
-        $membershipId = $this->db->createCommand(<<<'SQL'
-            SELECT id::text FROM core.organization_memberships
-            WHERE person_id = CAST(:person AS uuid) AND organization_id = CAST(:organization AS uuid)
-                AND status = 'active' LIMIT 1
-            SQL, [':person' => $personId, ':organization' => $organizationId])->queryScalar();
-        if (is_string($membershipId) && !$this->privacy->allowed(
-            $personId,
-            'core.organization_membership',
-            $membershipId,
-            'identity',
-        )) {
-            return false;
+        return $this->activeMemberNames([$personId], $organizationId) !== [];
+    }
+
+    public function activeMemberNames(array $personIds, string $organizationId): array
+    {
+        if ($personIds === []) {
+            return [];
         }
-        return (bool) $this->db->createCommand(<<<'SQL'
-            SELECT EXISTS(SELECT 1 FROM core.organization_memberships m
-                JOIN core.organizations o ON o.id = m.organization_id
-                JOIN core.persons p ON p.id = m.person_id
-                WHERE m.person_id = CAST(:person AS uuid)
-                AND m.organization_id = CAST(:organization AS uuid)
-                AND m.status = 'active' AND o.status = 'active'
-                AND p.status = 'active' AND p.archived_at IS NULL)
-            SQL, [':person' => $personId, ':organization' => $organizationId])->queryScalar();
+        /** @var list<array{id:string,person_id:string,public_name:string}> $rows */
+        $rows = $this->db->createCommand(<<<'SQL'
+            SELECT m.id::text, m.person_id::text, p.public_name
+            FROM core.organization_memberships m
+            JOIN core.organizations o ON o.id = m.organization_id
+            JOIN core.persons p ON p.id = m.person_id
+            WHERE m.person_id IN (SELECT jsonb_array_elements_text(CAST(:persons AS jsonb))::uuid)
+              AND m.organization_id = CAST(:organization AS uuid)
+              AND m.status = 'active' AND o.status = 'active'
+              AND p.status = 'active' AND p.archived_at IS NULL
+            SQL, [
+            ':persons' => json_encode($personIds, JSON_THROW_ON_ERROR),
+            ':organization' => $organizationId,
+        ])->queryAll();
+        $allowed = $this->allowedMemberships($rows);
+        $names = [];
+        foreach ($rows as $row) {
+            if (isset($allowed[$row['id']])) {
+                $names[$row['person_id']] = $row['public_name'];
+            }
+        }
+        return $names;
+    }
+
+    /**
+     * @param non-empty-list<string> $permissions All required on a single active account.
+     * @param list<string>|null $personIds
+     * @return array<string,array{name:string,role:string,accountIds:list<string>}> Members by person ID.
+     */
+    public function grantedMembers(
+        string $organizationId,
+        array $permissions,
+        ?array $personIds = null,
+        ?string $excludePersonId = null,
+        ?string $namePattern = null,
+        ?int $limit = null,
+        int $offset = 0,
+    ): array {
+        if ($personIds === [] || ($limit !== null && $limit <= 0)) {
+            return [];
+        }
+        $filters = '';
+        $params = [':organization' => $organizationId];
+        $codes = [];
+        foreach (array_values(array_unique($permissions)) as $index => $permission) {
+            $placeholder = ':permission' . $index;
+            $codes[] = $placeholder;
+            $params[$placeholder] = $permission;
+        }
+        $required = count($codes);
+        $placeholders = implode(', ', $codes);
+        if ($personIds !== null && count($personIds) === 1) {
+            $filters .= ' AND m.person_id = CAST(:person AS uuid)';
+            $params[':person'] = $personIds[0];
+        } elseif ($personIds !== null) {
+            $filters .= ' AND m.person_id IN (SELECT jsonb_array_elements_text(CAST(:persons AS jsonb))::uuid)';
+            $params[':persons'] = json_encode($personIds, JSON_THROW_ON_ERROR);
+        }
+        if ($excludePersonId !== null) {
+            $filters .= ' AND m.person_id <> CAST(:self AS uuid)';
+            $params[':self'] = $excludePersonId;
+        }
+        if ($namePattern !== null) {
+            $filters .= " AND (p.display_name ILIKE :q ESCAPE '!' OR p.given_name ILIKE :q ESCAPE '!'
+                OR p.family_name ILIKE :q ESCAPE '!' OR CONCAT_WS(' ', p.given_name, p.family_name) ILIKE :q ESCAPE '!')";
+            $params[':q'] = $namePattern;
+        }
+        $sql = <<<SQL
+            WITH granting_roles AS MATERIALIZED (
+                SELECT r.id, r.code, p.code AS permission
+                FROM core.permissions p
+                JOIN core.role_permissions rp ON rp.permission_id=p.id
+                JOIN core.roles r ON r.id=rp.role_id
+                WHERE p.code IN ({$placeholders})
+                UNION ALL
+                SELECT id, code, NULL FROM core.roles WHERE code='core.superadmin'
+            ), candidates AS MATERIALIZED (
+                SELECT m.id, m.person_id, p.public_name, a.id AS account_id
+                FROM core.organization_memberships m
+                -- OFFSET 0 keeps status filters outside indexed lookups. With stale statistics after bulk imports,
+                -- pushing them down can rescan every active person or account for each membership.
+                JOIN LATERAL (
+                    SELECT public_name, status, archived_at, display_name, given_name, family_name
+                    FROM core.persons
+                    WHERE id = m.person_id
+                    OFFSET 0
+                ) p ON p.status = 'active' AND p.archived_at IS NULL
+                JOIN LATERAL (
+                    SELECT id, account_type, status, archived_at, disabled_at, locked_until
+                    FROM core.accounts
+                    WHERE person_id = m.person_id
+                    OFFSET 0
+                ) a ON a.account_type = 'human' AND a.status = 'active'
+                    AND a.archived_at IS NULL AND a.disabled_at IS NULL AND (a.locked_until IS NULL OR a.locked_until <= now())
+                WHERE m.organization_id = CAST(:organization AS uuid) AND m.status = 'active' {$filters}
+                  AND EXISTS (
+                      SELECT 1 FROM core.organizations WHERE id = CAST(:organization AS uuid) AND status = 'active'
+                  )
+            )
+            SELECT c.id::text, c.person_id::text, c.public_name, min(grants.role) AS role,
+                   string_agg(c.account_id::text, ',') AS accounts
+            FROM candidates c
+            JOIN LATERAL (
+                SELECT min(r.code) AS role
+                FROM core.account_roles ar
+                JOIN granting_roles r ON r.id = ar.role_id
+                WHERE ar.account_id = c.account_id AND (ar.expires_at IS NULL OR ar.expires_at > now())
+                HAVING bool_or(r.code = 'core.superadmin') OR count(DISTINCT r.permission) = {$required}
+            ) grants ON true
+            GROUP BY c.id, c.person_id, c.public_name
+            ORDER BY public_name, person_id
+            LIMIT CAST(:batch AS integer) OFFSET CAST(:skip AS integer)
+            SQL;
+        // Count only visible memberships toward the requested offset, without sorting once per small skipped page.
+        $batch = min(16384, max(128, min(16384, $offset) + min(16384, $limit ?? ($personIds === null ? 16384 : count($personIds)))));
+        $params[':batch'] = $batch;
+        $cursor = 0;
+        $members = [];
+        do {
+            /** @var list<array{id:string,person_id:string,public_name:string,role:string,accounts:string}> $rows */
+            $rows = $this->db->createCommand($sql, [...$params, ':skip' => $cursor])->queryAll();
+            $cursor += count($rows);
+            $allowed = $this->allowedMemberships($rows);
+            foreach ($rows as $row) {
+                if (!isset($allowed[$row['id']])) {
+                    continue;
+                }
+                if ($offset > 0) {
+                    --$offset;
+                    continue;
+                }
+                $members[$row['person_id']] = [
+                    'name' => $row['public_name'],
+                    'role' => $row['role'],
+                    'accountIds' => explode(',', $row['accounts']),
+                ];
+                if ($limit !== null && count($members) >= $limit) {
+                    return $members;
+                }
+            }
+        } while (count($rows) === $batch);
+        return $members;
+    }
+
+    /**
+     * @param list<array{id:string,person_id:string,...}> $rows
+     * @return array<string,string>
+     */
+    private function allowedMemberships(array $rows): array
+    {
+        return $this->privacy->allowedResources(
+            array_column($rows, 'person_id', 'id'),
+            'core.organization_membership',
+            'identity',
+        );
     }
 
     /** @return list<OrganizationMembership> */

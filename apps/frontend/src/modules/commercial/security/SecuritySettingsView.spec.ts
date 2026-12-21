@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { commercialAuth } from '@/core/api';
@@ -8,6 +8,7 @@ import { nextTick } from 'vue';
 import { i18n } from '@/shared/i18n';
 import SecuritySettingsView from './SecuritySettingsView.vue';
 import type { ControlSession } from '@/shared/types';
+import { ApiError } from '@/shared/api/errors';
 
 vi.mock('@/core/api', () => ({
   commercialAuth: {
@@ -54,6 +55,11 @@ async function mountSecuritySettings(billingAccount?: string) {
     history: createMemoryHistory(),
     routes: [
       { path: '/settings/security', name: 'security', component: SecuritySettingsView },
+      {
+        path: '/forgot-password',
+        name: 'password-reset-request',
+        component: { template: '<div />' },
+      },
       {
         path: '/accounts/:accountId/billing',
         name: 'account-billing',
@@ -107,6 +113,64 @@ describe('SecuritySettingsView', () => {
       await vi.waitFor(() => expect(wrapper.text()).toContain('Not enabled'));
       expect(wrapper.text()).toContain('Connect authenticator');
       expect(wrapper.text()).toContain('Session details are unavailable.');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('uses the shared password steps and resumes the same credentials only after recent authentication', async () => {
+    vi.mocked(commercialAuth.mfaStatus).mockResolvedValue({
+      enabled: true,
+      factor_id: 'fixture-factor',
+      recovery_codes_remaining: 2,
+    });
+    vi.mocked(commercialAuth.changePassword)
+      .mockRejectedValueOnce(
+        new ApiError(403, 'recent_authentication_required', 'Confirm identity'),
+      )
+      .mockResolvedValueOnce({ status: 'password_changed' });
+    vi.mocked(commercialAuth.reauthenticate).mockResolvedValue(undefined);
+    const { wrapper } = await mountSecuritySettings();
+    try {
+      await flushPromises();
+      await wrapper
+        .findAll('button')
+        .find((button) => button.text() === 'Change password')!
+        .trigger('click');
+      await flushPromises();
+      const passwordDialog = new DOMWrapper(
+        document.querySelector<HTMLElement>('#password-step-current')!.closest('[role="dialog"]')!,
+      );
+      await passwordDialog.get('#password-step-current').setValue('Fixture-old-password');
+      await passwordDialog.get('form').trigger('submit');
+      await passwordDialog.get('#password-step-new').setValue('Fixture-new-password');
+      await passwordDialog.get('form').trigger('submit');
+      await passwordDialog.get('#password-step-confirm').setValue('mismatch');
+      await passwordDialog.get('form').trigger('submit');
+      expect(commercialAuth.changePassword).not.toHaveBeenCalled();
+      await passwordDialog.get('#password-step-confirm').setValue('Fixture-new-password');
+      await passwordDialog.get('form').trigger('submit');
+      await flushPromises();
+      expect(commercialAuth.changePassword).toHaveBeenCalledTimes(1);
+      const reauthDialog = new DOMWrapper(
+        document.querySelector<HTMLElement>('#reauth-password')!.closest('[role="dialog"]')!,
+      );
+      await reauthDialog.get('#reauth-password').setValue('Fixture-old-password');
+      await reauthDialog.get('#reauth-code').setValue('123456');
+      await reauthDialog.get('form').trigger('submit');
+      await flushPromises();
+      expect(commercialAuth.reauthenticate).toHaveBeenCalledExactlyOnceWith({
+        password: 'Fixture-old-password',
+        code: '123456',
+        recoveryCode: undefined,
+      });
+      expect(commercialAuth.changePassword).toHaveBeenCalledTimes(2);
+      expect(commercialAuth.changePassword).toHaveBeenNthCalledWith(
+        2,
+        'Fixture-old-password',
+        'Fixture-new-password',
+      );
+      expect(document.querySelector('#password-step-confirm')).toBeNull();
     } finally {
       wrapper.unmount();
     }

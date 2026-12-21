@@ -6,6 +6,7 @@ import {
 } from '@/shared/api/guards';
 import { type Guard, pageGuard, portalLessonGuard, integer, named } from '../educationGuards';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 import { ApiResponseError } from '@/shared/api/errors';
 import type { ActivityProgress, Achievement } from '../activityTypes';
 import { progressGuard as activityProgressGuard, achievementGuard } from '../activityApi';
@@ -283,7 +284,7 @@ async function request<T>(
 ): Promise<T> {
   const value = await coreAdminHttp.request<unknown>(path, {
     method,
-    headers: org ? { 'X-Education-Organization': org } : undefined,
+    headers: organizationHeaders(org),
     signal,
     ...(body === undefined ? {} : { body }),
   });
@@ -334,7 +335,7 @@ export const parentApi = {
   downloadHomeworkMaterial: (child: ParentChild, fileId: string, signal?: AbortSignal) =>
     coreAdminHttp.binary(
       `${childPath(child, `homework/files/${encodeURIComponent(fileId)}`)}`,
-      { 'X-Education-Organization': child.organizationId },
+      organizationHeaders(child.organizationId),
       signal,
     ),
   progress: (child: ParentChild, signal?: AbortSignal, from?: string, to?: string) =>

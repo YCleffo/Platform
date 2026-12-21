@@ -60,6 +60,11 @@ describe('primary navigation', () => {
   });
 
   it('keeps exactly the current section active when leaving the root catalog', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(min-width: 768px)',
+      addEventListener() {},
+      removeEventListener() {},
+    }));
     const pinia = createPinia();
     setActivePinia(pinia);
     beginSession('access-user');
@@ -70,6 +75,10 @@ describe('primary navigation', () => {
       global: { plugins: [pinia, router, i18n], stubs: { RouterView: true, Teleport: true } },
     });
     try {
+      const sidebar = wrapper.get('.app-workspace-sidebar');
+      const toggle = sidebar.get('.app-workspace-sidebar__toggle');
+      await toggle.trigger('click');
+      expect(toggle.attributes('aria-expanded')).toBe('false');
       for (const path of [
         '/',
         '/cabinet',
@@ -84,14 +93,29 @@ describe('primary navigation', () => {
           : path.startsWith('/accounts/')
             ? '/cabinet'
             : path.split('?')[0];
-        for (const selector of ['.app-layout__nav-link--active', '.app-bottom-nav__link--active']) {
+        for (const selector of [
+          '.app-workspace-sidebar__nav a[aria-current="page"]',
+          '.app-bottom-nav__link--active',
+        ]) {
           const active = wrapper.findAll(selector);
           expect(active).toHaveLength(1);
           expect(active[0]?.attributes('href')).toBe(expected);
           expect(active[0]?.attributes('aria-current')).toBe('page');
         }
-        expect(wrapper.find('.app-layout__nav .router-link-active').exists()).toBe(false);
+        expect(wrapper.find('.app-workspace-sidebar__nav .router-link-active').exists()).toBe(
+          false,
+        );
+        expect(
+          wrapper
+            .find('header a[href="/cabinet"], header a[href="/settings"], header a[href="/plans"]')
+            .exists(),
+        ).toBe(false);
+        expect(wrapper.find('.app-header nav').exists()).toBe(false);
+        expect(wrapper.get('.app-workspace-sidebar').element).toBe(sidebar.element);
+        expect(toggle.attributes('aria-expanded')).toBe('false');
       }
+      await toggle.trigger('click');
+      expect(toggle.attributes('aria-expanded')).toBe('true');
     } finally {
       wrapper.unmount();
     }

@@ -8,7 +8,7 @@ import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { formatDateTime } from '@/shared/formatting/date';
 import { clearToasts } from '@/shared/composables/useToast';
 import OperationsCenterDrawer from './OperationsCenterDrawer.vue';
-import { useOperationsCenter, useOperationsCenterStore } from './useOperationsCenter';
+import { useOperationsCenter } from './useOperationsCenter';
 
 vi.mock('@/shared/api/workspaceApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/shared/api/workspaceApi')>();
@@ -23,10 +23,61 @@ vi.mock('@/shared/api/workspaceApi', async (importOriginal) => {
   };
 });
 
+function operationSession() {
+  const pinia = createPinia();
+  const auth = useAdminAuthStore(pinia);
+  auth.status = 'authenticated';
+  auth.identity = {
+    account: { id: 'account-1', personId: 'person-1' },
+    roles: [],
+    permissions: ['workspace.use'],
+    locale: 'en',
+    timezone: 'UTC',
+    sessionId: 'operations-session',
+  };
+  useOperationsCenter(pinia).availableModules = ['workspace'];
+  return pinia;
+}
 describe('OperationsCenterDrawer', () => {
+  it('dismisses only the selected organization’s failed upload', async () => {
+    const pinia = operationSession();
+    const store = useOperationsCenter(pinia);
+    store.setOrganizationId('other');
+    store.registerUpload({ label: 'hidden.jpg' }).markFailed('offline');
+    store.setOrganizationId('org-1');
+    store.registerUpload({ label: 'failed.jpg' }).markFailed('offline');
+    vi.mocked(workspaceApi.listOperations).mockResolvedValue({
+      items: [],
+      total: 0,
+      activeCount: 0,
+    });
+    const wrapper = mount(OperationsCenterDrawer, {
+      attachTo: document.body,
+      global: { plugins: [pinia, i18n] },
+    });
+    try {
+      store.drawerOpen = true;
+      await flushPromises();
+      const drawer = document.querySelector<HTMLElement>('[data-testid="operations-drawer"]')!;
+      expect(drawer.textContent).toContain('failed.jpg');
+      expect(drawer.textContent).not.toContain('hidden.jpg');
+      const dismiss = drawer.querySelector<HTMLButtonElement>('.ops-drawer__card--failed button')!;
+      expect(dismiss.getAttribute('aria-label')).toBe(i18n.global.t('common.close'));
+      dismiss.click();
+      await flushPromises();
+      expect(store.failedUploads).toEqual([]);
+      store.setOrganizationId('other');
+      expect(store.failedUploads.map(({ label }) => label)).toEqual(['hidden.jpg']);
+    } finally {
+      wrapper.unmount();
+      vi.clearAllMocks();
+      clearToasts();
+    }
+  });
+
   it('replaces a completed local upload with one dated history card on explicit save', async () => {
-    const pinia = createPinia();
-    const store = useOperationsCenterStore(pinia);
+    const pinia = operationSession();
+    const store = useOperationsCenter(pinia);
     store.setOrganizationId('org-1');
     const upload = store.registerUpload({ organizationId: 'org-1', label: 'local-name.jpg' });
     upload.markCompleted();
@@ -65,7 +116,7 @@ describe('OperationsCenterDrawer', () => {
       await flushPromises();
       expect(workspaceApi.saveUpload).toHaveBeenCalledTimes(1);
       expect(drawer.textContent).not.toContain('local-name.jpg');
-      expect(drawer.textContent).toContain(formatDateTime(when, i18n.global.locale.value));
+      expect(drawer.textContent).toContain(formatDateTime(when, i18n.global.locale.value, 'UTC'));
       expect(store.completedOperations).toHaveLength(1);
     } finally {
       wrapper.unmount();
@@ -101,11 +152,11 @@ describe('OperationsCenterDrawer', () => {
       errorCode: 'storage_unavailable',
       errorMessage: 'Internal storage endpoint unavailable on node 42',
     };
-    const pinia = createPinia();
+    const pinia = operationSession();
     useAdminAuthStore(pinia).identity = {
       account: { id: 'account-1', personId: 'person-1' },
       roles: [],
-      permissions: [],
+      permissions: ['workspace.use'],
       locale: 'en',
       timezone: 'Asia/Yekaterinburg',
       sessionId: 'operations-session',
@@ -221,12 +272,14 @@ describe('OperationsCenterDrawer', () => {
     const first: WorkspaceOperation = {
       id: 'cancel-first',
       status: 'running',
-      actionCode: 'export',
-      title: 'First export',
+      mode: 'background',
+      canCancel: true,
+      actionCode: 'media.upload',
+      title: 'First upload',
       createdAt: '2026-12-12T10:00:00Z',
       updatedAt: '2026-12-12T10:00:00Z',
     };
-    const second: WorkspaceOperation = { ...first, id: 'cancel-second', title: 'Second export' };
+    const second: WorkspaceOperation = { ...first, id: 'cancel-second', title: 'Second upload' };
     const list = vi.mocked(workspaceApi.listOperations);
     list.mockResolvedValue({ items: [first, second], activeCount: 2, total: 2 });
     const cancel = vi.mocked(workspaceApi.cancelOperation);
@@ -240,8 +293,8 @@ describe('OperationsCenterDrawer', () => {
           );
         }),
     );
-    const pinia = createPinia();
-    const operations = useOperationsCenterStore(pinia);
+    const pinia = operationSession();
+    const operations = useOperationsCenter(pinia);
     operations.setOrganizationId('org-1');
     operations.drawerOpen = true;
     const wrapper = mount(OperationsCenterDrawer, {

@@ -6,8 +6,6 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { matchesTableSearch, tableSearchTerms } from '@/shared/ui/data/tableSearch';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
@@ -60,16 +58,24 @@ const actionsDisabled = computed(() => !props.ready || props.busy || props.uncer
 </script>
 
 <template>
-  <AppSettingsSection :title="title">
-    <AppEmptyState
-      v-if="!canRead"
-      :title="t('configuration.noRead')"
-    />
-    <div
-      v-else
-      class="config-page"
+  <AppSettingsSection
+    :title="title"
+    :loading="canRead && loading && !entries.length"
+    loading-variant="list"
+    :empty="!canRead ? t('configuration.noRead') : empty && !terms.length ? emptyLabel : null"
+    :search-empty="canRead && empty && terms.length ? t('workbench.noMatches') : null"
+    @clear-search="search = ''"
+  >
+    <template
+      v-if="canRead"
+      #description
     >
-      <p class="config-note">{{ description }}</p>
+      {{ description }}
+    </template>
+    <template
+      v-if="canRead"
+      #feedback
+    >
       <AppToolbar
         :label="t('admin.actions')"
         inline-filters
@@ -122,58 +128,50 @@ const actionsDisabled = computed(() => !props.ready || props.busy || props.uncer
         retry
         @retry="emit('refresh')"
       />
-      <AppContentState
-        :loading="loading && !entries.length"
-        loading-variant="list"
-        :empty="empty && !terms.length ? emptyLabel : null"
-        :search-empty="empty && terms.length ? t('workbench.noMatches') : null"
-        @clear-search="search = ''"
+    </template>
+    <div
+      v-if="shown.length"
+      class="app-card-grid app-card-grid--wide"
+    >
+      <ConfigEntryCard
+        v-for="entry in shown"
+        :key="entry.key"
+        :title="entry.title"
+        :action="entry.action"
+        :removable="entry.removable"
+        :disabled="actionsDisabled"
+        @details="emit('details', entry.key)"
+        @remove="emit('remove', entry.key)"
       >
-        <div
-          v-if="shown.length"
-          class="config-grid"
+        <p
+          v-if="entry.description"
+          class="config-note"
         >
-          <ConfigEntryCard
-            v-for="entry in shown"
-            :key="entry.key"
-            :title="entry.title"
-            :action="entry.action"
-            :removable="entry.removable"
-            :disabled="actionsDisabled"
-            @details="emit('details', entry.key)"
-            @remove="emit('remove', entry.key)"
+          {{ entry.description }}
+        </p>
+        <div
+          v-if="entry.badge || entry.metadata"
+          class="app-inline-actions"
+        >
+          <AppBadge
+            v-if="entry.badge"
+            :variant="entry.badge.variant"
+            size="s"
           >
-            <p
-              v-if="entry.description"
-              class="config-note"
-            >
-              {{ entry.description }}
-            </p>
-            <div
-              v-if="entry.badge || entry.metadata"
-              class="app-inline-actions"
-            >
-              <AppBadge
-                v-if="entry.badge"
-                :variant="entry.badge.variant"
-                size="s"
-              >
-                {{ entry.badge.label }}
-              </AppBadge>
-              <p
-                v-if="entry.metadata"
-                class="config-note"
-              >
-                {{ entry.metadata }}
-              </p>
-            </div>
-            <ConfigValueView
-              v-if="entry.value !== undefined"
-              :value="entry.value"
-            />
-          </ConfigEntryCard>
+            {{ entry.badge.label }}
+          </AppBadge>
+          <p
+            v-if="entry.metadata"
+            class="config-note"
+          >
+            {{ entry.metadata }}
+          </p>
         </div>
-      </AppContentState>
+        <ConfigValueView
+          v-if="entry.value !== undefined"
+          :value="entry.value"
+        />
+      </ConfigEntryCard>
     </div>
   </AppSettingsSection>
 </template>

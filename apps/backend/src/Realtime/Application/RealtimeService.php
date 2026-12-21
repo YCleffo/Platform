@@ -23,6 +23,29 @@ use Yiisoft\Db\Driver\Pdo\PdoConnectionInterface;
 final readonly class RealtimeService
 {
     public const REDIS_CHANNEL = 'platform:realtime:events';
+    public const MESSAGE_EVENTS = ['chat.message.created', 'chat.message.updated'];
+
+    /**
+     * Live delivery and replay must resolve the same private resources.
+     * @param array<string,mixed> $payload
+     * @return array{type:string,id:string}|null
+     */
+    public static function privateResource(string $eventType, array $payload): ?array
+    {
+        $resource = match ($eventType) {
+            'activity.assigned' => ['activity.assignment', 'assignmentId'],
+            'storage.file.changed' => ['storage.file', 'fileId'],
+            'classroom.session.updated' => ['classroom.session', 'sessionId'],
+            'classroom.device.updated' => ['device', 'deviceId'],
+            default => null,
+        };
+        if ($resource === null) {
+            return null;
+        }
+        $id = $payload[$resource[1]] ?? null;
+        return ['type' => $resource[0], 'id' => is_string($id) ? $id : ''];
+    }
+
 
     public function __construct(
         private ConnectionInterface $db,
@@ -83,7 +106,7 @@ final readonly class RealtimeService
                 ':aggId' => $aggregateId,
                 ':actorAccount' => $actorAccountId,
                 ':actorPerson' => $actorPersonId,
-                ':payload' => $payload === [] ? '{}' : json_encode($payload, JSON_THROW_ON_ERROR),
+                ':payload' => self::outboxPayload($eventType, $payload),
                 ':targets' => $targetPersonIds === null ? null : json_encode($targetPersonIds, JSON_THROW_ON_ERROR),
             ],
         )->queryOne();
@@ -161,7 +184,7 @@ final readonly class RealtimeService
             $params[':aggId' . $i] = $s['aggregateId'] ?? '';
             $params[':acc' . $i] = $s['actorAccountId'] ?? null;
             $params[':per' . $i] = $s['actorPersonId'] ?? null;
-            $params[':pay' . $i] = $s['payload'] === [] ? '{}' : json_encode($s['payload'], JSON_THROW_ON_ERROR);
+            $params[':pay' . $i] = self::outboxPayload($s['eventType'], $s['payload']);
             $targets = $s['targetPersonIds'] ?? null;
             $params[':tgt' . $i] = $targets === null ? null : json_encode($targets, JSON_THROW_ON_ERROR);
         }
@@ -402,8 +425,7 @@ final readonly class RealtimeService
             throw new HttpError(403, 'channel_forbidden');
         }
 
-        $rows = $this->db->createCommand(
-            <<<'SQL'
+        $sql = <<<'SQL'
             SELECT
                 seq, event_id::text AS "eventId", organization_id::text AS "organizationId",
                 channel, event_type AS "eventType", aggregate_type AS "aggregateType", aggregate_id AS "aggregateId",
@@ -415,43 +437,136 @@ final readonly class RealtimeService
               AND channel = :channel
               AND seq > :sinceSeq
               AND (target_person_ids IS NULL OR target_person_ids @> CAST(:personJson AS jsonb))
+              AND (event_type NOT LIKE 'workspace.%' OR :workspaceAllowed = 1)
+              AND (event_type NOT LIKE 'chat.%' OR :chatAllowed = 1)
               AND ((event_type NOT LIKE 'notification.%' AND event_type NOT LIKE 'notifications.%')
-                   OR payload->>'targetAccountId' IS NULL
-                   OR payload->>'targetAccountId' = :viewerAccount)
-              AND (event_type NOT IN ('chat.message.created', 'chat.message.updated') OR EXISTS (
-                  SELECT 1 FROM chat.visible_messages m
-                  WHERE m.id = CASE WHEN own_event.aggregate_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-                            THEN CAST(own_event.aggregate_id AS uuid) ELSE NULL END
-                    AND m.organization_id = own_event.organization_id AND m.deleted_at IS NULL
-                    AND NOT EXISTS (
-                        SELECT 1 FROM chat.message_deletions d
-                        WHERE d.message_id = m.id AND d.person_id = CAST(:viewer AS uuid)
-                    )
-              ))
+                   OR (:notificationsAllowed = 1
+                      AND (:chatAllowed = 1 OR (payload->>'category' IS DISTINCT FROM 'message' AND payload->>'action' IS DISTINCT FROM 'room_read'))
+                      AND (payload->>'targetAccountId' IS NULL OR payload->>'targetAccountId' = :viewerAccount)))
+              AND (channel NOT LIKE 'user:%' OR event_type NOT IN ('chat.room.created', 'chat.room.updated', 'chat.draft.updated', 'chat.message.deleted')
+                   OR payload->>'roomId' = ANY(CAST(:visibleRooms AS text[])))
             ORDER BY seq ASC
             LIMIT :limit
-            SQL,
-            [
-                ':org' => $organizationId,
-                ':channel' => $channel,
-                ':sinceSeq' => max(0, $sinceSeq),
-                ':personJson' => json_encode([$personId], JSON_THROW_ON_ERROR),
-                ':viewer' => $personId,
-                ':viewerAccount' => $accountId,
-                ':limit' => max(1, min(500, $limit)),
-            ],
-        )->queryAll();
+            SQL;
+        $limit = max(1, min(500, $limit));
+        $private = str_starts_with($channel, 'user:');
+        $room = str_starts_with($channel, 'room:') ? substr($channel, 5) : null;
+        $chat = $room !== null || ($private && $this->authorizer->canReceiveChatEvents($accountId));
+        $params = [
+            ':org' => $organizationId,
+            ':channel' => $channel,
+            ':sinceSeq' => max(0, $sinceSeq),
+            ':personJson' => json_encode([$personId], JSON_THROW_ON_ERROR),
+            ':viewerAccount' => $accountId,
+            ':workspaceAllowed' => (int) $this->authorizer->canReceiveWorkspaceEvents($accountId),
+            ':chatAllowed' => (int) $chat,
+            ':notificationsAllowed' => (int) ($private && $this->authorizer->canReceiveNotificationEvents($accountId)),
+            ':visibleRooms' => $private && $chat ? $this->authorizer->visibleRoomList($accountId, $personId, $organizationId) : '{}',
+            ':limit' => $limit,
+        ];
 
         $out = [];
-        /** @var array<string, mixed> $r */
-        foreach ($rows as $r) {
-            $out[] = self::clientEvent(self::hydrateRow($r)->toArray());
+        do {
+            // Authorize the events actually read, then fill skipped positions with subsequent visible events.
+            $events = [];
+            $resources = [];
+            $messages = [];
+            /** @var array<string, mixed> $row */
+            foreach ($this->db->createCommand($sql, $params)->queryAll() as $row) {
+                $event = self::hydrateRow($row);
+                $params[':sinceSeq'] = $event->seq;
+                $resource = self::privateResource($event->eventType, $event->payload);
+                $message = in_array($event->eventType, self::MESSAGE_EVENTS, true);
+                $events[] = [$event, $resource, $message];
+                if ($private && $resource !== null) {
+                    $resources[$resource['type']][] = $resource['id'];
+                }
+                if ($message && $room !== null) {
+                    $messages[] = $event->aggregateId;
+                }
+            }
+            $visible = [];
+            foreach ($resources as $type => $ids) {
+                $visible[$type] = array_fill_keys(
+                    $this->authorizer->visibleResourceIds($accountId, $personId, $organizationId, $type, $ids),
+                    true,
+                );
+            }
+            $visibleMessages = $room === null || $messages === [] ? [] : array_fill_keys(
+                $this->authorizer->visibleMessageIds($organizationId, $personId, $room, $messages),
+                true,
+            );
+            foreach ($events as [$event, $resource, $message]) {
+                if ($resource !== null && !isset($visible[$resource['type']][$resource['id']])) {
+                    continue;
+                }
+                if ($message && (!isset($visibleMessages[$event->aggregateId]) || ($event->payload['roomId'] ?? null) !== $room)) {
+                    continue;
+                }
+                $out[] = self::clientEvent($event->toArray());
+                if (count($out) >= $limit) {
+                    return $out;
+                }
+            }
+            if (count($events) < $params[':limit']) {
+                return $out;
+            }
+            $params[':limit'] = max(64, $limit);
+        } while (true);
+    }
+
+    /** @param array<string,mixed> $payload */
+    private static function outboxPayload(string $type, array $payload): string
+    {
+        if (str_starts_with($type, 'workspace.')) {
+            $payload = self::workspacePayload($type, $payload);
         }
-        return $out;
+        return $payload === [] ? '{}' : json_encode($payload, JSON_THROW_ON_ERROR);
     }
 
     /**
-     * Remove account identifiers and message previews from chat invalidation envelopes.
+     * The operation log owns the original input and undo data. The event only
+     * updates the progress indicator. Apply this boundary to older events too.
+     *
+     * @param array<array-key,mixed> $payload
+     * @return array<string,mixed>
+     */
+    private static function workspacePayload(string $type, array $payload): array
+    {
+        if ($type === 'workspace.operation.updated') {
+            $nested = $payload['operation'] ?? null;
+            $operation = is_array($nested) ? $nested : $payload;
+            $fields = [
+                'id', 'organizationId', 'actionKey', 'actionCode', 'entityType', 'entityId', 'mode', 'status',
+                'undoDeadline', 'executeAt', 'revision', 'createdAt', 'updatedAt', 'finalizedAt',
+                'canUndo', 'canCancel', 'canRetry', 'errorCode', 'progress', 'scheduledFor', 'completedAt',
+            ];
+            $result = ['errorMessage' => null];
+            foreach ($fields as $field) {
+                if (array_key_exists($field, $operation) && ($operation[$field] === null || is_scalar($operation[$field]))) {
+                    $result[$field] = $operation[$field];
+                }
+            }
+            return $result;
+        }
+        $result = [];
+        if ($type === 'workspace.trash.updated') {
+            $trashId = $payload['trashId'] ?? $payload['trashItem']['id'] ?? null;
+            if (is_string($trashId)) {
+                $result['trashId'] = $trashId;
+            }
+            if (is_string($payload['action'] ?? null)) {
+                $result['action'] = $payload['action'];
+            }
+            if (is_int($payload['purgedCount'] ?? null)) {
+                $result['purgedCount'] = $payload['purgedCount'];
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * Remove private fields before sending a live event or replaying an older one.
      *
      * @param array<string, mixed> $event
      * @return array<string, mixed>
@@ -461,6 +576,11 @@ final readonly class RealtimeService
         $type = $event['eventType'] ?? null;
         $payload = $event['payload'] ?? null;
         if (is_string($type)) {
+            if (str_starts_with($type, 'workspace.')) {
+                $event['payload'] = self::workspacePayload($type, is_array($payload) ? $payload : []);
+                $event['actorAccountId'] = null;
+                $event['actorPersonId'] = null;
+            }
             if ((str_starts_with($type, 'notification.') || str_starts_with($type, 'notifications.')) && is_array($payload)) {
                 unset($payload['targetAccountId']);
                 $event['payload'] = $payload;
@@ -474,30 +594,6 @@ final readonly class RealtimeService
             }
         }
         return $event;
-    }
-
-    /** @return array<string, true> Active recipients of a room event, filtered in one query. */
-    public function roomEventRecipients(string $organization, string $room, ?string $messageId): array
-    {
-        $rows = $this->db->createCommand(
-            'SELECT member.person_id::text FROM chat.active_members member
-             WHERE member.room_id = CAST(:room AS uuid) AND member.organization_id = CAST(:org AS uuid)
-               AND (CAST(:message AS uuid) IS NULL OR EXISTS (
-                   SELECT 1 FROM chat.visible_messages m WHERE m.id = CAST(:message AS uuid)
-                     AND m.room_id = member.room_id AND m.organization_id = member.organization_id
-                     AND m.deleted_at IS NULL AND NOT EXISTS (
-                         SELECT 1 FROM chat.message_deletions d WHERE d.message_id = m.id AND d.person_id = member.person_id
-                     )
-               ))',
-            [':room' => $room, ':org' => $organization, ':message' => $messageId],
-        )->queryColumn();
-        $recipients = [];
-        foreach ($rows as $person) {
-            if (is_string($person)) {
-                $recipients[$person] = true;
-            }
-        }
-        return $recipients;
     }
 
     public function latestSeq(string $organizationId): int
@@ -523,7 +619,7 @@ final readonly class RealtimeService
     public function issueWsTicket(AuthenticatedIdentity $identity, string $organizationId): array
     {
         $personId = $identity->personId;
-        if ($personId === null || $personId === '') {
+        if ($personId === null || $personId === '' || $identity->sessionId === '') {
             throw new HttpError(403, 'access_denied');
         }
         $orgId = $this->assertOrganizationAccess($identity, $organizationId);
@@ -583,7 +679,7 @@ final readonly class RealtimeService
         if (!is_array($data)) {
             return null;
         }
-        if (($data['exp'] ?? 0) < time()) {
+        if (($data['exp'] ?? 0) <= time()) {
             return null;
         }
         $accountId = (string) ($data['accountId'] ?? '');
@@ -591,26 +687,22 @@ final readonly class RealtimeService
         $sessionId = (string) ($data['sessionId'] ?? '');
         $orgId = (string) ($data['org'] ?? '');
         $jti = (string) ($data['jti'] ?? '');
-        if ($accountId === '' || $personId === '' || $orgId === ''
+        if ($accountId === '' || $personId === '' || $sessionId === '' || $orgId === ''
             || preg_match('/\A[a-f0-9]{16}\z/D', $jti) !== 1) {
             return null;
         }
 
-        if (!$this->isConnectionStillAuthorized($accountId, $personId, $sessionId, $orgId)) {
+        if (!$this->authorizer->canConnect($accountId, $personId, $sessionId, $orgId)) {
             return null;
         }
 
-        try {
-            $consumed = $this->redis->set(
-                'platform:realtime:ticket:' . $jti,
-                '1',
-                'EX',
-                300,
-                'NX',
-            );
-        } catch (Throwable) {
-            return null;
-        }
+        $consumed = $this->redis->set(
+            'platform:realtime:ticket:' . $jti,
+            '1',
+            'EX',
+            300,
+            'NX',
+        );
         if ($consumed === null || (string) $consumed !== 'OK') {
             return null;
         }
@@ -622,47 +714,6 @@ final readonly class RealtimeService
             'org' => $orgId,
             'exp' => (int) $data['exp'],
         ];
-    }
-
-    /**
-     * Re-verifies live auth session, account status, and org membership for an active WebSocket connection.
-     */
-    public function isConnectionStillAuthorized(
-        string $accountId,
-        string $personId,
-        string $sessionId,
-        string $organizationId,
-    ): bool {
-        if ($accountId === '' || $personId === '' || $organizationId === '') {
-            return false;
-        }
-
-        if ($sessionId !== '') {
-            $activeSession = $this->db->createCommand(
-                "SELECT 1
-                 FROM core.auth_sessions s
-                 JOIN core.accounts a ON a.id = s.account_id
-                 WHERE s.id = CAST(:sid AS uuid)
-                   AND s.account_id = CAST(:aid AS uuid)
-                   AND s.revoked_at IS NULL
-                   AND s.expires_at > now()
-                   AND a.status = 'active'",
-                [':sid' => $sessionId, ':aid' => $accountId],
-            )->queryScalar();
-            if ($activeSession === false) {
-                return false;
-            }
-        } else {
-            $activeAccount = $this->db->createCommand(
-                "SELECT 1 FROM core.accounts WHERE id = CAST(:aid AS uuid) AND status = 'active'",
-                [':aid' => $accountId],
-            )->queryScalar();
-            if ($activeAccount === false) {
-                return false;
-            }
-        }
-
-        return $this->authorizer->canSubscribe($accountId, $personId, $organizationId, 'org:' . $organizationId);
     }
 
     public function setPresence(string $organizationId, string $personId, bool $online, ?string $clientInstanceId = null): void
@@ -780,11 +831,11 @@ final readonly class RealtimeService
         }
 
         $personName = $this->db->createCommand(
-            "SELECT COALESCE(NULLIF(display_name, ''), NULLIF(CONCAT_WS(' ', given_name, family_name), ''), 'User')
+            "SELECT public_name
              FROM core.persons WHERE id = CAST(:id AS uuid)",
             [':id' => $personId],
         )->queryScalar();
-        $displayName = is_string($personName) && $personName !== '' ? $personName : 'User';
+        $displayName = is_string($personName) ? $personName : '';
 
         $now = gmdate(DATE_ATOM);
         $key = sprintf('typing:room:%s:person:%s', $rid, $personId);

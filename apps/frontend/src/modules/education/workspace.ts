@@ -5,7 +5,6 @@ import { clearEducationCache, invalidateEducationCache, scopeEducationCache } fr
 import { mediaController } from '@/shared/media/mediaController';
 import { applyContextLocale } from '@/shared/i18n';
 import type { EducationContext, Header } from './educationTypes';
-import { educationApi } from './api';
 
 export const useEducationWorkspace = defineStore('educationWorkspace', () => {
   const context = ref<EducationContext | null>(null);
@@ -82,6 +81,8 @@ export const useEducationWorkspace = defineStore('educationWorkspace', () => {
     headerLoading.value = true;
     headerError.value = null;
     try {
+      const { educationApi } = await import('./api');
+      if (controller.signal.aborted || epoch !== coreAdminSession.epoch()) return;
       const result =
         mode === 'reconcileProfile'
           ? await educationApi.profile(org, controller.signal)
@@ -118,24 +119,31 @@ export const useEducationWorkspace = defineStore('educationWorkspace', () => {
     },
     { flush: 'sync' },
   );
-  function loadContext(): Promise<void> {
+  function loadContext(preferred?: string, strict = false): Promise<void> {
     if (contextRequest) return contextRequest.result;
     const controller = new AbortController();
     const epoch = coreAdminSession.epoch();
     loading.value = true;
     error.value = null;
-    const result = educationApi
-      .context(controller.signal)
+    const result = import('./api')
+      .then(({ educationApi }) => {
+        controller.signal.throwIfAborted();
+        return educationApi.context(controller.signal);
+      })
       .then((loaded) => {
         if (controller.signal.aborted || epoch !== coreAdminSession.epoch()) return;
         context.value = loaded;
         applyContextLocale(loaded.locale);
         const workspaces = loaded.organizations.filter((item) => item.teacher || item.student);
-        if (workspaces.some((item) => item.id === organizationId.value)) {
-          void refreshHeader();
-        } else {
-          chooseOrganization(workspaces.length === 1 ? workspaces[0]!.id : '');
-        }
+        const requested = typeof preferred === 'string' ? preferred : undefined;
+        const id = requested ?? organizationId.value;
+        const next = workspaces.some((item) => item.id === id)
+          ? id
+          : !strict && workspaces.length === 1
+            ? workspaces[0]!.id
+            : '';
+        if (next && next === organizationId.value) void refreshHeader();
+        else chooseOrganization(next);
       })
       .catch((caught: unknown) => {
         if (!controller.signal.aborted && epoch === coreAdminSession.epoch()) error.value = caught;

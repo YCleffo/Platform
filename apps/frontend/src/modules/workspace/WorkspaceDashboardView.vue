@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import AppMetricCard from '@/shared/ui/data/AppMetricCard.vue';
+import AppMetricGrid from '@/shared/ui/data/AppMetricGrid.vue';
+
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
-import { RouterLink, useRouter } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { workspaceDestination, switchLinkedOrganization } from './workspaceLinks';
 import { useI18n } from 'vue-i18n';
 import { codeLabel, moduleLabel } from '@/shared/i18n/codeLabel';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -24,7 +28,6 @@ import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
@@ -36,11 +39,11 @@ import { useRecentOperations } from './useRecentOperations';
 import { useOperationsCenter } from './useOperationsCenter';
 import { useWorkspaceAction } from './useWorkspaceAction';
 import { operationStatusLabel, operationTitle } from './workspaceLabels';
-import WorkspaceNavigation from './WorkspaceNavigation.vue';
 
 const { t, te, locale } = useI18n();
 const auth = useAdminAuthStore();
 const router = useRouter();
+const route = useRoute();
 const operations = useOperationsCenter();
 const { run, confirmation, confirm, dismiss } = useWorkspaceAction(() => {
   void loadDashboard();
@@ -50,6 +53,20 @@ const loading = ref(true);
 const needsOrganization = ref(false);
 const error = ref('');
 const dashboard = ref<WorkspaceDashboardResponse | null>(null);
+
+const counterRoutes: Record<string, string> = {
+  activeOperations: '/workspace?panel=operations',
+  trashCount: '/trash',
+  unreadNotifications: '/notifications-center',
+  unreadChatMessages: '/chat',
+  chatRooms: '/chat',
+  activeActivities: '/activities',
+  mediaAssetsCount: '/drive',
+  deviceAlerts: '/devices',
+};
+function destination(path?: string) {
+  return workspaceDestination(router, path, dashboard.value?.organizationId);
+}
 
 const summaryCards = computed<WorkspaceSummaryItem[]>(() => {
   const raw = dashboard.value?.summary;
@@ -61,7 +78,14 @@ const summaryCards = computed<WorkspaceSummaryItem[]>(() => {
         label: codeLabel(`workspace.counters.${key}`, key, 'workspace.summaryTitle'),
         value,
       }));
-  return cards.filter(({ value }) => value !== 0 && value !== '0' && String(value).trim() !== '');
+  return cards
+    .filter(({ value }) => value !== 0 && value !== '0' && String(value).trim() !== '')
+    .map((card) => ({
+      ...card,
+      route: destination(
+        'route' in card && typeof card.route === 'string' ? card.route : counterRoutes[card.key],
+      ),
+    }));
 });
 
 const {
@@ -76,14 +100,17 @@ const {
 } = useRecentOperations(dashboard);
 
 const quickActions = computed(() =>
-  (dashboard.value?.quickActions ?? []).filter(
-    (action) =>
-      action.actionCode ||
-      (action.route &&
-        !['/search', '/trash', '/notifications-center'].includes(action.route) &&
-        router.resolve(action.route).matched.length > 0 &&
-        router.resolve(action.route).name !== 'not-found'),
-  ),
+  (dashboard.value?.quickActions ?? [])
+    .filter(
+      (action) => !['/search', '/trash', '/notifications-center'].includes(action.route ?? ''),
+    )
+    .map((action) => ({ ...action, route: destination(action.route) }))
+    .filter((action) => action.actionCode || action.route),
+);
+const recentActivity = computed(() =>
+  (dashboard.value?.recentActivity ?? [])
+    .filter((entry) => entry.type !== 'operation')
+    .map((entry) => ({ ...entry, route: destination(entry.route) })),
 );
 
 function dashboardLabel(id: string, fallback: string): string {
@@ -111,16 +138,21 @@ const availableBlocks = computed(() => {
     blocks.push({ id: 'actions', kind: 'actions', title: t('workspace.quickActionsTitle') });
   }
   for (const widget of current.widgets) {
-    if (widget.items?.length) {
+    // The shell already supplies a live, configurable operation history.
+    if (widget.id !== 'workspace.operations' && widget.items?.length) {
       blocks.push({
         id: widget.id,
         kind: 'widget',
         title: dashboardLabel(widget.id, widget.title),
-        widget,
+        widget: {
+          ...widget,
+          route: destination(widget.route),
+          items: widget.items.map((item) => ({ ...item, route: destination(item.route) })),
+        },
       });
     }
   }
-  if (current.recentActivity.length) {
+  if (recentActivity.value.length) {
     blocks.push({ id: 'activity', kind: 'activity', title: t('workspace.recentActivityTitle') });
   }
   if (recentOps.value.length) {
@@ -224,7 +256,7 @@ function handleOrganizationChange(nextOrgId: string | string[]): void {
     nextOrgId !== '' &&
     nextOrgId !== operations.organizationId
   ) {
-    operations.setOrganizationId(nextOrgId);
+    if (!switchLinkedOrganization(router, nextOrgId)) operations.setOrganizationId(nextOrgId);
   }
 }
 
@@ -251,6 +283,17 @@ watch([() => operations.organizationId, coreAdminSessionEpoch], () => {
   void loadDashboard();
 });
 
+watch(
+  () => route.query.panel,
+  (panel) => {
+    if (panel !== 'operations') return;
+    operations.drawerOpen = true;
+    const query = { ...route.query };
+    delete query.panel;
+    void router.replace({ path: route.path, query, hash: route.hash });
+  },
+  { immediate: true },
+);
 onMounted(() => {
   void loadDashboard();
 });
@@ -267,26 +310,21 @@ onBeforeUnmount(() => {
     data-testid="workspace-dashboard"
   >
     <template #header>
-      <AppPageHeader
-        :title="$t('workspace.title')"
-        title-visually-hidden
-      />
+      <AppPageHeader :title="$t('workspace.title')">
+        <template #actions>
+          <AppIconButton
+            :label="t('common.refresh')"
+            :disabled="loading"
+            @click="loadDashboard(true)"
+          >
+            <RotateCw
+              size="var(--icon-control)"
+              aria-hidden="true"
+            />
+          </AppIconButton>
+        </template>
+      </AppPageHeader>
     </template>
-
-    <WorkspaceNavigation>
-      <template #actions>
-        <AppIconButton
-          :label="t('common.refresh')"
-          :disabled="loading"
-          @click="loadDashboard(true)"
-        >
-          <RotateCw
-            size="var(--icon-control)"
-            aria-hidden="true"
-          />
-        </AppIconButton>
-      </template>
-    </WorkspaceNavigation>
 
     <AppToolbar
       v-if="operations.organizations.length > 1 || canCustomize"
@@ -362,29 +400,29 @@ onBeforeUnmount(() => {
           v-for="block in visibleBlocks"
           :key="block.id"
         >
-          <section
+          <AppMetricGrid
             v-if="block.kind === 'summary'"
-            class="ws-dashboard__summary-grid ws-dashboard__full"
+            as="section"
+            class="ws-dashboard__full"
             :aria-label="block.title"
           >
-            <AppCard
+            <AppMetricCard
               v-for="card in summaryCards"
               :key="card.key"
-              class="ws-summary-card"
+              :label="card.label"
+              :value="
+                typeof card.value === 'number' ? formatNumber(card.value, locale) : card.value
+              "
             >
-              <span class="ws-summary-card__label">{{ card.label }}</span>
-              <strong class="ws-summary-card__value">
-                {{ typeof card.value === 'number' ? formatNumber(card.value, locale) : card.value }}
-              </strong>
               <RouterLink
                 v-if="card.route"
                 :to="card.route"
-                class="ws-summary-card__link"
+                class="app-compact-link"
               >
                 {{ $t('workspace.openItem') }}
               </RouterLink>
-            </AppCard>
-          </section>
+            </AppMetricCard>
+          </AppMetricGrid>
 
           <section
             v-else-if="block.kind === 'actions'"
@@ -439,17 +477,13 @@ onBeforeUnmount(() => {
                     :to="item.route"
                     class="ws-widget__item-link"
                   >
-                    {{
-                      block.id === 'workspace.operations' ? operationTitle(item.title) : item.title
-                    }}
+                    {{ item.title }}
                   </RouterLink>
                   <strong
                     v-else
                     class="ws-widget__item-title"
                   >
-                    {{
-                      block.id === 'workspace.operations' ? operationTitle(item.title) : item.title
-                    }}
+                    {{ item.title }}
                   </strong>
                   <span
                     v-if="item.subtitle"
@@ -484,7 +518,7 @@ onBeforeUnmount(() => {
               role="list"
             >
               <li
-                v-for="entry in dashboard.recentActivity"
+                v-for="entry in recentActivity"
                 :key="entry.id"
                 class="ws-widget__item"
               >
@@ -494,13 +528,13 @@ onBeforeUnmount(() => {
                     :to="entry.route"
                     class="ws-widget__item-link"
                   >
-                    {{ entry.type === 'operation' ? operationTitle(entry.title) : entry.title }}
+                    {{ entry.title }}
                   </RouterLink>
                   <strong
                     v-else
                     class="ws-widget__item-title"
                   >
-                    {{ entry.type === 'operation' ? operationTitle(entry.title) : entry.title }}
+                    {{ entry.title }}
                   </strong>
                   <span class="ws-widget__item-sub">
                     {{ entry.subtitle ? `${entry.subtitle} · ` : ''
@@ -584,7 +618,7 @@ onBeforeUnmount(() => {
                   :variant="
                     op.status === 'failed'
                       ? 'danger'
-                      : op.status === 'completed'
+                      : op.status === 'completed' || op.status === 'committed'
                         ? 'success'
                         : 'primary'
                   "
@@ -641,39 +675,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.ws-dashboard__summary-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
-  gap: var(--space-12);
-}
-
-.ws-summary-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
-.ws-summary-card__label {
-  color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
-  text-transform: capitalize;
-}
-
-.ws-summary-card__value {
-  font-size: var(--type-metric-number-size);
-  line-height: var(--type-metric-number-line);
-  font-weight: var(--type-metric-number-weight);
-  color: var(--text-1);
-}
-
-.ws-summary-card__link {
-  font-size: var(--type-link-small-size);
-  line-height: var(--type-link-small-line);
-  font-weight: var(--type-link-small-weight);
-}
-
 .ws-dashboard__actions-grid {
   display: flex;
   flex-wrap: wrap;

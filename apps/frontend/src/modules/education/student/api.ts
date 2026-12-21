@@ -14,6 +14,7 @@ import {
   integer,
 } from '../educationGuards';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 import { workspaceApi } from '@/shared/api/workspaceApi';
 import { ApiResponseError } from '@/shared/api/errors';
 import type { PortalLesson, Page, ResultStatus } from '../educationTypes';
@@ -126,7 +127,9 @@ const activityConfigGuard: Guard<ActivityConfig> = (v): v is ActivityConfig =>
   (v.language === 'ru' || v.language === 'en') &&
   (v.timeLimitSeconds === undefined || integer(v.timeLimitSeconds)) &&
   (v.mode === undefined ||
-    ['words', 'sentences', 'numbers', 'code', 'accuracy'].some((value) => value === v.mode)) &&
+    ['words', 'sentences', 'numbers', 'code', 'accuracy', 'keys', 'python', 'js'].some(
+      (value) => value === v.mode,
+    )) &&
   (v.difficulty === undefined || [1, 2, 3].some((value) => value === v.difficulty)) &&
   (v.rounds === undefined || v.rounds === 5 || v.rounds === 10) &&
   (v.minAccuracy === undefined || number(v.minAccuracy)) &&
@@ -233,7 +236,7 @@ async function get<T>(
 ): Promise<T> {
   const payload = await coreAdminHttp.request<unknown>(path, {
     method: 'GET',
-    headers: { 'X-Education-Organization': org },
+    headers: organizationHeaders(org),
     signal,
   });
   if (guard(payload)) return payload;

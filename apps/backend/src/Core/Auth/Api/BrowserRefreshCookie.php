@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Core\Auth\Api;
 
 use App\Api\Shared\ResponseFactory;
+use App\Api\Shared\Uuid;
 use DateTimeImmutable;
 use DateTimeZone;
 use Psr\Http\Message\ResponseInterface;
@@ -23,7 +24,7 @@ final class BrowserRefreshCookie
     {
         $tab = $request->getHeaderLine('X-Platform-Browser-Tab');
         if ($request->getHeaderLine('Sec-Fetch-Site') !== 'same-origin'
-            || preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/D', $tab) !== 1
+            || !Uuid::isCanonicalV4($tab)
         ) {
             return null;
         }

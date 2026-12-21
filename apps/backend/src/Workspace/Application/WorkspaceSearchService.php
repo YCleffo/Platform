@@ -7,7 +7,6 @@ namespace App\Workspace\Application;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Realtime\Application\RealtimeService;
 use App\Workspace\Domain\WorkspaceAccess;
-use App\Workspace\Infrastructure\Search\SearchSqlHelper;
 
 final readonly class WorkspaceSearchService
 {
@@ -136,18 +135,12 @@ final readonly class WorkspaceSearchService
             }
         }
 
-        usort($allItems, static function (array $a, array $b): int {
-            $scoreCmp = ((float) ($b['score'] ?? 0.0)) <=> ((float) ($a['score'] ?? 0.0));
-            if ($scoreCmp !== 0) {
-                return $scoreCmp;
-            }
-            return strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? ''))
-                ?: strcmp((string) ($a['id'] ?? ''), (string) ($b['id'] ?? ''));
-        });
+        usort($allItems, SearchSqlHelper::compare(...));
 
         $total = $providerCategory !== null ? (int) ($facets[$providerCategory] ?? 0) : array_sum($facets);
 
-        $pagedItems = array_slice($allItems, $offset, $limit);
+        $remaining = max(0, SearchQuery::MAX_RESULTS - $offset);
+        $pagedItems = array_slice($allItems, $offset, min($limit, $remaining));
         ksort($facets);
 
         return [

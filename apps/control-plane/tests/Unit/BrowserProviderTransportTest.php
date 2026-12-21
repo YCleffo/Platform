@@ -57,11 +57,16 @@ final class BrowserProviderTransportTest extends TestCase
     {
         $client = $this->client();
         $options = ['headers' => ['Idempotence-Key' => 'stable-key'], 'json' => ['amount' => ['value' => '10.05', 'currency' => 'RUB'], 'metadata' => ['payment_id' => 'local-payment']]];
+        $returnUrl = 'https://platform.example/payments/return?paymentId=local-payment';
+        $options['json']['confirmation'] = ['type' => 'redirect', 'return_url' => $returnUrl];
         $first = $client->request('POST', 'https://api.yookassa.ru/v3/payments', $options)->toArray();
         $second = $this->client()->request('POST', 'https://api.yookassa.ru/v3/payments', $options)->toArray();
         self::assertSame($first, $second);
         self::assertSame('10.05', $first['amount']['value']);
         self::assertSame(['payment_id' => 'local-payment'], $first['metadata']);
+        $state = json_decode((string) file_get_contents(BrowserProviderTransport::stateFile($this->nonce)), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame([$first['id'] => $returnUrl], $state['return_urls']);
+        self::assertArrayNotHasKey('return_url', $first['confirmation']);
         self::assertSame('pending', $first['status']);
     }
 

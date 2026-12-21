@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Workspace\Infrastructure\Dashboard;
 
-use App\Notifications\Application\NotificationsService;
 use App\Notifications\Application\NotificationsAvailability;
+use App\Notifications\Application\NotificationsService;
 use App\Workspace\Application\DashboardContext;
 use App\Workspace\Application\DashboardProviderInterface;
 
@@ -28,13 +28,24 @@ final readonly class NotificationsDashboardProvider implements DashboardProvider
 
     public function isAvailable(DashboardContext $context): bool
     {
-        return $context->hasPermission('notifications.use') && $this->availability->ready();
+        return $context->isModuleEnabled('notifications') && $context->hasPermission('notifications.use') && $this->availability->ready();
     }
 
     public function provide(DashboardContext $context): array
     {
         $center = $context->studentView ? '/student/notifications' : '/notifications-center';
-        $inbox = $this->notifications->listNotifications($context->identity, $context->organizationId, ['limit' => 5]);
+        if ($context->studentId !== null) {
+            $center = '/parent/notifications?' . http_build_query([
+                'child' => $context->studentId,
+                'organization' => $context->organizationId,
+            ]);
+        }
+        $inbox = $this->notifications->listNotifications(
+            $context->identity,
+            $context->organizationId,
+            ['limit' => 5],
+            $context->studentId,
+        );
         $unreadCount = (int) $inbox['unreadCount'];
         /** @var list<array<string, mixed>> $latest */
         $latest = is_array($inbox['items'] ?? null) ? $inbox['items'] : [];

@@ -63,10 +63,11 @@ async function enrollMfa(page) {
   const nextCode = totpFactory(secret);
   await setup.locator('#totp-code').fill(await nextCode());
   await setup.getByRole('button', { name: 'Confirm code' }).click();
-  await setup.getByRole('heading', { name: 'Recovery codes' }).waitFor({ timeout: 20_000 });
+  const recovery = page.getByRole('dialog', { name: 'Recovery codes', exact: true });
+  await recovery.waitFor({ timeout: 20_000 });
   await scanAccessibility(page, 'mfa-recovery-codes');
-  await setup.getByRole('button', { name: 'I have saved the codes' }).click();
-  await setup.waitFor({ state: 'hidden', timeout: 20_000 });
+  await recovery.getByRole('button', { name: 'I have saved the codes' }).click();
+  await recovery.waitFor({ state: 'hidden', timeout: 20_000 });
   await page.getByText('Enabled', { exact: true }).first().waitFor({ timeout: 20_000 });
   await page.screenshot({ path: join(outDir, 'e2e-mfa-enabled.png') });
   return nextCode;

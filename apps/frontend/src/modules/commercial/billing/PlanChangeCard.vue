@@ -13,12 +13,10 @@ defineProps<{
   canPay: boolean;
   canManage: boolean;
   actionBusy: boolean;
-  showCheckout: boolean;
 }>();
 
 const emit = defineEmits<{
   pay: [];
-  'open-checkout': [];
   cancel: [];
 }>();
 
@@ -55,14 +53,6 @@ function statusLabel(status: string): string {
         @click="emit('pay')"
       >
         {{ $t('billing.payPlanChange') }}
-      </AppButton>
-      <AppButton
-        v-if="showCheckout"
-        size="s"
-        variant="secondary"
-        @click="emit('open-checkout')"
-      >
-        {{ $t('billing.openCheckout') }}
       </AppButton>
       <AppButton
         size="s"

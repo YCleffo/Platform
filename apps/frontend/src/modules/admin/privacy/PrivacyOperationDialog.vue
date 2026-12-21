@@ -12,13 +12,12 @@ import {
 import type { OwnPrivacyRequest } from '@/shared/api/core/privacy';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useAdminOperation } from '../useAdminOperation';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import { usePrivacyRequestLabel } from './usePrivacyRequestLabel';
 const props = defineProps<{
   kind: OperatorAction;
@@ -221,216 +220,206 @@ function submit() {
 }
 </script>
 <template>
-  <AppDialog
+  <AppFormDialog
     v-model="open"
     :title="$t(`privacyOperator.action_${kind}`)"
-    :persistent="busy"
     :confirm-close="hasDraft"
     size="l"
+    form-class="core-privacy"
+    :submitting="busy"
+    :submit-disabled="!valid"
+    :submit-label="$t(`privacyOperator.action_${kind}`)"
+    :submit-variant="['terminate', 'release', 'block'].includes(kind) ? 'danger' : 'primary'"
+    :action-error="error ? resolveErrorMessage(error) : undefined"
+    @submit="submit"
   >
-    <template #default="{ requestClose }">
-      <AppFormPage
-        class="core-privacy"
-        width="full"
-        :submitting="busy"
-        :submit-disabled="!valid"
-        :submit-label="$t(`privacyOperator.action_${kind}`)"
-        :submit-variant="['terminate', 'release', 'block'].includes(kind) ? 'danger' : 'primary'"
-        :action-error="error ? resolveErrorMessage(error) : undefined"
-        @submit="submit"
-        @cancel="requestClose"
-      >
-        <p>{{ $t(`privacyOperator.hint_${kind}`) }}</p>
-        <p>{{ $t('corePrivacy.reference') }}: {{ row.id }}</p>
-        <AppDropdown
-          v-if="kind === 'transition'"
-          id="op-next-status"
-          v-model="toStatus"
-          :label="$t('privacyOperator.nextStatus')"
-          :options="transitions"
-          :disabled="disabled"
-          show-label
-        />
-        <p v-if="kind === 'extend' && deadlineCode">{{ label('deadline', deadlineCode) }}</p>
-        <AppDropdown
-          v-if="kind === 'block'"
-          id="op-scope"
-          v-model="scope"
-          :label="$t('privacyOperator.scope')"
-          :options="scopes"
-          :disabled="disabled"
-          show-label
-        />
-        <div
-          v-if="kind === 'block' && scope === 'purpose'"
-          class="core-privacy__field"
-        >
-          <AppDropdown
-            show-label
-            id="op-purpose"
-            v-model="purpose"
-            :label="$t('privacyOperator.purpose')"
-            :options="purposeOptions"
-            searchable
-            :disabled="disabled"
-          />
-          <p v-if="purposes.length === 0">{{ $t('privacyOperator.noPurposes') }}</p>
-        </div>
-        <template v-if="kind === 'correct' || (kind === 'block' && scope === 'resource')">
-          <AppDropdown
-            show-label
-            id="op-target"
-            v-model="target"
-            :label="$t('privacyOperator.target')"
-            :options="targetOptions"
-            :disabled="disabled"
-          />
-          <p v-if="target === 'core.person'">{{ $t('privacyOperator.personBound') }}</p>
-          <template v-else>
-            <p
-              v-if="contactsLoading"
-              role="status"
-            >
-              {{ $t('common.loading') }}
-            </p>
-            <p
-              v-if="contactError"
-              role="alert"
-            >
-              {{ resolveErrorMessage(contactError) }}
-            </p>
-            <AppButton
-              leading-icon="restart"
-              v-if="contactError"
-              variant="secondary"
-              :disabled="contactsLoading"
-              @click="loadContacts"
-            >
-              {{ $t('common.retry') }}
-            </AppButton>
-            <AppDropdown
-              show-label
-              id="op-contact"
-              v-model="contact"
-              :label="$t('privacyOperator.contact')"
-              :options="contactOptions"
-              searchable
-              :disabled="disabled || contactsLoading"
-            />
-            <p v-if="!contactsLoading && !contactError && contacts.length === 0">
-              {{ $t('privacyOperator.noContacts') }}
-            </p>
-          </template>
-        </template>
-        <template v-if="kind === 'correct'">
-          <div
-            v-for="(edit, index) in edits"
-            :key="index"
-            class="privacy-operator__edit"
-          >
-            <AppDropdown
-              show-label
-              :id="`op-field-${index}`"
-              v-model="edit.field"
-              :label="$t('privacyOperator.field')"
-              :options="
-                fieldNames.map((value) => ({
-                  value,
-                  label: t('privacyOperator.field_' + value),
-                  disabled: edits.some((e, i) => i !== index && e.field === value),
-                }))
-              "
-              :disabled="disabled"
-              @update:model-value="changedField(edit)"
-            />
-            <AppSwitch
-              v-if="edit.field === 'isPrimary'"
-              :id="`op-primary-${index}`"
-              v-model="edit.boolean"
-              :label="$t('privacyOperator.field_isPrimary')"
-              :disabled="disabled"
-            />
-            <template v-else>
-              <AppCheckbox
-                v-if="nullable(edit.field)"
-                :id="`op-clear-${index}`"
-                v-model="edit.clear"
-                :label="$t('privacyOperator.clearField')"
-                :disabled="disabled"
-              />
-              <AppInput
-                v-if="!edit.clear"
-                :id="`op-value-${index}`"
-                v-model="edit.value"
-                :label="$t('privacyOperator.newValue')"
-                :type="edit.field === 'birthDate' ? 'date' : 'text'"
-                :maxlength="
-                  edit.field === 'label'
-                    ? 80
-                    : target === 'core.person_contact'
-                      ? 320
-                      : edit.field === 'displayName'
-                        ? 255
-                        : 120
-                "
-                :disabled="disabled"
-                required
-              />
-            </template>
-            <AppButton
-              icon="trash"
-              :label="$t('privacyOperator.removeField')"
-              v-if="edits.length > 1"
-              variant="secondary"
-              :disabled="disabled"
-              @click="edits.splice(index, 1)"
-            />
-          </div>
-          <AppButton
-            icon="plus"
-            :label="$t('privacyOperator.addField')"
-            v-if="edits.length < fieldNames.length"
-            variant="secondary"
-            :disabled="disabled"
-            @click="addField"
-          />
-        </template>
-        <AppInput
-          v-if="needsReason"
-          id="op-reason"
-          v-model="reason"
-          :label="$t('privacyOperator.reason')"
-          :hint="$t('privacyOperator.reasonHint')"
-          pattern="[a-z0-9]+([._-][a-z0-9]+)*"
-          maxlength="120"
-          :disabled="disabled"
-          required
-        />
-        <AppInput
-          v-if="kind === 'block'"
-          id="op-expires"
-          v-model="expires"
-          :label="$t('privacyOperator.expires')"
-          type="datetime-local"
-          :disabled="disabled"
-        />
-        <AppCheckbox
-          id="op-action-ack"
-          v-model="ack"
-          :label="
-            $t(kind === 'confirm' ? 'privacyOperator.evidenceAck' : 'privacyOperator.actionAck')
-          "
-          :disabled="disabled"
-        />
+    <p>{{ $t(`privacyOperator.hint_${kind}`) }}</p>
+    <p>{{ $t('corePrivacy.reference') }}: {{ row.id }}</p>
+    <AppDropdown
+      v-if="kind === 'transition'"
+      id="op-next-status"
+      v-model="toStatus"
+      :label="$t('privacyOperator.nextStatus')"
+      :options="transitions"
+      :disabled="disabled"
+      show-label
+    />
+    <p v-if="kind === 'extend' && deadlineCode">{{ label('deadline', deadlineCode) }}</p>
+    <AppDropdown
+      v-if="kind === 'block'"
+      id="op-scope"
+      v-model="scope"
+      :label="$t('privacyOperator.scope')"
+      :options="scopes"
+      :disabled="disabled"
+      show-label
+    />
+    <div
+      v-if="kind === 'block' && scope === 'purpose'"
+      class="core-privacy__field"
+    >
+      <AppDropdown
+        show-label
+        id="op-purpose"
+        v-model="purpose"
+        :label="$t('privacyOperator.purpose')"
+        :options="purposeOptions"
+        searchable
+        :disabled="disabled"
+      />
+      <p v-if="purposes.length === 0">{{ $t('privacyOperator.noPurposes') }}</p>
+    </div>
+    <template v-if="kind === 'correct' || (kind === 'block' && scope === 'resource')">
+      <AppDropdown
+        show-label
+        id="op-target"
+        v-model="target"
+        :label="$t('privacyOperator.target')"
+        :options="targetOptions"
+        :disabled="disabled"
+      />
+      <p v-if="target === 'core.person'">{{ $t('privacyOperator.personBound') }}</p>
+      <template v-else>
         <p
-          v-if="uncertain"
+          v-if="contactsLoading"
+          role="status"
+        >
+          {{ $t('common.loading') }}
+        </p>
+        <p
+          v-if="contactError"
           role="alert"
         >
-          {{ $t('privacyOperator.uncertain') }}
+          {{ resolveErrorMessage(contactError) }}
         </p>
-      </AppFormPage>
+        <AppButton
+          leading-icon="restart"
+          v-if="contactError"
+          variant="secondary"
+          :disabled="contactsLoading"
+          @click="loadContacts"
+        >
+          {{ $t('common.retry') }}
+        </AppButton>
+        <AppDropdown
+          show-label
+          id="op-contact"
+          v-model="contact"
+          :label="$t('privacyOperator.contact')"
+          :options="contactOptions"
+          searchable
+          :disabled="disabled || contactsLoading"
+        />
+        <p v-if="!contactsLoading && !contactError && contacts.length === 0">
+          {{ $t('privacyOperator.noContacts') }}
+        </p>
+      </template>
     </template>
-  </AppDialog>
+    <template v-if="kind === 'correct'">
+      <div
+        v-for="(edit, index) in edits"
+        :key="index"
+        class="privacy-operator__edit"
+      >
+        <AppDropdown
+          show-label
+          :id="`op-field-${index}`"
+          v-model="edit.field"
+          :label="$t('privacyOperator.field')"
+          :options="
+            fieldNames.map((value) => ({
+              value,
+              label: t('privacyOperator.field_' + value),
+              disabled: edits.some((e, i) => i !== index && e.field === value),
+            }))
+          "
+          :disabled="disabled"
+          @update:model-value="changedField(edit)"
+        />
+        <AppSwitch
+          v-if="edit.field === 'isPrimary'"
+          :id="`op-primary-${index}`"
+          v-model="edit.boolean"
+          :label="$t('privacyOperator.field_isPrimary')"
+          :disabled="disabled"
+        />
+        <template v-else>
+          <AppCheckbox
+            v-if="nullable(edit.field)"
+            :id="`op-clear-${index}`"
+            v-model="edit.clear"
+            :label="$t('privacyOperator.clearField')"
+            :disabled="disabled"
+          />
+          <AppInput
+            v-if="!edit.clear"
+            :id="`op-value-${index}`"
+            v-model="edit.value"
+            :label="$t('privacyOperator.newValue')"
+            :type="edit.field === 'birthDate' ? 'date' : 'text'"
+            :maxlength="
+              edit.field === 'label'
+                ? 80
+                : target === 'core.person_contact'
+                  ? 320
+                  : edit.field === 'displayName'
+                    ? 255
+                    : 120
+            "
+            :disabled="disabled"
+            required
+          />
+        </template>
+        <AppButton
+          icon="trash"
+          :label="$t('privacyOperator.removeField')"
+          v-if="edits.length > 1"
+          variant="secondary"
+          :disabled="disabled"
+          @click="edits.splice(index, 1)"
+        />
+      </div>
+      <AppButton
+        icon="plus"
+        :label="$t('privacyOperator.addField')"
+        v-if="edits.length < fieldNames.length"
+        variant="secondary"
+        :disabled="disabled"
+        @click="addField"
+      />
+    </template>
+    <AppInput
+      v-if="needsReason"
+      id="op-reason"
+      v-model="reason"
+      :label="$t('privacyOperator.reason')"
+      :hint="$t('privacyOperator.reasonHint')"
+      pattern="[a-z0-9]+([._-][a-z0-9]+)*"
+      maxlength="120"
+      :disabled="disabled"
+      required
+    />
+    <AppInput
+      v-if="kind === 'block'"
+      id="op-expires"
+      v-model="expires"
+      :label="$t('privacyOperator.expires')"
+      type="datetime-local"
+      :disabled="disabled"
+    />
+    <AppCheckbox
+      id="op-action-ack"
+      v-model="ack"
+      :label="$t(kind === 'confirm' ? 'privacyOperator.evidenceAck' : 'privacyOperator.actionAck')"
+      :disabled="disabled"
+    />
+    <p
+      v-if="uncertain"
+      role="alert"
+    >
+      {{ $t('privacyOperator.uncertain') }}
+    </p>
+  </AppFormDialog>
 </template>
 <style scoped>
 .privacy-operator__edit {

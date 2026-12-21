@@ -10,10 +10,14 @@ interface RoleRepository
 
     public function findById(string $id): ?RoleView;
 
+    public function findByCode(string $code): ?RoleView;
+
     /** @return list<RoleView> */
     public function findByAccountId(string $accountId): array;
 
     public function accountHasRoleCode(string $accountId, string $roleCode): bool;
+
+    public function assignInitialMemberRole(string $accountId): bool;
 
     public function assign(string $accountId, string $roleId, string $assignedByAccountId): bool;
 

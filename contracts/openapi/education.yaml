@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Education платформы Platform",
-    "version": "1.1.0",
-    "description": "Необязательный модуль Yii. Каждый запрос проверяет Bearer-пользователя Core, текущие разрешения, активное членство организации и явное назначение преподавателя. X-Education-Organization выбирает область, но не выдаёт доступ. Личные ответы no-store. Дни учитывают IANA-пояс аккаунта. Пагинация по 50 с nextOffset. Первая переписка — между активными преподавателями одной организации."
+    "version": "1.2.0",
+    "description": "Необязательный модуль Yii. Каждый запрос проверяет Bearer-пользователя Core, текущие разрешения, активное членство организации и явное назначение преподавателя. X-Platform-Organization определяет область запроса. Личные ответы no-store. Дни учитывают IANA-пояс аккаунта. Пагинация по 50 с nextOffset. Для диалогов используется общий API чатов."
   },
   "servers": [
     {
@@ -157,16 +157,13 @@
             "schema": { "type": "string", "enum": ["0", "1"], "default": "1" }
           },
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -231,13 +228,7 @@
         "description": "Возвращает занятия и события, пересекающие выбранные даты. Конец интервала события и граница следующего дня исключаются при проверке пересечения.",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "from",
@@ -261,6 +252,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -324,13 +318,7 @@
         "summary": "Хронология",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "date",
@@ -343,6 +331,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -406,16 +397,13 @@
         "summary": "Требует внимания",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -479,16 +467,13 @@
         "summary": "Следующее",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -604,16 +589,13 @@
         "summary": "Текущее",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -729,16 +711,13 @@
         "summary": "Создать занятие",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "201": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -812,13 +791,7 @@
         "summary": "Участники",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -831,6 +804,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -894,13 +870,7 @@
         "summary": "Материалы",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -923,6 +893,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -986,13 +959,7 @@
         "summary": "Отметить посещаемость",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1014,6 +981,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -1087,13 +1057,7 @@
         "summary": "Занятие",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1106,6 +1070,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -1167,13 +1134,7 @@
         "summary": "Изменить занятие",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1186,6 +1147,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -1259,13 +1223,7 @@
         "summary": "Группы",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "offset",
@@ -1337,6 +1295,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -1398,16 +1359,13 @@
         "summary": "Создать группу",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "201": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -1482,13 +1440,7 @@
         "summary": "Группа",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1501,6 +1453,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -1562,13 +1517,7 @@
         "summary": "Переименовать группу",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1581,6 +1530,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -1655,13 +1607,7 @@
         "description": "Список доступных преподавателю учеников. При поиске смещение относится к совпадениям после проверки доступа.",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "$ref": "#/components/parameters/StudentSearch"
@@ -1678,6 +1624,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -1739,16 +1688,13 @@
         "summary": "Зачислить ученика",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "201": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -1822,13 +1768,7 @@
         "summary": "Кандидаты",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "offset",
@@ -1842,6 +1782,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -1905,16 +1848,13 @@
         "summary": "Создать событие",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "201": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -1988,13 +1928,7 @@
         "summary": "Файлы",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "offset",
@@ -2008,6 +1942,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -2069,16 +2006,13 @@
         "summary": "Загрузить файл",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "201": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -2174,13 +2108,7 @@
         "summary": "Скачать файл",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -2193,6 +2121,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -2239,13 +2170,7 @@
         "summary": "Удалить материал с сохранением истории завершённых занятий",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -2258,6 +2183,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -2321,16 +2249,13 @@
         "summary": "Профиль",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -2392,16 +2317,13 @@
         "summary": "Сохранить профиль",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -2475,13 +2397,7 @@
         "summary": "Архивировать группу с сохранением истории",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -2494,6 +2410,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -2558,13 +2477,7 @@
         "description": "Поиск среди доступных преподавателю учеников этой группы. Смещение отсчитывается по совпадениям после проверки доступа.",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -2590,6 +2503,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -2653,13 +2569,7 @@
         "summary": "Исключить ученика из группы без удаления Core Person",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -2681,6 +2591,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -2744,13 +2657,7 @@
         "summary": "Перевести ученика в другую группу",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -2772,6 +2679,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -2845,13 +2755,7 @@
         "summary": "Завершить занятие",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -2864,6 +2768,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -2927,13 +2834,7 @@
         "summary": "Отменить занятие",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -2946,6 +2847,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -3009,13 +2913,7 @@
         "summary": "Результаты занятия",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -3028,6 +2926,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -3091,13 +2992,7 @@
         "summary": "Итоги занятия",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -3110,6 +3005,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -3183,13 +3081,7 @@
         "summary": "Результат ученика",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -3211,6 +3103,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -3284,13 +3179,7 @@
         "summary": "Получить доступные связанные группы",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -3313,6 +3202,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -3377,13 +3269,7 @@
         "summary": "Связать две активные группы",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -3405,6 +3291,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -3467,13 +3356,7 @@
         "summary": "Разорвать навигационную связь двух групп",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -3495,6 +3378,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -3559,13 +3445,7 @@
         "summary": "Найти незакрытые занятия, блокирующие архив",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -3588,6 +3468,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -3651,13 +3534,7 @@
         "summary": "Посещаемость группы за неделю",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -3700,6 +3577,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -3764,13 +3644,7 @@
         "summary": "Журнал группы",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -3844,6 +3718,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -3908,13 +3785,7 @@
         "summary": "Карточка ученика",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -3927,6 +3798,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -3990,13 +3864,7 @@
         "summary": "Посещаемость ученика",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -4040,6 +3908,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -4103,13 +3974,7 @@
         "summary": "Результаты ученика",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -4133,6 +3998,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -4196,13 +4064,7 @@
         "summary": "Сводка прогресса ученика",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -4235,6 +4097,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -4298,13 +4163,7 @@
         "summary": "Приглашение ученика для активации аккаунта",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -4317,6 +4176,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком; повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -4392,13 +4254,7 @@
         "summary": "Отзыв аккаунта ученика",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -4411,6 +4267,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком; повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -4489,6 +4348,8 @@
             "name": "X-Education-Organization",
             "in": "header",
             "required": false,
+            "deprecated": true,
+            "description": "Для активации организация определяется приглашением. Заголовок игнорируется.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4575,13 +4436,7 @@
             "schema": { "type": "string", "format": "uuid" }
           },
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "offset",
@@ -4596,6 +4451,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
             "headers": {
@@ -4659,13 +4517,7 @@
         "summary": "Назначение активности группе или ученику",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -4678,6 +4530,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком; повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -4751,13 +4606,7 @@
         "summary": "Результаты активности группы",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -4817,6 +4666,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
             "headers": {
@@ -4880,16 +4732,13 @@
         "summary": "Главная кабинета ученика",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
             "headers": {
@@ -4954,13 +4803,7 @@
         "description": "Включает доступные занятия, которые частично или полностью приходятся на выбранные локальные даты. Конец занятия точно на границе начала периода исключает пересечение.",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "from",
@@ -4984,6 +4827,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
             "headers": {
@@ -5047,13 +4893,7 @@
         "summary": "История занятий ученика",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "offset",
@@ -5068,6 +4908,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
             "headers": {
@@ -5131,13 +4974,7 @@
         "summary": "Занятие ученика с посещаемостью, результатом и материалами",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -5150,6 +4987,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
             "headers": {
@@ -5213,16 +5053,13 @@
         "summary": "Каталог доступных активностей",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
             "headers": {
@@ -5298,13 +5135,7 @@
         "summary": "Конфигурация активности с назначениями",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -5317,6 +5148,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
             "headers": {
@@ -5380,13 +5214,7 @@
         "summary": "Начало попытки активности",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -5399,6 +5227,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком; повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -5472,13 +5303,7 @@
         "summary": "Завершение попытки и приём результата",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -5491,6 +5316,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком; повторная операция идемпотентна там, где это определено контрактом.",
             "headers": {
@@ -5567,13 +5395,7 @@
         "summary": "История попыток ученика",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "offset",
@@ -5588,6 +5410,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
             "headers": {
@@ -5651,13 +5476,7 @@
         "summary": "Результаты тренажёра ученика и личный рекорд",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "offset",
@@ -5672,6 +5491,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
             "headers": {
@@ -5735,13 +5557,7 @@
         "summary": "Каталог учебных программ",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "offset",
@@ -5753,6 +5569,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -5814,16 +5633,13 @@
         "summary": "Создать учебную программу",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "201": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -5897,13 +5713,7 @@
         "summary": "Программа с упорядоченными модулями и уроками",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -5916,6 +5726,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -5977,13 +5790,7 @@
         "summary": "Изменить или архивировать программу с сохранением истории",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -5996,6 +5803,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -6069,13 +5879,7 @@
         "summary": "Добавить учебный модуль",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -6088,6 +5892,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "201": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -6161,13 +5968,7 @@
         "summary": "Учебный модуль и его уроки",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -6180,6 +5981,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -6241,13 +6045,7 @@
         "summary": "Изменить порядок, описание или архивировать модуль",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -6260,6 +6058,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -6333,13 +6134,7 @@
         "summary": "Добавить урок программы",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -6352,6 +6147,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "201": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -6425,13 +6223,7 @@
         "summary": "Урок программы",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -6444,6 +6236,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -6505,13 +6300,7 @@
         "summary": "Изменить или архивировать урок программы",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -6524,6 +6313,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -6597,13 +6389,7 @@
         "summary": "Назначенные версии программы группы",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -6616,6 +6402,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -6677,13 +6466,7 @@
         "summary": "Назначить группе неизменяемый снимок программы",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -6696,6 +6479,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "201": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -6769,13 +6555,7 @@
         "summary": "Прогресс группы по фактам завершённых занятий",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -6788,6 +6568,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -6851,13 +6634,7 @@
         "summary": "Прогресс ученика по сохранённым результатам освоения",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -6870,6 +6647,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -6933,16 +6713,13 @@
         "summary": "Собственный прогресс из идентичности Core",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -7006,13 +6783,7 @@
         "summary": "Преподаватели и возможности назначения",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -7025,6 +6796,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -7086,13 +6860,7 @@
         "summary": "Владелец назначает преподавателей той же организации",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -7105,6 +6873,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -7178,16 +6949,13 @@
         "summary": "Создать ученика через Core и зачислить в группу",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "201": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
             "headers": {
@@ -7259,7 +7027,15 @@
       "post": {
         "operationId": "education_transfer_start",
         "description": "Current actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Actor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
             "content": {
@@ -7309,6 +7085,9 @@
         "operationId": "education_transfer_material",
         "description": "Current actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Actor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
             "content": {
@@ -7342,6 +7121,9 @@
           }
         },
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
           {
             "name": "id",
             "in": "path",
@@ -7369,6 +7151,9 @@
         "operationId": "education_transfer_submission",
         "description": "Current actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Actor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
             "content": {
@@ -7402,6 +7187,9 @@
           }
         },
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
           {
             "name": "id",
             "in": "path",
@@ -7429,6 +7217,9 @@
         "operationId": "education_transfer_status",
         "description": "Current actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Actor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
             "content": {
@@ -7463,6 +7254,9 @@
         },
         "parameters": [
           {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
             "name": "id",
             "in": "path",
             "required": true,
@@ -7479,6 +7273,9 @@
         "operationId": "education_transfer_complete",
         "description": "Current actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Actor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
             "content": {
@@ -7512,6 +7309,9 @@
           }
         },
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
           {
             "name": "id",
             "in": "path",
@@ -7540,6 +7340,9 @@
         "operationId": "education_transfer_abort",
         "description": "Current actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Actor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
             "content": {
@@ -7574,6 +7377,9 @@
         },
         "parameters": [
           {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
             "name": "id",
             "in": "path",
             "required": true,
@@ -7601,6 +7407,9 @@
         "operationId": "education_transfer_download",
         "description": "Issues a signed download for an authorized teacher or for a student with access to the lesson material. Lesson and file processing restrictions apply before a URL is issued.",
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Actor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
             "content": {
@@ -7634,6 +7443,9 @@
           }
         },
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
           {
             "name": "id",
             "in": "path",
@@ -7651,6 +7463,9 @@
         "operationId": "education_transfer_homework_download",
         "description": "Current actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Actor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
             "content": {
@@ -7685,6 +7500,9 @@
         },
         "parameters": [
           {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
             "name": "id",
             "in": "path",
             "required": true,
@@ -7699,6 +7517,16 @@
   },
   "components": {
     "parameters": {
+      "Organization": {
+        "name": "X-Platform-Organization",
+        "in": "header",
+        "required": true,
+        "description": "UUID текущей организации. Для совместимости сервер принимает X-Education-Organization. Все переданные значения организации должны совпадать. Права проверяются по активной сессии и членству.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
       "StudentSearch": {
         "name": "q",
         "in": "query",
@@ -10363,7 +10191,10 @@
               "sentences",
               "numbers",
               "code",
-              "accuracy"
+              "accuracy",
+              "keys",
+              "python",
+              "js"
             ]
           },
           "difficulty": {
@@ -11430,6 +11261,9 @@
       }
     },
     "responses": {
+      "InvalidOrganization": {
+        "description": "Ошибка validation.failed. Поле error.meta.educationCode содержит conflicting_organization_context или invalid_organization_context."
+      },
       "Error": {
         "description": "Оболочка ошибки Core; необязательный meta.educationCode задаёт причину модуля. Ошибка никогда не превращается в пустую коллекцию.",
         "headers": {

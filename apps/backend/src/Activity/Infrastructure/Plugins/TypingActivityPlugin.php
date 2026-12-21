@@ -36,7 +36,7 @@ final class TypingActivityPlugin implements ActivityPluginInterface
     public function configSchema(): array
     {
         return [
-            'mode' => ['type' => 'enum', 'values' => ['words', 'sentences', 'numbers', 'code', 'quote', 'zen', 'accuracy', 'custom'], 'default' => 'words'],
+            'mode' => ['type' => 'enum', 'values' => ['words', 'sentences', 'numbers', 'code', 'quote', 'zen', 'accuracy', 'custom', 'keys', 'python', 'js'], 'default' => 'words'],
             'submode' => ['type' => 'enum', 'values' => ['time', 'words', 'quote', 'zen', 'custom'], 'default' => 'time'],
             'timeLimitSeconds' => ['type' => 'integer', 'min' => 10, 'max' => 600, 'default' => 60],
             'wordCount' => ['type' => 'integer', 'min' => 5, 'max' => 250, 'default' => 30],
@@ -110,7 +110,29 @@ final class TypingActivityPlugin implements ActivityPluginInterface
             $promptText = preg_replace('/\s+/u', ' ', $customText) ?? $customText;
         } else {
             mt_srand($seed !== 0 ? $seed : 1337);
-            if ($mode === 'code') {
+            if ($mode === 'keys') {
+                $letters = mb_str_split($language === 'ru' ? 'фывапролджэйцукенгшщзхъячсмитьбюё' : 'asdfghjklqwertyuiopzxcvbnm', 1, 'UTF-8');
+                $tokens = [];
+                $total = $submode === 'time' ? max(24, (int) ceil($timeLimitSeconds * 3)) : 24;
+                for ($i = 0; $i < $total; $i++) {
+                    if ($difficulty >= 2 && $i % 5 === 4) {
+                        $tokens[] = (string) mt_rand(0, 9);
+                    } else {
+                        $letter = $letters[mt_rand(0, count($letters) - 1)];
+                        $tokens[] = $i % 2 === 0 ? $letter : mb_strtoupper($letter, 'UTF-8');
+                    }
+                }
+                $promptText = implode(' ', $tokens);
+            } elseif (in_array($mode, ['python', 'js'], true)) {
+                $language = 'en';
+                $pool = self::languageCodePool($mode, $difficulty);
+                $parts = [];
+                $repeat = $submode === 'time' ? max(4, (int) ceil($timeLimitSeconds / 15)) : 1;
+                for ($i = 0; $i < $repeat; $i++) {
+                    $parts[] = $pool[mt_rand(0, count($pool) - 1)];
+                }
+                $promptText = implode(' ', $parts);
+            } elseif ($mode === 'code') {
                 $pool = self::codePool($difficulty);
                 $parts = [];
                 $repeat = $submode === 'time' ? max(4, (int) ceil($timeLimitSeconds / 15)) : ($difficulty + 1);
@@ -394,6 +416,23 @@ final class TypingActivityPlugin implements ActivityPluginInterface
             1 => ['let count = 5; let total = count + 2;', 'const name = "Platform"; console.log(name);'],
             2 => ['const result = items.filter((x) => x.active).map((x) => x.id);', 'for (let i = 0; i < queue.length; i += 1) { processItem(queue[i]); }'],
             default => ['function clamp(value: number, min: number, max: number): number { return Math.min(max, Math.max(min, value)); }', 'async function syncOutbox(batch: EventEnvelope[]): Promise<void> { await client.publish(batch); }'],
+        };
+    }
+
+    /** @return list<string> */
+    private static function languageCodePool(string $mode, int $difficulty): array
+    {
+        if ($mode === 'python') {
+            return match ($difficulty) {
+                1 => ['print("Hello, world!")', 'for i in range(5): print(i)', 'total = 2 + 3 * 4'],
+                2 => ['def square(x): return x * x', 'numbers = [1, 2, 3, 4, 5]', 'result = [x * 2 for x in numbers]'],
+                default => ['def factorial(n): return 1 if n <= 1 else n * factorial(n - 1)', 'data = {k: v for k, v in items if v > 0}'],
+            };
+        }
+        return match ($difficulty) {
+            1 => ['let count = 5;', 'console.log(2 + 2);', 'let total = count + 2;'],
+            2 => ['const result = items.filter((x) => x.active);', 'for (let i = 0; i < list.length; i += 1) { total += list[i]; }', 'const sum = (a, b) => a + b;'],
+            default => ['const ids = items.filter((x) => x.active).map((x) => x.id);', 'function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }'],
         };
     }
 }

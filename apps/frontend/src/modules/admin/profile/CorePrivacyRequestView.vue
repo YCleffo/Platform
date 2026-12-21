@@ -12,11 +12,12 @@ import {
   type PrivacyResponse,
 } from '@/shared/api/core/privacy';
 import { ApiError } from '@/shared/api/errors';
-import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
 import { useAdminOperation } from '../useAdminOperation';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import PrivacyRequestStatus from '../privacy/PrivacyRequestStatus.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import PrivacyRequestResponse from '../privacy/PrivacyRequestResponse.vue';
@@ -174,32 +175,44 @@ watch(
 onBeforeUnmount(clearResponse);
 </script>
 <template>
-  <section class="core-privacy">
-    <AppPageHeader
-      :title="row ? label('type', row.requestType) : $t('corePrivacy.details')"
-      :back-to="{ name: 'admin-profile-privacy' }"
-      :back-label="$t('corePrivacy.back')"
-      :heading-level="2"
-      size="m"
+  <AppEntityPage
+    class="core-privacy"
+    :title="row ? label('type', row.requestType) : $t('corePrivacy.details')"
+    :back-to="{ name: 'admin-profile-privacy' }"
+    :back-label="$t('corePrivacy.back')"
+    :heading-level="2"
+    header-size="m"
+    :loading="loading && !row"
+    :error="!row ? (loadError ?? null) : null"
+    :error-kind="!row ? resolvePageErrorKind(error) : undefined"
+    @retry="load(response !== null)"
+  >
+    <template
+      v-if="row"
+      #status
     >
-      <template #actions>
-        <AppButton
-          icon="restart"
-          :label="$t('corePrivacy.refresh')"
-          variant="secondary"
-          :loading="loading"
-          :disabled="loading || busy"
-          @click="load(response !== null)"
-        />
-      </template>
-    </AppPageHeader>
+      <PrivacyRequestStatus :status="row.status" />
+    </template>
+    <template #actions>
+      <AppButton
+        icon="restart"
+        :label="$t('corePrivacy.refresh')"
+        variant="secondary"
+        :loading="loading"
+        :disabled="loading || busy"
+        @click="load(response !== null)"
+      />
+    </template>
     <AppContentState
-      :loading="loading && !row"
-      :loading-lines="5"
+      v-if="row && loadError"
       :error="loadError"
+      compact
     />
     <template v-if="row">
-      <PrivacyRequestDetails :request="row">
+      <PrivacyRequestDetails
+        :request="row"
+        :heading-level="3"
+      >
         <template #context>
           <p>
             {{ $t(self ? 'corePrivacy.forMyself' : 'corePrivacy.asRepresentative') }}
@@ -215,8 +228,10 @@ onBeforeUnmount(clearResponse);
         :response="response"
         :filename="`platform-privacy-${row.requestType.replace(/[^a-z0-9_-]/gi, '')}-${row.id}.json`"
       >
-        <AppCard class="core-privacy__card">
-          <h3>{{ $t('corePrivacy.responseTitle') }}</h3>
+        <AppPageSection
+          :title="$t('corePrivacy.responseTitle')"
+          :heading-level="3"
+        >
           <p>
             {{ $t(responseHint) }}
           </p>
@@ -265,22 +280,22 @@ onBeforeUnmount(clearResponse);
           >
             {{ $t('corePrivacy.downloadStarted') }}
           </p>
-        </AppCard>
+        </AppPageSection>
       </PrivacyRequestResponse>
-      <AppCard
-        v-else
-        class="core-privacy__card"
-      >
+      <AppPageSection v-else>
         <p>{{ $t('corePrivacy.noAutomaticResponse') }}</p>
-      </AppCard>
+      </AppPageSection>
     </template>
-    <AppConfirmDialog
-      v-model="confirmOpen"
-      :title="$t('corePrivacy.receive')"
-      :description="$t('corePrivacy.oneTimeWarning')"
-      :confirm-label="$t('corePrivacy.receive')"
-      :busy="busy"
-      @confirm="receive"
-    />
-  </section>
+    <template #overlays>
+      <AppConfirmDialog
+        v-if="row"
+        v-model="confirmOpen"
+        :title="$t('corePrivacy.receive')"
+        :description="$t('corePrivacy.oneTimeWarning')"
+        :confirm-label="$t('corePrivacy.receive')"
+        :busy="busy"
+        @confirm="receive"
+      />
+    </template>
+  </AppEntityPage>
 </template>

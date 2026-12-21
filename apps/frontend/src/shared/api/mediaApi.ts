@@ -1,4 +1,5 @@
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 import { watch } from 'vue';
 import {
   ApiError,
@@ -198,7 +199,35 @@ async function uploadMediaBinary(
   return parseXhrResponse(response.text) as UploadedMediaResult;
 }
 
+function requireFolder(payload: unknown, folderPath: string): void {
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    !('folderPath' in payload) ||
+    payload.folderPath !== folderPath
+  )
+    throw new ApiResponseError('/media/folders');
+}
+
 export const mediaApi = {
+  async createFolder(organizationId: string, folderPath: string): Promise<void> {
+    const payload = await coreAdminHttp.request<unknown>('/media/folders', {
+      method: 'POST',
+      headers: organizationHeaders(organizationId),
+      body: { folderPath },
+    });
+    requireFolder(payload, folderPath);
+  },
+
+  async deleteFolder(organizationId: string, folderPath: string): Promise<void> {
+    const payload = await coreAdminHttp.request<unknown>('/media/folders', {
+      method: 'DELETE',
+      headers: organizationHeaders(organizationId),
+      query: { folderPath },
+    });
+    requireFolder(payload, folderPath);
+  },
+
   async reserveUpload(
     organizationId: string,
     payload: {
@@ -207,12 +236,13 @@ export const mediaApi = {
       mime: string;
       sizeBytes: number;
       sha256: string;
+      folderPath?: string;
     },
   ): Promise<ReservedMediaUpload> {
     return coreAdminHttp.request<ReservedMediaUpload>('/media/reserve', {
       method: 'POST',
       body: payload,
-      headers: { 'X-Education-Organization': organizationId },
+      headers: organizationHeaders(organizationId),
     });
   },
 
@@ -224,7 +254,7 @@ export const mediaApi = {
     options?: { signal?: AbortSignal; onProgress?: (info: UploadProgressInfo) => void },
   ): Promise<UploadedMediaResult> {
     const headers = {
-      'X-Education-Organization': organizationId,
+      ...organizationHeaders(organizationId),
       'Content-Type': blob.type || 'application/octet-stream',
       'X-Content-Sha256': sha256,
     };
@@ -251,7 +281,7 @@ export const mediaApi = {
       {
         method: 'POST',
         body: {},
-        headers: organizationId ? { 'X-Education-Organization': organizationId } : undefined,
+        headers: organizationHeaders(organizationId),
       },
     );
   },
@@ -265,7 +295,7 @@ export const mediaApi = {
     return coreAdminHttp.request<MediaAsset>(`/media/${assetId}/confirm`, {
       method: 'POST',
       body: { metadata },
-      headers: { 'X-Education-Organization': organizationId },
+      headers: organizationHeaders(organizationId),
       signal,
     });
   },
@@ -279,7 +309,7 @@ export const mediaApi = {
   ): Promise<PlaybackInfo> {
     return coreAdminHttp.request<PlaybackInfo>(`/media/${assetId}/playback`, {
       method: 'GET',
-      headers: { 'X-Education-Organization': organizationId },
+      headers: organizationHeaders(organizationId),
       query: {
         ...(variant ? { variant } : {}),
         ...(original ? { original: '1' } : {}),
@@ -293,11 +323,22 @@ export const mediaApi = {
     assetId: string,
     signal?: AbortSignal,
   ): Promise<MediaAsset> {
-    return coreAdminHttp.request<MediaAsset>(`/media/${assetId}`, {
+    const path = `/media/${encodeURIComponent(assetId)}`;
+    const asset = await coreAdminHttp.request<MediaAsset>(path, {
       method: 'GET',
-      headers: { 'X-Education-Organization': organizationId },
+      headers: organizationHeaders(organizationId),
       signal,
     });
+    if (
+      !asset ||
+      asset.id !== assetId ||
+      typeof asset.originalName !== 'string' ||
+      typeof asset.status !== 'string' ||
+      typeof asset.kind !== 'string'
+    ) {
+      throw new ApiResponseError(path);
+    }
+    return asset;
   },
 
   async getWaveform(
@@ -325,7 +366,7 @@ export const mediaApi = {
     return coreAdminHttp.request<MediaListPage>('/media', {
       method: 'GET',
       signal,
-      headers: { 'X-Education-Organization': organizationId },
+      headers: organizationHeaders(organizationId),
       query,
     });
   },
@@ -334,7 +375,7 @@ export const mediaApi = {
     return coreAdminHttp.request<MediaAsset>(`/media/${encodeURIComponent(assetId)}/rename`, {
       method: 'POST',
       body: { name },
-      headers: { 'X-Education-Organization': organizationId },
+      headers: organizationHeaders(organizationId),
     });
   },
 
@@ -346,7 +387,7 @@ export const mediaApi = {
     return coreAdminHttp.request<MediaAsset>(`/media/${encodeURIComponent(assetId)}/move`, {
       method: 'POST',
       body: { folderPath },
-      headers: { 'X-Education-Organization': organizationId },
+      headers: organizationHeaders(organizationId),
     });
   },
 
@@ -358,11 +399,15 @@ export const mediaApi = {
     return coreAdminHttp.request<MediaAsset>(`/media/${encodeURIComponent(assetId)}/copy`, {
       method: 'POST',
       body: folderPath !== undefined ? { folderPath } : {},
-      headers: { 'X-Education-Organization': organizationId },
+      headers: organizationHeaders(organizationId),
     });
   },
 
-  async getDownloadUrl(organizationId: string, assetId: string, signal?: AbortSignal): Promise<string> {
+  async getDownloadUrl(
+    organizationId: string,
+    assetId: string,
+    signal?: AbortSignal,
+  ): Promise<string> {
     const playback = await this.getPlaybackUrl(organizationId, assetId, undefined, signal, true);
     const sep = playback.url.includes('?') ? '&' : '?';
     return `${playback.url}${sep}download=1`;
@@ -371,7 +416,7 @@ export const mediaApi = {
   async reprocessAsset(organizationId: string, assetId: string): Promise<MediaAsset> {
     return coreAdminHttp.request<MediaAsset>(`/media/${encodeURIComponent(assetId)}/reprocess`, {
       method: 'POST',
-      headers: { 'X-Education-Organization': organizationId },
+      headers: organizationHeaders(organizationId),
     });
   },
 
@@ -419,6 +464,7 @@ export const mediaApi = {
         mime,
         sizeBytes: blob.size,
         sha256,
+        ...(input.filePlacement?.folderPath ? { folderPath: input.filePlacement.folderPath } : {}),
       });
       signal.throwIfAborted();
       options?.onReserved?.(reserved);
@@ -433,9 +479,6 @@ export const mediaApi = {
             mimeType: mime,
             sizeBytes: blob.size,
             sha256,
-            ...(input.filePlacement.folderPath
-              ? { folderPath: input.filePlacement.folderPath }
-              : {}),
           }
         : input.durationSeconds !== undefined
           ? { durationSeconds: input.durationSeconds }

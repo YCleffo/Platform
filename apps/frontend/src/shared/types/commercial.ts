@@ -36,6 +36,7 @@ export interface CurrentUser {
   id: string;
   email: string;
   status: ControlUserStatus;
+  operator_access?: boolean;
   email_verified_at: string | null;
   last_login_at: string | null;
   created_at: string;
@@ -68,6 +69,7 @@ export interface CommercialAccountList {
 
 export interface CommercialAccountPermissions {
   read_account: boolean;
+  manage_account?: boolean;
   view_members: boolean;
   manage_members: boolean;
   manage_ownership: boolean;

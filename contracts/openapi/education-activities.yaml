@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Platform Education Activities and Achievements",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "description": "Core authentication, organization scope, current student/teacher authorization and private no-store responses. Typing 2.0 and Platform Logic extend the existing activity attempt engine. Fixed exercise/result snapshots preserve historical semantics. Final-text verification and client telemetry have distinct guarantees."
   },
   "servers": [
@@ -24,16 +24,13 @@
         "x-required-permission": "education.activities.manage",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Authorized private result.",
             "headers": {
@@ -141,16 +138,13 @@
         "x-required-permission": "education.activities.use",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Authorized private result.",
             "headers": {
@@ -258,13 +252,7 @@
         "x-required-permission": "education.activities.use",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "code",
@@ -280,6 +268,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "201": {
             "description": "Authorized private result.",
             "headers": {
@@ -404,13 +395,7 @@
         "x-required-permission": "education.activities.use",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -423,6 +408,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Authorized private result.",
             "headers": {
@@ -530,13 +518,7 @@
         "x-required-permission": "education.activities.use",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -549,6 +531,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Authorized private result.",
             "headers": {
@@ -666,13 +651,7 @@
         "x-required-permission": "education.activities.use",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -685,6 +664,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Authorized private result.",
             "headers": {
@@ -819,16 +801,13 @@
         "x-required-permission": "education.activities.use",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Authorized private result.",
             "headers": {
@@ -936,13 +915,7 @@
         "x-required-permission": "education.activities.use",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "from",
@@ -971,6 +944,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Authorized private result.",
             "headers": {
@@ -1078,13 +1054,7 @@
         "x-required-permission": "education.activities.manage",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1139,6 +1109,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Authorized private result.",
             "headers": {
@@ -1246,13 +1219,7 @@
         "x-required-permission": "education.activities.manage",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "code",
@@ -1268,6 +1235,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "201": {
             "description": "Authorized private result.",
             "headers": {
@@ -1385,13 +1355,7 @@
         "x-required-permission": "education.activities.manage",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1404,6 +1368,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Authorized private result.",
             "headers": {
@@ -1518,6 +1485,23 @@
     }
   },
   "components": {
+    "parameters": {
+      "Organization": {
+        "name": "X-Platform-Organization",
+        "in": "header",
+        "required": true,
+        "description": "Current organization UUID. X-Education-Organization is accepted for compatibility. All supplied organization values must agree. Access requires an active session and the appropriate membership.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "responses": {
+      "InvalidOrganization": {
+        "description": "The validation.failed error includes conflicting_organization_context or invalid_organization_context under error.meta (educationCode)."
+      }
+    },
     "securitySchemes": {
       "CoreBearer": {
         "type": "http",
@@ -1552,7 +1536,10 @@
               "sentences",
               "numbers",
               "code",
-              "accuracy"
+              "accuracy",
+              "keys",
+              "python",
+              "js"
             ],
             "default": "words"
           },

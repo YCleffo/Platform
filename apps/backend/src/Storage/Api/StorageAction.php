@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Storage\Api;
 
 use App\Api\Shared\ApiMessage;
+use App\Api\Shared\OrganizationInput;
 use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\DeviceManagement\Application\DeviceIdentity;
 use App\Storage\Application\StorageAccess;
+use App\Shared\Application\HttpError;
 use App\Storage\Application\StorageError;
 use App\Storage\Application\StorageService;
 use App\Storage\Infrastructure\StorageTransferService;
@@ -42,7 +44,7 @@ final readonly class StorageAction
             $agentDevice = $device instanceof DeviceIdentity ? $device->deviceId : null;
             if (str_starts_with($operation, 'transfer_') || str_starts_with($operation, 'agent_storage_transfer_')) {
                 $scope = $agentDevice !== null ? $service->transferScopeForDevice($agentDevice)
-                    : $access->studentScope(AuthenticatedIdentity::fromRequest($request), $request->getHeaderLine('X-Education-Organization'));
+                    : $access->studentScope(AuthenticatedIdentity::fromRequest($request), OrganizationInput::Header->resolve($request, required: false));
                 $transferOperation = str_replace('agent_storage_', '', $operation);
                 $result = match ($transferOperation) {
                     'transfer_start' => $transfers->start($scope, $body, $agentDevice),
@@ -79,7 +81,7 @@ final readonly class StorageAction
                 }
                 rewind($resource);
                 $actorScope = $agentDevice !== null ? null
-                    : $access->studentScope(AuthenticatedIdentity::fromRequest($request), $request->getHeaderLine('X-Education-Organization'));
+                    : $access->studentScope(AuthenticatedIdentity::fromRequest($request), OrganizationInput::Header->resolve($request, required: false));
                 try {
                     return $responses->success($service->uploadWithTicket(
                         $token,
@@ -95,7 +97,7 @@ final readonly class StorageAction
             if (in_array($operation, ['download', 'agent_storage_download'], true)) {
                 $token = (string) ($request->getQueryParams()['ticket'] ?? '');
                 $actorScope = $agentDevice !== null ? null
-                    : $access->studentScope(AuthenticatedIdentity::fromRequest($request), $request->getHeaderLine('X-Education-Organization'));
+                    : $access->studentScope(AuthenticatedIdentity::fromRequest($request), OrganizationInput::Header->resolve($request, required: false));
                 $file = $service->downloadWithTicket($token, $agentDevice, $actorScope);
                 $response = (new \HttpSoft\Message\Response(Status::OK))
                     ->withHeader('Content-Type', 'application/octet-stream')
@@ -118,7 +120,7 @@ final readonly class StorageAction
                 return $responses->success($result);
             }
             $identity = AuthenticatedIdentity::fromRequest($request);
-            $scope = $access->studentScope($identity, $request->getHeaderLine('X-Education-Organization'));
+            $scope = $access->studentScope($identity, OrganizationInput::Header->resolve($request, required: false));
             if ($request->getMethod() === 'GET') {
                 return $responses->success($service->read($operation, $scope, $request->getQueryParams(), $id));
             }
@@ -128,7 +130,7 @@ final readonly class StorageAction
             return $responses->success($service->write($operation, $scope, $body, $id, $identity))->withStatus(
                 $operation === 'ticket' ? 201 : 200,
             );
-        } catch (StorageError $error) {
+        } catch (StorageError|HttpError $error) {
             $code = match ($error->status) {
                 403 => ApiMessage::AUTH_PERMISSION_DENIED, 404 => ApiMessage::HTTP_NOT_FOUND,
                 503 => ApiMessage::HTTP_SERVICE_UNAVAILABLE, default => ApiMessage::VALIDATION_FAILED,

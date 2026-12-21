@@ -1,0 +1,246 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Foundation;
+
+use App\Activity\Application\ActivityEngineService;
+use App\Chat\Application\ChatService;
+use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Organization\Application\OrganizationRepository;
+use App\Education\Application\ParentReadService;
+use App\Notifications\Application\NotificationsService;
+use App\Shared\Application\HttpError;
+use App\Workspace\Application\WorkspaceDashboardService;
+use App\Workspace\Application\WorkspaceSearchService;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+require_once __DIR__ . '/HomeworkFixture.php';
+
+final class WorkspaceProviderTest extends HomeworkFixture
+{
+    private WorkspaceDashboardService $dashboard;
+    private WorkspaceSearchService $search;
+    private string $org;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->db->createCommand(
+            "UPDATE core.modules SET enabled=true,enabled_at=now(),disabled_at=NULL
+             WHERE code IN ('workspace','activity','chat','notifications','device_management')",
+        )->execute();
+        $this->dashboard = $this->container->get(WorkspaceDashboardService::class);
+        $this->search = $this->container->get(WorkspaceSearchService::class);
+        $this->org = $this->teacher->organizationId;
+    }
+
+    private function teacherIdentity(?string $extraRole = null): AuthenticatedIdentity
+    {
+        $roles = ['education.teacher'];
+        if ($extraRole !== null) {
+            $roles[] = $extraRole;
+            $this->db->createCommand(
+                'INSERT INTO core.account_roles(account_id,role_id)
+                 SELECT CAST(:account AS uuid),id FROM core.roles WHERE code=:role',
+                [':account' => $this->teacher->accountId, ':role' => $extraRole],
+            )->execute();
+        }
+        return new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, $this->id(), $roles, [], 'en-US', 'UTC');
+    }
+
+    private function denied(callable $action, int ...$statuses): void
+    {
+        try {
+            $action();
+            self::fail('The requested resource should be unavailable.');
+        } catch (HttpError $error) {
+            self::assertContains($error->status, $statuses);
+        }
+    }
+
+    private function blockMembership(string $person): void
+    {
+        $count = $this->db->createCommand(
+            "INSERT INTO core.privacy_processing_blocks(subject_person_id,scope_type,resource_type,resource_id,
+                 reason_code,created_by_account_id,started_at)
+             SELECT person_id,'resource','core.organization_membership',id,'subject_request',CAST(:actor AS uuid),now()-interval '1 minute'
+             FROM core.organization_memberships
+             WHERE person_id=CAST(:person AS uuid) AND organization_id=CAST(:org AS uuid) AND status='active'",
+            [':actor' => $this->teacher->accountId, ':person' => $person, ':org' => $this->org],
+        )->execute();
+        self::assertSame(1, $count);
+    }
+
+    public function testAdminDoesNotInheritAnotherTeachersDevicesOrGroups(): void
+    {
+        $admin = $this->teacherIdentity('core.admin');
+        $this->education->write('create_group', $this->colleague, ['name' => 'OutsideClassroom']);
+        $install = function (string $account, string $owner, int $count): array {
+            return $this->db->createCommand(
+                "INSERT INTO device_management.devices(organization_id,owner_account_id,owner_person_id,name,number,status)
+                 SELECT CAST(:org AS uuid),CAST(:account AS uuid),CAST(:owner AS uuid),'WorkspaceTools '||i,i::text,'AVAILABLE'
+                 FROM generate_series(1,CAST(:count AS int)) i RETURNING id::text",
+                [':org' => $this->org, ':account' => $account, ':owner' => $owner, ':count' => $count],
+            )->queryColumn();
+        };
+        $owned = $install($this->teacher->accountId, $this->teacher->personId, 11);
+        $foreign = $install($this->colleague->accountId, $this->colleague->personId, 1);
+        $dashboard = $this->dashboard->getDashboard($admin, $this->org);
+        $widgets = array_column($dashboard['widgets'], 'data', 'id');
+        self::assertSame(11, $dashboard['summary']['deviceAlerts']);
+        self::assertCount(10, $widgets['device_management.alerts']['items']);
+        self::assertSame([$this->group['id']], array_column($widgets['education.overview']['currentGroups'], 'id'));
+        self::assertNotContains($foreign[0], array_column($widgets['device_management.alerts']['items'], 'id'));
+        $devices = $this->search->search($admin, $this->org, ['q' => 'WorkspaceTools', 'category' => 'devices', 'limit' => 20]);
+        self::assertSame(11, $devices['total']);
+        self::assertEqualsCanonicalizing($owned, array_column($devices['items'], 'entityId'));
+        foreach ($devices['items'] as $item) {
+            self::assertSame('/devices?deviceId=' . $item['entityId'], $item['route']);
+            self::assertStringContainsString('OFFLINE', $item['subtitle']);
+        }
+        $groups = $this->search->search($admin, $this->org, ['q' => 'OutsideClassroom', 'category' => 'groups']);
+        self::assertSame(0, $groups['total']);
+        $this->db->createCommand("UPDATE core.modules SET enabled=false,disabled_at=now() WHERE code='education'")->execute();
+        $hidden = $this->search->search($admin, $this->org, ['q' => 'WorkspaceTools', 'category' => 'devices']);
+        self::assertSame(0, $hidden['total']);
+        self::assertNotContains('/devices', array_column($this->dashboard->getDashboard($admin, $this->org)['quickActions'], 'route'));
+    }
+
+    public function testPublicNameAndActiveMembershipApplyToDirectoryAndEducation(): void
+    {
+        $admin = $this->teacherIdentity('core.admin');
+        $this->db->createCommand(
+            "UPDATE core.persons SET display_name='OpenAlias', given_name='HiddenMoniker', family_name='SealedSurname'
+             WHERE id=CAST(:person AS uuid)",
+            [':person' => $this->learner['personId']],
+        )->execute();
+        foreach (['people', 'students'] as $category) {
+            $hidden = $this->search->search($admin, $this->org, ['q' => 'HiddenMoniker', 'category' => $category]);
+            self::assertSame(0, $hidden['total']);
+            $named = $this->search->search($admin, $this->org, ['q' => 'OpenAlias', 'category' => $category]);
+            self::assertSame(1, $named['total']);
+            self::assertSame('OpenAlias', $named['items'][0]['title']);
+            self::assertSame('OpenAlias', $named['items'][0]['snippet']);
+            self::assertSame($category === 'people' ? '/admin/persons' : '/students/' . $this->learner['id'], $named['items'][0]['route']);
+        }
+        $this->blockMembership($this->learner['personId']);
+        $denied = $this->search->search($admin, $this->org, ['q' => 'OpenAlias']);
+        self::assertSame(0, $denied['total']);
+        self::assertSame([], $denied['items']);
+        $dashboard = $this->dashboard->getDashboard($admin, $this->org);
+        $widgets = array_column($dashboard['widgets'], 'data', 'id');
+        self::assertSame(1, $widgets['education.overview']['currentGroups'][0]['studentCount']);
+    }
+
+    public function testChildSelectionDoesNotMixTeacherOrPersonalData(): void
+    {
+        $parent = $this->teacherIdentity('education.parent');
+        $child = $this->learner['id'];
+        $this->db->createCommand(
+            "INSERT INTO education.student_guardians(organization_id,student_id,guardian_person_id,relationship,status,confirmed_at,confirmed_by_account_id)
+             VALUES(CAST(:org AS uuid),CAST(:child AS uuid),CAST(:person AS uuid),'guardian','confirmed',now(),CAST(:teacher AS uuid))",
+            [':org' => $this->org, ':child' => $child, ':person' => $parent->personId, ':teacher' => $this->colleague->accountId],
+        )->execute();
+        $this->db->createCommand(
+            'INSERT INTO education.parent_accounts(organization_id,guardian_person_id,account_id)
+             VALUES(CAST(:org AS uuid),CAST(:person AS uuid),CAST(:account AS uuid))',
+            [':org' => $this->org, ':person' => $parent->personId, ':account' => $parent->accountId],
+        )->execute();
+        $this->container->get(NotificationsService::class)->notify(
+            $this->org,
+            $this->teacher->personId,
+            'homework',
+            'homework_published',
+            'Private teacher notice',
+        );
+        $personal = $this->dashboard->getDashboard($parent, $this->org);
+        self::assertContains('/groups/new', array_column($personal['quickActions'], 'route'));
+        self::assertGreaterThanOrEqual(1, $personal['summary']['unreadNotifications']);
+        $storedScope = $this->access->parentScope($parent, $this->org, $child);
+        $family = $this->dashboard->getDashboard($parent, $this->org, $child);
+        $widgets = array_column($family['widgets'], 'data', 'id');
+        self::assertEqualsCanonicalizing(['notifications.unread', 'education.overview'], array_keys($widgets));
+        self::assertSame([], $widgets['education.overview']['currentGroups']);
+        self::assertSame([], $widgets['notifications.unread']['items']);
+        self::assertSame(0, $family['summary']['unreadNotifications']);
+        $selection = '?child=' . $child . '&organization=' . $this->org;
+        self::assertEqualsCanonicalizing(['/parent/notifications' . $selection, '/parent/home' . $selection], array_column($family['quickActions'], 'route'));
+        $this->denied(fn() => $this->dashboard->getDashboard($parent, $this->org, $this->peer['id']), 403, 404);
+        $this->denied(fn() => $this->dashboard->getDashboard($parent, $this->org, $child, true), 422);
+        $this->blockMembership($this->learner['personId']);
+        $this->denied(fn() => $this->dashboard->getDashboard($parent, $this->org, $child), 403, 404);
+        $this->rejection([403, 404], fn() => $this->container->get(ParentReadService::class)->activityOverview($storedScope));
+    }
+
+    public function testArchivedChatIsExcludedFromDashboardAndSearch(): void
+    {
+        $teacher = $this->teacherIdentity();
+        $chat = $this->container->get(ChatService::class);
+        $room = $chat->createRoom($teacher, $this->org, [
+            'roomType' => 'group', 'title' => 'ArchivedOrchid', 'memberPersonIds' => [$teacher->personId],
+        ]);
+        $chat->sendMessage($teacher, $this->org, $room['id'], ['body' => 'ArchivedOrchid']);
+        $before = $this->search->search($teacher, $this->org, ['q' => 'ArchivedOrchid']);
+        self::assertContains('chat.room', array_column($before['items'], 'entityType'));
+        self::assertContains('chat.message', array_column($before['items'], 'entityType'));
+        $chat->updateRoomPreferences($teacher, $this->org, $room['id'], ['archived' => true]);
+        $after = $this->search->search($teacher, $this->org, ['q' => 'ArchivedOrchid']);
+        self::assertSame(0, $after['facets']['chats']);
+        self::assertSame(0, $after['facets']['messages']);
+        $dashboard = $this->dashboard->getDashboard($teacher, $this->org);
+        self::assertSame(0, $dashboard['summary']['chatRooms']);
+    }
+
+    public static function restrictions(): array
+    {
+        return [['membership'], ['privacy']];
+    }
+
+    #[DataProvider('restrictions')]
+    public function testParticipantRestrictionPrecedesReviewPaginationAndWrites(string $reason): void
+    {
+        $teacher = $this->teacherIdentity();
+        $engine = $this->container->get(ActivityEngineService::class);
+        $activity = $engine->createActivity($teacher, $this->org, [
+            'pluginCode' => 'platform-typing', 'title' => 'Teacher assessment', 'publish' => true,
+        ]);
+        $seed = function (array $participant, int $count) use ($activity): array {
+            return $this->db->createCommand(
+                "INSERT INTO activity.attempts(organization_id,activity_id,version_id,participant_person_id,participant_account_id,
+                                              state,started_at,submitted_at)
+                 SELECT i.organization_id,i.id,i.active_version_id,CAST(:person AS uuid),CAST(:account AS uuid),
+                        'PENDING_REVIEW',now()-interval '2 hours',now()-interval '1 hour'+n*interval '1 second'
+                 FROM activity.items i CROSS JOIN generate_series(1,CAST(:count AS int)) n
+                 WHERE i.id=CAST(:activity AS uuid) RETURNING id::text",
+                [':person' => $participant['personId'], ':account' => $participant['accountId'], ':count' => $count, ':activity' => $activity['id']],
+            )->queryColumn();
+        };
+        $visible = $seed($this->peer, 1);
+        $hidden = $seed($this->learner, 205);
+        $attempt = $hidden[204];
+        $before = $engine->listActivityAttempts($teacher, $this->org, $activity['id']);
+        self::assertCount(200, $before['items']);
+        self::assertSame($attempt, $before['items'][0]['id']);
+        self::assertSame('PENDING_REVIEW', $engine->getAttempt($teacher, $this->org, $attempt)['state']);
+        if ($reason === 'membership') {
+            self::assertNotNull($this->container->get(OrganizationRepository::class)->leave($this->org, $this->learner['personId']));
+        } else {
+            $this->blockMembership($this->learner['personId']);
+        }
+        $after = $engine->listActivityAttempts($teacher, $this->org, $activity['id']);
+        self::assertSame($visible, array_column($after['items'], 'id'));
+        $dashboard = $this->dashboard->getDashboard($teacher, $this->org);
+        $widgets = array_column($dashboard['widgets'], 'data', 'id');
+        self::assertSame($visible, array_column($widgets['education.overview']['pendingManualGrading'], 'attemptId'));
+        $this->denied(fn() => $engine->getAttempt($teacher, $this->org, $attempt), 403);
+        $this->denied(fn() => $engine->reviewAttempt($teacher, $this->org, $attempt, ['rawScore' => 0]), 403);
+        $this->denied(fn() => $engine->regradeAttempt($teacher, $this->org, $attempt), 403);
+        $this->denied(fn() => $engine->publishAttemptResults($teacher, $this->org, $attempt), 403);
+        $this->denied(fn() => $engine->invalidateAttempt($teacher, $this->org, $attempt), 403);
+        self::assertSame(205, (int) $this->db->createCommand(
+            "SELECT count(*) FROM activity.attempts WHERE participant_person_id=CAST(:person AS uuid) AND state='PENDING_REVIEW'",
+            [':person' => $this->learner['personId']],
+        )->queryScalar());
+    }
+}

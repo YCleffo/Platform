@@ -29,6 +29,7 @@ class ColumnDefinition(TypedDict):
     default: str | None
     identity: str
     generated: str
+    generated_expression: NotRequired[str]
     comment: str | None
 
 

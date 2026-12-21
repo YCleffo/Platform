@@ -5,7 +5,7 @@ import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { coreConfiguration, type CoreModule } from '@/shared/api/core/configuration';
 import { ApiError } from '@/shared/api/errors';
-import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
 import { formatDateTime } from '@/shared/formatting/date';
 import { useAdminOperation } from './useAdminOperation';
 import { useConfigCollection } from './configuration/useConfigCollection';
@@ -231,6 +231,12 @@ watch(
     width="wide"
     :title="selected?.name ?? t('admin.modules')"
     :loading="detailBusy"
+    back-action
+    :back-label="t('configuration.backModules')"
+    :back-disabled="busy"
+    :access-denied="!canRead"
+    :error-kind="resolvePageErrorKind(detailError)"
+    @back="back"
     :error="detailError ? resolveErrorMessage(detailError) : null"
     :metadata="metadata"
     @retry="refresh"
@@ -242,14 +248,6 @@ watch(
       {{ selected.description }}
     </template>
     <template #actions>
-      <AppButton
-        leading-icon="arrow-left"
-        variant="secondary"
-        :disabled="busy"
-        @click="back"
-      >
-        {{ t('configuration.backModules') }}
-      </AppButton>
       <AppButton
         icon="restart"
         :label="t('configuration.refresh')"

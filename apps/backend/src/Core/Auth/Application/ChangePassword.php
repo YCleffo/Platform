@@ -62,14 +62,11 @@ final readonly class ChangePassword
         }
         $hash = $this->tokens->hashHex($challengeToken);
         $challenge = $this->challenges->findActiveBySecretHashHex($hash);
-        if ($challenge === null || $challenge->challengeType !== 'password_change_required'
-            || $challenge->accountId === null
-            || ($challenge->payload['purpose'] ?? null) !== 'password_change'
-            || ($challenge->payload['clientBinding'] ?? null) !== AuthenticationFlowService::clientBinding($context)) {
+        if ($challenge === null || $challenge->challengeType !== 'password_change_required' || $challenge->accountId === null) {
             throw new PasswordChangeRejectedException();
         }
-        $method = $challenge->payload['firstFactor'] ?? null;
-        if (!is_string($method)) {
+        $firstFactor = $this->authenticationFlow->challengedFirstFactor($challenge, $context, 'password_change');
+        if ($firstFactor === null) {
             throw new PasswordChangeRejectedException();
         }
         try {
@@ -90,7 +87,12 @@ final readonly class ChangePassword
             $this->challenges->registerFailedAttempt($challenge->id);
             throw $exception;
         }
-        return $this->authenticationFlow->completeFirstFactor($challenge->accountId, $method, $context);
+        return $this->authenticationFlow->completeFirstFactor(
+            $challenge->accountId,
+            $firstFactor['method'],
+            $context,
+            $firstFactor['reference'],
+        );
     }
 
     private static function validateNewPassword(string $newPassword): void

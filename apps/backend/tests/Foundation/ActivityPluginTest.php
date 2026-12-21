@@ -88,6 +88,24 @@ final class ActivityPluginTest extends TestCase
         $this->assertSame(6.0, (float) $eval['rawScore']);
     }
 
+    public function testAdditionalTypingLessonsUseServerPromptsAndExistingRewardPolicy(): void
+    {
+        $plugin = $this->registry->get('platform-typing');
+        foreach (['keys', 'python', 'js'] as $mode) {
+            $config = ActivityCode::toCanonicalConfig($this->registry, 'platform-typing', [
+                'mode' => $mode, 'submode' => 'words', 'language' => 'ru', 'difficulty' => 2,
+            ], true);
+            $exercise = $plugin->generateExercise($config, 215);
+            $this->assertSame($exercise, $plugin->generateExercise($config, 215));
+            $this->assertSame($mode === 'keys' ? 'ru' : 'en', $exercise['language']);
+            $this->assertNotSame('', $exercise['promptText']);
+            $result = $plugin->evaluate($config, $exercise, ['typedText' => $exercise['promptText'], 'elapsedSeconds' => 15]);
+            $this->assertSame(100.0, $result['percentage']);
+            $this->assertSame($mode, $result['metrics']['mode']);
+            $this->assertSame(0, \App\Activity\Application\TypingIncentive::award(1, $result));
+        }
+    }
+
     public function testMemoryPluginGenerationAndEvaluation(): void
     {
         $plugin = $this->registry->get('platform-memory');

@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import AppMetricCard from '@/shared/ui/data/AppMetricCard.vue';
+import AppMetricGrid from '@/shared/ui/data/AppMetricGrid.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { useEducationFeedback } from '../resources';
 import { computed, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import {
   addCalendarDays,
   calendarWeek,
@@ -22,6 +24,7 @@ import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
 import { formatNumber, formatPercent, formatUnit } from '@/shared/formatting/number';
 import { actT } from '@/modules/activity/activityI18n';
 import UniversalMessenger from '@/modules/chat/UniversalMessenger.vue';
+import { chatLocation } from '@/modules/chat/chatLocation';
 import NotificationsCenterView from '@/modules/notifications/NotificationsCenterView.vue';
 import { useEducationI18n } from '../i18n';
 import { useParentResource } from '../parent/resources';
@@ -56,8 +59,20 @@ interface SectionData {
 }
 
 const route = useRoute();
-// The two layouts own distinct sessions. Only the active layout can supply a data source.
+const router = useRouter();
+// The active layout supplies the authorized family or student context.
 const family = route.meta.parentSection ? useParentWorkspace() : null;
+const familyThread = computed(() => {
+  const child = family?.child;
+  if (!child || (route.query.child && route.query.child !== child.id)) return '';
+  if (route.query.organization && route.query.organization !== child.organizationId) return '';
+  return typeof route.query.thread === 'string' ? route.query.thread : '';
+});
+function openFamilyThread(id = ''): void {
+  const child = family?.child;
+  if (!child || familyThread.value === id) return;
+  void router.push(chatLocation({ child: child.id, organization: child.organizationId }, id));
+}
 const { t, locale } = useEducationI18n();
 const section = computed(() =>
   String(family ? route.meta.parentSection : route.meta.studentSection),
@@ -236,9 +251,20 @@ const lessonLink = family
 </script>
 
 <template>
+  <NotificationsCenterView
+    v-if="section === 'notifications' && family?.child && family.context"
+    :heading-level="1"
+    :key="`${family.selectedKey}:${family.revision}`"
+    :organization-id="family.child.organizationId"
+    :person-id="family.context.personId"
+    :timezone="timezone"
+    :parent-student-id="family.child.id"
+    @access-denied="family.denyChild()"
+  />
   <AppPage
+    v-else
     width="full"
-    :contained-body="section === 'messages' || section === 'notifications'"
+    :contained-body="section === 'messages'"
   >
     <template
       v-if="!['notifications', 'messages'].includes(section)"
@@ -292,18 +318,8 @@ const lessonLink = family
       :lesson-link="lessonLink"
     />
     <template v-else>
-      <NotificationsCenterView
-        v-if="section === 'notifications' && family?.child && family.context"
-        :heading-level="1"
-        :key="`${family.selectedKey}:${family.revision}`"
-        :organization-id="family.child.organizationId"
-        :person-id="family.context.personId"
-        :timezone="timezone"
-        :parent-student-id="family.child.id"
-        @access-denied="family.denyChild()"
-      />
       <UniversalMessenger
-        v-else-if="section === 'messages' && family?.child && family.context"
+        v-if="section === 'messages' && family?.child && family.context"
         :heading-level="1"
         :key="family.selectedKey"
         :organization-id="family.child.organizationId"
@@ -311,7 +327,12 @@ const lessonLink = family
         context-type="student"
         :context-id="family.child.id"
         :timezone="timezone"
-        :initial-room-id="typeof route.query.thread === 'string' ? route.query.thread : ''"
+        :initial-room-id="familyThread"
+        :initial-message-id="
+          familyThread && typeof route.query.messageId === 'string' ? route.query.messageId : ''
+        "
+        @select-room="openFamilyThread"
+        @close-room="openFamilyThread()"
       />
       <AppPageSection v-if="(hasCalendar && family) || section === 'schedule'">
         <AppFormPage
@@ -415,32 +436,24 @@ const lessonLink = family
             <CurriculumProgressList :programs="data.familyProgress.programs" />
           </AppPageSection>
           <AppPageSection :title="t('education.homework')">
-            <p>
-              {{
-                t('education.parentHomeworkTotal', { count: data.familyProgress.homework.total })
-              }}
-            </p>
-            <p>
-              {{
-                t('education.parentHomeworkSubmitted', {
-                  count: data.familyProgress.homework.submitted,
-                })
-              }}
-            </p>
-            <p>
-              {{
-                t('education.parentHomeworkReviewed', {
-                  count: data.familyProgress.homework.reviewed,
-                })
-              }}
-            </p>
-            <p>
-              {{
-                t('education.parentHomeworkReturned', {
-                  count: data.familyProgress.homework.returned,
-                })
-              }}
-            </p>
+            <AppMetricGrid density="compact">
+              <AppMetricCard
+                :label="t('education.parentHomeworkTotal')"
+                :value="formatNumber(data.familyProgress.homework.total, locale)"
+              />
+              <AppMetricCard
+                :label="t('education.parentHomeworkSubmitted')"
+                :value="formatNumber(data.familyProgress.homework.submitted, locale)"
+              />
+              <AppMetricCard
+                :label="t('education.parentHomeworkReviewed')"
+                :value="formatNumber(data.familyProgress.homework.reviewed, locale)"
+              />
+              <AppMetricCard
+                :label="t('education.parentHomeworkReturned')"
+                :value="formatNumber(data.familyProgress.homework.returned, locale)"
+              />
+            </AppMetricGrid>
           </AppPageSection>
         </template>
         <template v-else>

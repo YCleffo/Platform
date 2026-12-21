@@ -1,30 +1,32 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
+import { computed, onBeforeUnmount, watch } from 'vue';
+import { getSessionPrincipal, sessionEpoch } from '@/core/auth/session';
 import { RouterView, useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAccountStore } from '@/core/account/accountStore';
-import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { ApiError } from '@/shared/api/errors';
-import { Inbox, Message } from '@/shared/ui/icons';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AccountStatus from './AccountStatus.vue';
 import AccountSwitcher from './AccountSwitcher.vue';
 
 const store = useAccountStore();
-const adminAuth = useAdminAuthStore();
 const route = useRoute();
 const { t } = useI18n();
 
 const accountId = computed(() => String(route.params.accountId ?? ''));
-const detail = computed(() => store.accountDetail);
+const detail = computed(() =>
+  store.accountDetail?.id === accountId.value ? store.accountDetail : null,
+);
 const notFound = computed(
   () => store.detailError instanceof ApiError && store.detailError.status === 404,
 );
 const accessDenied = computed(
-  () => store.detailError instanceof ApiError && store.detailError.status === 403,
+  () =>
+    (store.detailError instanceof ApiError && store.detailError.status === 403) ||
+    (!!store.accountDetail &&
+      (!detail.value || !tabItems.value.some((tab) => tab.value === activeTab.value))),
 );
 const errorText = computed(() =>
   store.detailError === null || notFound.value || accessDenied.value
@@ -35,7 +37,7 @@ const canViewMembers = computed(() => detail.value?.permissions.view_members ===
 const canManageInvitations = computed(() => detail.value?.permissions.manage_members === true);
 const canManageBilling = computed(() => detail.value?.permissions.manage_billing === true);
 const canReadAccount = computed(() => detail.value?.permissions.read_account === true);
-const canViewAudit = computed(() => detail.value?.permissions.manage_members === true);
+const canViewAudit = computed(() => detail.value?.permissions.manage_account === true);
 const activeTab = computed(() => String(route.name ?? 'account-overview'));
 const tabItems = computed<AppTabItem[]>(() => {
   if (!detail.value) return [];
@@ -93,20 +95,14 @@ const tabItems = computed<AppTabItem[]>(() => {
 });
 
 watch(
-  accountId,
-  (id) => {
-    if (id !== '') {
-      void store.loadAccount(id);
-    }
+  [accountId, sessionEpoch],
+  ([id]) => {
+    if (!id || !getSessionPrincipal()) return;
+    void store.loadAccount(id);
+    if (store.accounts.length === 0 && !store.loading) void store.loadPage(0);
   },
   { immediate: true },
 );
-
-onMounted(() => {
-  if (store.accounts.length === 0 && !store.loading) {
-    void store.loadPage(0);
-  }
-});
 
 onBeforeUnmount(() => {
   store.invalidateAccount();
@@ -117,7 +113,7 @@ onBeforeUnmount(() => {
   <AppEntityPage
     class="account-layout"
     :title="detail?.display_name ?? $t('account.details')"
-    :loading="store.detailLoading || (detail === null && store.detailError === null)"
+    :loading="store.detailLoading || (store.accountDetail === null && store.detailError === null)"
     :error="errorText"
     :not-found="notFound"
     :not-found-message="$t('account.notFoundOrNoAccess')"
@@ -154,26 +150,6 @@ onBeforeUnmount(() => {
         :current-id="detail.id"
         :current-name="detail.display_name"
       />
-      <template v-if="detail && adminAuth.isAuthenticated">
-        <AppIconButton
-          :label="$t('navigation.chat')"
-          :to="{ name: 'universal-chat' }"
-        >
-          <Message
-            size="var(--icon-control)"
-            aria-hidden="true"
-          />
-        </AppIconButton>
-        <AppIconButton
-          :label="$t('nav.notifications')"
-          :to="{ name: 'universal-notifications' }"
-        >
-          <Inbox
-            size="var(--icon-control)"
-            aria-hidden="true"
-          />
-        </AppIconButton>
-      </template>
     </template>
     <RouterView />
   </AppEntityPage>

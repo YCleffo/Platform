@@ -9,6 +9,49 @@ import AppSearchField from './AppSearchField.vue';
 const flushReset = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('AppInput', () => {
+  it('focuses an available first field once and preserves the next keyboard selection', async () => {
+    const next = document.createElement('button');
+    document.body.append(next);
+    const wrapper = mount(AppInput, {
+      attachTo: document.body,
+      props: { id: 'login', type: 'email', autofocus: true, disabled: true },
+      global: { plugins: [i18n] },
+    });
+    try {
+      const field = wrapper.get('input').element;
+      await nextTick();
+      expect(document.activeElement).not.toBe(field);
+      await wrapper.setProps({ disabled: false });
+      expect(document.activeElement).toBe(field);
+      next.focus();
+      await wrapper.setProps({ disabled: true });
+      await wrapper.setProps({ disabled: false });
+      expect(document.activeElement).toBe(next);
+    } finally {
+      wrapper.unmount();
+      next.remove();
+    }
+  });
+
+  it('does not take focus from a user who moved on while a form was loading', async () => {
+    const next = document.createElement('button');
+    document.body.append(next);
+    const wrapper = mount(AppPasswordInput, {
+      attachTo: document.body,
+      attrs: { autofocus: true },
+      props: { id: 'password', disabled: true },
+      global: { plugins: [i18n] },
+    });
+    try {
+      next.focus();
+      await wrapper.setProps({ disabled: false });
+      expect(document.activeElement).toBe(next);
+    } finally {
+      wrapper.unmount();
+      next.remove();
+    }
+  });
+
   it('uses the shared default size for password and search fields', () => {
     const global = { plugins: [i18n] };
     const input = mount(AppInput, { props: { id: 'regular' } });

@@ -57,6 +57,7 @@ use function dirname;
 use function PHPUnit\Framework\assertFalse;
 use function PHPUnit\Framework\assertSame;
 use function PHPUnit\Framework\assertTrue;
+use function PHPUnit\Framework\fail;
 
 final readonly class PrivacyIdentityErasureCest
 {
@@ -126,6 +127,16 @@ final readonly class PrivacyIdentityErasureCest
 
     public function realSubjectErasureAnonymizesRootsAfterDependants(FunctionalTester $tester): void
     {
+        $this->eraseSubject(false);
+    }
+
+    public function unnamedSubjectKeepsAnEmptyLegalSnapshotAcrossAnonymization(FunctionalTester $tester): void
+    {
+        $this->eraseSubject(true);
+    }
+
+    private function eraseSubject(bool $unnamed): void
+    {
         $container = (new HttpApplicationRunner(
             rootPath: dirname(__DIR__, 2),
             environment: Environment::appEnv(),
@@ -134,10 +145,15 @@ final readonly class PrivacyIdentityErasureCest
         $transaction = $db->beginTransaction();
         try {
             $subject = (string) $db->createCommand(<<<'SQL'
-                INSERT INTO core.persons (given_name, family_name, middle_name, display_name, birth_date)
-                VALUES ('UniqueFirst49', 'UniqueLast49', 'UniqueMiddle49', 'UniqueDisplay49',
-                    '1987-06-13') RETURNING id::text
-                SQL)->queryScalar();
+                INSERT INTO core.persons (given_name, family_name, middle_name, display_name, birth_date, personal_name_pending)
+                VALUES (:given, :family, :middle, 'UniqueDisplay49', '1987-06-13', CAST(:pending AS boolean))
+                RETURNING id::text
+                SQL, [
+                ':given' => $unnamed ? '' : 'UniqueFirst49',
+                ':family' => $unnamed ? '' : 'UniqueLast49',
+                ':middle' => $unnamed ? null : 'UniqueMiddle49',
+                ':pending' => $unnamed ? 'true' : 'false',
+            ])->queryScalar();
             $account = (string) $db->createCommand(<<<'SQL'
                 INSERT INTO core.accounts (person_id, account_type, status, label, last_login_at)
                 VALUES (CAST(:subject AS uuid), 'human', 'active', 'UniqueAccount49', now())
@@ -371,6 +387,8 @@ final readonly class PrivacyIdentityErasureCest
                 ['informationSystemName' => 'Core', 'informationSystemCode' => 'core',
                     'destructionMethod' => 'transactional_delete'],
             );
+            $legalName = $unnamed ? '' : 'UniqueLast49 UniqueFirst49 UniqueMiddle49';
+            assertSame($legalName, $legal->subjectName($caseId, $subject));
             $executor = new ErasureExecutor(
                 $db,
                 $clock,
@@ -424,6 +442,18 @@ final readonly class PrivacyIdentityErasureCest
             assertSame('archived', $person['status']);
             assertSame('Anonymized', $person['given_name']);
             assertSame('Person', $person['family_name']);
+            assertTrue(in_array($person['personal_name_pending'], [false, 0, '0', 'f'], true));
+            assertSame($legalName, $legal->subjectName($caseId, $subject));
+            assertSame([$legalName], $db->createCommand(
+                'SELECT DISTINCT subject_name FROM core.privacy_legal_destruction_packages WHERE case_id = CAST(:id AS uuid)',
+                [':id' => $caseId],
+            )->queryColumn());
+            try {
+                $legal->subjectName($caseId, $account);
+                fail('A snapshot must not resolve a different or missing subject.');
+            } catch (\DomainException $exception) {
+                assertSame('Legal destruction subject identity is unavailable.', $exception->getMessage());
+            }
             foreach (['middle_name', 'display_name', 'birth_date'] as $field) {
                 assertSame(null, $person[$field]);
             }

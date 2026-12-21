@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppForm from './AppForm.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 
 interface Props {
   title: string;
   error?: string | null;
   centered?: boolean;
   nativeValidation?: boolean;
+  submitting?: boolean;
+  submitDisabled?: boolean;
 }
 
 withDefaults(defineProps<Props>(), {
@@ -28,19 +32,22 @@ const emit = defineEmits<{ submit: [] }>();
       <slot name="icon" />
     </div>
     <AppPageHeader :title="title" />
-    <p
-      v-if="error"
-      class="app-form-shell__error"
-      role="alert"
-    >
-      {{ error }}
-    </p>
+    <AppErrorState
+      v-if="error && !$slots.form"
+      :message="error"
+      inline
+    />
     <div class="app-form-shell__body">
-      <form
+      <AppForm
         v-if="$slots.form"
         class="app-form-shell__form"
-        :novalidate="!nativeValidation"
-        @submit.prevent="emit('submit')"
+        :action-error="error"
+        :native-validation="nativeValidation"
+        :submitting="submitting"
+        :submit-disabled="submitDisabled"
+        :show-actions="false"
+        compact
+        @submit="emit('submit')"
       >
         <slot name="form" />
         <div
@@ -49,7 +56,7 @@ const emit = defineEmits<{ submit: [] }>();
         >
           <slot name="form-footer" />
         </div>
-      </form>
+      </AppForm>
       <slot v-else />
     </div>
   </section>
@@ -73,24 +80,11 @@ const emit = defineEmits<{ submit: [] }>();
   margin-bottom: var(--space-4);
 }
 
-.app-form-shell__error {
-  font-size: var(--type-body-medium-size);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-  color: var(--danger-text);
-  transition: var(--theme-transition);
-}
-
 .app-form-shell__body {
   margin-top: var(--space-8);
   width: 100%;
 }
-
 .app-form-shell__form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
   text-align: start;
 }
 

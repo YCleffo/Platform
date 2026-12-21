@@ -42,9 +42,13 @@ describe('ChatNewChatDialog', () => {
       const button = (label: string) => wrapper.get(`button[aria-label="${label}"]`);
       await button(chatT('loadMoreContacts')).trigger('click');
       await flushPromises();
-      expect(wrapper.get('[role="alert"]').text()).toBe(chatT('contactsUnavailable'));
+      expect(wrapper.get('[role="alert"] .app-error__message').text()).toBe(
+        chatT('contactsUnavailable'),
+      );
       expect(wrapper.text()).toContain(contact.name);
-      await button(chatT('retry')).trigger('click');
+      const retry = wrapper.get('[role="alert"] button');
+      expect(retry.text()).toBe(i18n.global.t('common.retry'));
+      await retry.trigger('click');
       await flushPromises();
       expect(chatApi.listContacts).toHaveBeenLastCalledWith(
         'org-1',
@@ -61,7 +65,11 @@ describe('ChatNewChatDialog', () => {
   });
 
   it('loads contacts when the dialog is mounted already open', async () => {
-    vi.mocked(chatApi.listContacts).mockResolvedValue({ items: [contact], hasMore: false, offset: 0 });
+    vi.mocked(chatApi.listContacts).mockResolvedValue({
+      items: [{ ...contact, role: 'core.member' }],
+      hasMore: false,
+      offset: 0,
+    });
 
     const wrapper = mount(ChatNewChatDialog, {
       props: { modelValue: true, organizationId: 'org-1' },
@@ -76,11 +84,17 @@ describe('ChatNewChatDialog', () => {
       expect.objectContaining({ limit: 100, offset: 0 }),
     );
     expect(wrapper.text()).toContain('Анна');
+    expect(wrapper.text()).toContain(chatT('roleMember'));
+    expect(wrapper.text()).not.toContain('core.member');
     wrapper.unmount();
   });
 
   it('does not request contacts without an organization and loads after it appears', async () => {
-    vi.mocked(chatApi.listContacts).mockResolvedValue({ items: [contact], hasMore: false, offset: 0 });
+    vi.mocked(chatApi.listContacts).mockResolvedValue({
+      items: [contact],
+      hasMore: false,
+      offset: 0,
+    });
 
     const wrapper = mount(ChatNewChatDialog, {
       props: { modelValue: true, organizationId: '' },
@@ -158,7 +172,12 @@ describe('ChatNewChatDialog', () => {
       offset: 0,
     });
     const wrapper = mount(ChatNewChatDialog, {
-      props: { modelValue: true, organizationId: 'org-1', contextType: 'group', contextId: 'group-1' },
+      props: {
+        modelValue: true,
+        organizationId: 'org-1',
+        contextType: 'group',
+        contextId: 'group-1',
+      },
       global: { plugins: [i18n], stubs: { teleport: true } },
     });
     await flushPromises();
@@ -171,6 +190,93 @@ describe('ChatNewChatDialog', () => {
       (wrapper.get('#chat-contact-person-colleague').element as HTMLInputElement).checked,
     ).toBe(false);
     wrapper.unmount();
+  });
+
+  it.each(['parent', 'teacher'])(
+    'binds a one-to-one %s conversation to the selected student',
+    async (role) => {
+      const recipient = {
+        ...contact,
+        role,
+        contextType: 'student',
+        contextId: 'child-one',
+        contextName: 'First child',
+      };
+      vi.mocked(chatApi.listContacts).mockResolvedValueOnce({
+        items: [recipient],
+        hasMore: false,
+        offset: 0,
+      });
+      vi.mocked(chatApi.createRoom).mockResolvedValueOnce({ id: 'student-room' } as Awaited<
+        ReturnType<typeof chatApi.createRoom>
+      >);
+      const wrapper = mount(ChatNewChatDialog, {
+        attachTo: document.body,
+        props: { modelValue: true, organizationId: 'org-1' },
+        global: { plugins: [i18n], stubs: { teleport: true } },
+      });
+      try {
+        await flushPromises();
+        await wrapper.get('input[type="checkbox"]').setValue(true);
+        await wrapper
+          .findAll('button')
+          .find((button) => button.text().includes(chatT('createRoom')))!
+          .trigger('click');
+        await flushPromises();
+        expect(vi.mocked(chatApi.createRoom).mock.calls.at(-1)?.[1]).toMatchObject({
+          roomType: 'context',
+          contextType: 'student',
+          contextId: 'child-one',
+          memberPersonIds: [contact.personId],
+        });
+        expect(wrapper.emitted('created')).toHaveLength(1);
+      } finally {
+        wrapper.unmount();
+      }
+    },
+  );
+
+  it('lists the same teacher separately for each child across pages and sends only the selected context', async () => {
+    const teacher = { ...contact, contextType: 'student', contextId: 'one', contextName: 'Мария' };
+    vi.mocked(chatApi.listContacts)
+      .mockResolvedValueOnce({ items: [teacher], hasMore: true, offset: 0 })
+      .mockResolvedValueOnce({
+        items: [teacher, { ...teacher, contextId: 'two', contextName: 'Максим' }],
+        hasMore: false,
+        offset: 1,
+      });
+    vi.mocked(chatApi.createRoom).mockResolvedValueOnce({ id: 'student-room' } as Awaited<
+      ReturnType<typeof chatApi.createRoom>
+    >);
+    const wrapper = mount(ChatNewChatDialog, {
+      attachTo: document.body,
+      props: { modelValue: true, organizationId: 'org-1', initialRecipientId: contact.personId },
+      global: { plugins: [i18n], stubs: { teleport: true } },
+    });
+    try {
+      await flushPromises();
+      await wrapper.get(`button[aria-label="${chatT('loadMoreContacts')}"]`).trigger('click');
+      await flushPromises();
+      expect(wrapper.text()).toContain('Мария');
+      expect(wrapper.text()).toContain('Максим');
+      const boxes = wrapper.findAll<HTMLInputElement>('input[type="checkbox"]');
+      expect(boxes.map((box) => box.element.checked)).toEqual([false, false]);
+      await boxes[1]!.setValue(true);
+      expect(boxes.map((box) => box.element.checked)).toEqual([false, true]);
+      await wrapper
+        .findAll('button')
+        .find((button) => button.text().includes(chatT('createRoom')))!
+        .trigger('click');
+      await flushPromises();
+      expect(vi.mocked(chatApi.createRoom).mock.calls.at(-1)?.[1]).toMatchObject({
+        roomType: 'context',
+        contextType: 'student',
+        contextId: 'two',
+        memberPersonIds: [teacher.personId],
+      });
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('ignores a create response that arrives after the dialog is closed', async () => {
@@ -187,14 +293,27 @@ describe('ChatNewChatDialog', () => {
       }),
     );
     const wrapper = mount(ChatNewChatDialog, {
-      props: { modelValue: true, organizationId: 'org-1', contextType: 'group', contextId: 'group-1' },
+      attachTo: document.body,
+      props: {
+        modelValue: true,
+        organizationId: 'org-1',
+        contextType: 'group',
+        contextId: 'group-1',
+      },
       global: { plugins: [i18n], stubs: { teleport: true } },
     });
     await flushPromises();
     await wrapper.get('#chat-contact-person-colleague').setValue(true);
-    await wrapper.findAll('button').find((button) => button.text().includes('Создать'))?.trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text().includes(chatT('createRoom')))!
+      .trigger('click');
     await flushPromises();
 
+    expect(vi.mocked(chatApi.createRoom).mock.calls.at(-1)?.[1]).toMatchObject({
+      contextType: 'group',
+      contextId: 'group-1',
+    });
     await wrapper.setProps({ modelValue: false });
     finishCreate({ id: 'room-late' } as Awaited<ReturnType<typeof chatApi.createRoom>>);
     await flushPromises();
@@ -204,7 +323,11 @@ describe('ChatNewChatDialog', () => {
   });
 
   it('cancels a stale contact response when the organization changes', async () => {
-    let resolveFirst: (value: { items: (typeof contact)[]; hasMore: boolean; offset: number }) => void = () => undefined;
+    let resolveFirst: (value: {
+      items: (typeof contact)[];
+      hasMore: boolean;
+      offset: number;
+    }) => void = () => undefined;
     vi.mocked(chatApi.listContacts)
       .mockReturnValueOnce(
         new Promise((resolve) => {

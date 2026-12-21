@@ -10,6 +10,7 @@ import {
 } from '@/app/appearance';
 import { resetLocale, setLocale, useLocalePreference } from '@/shared/i18n';
 import { useTheme } from '@/app/theme';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppSettingsSwitchRow from '@/shared/ui/settings/AppSettingsSwitchRow.vue';
@@ -41,7 +42,7 @@ const {
 
 const { theme, setTheme } = useTheme();
 const { isDeviceLocale } = useLocalePreference();
-const controls = ref<HTMLElement>();
+const controls = ref<InstanceType<typeof AppPage>>();
 onBeforeUnmount(() => previewPalettePreset());
 const confirmReset = ref(false);
 const showResetAll = computed(
@@ -54,7 +55,9 @@ async function resetAll(): Promise<void> {
   setTheme('system');
   resetLocale();
   await nextTick();
-  controls.value?.querySelector<HTMLButtonElement>('#appearance-language')?.focus();
+  (controls.value?.$el as HTMLElement | undefined)
+    ?.querySelector<HTMLButtonElement>('#appearance-language')
+    ?.focus();
 }
 const densities: Density[] = ['compact', 'comfortable', 'spacious'];
 const densityOptions = computed(() =>
@@ -99,8 +102,9 @@ const sizingGroups = [
 </script>
 
 <template>
-  <div
+  <AppPage
     ref="controls"
+    embedded
     class="appearance-view"
   >
     <AppearanceThemeSection
@@ -223,14 +227,5 @@ const sizingGroups = [
       :confirm-label="$t('appearance.resetAllConfirm')"
       @confirm="resetAll"
     />
-  </div>
+  </AppPage>
 </template>
-
-<style scoped>
-.appearance-view {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--gap-blocks);
-  min-width: 0;
-}
-</style>

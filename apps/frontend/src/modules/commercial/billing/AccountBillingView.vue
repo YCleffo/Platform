@@ -1,4 +1,5 @@
 ﻿<script setup lang="ts">
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -24,6 +25,7 @@ import { useBillingHistory } from './useBillingHistory';
 import SubscriptionCard from './SubscriptionCard.vue';
 import PlanChangeCard from './PlanChangeCard.vue';
 import PlanPickerCard from './PlanPickerCard.vue';
+import BillingCheckoutMethod from './BillingCheckoutMethod.vue';
 import BillingHistoryCard from './BillingHistoryCard.vue';
 import BillingProfileCard from './BillingProfileCard.vue';
 import PaymentMethodsCard from './PaymentMethodsCard.vue';
@@ -31,6 +33,7 @@ import BillingRecipientsCard from './BillingRecipientsCard.vue';
 import { sessionEpoch } from '@/core/auth/session';
 import BillingDocumentsCard from './BillingDocumentsCard.vue';
 import RefundDialog from './RefundDialog.vue';
+import CatalogReviewButton from '../account/CatalogReviewButton.vue';
 
 const route = useRoute();
 const store = useAccountStore();
@@ -46,9 +49,7 @@ const readyForSubscription = computed(
     detail.value?.onboarding_state === 'ready_for_subscription' ||
     (detail.value?.onboarding_state === 'completed' && detail.value?.status === 'active'),
 );
-const canReviewCatalog = computed(
-  () => detail.value?.role === 'owner' || detail.value?.role === 'admin',
-);
+const reviewingCatalog = ref(false);
 
 const overview = useBillingOverview(accountId, billingApi, applyLoaded);
 const command = useBillingCommand({
@@ -65,7 +66,6 @@ const checkout = useBillingCheckout({
   catalogPlans: overview.catalogPlans,
   billingState: overview.billingState,
   subscription: overview.subscription,
-  entitlements: overview.entitlements,
   lastInvoice: overview.lastInvoice,
   lastPayment: overview.lastPayment,
   planChange: overview.planChange,
@@ -89,7 +89,7 @@ const billingDocuments = useBillingDocuments({
   canManage,
   actionBusy: command.actionBusy,
   askConfirm: command.askConfirm,
-  showToast: (message) => toast.show(message, 'success'),
+  showToast: (message, kind) => toast.show(message, kind),
   locale,
   translate: (key, values) => (values ? t(key, values) : t(key)),
 });
@@ -105,9 +105,15 @@ const billingHistory = useBillingHistory({
   translate: (key) => t(key),
 });
 
+const requestedPlan = computed(() =>
+  typeof route.query.planPrice === 'string' ? route.query.planPrice : '',
+);
+watch(requestedPlan, (price) => {
+  if (overview.billingState.value && !overview.loading.value) checkout.applyCatalogSelection(price);
+});
+
 function applyLoaded(recovered: BillingState): void {
-  const requestedPlan = typeof route.query.planPrice === 'string' ? route.query.planPrice : '';
-  checkout.applyCatalogSelection(requestedPlan);
+  checkout.applyCatalogSelection(requestedPlan.value);
   billingProfile.resetProfile();
   billingProfile.applySavedProfile(recovered.billing_profile);
 }
@@ -142,7 +148,9 @@ const {
   quantity,
   checkoutMethod,
   savePaymentMethod,
-  checkoutResult,
+  checkoutMessage,
+  hasPendingAttempt,
+  retryAfterDecline,
   changeTargetPriceId,
   changeQuantity,
   priceOptions,
@@ -160,7 +168,7 @@ const {
   openCheckout,
   resumeBilling,
 } = checkout;
-const { profile, profileError, saveProfile, reviewCatalog } = billingProfile;
+const { profile, dirty: profileDirty, profileError, saveProfile } = billingProfile;
 const {
   invoiceDoc,
   paymentDoc,
@@ -194,8 +202,14 @@ const {
   openHistory,
 } = billingHistory;
 
-const showCheckout = computed(() => Boolean(checkoutResult.value?.confirmation));
-const actionBusy = command.actionBusy;
+const hasUnfinished = computed(() =>
+  Boolean(
+    billingState.value?.pending_invoice_id ||
+    billingState.value?.pending_payment_id ||
+    subscription.value?.status === 'draft',
+  ),
+);
+const actionBusy = computed(() => command.actionBusy.value || reviewingCatalog.value);
 const canAct = computed(() => canManage.value && actionFailure.value !== 'network');
 const reconciling = ref(false);
 
@@ -284,7 +298,10 @@ watch(
 </script>
 
 <template>
-  <section class="billing">
+  <AppPage
+    embedded
+    class="billing"
+  >
     <AppErrorState
       v-if="actionError"
       :message="
@@ -320,35 +337,44 @@ watch(
       @retry="load"
     >
       <AppPageSection
-        v-if="
-          billingState?.pending_invoice_id ||
-          billingState?.pending_payment_id ||
-          subscription?.status === 'draft'
-        "
-        :title="$t('billing.unfinishedTitle')"
+        v-if="hasUnfinished || checkoutMessage"
+        :title="hasUnfinished ? $t('billing.unfinishedTitle') : $t('billing.payment')"
       >
-        <p class="billing__muted">{{ $t('billing.unfinishedHint') }}</p>
+        <p
+          class="billing__muted"
+          role="status"
+        >
+          {{ checkoutMessage ? $t(checkoutMessage) : $t('billing.unfinishedHint') }}
+        </p>
+        <BillingCheckoutMethod
+          v-if="hasUnfinished && !hasPendingAttempt"
+          v-model:checkout-method="checkoutMethod"
+          v-model:save-payment-method="savePaymentMethod"
+          :disabled="!canAct || actionBusy"
+        />
         <div class="billing__actions">
           <AppButton
+            v-if="checkoutMessage === 'billing.checkoutReady'"
+            :disabled="!canAct || actionBusy"
+            @click="openCheckout"
+          >
+            {{ $t('billing.openCheckout') }}
+          </AppButton>
+          <AppButton
+            v-else-if="hasUnfinished"
             :disabled="!canAct || actionBusy"
             :loading="actionBusy"
             @click="resumeBilling"
           >
-            {{ $t('billing.resumeBilling') }}
+            {{ retryAfterDecline ? $t('billing.newCheckoutAttempt') : $t('billing.resumeBilling') }}
           </AppButton>
           <AppButton
+            v-if="hasUnfinished"
             variant="secondary"
             :disabled="actionBusy"
             @click="load"
           >
             {{ $t('billing.recheckStatus') }}
-          </AppButton>
-          <AppButton
-            v-if="showCheckout"
-            variant="secondary"
-            @click="openCheckout"
-          >
-            {{ $t('billing.openCheckout') }}
           </AppButton>
         </div>
       </AppPageSection>
@@ -380,16 +406,12 @@ watch(
         :can-pay="canPayPlanChange && canAct"
         :can-manage="canAct"
         :action-busy="actionBusy"
-        :show-checkout="showCheckout"
         @pay="payPlanChange"
-        @open-checkout="openCheckout"
         @cancel="cancelPlanChange"
       />
 
       <PlanPickerCard
         v-if="subscription?.status !== 'draft'"
-        v-model:checkout-method="checkoutMethod"
-        v-model:save-payment-method="savePaymentMethod"
         :subscription="subscription"
         :ready-for-subscription="readyForSubscription"
         :can-manage="canAct"
@@ -399,15 +421,20 @@ watch(
         :quantity="quantity"
         :change-target-price-id="changeTargetPriceId"
         :change-quantity="changeQuantity"
-        :show-checkout="showCheckout"
         :last-invoice="lastInvoice"
         :last-payment="lastPayment"
         @update:plan="onPlanChange"
         @update:quantity="onQuantityChange"
         @request-plan-change="requestPlanChange"
         @start-subscription="startSubscription"
-        @open-checkout="openCheckout"
-      />
+      >
+        <BillingCheckoutMethod
+          v-if="!hasUnfinished"
+          v-model:checkout-method="checkoutMethod"
+          v-model:save-payment-method="savePaymentMethod"
+          :disabled="!canAct || actionBusy"
+        />
+      </PlanPickerCard>
 
       <BillingHistoryCard
         :history="billingState?.history ?? null"
@@ -422,6 +449,7 @@ watch(
       />
 
       <BillingProfileCard
+        :dirty="profileDirty"
         v-model:legal-name="profile.legal_name"
         v-model:country-code="profile.country_code"
         v-model:contact-name="profile.contact_name"
@@ -433,12 +461,15 @@ watch(
         :can-manage="canAct"
         :action-busy="actionBusy"
         :profile-error="profileError"
-        :show-catalog-review="
-          canReviewCatalog && detail?.onboarding_state === 'catalog_selection_pending'
-        "
         @save="saveProfile"
-        @review-catalog="reviewCatalog"
-      />
+      >
+        <template #catalogReview>
+          <CatalogReviewButton
+            :disabled="!canAct || command.actionBusy.value || profileDirty"
+            @busy="reviewingCatalog = $event"
+          />
+        </template>
+      </BillingProfileCard>
 
       <BillingRecipientsCard
         v-if="detail?.role === 'owner' && detail.status === 'active' && detail.id === accountId"
@@ -501,15 +532,10 @@ watch(
       @authenticated="onReauthenticated"
       @cancelled="cancelReauth"
     />
-  </section>
+  </AppPage>
 </template>
 
 <style scoped>
-.billing {
-  display: grid;
-  gap: var(--space-16);
-  min-width: 0;
-}
 .billing__muted {
   margin: 0;
   font-size: var(--type-body-medium-size);

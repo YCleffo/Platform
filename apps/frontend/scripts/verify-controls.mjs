@@ -2,11 +2,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { launchBrowser, mockSignedInCommercialUi, stableScreenshot } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
+const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const browser = await launchBrowser();
 const errors = [];
 const checks = [];
 const check = (value, message) => { if (!value) throw new Error(message); checks.push(message); };
-mkdirSync('screenshots', { recursive: true });
+mkdirSync(artifacts, { recursive: true });
 function observe(page) {
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
@@ -193,31 +194,37 @@ try {
       && Boolean(grid.querySelector('#demo-dialog-open'));
   }), 'The table precedes the grid, and the context and dialog demos are packed inside it');
   await page.locator('#demo-form-name').focus();
-  for (const [width, columns] of [[1920, 5], [1260, 4], [975, 3], [760, 2], [320, 1], [1920, 5]]) {
+  const coveredColumns = new Set();
+  for (const width of [1920, 1500, 1260, 975, 760, 320, 1920]) {
     await page.setViewportSize({ width, height: 1100 });
-    const layout = await demoGrid.evaluate(async (grid, columns) => {
+    const layout = await demoGrid.evaluate(async (grid) => {
       // Allow the browser one rendering cycle to deliver ResizeObserver entries.
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const rects = [...grid.children].map(child => child.getBoundingClientRect());
       const firstRow = rects.filter(rect => Math.abs(rect.top - rects[0].top) < 1);
       const colGap = parseFloat(getComputedStyle(grid).columnGap);
+      // Cards occupy the available workspace width after the shared sidebar.
+      const expectedColumns = Math.max(1, Math.min(5, Math.floor((grid.clientWidth + colGap) / (272 + colGap))));
       const overlap = rects.some((a, i) => rects.slice(i + 1).some(b =>
         a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
       ));
       const earliestFree = Math.min(...firstRow.map(rect => rect.bottom)) + colGap;
       return {
         columns: firstRow.length,
+        expectedColumns,
         overlap,
-        fillsGap: Math.abs(rects[columns].top - earliestFree) < 4.1,
+        fillsGap: Math.abs(rects[expectedColumns].top - earliestFree) < 4.1,
         ordered: rects.every((rect, index) => index === 0 || rect.top > rects[index - 1].top
           || (rect.top === rects[index - 1].top && rect.left > rects[index - 1].left)),
         focus: document.activeElement.id,
         overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
       };
-    }, columns);
-    check(layout.columns === columns && layout.fillsGap && !layout.overlap && layout.ordered && !layout.overflow
+    });
+    coveredColumns.add(layout.columns);
+    check(layout.columns === layout.expectedColumns && layout.fillsGap && !layout.overlap && layout.ordered && !layout.overflow
       && layout.focus === 'demo-form-name', `Packed cards settle on resize at ${width}px without overlap or losing focus: ${JSON.stringify(layout)}`);
   }
+  check([1, 2, 3, 4, 5].every(columns => coveredColumns.has(columns)), 'Packed cards exercise every supported column count');
   await page.setViewportSize({ width: 1440, height: 1100 });
   const all = page.locator('#demo-check-all');
   check(await all.evaluate(input => input.indeterminate), 'Native mixed checkbox state');
@@ -403,7 +410,7 @@ try {
   await page.waitForFunction(resting => parseFloat(getComputedStyle(document.querySelector('#demo-switch + .app-switch__track .app-switch__thumb')).width) > resting, restingWidth);
   check(true, 'Switch thumb expands during a real press');
   await page.mouse.up();
-  await stableScreenshot(page, 'screenshots/controls-desktop-light.png');
+  await stableScreenshot(page, `${artifacts}/controls-desktop-light.png`);
   await page.goto(`${base}/settings/appearance`, { waitUntil: 'networkidle' });
   const appearance = page.locator('.appearance-view');
   await appearance.waitFor();
@@ -591,7 +598,7 @@ try {
     && await movingValue.textContent() === await slider.getAttribute('aria-valuetext'),
     'The displayed value follows the thumb during dragging and matches its accessible value');
   await rangeGroup.scrollIntoViewIfNeeded();
-  await rangeGroup.screenshot({ path: 'screenshots/controls-slider-pressed.png', animations: 'disabled' });
+  await rangeGroup.screenshot({ path: `${artifacts}/controls-slider-pressed.png`, animations: 'disabled' });
   // Releasing outside the range must still finish the edit through native pointer capture.
   await page.mouse.move(box.x + box.width + 50, box.y - 40); await page.mouse.up();
   check(!await page.locator('.app-range--pressed').count(), 'Release outside slider clears pressed state');
@@ -618,12 +625,12 @@ try {
   check(await page.locator('#appearance-speed').isDisabled(), 'OS reduced motion keeps dependent settings disabled');
   await page.locator('#appearance-motion-controls > button').click();
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.screenshot({ path: 'screenshots/controls-settings-light.png', fullPage: true, animations: 'disabled' });
+  await page.screenshot({ path: `${artifacts}/controls-settings-light.png`, fullPage: true, animations: 'disabled' });
   await page.getByLabel('Dark', { exact: true }).check();
   await page.waitForFunction(() => !document.documentElement.hasAttribute('data-theme-changing'));
-  await page.screenshot({ path: 'screenshots/controls-settings-dark.png', fullPage: true, animations: 'disabled' });
+  await page.screenshot({ path: `${artifacts}/controls-settings-dark.png`, fullPage: true, animations: 'disabled' });
   await page.goto(`${base}/__dev/components`, { waitUntil: 'networkidle' });
-  await stableScreenshot(page, 'screenshots/controls-desktop-dark.png');
+  await stableScreenshot(page, `${artifacts}/controls-desktop-dark.png`);
   await context.close();
 
   const mobile = await browser.newContext({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
@@ -753,16 +760,27 @@ try {
   check(JSON.stringify(await scrollLayout()) === JSON.stringify(beforeMenu),
     'Dismissing the modal preserves the scrollport geometry');
   const touchInput = await mobile.newCDPSession(touch);
-  async function longPress(control) {
-    await control.scrollIntoViewIfNeeded();
-    const { x, y, width, height } = await control.boundingBox();
-    await touchInput.send('Input.dispatchTouchEvent', {
-      type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }],
+  async function longPress(control, whileHeld) {
+    const point = await control.evaluate(async (element) => {
+      element.scrollIntoView({ block: 'center', behavior: 'instant' });
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const { x, y, width, height } = element.getBoundingClientRect();
+      const point = { x: x + width / 2, y: y + height / 2 };
+      if (!element.contains(document.elementFromPoint(point.x, point.y)))
+        throw new Error('The long-press control is not hit-testable');
+      return point;
     });
-    await new Promise(resolve => setTimeout(resolve, 650));
-    await touchInput.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await touchInput.send('Input.dispatchTouchEvent', {
+      type: 'touchStart', touchPoints: [point],
+    });
+    try {
+      await new Promise(resolve => setTimeout(resolve, 650));
+      await whileHeld?.();
+    } finally {
+      await touchInput.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    }
   }
-  await longPress(enRow.getByRole('button', { name: 'English', exact: true }));
+  await longPress(enRow.getByRole('button', { name: 'English', exact: true }), () => actionDialog.waitFor());
   await actionDialog.waitFor();
   check(await enRow.getByRole('button', { name: 'English', exact: true }).getAttribute('aria-expanded') === 'true',
     'Holding a mobile disclosure opens its row menu without toggling the row');
@@ -860,7 +878,7 @@ try {
       const scroll = element.closest('[data-app-scroll]');
       scroll.scrollBy(0, element.getBoundingClientRect().top - scroll.getBoundingClientRect().top);
     });
-    await card.screenshot({ path: `screenshots/${name}.png`, animations: 'disabled' });
+    await card.screenshot({ path: `${artifacts}/${name}.png`, animations: 'disabled' });
   }
   await touch.goto(`${base}/settings/appearance`, { waitUntil: 'networkidle' });
   check(await touch.locator('.appearance-view').getByRole('slider').count() === 0, 'Mobile settings start with all sliders collapsed');
@@ -883,12 +901,12 @@ try {
   check(!await touch.locator('.app-range--pressed').count(), 'Touch release clears pressed state');
   await touch.evaluate(() => document.getElementById('appearance-preset-default')?.click());
   await range.evaluate(el => el.scrollIntoView({ block: 'nearest' }));
-  await stableScreenshot(touch, 'screenshots/controls-mobile-slider.png');
+  await stableScreenshot(touch, `${artifacts}/controls-mobile-slider.png`);
   await touch.setViewportSize({ width: 320, height: 740 });
   await range.evaluate(el => el.scrollIntoView({ block: 'nearest' }));
   await range.focus(); await touch.keyboard.press('End');
   check(await touch.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '320px with 140% text has no horizontal overflow');
-  await stableScreenshot(touch, 'screenshots/controls-320-large-text.png');
+  await stableScreenshot(touch, `${artifacts}/controls-320-large-text.png`);
   await mobile.close();
   const resetContext = await browser.newContext({
     viewport: { width: 800, height: 900 },
@@ -1032,6 +1050,6 @@ try {
   await resetContext.close();
 
   check(errors.length === 0, `No browser errors: ${errors.join('; ')}`);
-  writeFileSync('screenshots/controls-results.json', JSON.stringify({ passed: true, checks }, null, 2));
+  writeFileSync(`${artifacts}/controls-results.json`, JSON.stringify({ passed: true, checks }, null, 2));
   console.log(`CONTROL CHECKS PASSED: ${checks.length} assertions; keyboard, mouse, touch, persistence and reduced motion.`);
 } finally { await browser.close(); }

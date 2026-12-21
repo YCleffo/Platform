@@ -6,6 +6,7 @@ namespace App\Tests\Foundation;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
+use App\Core\Privacy\Application\ProcessingBlockService;
 use App\Core\Rbac\Application\PermissionService;
 use App\Core\Shared\Infrastructure\TestRuntimeGuard;
 use App\Core\Time\Application\ClockInterface;
@@ -92,6 +93,39 @@ final class DeviceManagementTest extends TestCase
         $this->transaction->rollBack();
     }
 
+    public function testClassroomAndComputerFiltersPreserveZeroAndRejectInvalidIds(): void
+    {
+        $room = $this->service->write('create_classroom', $this->scope, ['name' => 'Зал 0']);
+        $this->service->write('create_classroom', $this->scope, ['name' => 'Зал 1']);
+        $device = $this->service->write('create_device', $this->scope, ['number' => '10', 'classroomId' => $room['id']]);
+        $this->service->write('create_device', $this->scope, ['number' => '11']);
+
+        self::assertSame([$room['id']], array_column($this->service->read('classrooms', $this->scope, ['search' => '0'])['items'], 'id'));
+        self::assertSame([$device['id']], array_column($this->service->read('devices', $this->scope, ['search' => '0'])['items'], 'id'));
+        self::assertSame([$device['id']], array_column($this->service->read('devices', $this->scope, ['classroomId' => $room['id']])['items'], 'id'));
+        $this->assertError(422, fn() => $this->service->read('devices', $this->scope, ['classroomId' => '0']));
+        $this->assertError(422, fn() => $this->service->write('update_device', $this->scope, [
+            'number' => '10', 'classroomId' => '0',
+        ], $device['id']));
+        self::assertSame($room['id'], $this->service->read('device', $this->scope, [], $device['id'])['classroomId']);
+    }
+
+    public function testDeviceNamesAndSearchUseCharacterLimits(): void
+    {
+        $name = str_repeat('Я', 160);
+        $room = $this->service->write('create_classroom', $this->scope, ['name' => $name]);
+        $device = $this->service->write('create_device', $this->scope, [
+            'name' => $name, 'number' => str_repeat('Б', 40), 'classroomId' => $room['id'],
+        ]);
+        foreach (['classrooms' => $room, 'devices' => $device] as $operation => $item) {
+            $page = $this->service->read($operation, $this->scope, ['search' => str_repeat('Я', 80)]);
+            self::assertSame([$item['id']], array_column($page['items'], 'id'));
+            $this->assertError(422, fn() => $this->service->read($operation, $this->scope, ['search' => str_repeat('Я', 81)]));
+        }
+        $this->assertError(422, fn() => $this->service->write('create_classroom', $this->scope, ['name' => $name . 'Я']));
+        $this->assertError(422, fn() => $this->service->write('create_device', $this->scope, ['number' => str_repeat('Б', 41)]));
+    }
+
     public function testDeviceEnrollmentIsSingleUseAndYieldsAgentCredential(): void
     {
         $classroom = $this->service->write('create_classroom', $this->scope, ['name' => 'Room 1']);
@@ -107,6 +141,8 @@ final class DeviceManagementTest extends TestCase
         $this->assertError(404, fn() => $this->service->agentEnroll(['code' => str_repeat('0', 24)]));
 
         $detail = $this->service->read('device', $this->scope, [], $device['id']);
+        self::assertArrayHasKey('activeSession', $detail);
+        self::assertNull($detail['activeSession']);
         self::assertSame('confirmed', $detail['enrollmentState']);
         self::assertSame('OFFLINE', $detail['status']);
         self::assertFalse($detail['online']);
@@ -119,6 +155,54 @@ final class DeviceManagementTest extends TestCase
         $detail = $this->service->read('device', $this->scope, [], $device['id']);
         self::assertNotNull($detail['lastSeenAt']);
         self::assertCount(1, $this->service->read('device_events', $this->scope, [], $device['id'])['items']);
+    }
+
+    public function testHeartbeatAdvancesLivenessWithoutDuplicatingSnapshotsOrLiveEvents(): void
+    {
+        $device = $this->service->write('create_device', $this->scope, ['name' => 'Lab', 'number' => '12']);
+        $id = $device['id'];
+        $enrollment = $this->service->write('device_enroll', $this->scope, [], $id);
+        $this->service->agentEnroll(['code' => $enrollment['code']]);
+        $realtime = $this->container->get(\App\Realtime\Application\RealtimeService::class);
+        $cursor = $realtime->latestSeq($this->organization);
+        $updates = fn() => array_values(array_filter($realtime->sinceSeq(
+            $this->scope->accountId,
+            $this->scope->personId,
+            $this->organization,
+            'user:' . $this->scope->personId,
+            $cursor,
+        ), static fn(array $row): bool => $row['eventType'] === 'classroom.device.updated'));
+        $snapshots = fn() => (int) $this->db->createCommand(
+            'SELECT count(*) FROM device_management.device_heartbeats WHERE device_id=CAST(:id AS uuid)',
+            [':id' => $id],
+        )->queryScalar();
+        $state = ['machineReady' => true, 'hasUnfinishedDocuments' => false];
+        $this->service->agentHeartbeat($id, ['state' => $state]);
+        self::assertSame('AVAILABLE', $this->store->device($this->scope, $id)['status']);
+        $first = $this->store->device($this->scope, $id)['lastSeenAt'];
+        $this->service->agentHeartbeat($id, ['state' => array_reverse($state, true)]);
+        self::assertGreaterThan($first, $this->store->device($this->scope, $id)['lastSeenAt']);
+        self::assertSame(1, $snapshots());
+        self::assertSame([['deviceId' => $id]], array_column($updates(), 'payload'));
+
+        $this->db->createCommand(
+            "UPDATE device_management.devices SET last_seen_at=now()-interval '91 seconds' WHERE id=CAST(:id AS uuid)",
+            [':id' => $id],
+        )->execute();
+        self::assertSame('OFFLINE', $this->store->device($this->scope, $id)['status']);
+        $this->service->agentHeartbeat($id, ['state' => $state]);
+        self::assertSame(2, $snapshots());
+        self::assertSame('AVAILABLE', $this->store->device($this->scope, $id)['status']);
+        $this->service->agentHeartbeat($id, ['state' => ['machineReady' => false, 'hasUnfinishedDocuments' => true]]);
+        self::assertSame('OFFLINE', $this->store->device($this->scope, $id)['status']);
+        self::assertSame(3, $snapshots());
+        self::assertCount(3, $updates());
+
+        $this->service->write('revoke_device', $this->scope, [], $id);
+        self::assertCount(4, $updates());
+        $this->assertError(409, fn() => $this->service->agentHeartbeat($id, ['state' => $state]), 'device_revoked');
+        self::assertSame(3, $snapshots());
+        self::assertCount(4, $updates());
     }
 
     public function testSessionLifecycleTransitionsAndSingleActiveSessionInvariant(): void
@@ -141,22 +225,70 @@ final class DeviceManagementTest extends TestCase
         $session = $this->service->write('device_session', $this->scope, ['studentId' => $student['id']], $device['id']);
         self::assertSame('AUTHORIZED', $session['status']);
         self::assertSame($person, $session['studentPersonId']);
+        self::assertSame('Device student Test', $session['studentName']);
+        self::assertSame($session['studentName'], $this->service->read('device', $this->scope, [], $device['id'])['sessions'][0]['studentName']);
         $this->assertError(409, fn() => $this->service->write('device_session', $this->scope, ['studentId' => $secondStudent['id']], $device['id']), 'device_busy');
 
+        $commandPayload = $this->db->createCommand(
+            "SELECT payload::text FROM device_management.device_commands WHERE device_id=CAST(:id AS uuid) AND kind='start_session'",
+            [':id' => $device['id']],
+        )->queryScalar();
+        $required = ['sessionId' => $session['id'], 'studentId' => $student['id']];
+        self::assertEquals($required, json_decode((string) $commandPayload, true, flags: JSON_THROW_ON_ERROR));
+        self::assertSame(1, $this->db->createCommand(
+            "UPDATE device_management.device_commands
+             SET payload=payload||jsonb_build_object('personId',CAST(:person AS text))
+             WHERE device_id=CAST(:id AS uuid) AND kind='start_session'",
+            [':person' => $person, ':id' => $device['id']],
+        )->execute());
         $commands = $this->service->agentCommands($device['id']);
         self::assertCount(1, $commands['items']);
         self::assertSame('start_session', $commands['items'][0]['kind']);
         self::assertSame($session['id'], $commands['items'][0]['payload']['sessionId']);
+        self::assertSame($student['id'], $commands['items'][0]['payload']['studentId']);
+        self::assertEquals($required, $commands['items'][0]['payload']);
         $commandId = $commands['items'][0]['id'];
         self::assertSame([], $this->service->agentCommands($device['id'])['items']);
         $this->service->agentAcknowledge($device['id'], $commandId, []);
         self::assertTrue($this->service->agentAcknowledge($device['id'], $commandId, [])['acknowledged']);
 
         $this->reportActive($device['id'], $session['id']);
+        self::assertSame(1, (int) $this->db->createCommand(
+            "SELECT count(*) FROM realtime.outbox_events
+             WHERE organization_id=CAST(:org AS uuid) AND event_type='classroom.session.updated'
+             AND channel=:channel AND payload->>'sessionId'=:session AND payload->>'status'='ACTIVE'",
+            [':org' => $this->organization, ':channel' => 'user:' . $this->scope->personId, ':session' => $session['id']],
+        )->queryScalar());
+        $realtime = $this->container->get(\App\Realtime\Application\RealtimeService::class);
+        $history = fn() => array_column($realtime->sinceSeq(
+            $this->scope->accountId,
+            $this->scope->personId,
+            $this->organization,
+            'user:' . $this->scope->personId,
+            0,
+        ), 'eventType');
+        self::assertContains('classroom.session.updated', $history());
+        self::assertSame([$session['id']], $this->access->visibleResourceIds(
+            $this->teacher,
+            $this->organization,
+            'classroom.session',
+            [$session['id'], $device['id']],
+        ));
+        $this->db->createCommand("UPDATE core.modules SET enabled=false, disabled_at=now() WHERE code='device_management'")->execute();
+        self::assertNotContains('classroom.session.updated', $history());
+        $this->db->createCommand("UPDATE core.modules SET enabled=true, disabled_at=NULL WHERE code='device_management'")->execute();
+        self::assertContains('classroom.session.updated', $history());
         $this->assertError(409, fn() => $this->service->agentSessionState($device['id'], $session['id'], ['status' => 'CLEANUP']), 'invalid_transition');
         $this->assertError(422, fn() => $this->service->agentSessionState($device['id'], $session['id'], ['status' => 'NONSENSE']));
 
-        $this->service->write('device_session_end', $this->scope, ['sessionId' => $session['id']], $device['id']);
+        $blocks = $this->container->get(ProcessingBlockService::class);
+        $block = $blocks->createBlock($this->teacher, $person, 'resource', null, 'education.student', $student['id'], 'test.restriction');
+        $detail = $this->service->read('device', $this->scope, [], $device['id']);
+        self::assertSame([], $detail['sessions']);
+        self::assertSame('ACTIVE', $detail['activeSession']['status']);
+        self::assertSame(['end_session'], $detail['availableActions']);
+        self::assertTrue($this->service->write('device_session_end', $this->scope, ['sessionId' => $detail['activeSession']['id']], $device['id'])['ending']);
+        self::assertTrue($blocks->releaseBlock($this->teacher, $block, 'test.release'));
         $commands = $this->service->agentCommands($device['id']);
         self::assertSame('end_session', $commands['items'][0]['kind']);
         $this->service->agentSessionState($device['id'], $session['id'], ['status' => 'ENDING']);
@@ -166,6 +298,74 @@ final class DeviceManagementTest extends TestCase
         self::assertSame('AUTHORIZED', $next['status']);
         self::assertNotSame($session['id'], $next['id']);
         self::assertCount(2, $this->service->read('device', $this->scope, [], $device['id'])['sessions']);
+    }
+
+    public function testSessionHistoryFiltersBeforePagingAndKeepsOnlyOperationalDataAfterMembershipEnds(): void
+    {
+        $group = $this->education->write('create_group', $this->educationScope(), ['name' => 'History']);
+        $person = $this->person('Private student');
+        $other = $this->person('Visible student');
+        $this->member($person);
+        $this->member($other);
+        $student = $this->education->write('enroll_student', $this->educationScope(), ['groupId' => $group['id'], 'personId' => $person]);
+        $visible = $this->education->write('enroll_student', $this->educationScope(), ['groupId' => $group['id'], 'personId' => $other]);
+        $id = $this->service->write('create_device', $this->scope, ['name' => 'History PC', 'number' => '4'])['id'];
+        $enrollment = $this->service->write('device_enroll', $this->scope, [], $id);
+        $this->service->agentEnroll(['code' => $enrollment['code']]);
+        $this->service->agentHeartbeat($id, ['state' => ['machineReady' => true, 'version' => 'platform-agent/1.1']]);
+        $session = $this->service->write('device_session', $this->scope, ['studentId' => strtoupper($student['id'])], $id);
+        $this->db->createCommand(
+            "UPDATE core.persons SET personal_name_pending=true, given_name='', family_name='' WHERE id=CAST(:id AS uuid)",
+            [':id' => $person],
+        )->execute();
+        self::assertSame('', $this->service->read('device_sessions', $this->scope, [], $id)['items'][0]['studentName']);
+        $this->db->createCommand(
+            "UPDATE core.persons SET display_name='Private alias' WHERE id=CAST(:id AS uuid)",
+            [':id' => $person],
+        )->execute();
+        self::assertSame('Private alias', $this->service->read('device', $this->scope, [], $id)['sessions'][0]['studentName']);
+
+        $this->db->createCommand(<<<'SQL'
+            INSERT INTO device_management.device_sessions
+                (device_id, student_id, organization_id, owner_account_id, status, desired_status, created_at, started_at, ended_at)
+            SELECT CAST(:device AS uuid), CAST(:student AS uuid), CAST(:org AS uuid), CAST(:actor AS uuid),
+                'CLOSED', 'CLOSED', now()-i*interval '1 day', now()-i*interval '1 day', now()-i*interval '1 day'+interval '1 hour'
+            FROM generate_series(1,50) i
+            SQL, [':device' => $id, ':student' => $visible['id'], ':org' => $this->organization, ':actor' => $this->scope->accountId])->execute();
+        self::assertSame(50, $this->service->read('device_sessions', $this->scope, [], $id)['nextOffset']);
+        $membership = $this->container->get(OrganizationRepository::class)->leave($this->organization, $person);
+        self::assertNotNull($membership);
+        $this->service->agentEvent($id, ['kind' => 'agent_error', 'payload' => [
+            'message' => 'Private alias', 'personId' => $person, 'nested' => ['studentId' => $student['id']],
+        ]]);
+        $this->service->agentHeartbeat($id, ['state' => [
+            'version' => 'platform-agent/1.1', 'sessionId' => $session['id'],
+            'progress' => ['stage' => 'sync_out', 'completed' => 3, 'total' => 7, 'file' => 'Private alias'],
+        ]]);
+        $detail = $this->service->read('device', $this->scope, [], $id);
+        $page = $this->service->read('device_sessions', $this->scope, [], $id);
+        self::assertCount(50, $page['items']);
+        self::assertNull($page['nextOffset']);
+        self::assertSame([], $this->service->read('device_sessions', $this->scope, ['offset' => 50], $id)['items']);
+        self::assertSame($page['items'], $detail['sessions']);
+        self::assertSame(['Visible student Test'], array_unique(array_column($page['items'], 'studentName')));
+        self::assertSame('RESERVED', $detail['status']);
+        self::assertSame(['id' => $session['id'], 'status' => 'AUTHORIZED', 'desiredStatus' => 'AUTHORIZED'], $detail['activeSession']);
+        self::assertSame(['cancel_assignment'], $detail['availableActions']);
+        self::assertNull($detail['progress']);
+        self::assertSame('platform-agent/1.1', $detail['agentVersion']);
+        self::assertSame('agent_error', $detail['lastError']['code']);
+        $commands = $this->service->read('device_commands', $this->scope, [], $id);
+        self::assertSame(['sessionId' => $session['id']], $commands['items'][0]['payload']);
+        $events = $this->service->read('device_events', $this->scope, [], $id);
+        foreach ([$person, $student['id'], 'Private alias'] as $private) {
+            self::assertStringNotContainsString($private, json_encode([$detail, $page, $commands, $events], JSON_THROW_ON_ERROR));
+        }
+        self::assertTrue($this->service->write('cancel_assignment', $this->scope, [
+            'sessionId' => $detail['activeSession']['id'], 'stateVersion' => $detail['stateVersion'],
+        ], $id)['cancelled']);
+        self::assertNull($this->service->read('device', $this->scope, [], $id)['activeSession']);
+        $this->assertError(403, fn() => $this->service->write('device_session', $this->scope, ['studentId' => $student['id']], $id), 'access_denied');
     }
 
     public function testSyncPendingBlocksNextSessionAndRevokedDeviceStops(): void
@@ -186,6 +386,16 @@ final class DeviceManagementTest extends TestCase
         $this->service->agentSessionState($device['id'], $session['id'], ['status' => 'SYNCING_OUT', 'evidence' => ['sessionEnded' => true]]);
         $this->service->agentSessionState($device['id'], $session['id'], ['status' => 'SYNC_PENDING']);
         $this->assertError(409, fn() => $this->service->write('device_session', $this->scope, ['studentId' => $student['id']], $device['id']), 'sync_pending');
+        $blocks = $this->container->get(ProcessingBlockService::class);
+        $block = $blocks->createBlock($this->teacher, $person, 'subject', null, null, null, 'test.restriction');
+        self::assertTrue($blocks->isBlocked($person));
+        $detail = $this->service->read('device', $this->scope, [], $device['id']);
+        self::assertSame([], $detail['sessions']);
+        self::assertSame('SYNC_PENDING', $detail['activeSession']['status']);
+        self::assertSame(['retry_recovery'], $detail['availableActions']);
+        self::assertTrue($this->service->write('retry_recovery', $this->scope, ['stateVersion' => $detail['stateVersion']], $device['id'])['retrying']);
+        self::assertTrue($blocks->releaseBlock($this->teacher, $block, 'test.release'));
+        self::assertFalse($blocks->isBlocked($person));
         $this->service->agentSessionState($device['id'], $session['id'], ['status' => 'SYNCING_OUT', 'evidence' => ['sessionEnded' => true]]);
         $this->confirmStorageAndClose($device['id'], $session['id']);
 
@@ -230,6 +440,8 @@ final class DeviceManagementTest extends TestCase
         $this->educationStore->grantTeacher($this->organization, $otherAccount, $otherPerson);
         $otherIdentity = new AuthenticatedIdentity($otherAccount, $otherPerson, $this->id(), ['education.teacher'], [], 'en-US', 'UTC');
         $otherScope = $this->access->scope($otherIdentity, $this->organization);
+        self::assertSame([$device['id']], $this->access->visibleResourceIds($this->teacher, $this->organization, 'device', [$device['id']]));
+        self::assertSame([], $this->access->visibleResourceIds($otherIdentity, $this->organization, 'device', [$device['id']]));
         $this->assertError(404, fn() => $this->service->read('device', $otherScope, [], $device['id']));
         $this->assertError(404, fn() => $this->service->write('device_enroll', $otherScope, [], $device['id']));
         self::assertSame([], array_filter(

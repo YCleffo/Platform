@@ -4,7 +4,16 @@
 
 ## Local execution
 
-For local SeaweedFS, connect to `compose.yaml`, `compose.s3.yaml`, and `compose.storage.yaml`. Save the bucket `platform_seaweedfs_data` between runs. Run `./scripts/first-start.ps1` upon first installation. The script will wait for SeaweedFS, create missing buckets, configure CORS, apply migrations, and start persistent services. If an error occurs during preparation, the script will stop execution.
+For a new local Windows installation, open PowerShell in the repository root and run one command at a time. Stop on any error. The [generator](../../scripts/dev/storage02/s3-config.py) creates a matching pair of files, `runtime/s3/seaweedfs.json` and `runtime/s3/s3.env`. If you already use external S3, keep its settings and skip this local setup.
+
+```powershell
+python scripts/dev/storage02/s3-config.py
+$env:COMPOSE_FILE = 'compose.yaml;compose.s3.yaml;compose.storage.yaml'
+$env:COMPOSE_ENV_FILES = '.env,runtime/s3/s3.env'
+./scripts/first-start.ps1
+```
+
+The [first-start script](../../scripts/first-start.ps1) prepares the root `.env` before Compose reads its configuration. It then waits for SeaweedFS, creates missing buckets, configures CORS, applies migrations and checks storage access from Core. The second file in `COMPOSE_ENV_FILES` overrides the root S3 settings. Keep both files in `runtime/s3` and the `platform_seaweedfs_data` volume across restarts. In each new PowerShell session, repeat both `$env:COMPOSE_*` assignments before running Compose, migrations or upgrades. With the default Linux path separator, replace `;` with `:` in `COMPOSE_FILE` only.
 
 For the new volume or after a change `S3_CORS_ORIGINS`, run the configuration separately. Compose will wait for SeaweedFS and delete the one-time container after exit. The normal launch uses the already configured buckets.
 
@@ -30,6 +39,8 @@ Local profile uses static keys for SigV4 and signed URLs. The SeaweedFS message 
 ## Document list and cart
 
 `GET /api/storage/files?folder=&offset=0` reads the student space root. `folder` accepts a relative path without a trailing slash. `items` contains up to 50 files directly in the folder, `nextOffset` indicates the next page, and `folders` contains sorted full paths of direct subfolders. Without `folder` the API still returns a flat list with old structure.
+
+`GET /api/storage/files/{id}` returns metadata for a document selected in [Workspace search](../architecture/WORKSPACE_ARCHITECTURE.en.md). It uses the current session and `X-Platform-Organization`. Storage rechecks the student link, membership, file ownership and processing restrictions. Reading neither provisions a space nor exposes the object key. Preview and download still require a Storage ticket.
 
 `DELETE /api/storage/files` moves a document into an existing Workspace cart, without deleting its versions and binary objects. A request with `path` preserves the response `{path, deleted: true}`. The new client also passes `fileId` from the listing, so that a duplicate file with the same name is not deleted, and receives `trashItemId` for `POST /api/workspace/trash/{id}/restore`. File changes, cart updates, Workspace audit, and events are atomically committed. The retention period applies according to the current Workspace policy.
 
@@ -76,4 +87,8 @@ docker exec platform-backend php yii media:cleanup
 
 For Education, indicate `--module=education` and its previous directory. The default migration only checks; a missed, damaged or unrecognized source means error. Application deployment is repetitive and confirmed by ledger and full SHA-256; sources are never automatically deleted. Storage and Education use S3, filesystem fallback is removed. The temporary limited spool during check/export is not a permanent backend storage.
 
-Cleanup repeatedly checks metadata links and backup locking before physical deletion. Media originals and variants are considered active links and are not deleted as orphan objects; replaced derivatives go into `storage.object_cleanup` and are deleted only after link verification. `media:cleanup` closes exhausted job attempts and expired upload sessions. These commands must be scheduled by the operator; the frequency depends on the installation policy. Copying, privacy retention, legal holds, and emergency recovery require a specific installation policy.
+Storage queues the key in `storage.object_cleanup` in the same transaction that changes the metadata. Permanent trash deletion and upload cancellation can process the key immediately after commit. If the object store is unavailable or the operation was part of an outer transaction, the key remains queued for `storage:cleanup`. Replaced Media variants and unfinished uploads observe a grace period.
+
+Before deleting bytes, `storage:cleanup` honors the backup lock and checks references with their owners. Originals, variants, pending transfers, the site icon and Education files are protected. Checks include the Education schema even when the module is disabled. A failed check preserves the object. A cancelled or expired Media upload releases its reference only for the pairs `CANCELLED / cancelled_by_user` and `EXPIRED / upload_expired`.
+
+`media:cleanup` finishes jobs that exhausted their attempts and closes expired upload sessions. The operator schedules both commands and sets policies for retention, backup placement, legal holds and disaster recovery.

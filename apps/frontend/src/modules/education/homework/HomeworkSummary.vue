@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import AppMetricCard from '@/shared/ui/data/AppMetricCard.vue';
+import AppMetricGrid from '@/shared/ui/data/AppMetricGrid.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { useEducationFeedback } from '../resources';
 import { resultStatusKey } from '../journal';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import { formatNumber } from '@/shared/formatting/number';
 import { formatDate } from '@/shared/formatting/date';
 import { computed } from 'vue';
 import { useEducationWorkspace } from '../workspace';
@@ -91,15 +94,17 @@ const timezone = computed(() =>
       @retry="refresh"
     />
     <template v-if="data">
-      <dl class="edu-homework-counts">
-        <div
+      <AppMetricGrid
+        density="compact"
+        class="edu-homework-counts"
+      >
+        <AppMetricCard
           v-for="key in ['assigned', 'completed', 'pendingReview', 'returned', 'overdue'] as const"
           :key="key"
-        >
-          <dt>{{ t(`education.homework${key[0]!.toUpperCase()}${key.slice(1)}`) }}</dt>
-          <dd>{{ data.progress[key] }}</dd>
-        </div>
-      </dl>
+          :label="t(`education.homework${key[0]!.toUpperCase()}${key.slice(1)}`)"
+          :value="formatNumber(data.progress[key], locale)"
+        />
+      </AppMetricGrid>
       <nav
         v-if="student"
         class="app-inline-actions"
@@ -174,35 +179,3 @@ const timezone = computed(() =>
     </template>
   </AppCard>
 </template>
-
-<style scoped>
-.edu-homework-counts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
-  gap: var(--space-8);
-  margin: 0;
-}
-.edu-homework-counts > div {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-8) var(--space-10);
-  border: var(--control-stroke) solid var(--border);
-  border-radius: var(--radius-control-m);
-  background: var(--surface-2);
-}
-.edu-homework-counts dt {
-  color: var(--text-2);
-  font-size: var(--type-body-caption-size);
-  font-weight: var(--type-body-caption-weight);
-  line-height: var(--type-body-caption-line);
-}
-.edu-homework-counts dd {
-  margin: 0;
-  color: var(--text-1);
-  font-size: var(--type-h3-size);
-  font-weight: var(--type-h3-weight);
-  line-height: var(--type-h3-line);
-  font-variant-numeric: tabular-nums;
-}
-</style>

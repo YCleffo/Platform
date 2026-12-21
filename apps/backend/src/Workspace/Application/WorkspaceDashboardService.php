@@ -48,6 +48,10 @@ final readonly class WorkspaceDashboardService
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $cleanStudentId = $studentId !== null && $studentId !== '' ? RealtimeService::assertUuid($studentId, 'studentId') : null;
 
+        if ($studentView && $cleanStudentId !== null) {
+            throw new HttpError(422, 'invalid_input');
+        }
+        $familyView = $cleanStudentId !== null;
         $enabledModulesMap = $this->access->enabledModulesMap();
         $educationRoles = $this->access->educationRoles($identity, $orgId, $personId);
         $permissions = $this->access->availablePermissionCodes($identity);
@@ -74,7 +78,7 @@ final readonly class WorkspaceDashboardService
         $unavailableProviders = [];
 
         foreach ($this->registry->all() as $provider) {
-            if ($studentView && !in_array($provider->code(), ['education', 'notifications'], true)) {
+            if (($studentView || $familyView) && !in_array($provider->code(), ['education', 'notifications'], true)) {
                 continue;
             }
             $moduleCode = $provider->moduleCode();
@@ -87,7 +91,7 @@ final readonly class WorkspaceDashboardService
             try {
                 $data = $provider->provide($context);
             } catch (\Throwable $failure) {
-                if (($studentView && $provider->code() === 'education')
+                if ((($studentView || $familyView) && $provider->code() === 'education')
                     || ($failure instanceof HttpError && $failure->status < 500)) {
                     throw $failure;
                 }
@@ -120,7 +124,8 @@ final readonly class WorkspaceDashboardService
             }
         }
 
-        if ($studentView && !in_array('education.student', array_column($widgets, 'id'), true)) {
+        $requiredWidget = $studentView ? 'education.student' : ($familyView ? 'education.overview' : null);
+        if ($requiredWidget !== null && !in_array($requiredWidget, array_column($widgets, 'id'), true)) {
             throw new HttpError(403, 'access_denied');
         }
 

@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:core-auth-guard": "node --test scripts/core-e2e-guard.test.mjs",
     "test:security-dependencies": "node --test scripts/security-dependencies.test.mjs",
+    "test:e2e:platform-session": "node scripts/e2e-platform-session.mjs",
     "test:e2e:core-auth": "node scripts/e2e-core-auth.mjs",
     "test:e2e:core-security": "node scripts/e2e-core-security.mjs",
     "test:e2e:core-profile": "node scripts/e2e-core-profile.mjs",

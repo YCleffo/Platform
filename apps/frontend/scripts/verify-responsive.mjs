@@ -14,7 +14,7 @@ const routes = [
   { path: '/admin/login', expected: '/admin/login', selector: 'form' },
   { path: '/admin', expected: '/admin/login', selector: 'form', requiresLogin: true },
   { path: '/register', expected: '/register', selector: 'form' },
-  { path: '/verify-email', expected: '/verify-email', selector: '.verify-view' },
+  { path: '/verify-email', expected: '/verify-email', selector: '.app-form-shell' },
   { path: '/resend-verification', expected: '/resend-verification', selector: 'form' },
   { path: '/forgot-password', expected: '/forgot-password', selector: 'form' },
   { path: '/reset-password', expected: '/reset-password', selector: '.app-form-shell' },
@@ -224,8 +224,8 @@ if (!navigationOnly) {
   await page.evaluate(() => localStorage.setItem('platform.locale', 'ru'));
   await page.reload({ waitUntil: 'networkidle' });
   const title = (await page.textContent('h1'))?.trim() ?? '';
-  if (title !== 'Войти') {
-    problems.push(`i18n: RU login title was "${title}", expected "Войти"`);
+  if (title !== 'Вход в Platform') {
+    problems.push(`i18n: RU login title was "${title}", expected "Вход в Platform"`);
   }
 
   await context.close();
@@ -293,7 +293,7 @@ async function verifyNavigation() {
       throw new Error('Mobile navigation menu did not restore focus');
     }
     await page.setViewportSize({ width: 844, height: 390 });
-    await page.locator('.app-layout__nav:visible a[aria-current="page"][href="/"]').waitFor();
+    await page.locator('.app-workspace-sidebar__nav:visible a[aria-current="page"][href="/"]').waitFor();
     await page.locator('.app-bottom-nav').waitFor({ state: 'hidden' });
     await page.setViewportSize({ width: 393, height: 852 });
 
@@ -342,15 +342,21 @@ async function verifyNavigation() {
     // forward into the preceding purchase-intent scenario.
     await page.goto(`${BASE}/plans`, { waitUntil: 'domcontentloaded' });
     await heading.waitFor();
-    await heading.scrollIntoViewIfNeeded();
-    const title = await heading.boundingBox();
-    const touchY = title.y + title.height / 2;
+    const visibleTitle = page.locator('.app-header .app-layout__section-title').filter({ hasText: 'Compare plans' });
+    await visibleTitle.waitFor();
+    // Page gestures start on non-interactive content inside main. The persistent header stays fixed.
+    const firstFeature = comparison.locator('tbody tr:has(td)').first();
+    await firstFeature.scrollIntoViewIfNeeded();
+    const row = await firstFeature.boundingBox();
+    const touchY = row.y + row.height / 2;
     await swipe(380, touchY, 220);
     await swipe(260, touchY, 240, touchY + 95);
     if (new URL(page.url()).pathname !== '/plans') throw new Error('Edge or vertical swipe changed section');
 
     await swipe(220, touchY, 110);
-    await page.waitForURL((url) => url.pathname === '/login' && url.searchParams.get('redirect') === '/cabinet');
+    await page.waitForURL((url) => url.pathname === '/settings');
+    await page.locator('.app-bottom-nav:visible a[aria-current="page"][href="/settings"]').waitFor();
+    await page.locator('.app-settings-page__directory').waitFor();
     await page.goBack({ waitUntil: 'domcontentloaded' });
     await page.waitForURL((url) => url.pathname === '/plans');
     await activeCatalog.waitFor();

@@ -1,5 +1,5 @@
 import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
-import { onBeforeRouteLeave } from 'vue-router';
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 
 /** Use the Platform dialog for SPA navigation, and the browser guard for tab close/reload. */
 export function useUnsavedChangesGuard(isDirty: Readonly<Ref<boolean>>) {
@@ -14,7 +14,7 @@ export function useUnsavedChangesGuard(isDirty: Readonly<Ref<boolean>>) {
     request.resolve(confirmed);
   }
 
-  onBeforeRouteLeave(() => {
+  function requestDiscard() {
     if (!isDirty.value) return true;
     if (pending) return pending.result;
     let resolve!: (confirmed: boolean) => void;
@@ -24,7 +24,10 @@ export function useUnsavedChangesGuard(isDirty: Readonly<Ref<boolean>>) {
     pending = { result, resolve };
     discardOpen.value = true;
     return result;
-  });
+  }
+
+  onBeforeRouteLeave(requestDiscard);
+  onBeforeRouteUpdate((to, from) => (to.path === from.path ? true : requestDiscard()));
 
   watch(
     discardOpen,
@@ -46,5 +49,5 @@ export function useUnsavedChangesGuard(isDirty: Readonly<Ref<boolean>>) {
     settle(false);
   });
 
-  return { discardOpen, confirmDiscard: () => settle(true) };
+  return { discardOpen, requestDiscard, confirmDiscard: () => settle(true) };
 }

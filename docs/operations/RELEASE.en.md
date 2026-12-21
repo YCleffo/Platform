@@ -13,14 +13,13 @@ The document describes the actual release sequence. It does not replace the owne
 
 ## Release order
 
-1. Preflight: clean working directory, alignment of local HEAD and `origin/main`, green mandatory GitHub Actions.
-2. Backup: PostgreSQL Core/Commercial and SeaweedFS at [BACKUP_RESTORE.md](BACKUP_RESTORE.en.md).
-3. Artifact verification: immutable image digests, checksums, signatures where a certificate exists.
-4. Deployment: new backend, workers, scheduler, frontend, and Control Plane.
-5. Migration: only forward, existing migration files are not edited.
-6. Healthcheck and smoke: `/api/health`, `/health`, input, organization, Messenger, Storage, Billing.
-7. Acceptance: mandatory browser and API scenarios.
-8. Rollback or recovery upon failure.
+1. Confirm a clean working tree, a match between `HEAD` and `origin/main`, and successful completion of all required GitHub Actions jobs for that commit.
+2. Verify image digests, artifact checksums and signatures where a signing certificate is available. Check migration history against the target release image.
+3. Follow the [database upgrade procedure](SAFE_DATABASE_UPGRADE.en.md) to pause traffic and writes to PostgreSQL and S3. Take a [consistent backup](BACKUP_RESTORE.en.md) and verify recovery in isolation.
+4. Apply new migrations for the installed modules and provision application and scheduler roles. Keep writes paused if either step fails.
+5. Start the updated servers, Realtime, workers and schedulers. Check `/health/live` and `/health/ready` directly on [Core](../../apps/backend/config/common/routes.php) and, when installed, [Commercial](../../apps/control-plane/src/Infrastructure/Http/HealthController.php). For S3 also check `/health/storage` on Core.
+6. Deploy the frontend with the same modules enabled. Check sign-in and navigation between the organization, Drive, chats, notifications and settings. With Commercial enabled, also check the cabinet and billing.
+7. Complete the required browser and API scenarios before resuming user traffic. Follow the rollback or recovery procedure if a check fails.
 
 ## Rollback
 

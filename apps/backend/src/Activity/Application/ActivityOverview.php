@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Activity\Application;
+
+use App\Core\Auth\Application\AuthenticatedIdentity;
+use Yiisoft\Db\Connection\ConnectionInterface;
+
+final readonly class ActivityOverview
+{
+    public function __construct(private ConnectionInterface $db, private ActivityAccess $access) {}
+
+    /** @return \Generator<int, array<string, mixed>> */
+    public function pending(AuthenticatedIdentity $identity, string $organizationId): \Generator
+    {
+        $this->access->assertAccess($identity, $organizationId, 'activity.review');
+        $rows = $this->db->createCommand(<<<'SQL'
+            SELECT a.id::text AS "attemptId", a.activity_id::text AS "activityId", i.title AS "activityTitle",
+                   i.plugin_code AS "pluginCode", a.participant_person_id::text AS "participantPersonId",
+                   a.submitted_at::text AS "submittedAt", a.assignment_id::text AS "assignmentId",
+                   i.author_person_id::text AS "authorPersonId", i.status, i.visibility, v.config::text AS config
+            FROM activity.attempts a
+            JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id
+            JOIN activity.versions v ON v.id=a.version_id AND v.activity_id=i.id
+            WHERE a.organization_id=CAST(:org AS uuid) AND a.state='PENDING_REVIEW' AND i.deleted_at IS NULL
+            ORDER BY a.submitted_at ASC NULLS LAST, a.created_at, a.id
+            SQL, [':org' => $organizationId])->query();
+        $policy = $this->access->policy();
+        /** @var iterable<array<string, mixed>> $rows */
+        foreach ($this->access->reviewableAttempts($identity, $organizationId, $rows) as $row) {
+            if (!$policy->canAccessActivity($identity, $organizationId, [
+                'id' => $row['activityId'],
+                'authorPersonId' => $row['authorPersonId'],
+                'status' => $row['status'],
+                'visibility' => $row['visibility'],
+                'config' => ActivityPayload::decodeObject((string) $row['config']),
+            ])) {
+                continue;
+            }
+            $row['studentName'] = $row['participantName'];
+            unset($row['participantName'], $row['authorPersonId'], $row['assignmentId'], $row['status'], $row['visibility'], $row['config']);
+            yield $row;
+        }
+    }
+
+    /**
+     * @param list<string> $groups
+     * @return list<array<string, mixed>>
+     */
+    public function upcoming(string $organizationId, string $studentId, string $personId, array $groups): array
+    {
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->db->createCommand(<<<'SQL'
+            SELECT a.id::text, i.id::text AS "activityId", i.title, i.plugin_code AS "pluginCode",
+                   a.due_at::text AS "dueAt", a.opens_at::text AS "opensAt", a.status
+            FROM activity.assignments a
+            JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id
+            WHERE a.organization_id=CAST(:org AS uuid)
+              AND i.deleted_at IS NULL AND i.status='PUBLISHED' AND a.status='ACTIVE' AND a.revoked_at IS NULL
+              AND (a.due_at IS NULL OR a.due_at>=now())
+              AND ((a.target_type='student' AND a.target_id=CAST(:student AS uuid))
+                OR (a.target_type='person' AND a.target_id=CAST(:person AS uuid))
+                OR (a.target_type='group' AND a.target_id IN (SELECT jsonb_array_elements_text(CAST(:groups AS jsonb))::uuid)))
+            ORDER BY a.due_at ASC NULLS LAST, a.id LIMIT 5
+            SQL, [
+            ':org' => $organizationId, ':student' => $studentId, ':person' => $personId,
+            ':groups' => json_encode($groups, JSON_THROW_ON_ERROR),
+        ])->queryAll();
+        return $rows;
+    }
+
+    /** @return \Generator<int, array<string, mixed>> */
+    public function publishedResults(string $organizationId, string $personId): \Generator
+    {
+        $rows = $this->db->createCommand(<<<'SQL'
+            SELECT a.id::text, a.activity_id::text AS "activityId", i.plugin_code AS "activityCode",
+                   i.title AS "activityName", 'finished' AS status, a.assignment_id::text AS "assignmentId",
+                   a.started_at::text AS "startedAt", COALESCE(a.evaluated_at,a.submitted_at)::text AS "finishedAt",
+                   a.raw_score::float AS "rawScore", a.max_score::float AS "maxScore", a.percentage::float AS accuracy, a.passed
+            FROM activity.attempts a
+            JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id
+            WHERE a.organization_id=CAST(:org AS uuid) AND a.participant_person_id=CAST(:person AS uuid)
+              AND a.state IN ('EVALUATED','COMPLETED') AND a.results_published_at IS NOT NULL AND i.deleted_at IS NULL
+            ORDER BY COALESCE(a.evaluated_at,a.submitted_at) DESC NULLS LAST, a.id DESC
+            SQL, [':org' => $organizationId, ':person' => $personId])->query();
+        /** @var array<string, mixed> $row */
+        foreach ($rows as $row) {
+            yield $row;
+        }
+    }
+}

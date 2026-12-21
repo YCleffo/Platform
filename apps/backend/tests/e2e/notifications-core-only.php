@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Core\Auth\Application\AccountSecurityNotifier;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Module\Application\ModuleRepository;
 use App\Environment;
 use App\Notifications\Application\NotificationsService;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -45,7 +47,7 @@ try {
     $identity = new AuthenticatedIdentity($account, $person, '', ['core.admin'], [], 'en-US', 'UTC');
     $service = $container->get(NotificationsService::class);
     $notice = $service->notify($org, $person, 'system', 'fixture', 'Core only', eventKey: 'core-only-fixture');
-    if (!is_array($notice) || $service->unreadCount($org, $person) !== 1) {
+    if (!is_array($notice) || $service->unreadCount($org, $person, $account) !== 1) {
         throw new RuntimeException('Canonical notice was not created as unread.');
     }
     $id = (string) $notice['id'];
@@ -56,7 +58,28 @@ try {
     if (count($items) !== 1 || $items[0]['id'] !== $id || $items[0]['readAt'] === null) {
         throw new RuntimeException('Reading a Core notice did not persist the read state.');
     }
-    echo "PASS: Core-only notification create, list and mark-read with no Education schema.\n";
+    $address = 'core-only-' . bin2hex(random_bytes(6)) . '@example.test';
+    $db->createCommand(
+        "INSERT INTO core.auth_identifiers(account_id,identifier_type,value,normalized_value,is_primary,can_login,can_recover,verified_at)
+         VALUES(CAST(:account AS uuid),'email',:address,:address,true,true,true,now())",
+        [':account' => $account, ':address' => $address],
+    )->execute();
+    $modules = $container->get(ModuleRepository::class);
+    $modules->setEnabled('notifications', false);
+    $container->get(AccountSecurityNotifier::class)->notify($account, 'auth.password.changed');
+    $mail = $db->createCommand(
+        "SELECT count(*) FROM core.outbox_events WHERE aggregate_id=:account AND event_type='communication.email.requested'
+         AND payload->>'templateCode'='auth.password.changed'",
+        [':account' => $account],
+    )->queryScalar();
+    if ((int) $mail !== 1 || $service->enabled() || $service->unreadCount($org, $person, $account) !== 0) {
+        throw new RuntimeException('Disabled Notifications must preserve the separate transactional security email.');
+    }
+    $modules->setEnabled('notifications', true);
+    if (array_column($service->listNotifications($identity, $org)['items'], 'id') !== [$id]) {
+        throw new RuntimeException('A disabled inbox changed its saved history.');
+    }
+    echo "PASS: Core-only inbox, module switches and transactional Auth email with no Education schema.\n";
 } finally {
     $tx->rollBack();
 }

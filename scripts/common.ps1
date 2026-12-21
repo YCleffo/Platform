@@ -116,3 +116,27 @@ function Get-PlatformConfig {
     $envFile = Ensure-PlatformEnv -Root $Root
     return Import-PlatformEnv -Path $envFile
 }
+
+# Verify the URLs used by the browser. A healthy container alone does not prove that
+# Docker published its port or that Vite points to an image with the current routes.
+function Assert-PlatformWorkspaceEndpoints {
+    param([ValidateRange(1, 65535)][int]$Port = 5173)
+
+    $origin = "http://127.0.0.1:$Port"
+    foreach ($path in @('/api/control/me/workspace-login', '/api/auth/workspace-login', '/api/control/me/operator-access')) {
+        try {
+            $response = Invoke-WebRequest -UseBasicParsing -Uri "$origin$path" -Method Post `
+                -Body '{}' -ContentType 'application/json' -MaximumRedirection 0 -TimeoutSec 10 -ErrorAction Stop
+            $status = [int]$response.StatusCode
+        } catch {
+            if (-not $_.Exception.PSObject.Properties['Response'] -or $null -eq $_.Exception.Response) {
+                throw "Cannot reach $origin$path. Check Vite and the local Docker port bindings."
+            }
+            $status = [int]$_.Exception.Response.StatusCode
+        }
+        # No credentials are sent. Both APIs must reject the anonymous request.
+        if ($status -ne 401) {
+            throw "$path returned HTTP $status instead of 401. Check the API images, migrations and Vite proxy ports."
+        }
+    }
+}

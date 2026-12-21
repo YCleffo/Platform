@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -9,7 +11,6 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { brandingApi } from './brandingApi';
 
 const { t } = useI18n();
@@ -97,41 +98,36 @@ async function upload(): Promise<void> {
 </script>
 
 <template>
-  <section class="config-page branding-settings">
-    <AppPageHeader
-      :title="t('branding.title')"
-      :heading-level="2"
-      size="m"
-    />
-    <AppCard
-      as="form"
-      padding="compact"
-      class="config-card"
-      @submit.prevent="run(() => brandingApi.rename(name.trim()))"
+  <AppSettingsSection
+    class="branding-settings"
+    :title="t('branding.title')"
+    :surface="false"
+  >
+    <AppSettingsSection
+      :title="t('branding.name')"
+      :heading-level="3"
     >
-      <AppInput
-        id="platform-display-name"
-        v-model="name"
-        :label="t('branding.name')"
-        required
-        maxlength="100"
-        :disabled="busy || !canManage"
-      />
-      <AppButton
-        leading-icon="check"
-        type="submit"
-        :loading="busy"
-        :disabled="!canManage || !name.trim() || name.trim() === platformBranding.name"
+      <AppFormPage
+        width="full"
+        :submitting="busy"
+        :submit-disabled="!canManage || !name.trim() || name.trim() === platformBranding.name"
+        :show-cancel="false"
+        @submit="run(() => brandingApi.rename(name.trim()))"
       >
-        {{ t('common.save') }}
-      </AppButton>
-    </AppCard>
-    <AppCard
-      as="article"
-      padding="compact"
-      class="config-card branding-settings__icon"
+        <AppInput
+          id="platform-display-name"
+          v-model="name"
+          :label="t('branding.name')"
+          required
+          maxlength="100"
+          :disabled="busy || !canManage"
+        />
+      </AppFormPage>
+    </AppSettingsSection>
+    <AppSettingsSection
+      :title="t('branding.favicon')"
+      :heading-level="3"
     >
-      <h3>{{ t('branding.favicon') }}</h3>
       <img
         v-if="platformBranding.favicon"
         :src="platformBranding.favicon.url"
@@ -157,7 +153,7 @@ async function upload(): Promise<void> {
         "
         @cancel="controller?.abort()"
       />
-      <div class="config-actions">
+      <template #footer>
         <AppButton
           :disabled="!file || busy || !canManage"
           @click="upload"
@@ -172,40 +168,24 @@ async function upload(): Promise<void> {
         >
           {{ t('branding.removeIcon') }}
         </AppButton>
-      </div>
-    </AppCard>
-    <p
+      </template>
+    </AppSettingsSection>
+    <AppErrorState
       v-if="error"
-      role="alert"
-    >
-      {{ error }}
-    </p>
+      :message="error"
+      inline
+    />
     <p
       v-if="saved"
       role="status"
     >
       {{ t('branding.saved') }}
     </p>
-  </section>
+  </AppSettingsSection>
 </template>
 
 <style scoped>
-.branding-settings {
-  max-width: 48rem;
-}
-.branding-settings .config-card {
-  display: grid;
-  gap: var(--space-16);
-}
-.branding-settings__icon img {
+.branding-settings img {
   object-fit: contain;
-}
-.branding-settings input[type='file'] {
-  max-width: 100%;
-}
-.branding-settings .config-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-12);
 }
 </style>

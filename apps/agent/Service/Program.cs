@@ -29,7 +29,14 @@ public static class Program
 
     private static async Task<int> RunServiceAsync(string[] args)
     {
-        if (args.Contains("--migrate-legacy-state", StringComparer.Ordinal))
+        var console = args.Length == 1 && string.Equals(args[0], "--console", StringComparison.OrdinalIgnoreCase);
+        var migrate = args is ["--migrate-legacy-state"];
+        if (args.Length != 0 && !console && !migrate)
+        {
+            Console.Error.WriteLine("Usage: Platform.Service.exe [--console | --migrate-legacy-state]");
+            return 2;
+        }
+        if (migrate)
         {
             try
             {
@@ -43,22 +50,13 @@ public static class Program
                 return 2;
             }
         }
-        AgentConfiguration configuration;
         try
         {
-            configuration = LoadConfiguration();
-            StateDirectorySecurity.ProtectDirectory(configuration.StateDirectory);
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or JsonException)
-        {
-            Console.Error.WriteLine("Agent configuration or state protection failed: " + failure.Message);
-            return 2;
-        }
-
-        StateJournal state;
-        try
-        {
-            state = StateJournal.Load(configuration.StateDirectory);
+            // Validate the endpoint and transfer policy before opening or rewriting a journal.
+            var configuration = LoadConfiguration();
+            using var http = AgentApiClient.CreateHttpClient(configuration.BaseUrl, configuration.AllowInsecureLocalHttp);
+            var api = new AgentApiClient(http);
+            return await RunConfiguredServiceAsync(configuration, api, console);
         }
         catch (JournalCorruptedException failure)
         {
@@ -66,6 +64,18 @@ public static class Program
             Console.Error.WriteLine("Refusing to start: unsynchronised documents may still exist.");
             return 2;
         }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or InvalidOperationException
+            or NotSupportedException or JsonException or AgentIntegrityException or TimeoutException)
+        {
+            Console.Error.WriteLine("Agent startup or operation failed: " + failure.Message);
+            return 2;
+        }
+    }
+
+    private static async Task<int> RunConfiguredServiceAsync(AgentConfiguration configuration, AgentApiClient api, bool console)
+    {
+        StateDirectorySecurity.ProtectDirectory(configuration.StateDirectory);
+        var state = StateJournal.Load(configuration.StateDirectory);
         state.BaseUrl = configuration.BaseUrl;
         state.DocumentsRoot ??= configuration.DocumentsRoot;
         state.Record("service.started", "performed", state.RecoveredFromBackup ? "journal_backup" : null,
@@ -75,24 +85,22 @@ public static class Program
         IWindowsSessionManager sessions = configuration.UseRealWindowsOperations
             ? new WindowsSessionManager(Path.Combine(configuration.StateDirectory, "accounts"))
             : new TestSessionManager(configuration.TestProfileRoot);
-        HttpClient http;
-        try
-        {
-            http = AgentApiClient.CreateHttpClient(configuration.BaseUrl, configuration.AllowInsecureLocalHttp);
-        }
-        catch (InvalidOperationException failure)
-        {
-            Console.Error.WriteLine("Agent endpoint rejected: " + failure.Message);
-            return 2;
-        }
-        var api = new AgentApiClient(http);
         if (state.SessionId is not null && state.StudentId is not null) sessions.BindSession(state.SessionId, state.StudentId);
         using var gate = new SemaphoreSlim(1, 1);
         var loop = new AgentLoop(state, api, sessions, gate: gate);
         var handler = new AgentIpcHandler(state, api, sessions, gate);
         var broker = sessions is WindowsSessionManager native ? new AgentLogonBroker(state, native, gate) : null;
 
-        if (args.Contains("--console", StringComparer.OrdinalIgnoreCase))
+        Task RunWorkersAsync()
+        {
+            var polling = loop.RunAsync(Shutdown.Token);
+            var ipc = RunIpcServerAsync(handler);
+            return broker is null
+                ? SuperviseWorkersAsync(Shutdown, polling, ipc)
+                : SuperviseWorkersAsync(Shutdown, polling, ipc, RunLogonServerAsync(broker));
+        }
+
+        if (console)
         {
             Console.WriteLine($"Platform Agent console mode; state directory: {configuration.StateDirectory}");
             Console.CancelKeyPress += (_, eventArgs) =>
@@ -100,79 +108,50 @@ public static class Program
                 eventArgs.Cancel = true;
                 Shutdown.Cancel();
             };
-            var ipc = RunIpcServerAsync(handler);
-            var logonIpc = broker is null ? Task.CompletedTask : RunLogonServerAsync(broker);
-            try
-            {
-                await loop.RunAsync(Shutdown.Token);
-            }
-            finally
-            {
-                Shutdown.Cancel();
-            }
-            try
-            {
-                await Task.WhenAll(ipc, logonIpc);
-            }
-            catch (OperationCanceledException)
-            {
-                // Normal shutdown.
-            }
+            await RunWorkersAsync();
             return 0;
         }
 
         var service = new ScmServiceHost(AgentIdentity.ServiceName);
-        Task? loopTask = null;
-        Task? ipcTask = null;
+        Task? workers = null;
         if (!ScmService.Run(service, () =>
         {
             service.ReportState(ServiceState.StartPending);
-            loopTask = Task.Run(() => loop.RunAsync(Shutdown.Token));
-            ipcTask = Task.Run(() => Task.WhenAll(RunIpcServerAsync(handler),
-                broker is null ? Task.CompletedTask : RunLogonServerAsync(broker)));
+            workers = Task.Run(RunWorkersAsync);
+            _ = workers.ContinueWith(_ => ScmService.RequestStop(), CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             service.ReportState(ServiceState.Running);
-            // A corrupted journal or an unexpected IPC failure must stop the SCM
-            // service instead of leaving a Running service without its workers.
-            _ = Task.Run(async () =>
-            {
-                await Task.WhenAny(loopTask!, ipcTask!);
-                if (!Shutdown.IsCancellationRequested)
-                {
-                    Shutdown.Cancel();
-                    ScmService.RequestStop();
-                }
-            });
         }, () =>
         {
             service.ReportState(ServiceState.StopPending);
             Shutdown.Cancel();
-            AwaitShutdownAsync(loopTask, ipcTask).GetAwaiter().GetResult();
+            // The SCM callback records a failed stop if a worker failed or did not drain.
+            workers?.GetAwaiter().GetResult();
         }))
         {
             Console.WriteLine("Run the agent with --console for local development.");
             return 1;
         }
-        Shutdown.Cancel();
-        await AwaitShutdownAsync(loopTask, ipcTask);
-        return 0;
+        return workers?.IsCompletedSuccessfully == true ? 0 : 2;
     }
 
-    private static async Task AwaitShutdownAsync(params Task?[] tasks)
+    internal static async Task SuperviseWorkersAsync(CancellationTokenSource shutdown, params Task[] workers)
     {
-        var pending = tasks.Where(task => task is not null).Cast<Task>().ToArray();
-        if (pending.Length == 0)
-        {
-            return;
-        }
+        // Observe each listener independently. A healthy logon pipe cannot mask a failed UI pipe.
         try
         {
-            await Task.WhenAll(pending).WaitAsync(TimeSpan.FromSeconds(10));
+            await Task.WhenAny(workers).WaitAsync(shutdown.Token);
         }
-        catch (Exception failure) when (failure is OperationCanceledException or TimeoutException
-            or JournalCorruptedException)
+        catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }
+        var unexpectedExit = !shutdown.IsCancellationRequested;
+        if (unexpectedExit) shutdown.Cancel();
+        var drained = Task.WhenAll(workers);
+        try
         {
-            // The process is terminating; durable state was already written by the loop.
+            await drained.WaitAsync(TimeSpan.FromSeconds(10));
         }
+        catch (OperationCanceledException) when (drained.IsCanceled) { }
+        if (unexpectedExit) throw new InvalidOperationException("An agent worker stopped unexpectedly.");
     }
 
     private static AgentConfiguration LoadConfiguration()
@@ -202,29 +181,22 @@ public static class Program
     {
         while (!Shutdown.IsCancellationRequested)
         {
-            NamedPipeServerStream? server = null;
+            // Failure to create the listener is a worker failure, not a disconnected client.
+            await using var server = CreatePipe();
             try
             {
-                server = CreatePipe();
                 await server.WaitForConnectionAsync(Shutdown.Token);
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Shutdown.Token);
                 timeout.CancelAfter(TimeSpan.FromSeconds(5));
                 await HandleAgentConnectionAsync(server, handler, timeout.Token);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (Shutdown.IsCancellationRequested)
             {
                 break;
             }
             catch (IOException)
             {
                 // Client disappeared; accept the next one.
-            }
-            finally
-            {
-                if (server is not null)
-                {
-                    await server.DisposeAsync();
-                }
             }
         }
     }

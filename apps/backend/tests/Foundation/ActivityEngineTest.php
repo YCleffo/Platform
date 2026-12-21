@@ -347,7 +347,7 @@ final class ActivityEngineTest extends ActivityEngineFixture
 
     public static function modes(): iterable
     {
-        foreach (['words', 'sentences', 'numbers', 'code', 'accuracy'] as $mode) {
+        foreach (['words', 'sentences', 'numbers', 'code', 'accuracy', 'keys', 'python', 'js'] as $mode) {
             yield $mode => [$mode];
         }
     }
@@ -360,6 +360,47 @@ final class ActivityEngineTest extends ActivityEngineFixture
         self::assertSame(2, $started['exercise']['difficulty']);
         self::assertGreaterThan(0, $started['attempt']['contractVersion']);
         self::assertNotSame('', trim($started['exercise']['text']));
+    }
+
+    public function testTypingRepeatIsAnOwnedNewAttemptAndRecordsIncludeOlderResults(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $identity = $this->learner['identity'];
+        $org = $this->learner['scope']->organizationId;
+        $activity = $engine->bootstrapTypingActivity($identity, $org);
+        $first = $engine->startAttempt($identity, $org, $activity['id'], ['config' => ['language' => 'ru', 'mode' => 'words', 'timeLimitSeconds' => 15]]);
+        $submitted = $engine->submitAttempt($identity, $org, $first['id'], [
+            'revision' => $first['revision'],
+            'submission' => ['typedText' => mb_substr($first['exercise']['promptText'], 0, 60), 'elapsedSeconds' => 15],
+            'idempotencyKey' => 'typing-first-result',
+        ]);
+        $expectedBest = $submitted['evaluation']['metrics']['wpm'];
+        $this->db->createCommand("UPDATE activity.attempts SET submitted_at = now() - interval '1 day', evaluated_at = now() - interval '1 day' WHERE id = CAST(:id AS uuid)", [':id' => $first['id']])->execute();
+        $this->assertActivityError(404, 'attempt_not_found', fn() => $engine->startAttempt($this->peer['identity'], $org, $activity['id'], ['repeatAttemptId' => $first['id']]));
+        $this->assertActivityError(422, 'invalid_input', fn() => $engine->startAttempt($identity, $org, $activity['id'], ['repeatAttemptId' => $first['id'], 'config' => ['mode' => 'zen']]));
+        $repeat = $engine->startAttempt($identity, $org, $activity['id'], ['repeatAttemptId' => $first['id']]);
+        self::assertNotSame($first['id'], $repeat['id']);
+        self::assertSame($first['seed'], $repeat['seed']);
+        self::assertSame($first['exercise'], $repeat['exercise']);
+        self::assertSame('IN_PROGRESS', $repeat['state']);
+        self::assertEmpty($repeat['answers']);
+        $engine->submitAttempt($identity, $org, $repeat['id'], [
+            'revision' => $repeat['revision'],
+            'submission' => ['typedText' => mb_substr($repeat['exercise']['promptText'], 0, 5), 'elapsedSeconds' => 15],
+            'idempotencyKey' => 'typing-repeat-result',
+        ]);
+        for ($i = 0; $i < 29; $i++) {
+            $this->finishTyping(5);
+        }
+        $analytics = $engine->analytics($identity, $org, ['pluginCode' => 'platform-typing']);
+        self::assertCount(30, $analytics['recentAttempts']);
+        self::assertNotContains($first['id'], array_column($analytics['recentAttempts'], 'id'));
+        self::assertSame(31, $analytics['summary']['typingResultCount']);
+        self::assertEquals($expectedBest, $analytics['summary']['typingBestWpm']);
+        self::assertEquals(100, $analytics['summary']['typingBestAccuracy']);
+        $history = $this->education->read('student_typing_history', $this->learner['scope'], []);
+        self::assertEquals($history['best']['wpm'], $analytics['summary']['typingBestWpm']);
+        self::assertSame(0, $engine->analytics($this->peer['identity'], $org, ['pluginCode' => 'platform-typing'])['summary']['typingResultCount']);
     }
 
     public function testLogicAnswersArePrivateUntilServerVerifiedFinishAndStateResumes(): void

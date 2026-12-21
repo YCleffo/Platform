@@ -8,6 +8,7 @@ use App\Api\Shared\ApiMessage;
 use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Auth\Application\AuthenticationService;
+use App\Core\Auth\Application\ExternalSessionUnavailableException;
 use App\Core\Client\Domain\ClientContext;
 use App\Core\Internationalization\Application\LocaleContext;
 use App\Core\Internationalization\Application\LocaleResolver;
@@ -29,13 +30,12 @@ final readonly class RequireAuthentication implements MiddlewareInterface
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        $authorization = $request->getHeaderLine('Authorization');
-        $token = preg_match('/\ABearer ([A-Za-z0-9_-]+)\z/', $authorization, $matches) === 1
-            ? $matches[1]
-            : null;
-        $identity = $token === null
-            ? null
-            : $this->authentication->authenticate($token, ClientContext::fromRequest($request));
+        $client = ClientContext::fromRequest($request);
+        try {
+            $identity = $this->authentication->authenticateBearer($request->getHeaderLine('Authorization'), $client);
+        } catch (ExternalSessionUnavailableException) {
+            return $this->responses->error(ApiMessage::AUTH_LOGIN_UNAVAILABLE, httpCode: Status::SERVICE_UNAVAILABLE);
+        }
 
         if ($identity === null) {
             return $this->responses
@@ -43,7 +43,6 @@ final readonly class RequireAuthentication implements MiddlewareInterface
                 ->withHeader('WWW-Authenticate', 'Bearer');
         }
 
-        $client = ClientContext::fromRequest($request);
         $localizedClient = $client->withLocale(LocaleContext::fromResolved(
             $this->localeResolver->resolveAuthenticated(
                 $client->locale,

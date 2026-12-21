@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Api;
 
 use App\Api\Shared\ApiMessage;
+use App\Api\Shared\OrganizationInput;
 use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Education\Application\EducationAccess;
@@ -12,6 +13,7 @@ use App\Education\Application\EducationError;
 use App\Education\Application\EducationService;
 use App\Education\Application\CurriculumStore;
 use App\Education\Application\Input;
+use App\Shared\Application\HttpError;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\StreamFactoryInterface;
@@ -45,6 +47,7 @@ final readonly class EducationAction
                 $body = $rawBody;
                 return $responses->success($education->activateInvite($identity, $personId, $body));
             }
+            $organization = OrganizationInput::Header->resolve($request, required: false);
             $permission = match ($operation) {
                 'groups', 'group', 'group_students', 'students', 'candidates', 'create_group', 'update_group',
                 'archive_group', 'enroll_student', 'remove_group_student', 'transfer_student',
@@ -64,15 +67,15 @@ final readonly class EducationAction
             $scope = in_array($operation, $studentOperations, true)
                 ? $access->studentScope(
                     $identity,
-                    $request->getHeaderLine('X-Education-Organization'),
+                    $organization,
                     in_array($operation, ['student_activity_catalog', 'student_activity_config', 'student_start_attempt',
                         'student_finish_attempt', 'student_attempt_history', 'student_typing_history','student_attempt',
                         'student_save_attempt_state','student_achievements','student_activity_progress'], true)
                         ? 'education.activities.use' : 'education.student.use',
                 )
                 : ($operation === 'header'
-                    ? $this->headerScope($access, $identity, $request->getHeaderLine('X-Education-Organization'))
-                    : $access->scope($identity, $request->getHeaderLine('X-Education-Organization'), $permission));
+                    ? $this->headerScope($access, $identity, $organization)
+                    : $access->scope($identity, $organization, $permission));
             $argument = $route->getArgument('id');
             $id = is_string($argument) ? $argument : null;
             if ($operation === 'file_download') {
@@ -117,7 +120,7 @@ final readonly class EducationAction
                     'invite_student', 'activities_assign', 'student_start_attempt'],
                 true,
             ) ? 201 : 200);
-        } catch (EducationError $error) {
+        } catch (EducationError|HttpError $error) {
             $code = match ($error->status) {
                 403 => ApiMessage::AUTH_PERMISSION_DENIED, 404 => ApiMessage::HTTP_NOT_FOUND,
                 503 => ApiMessage::HTTP_SERVICE_UNAVAILABLE, default => ApiMessage::VALIDATION_FAILED,

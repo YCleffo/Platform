@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -17,11 +18,9 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { formatDateTime } from '@/shared/formatting/date';
 import { useAdminOperation } from '../useAdminOperation';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import PrivacyRequestCard from '../privacy/PrivacyRequestCard.vue';
 import { usePrivacyRequestLabel } from '../privacy/usePrivacyRequestLabel';
 import './privacy.css';
@@ -251,7 +250,8 @@ onMounted(() => {
     </template>
     <div
       v-if="store.items.length"
-      class="core-privacy__list"
+      class="app-card-grid app-card-grid--single"
+      data-testid="privacy-request-list"
     >
       <PrivacyRequestCard
         v-for="row in store.items"
@@ -277,88 +277,82 @@ onMounted(() => {
       {{ resolveErrorMessage(store.moreError) }}
     </p>
     <template #overlays>
-      <AppDialog
+      <AppFormDialog
         v-model="createOpen"
         :title="$t('corePrivacy.newRequest')"
-        :persistent="submitting"
+        form-class="core-privacy"
+        :submitting="submitting"
+        :submit-disabled="uncertain || !allowed || (risky && !acknowledged)"
+        :submit-label="$t('corePrivacy.submit')"
+        :submit-variant="risky ? 'danger' : 'primary'"
+        :action-error="requestError"
+        @submit="submit"
       >
-        <AppFormPage
-          class="core-privacy"
-          width="full"
-          :submitting="submitting"
-          :submit-disabled="uncertain || !allowed || (risky && !acknowledged)"
-          :submit-label="$t('corePrivacy.submit')"
-          :submit-variant="risky ? 'danger' : 'primary'"
-          :action-error="requestError"
-          @submit="submit"
-          @cancel="createOpen = false"
+        <AppDropdown
+          show-label
+          id="core-privacy-subject"
+          v-model="subjectValue"
+          :label="$t('corePrivacy.subject')"
+          :options="subjects"
+          :disabled="submitting"
+          searchable
+        />
+        <p
+          v-if="discoveryLoading"
+          role="status"
         >
-          <AppDropdown
-            show-label
-            id="core-privacy-subject"
-            v-model="subjectValue"
-            :label="$t('corePrivacy.subject')"
-            :options="subjects"
-            :disabled="submitting"
-            searchable
-          />
-          <p
-            v-if="discoveryLoading"
-            role="status"
-          >
-            {{ $t('corePrivacy.loadingAuthorities') }}
-          </p>
-          <p
-            v-if="discoveryError"
-            role="alert"
-          >
-            {{ $t('corePrivacy.authoritiesUnavailable') }}
-          </p>
-          <AppButton
-            leading-icon="restart"
-            v-if="discoveryError"
-            variant="secondary"
-            :disabled="submitting || discoveryLoading"
-            @click="discover"
-          >
-            {{ $t('common.retry') }}
-          </AppButton>
-          <p v-if="authority">
-            {{ $t('corePrivacy.authorityUntil') }}:
-            {{
-              authority.validUntil
-                ? formatDateTime(authority.validUntil, locale)
-                : $t('corePrivacy.noExpiry')
-            }}
-          </p>
-          <AppDropdown
-            show-label
-            id="core-privacy-type"
-            v-model="typeValue"
-            :label="$t('corePrivacy.requestType')"
-            :options="types"
-            :disabled="submitting"
-          />
-          <p>{{ $t(`corePrivacy.hint_${type}`) }}</p>
-          <p v-if="!allowed">{{ $t('corePrivacy.scopeUnavailable') }}</p>
-          <AppCheckbox
-            v-if="risky"
-            id="core-privacy-ack"
-            v-model="acknowledged"
-            :label="$t('corePrivacy.riskyAcknowledgement')"
-            :disabled="submitting"
-          />
-          <AppButton
-            v-if="uncertain"
-            variant="secondary"
-            :loading="store.loading"
-            :disabled="store.loading"
-            @click="checkBeforeRetry"
-          >
-            {{ $t('corePrivacy.checkList') }}
-          </AppButton>
-        </AppFormPage>
-      </AppDialog>
+          {{ $t('corePrivacy.loadingAuthorities') }}
+        </p>
+        <p
+          v-if="discoveryError"
+          role="alert"
+        >
+          {{ $t('corePrivacy.authoritiesUnavailable') }}
+        </p>
+        <AppButton
+          leading-icon="restart"
+          v-if="discoveryError"
+          variant="secondary"
+          :disabled="submitting || discoveryLoading"
+          @click="discover"
+        >
+          {{ $t('common.retry') }}
+        </AppButton>
+        <p v-if="authority">
+          {{ $t('corePrivacy.authorityUntil') }}:
+          {{
+            authority.validUntil
+              ? formatDateTime(authority.validUntil, locale)
+              : $t('corePrivacy.noExpiry')
+          }}
+        </p>
+        <AppDropdown
+          show-label
+          id="core-privacy-type"
+          v-model="typeValue"
+          :label="$t('corePrivacy.requestType')"
+          :options="types"
+          :disabled="submitting"
+        />
+        <p>{{ $t(`corePrivacy.hint_${type}`) }}</p>
+        <p v-if="!allowed">{{ $t('corePrivacy.scopeUnavailable') }}</p>
+        <AppCheckbox
+          v-if="risky"
+          id="core-privacy-ack"
+          v-model="acknowledged"
+          :label="$t('corePrivacy.riskyAcknowledgement')"
+          :disabled="submitting"
+        />
+        <AppButton
+          v-if="uncertain"
+          variant="secondary"
+          :loading="store.loading"
+          :disabled="store.loading"
+          @click="checkBeforeRetry"
+        >
+          {{ $t('corePrivacy.checkList') }}
+        </AppButton>
+      </AppFormDialog>
     </template>
   </AppCollectionPage>
 </template>

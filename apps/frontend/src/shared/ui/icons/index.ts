@@ -14,6 +14,12 @@ function icon(name: string) {
 export { AppIcon };
 export const Blocks = icon('blocks');
 export const Building2 = icon('building');
+export const Briefcase = icon('briefcase');
+export const Checklist = icon('checklist');
+export const Diploma = icon('diploma');
+export const Headphones = icon('headphones');
+export const Server = icon('server');
+export const Tuning = icon('tuning');
 export const Check = icon('check');
 export const ChevronDown = icon('chevron-down');
 export const Calendar = icon('calendar');
@@ -118,4 +124,5 @@ export const Record = icon('record');
 export const Reorder = icon('reorder');
 export const Wallet = icon('wallet');
 export const Monitor = icon('monitor');
+export const Keyboard = icon('keyboard');
 export const TextSelection = icon('text-selection');

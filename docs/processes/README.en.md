@@ -20,7 +20,7 @@ English Mermaid sources use `*.en.mmd`, and rendered images use `svg/*.en.svg`. 
 | Personal data | [Privacy](svg/12-privacy.en.svg) | Consent, representation, requests, legal holds, and erasure |
 | Background jobs and recovery | [Workers](svg/13-workers.en.svg) | [Background jobs](../architecture/BACKGROUND_JOBS.en.md), restart and concurrency tests |
 
-Commercial supports public email/password registration. Creating a Person and Account, inviting a user, and activating access are separate operations in Core. Core has no public `/register`. Person, Core Account, Control User, Commercial Account, and Organization are not merged because emails match.
+Email and password registration takes place in the Control Plane. On the first [personal sign-in](../architecture/AUTHENTICATION_AUTHORIZATION.en.md#personal-platform-sign-in) after verification, Core creates the profile and personal workspace. Organizations retain their invitation and activation workflows. Matching emails do not merge records.
 
 Code and SQL constraints validate a new plan. The public catalog reads published plans. `/api/control/operator/catalog` manages drafts and versions and publishes them only for a separately assigned `commercial.catalog_operators` user. Publication locks the terms. The editor is at `/operator/catalog`. Commercial also has customer, billing, usage, analytics, audit, security, and other operator screens.
 

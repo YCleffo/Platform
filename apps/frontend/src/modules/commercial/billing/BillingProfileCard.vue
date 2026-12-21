@@ -10,12 +10,11 @@ const props = defineProps<{
   canManage: boolean;
   actionBusy: boolean;
   profileError: string | null;
-  showCatalogReview: boolean;
+  dirty?: boolean;
 }>();
 
 const emit = defineEmits<{
   save: [];
-  'review-catalog': [];
 }>();
 
 const legalName = defineModel<string>('legalName', { required: true });
@@ -56,6 +55,8 @@ function save(): void {
 
 <template>
   <AppFormPage
+    :unsaved="canManage && dirty"
+    guard-unsaved
     width="full"
     :native-validation="false"
     :submitting="actionBusy"
@@ -88,14 +89,7 @@ function save(): void {
         >
           {{ $t('billing.saveProfile') }}
         </AppButton>
-        <AppButton
-          v-if="showCatalogReview"
-          variant="secondary"
-          :loading="actionBusy"
-          @click="emit('review-catalog')"
-        >
-          {{ $t('billing.confirmCatalog') }}
-        </AppButton>
+        <slot name="catalogReview" />
       </template>
     </AppSettingsSection>
   </AppFormPage>

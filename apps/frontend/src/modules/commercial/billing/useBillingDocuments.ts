@@ -6,7 +6,12 @@ import { createIdempotencyKey } from '@/shared/api/idempotency';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { formatMoney } from '@/shared/formatting/money';
 import type { Invoice, Payment, PlanChange, Receipt, Refund, RefundList } from '@/shared/types';
-import { remainingRefundLines, refundSelection, type RefundLine } from './refundItems';
+import {
+  refundableAmount,
+  remainingRefundLines,
+  refundSelection,
+  type RefundLine,
+} from './refundItems';
 
 export interface BillingDocumentsOptions {
   accountId: ComputedRef<string>;
@@ -20,7 +25,7 @@ export interface BillingDocumentsOptions {
     action: () => Promise<void>,
     successMessage?: string,
   ) => void;
-  showToast: (message: string) => void;
+  showToast: (message: string, kind: 'success' | 'info' | 'error') => void;
   locale: Readonly<Ref<string>>;
   translate: (key: string, values?: Record<string, string>) => string;
 }
@@ -44,12 +49,19 @@ export function useBillingDocuments(options: BillingDocumentsOptions) {
   let live = true;
   let documentGeneration = 0;
 
-  const refundTotal = computed(() =>
-    refundLines.value.reduce(
-      (sum, line) => sum + Number(refundQuantities[line.id] ?? 0) * line.unit_amount_minor,
-      0,
-    ),
-  );
+  const refundRequest = computed(() => {
+    if (!paymentDoc.value) return null;
+    try {
+      return refundSelection(
+        refundLines.value,
+        refundQuantities,
+        refundableAmount(paymentDoc.value),
+      );
+    } catch {
+      return null;
+    }
+  });
+  const refundTotal = computed(() => refundRequest.value?.total ?? 0);
 
   const hasDocuments = computed(
     () =>
@@ -116,11 +128,23 @@ export function useBillingDocuments(options: BillingDocumentsOptions) {
   function openRefundDialog(): void {
     const payment = paymentDoc.value;
     const invoice = invoiceDoc.value;
-    if (payment === null || invoice === null) {
+    if (
+      payment === null ||
+      invoice === null ||
+      !canManage.value ||
+      !refundableAmount(payment) ||
+      actionBusy.value
+    ) {
       return;
     }
     void loadDocument(async (current) => {
-      const list = await billingApi.refunds(accountId.value, payment.id);
+      const [latest, list] = await Promise.all([
+        billingApi.payment(accountId.value, payment.id),
+        billingApi.refunds(accountId.value, payment.id),
+      ]);
+      if (!current()) return;
+      paymentDoc.value = latest;
+      if (!refundableAmount(latest)) return;
       const refunds = await Promise.all(
         list.items
           .filter((item) => item.status !== 'canceled')
@@ -138,26 +162,32 @@ export function useBillingDocuments(options: BillingDocumentsOptions) {
   function submitRefund(): void {
     const payment = paymentDoc.value;
     if (payment === null || !canManage.value || actionBusy.value) return;
-    let items;
-    try {
-      items = refundSelection(refundLines.value, refundQuantities, payment.refundable_minor);
-    } catch {
+    const selected = refundRequest.value;
+    if (!selected) {
       refundError.value = translate('billing.refundSelectionInvalid');
       return;
     }
-    const selected = items;
     const account = accountId.value;
     const key = createIdempotencyKey();
-    const amount = formatMoney(refundTotal.value, payment.currency, locale.value);
+    const amount = formatMoney(selected.total, payment.currency, locale.value);
     refundOpen.value = false;
     askConfirm(
       translate('billing.refundTitle'),
       translate('billing.refundConfirmAmount', { amount }),
       translate('billing.refundPayment'),
       async () => {
-        await billingApi.createRefund(account, payment.id, selected, key);
-        showToast(translate('billing.refundCreated'));
-        viewPayment(payment.id);
+        const refund = await billingApi.createRefund(account, payment.id, selected.items, key);
+        if (refund.status === 'canceled') showToast(translate('billing.refundCancelled'), 'error');
+        else if (refund.status === 'pending') showToast(translate('billing.refundPending'), 'info');
+        else showToast(translate('billing.refundCreated'), 'success');
+        if (paymentDoc.value?.id !== payment.id) return;
+        refundDoc.value = refund;
+        refundsDoc.value = null;
+        paymentDoc.value = null;
+        await loadDocument(async (current) => {
+          const updated = await billingApi.payment(account, payment.id);
+          if (current()) paymentDoc.value = updated;
+        });
       },
     );
   }
@@ -196,6 +226,9 @@ export function useBillingDocuments(options: BillingDocumentsOptions) {
     documentLoading.value = false;
     documentError.value = null;
     refundOpen.value = false;
+    refundError.value = null;
+    refundLines.value = [];
+    for (const key of Object.keys(refundQuantities)) delete refundQuantities[key];
   }
 
   return {

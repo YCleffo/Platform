@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppFileIdentity from '@/shared/ui/media/AppFileIdentity.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -41,26 +42,17 @@ function select(item: MenuItem): void {
 <template>
   <li class="app-item-list__row">
     <div class="app-item-list__main">
-      <strong>{{ name }}</strong>
-      <p class="app-secondary-text">
-        v{{ props.file.version ?? 1 }} · {{ formatFileSize(props.file.sizeBytes ?? 0, locale) }} ·
-        {{ formatDateTime(props.file.createdAt, locale) }}
-      </p>
+      <AppFileIdentity
+        :name="name"
+        @preview="emit('open')"
+      >
+        <small>
+          v{{ props.file.version ?? 1 }} · {{ formatFileSize(props.file.sizeBytes ?? 0, locale) }} ·
+          {{ formatDateTime(props.file.createdAt, locale) }}
+        </small>
+      </AppFileIdentity>
     </div>
     <div class="app-inline-actions">
-      <AppButton
-        :label="t('media.preview')"
-        type="button"
-        @click="emit('open')"
-        variant="soft"
-        size="s"
-        tooltip
-      >
-        <AppIcon
-          name="eye"
-          size="var(--icon-control)"
-        />
-      </AppButton>
       <AppButton
         :label="t(downloadingPath === props.file.path ? 'education.loading' : 'education.download')"
         type="button"

@@ -37,7 +37,7 @@ const items = computed<AppTabItem[]>(() => [
     label: t('bottomNavigation.title'),
     to: destination('settings-bottom-nav'),
   },
-  ...(!route.meta.interfaceScope && coreAuth.isAuthenticated
+  ...(route.meta.interfaceScope !== 'operator' && coreAuth.isAuthenticated
     ? [
         {
           value: 'admin-profile-preferences',
@@ -46,11 +46,13 @@ const items = computed<AppTabItem[]>(() => [
         },
       ]
     : []),
-  ...(route.meta.interfaceScope ? [] : personalLinks.value).map(({ routeName, label, to }) => ({
-    value: routeName,
-    label,
-    to,
-  })),
+  ...(route.meta.interfaceScope === 'operator' ? [] : personalLinks.value).map(
+    ({ routeName, label, to }) => ({
+      value: routeName,
+      label,
+      to,
+    }),
+  ),
 ]);
 
 const active = computed(() => String(route.meta.interfaceSection ?? route.name ?? 'settings'));

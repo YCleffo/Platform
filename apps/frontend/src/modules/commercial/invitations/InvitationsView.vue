@@ -9,13 +9,13 @@ import { useToast } from '@/shared/composables/useToast';
 import { useAccountInvitations } from './useAccountInvitations';
 import { useInvitationActions } from './useInvitationActions';
 import InvitationCreateDialog from './InvitationCreateDialog.vue';
+import MfaEnrollmentNotice from '@/modules/commercial/security/MfaEnrollmentNotice.vue';
 import ReauthenticateDialog from '@/modules/commercial/security/ReauthenticateDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import { roleVariant } from '@/modules/commercial/account/accountPresentation';
 import type {
   AccountInvitation,
@@ -130,120 +130,90 @@ async function confirmRevoke(): Promise<void> {
 </script>
 
 <template>
-  <section class="invitations">
-    <div
-      v-if="needsMfaEnrollment"
-      class="invitations__notice"
-      role="alert"
+  <AppCollectionPage
+    class="invitations"
+    :title="t('invitations.title')"
+    :heading-level="2"
+    width="full"
+    :access-denied="!canManage"
+    :access-denied-message="t('invitations.accessDenied')"
+    :show-pagination="false"
+  >
+    <MfaEnrollmentNotice v-if="needsMfaEnrollment" />
+
+    <AppDataTable
+      :columns="columns"
+      :rows="invitations"
+      row-key="id"
+      row-class="invitation"
+      :label="t('invitations.title')"
+      :pagination="{ offset, limit, total, label: t('invitations.title') }"
+      :loading="loading"
+      :error="errorMessage"
+      :empty="t('invitations.empty')"
+      refreshable
+      mobile-layout="accordion"
+      @retry="loadPage(offset)"
+      @update:offset="loadPage"
     >
-      <p>{{ $t('security.mfaRequired') }}</p>
-      <RouterLink :to="{ name: 'security' }">{{ $t('security.goToSecurity') }}</RouterLink>
-    </div>
-
-    <AppPageSection :title="t('invitations.title')">
-      <AppErrorState
-        v-if="!canManage"
-        :message="t('invitations.accessDenied')"
-      />
-      <AppDataTable
-        v-else
-        :columns="columns"
-        :rows="invitations"
-        row-key="id"
-        row-class="invitation"
-        :label="t('invitations.title')"
-        :pagination="{ offset, limit, total, label: t('invitations.title') }"
-        :loading="loading"
-        :error="errorMessage"
-        :empty="t('invitations.empty')"
-        refreshable
-        mobile-layout="accordion"
-        @retry="loadPage(offset)"
-        @update:offset="loadPage"
-      >
-        <template #toolbar-actions>
+      <template #toolbar-actions>
+        <AppButton
+          leading-icon="plus"
+          @click="createOpen = true"
+        >
+          {{ t('invitations.invite') }}
+        </AppButton>
+      </template>
+      <template #cell-email="{ row }">
+        <span class="invitation__email">{{ row.email }}</span>
+      </template>
+      <template #cell-role="{ row }">
+        <AppBadge :variant="roleVariant(row.role)">{{ t(`cabinet.role_${row.role}`) }}</AppBadge>
+      </template>
+      <template #cell-status="{ row }">
+        <AppBadge :variant="statusVariants[row.status] ?? 'neutral'">
+          {{ t(`invitations.status_${row.status}`) }}
+        </AppBadge>
+      </template>
+      <template #actions="{ row }">
+        <template v-if="row.status === 'pending'">
           <AppButton
-            leading-icon="plus"
-            @click="createOpen = true"
-          >
-            {{ t('invitations.invite') }}
-          </AppButton>
+            icon="restart"
+            :label="t('invitations.resend')"
+            :disabled="busy"
+            @click="onResend(row)"
+          />
+          <AppButton
+            icon="trash"
+            :label="t('invitations.revoke')"
+            :disabled="busy"
+            @click="openRevoke(row)"
+          />
         </template>
-        <template #cell-email="{ row }">
-          <span class="invitation__email">{{ row.email }}</span>
-        </template>
-        <template #cell-role="{ row }">
-          <AppBadge :variant="roleVariant(row.role)">{{ t(`cabinet.role_${row.role}`) }}</AppBadge>
-        </template>
-        <template #cell-status="{ row }">
-          <AppBadge :variant="statusVariants[row.status] ?? 'neutral'">
-            {{ t(`invitations.status_${row.status}`) }}
-          </AppBadge>
-        </template>
-        <template #actions="{ row }">
-          <template v-if="row.status === 'pending'">
-            <AppButton
-              icon="restart"
-              :label="t('invitations.resend')"
-              :disabled="busy"
-              @click="onResend(row)"
-            />
-            <AppButton
-              icon="trash"
-              :label="t('invitations.revoke')"
-              :disabled="busy"
-              @click="openRevoke(row)"
-            />
-          </template>
-        </template>
-      </AppDataTable>
-    </AppPageSection>
-
-    <InvitationCreateDialog
-      v-model="createOpen"
-      :busy="busy"
-      :error="createOpen ? actionErrorText : null"
-      @confirm="onCreate"
-    />
-    <AppConfirmDialog
-      v-model="revokeOpen"
-      :title="$t('invitations.revokeTitle')"
-      :description="$t('invitations.revokeDescription', { email: revokeTarget?.email ?? '' })"
-      :confirm-label="$t('invitations.revoke')"
-      :busy="busy"
-      :action-error="actionErrorText"
-      danger
-      @confirm="confirmRevoke"
-    />
-    <ReauthenticateDialog
-      v-model="reauthOpen"
-      @authenticated="resume"
-      @cancelled="cancel"
-    />
-  </section>
+      </template>
+    </AppDataTable>
+    <template #overlays>
+      <InvitationCreateDialog
+        v-model="createOpen"
+        :busy="busy"
+        :error="createOpen ? actionErrorText : null"
+        @confirm="onCreate"
+      />
+      <AppConfirmDialog
+        v-model="revokeOpen"
+        :title="$t('invitations.revokeTitle')"
+        :description="$t('invitations.revokeDescription', { email: revokeTarget?.email ?? '' })"
+        :confirm-label="$t('invitations.revoke')"
+        :busy="busy"
+        :action-error="actionErrorText"
+        danger
+        @confirm="confirmRevoke"
+      />
+      <ReauthenticateDialog
+        v-model="reauthOpen"
+        @authenticated="resume"
+        @cancelled="cancel"
+      />
+    </template>
+  </AppCollectionPage>
 </template>
-
-<style scoped>
-.invitations {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-16);
-}
-
-.invitations__notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-12);
-  border: var(--control-stroke) solid var(--border);
-  border-radius: var(--radius-control-m);
-  background: var(--warning-soft);
-  color: var(--warning-text);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  transition: var(--theme-transition);
-}
-</style>

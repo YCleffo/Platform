@@ -31,7 +31,7 @@ final readonly class AuthSecurityService
         $this->rateLimiter->consume('auth.login.ip', $ip, 30, 300);
         $this->rateLimiter->consume('auth.login.identity', $email, 10, 300);
         $result = $this->connection->transactional(function (Connection $db) use ($email, $password, $ip, $agent, $correlation, $browser): array {
-            $user = $db->fetchAssociative('SELECT id, email_normalized, password_hash, status FROM commercial.control_users WHERE email_normalized = ? FOR UPDATE', [$email]);
+            $user = $db->fetchAssociative('SELECT id, email_normalized, password_hash, status FROM commercial.control_users WHERE email_normalized = ? AND archived_at IS NULL FOR UPDATE', [$email]);
             $valid = $user !== false && is_string($user['id']) && is_string($user['password_hash'])
                 && $this->passwordHasher->isPasswordValid(new ControlUserPrincipal($user['id'], $email, $user['password_hash']), $password);
             if (!$valid) {
@@ -76,7 +76,7 @@ final readonly class AuthSecurityService
         $this->rateLimiter->consume('auth.password_reset.ip', $ip, 5, 3600);
         $this->rateLimiter->consume('auth.password_reset.identity', $email, 3, 3600);
         $this->connection->transactional(function (Connection $db) use ($email, $correlation, $locale): void {
-            $user = $db->fetchAssociative("SELECT id FROM commercial.control_users WHERE email_normalized = ? AND status = 'active' FOR UPDATE", [$email]);
+            $user = $db->fetchAssociative("SELECT id FROM commercial.control_users WHERE email_normalized = ? AND status = 'active' AND archived_at IS NULL FOR UPDATE", [$email]);
             if ($user === false || !is_string($user['id'])) { return; }
             $id = Uuid::v7()->toRfc4122(); $token = $this->tokens->passwordResetToken($id);
             $db->executeStatement('UPDATE commercial.control_user_password_resets SET invalidated_at = now() WHERE control_user_id = ? AND consumed_at IS NULL AND invalidated_at IS NULL', [$user['id']]);
@@ -95,7 +95,7 @@ final readonly class AuthSecurityService
         try { $this->tokens->validatePasswordResetToken($token); PasswordPolicy::validate($password); } catch (\Throwable) { throw new AuthFailure('password_reset_invalid'); }
         $this->rateLimiter->consume('auth.password_reset.confirm', $this->tokens->hash($token), 10, 3600);
         $this->connection->transactional(function (Connection $db) use ($token, $password, $correlation): void {
-            $reset = $db->fetchAssociative("SELECT r.*, u.email_normalized, u.status FROM commercial.control_user_password_resets r JOIN commercial.control_users u ON u.id = r.control_user_id WHERE r.token_hash = decode(?, 'hex') FOR UPDATE OF r, u", [$this->tokens->hash($token)]);
+            $reset = $db->fetchAssociative("SELECT r.*, u.email_normalized, u.status FROM commercial.control_user_password_resets r JOIN commercial.control_users u ON u.id = r.control_user_id WHERE r.token_hash = decode(?, 'hex') AND u.archived_at IS NULL FOR UPDATE OF r, u", [$this->tokens->hash($token)]);
             if ($reset === false || $reset['consumed_at'] !== null || $reset['invalidated_at'] !== null || strtotime((string) $reset['expires_at']) <= time() || $reset['status'] !== 'active') throw new AuthFailure('password_reset_invalid');
             $principal = new ControlUserPrincipal((string) $reset['control_user_id'], (string) $reset['email_normalized'], '');
             $db->executeStatement('UPDATE commercial.control_users SET password_hash = ?, password_changed_at = now(), updated_at = now() WHERE id = ?', [$this->passwordHasher->hashPassword($principal, $password), $reset['control_user_id']]);
@@ -157,7 +157,7 @@ final readonly class AuthSecurityService
         $this->rateLimiter->consume('auth.mfa.login_verify.ip', $ip, 30, 300);
         $this->rateLimiter->consume('auth.mfa.login_verify.challenge', $this->tokens->hash($token), 10, 300);
         $result = $this->connection->transactional(function (Connection $db) use ($token, $code, $recoveryCode, $ip, $agent, $correlation, $browser): array {
-            $challenge = $db->fetchAssociative("SELECT c.*, u.email_normalized FROM commercial.control_auth_challenges c JOIN commercial.control_users u ON u.id=c.control_user_id WHERE c.token_hash=decode(?, 'hex') AND c.kind='mfa_login' AND u.status='active' FOR UPDATE OF u, c", [$this->tokens->hash($token)]);
+            $challenge = $db->fetchAssociative("SELECT c.*, u.email_normalized FROM commercial.control_auth_challenges c JOIN commercial.control_users u ON u.id=c.control_user_id WHERE c.token_hash=decode(?, 'hex') AND c.kind='mfa_login' AND u.status='active' AND u.archived_at IS NULL FOR UPDATE OF u, c", [$this->tokens->hash($token)]);
             if ($challenge === false || $challenge['consumed_at'] !== null || $challenge['invalidated_at'] !== null || strtotime((string) $challenge['expires_at']) <= time()) throw new AuthFailure('mfa_challenge_invalid');
             $passkey = $challenge['passkey_id'] !== null;
             if ($passkey && !$db->fetchOne('SELECT 1 FROM commercial.control_user_passkeys WHERE id=? AND control_user_id=? AND revoked_at IS NULL FOR UPDATE', [$challenge['passkey_id'], $challenge['control_user_id']])) {

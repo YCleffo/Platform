@@ -1,7 +1,22 @@
 import { interfaceRoutes } from '@/modules/settings/interfaceRoutes';
 import type { RouteRecordRaw } from 'vue-router';
 import AuthLayout from '@/app/layouts/AuthLayout.vue';
-import { studentRunnerContext } from './student/session';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { safeEducationRedirect } from './contexts';
+import { studentRunnerContext, studentSession } from './student/session';
+import { useEducationWorkspace } from './workspace';
+import { useParentWorkspace } from './parent/workspace';
+
+function teacherChat() {
+  const { organizationId, header } = useEducationWorkspace();
+  return {
+    surface: 'teacher',
+    context: { organizationId, personId: header?.personId, timezone: header?.timezone },
+  };
+}
+function studentChat() {
+  return { surface: 'student', context: studentSession };
+}
 
 const portalSection = () => import('./portal/PortalSectionView.vue');
 const invitationActivation = () => import('./InvitationActivationView.vue');
@@ -10,15 +25,9 @@ const create = () => import('./CreateView.vue');
 export const educationRoutes: RouteRecordRaw[] = [
   {
     path: '/education/contexts',
-    component: AuthLayout,
-    meta: { requiresEducationAuth: true },
-    children: [
-      {
-        path: '',
-        name: 'education-contexts',
-        component: () => import('./EducationContextView.vue'),
-      },
-    ],
+    name: 'education-contexts',
+    component: () => import('./EducationContextView.vue'),
+    meta: { requiresEducationAuth: true, workspaceShell: true },
   },
   {
     path: '/parent/activate',
@@ -48,7 +57,12 @@ export const educationRoutes: RouteRecordRaw[] = [
   {
     path: '/parent',
     component: () => import('./parent/ParentLayout.vue'),
-    meta: { requiresEducationAuth: true, workspaceShell: true, interfaceScope: 'parent' },
+    meta: {
+      requiresEducationAuth: true,
+      workspaceShell: true,
+      interfaceScope: 'parent',
+      notificationStudent: () => useParentWorkspace().child,
+    },
     children: [
       interfaceRoutes('parent'),
       { path: '', redirect: '/parent/home' },
@@ -67,7 +81,16 @@ export const educationRoutes: RouteRecordRaw[] = [
     path: '/education/login',
     component: AuthLayout,
     children: [
-      { path: '', name: 'education-login', component: () => import('./EducationLoginView.vue') },
+      {
+        path: '',
+        name: 'education-login',
+        component: () => import('./EducationLoginView.vue'),
+        beforeEnter: (to) => {
+          if (!useAdminAuthStore().isAuthenticated) return;
+          const target = typeof to.query.redirect === 'string' ? to.query.redirect : '';
+          return safeEducationRedirect(target) ?? { name: 'education-contexts' };
+        },
+      },
     ],
   },
   {
@@ -148,21 +171,21 @@ export const educationRoutes: RouteRecordRaw[] = [
         path: '/messages',
         name: 'education-messages',
         component: () => import('@/modules/chat/UniversalChatPage.vue'),
-        props: { surface: 'teacher' },
+        props: teacherChat,
         meta: { educationTab: 'messages', hideMobileBottomNavigation: true },
       },
       {
         path: '/messages/new',
         name: 'education-create-message',
         component: () => import('@/modules/chat/UniversalChatPage.vue'),
-        props: { surface: 'teacher', startNew: true },
+        props: () => ({ ...teacherChat(), startNew: true }),
         meta: { educationTab: 'messages', hideMobileBottomNavigation: true },
       },
       {
         path: '/messages/:id',
         name: 'education-thread',
         component: () => import('@/modules/chat/UniversalChatPage.vue'),
-        props: { surface: 'teacher' },
+        props: teacherChat,
         meta: { educationTab: 'messages', hideMobileBottomNavigation: true },
       },
       {
@@ -278,15 +301,23 @@ export const educationRoutes: RouteRecordRaw[] = [
             path: 'messages',
             name: 'education-student-messages',
             component: () => import('@/modules/chat/UniversalChatPage.vue'),
-            props: { surface: 'student' },
-            meta: { educationTab: 'none', studentNavigation: 'education-student-messages', hideMobileBottomNavigation: true },
+            props: studentChat,
+            meta: {
+              educationTab: 'none',
+              studentNavigation: 'education-student-messages',
+              hideMobileBottomNavigation: true,
+            },
           },
           {
             path: 'messages/:id',
             name: 'education-student-thread',
             component: () => import('@/modules/chat/UniversalChatPage.vue'),
-            props: { surface: 'student' },
-            meta: { educationTab: 'none', studentNavigation: 'education-student-messages', hideMobileBottomNavigation: true },
+            props: studentChat,
+            meta: {
+              educationTab: 'none',
+              studentNavigation: 'education-student-messages',
+              hideMobileBottomNavigation: true,
+            },
           },
           {
             path: 'notifications',
@@ -331,27 +362,40 @@ export const educationRoutes: RouteRecordRaw[] = [
             component: () => import('@/modules/activity/ActivityRunnerView.vue'),
             props: (route) => ({
               ...studentRunnerContext.value,
+              headingLevel: 1,
               activityId: typeof route.params.id === 'string' ? route.params.id : undefined,
               attemptId:
                 typeof route.query.attemptId === 'string' ? route.query.attemptId : undefined,
               assignmentId:
                 typeof route.query.assignmentId === 'string' ? route.query.assignmentId : undefined,
             }),
-            meta: { educationTab: 'none', studentNavigation: 'education-student-activities', hideMobileBottomNavigation: true },
+            meta: {
+              educationTab: 'none',
+              studentNavigation: 'education-student-activities',
+              hideMobileBottomNavigation: true,
+            },
           },
           {
             path: 'typing/:code',
             name: 'education-student-typing',
             component: studentActivity,
             props: { plugin: 'platform-typing' },
-            meta: { educationTab: 'none', studentNavigation: 'education-student-activities', hideMobileBottomNavigation: true },
+            meta: {
+              educationTab: 'none',
+              studentNavigation: 'education-student-activities',
+              hideMobileBottomNavigation: true,
+            },
           },
           {
             path: 'logic/:code',
             name: 'education-student-logic',
             component: studentActivity,
             props: { plugin: 'platform-logic' },
-            meta: { educationTab: 'none', studentNavigation: 'education-student-activities', hideMobileBottomNavigation: true },
+            meta: {
+              educationTab: 'none',
+              studentNavigation: 'education-student-activities',
+              hideMobileBottomNavigation: true,
+            },
           },
           {
             path: 'achievements',

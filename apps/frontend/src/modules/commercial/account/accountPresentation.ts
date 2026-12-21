@@ -1,6 +1,13 @@
+import type { RouteLocationRaw } from 'vue-router';
 import type { AccountRole, CommercialAccountPermissions } from '@/shared/types';
 
 import type { AppBadgeVariant } from '@/shared/ui/feedback/AppBadge.vue';
+
+export function accountDestination(accountId: string, planPrice?: string): RouteLocationRaw {
+  return planPrice
+    ? { name: 'account-billing', params: { accountId }, query: { planPrice } }
+    : { name: 'account-overview', params: { accountId } };
+}
 
 export interface RoleOption {
   value: AccountRole;

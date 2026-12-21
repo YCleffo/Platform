@@ -102,6 +102,9 @@ public sealed class FakeAgentServer
     public List<string> Transitions { get; } = new();
     public int HeartbeatCalls { get; private set; }
     public bool Revoked { get; set; }
+    public string? RevokeOn { get; set; }
+    public int RejectedCalls { get; private set; }
+    public bool DropNextCloseReceipt { get; set; }
     public bool DeliverExpiredCommands { get; set; }
     public int FailConfirmCount { get; set; }
 
@@ -263,9 +266,13 @@ public sealed class FakeAgentServer
         var path = request.RequestUri!.AbsolutePath;
         var method = request.Method.Method;
         if (method == "POST" && path == "/api/device-agent/heartbeat") HeartbeatCalls++;
+        if (RevokeOn == Operation(request)) Revoked = true;
         if (Revoked && path.StartsWith("/api/device-agent/", StringComparison.Ordinal)
             && path != "/api/device-agent/enroll")
+        {
+            RejectedCalls++;
             return Error(401, "device_revoked");
+        }
         if (path.StartsWith("/api/device-agent/storage/transfers", StringComparison.Ordinal))
             return await TransferAsync(request, cancellationToken);
         if (path.StartsWith("/test-objects/", StringComparison.Ordinal))
@@ -441,6 +448,11 @@ public sealed class FakeAgentServer
             _session.DesiredStatus = status;
         }
         Transitions.Add(status);
+        if (status == "CLOSED" && DropNextCloseReceipt)
+        {
+            DropNextCloseReceipt = false;
+            throw new HttpRequestException("The terminal state was committed but its receipt was lost.");
+        }
         return Data(new { sessionId = _session.Id, deviceId = DeviceId, status });
     }
 

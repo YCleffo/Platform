@@ -5,6 +5,7 @@ import type { CoreDiskCapacity, ServiceHealthItem } from '@/shared/api/core/plat
 import { formatFileSize } from '@/shared/formatting/fileSize';
 import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppCapacityMeter from '@/shared/ui/data/AppCapacityMeter.vue';
 import { AppIcon } from '@/shared/ui/icons';
 
 const props = defineProps<{
@@ -91,45 +92,19 @@ const diskUsage = computed(() => {
       data-testid="platform-disk"
     >
       <h3>{{ $t('platformAdmin.healthDisk') }}</h3>
-      <div
+      <AppCapacityMeter
         v-if="diskUsage"
-        class="health-grid__capacity"
+        layout="ring"
+        :label="$t('platformAdmin.diskUsed')"
+        :value="diskUsage.used"
+        :max="100"
+        :value-text="diskUsage.percent"
+        :description="
+          $t('platformAdmin.diskFreeOfTotal', { free: diskUsage.free, total: diskUsage.total })
+        "
       >
-        <div
-          class="health-grid__gauge"
-          role="meter"
-          :aria-label="$t('platformAdmin.diskUsed')"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          :aria-valuenow="diskUsage.used"
-          :aria-valuetext="diskUsage.percent"
-          :style="{ '--platform-disk-value': `${diskUsage.used * 3.6}deg` }"
-        >
-          <span
-            class="health-grid__arc health-grid__arc--start"
-            aria-hidden="true"
-          />
-          <span
-            class="health-grid__arc health-grid__arc--end"
-            aria-hidden="true"
-          />
-          <AppIcon name="folder-open" />
-        </div>
-        <div class="health-grid__capacity-text">
-          <div
-            class="health-grid__usage"
-            aria-hidden="true"
-          >
-            <strong>{{ diskUsage.percent }}</strong>
-            <span class="app-caption">{{ $t('platformAdmin.diskUsed') }}</span>
-          </div>
-          <p class="app-caption">
-            {{
-              $t('platformAdmin.diskFreeOfTotal', { free: diskUsage.free, total: diskUsage.total })
-            }}
-          </p>
-        </div>
-      </div>
+        <template #icon><AppIcon name="folder-open" /></template>
+      </AppCapacityMeter>
       <p
         v-else
         class="app-caption"
@@ -141,12 +116,6 @@ const diskUsage = computed(() => {
 </template>
 
 <style scoped>
-@property --platform-disk-fill {
-  syntax: '<angle>';
-  inherits: true;
-  initial-value: 0deg;
-}
-
 .health-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -207,87 +176,6 @@ const diskUsage = computed(() => {
   background: var(--surface-2);
   transition: var(--theme-transition);
 }
-
-.health-grid__capacity {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8) var(--space-12);
-}
-
-.health-grid__gauge {
-  --platform-disk-value: 0deg;
-  --platform-disk-fill: var(--platform-disk-value);
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  inline-size: var(--space-48);
-  aspect-ratio: 1;
-  border-radius: var(--radius-circle);
-  box-shadow: inset 0 0 0 var(--space-4) var(--border);
-  color: var(--accent-text);
-  transition:
-    --platform-disk-fill var(--motion-control-duration) var(--motion-ease),
-    var(--theme-transition);
-}
-
-/* Each rotating semicircle fills one half of the disk gauge. */
-.health-grid__arc,
-.health-grid__arc::before {
-  position: absolute;
-  inset: 0;
-}
-
-.health-grid__arc::before {
-  content: '';
-  border: var(--space-4) solid var(--accent);
-  border-radius: var(--radius-circle);
-  clip-path: inset(0 50% 0 0);
-}
-
-.health-grid__arc--start {
-  clip-path: inset(0 0 0 50%);
-}
-
-.health-grid__arc--start::before {
-  transform: rotate(min(var(--platform-disk-fill), 180deg));
-}
-
-.health-grid__arc--end {
-  clip-path: inset(0 50% 0 0);
-}
-
-.health-grid__arc--end::before {
-  transform: rotate(max(var(--platform-disk-fill), 180deg));
-}
-
-@starting-style {
-  .health-grid__gauge {
-    --platform-disk-fill: 0deg;
-  }
-}
-
-.health-grid__capacity-text {
-  flex: 1 1 8rem;
-  min-inline-size: 0;
-}
-
-.health-grid__usage {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2) var(--space-6);
-}
-
-.health-grid__usage strong {
-  font-size: var(--type-metric-number-size);
-  font-weight: var(--type-metric-number-weight);
-  line-height: var(--type-metric-number-line);
-  letter-spacing: var(--type-metric-number-tracking);
-  font-variant-numeric: tabular-nums;
-}
-
 @container platform-health (min-width: 44rem) {
   .health-grid {
     grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);

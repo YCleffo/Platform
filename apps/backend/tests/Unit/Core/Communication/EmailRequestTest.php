@@ -30,7 +30,37 @@ final class EmailRequestTest extends Unit
 
         assertSame('auth.email.verification', $request->templateCode);
         assertSame('user@example.test', $request->recipientAddress);
+        assertSame(null, $request->recipientName);
+        assertSame('', $request->variables['displayName']);
         assertSame('en-US', $request->locale);
+    }
+
+    public function testQueuedCredentialEmailsDropNamesButKeepActionLinks(): void
+    {
+        $event = [
+            'schemaVersion' => 1,
+            'recipient' => ['address' => 'user@example.test', 'name' => 'Private Name'],
+            'locale' => 'en-US',
+        ];
+        $link = 'https://example.test/reset';
+        $reset = EmailRequest::fromEvent($this->event($event + [
+            'variables' => ['displayName' => 'Private Name', 'actionUrl' => $link],
+        ], EmailEventType::PASSWORD_RESET_REQUESTED), $this->locales());
+        assertSame(null, $reset->recipientName);
+        assertSame(['displayName' => '', 'actionUrl' => $link], $reset->variables);
+
+        $changed = EmailRequest::fromEvent($this->event($event + [
+            'templateCode' => 'auth.password.changed',
+            'variables' => [],
+        ], EmailEventType::EMAIL_REQUESTED), $this->locales());
+        assertSame(null, $changed->recipientName);
+        assertSame(['displayName' => ''], $changed->variables);
+
+        $created = EmailRequest::fromEvent($this->event($event + [
+            'variables' => ['displayName' => 'Private Name', 'signInUrl' => 'https://example.test/login'],
+        ], EmailEventType::ACCOUNT_CREATED), $this->locales());
+        assertSame('Private Name', $created->recipientName);
+        assertSame('Private Name', $created->variables['displayName']);
     }
 
     public function testRejectsInvalidAddress(): void
@@ -46,13 +76,13 @@ final class EmailRequestTest extends Unit
     }
 
     /** @param array<array-key, mixed> $payload */
-    private function event(array $payload): OutboxEvent
+    private function event(array $payload, string $type = EmailEventType::EMAIL_VERIFICATION_REQUESTED): OutboxEvent
     {
         return new OutboxEvent(
             id: 1,
             eventId: '018f2892-aaaa-7aaa-8aaa-aaaaaaaaaaaa',
             producerModule: 'auth',
-            eventType: EmailEventType::EMAIL_VERIFICATION_REQUESTED,
+            eventType: $type,
             aggregateType: null,
             aggregateId: null,
             payload: $payload,

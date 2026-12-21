@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Core\Consent\Application\ConsentReviewMismatchException;
 use App\Core\Consent\Application\ConsentService;
 use App\Environment;
 use App\Tests\Support\FunctionalTester;
@@ -32,6 +33,12 @@ final readonly class ConsentCest
             )->queryScalar();
             assertTrue(is_string($accountId));
             $requestId = '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee';
+            try {
+                $service->grantForSubject($accountId, (string) $personId, 'test.required', 'en-US', $requestId);
+                $tester->fail('A definition without a published text cannot be granted.');
+            } catch (ConsentReviewMismatchException) {
+                assertSame([], $service->list($accountId)['consents']);
+            }
             $first = $service->grant($accountId, 'test.processing', 'en-US', $requestId);
             assertSame($first['id'], $service->grant($accountId, 'test.processing', 'en-US', $requestId)['id']);
             assertTrue($first['current']);

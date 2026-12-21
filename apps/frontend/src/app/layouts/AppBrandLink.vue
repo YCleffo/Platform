@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { Layers } from '@/shared/ui/icons';
+import type { RouteLocationRaw } from 'vue-router';
+
+defineProps<{ to?: RouteLocationRaw; compact?: boolean }>();
 </script>
 
 <template>
   <RouterLink
     class="app-brand-link"
-    :to="{ name: 'catalog' }"
+    :to="to ?? { name: 'catalog' }"
     :aria-label="$t('app.name')"
   >
     <span
@@ -14,7 +17,12 @@ import { Layers } from '@/shared/ui/icons';
     >
       <Layers size="var(--icon-brand)" />
     </span>
-    <span class="app-brand-link__name">{{ $t('app.name') }}</span>
+    <span
+      v-if="!compact"
+      class="app-brand-link__name"
+    >
+      {{ $t('app.name') }}
+    </span>
   </RouterLink>
 </template>
 

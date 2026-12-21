@@ -9,13 +9,9 @@ use App\Media\Application\MediaService;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use App\Storage\Application\StorageError;
-use App\Storage\Application\StorageFileAdapter;
+use App\Storage\Application\StorageCleanup;
 use App\Storage\Application\WorkspaceStorageTrash;
-use App\Storage\Infrastructure\S3Config;
-use App\Storage\Infrastructure\S3Objects;
-use App\Storage\Infrastructure\S3StorageFileAdapter;
 use App\Workspace\Domain\WorkspaceAccess;
-use Throwable;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Db\Driver\Pdo\PdoConnectionInterface;
 
@@ -27,9 +23,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
         private TrashProviderRegistry $providers,
         private WorkspaceAudit $audit,
         private RealtimeService $realtime,
-        private ?StorageFileAdapter $storage = null,
-        private ?S3Objects $s3Objects = null,
-        private ?S3Config $s3Config = null,
+        private StorageCleanup $cleanup,
         private ?MediaService $media = null,
     ) {}
 
@@ -91,6 +85,19 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
         return is_array($row) ? ['trashId' => (string) $row['trashId'], 'fileId' => (string) $row['fileId']] : null;
     }
 
+    /** @return array{string, array<non-empty-string, string>} */
+    private function visibleTrash(AuthenticatedIdentity $identity, string $orgId, string $personId): array
+    {
+        $where = "organization_id = CAST(:org AS uuid) AND restore_status = 'trashed'";
+        $params = [':org' => $orgId];
+        if (!$this->access->isOrgAdmin($identity)) {
+            $where .= ' AND (deleted_by_account_id = CAST(:account AS uuid) OR deleted_by_person_id = CAST(:person AS uuid))';
+            $params[':account'] = $identity->accountId;
+            $params[':person'] = $personId;
+        }
+        return [$where, $params];
+    }
+
     /**
      * @param array<string, mixed> $query
      * @return array<string, mixed>
@@ -99,31 +106,33 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-
         $limit = max(1, min(100, isset($query['limit']) && is_numeric($query['limit']) ? (int) $query['limit'] : 50));
         $offset = max(0, isset($query['offset']) && is_numeric($query['offset']) ? (int) $query['offset'] : 0);
-        $entityType = is_string($query['entityType'] ?? null) && $query['entityType'] !== '' ? $query['entityType'] : null;
-        if ($entityType === null && is_string($query['category'] ?? null) && $query['category'] !== '' && $query['category'] !== 'all') {
-            $entityType = match ($query['category']) {
-                'files' => 'storage.file',
+        [$where, $params] = $this->visibleTrash($identity, $orgId, $personId);
+        $category = $query['category'] ?? '';
+        $entityType = $query['entityType'] ?? '';
+        if (!is_string($category) || !is_string($entityType)) {
+            return ['items' => [], 'total' => 0, 'hasMore' => false, 'offset' => $offset];
+        }
+        if ($category === 'files') {
+            $where .= " AND entity_type IN ('storage.file', 'media.asset')";
+        } elseif ($category !== '' && $category !== 'all') {
+            $where .= ' AND entity_type = :category';
+            $params[':category'] = match ($category) {
                 'documents' => 'media.asset',
-                'tests', 'activities' => 'activity.item',
+                'tests', 'activities', 'activity.item' => 'activity.definition',
                 'homework' => 'education.homework',
-                default => null,
+                default => $category,
             };
         }
-
-        $where = "organization_id = CAST(:org AS uuid) AND restore_status = 'trashed'";
-        $params = [':org' => $orgId, ':limit' => $limit + 1, ':offset' => $offset];
-
-        if (!$this->access->isOrgAdmin($identity)) {
-            $where .= ' AND (deleted_by_account_id = CAST(:account AS uuid) OR deleted_by_person_id = CAST(:person AS uuid))';
-            $params[':account'] = $identity->accountId;
-            $params[':person'] = $personId;
-        }
-        if ($entityType !== null) {
+        if ($entityType !== '') {
             $where .= ' AND entity_type = :entityType';
-            $params[':entityType'] = $entityType;
+            $params[':entityType'] = $entityType === 'activity.item' ? 'activity.definition' : $entityType;
+        }
+        foreach ([':category', ':entityType'] as $filter) {
+            if (isset($params[$filter]) && !in_array($params[$filter], $this->providers->entityTypes(), true)) {
+                return ['items' => [], 'total' => 0, 'hasMore' => false, 'offset' => $offset];
+            }
         }
 
         $rows = $this->db->createCommand(
@@ -138,7 +147,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
              WHERE {$where}
              ORDER BY deleted_at DESC, id DESC
              LIMIT :limit OFFSET :offset",
-            $params,
+            $params + [':limit' => $limit + 1, ':offset' => $offset],
         )->queryAll();
 
         $hasMore = count($rows) > $limit;
@@ -165,14 +174,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
             $items[] = $r;
         }
 
-        $countSql = "SELECT count(*) FROM workspace.trash_items WHERE organization_id = CAST(:org AS uuid) AND restore_status = 'trashed'";
-        $countParams = [':org' => $orgId];
-        if (!$this->access->isOrgAdmin($identity)) {
-            $countSql .= ' AND (deleted_by_account_id = CAST(:account AS uuid) OR deleted_by_person_id = CAST(:person AS uuid))';
-            $countParams[':account'] = $identity->accountId;
-            $countParams[':person'] = $personId;
-        }
-        $total = (int) ($this->db->createCommand($countSql, $countParams)->queryScalar() ?: 0);
+        $total = (int) $this->db->createCommand("SELECT count(*) FROM workspace.trash_items WHERE {$where}", $params)->queryScalar();
 
         return [
             'items' => $items,
@@ -252,7 +254,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
      *
      * @return array<string, mixed>
      */
-    public function moveToTrashInTransaction(
+    private function moveToTrashInTransaction(
         AuthenticatedIdentity $identity,
         string $orgId,
         string $personId,
@@ -350,7 +352,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
     }
 
     /** @return array<string, mixed> */
-    public function restoreInTransaction(
+    private function restoreInTransaction(
         AuthenticatedIdentity $identity,
         string $orgId,
         string $personId,
@@ -398,10 +400,12 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
             if ($item['restoreStatus'] !== 'trashed') {
                 throw new HttpError(409, 'trash_item_already_finalized');
             }
-            return $this->purgeItemInTransaction($orgId, $item);
+            $result = $this->purgeItemInTransaction($orgId, $item);
+            $this->cleanup->queue($result['keys']);
+            return $result;
         });
 
-        $purgedS3Keys = $this->deleteUnreferencedStorageKeys($purged['keys']);
+        $purgedS3Keys = $this->cleanup->deleteQueued($purged['keys']);
 
         $this->audit->record(
             action: 'workspace.trash.purged',
@@ -441,10 +445,10 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $isAdmin = $this->access->isOrgAdmin($identity);
 
         /** @var array{count: int, keys: list<string>} $result */
-        $result = $this->db->transaction(function () use ($identity, $orgId, $personId, $isAdmin): array {
+        $result = $this->db->transaction(function () use ($identity, $orgId, $personId): array {
+            [$where, $params] = $this->visibleTrash($identity, $orgId, $personId);
             $sql = "SELECT id::text, organization_id::text AS \"organizationId\",
                            deleted_by_account_id::text AS \"deletedByAccountId\",
                            deleted_by_person_id::text AS \"deletedByPersonId\",
@@ -453,32 +457,30 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
                            metadata::text AS \"metadataJson\", payload::text AS \"payloadJson\",
                            restore_status AS \"restoreStatus\"
                     FROM workspace.trash_items
-                    WHERE organization_id = CAST(:org AS uuid)
-                      AND restore_status = 'trashed'";
-            $params = [':org' => $orgId];
-            if (!$isAdmin) {
-                $sql .= ' AND (deleted_by_account_id = CAST(:account AS uuid) OR deleted_by_person_id = CAST(:person AS uuid))';
-                $params[':account'] = $identity->accountId;
-                $params[':person'] = $personId;
-            }
-            $sql .= ' ORDER BY deleted_at ASC LIMIT 200 FOR UPDATE';
-
-            $rows = $this->db->createCommand($sql, $params)->queryAll();
+                    WHERE {$where}";
+            // A single cursor keeps the original selection, even if another user
+            // trashes more items while a batch is being processed.
+            $sql .= ' ORDER BY deleted_at ASC, id ASC FOR UPDATE';
+            $this->db->createCommand('DECLARE workspace_empty_trash NO SCROLL CURSOR FOR ' . $sql, $params)->execute();
             $keys = [];
             $count = 0;
-            /** @var array<string, mixed> $row */
-            foreach ($rows as $row) {
-                $hydrated = self::hydrateTrashRow($row);
-                $purged = $this->purgeItemInTransaction($orgId, $hydrated);
-                ++$count;
-                foreach ($purged['keys'] as $k) {
-                    $keys[] = $k;
+            do {
+                $rows = $this->db->createCommand('FETCH FORWARD 200 FROM workspace_empty_trash')->queryAll();
+                /** @var array<string, mixed> $row */
+                foreach ($rows as $row) {
+                    $purged = $this->purgeItemInTransaction($orgId, self::hydrateTrashRow($row));
+                    ++$count;
+                    foreach ($purged['keys'] as $k) {
+                        $keys[] = $k;
+                    }
                 }
-            }
+            } while (count($rows) === 200);
+            $this->db->createCommand('CLOSE workspace_empty_trash')->execute();
+            $this->cleanup->queue($keys);
             return ['count' => $count, 'keys' => array_values(array_unique($keys))];
         });
 
-        $purgedS3Keys = $this->deleteUnreferencedStorageKeys($result['keys']);
+        $purgedS3Keys = $this->cleanup->deleteQueued($result['keys']);
 
         $this->audit->record(
             action: 'workspace.trash.emptied',
@@ -538,10 +540,11 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
                     $keys[] = $k;
                 }
             }
+            $this->cleanup->queue($keys);
             return ['count' => $count, 'keys' => array_values(array_unique($keys))];
         });
 
-        $this->deleteUnreferencedStorageKeys($result['keys']);
+        $this->cleanup->deleteQueued($result['keys']);
         return $result['count'];
     }
 
@@ -611,84 +614,5 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
         $row['payload'] = is_array($payload) ? $payload : [];
         unset($row['metadataJson'], $row['payloadJson']);
         return $row;
-    }
-
-    /**
-     * Deletes storage objects from S3/SeaweedFS only when no live database reference remains.
-     *
-     * @param list<string> $keys
-     * @return list<string>
-     */
-    private function deleteUnreferencedStorageKeys(array $keys): array
-    {
-        if ($keys === []) {
-            return [];
-        }
-
-        $purged = [];
-        foreach (array_values(array_unique($keys)) as $key) {
-            if ($key === '') {
-                continue;
-            }
-            $isUuid = preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $key) === 1;
-            if ($isUuid) {
-                if ($this->isUuidKeyReferenced($key)) {
-                    continue;
-                }
-                if ($this->storage !== null) {
-                    try {
-                        if ($this->storage->exists($key)) {
-                            $this->storage->delete($key);
-                            $purged[] = $key;
-                        }
-                    } catch (Throwable) {
-                        // Queue fallback in storage.binary_cleanup so no orphan survives
-                        if ($this->access->tableExists('storage.binary_cleanup')) {
-                            $this->db->createCommand(
-                                'INSERT INTO storage.binary_cleanup(storage_key) VALUES(CAST(:key AS uuid)) ON CONFLICT(storage_key) DO NOTHING',
-                                [':key' => $key],
-                            )->execute();
-                        }
-                    }
-                }
-            } else {
-                $inSessions = $this->db->createCommand(
-                    'SELECT 1 FROM media.upload_sessions WHERE staging_key = :key LIMIT 1',
-                    [':key' => $key],
-                )->queryScalar();
-                if ($inSessions !== false) {
-                    continue;
-                }
-                if ($this->s3Objects !== null && $this->s3Config !== null) {
-                    try {
-                        $this->s3Objects->delete($this->s3Config->bucketStorage, $key);
-                        $purged[] = $key;
-                    } catch (Throwable) {
-                        // Best-effort staging cleanup
-                    }
-                } elseif ($this->storage !== null && !$this->storage instanceof S3StorageFileAdapter) {
-                    if ($this->storage->exists($key)) {
-                        $this->storage->delete($key);
-                        $purged[] = $key;
-                    }
-                }
-            }
-        }
-
-        return $purged;
-    }
-
-    private function isUuidKeyReferenced(string $key): bool
-    {
-        $sql = 'SELECT 1 FROM storage.versions WHERE storage_key = CAST(:key AS uuid)
-                UNION ALL
-                SELECT 1 FROM media.assets WHERE storage_key = CAST(:key AS uuid)
-                UNION ALL
-                SELECT 1 FROM media.variants WHERE storage_key = CAST(:key AS uuid)';
-        if ($this->access->tableExists('education.files')) {
-            $sql .= ' UNION ALL SELECT 1 FROM education.files WHERE storage_key = CAST(:key AS uuid)';
-        }
-        $found = $this->db->createCommand($sql . ' LIMIT 1', [':key' => $key])->queryScalar();
-        return $found !== false && $found !== null;
     }
 }

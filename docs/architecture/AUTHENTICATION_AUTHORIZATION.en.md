@@ -39,12 +39,34 @@ Migration `014_passkey_runtime.sql` adds `transports text[]`, `backup_eligible b
 
 ## Session and token contract
 
-Core resumes an active session after reloading the same tab using the [browser refresh contract](../../contracts/openapi/core-auth-session.yaml). The refresh cookie is scoped to the refresh route and uses `Secure`, `HttpOnly`, and `SameSite=Strict`. The tab identifier is not a credential. When optional recovery finds no active session, Core returns `204`, clears the tab's cookie, and the UI opens the sign-in form. Ordinary refresh requests still receive `401` on rejection. Session eligibility, revocation, and MFA checks are unchanged.
+Core resumes an active session after reloading the same tab using the [browser refresh contract](../../contracts/openapi/core-auth-session.yaml). The refresh cookie is scoped to the refresh route and uses `Secure`, `HttpOnly`, and `SameSite=Strict`. The tab identifier is not a credential. When optional recovery finds no active session, Core returns `204`, clears the tab's cookie, and the UI checks for a personal sign-in. Ordinary refresh requests still receive `401` on rejection. Session eligibility, revocation, and MFA checks are unchanged.
 
 - Access and refresh tokens each have at least 256 bits of cryptographic randomness. Only their SHA-256 hashes are stored server-side.
 - The access token has a short, separately configurable lifetime. `expires_at` is the absolute session expiry and activity does not extend it.
 - A successful refresh uses one PostgreSQL statement to compare and atomically replace both hashes and the access expiry. Replaced tokens stop working immediately.
 - Revocation, absolute expiry, account status changes, a lockout, or a security stamp mismatch invalidates authentication.
+
+### Personal Platform sign-in
+
+After email verification, a browser with an active session requests a one-time code through [POST /api/control/me/workspace-login](../../contracts/openapi/control-plane.yaml) and calls `POST /api/auth/workspace-login`. The protected cookie is bound to a tab and parent session for 60 seconds. Core redeems the code at `WORKSPACE_IDENTITY_ORIGIN`, checks the expected user identifier and continues through the standard Core sign-in flow. MFA and mandatory password changes still apply. The customer service retains its own passwords and session tokens.
+
+For both sign-in methods, Core reserves a slot for the client IP while Commercial verifies the code. Invalid codes consume a slot. Successful verification or an unavailable issuer releases the reservation. A separate counter applies to the verified user ID, so successful sign-ins on a shared network do not exhaust the IP quota. Defaults are `AUTH_EXTERNAL_START_IP_LIMIT=20` and `AUTH_SECURITY_WINDOW_SECONDS=900`. After `429`, wait for the window to end and request a new code. If session verification or Redis is unavailable, Core returns `503`.
+
+The `platform` binding is created in a transaction on first sign-in. Concurrent tabs share a single account, profile and personal organization. Initial member permissions are granted only once. Matching email addresses never link existing organization accounts. Native organization sign-in works without Commercial.
+
+A new member who provided no name receives a profile with `personal_name_pending` and empty strings for missing name components. The member can update them separately. The flag clears once both have been provided. `core.persons.public_name` uses the display name or the available given and family names. The UI localizes the absence of a name. Contact details and identifiers never serve as automatic public names. Administrative person creation still requires both name components. Migration 039 preserves earlier values because their provenance cannot be inferred from the text.
+
+`core.auth_sessions.external_session_ref` holds a reference for verifying the parent session. Core checks it on API access, before token rotation, when completing a suspended sign-in and during Realtime reauthorization. Revoking the parent session cuts off linked tabs. If the issuer is unavailable, the check fails closed, the API returns `503` and the UI offers a retry.
+
+### Personal sign-in from a client without cookies
+
+An Android client uses the same personal profile as the browser. Each installation signs in separately. Platform Agent credentials belong exclusively to an enrolled computer. Build the menu from the profile and permissions in [GET /api/auth/me](../../contracts/openapi/core-auth-session.yaml) and the organizations and `availableModules` in [GET /api/workspace/context](../../contracts/openapi/workspace.yaml). The server checks each operation in the selected organization. The [session list](../../contracts/openapi/auth-passkeys.yaml) marks the current session with `current`. Signing out on the phone leaves a separately signed-in browser session active.
+
+1. The client signs in through the [Commercial API](../../contracts/openapi/control-plane.yaml) and completes MFA if required. For each Core sign-in attempt it generates a fresh UUIDv4 `request_id` and sends it with the bearer token to `POST /api/control/me/workspace-login/native`. The response contains `user_id`, a one-time `code` and `expires_in` in seconds.
+2. The client matches the user to the active profile. While the access token is valid and within 60 seconds of issue, it sends `requestId`, `platformUserId` and `code` in the JSON body of [POST /api/auth/workspace-login/native](../../contracts/openapi/core-auth-session.yaml) without an Authorization header. Both steps exclude cookies and browser session headers. Only one exchange can succeed per code. If the response is lost, request a new code. Keep credentials out of URLs, logs and analytics.
+3. Core returns its standard sign-in result. Mandatory password changes and MFA must complete before access is granted. Keep `User-Agent`, the client type and any initial `X-Client-Instance-ID` unchanged across these steps. The client uses Core tokens for shared modules, supplies the [organization context](ORGANIZATION_ACCESS.en.md) and rotates each pair through the issuing API. Serialize refreshes for each session, replace token pairs atomically and protect them with operating system facilities.
+4. Issuance and redemption require an active Commercial access token. After redemption the linked Core session can outlive that short-lived token. Core checks the Commercial user and parent session up to its absolute expiration.
+5. On sign-out, stop new requests and wait for any refresh in progress. If the access token expired, call `POST /api/control/auth/refresh` with the current `refresh_token` and no Authorization header. Call `POST /api/control/auth/logout` with a fresh bearer. Only 204 confirms revocation. A 401 for a stale credential can leave the session active. Close connections, clear both token pairs and cached profile data, discard late responses and tell the user if the server could not confirm sign-out.
 
 ## Authorization contract
 

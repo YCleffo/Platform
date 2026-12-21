@@ -41,7 +41,6 @@ const { data, loading, error, refresh } = useEducationResource(
     <MaterialList
       v-if="data"
       :page="data"
-      hide-pagination
       @refresh="refresh"
     />
   </AppCollectionPage>

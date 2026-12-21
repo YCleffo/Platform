@@ -30,6 +30,11 @@ const workspace = useEducationWorkspace();
 const math = computed(() => props.activityCode === 'platform-math-sprint');
 const logic = computed(() => props.activityCode === 'platform-logic');
 const assessment = computed(() => props.activityCode === 'platform-assessment');
+const codeTyping = computed(
+  () =>
+    props.activityCode === 'platform-typing' &&
+    ['python', 'js'].includes(props.modelValue.mode ?? ''),
+);
 const searchInput = ref('');
 const search = ref('');
 const offset = ref(0);
@@ -124,7 +129,7 @@ const difficultyOptions = computed(() => [
   { value: '3', label: `3 · ${actT('difficulty3')}` },
 ]);
 const typingModeOptions = computed(() =>
-  ['words', 'sentences', 'numbers', 'code', 'accuracy'].map((mode) => ({
+  ['words', 'sentences', 'numbers', 'code', 'accuracy', 'keys', 'python', 'js'].map((mode) => ({
     value: mode,
     label: t(`education.typingMode_${mode}`),
   })),
@@ -141,7 +146,13 @@ const roundOptions = computed(() =>
 
 function setValue(key: keyof ActivityConfig, value: string | string[] | number | boolean): void {
   const normalized = Array.isArray(value) ? (value[0] ?? '') : value;
-  emit('update:modelValue', { ...props.modelValue, [key]: normalized });
+  emit('update:modelValue', {
+    ...props.modelValue,
+    [key]: normalized,
+    ...(key === 'mode' && (normalized === 'python' || normalized === 'js')
+      ? { language: 'en' }
+      : {}),
+  });
 }
 function setNumber(key: keyof ActivityConfig, value: string | string[] | number): void {
   setValue(key, Number(Array.isArray(value) ? (value[0] ?? '') : value));
@@ -245,9 +256,9 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
     <!-- Standard Trainers Settings (Typing / Logic / Math) -->
     <template v-else>
       <AppDropdown
-        :disabled="disabled"
+        :disabled="disabled || codeTyping"
         id="activity-config-language"
-        :model-value="modelValue.language ?? 'ru'"
+        :model-value="codeTyping ? 'en' : (modelValue.language ?? 'ru')"
         :label="t('education.language')"
         :options="languageOptions"
         show-label

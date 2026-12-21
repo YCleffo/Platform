@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { resolvePageErrorKind } from '@/shared/errors/humanize';
@@ -70,7 +71,12 @@ const { data, loading, error, refresh } = useEducationResource(
   [offset, () => route.params.id, () => props.mode],
 );
 const participantColumns = computed<AppDataTableColumn<Participant>[]>(() => [
-  { key: 'name', label: t('education.students'), mobile: 'primary' },
+  {
+    key: 'name',
+    label: t('education.students'),
+    mobile: 'primary',
+    value: (row) => personLabel(row.name),
+  },
   { key: 'status', label: t('education.attendance') },
 ]);
 let focusedResult = '';
@@ -422,7 +428,7 @@ async function saveResult(studentId: string): Promise<void> {
           <template #cell-status="{ row: person }">
             <EducationAttendanceCell
               :id="`education-attendance-${person.id}`"
-              :label="`${t('education.attendance')}: ${person.name}`"
+              :label="`${t('education.attendance')}: ${personLabel(person.name)}`"
               :status="person.status"
               :reason="marking.reason(data.lesson)"
               :state="marking.cell(data.lesson.id, person.id)"
@@ -523,7 +529,7 @@ async function saveResult(studentId: string): Promise<void> {
               data-result-student
             >
               <div class="app-field-stack">
-                <strong>{{ person.name }}</strong>
+                <strong>{{ personLabel(person.name) }}</strong>
                 <AppFormPage
                   v-if="marking.canManage()"
                   width="full"
@@ -534,7 +540,7 @@ async function saveResult(studentId: string): Promise<void> {
                 >
                   <AppDropdown
                     :id="`education-result-${person.id}`"
-                    :label="`${t('education.results')}: ${person.name}`"
+                    :label="`${t('education.results')}: ${personLabel(person.name)}`"
                     :model-value="
                       resultDrafts.get(draftKey(data.lesson.id, person.id))?.status ?? person.status
                     "
@@ -603,7 +609,7 @@ async function saveResult(studentId: string): Promise<void> {
             :key="person.id"
             class="app-item-list__row"
           >
-            <strong>{{ person.name }}</strong>
+            <strong>{{ personLabel(person.name) }}</strong>
             <span>
               {{ t(`education.${resultStatusKey(person.status)}`) }}
               <template v-if="person.comment">· {{ person.comment }}</template>
@@ -631,7 +637,6 @@ async function saveResult(studentId: string): Promise<void> {
         <MaterialList
           :page="data.materials"
           :deletable="data.lesson.status !== 'completed'"
-          hide-pagination
           @refresh="refresh"
         />
         <AppPagination

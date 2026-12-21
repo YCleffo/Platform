@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
-import { NetworkError } from '@/shared/api/errors';
+import { ApiResponseError, NetworkError } from '@/shared/api/errors';
 import { mediaApi } from './mediaApi';
 
 vi.mock('@/shared/api/core/adminHttp', () => ({
@@ -21,13 +21,42 @@ describe('mediaApi upload and cancellation', () => {
     vi.restoreAllMocks();
   });
 
+  it('creates and removes a folder only in the selected organization and validates both replies', async () => {
+    const folderPath = 'Notes/July & August';
+    const headers = { 'X-Platform-Organization': 'org-1' };
+    vi.mocked(coreAdminHttp.request)
+      .mockResolvedValueOnce({ folderPath })
+      .mockResolvedValueOnce({ folderPath });
+    await mediaApi.createFolder('org-1', folderPath);
+    await mediaApi.deleteFolder('org-1', folderPath);
+    expect(coreAdminHttp.request).toHaveBeenNthCalledWith(1, '/media/folders', {
+      method: 'POST',
+      headers,
+      body: { folderPath },
+    });
+    expect(coreAdminHttp.request).toHaveBeenNthCalledWith(2, '/media/folders', {
+      method: 'DELETE',
+      headers,
+      query: { folderPath },
+    });
+    vi.mocked(coreAdminHttp.request)
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ folderPath: 'Notes' });
+    await expect(mediaApi.createFolder('org-1', folderPath)).rejects.toBeInstanceOf(
+      ApiResponseError,
+    );
+    await expect(mediaApi.deleteFolder('org-1', folderPath)).rejects.toBeInstanceOf(
+      ApiResponseError,
+    );
+  });
+
   it('requests processing again in the active organization', async () => {
     const pending = { id: 'media-1', mediaState: 'PENDING' };
     vi.mocked(coreAdminHttp.request).mockResolvedValueOnce(pending);
     await expect(mediaApi.reprocessAsset('org-1', pending.id)).resolves.toEqual(pending);
     expect(coreAdminHttp.request).toHaveBeenCalledExactlyOnceWith('/media/media-1/reprocess', {
       method: 'POST',
-      headers: { 'X-Education-Organization': 'org-1' },
+      headers: { 'X-Platform-Organization': 'org-1' },
     });
   });
 
@@ -70,7 +99,7 @@ describe('mediaApi upload and cancellation', () => {
 
     expect(sent).toHaveLength(1);
     expect(headers['X-Content-Sha256']).toBe('abc');
-    expect(headers['X-Education-Organization']).toBe('org-1');
+    expect(headers['X-Platform-Organization']).toBe('org-1');
     expect(progressSpy).toHaveBeenCalledWith({
       loaded: 50,
       total: 100,
@@ -129,6 +158,7 @@ describe('mediaApi upload and cancellation', () => {
       kind: 'document',
       originalMime: 'text/plain',
       originalName: 'note.txt',
+      metadata: { folderPath: 'notes' },
       createdAt: '2026-01-01',
       sha256: '2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881',
     };
@@ -141,6 +171,8 @@ describe('mediaApi upload and cancellation', () => {
       }),
     ).resolves.toEqual({ id: 'm-ready', asset });
     expect(reserve).toHaveBeenCalledOnce();
+    expect(reserve).toHaveBeenCalledWith('org-1', expect.objectContaining({ folderPath: 'notes' }));
+    expect(confirm.mock.calls[0]?.[2]).not.toHaveProperty('folderPath');
     expect(upload).toHaveBeenCalledOnce();
     expect(confirm).toHaveBeenCalledOnce();
     expect(get).toHaveBeenCalledExactlyOnceWith('org-1', 'm-ready', expect.any(AbortSignal));
@@ -157,7 +189,7 @@ describe('mediaApi upload and cancellation', () => {
     expect(coreAdminHttp.request).toHaveBeenCalledWith('/media/m-9/cancel', {
       method: 'POST',
       body: {},
-      headers: { 'X-Education-Organization': 'org-1' },
+      headers: { 'X-Platform-Organization': 'org-1' },
     });
   });
 });

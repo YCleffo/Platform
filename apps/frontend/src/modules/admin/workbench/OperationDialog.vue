@@ -7,11 +7,12 @@ import { writeClipboardText } from '@/shared/browser/clipboard';
 import { coreAdminSession } from '@/core/admin/session';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import TypedFields from './TypedFields.vue';
-import RecordView from './RecordView.vue';
+import RecordDetailsDialog from './RecordDetailsDialog.vue';
 import {
   initialData,
   serialize,
@@ -224,111 +225,75 @@ watch(
 onBeforeUnmount(clear);
 </script>
 <template>
-  <AppDialog
+  <AppFormDialog
     v-model="open"
     :title="operation ? t(operation.label) : t('admin.actions')"
-    :persistent="busy"
+    :submitting="busy"
     :confirm-close="mutation && (ack || JSON.stringify(data) !== initial)"
+    :action-error="error"
+    :action-retry="unavailable && !!operation?.prepare"
+    :uncertain="uncertain ? t('workbench.uncertain') : null"
+    :submit-label="t(mutation ? 'common.save' : 'workbench.open')"
+    :submit-variant="operation?.danger ? 'danger' : 'primary'"
+    :submit-disabled="
+      !operation ||
+      preparing ||
+      unavailable ||
+      (operation.danger && !ack) ||
+      (uncertain && !reviewed)
+    "
+    @submit="submit"
+    @retry-action="prepare"
   >
-    <template #default="{ requestClose }">
-      <div class="wb-operation">
-        <slot
-          v-if="stepUp"
-          name="authorization"
-        />
-        <form
-          class="wb-operation"
-          @submit.prevent="submit"
-        >
-          <p
-            class="wb-operation__target"
-            v-if="row.name || row.displayName || row.label || row.id"
-          >
-            {{ row.name || row.displayName || row.label || row.id }}
-          </p>
-          <p
-            v-if="preparing"
-            role="status"
-          >
-            {{ t('common.loading') }}
-          </p>
-          <TypedFields
-            v-if="operation && !unavailable"
-            v-model="data"
-            :fields="operation.fields"
-            :row="row"
-            :disabled="busy || preparing"
-            :error-field="fieldError"
-          />
-          <p
-            v-if="error"
-            role="alert"
-            class="wb-operation__error"
-          >
-            {{ error }}
-          </p>
-          <p
-            v-if="uncertain"
-            role="alert"
-          >
-            {{ t('workbench.uncertain') }}
-          </p>
-          <AppCheckbox
-            v-if="uncertain"
-            id="wb-reviewed"
-            v-model="reviewed"
-            :label="t('workbench.reviewed')"
-            :disabled="busy"
-          />
-          <AppButton
-            leading-icon="restart"
-            v-if="unavailable && operation?.prepare"
-            type="button"
-            variant="secondary"
-            @click="prepare"
-          >
-            {{ t('common.retry') }}
-          </AppButton>
-          <AppCheckbox
-            v-if="operation?.danger"
-            id="wb-ack"
-            v-model="ack"
-            :label="t('workbench.confirmAction')"
-            :disabled="busy"
-          />
-          <div class="wb-operation__actions">
-            <AppButton
-              type="button"
-              variant="secondary"
-              :disabled="busy"
-              @click="requestClose"
-            >
-              {{ t('common.cancel') }}
-            </AppButton>
-            <AppButton
-              leading-icon="check"
-              type="submit"
-              :variant="operation?.danger ? 'danger' : 'primary'"
-              :loading="busy"
-              :disabled="
-                preparing || unavailable || (operation?.danger && !ack) || (uncertain && !reviewed)
-              "
-            >
-              {{ t(mutation ? 'common.save' : 'workbench.open') }}
-            </AppButton>
-          </div>
-        </form>
-      </div>
+    <template
+      v-if="stepUp"
+      #before
+    >
+      <slot name="authorization" />
     </template>
-  </AppDialog>
-  <AppDialog
+    <p
+      v-if="row.name || row.displayName || row.label || row.id"
+      class="app-secondary-text app-multiline"
+    >
+      {{ row.name || row.displayName || row.label || row.id }}
+    </p>
+    <AppContentState
+      :loading="preparing"
+      loading-variant="text"
+      :loading-lines="3"
+    >
+      <TypedFields
+        v-if="operation && !unavailable"
+        v-model="data"
+        :fields="operation.fields"
+        :row="row"
+        :disabled="busy || preparing"
+        :error-field="fieldError"
+      />
+    </AppContentState>
+    <AppCheckbox
+      v-if="uncertain"
+      id="wb-reviewed"
+      v-model="reviewed"
+      :label="t('workbench.reviewed')"
+      :disabled="busy"
+    />
+    <AppCheckbox
+      v-if="operation?.danger"
+      id="wb-ack"
+      v-model="ack"
+      :label="t('workbench.confirmAction')"
+      :disabled="busy"
+    />
+  </AppFormDialog>
+  <RecordDetailsDialog
     :model-value="resultOpen"
     :confirm-close="resultSecret ? 'sensitive' : false"
     :title="t('admin.response')"
-    size="full"
+    :data="result"
     @update:model-value="closeResult"
   >
-    <div class="wb-operation">
+    <template #notice>
       <p
         v-if="mutation"
         role="status"
@@ -349,27 +314,6 @@ onBeforeUnmount(clear);
       >
         {{ t('developer.copySecret') }}
       </AppButton>
-      <RecordView :data="result" />
-    </div>
-  </AppDialog>
+    </template>
+  </RecordDetailsDialog>
 </template>
-<style scoped>
-.wb-operation {
-  display: grid;
-  gap: var(--space-16);
-  min-width: 0;
-}
-.wb-operation__target {
-  overflow-wrap: anywhere;
-  color: var(--text-2);
-}
-.wb-operation__actions {
-  display: flex;
-  justify-content: end;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-.wb-operation__error {
-  color: var(--danger);
-}
-</style>

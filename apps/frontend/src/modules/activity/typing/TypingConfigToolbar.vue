@@ -5,8 +5,15 @@ import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppRadioGroup from '@/shared/ui/fields/AppRadioGroup.vue';
 import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
-import { actT, typingSubmodeLabel } from '../activityI18n';
-import type { TypingArenaConfig, TypingLanguage, TypingSubmode } from './typingEngine';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import { useMediaQuery } from '@/shared/composables/useMediaQuery';
+import { actT, typingPracticeModeLabel } from '../activityI18n';
+import type {
+  TypingArenaConfig,
+  TypingLanguage,
+  TypingPracticeMode,
+  TypingSubmode,
+} from './typingEngine';
 
 const props = defineProps<{
   config: TypingArenaConfig;
@@ -20,19 +27,38 @@ const props = defineProps<{
 
 const customTextDraft = defineModel<string>('customTextDraft', { required: true });
 const toolbarId = useId();
-const modes = computed(() =>
-  (['time', 'words', 'quote', 'zen', 'custom'] as const).map((value) => ({
-    value,
-    label: typingSubmodeLabel(value),
-  })),
+const compact = useMediaQuery('(max-width: 1023px)');
+const practiceMode = computed<TypingPracticeMode>(() =>
+  ['keys', 'python', 'js', 'code'].includes(props.config.mode)
+    ? (props.config.mode as TypingPracticeMode)
+    : props.config.submode,
 );
+const isCode = computed(() => ['python', 'js', 'code'].includes(practiceMode.value));
+const wordPractice = computed(() => ['time', 'words'].includes(practiceMode.value));
+const modes = computed(() => {
+  const options: TypingPracticeMode[] = [
+    'time',
+    'words',
+    'quote',
+    'zen',
+    'keys',
+    'python',
+    'js',
+    'custom',
+  ];
+  if (practiceMode.value === 'code') options.splice(7, 0, 'code');
+  return options.map((value) => ({
+    value,
+    label: typingPracticeModeLabel(value, value),
+  }));
+});
 const timeLimits = computed(() =>
   [15, 30, 60, 120].map((value) => ({
     value: String(value),
     label: duration(value),
   })),
 );
-const wordCounts = [10, 25, 50, 100].map((value) => ({
+const wordCounts = [10, 25, 30, 50, 100].map((value) => ({
   value: String(value),
   label: String(value),
 }));
@@ -44,6 +70,19 @@ const emit = defineEmits<{
   'apply-custom': [];
   'toggle-focus': [];
 }>();
+
+function selectMode(value: string): void {
+  if (value === 'keys' || value === 'python' || value === 'js' || value === 'code') {
+    emit('update-config', {
+      mode: value,
+      submode: 'words',
+      language: value === 'keys' ? props.config.language : 'en',
+    });
+  } else {
+    const submode = value as TypingSubmode;
+    emit('update-config', { submode, mode: submode === 'time' ? 'words' : submode });
+  }
+}
 </script>
 
 <template>
@@ -53,17 +92,34 @@ const emit = defineEmits<{
     :class="{ 'uact-arena__toolbar--dimmed': props.dimmed }"
   >
     <AppTabs
+      v-if="!compact"
       class="uact-arena__modes"
       data-typing-selection="mode"
       :label="actT('typingPracticeMode')"
-      :model-value="props.config.submode"
+      :model-value="practiceMode"
       :items="modes"
       size="s"
       scrollable
-      @update:model-value="emit('update-config', { submode: $event as TypingSubmode })"
+      @update:model-value="selectMode"
     />
+    <div
+      v-else
+      class="uact-arena__mode-picker"
+      data-typing-selection="mode"
+    >
+      <AppDropdown
+        :id="`${toolbarId}-mode`"
+        :label="actT('typingPracticeMode')"
+        :model-value="practiceMode"
+        :options="modes"
+        :searchable="false"
+        size="s"
+        show-label
+        @update:model-value="selectMode(String($event))"
+      />
+    </div>
     <AppRadioGroup
-      v-if="props.config.submode === 'time'"
+      v-if="practiceMode === 'time'"
       data-typing-selection="time"
       :name="`${toolbarId}-time`"
       :label="actT('typingTime')"
@@ -74,7 +130,7 @@ const emit = defineEmits<{
       @update:model-value="emit('update-config', { timeLimitSeconds: Number($event) })"
     />
     <AppRadioGroup
-      v-else-if="props.config.submode === 'words'"
+      v-else-if="practiceMode === 'words'"
       data-typing-selection="words"
       :name="`${toolbarId}-words`"
       :label="actT('typingWords')"
@@ -86,10 +142,11 @@ const emit = defineEmits<{
     />
 
     <div
-      v-if="props.config.submode === 'time' || props.config.submode === 'words'"
+      v-if="wordPractice || practiceMode === 'keys' || isCode || practiceMode === 'quote'"
       class="app-inline-actions"
     >
       <AppButton
+        v-if="wordPractice"
         size="s"
         variant="secondary"
         :aria-pressed="props.config.punctuation"
@@ -98,6 +155,7 @@ const emit = defineEmits<{
         {{ actT('typingPunctuation') }}
       </AppButton>
       <AppButton
+        v-if="wordPractice"
         size="s"
         variant="secondary"
         :aria-pressed="props.config.numbers"
@@ -118,6 +176,7 @@ const emit = defineEmits<{
     </div>
 
     <AppRadioGroup
+      v-if="!isCode"
       data-typing-selection="language"
       :name="`${toolbarId}-language`"
       :label="actT('typingPracticeLanguage')"
@@ -135,6 +194,7 @@ const emit = defineEmits<{
     >
       {{ actT('typingFocusMode') }}
     </AppButton>
+    <slot name="actions" />
   </div>
 
   <div
@@ -144,12 +204,16 @@ const emit = defineEmits<{
     <AppBadge variant="primary">{{ actT('typingAssignedLocked') }}</AppBadge>
     <span>
       {{ props.language.toUpperCase() }} ·
+      {{ typingPracticeModeLabel(props.config.mode, props.config.submode) }} ·
       {{
         props.timeLimitSeconds > 0
           ? duration(props.timeLimitSeconds)
-          : `${actT('typingWords')} ${props.config.wordCount}`
+          : practiceMode === 'words'
+            ? `${actT('typingWords')} ${props.config.wordCount}`
+            : ''
       }}
     </span>
+    <slot name="actions" />
   </div>
 
   <div
@@ -196,6 +260,10 @@ const emit = defineEmits<{
 
 .uact-arena__modes {
   inline-size: 100%;
+}
+.uact-arena__mode-picker {
+  flex: 1 1 100%;
+  min-inline-size: 0;
 }
 
 .uact-arena__toolbar > fieldset {

@@ -4,6 +4,10 @@ import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { moduleLabel } from '@/shared/i18n/codeLabel';
 import { categoryLabel } from './workspaceLabels';
+import { workspaceDestination } from './workspaceLinks';
+import { useOperationsCenter } from './useOperationsCenter';
+import { useWorkspaceAccess } from './workspaceNavigation';
+import { canOpenWorkspacePage } from './workspaceAccess';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppSearchOption from '@/shared/ui/fields/AppSearchOption.vue';
 import {
@@ -17,7 +21,6 @@ import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import { useSearchOptions } from './useSearchOptions';
 import { useWorkspaceSearch, WORKSPACE_SEARCH_PAGE_SIZE } from './useWorkspaceSearch';
-import WorkspaceNavigation from './WorkspaceNavigation.vue';
 
 const CATEGORIES: readonly WorkspaceSearchCategory[] = [
   'all',
@@ -30,7 +33,6 @@ const CATEGORIES: readonly WorkspaceSearchCategory[] = [
   'homework',
   'tests',
   'documents',
-  'files',
   'chats',
   'messages',
   'devices',
@@ -40,8 +42,31 @@ const CATEGORIES: readonly WorkspaceSearchCategory[] = [
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
+const center = useOperationsCenter();
+const access = useWorkspaceAccess();
+const educationCategories = new Set(['students', 'teachers', 'groups', 'lessons', 'homework']);
+const SEARCH_RESULT_LIMIT = 200;
+function availableCategory(cat: WorkspaceSearchCategory): boolean {
+  if (educationCategories.has(cat)) return canOpenWorkspacePage('education-contexts', access.value);
+  if (cat === 'devices') return canOpenWorkspacePage('education-devices', access.value);
+  if (cat === 'tests') return canOpenWorkspacePage('universal-activities', access.value);
+  if (cat === 'chats' || cat === 'messages')
+    return canOpenWorkspacePage('universal-chat', access.value);
+  return true;
+}
+function categoryTitle(category: string) {
+  const alias: Record<string, string> = {
+    documents: 'files',
+    tests: 'activities',
+    people: 'users',
+    organizations: 'orgs',
+  };
+  return categoryLabel(alias[category] ?? category);
+}
+const orgNames = computed(() => new Map(center.organizations.map((org) => [org.id, org.name])));
 
 function categoryFrom(value: unknown): WorkspaceSearchCategory {
+  if (value === 'files') return 'documents';
   return CATEGORIES.find((category) => category === value) ?? 'all';
 }
 
@@ -50,7 +75,18 @@ const category = ref(categoryFrom(route.query.category));
 const scope = ref<WorkspaceSearchScope>(route.query.scope === 'all' ? 'all' : 'current_org');
 
 const { response, loading, error, offset, search, reset } = useWorkspaceSearch();
-const items = computed(() => response.value?.items ?? []);
+const items = computed(() =>
+  (response.value?.items ?? []).map((item) => ({
+    ...item,
+    subtitle:
+      scope.value === 'all' && item.organizationId
+        ? [
+            ...new Set([orgNames.value.get(item.organizationId), item.subtitle].filter(Boolean)),
+          ].join(' · ')
+        : item.subtitle,
+    route: workspaceDestination(router, item.route, item.organizationId) ?? '',
+  })),
+);
 const total = computed(() => response.value?.total ?? items.value.length);
 const hasMore = computed(() => response.value?.hasMore === true);
 const facets = computed(() => response.value?.facets ?? {});
@@ -59,9 +95,9 @@ const resultId = (index: number) => `${resultsId}-${index}`;
 const pageSize = WORKSPACE_SEARCH_PAGE_SIZE;
 
 const categoryTabs = computed<AppTabItem[]>(() =>
-  CATEGORIES.map((cat) => ({
+  CATEGORIES.filter(availableCategory).map((cat) => ({
     value: cat,
-    label: categoryLabel(cat),
+    label: categoryTitle(cat),
     count: cat === 'all' ? total.value : facets.value[cat],
   })),
 );
@@ -90,7 +126,7 @@ const groupedResults = computed<SearchResultGroup[]>(() => {
   return Array.from(groups, ([category, groupItems]) => {
     const group = {
       category,
-      label: categoryLabel(category),
+      label: categoryTitle(category),
       items: groupItems,
       startIndex,
     };
@@ -201,7 +237,7 @@ watch(
     :search-empty="$t('workspace.searchNoResults')"
     :offset="offset"
     :limit="pageSize"
-    :total="searchActive ? total : null"
+    :total="searchActive ? Math.min(total, SEARCH_RESULT_LIMIT) : null"
     :has-more="hasMore"
     :pagination-label="t('workspace.searchPagination')"
     :show-pagination="searchActive && (items.length > 0 || offset > 0)"
@@ -226,9 +262,6 @@ watch(
       </div>
     </template>
 
-    <template #navigation>
-      <WorkspaceNavigation />
-    </template>
     <template #toolbar>
       <AppSearchField
         id="global-search-input"
@@ -257,7 +290,13 @@ watch(
     </template>
 
     <div class="ws-search__results">
-      <p class="ws-search__count">{{ $t('workspace.searchResultsCount', { count: total }) }}</p>
+      <p class="ws-search__count">
+        {{
+          total > SEARCH_RESULT_LIMIT
+            ? $t('workspace.searchResultsLimited', { count: total, limit: SEARCH_RESULT_LIMIT })
+            : $t('workspace.searchResultsCount', { count: total })
+        }}
+      </p>
       <div
         :id="resultsId"
         role="listbox"
@@ -286,7 +325,7 @@ watch(
           >
             <li
               v-for="(item, idx) in group.items"
-              :key="item.id"
+              :key="`${item.organizationId ?? ''}:${item.entityType}:${item.id}`"
               role="presentation"
             >
               <AppSearchOption
@@ -302,7 +341,6 @@ watch(
                 @highlight="highlightResult(group.startIndex + idx)"
               >
                 <template #badges>
-                  <AppBadge variant="primary">{{ group.label }}</AppBadge>
                   <AppBadge
                     v-if="item.module"
                     variant="neutral"

@@ -6,7 +6,6 @@ import { sessionEpoch } from '@/core/auth/session';
 import { formatMoney } from '@/shared/formatting/money';
 import type {
   CheckoutResult,
-  EffectiveEntitlements,
   Invoice,
   Payment,
   Plan,
@@ -25,7 +24,6 @@ export interface BillingCheckoutOptions {
   catalogPlans: Ref<Plan[]>;
   billingState: Ref<BillingState | null>;
   subscription: Ref<Subscription | null>;
-  entitlements: Ref<EffectiveEntitlements | null>;
   lastInvoice: Ref<Invoice | null>;
   lastPayment: Ref<Payment | null>;
   planChange: Ref<PlanChange | null>;
@@ -39,7 +37,6 @@ interface CheckoutFlow {
   subscriptionKey: string;
   invoiceKey: string;
   paymentKey: string;
-  checkoutKey: string;
   subscriptionId: string | null;
   invoice: Invoice | null;
   payment: Payment | null;
@@ -48,9 +45,11 @@ interface CheckoutFlow {
 interface InvoiceFlow {
   invoiceId: string;
   paymentKey: string;
-  checkoutKey: string;
   payment: Payment | null;
 }
+type CheckoutNotice = Pick<CheckoutResult, 'payment_id' | 'status' | 'confirmation'> & {
+  attempt_id?: string;
+};
 
 export function useBillingCheckout(options: BillingCheckoutOptions) {
   const {
@@ -62,7 +61,6 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
     catalogPlans,
     billingState,
     subscription,
-    entitlements,
     lastInvoice,
     lastPayment,
     planChange,
@@ -73,16 +71,53 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
   } = options;
 
   const selectedPriceId = ref('');
+  let appliedPrice: string | null = null;
   const quantity = ref(1);
   const checkoutMethod = ref<'bank_card' | 'sbp'>('bank_card');
-  const savePaymentMethod = ref(true);
-  const checkoutResult = ref<CheckoutResult | null>(null);
+  const savePaymentMethod = ref(false);
+  const checkoutResult = ref<CheckoutNotice | null>(null);
   const changeTargetPriceId = ref('');
   const changeQuantity = ref(1);
   const checkoutFlow = ref<CheckoutFlow | null>(null);
   const invoiceFlow = ref<InvoiceFlow | null>(null);
   const planChangeKey = ref<string | null>(null);
-  const continueCheckout = ref<{ target: string; key: string } | null>(null);
+  let request: { target: string; key: string; save: boolean } | null = null;
+
+  const pendingPayment = computed(() =>
+    lastPayment.value?.id === billingState.value?.pending_payment_id ? lastPayment.value : null,
+  );
+  const hasPendingAttempt = computed(
+    () => pendingPayment.value?.attempts.some((attempt) => attempt.status === 'pending') ?? false,
+  );
+  const retryAfterDecline = computed(
+    () =>
+      !hasPendingAttempt.value &&
+      pendingPayment.value?.attempts.some(
+        (attempt) => attempt.status === 'cancelled' || attempt.status === 'failed',
+      ),
+  );
+  const checkoutMessage = computed(() => {
+    const result = checkoutResult.value;
+    if (!result) return null;
+    const payment = lastPayment.value?.id === result.payment_id ? lastPayment.value : null;
+    if (payment?.status === 'succeeded' || result.status === 'succeeded')
+      return 'billing.paymentReturnSucceeded';
+    if (payment?.status === 'cancelled') return 'billing.paymentReturnCancelled';
+    const attempt = payment?.attempts.find((row) => row.id === result.attempt_id);
+    if (
+      result.status === 'cancelled' ||
+      attempt?.status === 'cancelled' ||
+      attempt?.status === 'failed'
+    )
+      return 'billing.checkoutDeclined';
+    if (
+      result.status === 'pending' &&
+      result.confirmation?.url &&
+      payment?.status !== 'waiting_for_capture'
+    )
+      return 'billing.checkoutReady';
+    return 'billing.paymentReturnPending';
+  });
 
   const priceOptions = computed(() =>
     catalogPlans.value.flatMap((plan) =>
@@ -114,21 +149,7 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
   );
 
   watch([selectedPriceId, quantity], () => {
-    if (!actionBusy.value) {
-      checkoutFlow.value = null;
-      checkoutResult.value = null;
-    }
-  });
-
-  watch([checkoutMethod, savePaymentMethod], () => {
-    if (checkoutFlow.value !== null && !actionBusy.value) {
-      checkoutFlow.value.checkoutKey = createIdempotencyKey();
-      checkoutResult.value = null;
-    }
-    if (invoiceFlow.value !== null && !actionBusy.value) {
-      invoiceFlow.value.checkoutKey = createIdempotencyKey();
-      checkoutResult.value = null;
-    }
+    if (!actionBusy.value) checkoutFlow.value = null;
   });
 
   watch([changeTargetPriceId, changeQuantity], () => {
@@ -136,23 +157,48 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
   });
 
   function applyCatalogSelection(requestedPlan: string): void {
-    if (
-      requestedPlan !== '' &&
-      priceOptions.value.some((option) => option.value === requestedPlan)
-    ) {
-      selectedPriceId.value = requestedPlan;
-    } else if (selectedPriceId.value === '') {
-      selectedPriceId.value = priceOptions.value[0]?.value ?? '';
-    }
-    if (changeTargetPriceId.value === '') {
+    if (subscription.value?.status === 'active') checkoutFlow.value = null;
+    const available = (id: string) => priceOptions.value.some((option) => option.value === id);
+    // Apply the URL once per selection. A subsequent refresh must preserve the
+    // user's edits and never silently substitute another price for a missing one.
+    if (appliedPrice !== requestedPlan) {
+      appliedPrice = requestedPlan;
+      const price = requestedPlan || priceOptions.value[0]?.value || '';
+      selectedPriceId.value = available(price) ? price : '';
       changeTargetPriceId.value = selectedPriceId.value;
+    } else {
+      if (!available(selectedPriceId.value)) selectedPriceId.value = '';
+      if (!available(changeTargetPriceId.value)) changeTargetPriceId.value = '';
     }
-    if (
-      subscription.value !== null &&
-      !priceOptions.value.some((option) => option.value === changeTargetPriceId.value)
-    ) {
-      changeTargetPriceId.value = subscription.value.items[0]?.price.id ?? selectedPriceId.value;
+  }
+
+  // A declined attempt is terminal, but its invoice can still be paid. A pending
+  // attempt must keep its method and key across retries of any entry point.
+  async function checkoutPayment(account: string, payment: Payment): Promise<void> {
+    const active = payment.attempts.find((attempt) => attempt.status === 'pending');
+    const method = active?.method_type ?? checkoutMethod.value;
+    if (payment.status !== 'pending' || (method !== 'bank_card' && method !== 'sbp')) {
+      checkoutResult.value = { payment_id: payment.id, status: payment.status, confirmation: null };
+      return;
     }
+    const terminal = payment.attempts
+      .filter((attempt) => attempt.status === 'cancelled' || attempt.status === 'failed')
+      .map((attempt) => attempt.id);
+    const target = JSON.stringify([account, payment.id, method, terminal]);
+    const save =
+      method === 'bank_card' &&
+      (active ? request?.target === target && request.save : savePaymentMethod.value);
+    if (request?.target !== target || request.save !== save) {
+      request = { target, key: createIdempotencyKey(), save };
+    }
+    checkoutResult.value = await billingApi.checkout(
+      account,
+      payment.id,
+      method,
+      save,
+      request.key,
+    );
+    if (checkoutResult.value.status === 'cancelled') request = null;
   }
 
   async function startSubscription(): Promise<void> {
@@ -166,14 +212,12 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
     const account = accountId.value;
     const price = selectedPriceId.value;
     const units = quantity.value;
-    const method = checkoutMethod.value;
-    const save = savePaymentMethod.value;
     await perform(async () => {
+      checkoutResult.value = null;
       const current = checkoutFlow.value ?? {
         subscriptionKey: createIdempotencyKey(),
         invoiceKey: createIdempotencyKey(),
         paymentKey: createIdempotencyKey(),
-        checkoutKey: createIdempotencyKey(),
         subscriptionId: subscription.value?.status === 'draft' ? subscription.value.id : null,
         invoice: null,
         payment: null,
@@ -203,21 +247,12 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
           current.invoice.id,
           current.paymentKey,
         );
-        lastPayment.value = current.payment;
+      } else {
+        current.payment = await billingApi.payment(account, current.payment.id);
       }
-      checkoutResult.value =
-        current.payment.status === 'succeeded'
-          ? null
-          : await billingApi.checkout(
-              account,
-              current.payment.id,
-              method,
-              save,
-              current.checkoutKey,
-            );
-      subscription.value = await billingApi.subscription(account, current.subscriptionId);
-      entitlements.value = await billingApi.entitlements(account);
-    }, translate('billing.checkoutReady'));
+      lastPayment.value = current.payment;
+      await checkoutPayment(account, current.payment);
+    });
   }
 
   async function payInvoiceById(invoiceId: string): Promise<void> {
@@ -229,33 +264,23 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
     if (!canManage.value || accountId.value !== account || sessionEpoch.value !== epoch) {
       return;
     }
-    const method = checkoutMethod.value;
-    const save = savePaymentMethod.value;
     await perform(async () => {
+      checkoutResult.value = null;
       const current =
         invoiceFlow.value?.invoiceId === invoiceId
           ? invoiceFlow.value
           : {
               invoiceId,
               paymentKey: createIdempotencyKey(),
-              checkoutKey: createIdempotencyKey(),
               payment: null,
             };
       invoiceFlow.value = current;
-      current.payment ??= await billingApi.createPayment(account, invoiceId, current.paymentKey);
-      checkoutResult.value =
-        current.payment.status === 'succeeded'
-          ? null
-          : await billingApi.checkout(
-              account,
-              current.payment.id,
-              method,
-              save,
-              current.checkoutKey,
-            );
-      lastInvoice.value = await billingApi.invoice(account, invoiceId);
+      current.payment = current.payment
+        ? await billingApi.payment(account, current.payment.id)
+        : await billingApi.createPayment(account, invoiceId, current.paymentKey);
       lastPayment.value = current.payment;
-    }, translate('billing.checkoutReady'));
+      await checkoutPayment(account, current.payment);
+    });
   }
 
   async function payPlanChange(): Promise<void> {
@@ -287,21 +312,12 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
     if (!canManage.value || accountId.value !== account || sessionEpoch.value !== epoch) {
       return;
     }
-    const method = checkoutMethod.value;
-    const save = savePaymentMethod.value;
-    const target = JSON.stringify([account, paymentId, method, save]);
     await perform(async () => {
-      if (continueCheckout.value?.target !== target)
-        continueCheckout.value = { target, key: createIdempotencyKey() };
-      checkoutResult.value = await billingApi.checkout(
-        account,
-        paymentId,
-        method,
-        save,
-        continueCheckout.value.key,
-      );
-      lastPayment.value = await billingApi.payment(account, paymentId);
-    }, translate('billing.checkoutReady'));
+      checkoutResult.value = null;
+      const payment = await billingApi.payment(account, paymentId);
+      lastPayment.value = payment;
+      await checkoutPayment(account, payment);
+    });
   }
 
   function onPlanChange(value: string | number | string[]): void {
@@ -365,7 +381,12 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
 
   function openCheckout(): void {
     const url = checkoutResult.value?.confirmation?.url;
-    if (url !== undefined) {
+    if (
+      checkoutMessage.value === 'billing.checkoutReady' &&
+      canManage.value &&
+      !actionBusy.value &&
+      url
+    ) {
       window.location.assign(url);
     }
   }
@@ -381,11 +402,16 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
   function reset(): void {
     checkoutFlow.value = null;
     invoiceFlow.value = null;
-    continueCheckout.value = null;
+    request = null;
+    checkoutMethod.value = 'bank_card';
+    savePaymentMethod.value = false;
     planChangeKey.value = null;
     checkoutResult.value = null;
+    appliedPrice = null;
     selectedPriceId.value = '';
     changeTargetPriceId.value = '';
+    quantity.value = 1;
+    changeQuantity.value = 1;
   }
 
   return {
@@ -393,7 +419,9 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
     quantity,
     checkoutMethod,
     savePaymentMethod,
-    checkoutResult,
+    checkoutMessage,
+    hasPendingAttempt,
+    retryAfterDecline,
     changeTargetPriceId,
     changeQuantity,
     priceOptions,

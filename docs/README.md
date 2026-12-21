@@ -57,6 +57,7 @@
 - [Чаты](architecture/CHAT_ARCHITECTURE.md).
 - [Медиа](architecture/MEDIA_ARCHITECTURE.md).
 - [Realtime](architecture/REALTIME_ARCHITECTURE.md).
+- [Рабочая область, поиск, операции и корзина](architecture/WORKSPACE_ARCHITECTURE.md).
 - [Почтовая доставка](architecture/COMMUNICATION.md).
 - [Уведомления](architecture/NOTIFICATIONS.md).
 - [Присутствие](architecture/PRESENCE.md).

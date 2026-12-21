@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils';
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
 import { i18n } from '@/shared/i18n';
 import AppSearchEmptyAction from '@/shared/ui/feedback/AppSearchEmptyAction.vue';
@@ -54,7 +54,9 @@ it('keeps single-page search local to the dialog and clears a hidden assignment 
     await wrapper.setProps({ open: true });
     await flushPromises();
     const input = wrapper.getComponent(AppSearchField).get('input');
-    document.querySelector<HTMLButtonElement>('.edu-roster-item')!.click();
+    await new DOMWrapper(document.querySelector<HTMLButtonElement>('.edu-roster-item')!).trigger(
+      'click',
+    );
     await flushPromises();
     expect(action('education.startPreparation').disabled).toBe(false);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -75,25 +77,86 @@ it('keeps single-page search local to the dialog and clears a hidden assignment 
     expect(document.querySelector('.edu-roster-item')?.textContent).toContain(student.name);
     expect(action('education.startPreparation').disabled).toBe(true);
   } finally {
+    vi.useRealTimers();
     wrapper.unmount();
   }
 });
 
 it('does not announce an empty roster while there is another page of candidates', async () => {
-  vi.spyOn(educationApi, 'students')
+  let resolveNext!: (value: typeof page) => void;
+  const next = new Promise<typeof page>((resolve) => {
+    resolveNext = resolve;
+  });
+  const list = vi
+    .spyOn(educationApi, 'students')
     .mockResolvedValueOnce({ ...page, items: [], nextOffset: 50 })
-    .mockResolvedValueOnce({ ...page, items: [], offset: 50 });
+    .mockReturnValueOnce(next);
   const wrapper = mountAssignment();
   try {
     await wrapper.setProps({ open: true });
     await flushPromises();
     expect(document.querySelector('.app-empty')).toBeNull();
-    action('education.loadMore').click();
+    const loadMore = action('education.loadMore');
+    expect(loadMore.disabled).toBe(false);
+    await new DOMWrapper(loadMore).trigger('click');
+    await flushPromises();
+    expect(list).toHaveBeenLastCalledWith('school', 50, expect.any(AbortSignal), '');
+    expect(document.querySelector('.app-empty')).toBeNull();
+    resolveNext({ ...page, items: [], offset: 50 });
     await flushPromises();
     expect(document.querySelector('.app-empty')?.textContent).toContain(
       i18n.global.t('education.noPeople'),
     );
     expect(wrapper.findComponent(AppSearchEmptyAction).exists()).toBe(false);
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('continues a filtered roster before offering to clear a search with no results', async () => {
+  const list = vi
+    .spyOn(educationApi, 'students')
+    .mockResolvedValueOnce(page)
+    .mockResolvedValueOnce({ ...page, items: [], nextOffset: 50 })
+    .mockResolvedValueOnce({ ...page, offset: 50 });
+  const wrapper = mountAssignment();
+  try {
+    await wrapper.setProps({ open: true });
+    await flushPromises();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await wrapper.getComponent(AppSearchField).get('input').setValue('Alex');
+    await vi.advanceTimersByTimeAsync(250);
+    await flushPromises();
+    expect(list).toHaveBeenLastCalledWith('school', 0, expect.any(AbortSignal), 'Alex');
+    expect(document.querySelector('.app-empty')).toBeNull();
+    expect(wrapper.findComponent(AppSearchEmptyAction).exists()).toBe(false);
+    await new DOMWrapper(action('education.loadMore')).trigger('click');
+    await flushPromises();
+    expect(list).toHaveBeenLastCalledWith('school', 50, expect.any(AbortSignal), 'Alex');
+    expect(document.querySelector('.edu-roster-item')?.textContent).toContain(student.name);
+    expect(document.querySelector('.app-empty')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+    wrapper.unmount();
+  }
+});
+
+it('shows a localized label for an unnamed pupil and assigns the original ID', async () => {
+  vi.spyOn(educationApi, 'students').mockResolvedValue({
+    ...page,
+    items: [{ ...student, id: 'private-student', name: '' }],
+  });
+  const wrapper = mountAssignment();
+  try {
+    await wrapper.setProps({ open: true });
+    await flushPromises();
+    const item = document.querySelector<HTMLButtonElement>('.edu-roster-item')!;
+    expect(item.textContent).toContain(i18n.global.t('common.nameMissing'));
+    expect(item.textContent).not.toContain('private');
+    await new DOMWrapper(item).trigger('click');
+    await flushPromises();
+    await new DOMWrapper(action('education.startPreparation')).trigger('click');
+    expect(wrapper.emitted('assign')).toEqual([['private-student']]);
   } finally {
     wrapper.unmount();
   }
@@ -113,14 +176,14 @@ it('loads subsequent roster pages on demand and sends the selected student ID', 
     await wrapper.setProps({ open: true });
     await flushPromises();
     expect(list).toHaveBeenCalledTimes(1);
-    action('education.loadMore').click();
+    await new DOMWrapper(action('education.loadMore')).trigger('click');
     await flushPromises();
     expect(list).toHaveBeenLastCalledWith('school', 50, expect.any(AbortSignal), '');
     const entries = document.querySelectorAll<HTMLButtonElement>('.edu-roster-item');
     expect(entries).toHaveLength(2);
-    entries.item(1).click();
+    await new DOMWrapper(entries.item(1)).trigger('click');
     await flushPromises();
-    action('education.startPreparation').click();
+    await new DOMWrapper(action('education.startPreparation')).trigger('click');
     expect(wrapper.emitted('assign')).toEqual([['xyz']]);
   } finally {
     wrapper.unmount();

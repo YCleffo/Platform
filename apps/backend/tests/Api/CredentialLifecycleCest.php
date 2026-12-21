@@ -31,6 +31,7 @@ final readonly class CredentialLifecycleCest
         ]);
         $I->seeResponseCodeIs(HttpCode::ACCEPTED);
         $token = $I->grabAuthActionToken($account['email']);
+        $this->assertNeutralMail($account['email'], 'auth.email.verification');
 
         $I->deleteHeader('Authorization');
         $I->sendPOST('/api/auth/activate', [
@@ -80,6 +81,7 @@ final readonly class CredentialLifecycleCest
         $I->seeResponseCodeIs(HttpCode::ACCEPTED);
         $knownResponse = $I->grabResponse();
         $token = $I->grabAuthActionToken($account['email']);
+        $this->assertNeutralMail($account['email'], 'auth.password.reset');
 
         $I->sendPOST('/api/auth/password-reset/request', ['email' => 'unknown-' . $account['email']]);
         $I->seeResponseCodeIs(HttpCode::ACCEPTED);
@@ -90,6 +92,7 @@ final readonly class CredentialLifecycleCest
             'password' => 'Replacement Password 123',
         ]);
         $I->seeResponseCodeIs(HttpCode::OK);
+        $this->assertNeutralMail($account['email'], 'auth.password.changed');
         $I->sendPOST('/api/auth/password-reset/confirm', [
             'token' => $token,
             'password' => 'Replacement Password 123',
@@ -122,6 +125,17 @@ final readonly class CredentialLifecycleCest
         $I->sendPOST('/api/auth/password-reset/request', ['email' => $englishAccount['email']]);
         $I->seeResponseCodeIs(HttpCode::ACCEPTED);
         assertSame('ru-RU', $I->grabLatestAuthEmailLocale($englishAccount['email']));
+    }
+
+    private function assertNeutralMail(string $address, string $template): void
+    {
+        assertSame(1, (int) ApiTester::getDb()->createCommand(<<<'SQL'
+            SELECT count(*) FROM core.outbox_events
+            WHERE producer_module = 'core.auth' AND payload->>'templateCode' = :template
+              AND payload #>> '{recipient,address}' = :address
+              AND payload #> '{recipient,name}' = 'null'::jsonb
+              AND payload #>> '{variables,displayName}' = ''
+            SQL, [':address' => $address, ':template' => $template])->queryScalar());
     }
 
     /** @return array<string, mixed> */

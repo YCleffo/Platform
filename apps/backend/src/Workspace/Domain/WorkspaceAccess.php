@@ -11,15 +11,18 @@ use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
+use App\Workspace\Application\EducationRoleProvider;
+use App\Workspace\Application\TrashAccess;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
-final readonly class WorkspaceAccess
+final readonly class WorkspaceAccess implements TrashAccess
 {
     public function __construct(
         private ConnectionInterface $db,
         private OrganizationRepository $organizations,
         private PermissionService $permissions,
         private ModuleService $modules,
+        private ?EducationRoleProvider $education = null,
     ) {}
 
     public function assertAccess(
@@ -68,7 +71,8 @@ final readonly class WorkspaceAccess
     {
         $map = [];
         foreach ($this->modules->list() as $mod) {
-            $map[$mod->code] = $mod->enabled;
+            $map[$mod->code] = $mod->enabled
+                && ($this->education !== null || !in_array($mod->code, ['education', 'device_management'], true));
         }
         return $map;
     }
@@ -102,56 +106,13 @@ final readonly class WorkspaceAccess
      */
     public function educationRoles(AuthenticatedIdentity $identity, string $organizationId, string $personId): array
     {
-        $isAdmin = $this->isOrgAdmin($identity);
-        if (!$this->isModuleEnabled('education') || !$this->tableExists('education.teachers')) {
-            return ['teacher' => false, 'student' => false, 'parent' => false, 'admin' => $isAdmin];
+        $roles = ['teacher' => false, 'student' => false, 'parent' => false];
+        if ($this->education !== null && $this->isModuleEnabled('education') && $identity->personId === $personId
+            && $this->hasPermission($identity, 'education.access')) {
+            $roles = $this->education->roles($identity, $organizationId);
         }
 
-        $teacher = (bool) $this->db->createCommand(
-            'SELECT EXISTS(
-                SELECT 1 FROM education.teachers
-                WHERE organization_id = CAST(:org AS uuid)
-                  AND person_id = CAST(:person AS uuid)
-            )',
-            [':org' => $organizationId, ':person' => $personId],
-        )->queryScalar();
-
-        $student = $this->hasPermission($identity, 'education.student.use') && (bool) $this->db->createCommand(
-            'SELECT EXISTS(
-                SELECT 1 FROM education.student_accounts sa
-                JOIN education.students s ON s.id = sa.student_id AND s.organization_id = sa.organization_id
-                WHERE sa.organization_id = CAST(:org AS uuid)
-                  AND s.person_id = CAST(:person AS uuid)
-                  AND sa.account_id = CAST(:account AS uuid)
-                  AND sa.revoked_at IS NULL
-            )',
-            [':org' => $organizationId, ':person' => $personId, ':account' => $identity->accountId],
-        )->queryScalar();
-
-        $parent = false;
-        if ($this->hasPermission($identity, 'education.parent.use') && $this->tableExists('education.parent_accounts')) {
-            $parent = (bool) $this->db->createCommand(
-                "SELECT EXISTS(
-                    SELECT 1 FROM education.parent_accounts pa
-                    JOIN education.student_guardians sg
-                      ON sg.organization_id = pa.organization_id
-                     AND sg.guardian_person_id = pa.guardian_person_id
-                    WHERE pa.organization_id = CAST(:org AS uuid)
-                      AND pa.guardian_person_id = CAST(:person AS uuid)
-                      AND pa.account_id = CAST(:account AS uuid)
-                      AND pa.revoked_at IS NULL
-                      AND sg.status = 'confirmed'
-                )",
-                [':org' => $organizationId, ':person' => $personId, ':account' => $identity->accountId],
-            )->queryScalar();
-        }
-
-        return [
-            'teacher' => $teacher,
-            'student' => $student,
-            'parent' => $parent,
-            'admin' => $isAdmin,
-        ];
+        return [...$roles, 'admin' => $this->isOrgAdmin($identity)];
     }
 
     public function tableExists(string $schemaTable): bool

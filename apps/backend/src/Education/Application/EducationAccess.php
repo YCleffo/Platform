@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Education\Application;
 
+use App\Core\Account\Application\GetAccount;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\OrganizationRepository;
@@ -19,19 +20,33 @@ final readonly class EducationAccess
         private ModuleRepository $modules,
         private OrganizationRepository $organizations,
         private GetPerson $persons,
+        private GetAccount $accounts,
         private PermissionService $permissions,
         private PrivacyResourceUsePolicy $privacy,
         private ?\Yiisoft\Db\Connection\ConnectionInterface $familyDb = null,
     ) {}
 
+    public function assertActiveAccount(AuthenticatedIdentity $identity): string
+    {
+        $personId = $identity->personId;
+        if ($personId === null || $personId === '' || $this->accounts->activePersonId($identity->accountId) !== $personId) {
+            throw new EducationError(403, 'access_denied');
+        }
+        return $personId;
+    }
+
+    public function enabled(): bool
+    {
+        return $this->modules->findByCode('education')?->enabled === true;
+    }
+
     public function assertAvailable(AuthenticatedIdentity $identity): string
     {
-        if ($this->modules->findByCode('education')?->enabled !== true) {
+        if (!$this->enabled()) {
             throw new EducationError(404, 'module_unavailable');
         }
-        $personId = $identity->personId;
-        if ($personId === null || !$this->organizations->activePerson($personId)
-            || !$this->permissions->hasPermission($identity->accountId, 'education.access')) {
+        $personId = $this->assertActiveAccount($identity);
+        if (!$this->permissions->hasPermission($identity->accountId, 'education.access')) {
             throw new EducationError(403, 'access_denied');
         }
         if (!$this->privacy->allowed($personId, 'education.person', $personId, 'education')) {
@@ -45,20 +60,16 @@ final readonly class EducationAccess
     {
         $personId = $this->assertAvailable($identity);
         $assigned = $this->store->teacherOrganizations($identity->accountId, $personId);
-        $studentOrgs = $this->store->studentOrganizations($identity->accountId);
-        $parentOrgs = [];
-        if ($this->familyDb !== null && $this->permissions->hasPermission($identity->accountId, 'education.parent.use')) {
-            $parentOrgs = $this->familyDb->createCommand('SELECT DISTINCT pa.organization_id::text FROM education.parent_accounts pa
-                JOIN education.student_guardians sg ON sg.organization_id=pa.organization_id AND sg.guardian_person_id=pa.guardian_person_id
-                WHERE pa.account_id=CAST(:account AS uuid) AND pa.guardian_person_id=CAST(:person AS uuid)
-                AND pa.revoked_at IS NULL AND sg.status=\'confirmed\'', [':account' => $identity->accountId,':person' => $personId])->queryColumn();
-        }
+        $studentOrgs = $this->permissions->hasPermission($identity->accountId, 'education.student.use')
+            ? $this->store->studentOrganizations($identity->accountId) : [];
+        $parentOrgs = array_column($this->parentScopes($identity), 'organizationId');
         $organizations = [];
         foreach ($this->organizations->listFor($personId) as $organization) {
             if ($this->organizations->activeMember($personId, $organization->id)) {
                 $organizations[] = ['id' => $organization->id, 'name' => $organization->name,
                     'teacher' => in_array($organization->id, $assigned, true),
-                    'student' => in_array($organization->id, $studentOrgs, true),
+                    'student' => in_array($organization->id, $studentOrgs, true)
+                        && $this->studentId($identity->accountId, $organization->id, $personId) !== null,
                     'parent' => in_array($organization->id, $parentOrgs, true)];
             }
         }
@@ -87,6 +98,18 @@ final readonly class EducationAccess
         return $scope;
     }
 
+    public function homeworkFileScope(AuthenticatedIdentity $identity, string $organizationId): Scope
+    {
+        try {
+            return $this->studentScope($identity, $organizationId, 'education.student.use');
+        } catch (EducationError $error) {
+            if ($error->status !== 403) {
+                throw $error;
+            }
+            return $this->scope($identity, $organizationId, 'education.people.manage');
+        }
+    }
+
     public function studentScope(AuthenticatedIdentity $identity, string $organizationId, string $permission): Scope
     {
         $personId = $this->assertAvailable($identity);
@@ -95,8 +118,8 @@ final readonly class EducationAccess
             || !$this->organizations->activeMember($personId, $organizationId)) {
             throw new EducationError(403, 'access_denied');
         }
-        $student = $this->store->studentByAccount($identity->accountId, $organizationId, $personId);
-        if ($student === null) {
+        $studentId = $this->studentId($identity->accountId, $organizationId, $personId);
+        if ($studentId === null) {
             throw new EducationError(403, 'access_denied');
         }
         return new Scope(
@@ -105,8 +128,35 @@ final readonly class EducationAccess
             $personId,
             $identity->locale ?? 'ru-RU',
             $this->assertTimezone($identity),
-            $student['id'],
+            $studentId,
         );
+    }
+
+    private function studentId(string $accountId, string $organizationId, string $personId): ?string
+    {
+        $student = $this->store->studentByAccount($accountId, $organizationId, $personId);
+        return $student !== null && $this->resourceAllowed($personId, 'student', $student['id']) ? $student['id'] : null;
+    }
+
+    /** @return list<ParentScope> */
+    public function parentScopes(AuthenticatedIdentity $identity, ?string $organizationId = null): array
+    {
+        if ($this->familyDb === null || !$this->permissions->hasPermission($identity->accountId, 'education.parent.use')) {
+            return [];
+        }
+        try {
+            $person = $this->assertAvailable($identity);
+        } catch (EducationError $error) {
+            if (!in_array($error->status, [403, 404], true)) {
+                throw $error;
+            }
+            return [];
+        }
+        $scopes = [];
+        foreach ($this->familyLinks($identity->accountId, $person, $organizationId) as $link) {
+            $scopes[] = $this->childScope($identity, $person, $link);
+        }
+        return $scopes;
     }
 
     public function parentScope(AuthenticatedIdentity $identity, string $organizationId, string $studentId): ParentScope
@@ -118,28 +168,87 @@ final readonly class EducationAccess
             || !$this->member($person, $organizationId)) {
             throw new EducationError(403, 'access_denied');
         }
-        $row = $this->familyDb->createCommand(
-            "SELECT s.person_id::text FROM education.student_guardians sg
+        $links = $this->familyLinks($identity->accountId, $person, $organizationId, $studentId);
+        if ($links === []) {
+            throw new EducationError(404, 'not_found');
+        }
+        return $this->childScope($identity, $person, $links[0]);
+    }
+
+    /** @return list<array{organization: string, student: string, revoked: bool}> */
+    public function familyNoticeAudience(AuthenticatedIdentity $identity): array
+    {
+        if (!$this->permissions->hasPermission($identity->accountId, 'education.parent.use')) {
+            return [];
+        }
+        $person = $this->assertAvailable($identity);
+        $audience = [];
+        foreach ($this->familyLinks($identity->accountId, $person, includeRevoked: true) as $link) {
+            $audience[] = [
+                'organization' => $link['organization'],
+                'student' => $link['student'],
+                'revoked' => $link['status'] === 'revoked',
+            ];
+        }
+        return $audience;
+    }
+
+    /**
+     * @return list<array{organization: string, student: string, child: string, status: string}>
+     */
+    private function familyLinks(
+        string $accountId,
+        string $personId,
+        ?string $organizationId = null,
+        ?string $studentId = null,
+        bool $includeRevoked = false,
+    ): array {
+        if ($this->familyDb === null) {
+            return [];
+        }
+        $sql = 'SELECT sg.organization_id::text AS organization, sg.student_id::text AS student,
+                   s.person_id::text AS child, sg.status
+            FROM education.student_guardians sg
             JOIN education.students s ON s.id=sg.student_id AND s.organization_id=sg.organization_id
             JOIN education.parent_accounts pa ON pa.organization_id=sg.organization_id AND pa.guardian_person_id=sg.guardian_person_id
-            JOIN core.accounts a ON a.id=pa.account_id AND a.person_id=sg.guardian_person_id
-            WHERE sg.student_id=CAST(:student AS uuid) AND sg.organization_id=CAST(:org AS uuid)
-            AND sg.guardian_person_id=CAST(:person AS uuid) AND sg.status='confirmed' AND pa.revoked_at IS NULL
-            AND pa.account_id=CAST(:account AS uuid) AND a.status='active' AND a.archived_at IS NULL AND a.disabled_at IS NULL",
-            [':student' => $studentId,':org' => $organizationId,':person' => $person,':account' => $identity->accountId],
-        )->queryOne();
-        $childPersonId = $row['person_id'] ?? null;
-        if (!is_string($childPersonId) || !$this->member($childPersonId, $organizationId)
-            || !$this->resourceAllowed($person, 'family', $studentId)
-            || !$this->resourceAllowed($childPersonId, 'student', $studentId)) {
+            WHERE pa.account_id=CAST(:account AS uuid) AND pa.guardian_person_id=CAST(:person AS uuid) AND pa.revoked_at IS NULL';
+        $sql .= $includeRevoked ? " AND sg.status IN ('confirmed','revoked')" : " AND sg.status='confirmed'";
+        $params = [':person' => $personId, ':account' => $accountId];
+        if ($organizationId !== null) {
+            $sql .= ' AND sg.organization_id=CAST(:org AS uuid)';
+            $params[':org'] = Input::uuid($organizationId);
+        }
+        if ($studentId !== null) {
+            $sql .= ' AND sg.student_id=CAST(:student AS uuid)';
+            $params[':student'] = Input::uuid($studentId);
+        }
+        $sql .= ' ORDER BY sg.organization_id,sg.created_at,sg.student_id';
+        $pairs = [];
+        /** @var list<array{organization: string, student: string, child: string, status: string}> $links */
+        $links = $this->familyDb->createCommand($sql, $params)->queryAll();
+        foreach ($links as $link) {
+            $pairs[$link['organization']][] = ['student' => $link['student'], 'guardian' => $personId, 'child' => $link['child']];
+        }
+        $allowed = [];
+        foreach ($pairs as $org => $group) {
+            $allowed[$org] = $this->allowedFamilyPairs($org, $group);
+        }
+        return array_values(array_filter($links, static fn(array $link): bool =>
+            isset($allowed[$link['organization']][$link['student']][$personId])));
+    }
+
+    /** @param array{organization: string, student: string, child: string, status: string} $link */
+    private function childScope(AuthenticatedIdentity $identity, string $personId, array $link): ParentScope
+    {
+        if ($link['status'] !== 'confirmed') {
             throw new EducationError(404, 'not_found');
         }
         return new ParentScope(
-            $organizationId,
+            $link['organization'],
             $identity->accountId,
-            $person,
-            $studentId,
-            $childPersonId,
+            $personId,
+            $link['student'],
+            $link['child'],
             $identity->locale ?? 'ru-RU',
             $this->assertTimezone($identity),
         );
@@ -169,13 +278,105 @@ final readonly class EducationAccess
         if ($person === null || $person->status !== 'active') {
             return null;
         }
-        return $person->displayName ?: trim($person->givenName . ' ' . $person->familyName);
+        return $person->publicName;
     }
 
     public function member(string $personId, string $organizationId): bool
     {
-        return $this->organizations->activeMember($personId, $organizationId)
-            && $this->privacy->allowed($personId, 'education.person', $personId, 'education');
+        return $this->memberNames([$personId], $organizationId) !== [];
+    }
+
+    /**
+     * @param array<string,string> $students Scoped student ID => person ID from EducationStore
+     * @return array<string,array{personId:string,name:string}> Permitted students by student ID
+     */
+    public function visibleStudents(array $students, string $organizationId): array
+    {
+        $allowed = $this->privacy->allowedResources($students, 'education.student', 'education');
+        $names = $this->memberNames(array_values($allowed), $organizationId);
+        $visible = [];
+        foreach ($allowed as $studentId => $personId) {
+            if (isset($names[$personId])) {
+                $visible[$studentId] = ['personId' => $personId, 'name' => $names[$personId]];
+            }
+        }
+        return $visible;
+    }
+
+    /**
+     * @param list<string> $personIds
+     * @return array<string,string> Person ID => public name
+     */
+    public function memberNames(array $personIds, string $organizationId): array
+    {
+        $names = $this->organizations->activeMemberNames($personIds, $organizationId);
+        $ids = array_keys($names);
+        $allowed = $this->privacy->allowedResources(array_combine($ids, $ids), 'education.person', 'education');
+        return array_intersect_key($names, $allowed);
+    }
+
+    public function familyPairAllowed(string $organization, string $student, string $guardian, string $child): bool
+    {
+        return $this->allowedFamilyPairs($organization, [compact('student', 'guardian', 'child')]) !== [];
+    }
+
+    /**
+     * @param list<array{student:string,guardian:string,child:string}> $pairs
+     * @return array<string,array<string,true>> Allowed guardians by student ID.
+     */
+    public function allowedFamilyPairs(string $organization, array $pairs): array
+    {
+        if ($pairs === []) {
+            return [];
+        }
+        $requests = [];
+        $people = [];
+        foreach ($pairs as $pair) {
+            foreach ([$pair['guardian'], $pair['child']] as $subject) {
+                $people[$subject] = true;
+                $requests[] = ['subject' => $subject, 'resource' => $pair['student']];
+            }
+        }
+        $names = $this->memberNames(array_keys($people), $organization);
+        $family = $this->blockedPairs('family', $requests);
+        $students = $this->blockedPairs('student', $requests);
+        $allowed = [];
+        foreach ($pairs as $pair) {
+            $student = $pair['student'];
+            $guardian = $pair['guardian'];
+            $child = $pair['child'];
+            if (isset($names[$guardian], $names[$child])
+                && !isset($family[$student][$guardian]) && !isset($family[$student][$child])
+                && !isset($students[$student][$guardian]) && !isset($students[$student][$child])) {
+                $allowed[$student][$guardian] = true;
+            }
+        }
+        return $allowed;
+    }
+
+    /**
+     * @param list<array{subject:string,resource:string}> $requests
+     * @return array<string,array<string,true>>
+     */
+    public function blockedPairs(string $type, array $requests): array
+    {
+        return $this->privacy->blockedPairs($requests, 'education.' . $type, 'education');
+    }
+
+    /** @return list<string>|null Family reads combine restrictions for both sides of the confirmed link. */
+    public function resourceExclusions(Scope|ParentScope $scope, string $type): ?array
+    {
+        return $this->privacy->excludedResources(
+            $scope instanceof ParentScope ? [$scope->personId, $scope->studentPersonId] : [$scope->personId],
+            'education.' . $type,
+            'education',
+        );
+    }
+
+    public function familyResourceAllowed(ParentScope $scope, string $type, string $id): bool
+    {
+        return $this->resourceAllowed($scope->personId, $type, $id)
+            && $this->resourceAllowed($scope->studentPersonId, $type, $id);
     }
 
     public function resourceAllowed(string $personId, string $type, string $id): bool

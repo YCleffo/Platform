@@ -7,14 +7,21 @@ namespace App\Tests\Foundation;
 use App\Activity\Application\ActivityEngineService;
 use App\Api\Shared\ResponseFactory;
 use App\Chat\Application\ChatService;
-use App\Chat\Infrastructure\ChatMediaAccessAuthorizer;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Auth\Application\AuthenticationService;
+use App\Core\Auth\Application\OpaqueTokenService;
+use App\Core\Client\Application\ClientContextResolver;
+use App\Core\Client\Domain\ClientContext;
+use App\Core\Communication\Application\ProductNotificationEmailGuard;
+use App\Core\Messaging\Application\OutboxEvent;
+use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Privacy\Application\PersonalDataExporter;
-use App\Core\Rbac\Application\PermissionService;
 use App\Environment;
 use App\Media\Api\MediaAction;
+use App\Media\Application\MediaAccessAuthorizer;
+use App\Media\Application\MediaCleanupService;
 use App\Media\Application\MediaError;
 use App\Media\Application\MediaScope;
 use App\Media\Application\MediaService;
@@ -23,8 +30,9 @@ use App\Notifications\Application\NotificationsService;
 use App\Notifications\Application\WebPushDelivery;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
+use App\Storage\Application\StorageCleanup;
 use App\Storage\Application\StorageFileAdapter;
-use App\Storage\Application\StorageScope;
+use App\Storage\Application\StorageAccess;
 use App\Storage\Application\StorageService;
 use App\Storage\Application\StorageStore;
 use App\Workspace\Application\WorkspaceDashboardService;
@@ -55,12 +63,22 @@ final class Platform12WorkspaceTest extends TestCase
     private WorkspaceTrashService $trash;
     private WorkspacePreferencesService $preferences;
     private NotificationsService $notifications;
-    private PermissionService $permissions;
+    private WebPushDelivery $webPush;
+    private ProductNotificationEmailGuard $emailGuard;
     private MediaService $media;
+    private MediaCleanupService $mediaCleanup;
+    private AuthenticationService $authentication;
+    private ClientContextResolver $clients;
+    private OrganizationRepository $organizations;
+    private MediaAccessAuthorizer $mediaAuthorizer;
     private ResponseFactory $responses;
+    private StorageAccess $storageAccess;
     private StorageService $storageService;
     private StorageStore $storageStore;
     private StorageFileAdapter $storageAdapter;
+    private StorageCleanup $storageCleanup;
+    /** @var list<string> */
+    private array $cleanupPaths = [];
     private ChatService $chat;
     private ActivityEngineService $activity;
     private PersonalDataExporter $exporter;
@@ -92,12 +110,20 @@ final class Platform12WorkspaceTest extends TestCase
         $this->trash = $container->get(WorkspaceTrashService::class);
         $this->preferences = $container->get(WorkspacePreferencesService::class);
         $this->notifications = $container->get(NotificationsService::class);
-        $this->permissions = $container->get(PermissionService::class);
+        $this->webPush = $container->get(WebPushDelivery::class);
+        $this->emailGuard = $container->get(ProductNotificationEmailGuard::class);
         $this->media = $container->get(MediaService::class);
+        $this->mediaCleanup = $container->get(MediaCleanupService::class);
+        $this->authentication = $container->get(AuthenticationService::class);
+        $this->clients = $container->get(ClientContextResolver::class);
+        $this->organizations = $container->get(OrganizationRepository::class);
+        $this->mediaAuthorizer = $container->get(MediaAccessAuthorizer::class);
         $this->responses = $container->get(ResponseFactory::class);
+        $this->storageAccess = $container->get(StorageAccess::class);
         $this->storageService = $container->get(StorageService::class);
         $this->storageStore = $container->get(StorageStore::class);
         $this->storageAdapter = $container->get(StorageFileAdapter::class);
+        $this->storageCleanup = $container->get(StorageCleanup::class);
         $this->chat = $container->get(ChatService::class);
         $this->activity = $container->get(ActivityEngineService::class);
         $this->exporter = $container->get(PersonalDataExporter::class);
@@ -111,6 +137,9 @@ final class Platform12WorkspaceTest extends TestCase
         }
         foreach ($this->enabledForTest as $code) {
             $this->modules->setEnabled($code, false);
+        }
+        foreach ($this->cleanupPaths as $path) {
+            $this->db->createCommand('DELETE FROM storage.object_cleanup WHERE object_key=:path', [':path' => $path])->execute();
         }
         foreach ($this->createdStorageKeys as $key) {
             try {
@@ -218,11 +247,11 @@ final class Platform12WorkspaceTest extends TestCase
         )->execute();
 
         $tokenHashHex = bin2hex(random_bytes(32));
-        $securityStamp = (string) $this->db->createCommand('SELECT uuidv7()::text')->queryScalar();
         $sessionId = (string) $this->db->createCommand(
             "INSERT INTO core.auth_sessions (account_id, session_token_hash, security_stamp, authentication_method, client_type, access_expires_at, expires_at)
-             VALUES (CAST(:a AS uuid), decode(:th, 'hex'), CAST(:ss AS uuid), 'password', 'web', now() + interval '1 hour', now() + interval '1 day') RETURNING id::text",
-            [':a' => $accountId, ':th' => $tokenHashHex, ':ss' => $securityStamp],
+             SELECT id, decode(:th, 'hex'), security_stamp, 'password', 'web', now() + interval '1 hour', now() + interval '1 day'
+             FROM core.accounts WHERE id = CAST(:a AS uuid) RETURNING id::text",
+            [':a' => $accountId, ':th' => $tokenHashHex],
         )->queryScalar();
 
         /** @var list<string> $perms */
@@ -382,6 +411,12 @@ final class Platform12WorkspaceTest extends TestCase
             [':g' => $groupId, ':s' => $s1Id, ':o' => $orgA, ':a' => $teacher['accountId']],
         )->execute();
 
+        $this->db->createCommand(
+            'INSERT INTO education.student_accounts (student_id, organization_id, account_id, person_id, activated_at)
+             VALUES (CAST(:student AS uuid), CAST(:org AS uuid), CAST(:account AS uuid), CAST(:person AS uuid), now())',
+            [':student' => $s1Id, ':org' => $orgA, ':account' => $student1['accountId'], ':person' => $student1['personId']],
+        )->execute();
+
         // Secret chat room in Org A where student1 is NOT a member
         $secretRoom = $this->chat->createRoom($teacher['identity'], $orgA, [
             'roomType' => 'group',
@@ -425,6 +460,10 @@ final class Platform12WorkspaceTest extends TestCase
         $stuRes = $this->search->search($student1['identity'], $orgA, ['q' => 'Quantum', 'scope' => 'global']);
         $stuTitles = array_column($stuRes['items'], 'title');
         self::assertContains('Алгебра 8А Quantum', $stuTitles);
+        $studentRoutes = array_column($stuRes['items'], 'route', 'entityId');
+        self::assertSame('/student/home', $studentRoutes[$groupId]);
+        $draftSearch = $this->search->search($teacher['identity'], $orgA, ['q' => 'Quantum', 'category' => 'activities']);
+        self::assertContains('/activities/studio/' . $draftAct['id'], array_column($draftSearch['items'], 'route'));
         self::assertNotContains('Teacher Secret Quantum Room', $stuTitles);
         self::assertNotContains('Quantum Exam Draft', $stuTitles);
         self::assertNotContains('OrgB Quantum Secret', $stuTitles);
@@ -433,6 +472,14 @@ final class Platform12WorkspaceTest extends TestCase
         $leakRes = $this->search->search($student1['identity'], $orgA, ['q' => 'Скрытый']);
         self::assertSame(0, $leakRes['total']);
         self::assertSame([], $leakRes['items']);
+
+        $this->db->createCommand(
+            'UPDATE education.student_accounts SET revoked_at=now() WHERE organization_id=CAST(:org AS uuid) AND student_id=CAST(:student AS uuid)',
+            [':org' => $orgA, ':student' => $s1Id],
+        )->execute();
+        $afterRevoke = $this->search->search($student1['identity'], $orgA, ['q' => 'Quantum', 'category' => 'groups']);
+        self::assertSame(0, $afterRevoke['total']);
+        self::assertSame([], $afterRevoke['items']);
 
         // Sections search in RU
         $secRes = $this->search->search($student1['identity'], $orgA, ['q' => 'корзина', 'category' => 'sections']);
@@ -447,6 +494,11 @@ final class Platform12WorkspaceTest extends TestCase
         $groupSearch = ['q' => 'Quantum', 'scope' => 'global', 'category' => 'groups', 'limit' => 1];
         // Give the teacher a legitimate group membership in each organization before restricting one.
         $this->db->createCommand(
+            'INSERT INTO education.teachers (organization_id, account_id, person_id)
+             VALUES (CAST(:org AS uuid), CAST(:account AS uuid), CAST(:person AS uuid))',
+            [':org' => $orgB, ':account' => $teacher['accountId'], ':person' => $teacher['personId']],
+        )->execute();
+        $this->db->createCommand(
             "INSERT INTO education.groups (organization_id, owner_account_id, owner_person_id, name)
              VALUES (CAST(:org AS uuid), CAST(:account AS uuid), CAST(:person AS uuid), 'Secondary Quantum Group')",
             [':org' => $orgB, ':account' => $teacher['accountId'], ':person' => $teacher['personId']],
@@ -458,6 +510,20 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertTrue($pageOne['hasMore']);
         self::assertFalse($pageTwo['hasMore']);
         self::assertNotSame($pageOne['items'][0]['id'], $pageTwo['items'][0]['id']);
+
+        $this->db->createCommand(
+            "INSERT INTO media.assets (organization_id, owner_person_id, owner_account_id, kind, original_name,
+                original_mime, size_bytes, sha256, storage_key, status)
+             SELECT CAST(:org AS uuid), CAST(:person AS uuid), CAST(:account AS uuid), 'image',
+                'Quantum-' || n || '.png', 'image/png', n, repeat('5',64), uuidv7(), 'READY'
+             FROM generate_series(1,200) n",
+            [':org' => $orgA, ':person' => $teacher['personId'], ':account' => $teacher['accountId']],
+        )->execute();
+        $last = $this->search->search($teacher['identity'], $orgA, ['q' => 'Quantum', 'offset' => 199]);
+        self::assertGreaterThan(200, $last['total']);
+        self::assertCount(1, $last['items']);
+        self::assertFalse($last['hasMore']);
+        self::assertSame([], $this->search->search($teacher['identity'], $orgA, ['q' => 'Quantum', 'offset' => 200])['items']);
 
         $block = $this->db->createCommand(
             "INSERT INTO core.privacy_processing_blocks
@@ -474,6 +540,35 @@ final class Platform12WorkspaceTest extends TestCase
         } finally {
             $this->db->createCommand('DELETE FROM core.privacy_processing_blocks WHERE id = CAST(:id AS uuid)', [':id' => $block])->execute();
         }
+    }
+
+    public function testOlderActiveOperationsAreCountedBeforeHistoryIsLimited(): void
+    {
+        $org = $this->createOrg('active-count');
+        $owner = $this->createMember($org, 'Active work', 'education.teacher')['identity'];
+        $other = $this->createMember($org, 'Other work', 'education.teacher')['identity'];
+        $prepare = [
+            'actionKey' => 'workspace.preference.set', 'mode' => 'deferred', 'delaySeconds' => 3600,
+            'payload' => ['key' => 'theme', 'value' => 'light'],
+        ];
+        $older = $this->operations->execute($owner, $org, $prepare);
+        $this->operations->execute($other, $org, $prepare);
+        for ($i = 0; $i < 11; ++$i) {
+            $this->operations->execute($owner, $org, ['mode' => 'immediate'] + $prepare);
+        }
+        $dashboard = $this->dashboard->getDashboard($owner, $org);
+        self::assertSame(1, $dashboard['summary']['activeOperations']);
+        self::assertContains('/trash', array_column($dashboard['quickActions'], 'route'));
+        self::assertContains('/workspace?panel=operations', array_column($dashboard['recentActivity'], 'route'));
+        $first = $this->operations->listOperations($owner, $org, ['limit' => 1]);
+        self::assertTrue($first['hasMore']);
+        self::assertSame([$older['id']], array_column($first['items'], 'id'));
+        $next = $this->operations->listOperations($owner, $org, ['offset' => 1]);
+        self::assertFalse($next['hasMore']);
+        self::assertCount(11, $next['items']);
+        self::assertNotContains($older['id'], array_column($next['items'], 'id'));
+        $this->operations->cancel($owner, $org, $older['id']);
+        self::assertSame(0, $this->dashboard->getDashboard($owner, $org)['summary']['activeOperations']);
     }
 
     public function testActionModesImmediateReversibleDeferredConfirmedAndSecurityGuard(): void
@@ -578,6 +673,195 @@ final class Platform12WorkspaceTest extends TestCase
         $processed = $this->operations->processDue(20);
         self::assertGreaterThanOrEqual(1, $processed);
         self::assertSame(42, $this->preferences->getAll($user['identity'], $orgId)['preferences']['deferredDone']);
+    }
+
+    public function testWorkspaceNeverConfirmsAnUnsupportedActionOrCallerSuppliedState(): void
+    {
+        $org = $this->createOrg('verified-actions');
+        $identity = $this->createMember($org, 'Action Owner', 'core.admin')['identity'];
+        foreach (['auth.logout', 'security.session.revoke_all', 'finance.transfer', 'media.upload', 'workspace.export.prepare'] as $action) {
+            try {
+                $this->operations->execute($identity, $org, [
+                    'actionKey' => $action, 'mode' => 'confirmed', 'confirmDangerous' => true,
+                ]);
+                self::fail("A generic workspace action cannot confirm {$action}.");
+            } catch (HttpError $e) {
+                self::assertSame(422, $e->status);
+                self::assertSame('unsupported_action_key', $e->reason);
+            }
+        }
+        self::assertSame([], $this->operations->listOperations($identity, $org)['items']);
+        $operation = $this->operations->execute($identity, $org, [
+            'actionKey' => 'workspace.preference.set', 'mode' => 'background',
+            'payload' => ['key' => 'run.now', 'value' => 17, 'initialStatus' => 'running'],
+        ]);
+        self::assertSame('completed', $operation['status']);
+        self::assertFalse($operation['canCancel']);
+        self::assertSame(17, $this->preferences->getAll($identity, $org)['preferences']['run.now']);
+    }
+
+    public function testDeferredOperationSurvivesRollbackAndCannotBeCompletedByTracking(): void
+    {
+        $org = $this->createOrg('deferred-recovery');
+        $identity = $this->createMember($org, 'Recovery Owner', 'core.admin')['identity'];
+        $operation = $this->operations->execute($identity, $org, [
+            'actionKey' => 'workspace.preference.set', 'mode' => 'deferred', 'delaySeconds' => 60,
+            'payload' => ['key' => 'recovered', 'value' => 11],
+        ]);
+        try {
+            $this->operations->trackOperation($identity, $org, ['operationId' => $operation['id'], 'status' => 'completed']);
+            self::fail('Upload tracking cannot finalize a deferred action.');
+        } catch (HttpError $e) {
+            self::assertSame(404, $e->status);
+            self::assertSame('operation_not_found', $e->reason);
+        }
+        // Simulate a row left running by an interrupted worker from the previous release.
+        self::assertSame(1, $this->db->createCommand(
+            "UPDATE workspace.operations SET status='running', execute_at=now()-interval '1 second'
+             WHERE id=CAST(:op AS uuid) AND status='pending'",
+            [':op' => $operation['id']],
+        )->execute());
+        $events = fn(): int => (int) $this->db->createCommand(
+            "SELECT count(*) FROM realtime.outbox_events WHERE organization_id=CAST(:org AS uuid)
+             AND event_type='workspace.operation.updated' AND payload->>'id'=:op AND payload->>'status'='completed'",
+            [':org' => $org, ':op' => $operation['id']],
+        )->queryScalar();
+        $transaction = $this->db->beginTransaction();
+        try {
+            $this->operations->processDue();
+            self::assertSame(11, $this->preferences->getAll($identity, $org)['preferences']['recovered']);
+            self::assertSame(1, $events());
+        } finally {
+            $transaction->rollBack();
+        }
+        self::assertArrayNotHasKey('recovered', $this->preferences->getAll($identity, $org)['preferences']);
+        self::assertSame(0, $events());
+        $this->operations->processDue();
+        $this->operations->processDue();
+        self::assertSame(11, $this->preferences->getAll($identity, $org)['preferences']['recovered']);
+        self::assertSame(1, $events());
+        self::assertSame('completed', $this->operations->listOperations($identity, $org)['items'][0]['status']);
+    }
+
+    public function testDeferredOperationRechecksAccountMembershipAndPermissionAtExecution(): void
+    {
+        $org = $this->createOrg('deferred-access');
+        foreach (['disabled', 'left', 'revoked'] as $change) {
+            $user = $this->createMember($org, 'Scheduled ' . $change, 'core.admin');
+            $op = $this->operations->execute($user['identity'], $org, [
+                'actionKey' => 'workspace.preference.set', 'mode' => 'deferred',
+                'payload' => ['key' => 'forbidden', 'value' => true],
+            ]);
+            if ($change === 'left') {
+                self::assertNotNull($this->organizations->leave($org, $user['personId']));
+            } else {
+                self::assertSame(1, $this->db->createCommand(
+                    $change === 'disabled'
+                        ? 'UPDATE core.accounts SET disabled_at=now() WHERE id=CAST(:account AS uuid)'
+                        : 'DELETE FROM core.account_roles WHERE account_id=CAST(:account AS uuid)',
+                    [':account' => $user['accountId']],
+                )->execute());
+            }
+            $this->db->createCommand(
+                "UPDATE workspace.operations SET execute_at=now()-interval '1 second' WHERE id=CAST(:op AS uuid)",
+                [':op' => $op['id']],
+            )->execute();
+            $this->operations->processDue();
+            $row = $this->db->createCommand(
+                'SELECT status, error_code, error_message FROM workspace.operations WHERE id=CAST(:op AS uuid)',
+                [':op' => $op['id']],
+            )->queryOne();
+            self::assertSame('failed', $row['status'], $change);
+            self::assertSame($change === 'left' ? 'organization_access_denied' : 'access_denied', $row['error_code']);
+            self::assertNull($row['error_message']);
+            self::assertSame(0, (int) $this->db->createCommand(
+                "SELECT count(*) FROM workspace.preferences WHERE account_id=CAST(:account AS uuid) AND key='forbidden'",
+                [':account' => $user['accountId']],
+            )->queryScalar());
+        }
+    }
+
+    public function testConcurrentPreferenceUndoRestoresTheValueActuallyReplaced(): void
+    {
+        $org = $this->createOrg('preference-race');
+        $member = $this->createMember($org, 'Preference Writer', 'education.teacher');
+        $owner = $member['identity'];
+        $this->assertConcurrentWrite(
+            $org,
+            $member,
+            fn(): array => $this->preferences->set($owner, $org, ['key' => 'race', 'value' => 'first']),
+            ['race', '', 'preference'],
+            'first',
+        );
+        self::assertSame('second', $this->preferences->getAll($owner, $org)['preferences']['race']);
+        $operation = $this->operations->listOperations($owner, $org)['items'][0];
+        $this->operations->undo($owner, $org, $operation['id']);
+        self::assertSame('first', $this->preferences->getAll($owner, $org)['preferences']['race']);
+    }
+
+    public function testStalePreferenceUndoCannotOverwriteANewerIdenticalValue(): void
+    {
+        $org = $this->createOrg('preference-aba');
+        $owner = $this->createMember($org, 'Preference Owner', 'education.teacher')['identity'];
+        $this->preferences->set($owner, null, ['scope' => 'global', 'key' => 'display', 'value' => null]);
+        $op = $this->operations->execute($owner, $org, [
+            'actionKey' => 'workspace.preference.set', 'mode' => 'reversible',
+            'payload' => ['scope' => 'global', 'key' => 'display', 'value' => 'same'],
+        ]);
+        self::assertTrue($op['result']['previousExisted']);
+        self::assertNull($op['result']['previousValue']);
+        foreach (['different', 'same'] as $value) {
+            $this->preferences->set($owner, null, ['scope' => 'global', 'key' => 'display', 'value' => $value]);
+        }
+        try {
+            $this->operations->undo($owner, $org, $op['id']);
+            self::fail('Undoing an older preference cannot replace a newer revision.');
+        } catch (HttpError $e) {
+            self::assertSame(409, $e->status);
+            self::assertSame('operation_conflict', $e->reason);
+        }
+        self::assertSame('same', $this->preferences->getAll($owner, null)['preferences']['display']);
+        self::assertSame('undoable', $this->operations->listOperations($owner, $org)['items'][0]['status']);
+    }
+
+    public function testNotificationActionRequiresAnAccessibleChangeAndRollsBackPartialUndo(): void
+    {
+        $org = $this->createOrg('notification-actions');
+        $owner = $this->createMember($org, 'Recipient', 'education.teacher');
+        $other = $this->createMember($org, 'Another Recipient', 'education.teacher')['identity'];
+        $first = $this->notifications->notify($org, $owner['personId'], 'system', 'sys_info', 'One');
+        $second = $this->notifications->notify($org, $owner['personId'], 'system', 'sys_info', 'Two');
+        self::assertNotNull($first);
+        self::assertNotNull($second);
+        $ids = [$first['id'], $second['id']];
+        foreach (['notifications.mark_read', 'notifications.archive'] as $action) {
+            try {
+                $this->operations->execute($other, $org, [
+                    'actionKey' => $action, 'mode' => 'reversible', 'payload' => ['ids' => $ids],
+                ]);
+                self::fail('No notification belongs to this user.');
+            } catch (HttpError $e) {
+                self::assertSame(404, $e->status);
+                self::assertSame('not_found', $e->reason);
+            }
+        }
+        self::assertSame([], $this->operations->listOperations($other, $org)['items']);
+        $op = $this->operations->execute($owner['identity'], $org, [
+            'actionKey' => 'notifications.mark_read', 'mode' => 'reversible', 'payload' => ['ids' => $ids],
+        ]);
+        self::assertEqualsCanonicalizing($ids, $op['result']['markedReadIds']);
+        $this->notifications->bulkArchive($owner['identity'], $org, ['ids' => [$second['id']]]);
+        try {
+            $this->operations->undo($owner['identity'], $org, $op['id']);
+            self::fail('A partial undo cannot finalize the operation.');
+        } catch (HttpError $e) {
+            self::assertSame(409, $e->status);
+            self::assertSame('operation_conflict', $e->reason);
+        }
+        $this->notifications->bulkArchive($owner['identity'], $org, ['ids' => [$second['id']], 'archived' => false]);
+        self::assertSame(0, $this->notifications->listNotifications($owner['identity'], $org)['unreadCount']);
+        $this->operations->undo($owner['identity'], $org, $op['id']);
+        self::assertSame(2, $this->notifications->listNotifications($owner['identity'], $org)['unreadCount']);
     }
 
     public function testConcurrentQuestionImportsInsertEachRowOnce(): void
@@ -749,6 +1033,146 @@ final class Platform12WorkspaceTest extends TestCase
         }
     }
 
+    public function testTrashCategoriesAndTotalRespectBothFiltersAndOwnership(): void
+    {
+        $org = $this->createOrg('trash-filters');
+        $owner = $this->createMember($org, 'Filter Owner', 'education.teacher');
+        $other = $this->createMember($org, 'Filter Other', 'education.student');
+        $admin = $this->createMember($org, 'Filter Admin', 'core.superadmin');
+        foreach ([$owner, $other] as $user) {
+            $this->db->createCommand(
+                "INSERT INTO workspace.trash_items (organization_id, deleted_by_account_id, deleted_by_person_id,
+                    entity_type, entity_id, module_code, title)
+                 SELECT CAST(:org AS uuid), CAST(:account AS uuid), CAST(:person AS uuid), entity_type,
+                    uuidv7(), split_part(entity_type, '.', 1), entity_type
+                 FROM (VALUES ('media.asset'), ('storage.file'), ('activity.definition'), ('education.homework')) AS entries(entity_type)",
+                [':org' => $org, ':account' => $user['accountId'], ':person' => $user['personId']],
+            )->execute();
+        }
+        $list = fn(array $filters): array => $this->trash->listTrash($owner['identity'], $org, $filters);
+        $files = $list(['category' => 'files', 'limit' => 1]);
+        $second = $list(['category' => 'files', 'limit' => 1, 'offset' => 1]);
+        self::assertSame(2, $files['total']);
+        self::assertTrue($files['hasMore']);
+        self::assertSame(2, $second['total']);
+        self::assertFalse($second['hasMore']);
+        self::assertEqualsCanonicalizing(
+            ['storage.file', 'media.asset'],
+            array_column([...$files['items'], ...$second['items']], 'entityType'),
+        );
+        self::assertSame(4, $this->trash->listTrash($admin['identity'], $org, ['category' => 'files'])['total']);
+        foreach ([
+            [['category' => 'files', 'entityType' => 'storage.file'], 'storage.file'],
+            [['category' => 'documents'], 'media.asset'],
+            [['category' => 'tests'], 'activity.definition'],
+            [['category' => 'activities'], 'activity.definition'],
+            [['category' => 'activity.definition'], 'activity.definition'],
+            [['entityType' => 'activity.item'], 'activity.definition'],
+            [['category' => 'homework'], 'education.homework'],
+        ] as [$filters, $type]) {
+            $page = $list($filters);
+            self::assertSame(1, $page['total']);
+            self::assertSame([$type], array_column($page['items'], 'entityType'));
+            self::assertSame($owner['accountId'], $page['items'][0]['deletedByAccountId']);
+        }
+        foreach ([
+            ['category' => 'files', 'entityType' => 'education.homework'],
+            ['category' => 'chats'], ['category' => 'lessons'], ['category' => ['files']],
+        ] as $filters) {
+            $page = $list($filters);
+            self::assertSame([], $page['items']);
+            self::assertSame(0, $page['total']);
+            self::assertFalse($page['hasMore']);
+        }
+    }
+
+    public function testReversibleTrashActionPublishesBothBusinessChanges(): void
+    {
+        $org = $this->createOrg('trash-undo');
+        $owner = $this->createMember($org, 'Activity Owner', 'education.teacher')['identity'];
+        $draft = $this->activity->createActivity($owner, $org, [
+            'pluginCode' => 'platform-typing', 'title' => 'Activity to recover', 'publish' => false,
+        ]);
+        $op = $this->operations->execute($owner, $org, [
+            'actionKey' => 'trash.move', 'mode' => 'reversible',
+            'entityType' => 'activity.definition', 'entityId' => $draft['id'],
+        ]);
+        self::assertSame('undoable', $op['status']);
+        self::assertSame($draft['id'], $this->trash->listTrash($owner, $org)['items'][0]['entityId']);
+        $this->operations->undo($owner, $org, $op['id']);
+        self::assertSame([], $this->trash->listTrash($owner, $org)['items']);
+        self::assertSame(1, (int) $this->db->createCommand(
+            'SELECT count(*) FROM activity.items WHERE id=CAST(:id AS uuid) AND deleted_at IS NULL',
+            [':id' => $draft['id']],
+        )->queryScalar());
+        self::assertSame(['moved', 'restored'], $this->db->createCommand(
+            "SELECT payload->>'action' FROM realtime.outbox_events WHERE organization_id=CAST(:org AS uuid)
+             AND event_type='workspace.trash.updated' ORDER BY seq",
+            [':org' => $org],
+        )->queryColumn());
+    }
+
+    public function testEmptyTrashPurgesEveryBatchWithoutTouchingNewOrOtherOwnersItems(): void
+    {
+        $org = $this->createOrg('empty-race');
+        $otherOrg = $this->createOrg('another-trash');
+        $owner = $this->createMember($org, 'Large Trash', 'education.teacher');
+        $other = $this->createMember($org, 'Other Trash', 'education.teacher');
+        $external = $this->createMember($otherOrg, 'External Trash', 'education.teacher');
+        $seed = function (string $organization, array $user, int $count): array {
+            return $this->db->createCommand(
+                "WITH drafts AS (
+                    INSERT INTO activity.items (organization_id, plugin_code, author_person_id, author_account_id, title, deleted_at)
+                    SELECT CAST(:org AS uuid), 'platform-typing', CAST(:person AS uuid), CAST(:account AS uuid),
+                           'Deleted draft ' || n, now() FROM generate_series(1,CAST(:amount AS integer)) n
+                    RETURNING id, organization_id, author_account_id, author_person_id, title
+                )
+                INSERT INTO workspace.trash_items (organization_id, deleted_by_account_id, deleted_by_person_id,
+                    entity_type, entity_id, module_code, title)
+                SELECT organization_id, author_account_id, author_person_id, 'activity.definition', id, 'activity', title FROM drafts
+                RETURNING entity_id::text",
+                [':org' => $organization, ':account' => $user['accountId'], ':person' => $user['personId'], ':amount' => $count],
+            )->queryColumn();
+        };
+        self::assertCount(201, $seed($org, $owner, 201));
+        $others = $seed($org, $other, 1);
+        $outside = $seed($otherOrg, $external, 1);
+        try {
+            $this->operations->execute($owner['identity'], $org, [
+                'actionKey' => 'trash.empty', 'mode' => 'confirmed', 'confirmDangerous' => true,
+                'entityType' => 'invalid..code',
+            ]);
+            self::fail('Invalid metadata must be rejected before deleting any items.');
+        } catch (HttpError $e) {
+            self::assertSame(422, $e->status);
+            self::assertSame('invalid_operation', $e->reason);
+        }
+        self::assertSame(201, $this->trash->listTrash($owner['identity'], $org)['total']);
+        $new = $this->assertConcurrentWrite(
+            $org,
+            $owner,
+            function () use ($seed, $org, $owner): array {
+                // Hold the first row until the other connection has opened its cursor.
+                self::assertIsString($this->db->createCommand(
+                    'SELECT id::text FROM workspace.trash_items WHERE organization_id=CAST(:org AS uuid)
+                     AND deleted_by_account_id=CAST(:account AS uuid) ORDER BY deleted_at, id LIMIT 1 FOR UPDATE',
+                    [':org' => $org, ':account' => $owner['accountId']],
+                )->queryScalar());
+                return $seed($org, $owner, 1);
+            },
+            ['', '', 'empty-trash'],
+            'completed 201',
+        );
+        foreach ([[$org, $owner, $new], [$org, $other, $others], [$otherOrg, $external, $outside]] as [$organization, $user, $remaining]) {
+            $trash = $this->trash->listTrash($user['identity'], $organization);
+            self::assertSame($remaining, array_column($trash['items'], 'entityId'));
+            self::assertSame($remaining, $this->db->createCommand(
+                'SELECT id::text FROM activity.items WHERE organization_id=CAST(:org AS uuid) AND author_account_id=CAST(:account AS uuid)',
+                [':org' => $organization, ':account' => $user['accountId']],
+            )->queryColumn());
+        }
+    }
+
     public function testTrashThumbnailRequiresAnAccessibleTrashedMediaItem(): void
     {
         $this->enableModule('media');
@@ -760,7 +1184,7 @@ final class Platform12WorkspaceTest extends TestCase
         $admin = $this->createMember($org, 'Trash Manager', 'core.superadmin')['identity'];
         $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', true);
         $asset = $this->media->reserveUpload(
-            new MediaScope($org, $owner->accountId, (string) $owner->personId),
+            new MediaScope($org, $owner),
             'image',
             'trash-thumbnail.png',
             'image/png',
@@ -782,7 +1206,7 @@ final class Platform12WorkspaceTest extends TestCase
         fclose($stream);
         $item = $this->trash->moveToTrash($owner, $org, 'media.asset', $asset['assetId']);
         $withoutThumbnail = $this->media->reserveUpload(
-            new MediaScope($org, $owner->accountId, (string) $owner->personId),
+            new MediaScope($org, $owner),
             'image',
             'no-thumbnail.png',
             'image/png',
@@ -821,8 +1245,265 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertSame(404, $get($owner, $org, $id)->getStatusCode());
     }
 
+    /** @return array{id:string,key:string,stage:string} */
+    private function reserveBinaryForCleanup(MediaScope $scope): array
+    {
+        $asset = $this->media->reserveUpload($scope, 'voice', 'cleanup.ogg', 'audio/ogg', 5, hash('sha256', 'bytes'));
+        $row = $this->db->createCommand(
+            'SELECT a.storage_key::text, s.staging_key FROM media.assets a
+             JOIN media.upload_sessions s ON s.asset_id = a.id WHERE a.id = CAST(:id AS uuid)',
+            [':id' => $asset['assetId']],
+        )->queryOne();
+        self::assertIsArray($row);
+        $key = (string) $row['storage_key'];
+        $this->createdStorageKeys[] = $key;
+        $this->cleanupPaths[] = 'objects/' . $key;
+        $this->cleanupPaths[] = (string) $row['staging_key'];
+        $stream = fopen('php://temp', 'w+b');
+        try {
+            fwrite($stream, 'bytes');
+            rewind($stream);
+            $this->storageAdapter->write($key, $stream);
+        } finally {
+            fclose($stream);
+        }
+        self::assertTrue($this->storageAdapter->exists($key));
+        return ['id' => $asset['assetId'], 'key' => $key, 'stage' => (string) $row['staging_key']];
+    }
+
+    public function testTrashPreservesBytesOnRollbackAndWithDisabledEducationReferences(): void
+    {
+        $org = $this->createOrg('trash-links');
+        $owner = $this->createMember($org, 'Trash Owner', 'education.teacher');
+        $identity = $owner['identity'];
+        $asset = $this->reserveBinaryForCleanup(new MediaScope($org, $identity));
+        $key = $asset['key'];
+        $item = $this->trash->moveToTrash($identity, $org, 'media.asset', $asset['id']);
+        $transaction = $this->db->beginTransaction();
+        try {
+            $result = $this->trash->deletePermanent($identity, $org, $item['id']);
+            self::assertSame([], $result['purgedStorageKeys']);
+            self::assertTrue($this->storageAdapter->exists($key));
+            self::assertSame(2, (int) $this->db->createCommand(
+                'SELECT count(*) FROM storage.object_cleanup WHERE object_key IN (:key,:stage) AND completed_at IS NULL',
+                [':key' => 'objects/' . $key, ':stage' => $asset['stage']],
+            )->queryScalar());
+        } finally {
+            $transaction->rollBack();
+        }
+        self::assertSame(0, (int) $this->db->createCommand(
+            'SELECT count(*) FROM storage.object_cleanup WHERE object_key IN (:key,:stage)',
+            [':key' => 'objects/' . $key, ':stage' => $asset['stage']],
+        )->queryScalar());
+
+        $module = $this->modules->findByCode('education');
+        self::assertNotNull($module);
+        $this->db->createCommand(
+            "INSERT INTO education.files(organization_id, owner_account_id, owner_person_id, name, mime, size_bytes, sha256, storage_key)
+             VALUES(CAST(:org AS uuid), CAST(:account AS uuid), CAST(:person AS uuid), 'retained.ogg', 'audio/ogg', 5,
+                    :sha, CAST(:key AS uuid))",
+            [
+                ':org' => $org, ':account' => $owner['accountId'], ':person' => $owner['personId'],
+                ':sha' => hash('sha256', 'bytes'), ':key' => $key,
+            ],
+        )->execute();
+        try {
+            if ($module->enabled) {
+                $this->modules->setEnabled('education', false);
+            }
+            self::assertFalse($this->modules->findByCode('education')?->enabled);
+            $result = $this->trash->deletePermanent($identity, $org, $item['id']);
+            self::assertTrue($result['purged']);
+            self::assertNotContains($key, $result['purgedStorageKeys']);
+            self::assertSame([], $this->storageCleanup->deleteQueued([$key]));
+            self::assertTrue($this->storageAdapter->exists($key));
+        } finally {
+            if ($module->enabled) {
+                $this->modules->setEnabled('education', true);
+            }
+            $this->db->createCommand(
+                'DELETE FROM education.files WHERE organization_id=CAST(:org AS uuid) AND storage_key=CAST(:key AS uuid)',
+                [':org' => $org, ':key' => $key],
+            )->execute();
+        }
+        self::assertSame([$key], $this->storageCleanup->deleteQueued([$key]));
+        self::assertFalse($this->storageAdapter->exists($key));
+    }
+
+    public function testCancelledUploadRetainsAKeyUsedByAnotherVariant(): void
+    {
+        $org = $this->createOrg('cancel-links');
+        $scope = new MediaScope($org, $this->createMember($org, 'Variant Owner', 'education.teacher')['identity']);
+        $asset = $this->reserveBinaryForCleanup($scope);
+        $other = $this->media->reserveUpload($scope, 'voice', 'other.ogg', 'audio/ogg', 1, hash('sha256', 'x'));
+        $key = $asset['key'];
+        $this->db->createCommand(
+            "INSERT INTO media.variants(asset_id, variant_key, storage_key, mime_type, size_bytes)
+             VALUES(CAST(:asset AS uuid), 'audio', CAST(:key AS uuid), 'audio/ogg', 5)",
+            [':asset' => $other['assetId'], ':key' => $key],
+        )->execute();
+        $this->storageCleanup->queue([$asset['stage']]);
+        self::assertSame([], $this->storageCleanup->deleteQueued([$asset['stage']]));
+        $cancelled = $this->media->cancelUpload($scope, $asset['id']);
+        self::assertSame(MediaStatus::Cancelled->value, $cancelled['status']);
+        self::assertNotContains($key, $cancelled['purgedKeys']);
+        self::assertTrue($this->storageAdapter->exists($key));
+        $this->db->createCommand(
+            'DELETE FROM media.variants WHERE asset_id=CAST(:asset AS uuid) AND storage_key=CAST(:key AS uuid)',
+            [':asset' => $other['assetId'], ':key' => $key],
+        )->execute();
+        self::assertSame([$key], $this->storageCleanup->deleteQueued([$key]));
+        self::assertFalse($this->storageAdapter->exists($key));
+    }
+
+    public function testExpiredUploadCanReleaseBytesAfterItsGracePeriod(): void
+    {
+        $org = $this->createOrg('expiry-cleanup');
+        $scope = new MediaScope($org, $this->createMember($org, 'Expiry Owner', 'education.teacher')['identity']);
+        $asset = $this->reserveBinaryForCleanup($scope);
+        $this->db->createCommand(
+            "UPDATE media.upload_sessions SET expires_at = now() - interval '1 minute' WHERE asset_id = CAST(:asset AS uuid)",
+            [':asset' => $asset['id']],
+        )->execute();
+        $this->mediaCleanup->expireUploads(100);
+        self::assertSame(MediaStatus::Expired, $this->media->ownedUploadStatus($scope, $asset['id']));
+        $key = $asset['key'];
+        $paths = [':key' => 'objects/' . $key, ':stage' => $asset['stage']];
+        self::assertSame(2, (int) $this->db->createCommand(
+            "SELECT count(*) FROM storage.object_cleanup WHERE object_key IN (:key,:stage)
+             AND completed_at IS NULL AND not_before > now() + interval '59 minutes'",
+            $paths,
+        )->queryScalar());
+        self::assertSame([], $this->storageCleanup->deleteQueued([$key]));
+        self::assertTrue($this->storageAdapter->exists($key));
+        $this->db->createCommand(
+            'UPDATE storage.object_cleanup SET not_before = now() WHERE object_key IN (:key,:stage)',
+            $paths,
+        )->execute();
+        self::assertContains($key, $this->storageCleanup->deleteQueued([$key, $asset['stage']]));
+        self::assertFalse($this->storageAdapter->exists($key));
+    }
+
+    public function testDeviceNotificationLinksRequireTheCurrentOwnerAndKeepOnlyTechnicalSessionData(): void
+    {
+        $this->enableModule('education');
+        $this->enableModule('device_management');
+        $org = $this->createOrg('device-inbox');
+        $owner = $this->createMember($org, 'Device owner', 'education.teacher');
+        $other = $this->createMember($org, 'Other teacher', 'education.teacher');
+        $student = $this->createMember($org, 'Private student name', 'education.student');
+        $transaction = $this->db->beginTransaction();
+        try {
+            $params = [':org' => $org, ':owner' => $owner['accountId']];
+            $device = (string) $this->db->createCommand(
+                "INSERT INTO device_management.devices(organization_id,owner_account_id,owner_person_id,name,number,status)
+                 VALUES(CAST(:org AS uuid),CAST(:owner AS uuid),CAST(:person AS uuid),'Room 1','01','ERROR') RETURNING id::text",
+                [...$params, ':person' => $owner['personId']],
+            )->queryScalar();
+            $child = (string) $this->db->createCommand(
+                'INSERT INTO education.students(organization_id,owner_account_id,person_id)
+                 VALUES(CAST(:org AS uuid),CAST(:owner AS uuid),CAST(:person AS uuid)) RETURNING id::text',
+                [...$params, ':person' => $student['personId']],
+            )->queryScalar();
+            $session = (string) $this->db->createCommand(
+                "INSERT INTO device_management.device_sessions(device_id,student_id,organization_id,owner_account_id,status)
+                 VALUES(CAST(:device AS uuid),CAST(:student AS uuid),CAST(:org AS uuid),CAST(:owner AS uuid),'RECOVERY_REQUIRED')
+                 RETURNING id::text",
+                [...$params, ':device' => $device, ':student' => $child],
+            )->queryScalar();
+            $this->organizations->leave($org, $student['personId']);
+            $email = 'device-' . $owner['accountId'] . '@example.test';
+            $this->db->createCommand(
+                "INSERT INTO core.auth_identifiers(account_id,identifier_type,value,normalized_value,is_primary,verified_at)
+                 VALUES(CAST(:account AS uuid),'email',:email,:email,true,now())",
+                [':account' => $owner['accountId'], ':email' => $email],
+            )->execute();
+            $this->db->createCommand(
+                'INSERT INTO notifications.push_subscriptions(account_id,person_id,organization_id,endpoint)
+                 VALUES(CAST(:owner AS uuid),CAST(:person AS uuid),CAST(:org AS uuid),:endpoint)',
+                [...$params, ':person' => $owner['personId'], ':endpoint' => 'https://push.example.test/' . $owner['accountId']],
+            )->execute();
+            $targets = ['device' => $device, 'classroom.session' => $session];
+            foreach ([$owner, $other] as $recipient) {
+                foreach ($targets as $type => $id) {
+                    $this->notifications->notify(
+                        $org,
+                        $recipient['personId'],
+                        'devices',
+                        $type === 'device' ? 'device_revoked' : 'classroom_session_needs_attention',
+                        'Device needs attention',
+                        resourceType: $type,
+                        resourceId: $id,
+                        resourcePath: '/devices',
+                        accountId: $recipient['accountId'],
+                    );
+                }
+            }
+            $items = fn(array $member) => $this->notifications->listNotifications($member['identity'], $org, ['category' => 'devices'])['items'];
+            $visible = $items($owner);
+            self::assertEqualsCanonicalizing(array_values($targets), array_column($visible, 'resourceId'));
+            self::assertSame([true, true], array_column($visible, 'resourceAvailable'));
+            self::assertStringNotContainsString('Private student name', json_encode($visible, JSON_THROW_ON_ERROR));
+            self::assertStringNotContainsString($child, json_encode($visible, JSON_THROW_ON_ERROR));
+            $denied = $items($other);
+            self::assertSame([false, false], array_column($denied, 'resourceAvailable'));
+            self::assertSame([null, null], array_column($denied, 'resourcePath'));
+            $token = $this->db->createCommand(
+                "SELECT d.click_token::text FROM notifications.push_deliveries d
+                 JOIN notifications.items n ON n.id=d.notification_id
+                 WHERE n.resource_id=CAST(:session AS uuid) AND n.account_id=CAST(:owner AS uuid)",
+                [':session' => $session, ':owner' => $owner['accountId']],
+            )->queryScalar();
+            self::assertIsString($token);
+            $click = $this->notifications->resolvePushClick($owner['identity'], $token);
+            self::assertSame($session, $click['item']['resourceId']);
+            $delivery = new OutboxEvent(
+                1,
+                $device,
+                'core.notifications',
+                'email.send',
+                'notification',
+                $click['item']['id'],
+                [],
+                [],
+                null,
+                null,
+                'pending',
+                0,
+                gmdate('c'),
+                gmdate('c'),
+                null,
+                null,
+                null,
+                null,
+            );
+            self::assertTrue($this->emailGuard->allowed($delivery, $email));
+            $this->modules->setEnabled('device_management', false);
+            self::assertSame([false, false], array_column($items($owner), 'resourceAvailable'));
+            self::assertFalse($this->emailGuard->allowed($delivery, $email));
+            try {
+                $this->notifications->resolvePushClick($owner['identity'], $token);
+                self::fail('A saved push link opened while the device module was disabled.');
+            } catch (HttpError $error) {
+                self::assertSame(404, $error->status);
+            }
+            $this->modules->setEnabled('device_management', true);
+            self::assertTrue($this->emailGuard->allowed($delivery, $email));
+            $this->db->createCommand(
+                "UPDATE core.account_roles SET role_id=(SELECT id FROM core.roles WHERE code='core.member')
+                 WHERE account_id=CAST(:actor AS uuid) AND role_id=(SELECT id FROM core.roles WHERE code='education.teacher')",
+                [':actor' => $owner['accountId']],
+            )->execute();
+            self::assertSame([false, false], array_column($items($owner), 'resourceAvailable'));
+            self::assertFalse($this->emailGuard->allowed($delivery, $email));
+        } finally {
+            $transaction->rollBack();
+        }
+    }
+
     public function testUniversalTrashConflictRenameAndS3Purge(): void
     {
+        $this->enableModule('education');
         $this->enableModule('storage');
         $orgId = $this->createOrg('trash');
         $teacher = $this->createMember($orgId, 'Trash Teacher', 'education.teacher');
@@ -833,7 +1514,12 @@ final class Platform12WorkspaceTest extends TestCase
             [':o' => $orgId, ':a' => $teacher['accountId'], ':p' => $student['personId']],
         )->queryScalar();
 
-        $scope = new StorageScope($orgId, $student['accountId'], $student['personId'], 'en-US', 'UTC', $studentRowId);
+        $this->db->createCommand(
+            'INSERT INTO education.student_accounts (student_id, organization_id, account_id, person_id, activated_at)
+             VALUES (CAST(:student AS uuid), CAST(:org AS uuid), CAST(:account AS uuid), CAST(:person AS uuid), now())',
+            [':student' => $studentRowId, ':org' => $orgId, ':account' => $student['accountId'], ':person' => $student['personId']],
+        )->execute();
+        $scope = $this->storageAccess->studentScope($student['identity'], $orgId);
 
         // 1. Upload real file 1 to SeaweedFS S3 via StorageService
         $content1 = 'Original document bytes v1';
@@ -856,6 +1542,10 @@ final class Platform12WorkspaceTest extends TestCase
         $file1StorageKey = (string) $file1['storageKey'];
         $this->createdStorageKeys[] = $file1StorageKey;
         self::assertTrue($this->storageAdapter->exists($file1StorageKey));
+        $this->cleanupPaths[] = 'objects/' . $file1StorageKey;
+        $this->storageCleanup->queue([$file1StorageKey]);
+        self::assertSame([], $this->storageCleanup->deleteQueued([$file1StorageKey]));
+        self::assertTrue($this->storageAdapter->exists($file1StorageKey));
 
         // Notification pointing to file1 -> available before trash, unavailable after trash
         $notif = $this->notifications->notify(
@@ -866,8 +1556,52 @@ final class Platform12WorkspaceTest extends TestCase
             'Essay uploaded',
             resourceType: 'storage.file',
             resourceId: $file1Id,
+            resourcePath: '/student/documents?fileId=' . $file1Id,
         );
         self::assertNotNull($notif);
+        $read = fn(array $member) => $this->notifications->listNotifications($member['identity'], $orgId)['items'][0];
+        self::assertTrue($read($student)['resourceAvailable']);
+        $other = $this->createMember($orgId, 'Other linked student', 'education.student');
+        $this->db->createCommand(
+            'WITH child AS (
+                INSERT INTO education.students(organization_id,owner_account_id,person_id)
+                VALUES(CAST(:org AS uuid),CAST(:teacher AS uuid),CAST(:person AS uuid))
+                RETURNING id,organization_id,person_id
+             )
+             INSERT INTO education.student_accounts(student_id,organization_id,account_id,person_id,activated_at)
+             SELECT id,organization_id,CAST(:account AS uuid),person_id,now() FROM child',
+            [':org' => $orgId, ':teacher' => $teacher['accountId'], ':person' => $other['personId'], ':account' => $other['accountId']],
+        )->execute();
+        $this->notifications->notify(
+            $orgId,
+            $other['personId'],
+            'storage',
+            'storage_file_conflict',
+            'Private essay',
+            resourceType: 'storage.file',
+            resourceId: $file1Id,
+            resourcePath: '/student/documents?fileId=' . $file1Id,
+        );
+        $matches = fn(array $member) => $this->notifications->listNotifications(
+            $member['identity'],
+            $orgId,
+            ['q' => 'essay', 'includeTotal' => true, 'limit' => 1],
+        );
+        self::assertSame(1, $matches($student)['total']);
+        $hidden = $matches($other);
+        self::assertSame(0, $hidden['total']);
+        self::assertSame([], $hidden['items']);
+        self::assertFalse($hidden['hasMore']);
+        $denied = $read($other);
+        self::assertFalse($denied['resourceAvailable']);
+        self::assertNull($denied['resourcePath']);
+        self::assertSame('', $denied['title']);
+        $this->modules->setEnabled('storage', false);
+        try {
+            self::assertFalse($read($student)['resourceAvailable']);
+        } finally {
+            $this->modules->setEnabled('storage', true);
+        }
 
         // Move file1 to Trash
         $trashedFile = $this->trash->moveToTrash($student['identity'], $orgId, 'storage.file', $file1Id);
@@ -878,6 +1612,7 @@ final class Platform12WorkspaceTest extends TestCase
         $searchHidden = $this->search->search($student['identity'], $orgId, ['q' => 'essay-unique']);
         self::assertSame(0, $searchHidden['total']);
 
+        self::assertSame(0, $matches($student)['total']);
         // Notification reports resourceAvailable = false
         $notifList = $this->notifications->listNotifications($student['identity'], $orgId);
         self::assertFalse($notifList['items'][0]['resourceAvailable']);
@@ -915,13 +1650,16 @@ final class Platform12WorkspaceTest extends TestCase
         // 4. Restore with renameOnConflict = true -> succeeds and reappears in search!
         $restored = $this->trash->restore($student['identity'], $orgId, (string) $trashedFile['id'], true);
         self::assertTrue($restored['renamed']);
+        self::assertTrue($read($student)['resourceAvailable']);
         $searchRestored = $this->search->search($student['identity'], $orgId, ['q' => 'essay-unique']);
         self::assertGreaterThanOrEqual(2, $searchRestored['total']);
+        self::assertContains('/student/documents?fileId=' . $file1Id, array_column($searchRestored['items'], 'route'));
+        self::assertContains('/student/documents?fileId=' . $file2['id'], array_column($searchRestored['items'], 'route'));
 
         // 5. Media asset with real S3 object -> trash -> deletePermanent -> S3 binary purged!
         $mediaBytes = 'RIFF0000WEBPVPX8';
         $mediaSha = hash('sha256', $mediaBytes);
-        $mediaScope = new MediaScope($orgId, $student['accountId'], $student['personId']);
+        $mediaScope = new MediaScope($orgId, $student['identity']);
         $reserved = $this->media->reserveUpload($mediaScope, 'image', 'trash-pic.webp', 'image/webp', strlen($mediaBytes), $mediaSha);
         $storageKey = (string) $this->db->createCommand(
             'SELECT storage_key::text FROM media.assets WHERE id=CAST(:id AS uuid)',
@@ -956,7 +1694,7 @@ final class Platform12WorkspaceTest extends TestCase
         $org = $this->createOrg('drive-list');
         $owner = $this->createMember($org, 'File owner', 'education.teacher');
         $other = $this->createMember($org, 'Other owner', 'education.student');
-        $scope = new MediaScope($org, $owner['accountId'], $owner['personId']);
+        $scope = new MediaScope($org, $owner['identity']);
         $this->db->createCommand(
             "INSERT INTO media.assets (organization_id, owner_person_id, owner_account_id, kind, original_name,
                 original_mime, size_bytes, sha256, storage_key, status, metadata, deleted_at)
@@ -978,7 +1716,7 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertSame(['Photo-56.png'], array_column($nested['items'], 'originalName'));
         self::assertSame(0, $this->media->listAssets($scope, ['q' => '%'])['total']);
         self::assertSame(50, count($this->media->listAssets($scope)['items']));
-        $empty = $this->media->listAssets(new MediaScope($org, $other['accountId'], $other['personId']), ['folder' => '/']);
+        $empty = $this->media->listAssets(new MediaScope($org, $other['identity']), ['folder' => '/']);
         self::assertSame([], $empty['folders']);
         self::assertSame([], $empty['items']);
         self::assertSame(0, $empty['totalBytes']);
@@ -1031,16 +1769,31 @@ final class Platform12WorkspaceTest extends TestCase
         } finally {
             fclose($data);
         }
-        $authorizer = new ChatMediaAccessAuthorizer($this->db);
-        $action = function (string $operation, ServerRequest $request) use ($asset, $authorizer): ResponseInterface {
+        $action = function (string $operation, ServerRequest $request) use ($asset): ResponseInterface {
             $route = new CurrentRoute();
             $route->setRouteWithArguments(Route::get('/test'), ['operation' => $operation, 'id' => $asset]);
-            return (new MediaAction())($request, $route, $this->media, $this->responses, $this->storageAdapter, $this->db, $authorizer);
+            return (new MediaAction())(
+                $request,
+                $route,
+                $this->media,
+                $this->responses,
+                $this->db,
+                $this->authentication,
+                $this->organizations,
+                $this->mediaAuthorizer,
+                $this->storageAdapter,
+            );
         };
         $playback = static fn(string $organization, AuthenticatedIdentity $identity): ServerRequest =>
             (new ServerRequest(queryParams: ['variant' => 'opus'], headers: ['X-Education-Organization' => $organization]))
                 ->withAttribute(AuthenticatedIdentity::ATTRIBUTE, $identity);
         self::assertSame(403, $action('playback', $playback($otherOrg, $outsider['identity']))->getStatusCode());
+        $this->media->moveAsset(new MediaScope($org, $owner['identity']), $asset, 'My private folder');
+        $own = $this->mediaRequest($owner['identity'], $org, 'get', $asset);
+        $shared = $this->mediaRequest($viewer['identity'], $org, 'get', $asset);
+        self::assertSame('My private folder', $own['metadata']['folderPath']);
+        self::assertSame($asset, $shared['id']);
+        self::assertArrayNotHasKey('folderPath', $shared['metadata']);
 
         $response = $action('playback', $playback($org, $viewer['identity']));
         self::assertSame(200, $response->getStatusCode());
@@ -1052,6 +1805,12 @@ final class Platform12WorkspaceTest extends TestCase
 
         $get = static fn(string $range, string $method = 'GET'): ServerRequest =>
             new ServerRequest(queryParams: $query, method: $method, headers: ['Range' => $range]);
+        $sessionVersion = fn(): string => (string) $this->db->createCommand(
+            'SELECT xmin::text FROM core.auth_sessions WHERE id = :session::uuid',
+            [':session' => $viewer['sessionId']],
+        )->queryScalar();
+        $initialVersion = $sessionVersion();
+        self::assertNotSame('', $initialVersion);
         foreach ([
             ['bytes=2-5', 'bytes 2-5/10', '2345'],
             ['bytes=6-', 'bytes 6-9/10', '6789'],
@@ -1087,12 +1846,67 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertSame(416, $unsatisfiable->getStatusCode());
         self::assertSame('bytes */10', $unsatisfiable->getHeaderLine('Content-Range'));
 
-        $expired = MediaService::generateTicket($asset, $org, $viewer['personId'], -1);
+        $expired = MediaService::generateTicket($asset, new MediaScope($org, $viewer['identity']), -1);
         self::assertSame(401, $action('stream', new ServerRequest(queryParams: ['ticket' => $expired]))->getStatusCode());
+        self::assertSame($initialVersion, $sessionVersion(), 'Repeated range requests must not update the session.');
+        self::assertSame(400, $action('stream', $get('bytes=0-1')->withHeader('X-Platform-Organization', $otherOrg))->getStatusCode());
+        self::assertSame(400, $action('stream', $get('bytes=0-1')->withQueryParams($query + ['org' => $otherOrg]))->getStatusCode());
+        self::assertSame(401, $action('stream', $get('bytes=0-1')->withAttribute(AuthenticatedIdentity::ATTRIBUTE, $owner['identity']))->getStatusCode());
+        self::assertSame(400, $action('playback', $playback($org, $viewer['identity'])->withParsedBody(['organizationId' => $otherOrg]))->getStatusCode());
+
+        $token = (new OpaqueTokenService())->issue();
+        $this->db->createCommand(
+            "UPDATE core.auth_sessions SET session_token_hash = decode(:hash, 'hex') WHERE id = :session::uuid",
+            [':hash' => $token->hashHex, ':session' => $viewer['sessionId']],
+        )->execute();
+        $native = new ServerRequest(method: 'HEAD', headers: [
+            'X-Platform-Organization' => $org, 'Authorization' => 'Bearer ' . $token->raw,
+        ]);
+        $native = $native->withAttribute(ClientContext::ATTRIBUTE, $this->clients->resolve($native));
+        self::assertSame(200, $action('stream', $native)->getStatusCode());
+        self::assertSame(200, $action('stream', $native->withQueryParams($query))->getStatusCode());
+        self::assertSame(401, $action('stream', $native->withHeader('Authorization', 'Bearer invalid'))->getStatusCode());
+
+        $this->db->createCommand(
+            "UPDATE core.accounts SET locked_until = now() + interval '5 minutes' WHERE id = :id::uuid",
+            [':id' => $viewer['accountId']],
+        )->execute();
+        self::assertSame(401, $action('stream', $get('bytes=0-1'))->getStatusCode());
+        $this->db->createCommand('UPDATE core.accounts SET locked_until = NULL WHERE id = :id::uuid', [':id' => $viewer['accountId']])->execute();
+        $membership = [':org' => $org, ':person' => $viewer['personId']];
+        $this->db->createCommand(
+            "UPDATE core.organization_memberships SET status = 'left', left_at = now()
+             WHERE organization_id = :org::uuid AND person_id = :person::uuid",
+            $membership,
+        )->execute();
+        self::assertSame(403, $action('stream', $get('bytes=0-1'))->getStatusCode());
+        $this->db->createCommand(
+            "UPDATE core.organization_memberships SET status = 'active', left_at = NULL
+             WHERE organization_id = :org::uuid AND person_id = :person::uuid",
+            $membership,
+        )->execute();
+        self::assertSame(206, $action('stream', $get('bytes=0-1'))->getStatusCode());
+        $this->db->createCommand('DELETE FROM core.account_roles WHERE account_id = :id::uuid', [':id' => $viewer['accountId']])->execute();
+        self::assertSame(403, $action('stream', $get('bytes=0-1'))->getStatusCode());
+        self::assertSame(403, $action('playback', $playback($org, $viewer['identity']))->getStatusCode());
+        $this->db->createCommand(
+            "INSERT INTO core.account_roles (account_id, role_id) SELECT :id::uuid, id FROM core.roles WHERE code = 'education.student'",
+            [':id' => $viewer['accountId']],
+        )->execute();
+        self::assertSame(206, $action('stream', $get('bytes=0-1'))->getStatusCode());
 
         $this->db->createCommand('UPDATE chat.members SET left_at = now() WHERE room_id = :room::uuid', [':room' => $room])->execute();
         self::assertSame(403, $action('stream', $get('bytes=0-'))->getStatusCode());
         self::assertSame(403, $action('playback', $playback($org, $viewer['identity']))->getStatusCode());
+        $this->db->createCommand('UPDATE chat.members SET left_at = NULL WHERE room_id = :room::uuid', [':room' => $room])->execute();
+        self::assertSame(206, $action('stream', $get('bytes=0-1'))->getStatusCode());
+        $this->db->createCommand(
+            'UPDATE core.auth_sessions SET revoked_at = now() WHERE id = :session::uuid',
+            [':session' => $viewer['sessionId']],
+        )->execute();
+        self::assertSame(401, $action('stream', $get('bytes=0-1'))->getStatusCode());
+        self::assertSame(401, $action('stream', $get('bytes=0-1', 'HEAD'))->getStatusCode());
+        self::assertSame(401, $action('stream', $native)->getStatusCode());
     }
 
     public function testCompletedUploadHistoryIsIdempotentPrivateAndScoped(): void
@@ -1136,11 +1950,449 @@ final class Platform12WorkspaceTest extends TestCase
         }
     }
 
+    public function testUploadTrackingUsesTheMediaOwnerAndCancelsTheActualUpload(): void
+    {
+        $org = $this->createOrg('tracked-upload');
+        $owner = $this->createMember($org, 'Upload Owner', 'education.teacher')['identity'];
+        $other = $this->createMember($org, 'Different Owner', 'education.teacher')['identity'];
+        $scope = new MediaScope($org, $owner);
+        $asset = $this->media->reserveUpload($scope, 'voice', 'voice.ogg', 'audio/ogg', 10, hash('sha256', '0123456789'));
+        $request = ['actionKey' => 'media.upload', 'entityType' => 'media.asset', 'entityId' => $asset['assetId']];
+        try {
+            $this->operations->trackOperation($other, $org, $request);
+            self::fail('Tracking another account’s upload must fail.');
+        } catch (HttpError $e) {
+            self::assertSame(404, $e->status);
+            self::assertSame('not_found', $e->reason);
+        }
+        $tracked = $this->operations->trackOperation($owner, $org, $request);
+        self::assertSame('running', $tracked['status']);
+        self::assertTrue($tracked['canCancel']);
+        self::assertSame($tracked['id'], $this->operations->trackOperation($owner, $org, $request)['id']);
+        try {
+            $this->operations->trackOperation($owner, $org, [
+                'operationId' => $tracked['id'], 'status' => 'completed', 'result' => ['uploaded' => true],
+            ]);
+            self::fail('A caller must not attest completion before the binary is received.');
+        } catch (HttpError $e) {
+            self::assertSame(409, $e->status);
+            self::assertSame('operation_status_conflict', $e->reason);
+        }
+        try {
+            $this->operations->cancel($other, $org, $tracked['id']);
+            self::fail('Another owner cannot cancel this upload.');
+        } catch (HttpError $e) {
+            self::assertSame(403, $e->status);
+            self::assertSame('access_denied', $e->reason);
+        }
+        self::assertSame(MediaStatus::Reserved, $this->media->ownedUploadStatus($scope, $asset['assetId']));
+        $cancelled = $this->operations->cancel($owner, $org, $tracked['id']);
+        self::assertSame('cancelled', $cancelled['status']);
+        self::assertSame(MediaStatus::Cancelled, $this->media->ownedUploadStatus($scope, $asset['assetId']));
+        self::assertFalse($cancelled['canCancel']);
+        self::assertFalse($cancelled['canRetry']);
+        try {
+            $this->operations->retry($owner, $org, $tracked['id']);
+            self::fail('Re-upload requires new bytes and a new reservation.');
+        } catch (HttpError $e) {
+            self::assertSame(409, $e->status);
+            self::assertSame('operation_cannot_retry', $e->reason);
+        }
+    }
+
+    public function testUploadTrackingFollowsExpiryWithoutAnAdditionalClientRequest(): void
+    {
+        $org = $this->createOrg('upload-expiry');
+        $owner = $this->createMember($org, 'Expiry Owner', 'education.teacher')['identity'];
+        $scope = new MediaScope($org, $owner);
+        $transaction = $this->db->beginTransaction();
+        try {
+            $asset = $this->media->reserveUpload($scope, 'voice', 'expired.ogg', 'audio/ogg', 1, hash('sha256', 'x'));
+            $tracked = $this->operations->trackOperation($owner, $org, ['entityId' => $asset['assetId']]);
+            $this->db->createCommand(
+                "UPDATE media.upload_sessions SET expires_at=now()-interval '1 minute' WHERE asset_id=CAST(:asset AS uuid)",
+                [':asset' => $asset['assetId']],
+            )->execute();
+            $this->mediaCleanup->expireUploads(100);
+            $this->mediaCleanup->expireUploads(100);
+            self::assertSame(MediaStatus::Expired, $this->media->ownedUploadStatus($scope, $asset['assetId']));
+            $failed = $this->operations->listOperations($owner, $org)['items'][0];
+            self::assertSame($tracked['id'], $failed['id']);
+            self::assertSame('failed', $failed['status']);
+            self::assertSame('upload_expired', $failed['errorCode']);
+            self::assertFalse($failed['canRetry']);
+        } finally {
+            $transaction->rollBack();
+        }
+    }
+
+    /**
+     * @param array<string,mixed> $body
+     * @param array<string,mixed> $query
+     * @return array<string,mixed>
+     */
+    private function mediaRequest(
+        AuthenticatedIdentity $owner,
+        string $org,
+        string $operation,
+        ?string $id = null,
+        array $body = [],
+        ?string $bytes = null,
+        int $status = 200,
+        array $query = [],
+    ): array {
+        $method = match ($operation) {
+            'delete_folder' => 'DELETE',
+            'list', 'get' => 'GET',
+            default => 'POST',
+        };
+        $request = (new ServerRequest(queryParams: $query, method: $method, headers: ['X-Platform-Organization' => $org]))
+            ->withAttribute(AuthenticatedIdentity::ATTRIBUTE, $owner)
+            ->withParsedBody($body);
+        if ($bytes !== null) {
+            $request->getBody()->write($bytes);
+            $request->getBody()->rewind();
+        }
+        $route = new CurrentRoute();
+        $pattern = match ($method) {
+            'DELETE' => Route::delete('/test'),
+            'GET' => Route::get('/test'),
+            default => Route::post('/test'),
+        };
+        $route->setRouteWithArguments($pattern, ['operation' => $operation] + ($id !== null ? ['id' => $id] : []));
+        $response = (new MediaAction())(
+            $request,
+            $route,
+            $this->media,
+            $this->responses,
+            $this->db,
+            $this->authentication,
+            $this->organizations,
+            $this->mediaAuthorizer,
+            $this->storageAdapter,
+        );
+        self::assertSame($status, $response->getStatusCode());
+        $stream = $response->getBody();
+        self::assertInstanceOf(DataStream::class, $stream);
+        $data = $stream->getData();
+        return $data[$status === 200 ? 'data' : 'error'];
+    }
+
+    public function testDriveFoldersPersistPerPersonAndOrganizationAndRequireCurrentMembership(): void
+    {
+        $org = $this->createOrg('drive-folders');
+        $otherOrg = $this->createOrg('drive-folders-other');
+        $owner = $this->createMember($org, 'Folder Owner', 'education.teacher')['identity'];
+        $peer = $this->createMember($org, 'Folder Peer', 'core.admin')['identity'];
+        $this->db->createCommand(
+            'INSERT INTO core.organization_memberships(organization_id, person_id) VALUES(CAST(:org AS uuid), CAST(:person AS uuid))',
+            [':org' => $otherOrg, ':person' => $owner->personId],
+        )->execute();
+
+        $path = 'Work/Projects/2027';
+        $folder = ['folderPath' => $path];
+        $saved = $this->mediaRequest($owner, $org, 'create_folder', body: ['folderPath' => '/Work\\Projects//./2027/']);
+        self::assertSame($folder, $saved);
+        self::assertSame($folder, $this->mediaRequest($owner, $org, 'create_folder', body: $folder));
+        self::assertSame(1, (int) $this->db->createCommand(
+            'SELECT count(*) FROM media.folders WHERE organization_id=CAST(:org AS uuid) AND owner_person_id=CAST(:person AS uuid)',
+            [':org' => $org, ':person' => $owner->personId],
+        )->queryScalar());
+
+        $root = $this->mediaRequest($owner, $org, 'list', query: ['folder' => '/']);
+        self::assertSame(['Work'], $root['folders']);
+        self::assertSame(0, $root['fileCount']);
+        self::assertSame(0, $root['totalBytes']);
+        self::assertSame([], $root['items']);
+        self::assertSame(['Projects'], $this->mediaRequest($owner, $org, 'list', query: ['folder' => 'Work'])['folders']);
+        self::assertSame(['2027'], $this->mediaRequest($owner, $org, 'list', query: ['folder' => '/Work/Projects/'])['folders']);
+        self::assertSame([], $this->mediaRequest($owner, $org, 'list', query: ['folder' => $path])['folders']);
+        self::assertSame([], $this->mediaRequest($owner, $org, 'list')['folders']);
+        self::assertSame([], $this->mediaRequest($peer, $org, 'list', query: ['folder' => '/'])['folders']);
+        self::assertSame([], $this->mediaRequest($owner, $otherOrg, 'list', query: ['folder' => '/'])['folders']);
+        self::assertSame($folder, $this->mediaRequest($peer, $org, 'delete_folder', query: $folder + ['ownerPersonId' => $owner->personId]));
+        self::assertSame(['Work'], $this->mediaRequest($owner, $org, 'list', query: ['folder' => '/'])['folders']);
+        $this->mediaRequest($peer, $org, 'create_folder', body: $folder);
+        $this->mediaRequest($owner, $otherOrg, 'create_folder', body: $folder);
+        $this->mediaRequest($owner, $org, 'create_folder', body: $folder + ['organizationId' => $otherOrg], status: 400);
+        $this->mediaRequest($owner, $org, 'delete_folder', status: 400, query: $folder + ['org' => $otherOrg]);
+        $this->mediaRequest($peer, $otherOrg, 'create_folder', body: $folder, status: 403);
+        $this->mediaRequest($peer, $otherOrg, 'delete_folder', status: 403, query: $folder);
+
+        $this->mediaRequest($owner, $org, 'create_folder', body: ['folderPath' => 'Work']);
+        $busy = $this->mediaRequest($owner, $org, 'delete_folder', status: 409, query: ['folderPath' => 'Work']);
+        self::assertSame('folder_not_empty', $busy['code']);
+        $transaction = $this->db->beginTransaction();
+        try {
+            $this->db->createCommand(
+                'DELETE FROM core.organization_memberships WHERE organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid)',
+                [':org' => $org, ':person' => $owner->personId],
+            )->execute();
+            $this->mediaRequest($owner, $org, 'list', status: 403, query: ['folder' => '/']);
+            $this->mediaRequest($owner, $org, 'create_folder', body: ['folderPath' => 'Denied'], status: 403);
+            $this->mediaRequest($owner, $org, 'delete_folder', status: 403, query: $folder);
+        } finally {
+            $transaction->rollBack();
+        }
+        self::assertSame($folder, $this->mediaRequest($owner, $org, 'delete_folder', query: $folder));
+        self::assertSame($folder, $this->mediaRequest($owner, $org, 'delete_folder', query: $folder));
+        self::assertSame(['Work'], $this->mediaRequest($owner, $org, 'list', query: ['folder' => '/'])['folders']);
+        $this->mediaRequest($owner, $org, 'delete_folder', query: ['folderPath' => 'Work']);
+        self::assertSame([], $this->mediaRequest($owner, $org, 'list', query: ['folder' => '/'])['folders']);
+        self::assertSame(['Work'], $this->mediaRequest($peer, $org, 'list', query: ['folder' => '/'])['folders']);
+        self::assertSame(['Work'], $this->mediaRequest($owner, $otherOrg, 'list', query: ['folder' => '/'])['folders']);
+    }
+
+    public function testDriveFolderPathValidationAndLiteralPrefixBoundaries(): void
+    {
+        $org = $this->createOrg('drive-folders-path');
+        $owner = $this->createMember($org, 'Folder Path', 'education.teacher')['identity'];
+        $scope = new MediaScope($org, $owner);
+        foreach (['', '/', '.', '   ', '..', 'Docs/../Escaped', 'Docs/ .. /Escaped', "Invalid\0", "Bad\nPath", ['bad'], null, str_repeat('Я', 501)] as $path) {
+            $input = ['folderPath' => $path];
+            $badCreate = $this->mediaRequest($owner, $org, 'create_folder', body: $input, status: 422);
+            $badDelete = $this->mediaRequest($owner, $org, 'delete_folder', status: 422, query: $input);
+            self::assertSame('invalid_folder_path', $badCreate['code']);
+            self::assertSame('invalid_folder_path', $badDelete['code']);
+        }
+        $this->mediaRequest($owner, $org, 'create_folder', status: 422);
+        $this->mediaRequest($owner, $org, 'delete_folder', status: 422);
+        $this->mediaRequest($owner, $org, 'move', $org, ['folderPath' => ['bad']], status: 422);
+        $this->mediaRequest($owner, $org, 'copy', $org, ['folderPath' => false], status: 422);
+        $max = str_repeat('Я', 500);
+        self::assertSame(['folderPath' => $max], $this->media->createFolder($scope, $max));
+        self::assertSame(['folderPath' => $max], $this->media->deleteFolder($scope, $max));
+        $this->media->createFolder($scope, 'A%_');
+        $this->media->createFolder($scope, 'A%_2/Child');
+        $this->media->createFolder($scope, 'AXY/Child');
+        self::assertSame([], $this->media->listAssets($scope, ['folder' => 'A%_'])['folders']);
+        self::assertSame(['folderPath' => 'A%_'], $this->media->deleteFolder($scope, 'A%_'));
+        self::assertSame(['Child'], $this->media->listAssets($scope, ['folder' => 'A%_2'])['folders']);
+
+        // The database also rejects non-canonical paths from writers outside the HTTP API.
+        foreach (['', '/Root', 'Path/', 'A//B', 'A/../B', 'A/./B', 'A\\B', 'A/ /B'] as $path) {
+            $transaction = $this->db->beginTransaction();
+            try {
+                $this->db->createCommand(
+                    'INSERT INTO media.folders(organization_id, owner_person_id, folder_path)
+                     VALUES(CAST(:org AS uuid), CAST(:person AS uuid), :path)',
+                    [':org' => $org, ':person' => $owner->personId, ':path' => $path],
+                )->execute();
+                self::fail('Database accepted an invalid Drive path.');
+            } catch (\Throwable $error) {
+                self::assertStringContainsString('media_folder_path_canonical', $error->getMessage());
+            } finally {
+                $transaction->rollBack();
+            }
+        }
+    }
+
+    public function testDriveFoldersMergeLivePathsAndWorkspaceCountsVisibleFilesBeyondWindow(): void
+    {
+        $org = $this->createOrg('folder-merge');
+        $owner = $this->createMember($org, 'Folder Owner', 'education.teacher');
+        $peer = $this->createMember($org, 'Other Folder', 'education.teacher');
+        $scope = new MediaScope($org, $owner['identity']);
+        $this->db->createCommand(
+            "INSERT INTO media.assets(organization_id, owner_person_id, owner_account_id, kind, original_name,
+                original_mime, size_bytes, sha256, storage_key, status, metadata)
+             SELECT CAST(:org AS uuid), CAST(:person AS uuid), CAST(:account AS uuid), 'image',
+                'OrchidAlbum ' || n || '.png', 'image/png', 1, repeat('3',64), uuidv7(),
+                CASE WHEN n = 206 THEN 'CANCELLED' WHEN n = 207 THEN 'EXPIRED' ELSE 'READY' END,
+                jsonb_build_object('folderPath', CASE WHEN n > 205 THEN 'Abandoned' ELSE 'Arts/Deep' END)
+             FROM generate_series(1,207) n",
+            [':org' => $org, ':person' => $owner['personId'], ':account' => $owner['accountId']],
+        )->execute();
+        $this->media->createFolder($scope, 'Arts/Deep');
+        $this->media->createFolder($scope, 'Arts/Empty');
+        $this->media->createFolder($scope, 'Abandoned');
+        $this->media->deleteFolder($scope, 'Abandoned');
+        $root = $this->media->listAssets($scope, ['folder' => '/']);
+        self::assertSame(205, $root['fileCount']);
+        self::assertSame(205, $root['totalBytes']);
+        self::assertSame(['Arts'], $root['folders']);
+        self::assertSame(['Deep', 'Empty'], $this->media->listAssets($scope, ['folder' => 'Arts', 'limit' => 1])['folders']);
+        foreach (['Arts', 'Arts/Deep'] as $path) {
+            $busy = $this->mediaRequest($owner['identity'], $org, 'delete_folder', status: 409, query: ['folderPath' => $path]);
+            self::assertSame('folder_not_empty', $busy['code']);
+        }
+        $nested = $this->media->listAssets($scope, ['folder' => 'Arts/Deep', 'limit' => 1, 'offset' => 204]);
+        self::assertSame(205, $nested['total']);
+        self::assertCount(1, $nested['items']);
+        $query = ['q' => 'OrchidAlbum', 'category' => 'documents'];
+        $last = $this->search->search($owner['identity'], $org, $query + ['offset' => 199]);
+        self::assertSame(205, $last['total']);
+        self::assertSame(205, $last['facets']['documents']);
+        self::assertCount(1, $last['items']);
+        self::assertFalse($last['hasMore']);
+        self::assertSame([], $this->search->search($owner['identity'], $org, $query + ['offset' => 200])['items']);
+        self::assertSame(0, $this->search->search($peer['identity'], $org, $query)['total']);
+        $this->db->createCommand(
+            "UPDATE media.assets SET deleted_at=now() WHERE organization_id=CAST(:org AS uuid) AND status='READY'",
+            [':org' => $org],
+        )->execute();
+        self::assertSame(['Deep', 'Empty'], $this->media->listAssets($scope, ['folder' => 'Arts'])['folders']);
+        self::assertSame(['folderPath' => 'Arts/Deep'], $this->media->deleteFolder($scope, 'Arts/Deep'));
+        self::assertSame(['Empty'], $this->media->listAssets($scope, ['folder' => 'Arts'])['folders']);
+        self::assertSame(207, (int) $this->db->createCommand(
+            'SELECT count(*) FROM media.assets WHERE organization_id=CAST(:org AS uuid)',
+            [':org' => $org],
+        )->queryScalar());
+    }
+
+    public function testReservePlacesDirectUploadInFolderBeforeConfirmAndReplayCannotMoveIt(): void
+    {
+        $this->enableModule('media');
+        $org = $this->createOrg('drive-placement');
+        $owner = $this->createMember($org, 'Drive Owner', 'education.teacher')['identity'];
+        $scope = new MediaScope($org, $owner);
+        $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', true);
+        self::assertIsString($bytes);
+        $digest = ['sizeBytes' => strlen($bytes), 'sha256' => hash('sha256', $bytes)];
+        $reservation = ['kind' => 'image', 'name' => 'nested.png', 'mime' => 'image/png'] + $digest;
+        foreach ([null, ['folder'], 'Album/../private', "Album\0", str_repeat('a', 501)] as $path) {
+            $error = $this->mediaRequest($owner, $org, 'reserve', null, $reservation + ['folderPath' => $path], status: 422);
+            self::assertSame('invalid_folder_path', $error['code']);
+        }
+        self::assertSame(0, (int) $this->db->createCommand(
+            'SELECT count(*) FROM media.assets WHERE organization_id = CAST(:org AS uuid)',
+            [':org' => $org],
+        )->queryScalar());
+        $reserved = $this->mediaRequest($owner, $org, 'reserve', null, $reservation + ['folderPath' => '/Art//./2026\Plans/']);
+        $id = $reserved['assetId'];
+        self::assertSame('/api/media/upload/' . $id, $reserved['uploadUrl']);
+        $this->createdStorageKeys[] = (string) $this->db->createCommand(
+            'SELECT storage_key::text FROM media.assets WHERE id = CAST(:id AS uuid)',
+            [':id' => $id],
+        )->queryScalar();
+        $asset = $this->media->asset($scope, $id);
+        self::assertSame(MediaStatus::Reserved->value, $asset['status']);
+        self::assertSame('Art/2026/Plans', $asset['metadata']['folderPath']);
+        $result = $this->mediaRequest($owner, $org, 'upload', $id, bytes: $bytes);
+        self::assertSame(MediaStatus::Ready->value, $result['status']);
+        $folder = $this->media->listAssets($scope, ['folder' => '/Art/2026/Plans']);
+        self::assertSame([$id], array_column($folder['items'], 'id'));
+        self::assertSame([], $this->media->listAssets($scope, ['folder' => '/'])['items']);
+
+        $error = $this->mediaRequest($owner, $org, 'confirm', $id, ['metadata' => ['sizeBytes' => 999]], status: 422);
+        self::assertSame('size_mismatch', $error['code']);
+        $error = $this->mediaRequest($owner, $org, 'confirm', $id, ['metadata' => ['sha256' => str_repeat('0', 64)]], status: 422);
+        self::assertSame('checksum_mismatch', $error['code']);
+        $confirm = ['metadata' => $digest + ['width' => 1, 'height' => 1, 'folderPath' => 'Art/2026/Plans']];
+        $confirmed = $this->mediaRequest($owner, $org, 'confirm', $id, $confirm);
+        self::assertSame(1, $confirmed['width']);
+        self::assertSame('Art/2026/Plans', $confirmed['metadata']['folderPath']);
+        $moved = $this->media->moveAsset($scope, $id, '/Done');
+        $replay = $this->mediaRequest($owner, $org, 'confirm', $id, $confirm);
+        self::assertSame('Done', $replay['metadata']['folderPath']);
+        self::assertSame($moved['updatedAt'], $replay['updatedAt']);
+        $this->media->moveAsset($scope, $id, '/');
+        $root = $this->mediaRequest($owner, $org, 'confirm', $id, $confirm);
+        self::assertArrayNotHasKey('folderPath', $root['metadata']);
+        self::assertSame([$id], array_column($this->media->listAssets($scope, ['folder' => '/'])['items'], 'id'));
+    }
+
+    public function testConfirmKeepsReservationWithoutBytesAndRecoversAfterInterruptedDirectUpload(): void
+    {
+        $this->enableModule('media');
+        $org = $this->createOrg('confirm-recovery');
+        $owner = $this->createMember($org, 'Recover Owner', 'education.teacher')['identity'];
+        $scope = new MediaScope($org, $owner);
+        $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', true);
+        self::assertIsString($bytes);
+        $asset = $this->media->reserveUpload($scope, 'image', 'recover.png', 'image/png', strlen($bytes), hash('sha256', $bytes), 'Inbox');
+        $id = $asset['assetId'];
+        $key = (string) $this->db->createCommand(
+            'SELECT storage_key::text FROM media.assets WHERE id = CAST(:id AS uuid)',
+            [':id' => $id],
+        )->queryScalar();
+        $this->createdStorageKeys[] = $key;
+        $error = $this->mediaRequest($owner, $org, 'confirm', $id, status: 422);
+        self::assertSame('storage_object_missing', $error['code']);
+        self::assertSame(MediaStatus::Reserved, $this->media->ownedUploadStatus($scope, $id));
+        $stream = fopen('php://temp', 'w+b');
+        try {
+            fwrite($stream, $bytes);
+            rewind($stream);
+            $this->storageAdapter->write($key, $stream);
+        } finally {
+            fclose($stream);
+        }
+        $transaction = $this->db->beginTransaction();
+        try {
+            $ready = $this->mediaRequest($owner, $org, 'confirm', $id);
+            self::assertSame(MediaStatus::Ready->value, $ready['status']);
+        } finally {
+            $transaction->rollBack();
+        }
+        self::assertSame(MediaStatus::Reserved, $this->media->ownedUploadStatus($scope, $id));
+        self::assertTrue($this->storageAdapter->exists($key));
+        $confirmed = $this->mediaRequest($owner, $org, 'confirm', $id, ['metadata' => ['folderPath' => 'Old', 'width' => 1]]);
+        self::assertSame('Inbox', $confirmed['metadata']['folderPath']);
+        self::assertSame(1, $confirmed['width']);
+        self::assertSame(MediaStatus::Ready->value, $confirmed['status']);
+        self::assertSame(0, (int) $this->db->createCommand(
+            'SELECT count(*) FROM media.upload_sessions WHERE asset_id = CAST(:id AS uuid)',
+            [':id' => $id],
+        )->queryScalar());
+    }
+
+    public function testDirectUploadFinishesOnlyTheLinkedOperationAfterReceivingTheBinary(): void
+    {
+        $this->enableModule('media');
+        $org = $this->createOrg('upload-ready');
+        $owner = $this->createMember($org, 'Ready Owner', 'education.teacher')['identity'];
+        $scope = new MediaScope($org, $owner);
+        $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', true);
+        self::assertIsString($bytes);
+        $asset = $this->media->reserveUpload($scope, 'image', 'photo.png', 'image/png', strlen($bytes), hash('sha256', $bytes));
+        $key = (string) $this->db->createCommand(
+            'SELECT storage_key::text FROM media.assets WHERE id=CAST(:id AS uuid)',
+            [':id' => $asset['assetId']],
+        )->queryScalar();
+        $this->createdStorageKeys[] = $key;
+        $tracked = $this->operations->trackOperation($owner, $org, ['entityId' => $asset['assetId']]);
+        $unrelated = $this->operations->execute($owner, $org, [
+            'actionKey' => 'workspace.preference.set', 'mode' => 'deferred', 'entityId' => $asset['assetId'],
+            'payload' => ['key' => 'later', 'value' => true],
+        ]);
+        $request = (new ServerRequest(method: 'PUT', headers: ['X-Platform-Organization' => $org]))
+            ->withAttribute(AuthenticatedIdentity::ATTRIBUTE, $owner);
+        $request->getBody()->write($bytes);
+        $request->getBody()->rewind();
+        $route = new CurrentRoute();
+        $route->setRouteWithArguments(Route::put('/test'), ['operation' => 'upload', 'id' => $asset['assetId']]);
+        $response = (new MediaAction())(
+            $request,
+            $route,
+            $this->media,
+            $this->responses,
+            $this->db,
+            $this->authentication,
+            $this->organizations,
+            $this->mediaAuthorizer,
+            $this->storageAdapter,
+        );
+        self::assertSame(200, $response->getStatusCode());
+        self::assertTrue($this->storageAdapter->exists($key));
+        self::assertSame(MediaStatus::Ready, $this->media->ownedUploadStatus($scope, $asset['assetId']));
+        $states = array_column($this->operations->listOperations($owner, $org)['items'], 'status', 'id');
+        self::assertSame('completed', $states[$tracked['id']]);
+        self::assertSame('pending', $states[$unrelated['id']]);
+        self::assertSame(1, (int) $this->db->createCommand(
+            "SELECT count(*) FROM core.audit_events WHERE action='workspace.operation.completed' AND success
+             AND actor_account_id=CAST(:actor AS uuid) AND resource_id=:op
+             AND metadata->>'entityId'=:asset AND metadata->>'actionKey'='media.upload'
+             AND metadata->>'status'='completed'",
+            [':actor' => $owner->accountId, ':op' => $tracked['id'], ':asset' => $asset['assetId']],
+        )->queryScalar());
+    }
+
     public function testMediaUploadCancelPurgesS3AndRejectsLateConfirm(): void
     {
         $orgId = $this->createOrg('mediacancel');
         $user = $this->createMember($orgId, 'Media User', 'education.teacher');
-        $scope = new MediaScope($orgId, $user['accountId'], $user['personId']);
+        $scope = new MediaScope($orgId, $user['identity']);
 
         $bytes = 'test-audio-cancel-bytes';
         $sha = hash('sha256', $bytes);
@@ -1358,6 +2610,17 @@ final class Platform12WorkspaceTest extends TestCase
             $click = $this->notifications->resolvePushClick($user['identity'], $token);
             self::assertSame($org, $click['organizationId']);
             self::assertSame('First', $click['item']['title']);
+            $this->modules->setEnabled('notifications', false);
+            try {
+                $this->notifications->resolvePushClick($user['identity'], $token);
+                self::fail('A saved push link opened while Notifications was disabled.');
+            } catch (HttpError $error) {
+                self::assertSame(404, $error->status);
+                self::assertSame('module_unavailable', $error->reason);
+            } finally {
+                $this->modules->setEnabled('notifications', true);
+            }
+            self::assertSame($click['item']['id'], $this->notifications->resolvePushClick($user['identity'], $token)['item']['id']);
             $other = $this->createMember($org, 'Unrelated Push User', 'education.student');
             try {
                 $this->notifications->resolvePushClick($other['identity'], $token);
@@ -1368,7 +2631,14 @@ final class Platform12WorkspaceTest extends TestCase
             $this->db->createCommand("UPDATE notifications.push_deliveries d SET attempts = 5, lease_until = now() - interval '1 second'
                 FROM notifications.items n WHERE n.id = d.notification_id AND d.subscription_id = CAST(:id AS uuid) AND n.title = 'Expired lease'", $id)->execute();
             $this->notifications->revokePushSubscription($user['identity'], $org, $subscription['id']);
-            self::assertSame(2, (new WebPushDelivery($this->db, $this->permissions))->process(2));
+            $delivery = $this->webPush;
+            $this->modules->setEnabled('notifications', false);
+            try {
+                self::assertSame(0, $delivery->process(2));
+            } finally {
+                $this->modules->setEnabled('notifications', true);
+            }
+            self::assertSame(2, $delivery->process(2));
             $outcomes = $this->db->createCommand('SELECT outcome FROM notifications.push_deliveries WHERE subscription_id = CAST(:id AS uuid) ORDER BY outcome', $id)->queryColumn();
             self::assertSame(['failed', 'skipped'], $outcomes);
         } finally {
@@ -1406,6 +2676,15 @@ final class Platform12WorkspaceTest extends TestCase
     {
         $orgId = $this->createOrg('privacy');
         $user = $this->createMember($orgId, 'Privacy User', 'core.admin');
+        $scope = new MediaScope($orgId, $user['identity']);
+        $peer = new MediaScope($orgId, $this->createMember($orgId, 'Private Peer', 'education.teacher')['identity']);
+        $this->media->createFolder($peer, 'Other private folder');
+        $asset = $this->media->reserveUpload($scope, 'image', 'retain.png', 'image/png', 1, hash('sha256', 'x'), 'Folder/1');
+        $this->db->createCommand(
+            "INSERT INTO media.folders(organization_id, owner_person_id, folder_path)
+             SELECT CAST(:org AS uuid), CAST(:person AS uuid), 'Folder/' || n FROM generate_series(1,201) n",
+            [':org' => $orgId, ':person' => $user['personId']],
+        )->execute();
 
         $this->preferences->set($user['identity'], $orgId, ['key' => 'sidebar', 'value' => 'collapsed']);
         $this->operations->execute($user['identity'], $orgId, [
@@ -1423,20 +2702,40 @@ final class Platform12WorkspaceTest extends TestCase
             null,
             new DateTimeImmutable(),
         ));
-        $sectionsByCode = [];
+        $workspacePages = [];
         foreach ($export->sections as $section) {
-            $sectionsByCode[$section->contributorCode] = $section;
+            if ($section->contributorCode === 'workspace.export') {
+                $workspacePages[] = $section->records;
+            }
         }
-        self::assertArrayHasKey('workspace.export', $sectionsByCode);
-        self::assertNotEmpty($sectionsByCode['workspace.export']->records);
+        self::assertNotEmpty($workspacePages);
+        $workspaceRecords = array_merge(...$workspacePages);
+        self::assertNotEmpty($workspaceRecords);
+        self::assertContains('preference', array_column($workspaceRecords, 'type'));
+        $folders = array_filter(
+            $workspaceRecords,
+            static fn(array $record): bool => $record['type'] === 'drive_folder',
+        );
+        self::assertCount(201, $folders);
+        self::assertCount(201, array_unique(array_column($folders, 'folderPath')));
+        self::assertContains('Folder/201', array_column($folders, 'folderPath'));
+        self::assertNotContains('Other private folder', array_column($folders, 'folderPath'));
 
         $itemId = (string) $this->db->createCommand('SELECT uuidv7()::text')->queryScalar();
         self::assertTrue($this->erasureHandler->owns($user['personId'], $user['personId']));
         $res1 = $this->erasureHandler->execute($user['personId'], $user['personId'], 'delete', $itemId);
+        self::assertSame(0, (int) $this->db->createCommand(
+            'SELECT count(*) FROM media.folders WHERE owner_person_id=CAST(:person AS uuid)',
+            [':person' => $user['personId']],
+        )->queryScalar());
+        self::assertSame('Folder/1', $this->media->asset($scope, $asset['assetId'])['metadata']['folderPath']);
+        self::assertSame(['Other private folder'], $this->media->listAssets($peer, ['folder' => '/'])['folders']);
+        $this->media->createFolder($scope, 'After erasure');
         $res2 = $this->erasureHandler->execute($user['personId'], $user['personId'], 'delete', $itemId);
         self::assertSame('deleted', $res1);
         self::assertSame('deleted', $res2);
         self::assertSame('deleted', $this->erasureHandler->reconcile($itemId));
+        self::assertContains('After erasure', $this->media->listAssets($scope, ['folder' => '/'])['folders']);
 
         $prefCount = (int) $this->db->createCommand(
             'SELECT count(*) FROM workspace.preferences WHERE account_id = CAST(:a AS uuid)',
@@ -1457,7 +2756,7 @@ final class Platform12WorkspaceTest extends TestCase
         $org = $this->createOrg('drive-retry');
         $owner = $this->createMember($org, 'Owner', 'education.teacher');
         $other = $this->createMember($org, 'Another user', 'education.teacher');
-        $scope = new MediaScope($org, $owner['accountId'], $owner['personId']);
+        $scope = new MediaScope($org, $owner['identity']);
         $id = (string) $this->db->createCommand(
             "INSERT INTO media.assets (organization_id, owner_person_id, owner_account_id, kind, original_name,
                 original_mime, size_bytes, sha256, storage_key, status, media_state)
@@ -1466,7 +2765,7 @@ final class Platform12WorkspaceTest extends TestCase
             [':org' => $org, ':person' => $owner['personId'], ':account' => $owner['accountId']],
         )->queryScalar();
         try {
-            $this->media->reprocess(new MediaScope($org, $other['accountId'], $other['personId']), $id);
+            $this->media->reprocess(new MediaScope($org, $other['identity']), $id);
             self::fail('Another user must not be able to start processing.');
         } catch (MediaError $error) {
             self::assertSame(403, $error->status);
@@ -1497,7 +2796,7 @@ final class Platform12WorkspaceTest extends TestCase
         $owner = $this->createMember($org, 'Owner', 'education.student');
         $other = $this->createMember($org, 'Other', 'education.student');
         $foreign = $this->createOrg('foreign-inbox');
-        $scope = new MediaScope($org, $owner['accountId'], $owner['personId']);
+        $scope = new MediaScope($org, $owner['identity']);
         $ids = [];
         foreach ([
             ['one.jpg', $org, $owner, 'READY'],

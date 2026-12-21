@@ -60,6 +60,19 @@ interface ActivityDomainPolicyInterface
         array $assignmentRow,
     ): bool;
 
+    /**
+     * @param list<array<string,mixed>> $rows
+     * @return array<int,true> Allowed row indexes. Reviewer access never authorizes participation or delivery.
+     */
+    public function assignmentAccess(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        array $rows,
+        bool $includeViewers = false,
+    ): array;
+
+    public function isOrgAdmin(string $accountId): bool;
+
     public function assignmentAttemptLimit(string $organizationId, string $assignmentId): ?int;
 
     /**
@@ -79,6 +92,7 @@ interface ActivityDomainPolicyInterface
         string $participantPersonId,
         ?string $assignmentId,
         ?string $activityAuthorPersonId,
+        string $attemptId,
     ): bool;
 
     public function canReviewParticipantAttempt(
@@ -89,9 +103,10 @@ interface ActivityDomainPolicyInterface
         ?string $activityAuthorPersonId,
     ): bool;
 
-    public function canViewParticipantAnalytics(
+    /** @return list<string>|null Attempt IDs excluded before aggregate calculations, or null when analytics are denied. */
+    public function analyticsExclusions(
         AuthenticatedIdentity $identity,
         string $organizationId,
         string $targetPersonId,
-    ): bool;
+    ): ?array;
 }

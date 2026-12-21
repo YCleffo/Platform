@@ -4,17 +4,22 @@ declare(strict_types=1);
 
 namespace App\Media\Api;
 
+use App\Api\Shared\ApiMessage;
+use App\Api\Shared\OrganizationInput;
 use App\Api\Shared\ResponseFactory;
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Auth\Application\AuthenticationService;
+use App\Core\Auth\Application\ExternalSessionUnavailableException;
 use App\Core\Client\Domain\ClientContext;
+use App\Core\Organization\Application\OrganizationRepository;
 use App\Media\Application\MediaAccessAuthorizer;
 use App\Media\Application\MediaError;
-use App\Media\Application\MediaProcessingQueue;
 use App\Media\Application\MediaScope;
 use App\Media\Application\MediaService;
 use App\Media\Domain\MediaKind;
 use App\Media\Domain\MediaStatus;
+use App\Shared\Application\HttpError;
 use App\Storage\Application\StorageFileAdapter;
 use HttpSoft\Message\Response;
 use HttpSoft\Message\Stream;
@@ -31,79 +36,74 @@ final readonly class MediaAction
         CurrentRoute $route,
         MediaService $service,
         ResponseFactory $responses,
+        ConnectionInterface $db,
+        AuthenticationService $authentication,
+        OrganizationRepository $organizations,
+        MediaAccessAuthorizer $authorizer,
         ?StorageFileAdapter $storage = null,
-        ?ConnectionInterface $db = null,
-        ?MediaAccessAuthorizer $authorizer = null,
-        ?AuthenticationService $authentication = null,
-        ?MediaProcessingQueue $processing = null,
     ): ResponseInterface {
         try {
             $operation = (string) $route->getArgument('operation');
             $id = $route->getArgument('id');
             $id = is_string($id) ? $id : null;
 
+            $query = $request->getQueryParams();
             $identity = $request->getAttribute(AuthenticatedIdentity::ATTRIBUTE);
-            $personId = ($identity instanceof AuthenticatedIdentity) ? $identity->personId : null;
-            $accountId = ($identity instanceof AuthenticatedIdentity) ? $identity->accountId : null;
-            $organizationId = $request->getHeaderLine('X-Education-Organization');
-            if ($organizationId === '') {
-                $query = $request->getQueryParams();
-                $organizationId = isset($query['org']) && is_string($query['org']) ? $query['org'] : '';
-            }
-
-            $variant = null;
-            // Ticket-based playback auth or Bearer fallback for stream
-            if ($operation === 'stream' && $id !== null) {
-                $ticket = $request->getQueryParams()['ticket'] ?? null;
-                if (is_string($ticket) && $ticket !== '') {
-                    $verified = MediaService::verifyTicket($ticket);
-                    if ($verified === null || $verified['assetId'] !== $id
-                        || ($personId !== null && $personId !== $verified['personId'])) {
+            $verified = null;
+            if ($operation === 'stream') {
+                if (!$identity instanceof AuthenticatedIdentity && $request->hasHeader('Authorization')) {
+                    $identity = $authentication->authenticateBearer(
+                        $request->getHeaderLine('Authorization'),
+                        ClientContext::fromRequest($request),
+                    );
+                    if ($identity === null) {
+                        throw new MediaError(401, 'auth_required');
+                    }
+                }
+                if (isset($query['ticket'])) {
+                    $verified = is_string($query['ticket']) ? MediaService::verifyTicket($query['ticket']) : null;
+                    if ($verified === null || $verified['assetId'] !== $id) {
                         throw new MediaError(401, 'invalid_playback_ticket');
                     }
-                    $personId = $verified['personId'];
-                    $organizationId = $verified['org'];
-                    $variant = $verified['variant'];
-                } elseif ($personId === null && $authentication !== null) {
-                    $authHeader = $request->getHeaderLine('Authorization');
-                    if (preg_match('/\ABearer ([A-Za-z0-9_-]+)\z/', $authHeader, $matches) === 1) {
-                        $bearerIdentity = $authentication->authenticate($matches[1], ClientContext::fromRequest($request));
-                        if ($bearerIdentity instanceof AuthenticatedIdentity) {
-                            $personId = $bearerIdentity->personId;
-                            $accountId = $bearerIdentity->accountId;
-                        }
+                    if (!$identity instanceof AuthenticatedIdentity) {
+                        $identity = $authentication->sessionIdentityFor(
+                            $verified['accountId'],
+                            $verified['personId'],
+                            $verified['sessionId'],
+                        );
+                    }
+                    if ($identity === null || $identity->sessionId !== $verified['sessionId']
+                        || $identity->accountId !== $verified['accountId'] || $identity->personId !== $verified['personId']) {
+                        throw new MediaError(401, 'invalid_playback_ticket');
                     }
                 }
             }
 
-            if ($personId === null) {
+            if (!$identity instanceof AuthenticatedIdentity || $identity->personId === null) {
                 throw new MediaError(401, 'auth_required');
             }
-            if ($organizationId === '') {
-                throw new MediaError(400, 'missing_organization_header');
+            $personId = $identity->personId;
+            $organizationId = OrganizationInput::Request->resolve(
+                $request,
+                org: $query['org'] ?? null,
+                ticket: $verified['org'] ?? null,
+            );
+            if (!Uuid::isValid($organizationId)) {
+                throw new MediaError(400, 'invalid_organization_context');
+            }
+            if (!$organizations->activeMember($personId, $organizationId)) {
+                throw new MediaError(403, 'access_denied');
+            }
+            if ($id !== null && !Uuid::isValid($id)) {
+                throw new MediaError(404, 'not_found');
             }
 
-            // Tenant isolation & membership verification
-            if ($db !== null) {
-                $isMember = $db->createCommand(
-                    'SELECT 1 FROM core.organization_memberships
-                     WHERE person_id = CAST(:person AS uuid) AND organization_id = CAST(:org AS uuid) AND status = \'active\'',
-                    [':person' => $personId, ':org' => $organizationId],
-                )->queryScalar();
-                if ($isMember === false) {
-                    throw new MediaError(403, 'access_denied');
-                }
-            }
-
-            $scope = new MediaScope($organizationId, $accountId ?? $personId, $personId);
+            $scope = new MediaScope($organizationId, $identity);
 
             // Binary upload operation: reads body, writes to S3, verifies integrity & sets READY
             if ($operation === 'upload') {
                 if ($id === null) {
                     throw new MediaError(404, 'not_found');
-                }
-                if ($db === null) {
-                    throw new MediaError(503, 'database_unavailable');
                 }
                 if ($storage === null) {
                     throw new MediaError(503, 'storage_unavailable');
@@ -111,7 +111,7 @@ final readonly class MediaAction
 
                 $asset = $db->createCommand(
                     'SELECT a.id::text, a.kind, a.size_bytes, a.sha256, a.original_mime, a.status,
-                            a.storage_key::text AS storage_key, s.staging_key, s.expires_at
+                            a.storage_key::text AS storage_key, s.expires_at
                      FROM media.assets a
                      LEFT JOIN media.upload_sessions s ON s.asset_id = a.id
                      WHERE a.id = CAST(:id AS uuid)
@@ -201,32 +201,7 @@ final readonly class MediaAction
                 }
                 fclose($temp);
 
-                $affected = $db->createCommand(
-                    'UPDATE media.assets
-                     SET status = :ready, verified_mime = :mime, updated_at = now()
-                     WHERE id = CAST(:id AS uuid)
-                       AND status IN (:reserved, :uploading, :uploaded, :processing)',
-                    [
-                        ':ready' => MediaStatus::Ready->value,
-                        ':mime' => $verifiedMime,
-                        ':id' => $id,
-                        ':reserved' => MediaStatus::Reserved->value,
-                        ':uploading' => MediaStatus::Uploading->value,
-                        ':uploaded' => MediaStatus::Uploaded->value,
-                        ':processing' => MediaStatus::Processing->value,
-                    ],
-                )->execute();
-
-                if ($affected === 0) {
-                    throw new MediaError(409, 'already_ready');
-                }
-
-                $db->createCommand(
-                    'DELETE FROM media.upload_sessions WHERE asset_id = CAST(:id AS uuid)',
-                    [':id' => $id],
-                )->execute();
-
-                $processing?->enqueue($id);
+                $service->completeDirectUpload($scope, $id, $verifiedMime);
 
                 return $responses->success([
                     'id' => $id,
@@ -242,11 +217,8 @@ final readonly class MediaAction
                 if ($id === null) {
                     throw new MediaError(404, 'not_found');
                 }
-                if ($db === null) {
-                    throw new MediaError(503, 'database_unavailable');
-                }
 
-                $asset = $service->playableAsset($scope, $id, $variant, $authorizer);
+                $asset = $service->playableAsset($scope, $id, $verified['variant'] ?? null, $authorizer);
 
                 if ($storage === null) {
                     throw new MediaError(503, 'storage_unavailable');
@@ -311,12 +283,13 @@ final readonly class MediaAction
 
             $body = $request->getParsedBody();
             $body = is_array($body) ? $body : [];
-            $query = $request->getQueryParams();
 
             /** @var array<string, mixed>|null $meta */
             $meta = isset($body['metadata']) && is_array($body['metadata']) ? $body['metadata'] : null;
 
             $result = match ($operation) {
+                'create_folder' => $service->createFolder($scope, self::folderPath($body)),
+                'delete_folder' => $service->deleteFolder($scope, self::folderPath($query)),
                 'reserve' => $service->reserveUpload(
                     $scope,
                     (string) ($body['kind'] ?? ''),
@@ -324,6 +297,7 @@ final readonly class MediaAction
                     (string) ($body['mime'] ?? ''),
                     (int) ($body['sizeBytes'] ?? 0),
                     (string) ($body['sha256'] ?? ''),
+                    array_key_exists('folderPath', $body) ? self::folderPath($body) : '',
                 ),
                 'confirm' => $service->confirmUpload(
                     $scope,
@@ -342,20 +316,20 @@ final readonly class MediaAction
                 'move' => $service->moveAsset(
                     $scope,
                     $id ?? throw new MediaError(404, 'not_found'),
-                    (string) ($body['folderPath'] ?? ''),
+                    self::folderPath($body),
                 ),
                 'copy' => $service->copyAsset(
                     $scope,
                     $id ?? throw new MediaError(404, 'not_found'),
-                    isset($body['folderPath']) && is_string($body['folderPath']) ? $body['folderPath'] : null,
+                    array_key_exists('folderPath', $body) ? self::folderPath($body) : null,
                 ),
                 'reprocess' => $service->reprocess(
                     $scope,
                     $id ?? throw new MediaError(404, 'not_found'),
                 ),
-                'get' => (static function () use ($service, $scope, $id, $organizationId, $personId, $authorizer): array {
+                'get' => (static function () use ($service, $scope, $id, $authorizer): array {
                     $targetId = $id ?? throw new MediaError(404, 'not_found');
-                    $service->assertReadAccess($organizationId, $personId, $targetId, $authorizer);
+                    $service->assertReadAccess($scope, $targetId, $authorizer);
                     return $service->asset($scope, $targetId) ?? throw new MediaError(404, 'not_found');
                 })(),
                 'playback' => $service->playbackUrl(
@@ -370,9 +344,18 @@ final readonly class MediaAction
             };
 
             return $responses->success($result);
-        } catch (MediaError $error) {
+        } catch (ExternalSessionUnavailableException) {
+            return $responses->error(ApiMessage::AUTH_LOGIN_UNAVAILABLE, httpCode: Status::SERVICE_UNAVAILABLE);
+        } catch (MediaError|HttpError $error) {
             return $responses->error($error->reason, $error->status);
         }
+    }
+
+    /** @param array<array-key,mixed> $input */
+    private static function folderPath(array $input): string
+    {
+        $path = $input['folderPath'] ?? null;
+        return is_string($path) ? $path : throw new MediaError(422, 'invalid_folder_path');
     }
 
     /** @return resource */

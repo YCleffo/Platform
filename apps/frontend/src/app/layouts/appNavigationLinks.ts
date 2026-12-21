@@ -1,15 +1,13 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { Building2, Eye, Layers, Settings, ShieldCheck, Tag } from '@/shared/ui/icons';
+import { Eye, Monitor, Settings, ShieldCheck } from '@/shared/ui/icons';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useAccountStore } from '@/core/account/accountStore';
-import { useAuthStore } from '@/core/auth/authStore';
+import { usePlatformSession } from '@/core/auth/platformSession';
 import type { NavigationItem } from '@/shared/navigation/activeRoute';
-import {
-  workspaceChatDestination,
-  workspaceDestinations,
-} from '@/modules/workspace/workspaceNavigation';
+import { useWorkspaceMenuLinks } from '@/modules/workspace/workspaceNavigation';
+import { interfaceRouteName } from '@/modules/settings/interfaceRoutes';
 
 export type MenuLink = NavigationItem;
 
@@ -20,12 +18,26 @@ export interface MenuGroup {
   activeRoute?: string;
 }
 
+export function useInterfaceSettingsLink() {
+  const route = useRoute();
+  const session = usePlatformSession();
+  const { t } = useI18n();
+  return computed(() => ({
+    routeName: interfaceRouteName(
+      route.meta.interfaceScope === 'operator' && !session.hasOperatorAccess ? 'operator' : undefined,
+      'settings-appearance',
+    ),
+    label: t('nav.interfaceSettings'),
+    icon: Monitor,
+  }));
+}
+
 export function usePersonalSettingsLinks() {
-  const auth = useAuthStore();
+  const session = usePlatformSession();
   const adminAuth = useAdminAuthStore();
   const { t } = useI18n();
   return computed<MenuLink[]>(() => [
-    ...(auth.isAuthenticated
+    ...(session.hasPersonalAccount
       ? [
           {
             label: t('nav.security'),
@@ -52,11 +64,9 @@ export function usePersonalSettingsLinks() {
   ]);
 }
 
-export function useMobileMenuLinks() {
-  const adminAuth = useAdminAuthStore();
+export function useSiteNavigationLinks() {
   const accountStore = useAccountStore();
   const route = useRoute();
-  const { t } = useI18n();
 
   const accountId = computed(() =>
     typeof route.params.accountId === 'string' ? route.params.accountId : null,
@@ -65,75 +75,13 @@ export function useMobileMenuLinks() {
     accountStore.accountDetail?.id === accountId.value ? accountStore.accountDetail : null,
   );
 
-  const workspaceLinks = computed<MenuLink[]>(() => {
-    if (!adminAuth.isAuthenticated) return [];
-    return [...workspaceDestinations, workspaceChatDestination].map(
-      ({ routeName, labelKey, menuLabelKey, icon }) => ({
-        label: t(menuLabelKey ?? labelKey),
-        routeName,
-        icon,
-      }),
-    );
-  });
-
-  const accountLinks = computed<MenuLink[]>(() => {
-    if (accountId.value === null || detail.value === null) {
-      return [];
-    }
-    const links: MenuLink[] = [];
-    if (detail.value.permissions.view_members) {
-      links.push({
-        label: t('account.members'),
-        to: { name: 'account-members', params: { accountId: accountId.value } },
-        routeName: 'account-members',
-        icon: Building2,
-      });
-    }
-    if (detail.value.permissions.manage_members) {
-      links.push({
-        label: t('invitations.title'),
-        to: { name: 'account-invitations', params: { accountId: accountId.value } },
-        routeName: 'account-invitations',
-        icon: Eye,
-      });
-    }
-    if (detail.value.permissions.manage_billing) {
-      links.push({
-        label: t('billing.title'),
-        to: { name: 'account-billing', params: { accountId: accountId.value } },
-        routeName: 'account-billing',
-        icon: Tag,
-      });
-    }
-    links.push({
-      label: t('usage.title'),
-      to: { name: 'account-usage', params: { accountId: accountId.value } },
-      routeName: 'account-usage',
-      icon: Layers,
-    });
-    links.push({
-      label: t('analytics.title'),
-      to: { name: 'account-analytics', params: { accountId: accountId.value } },
-      routeName: 'account-analytics',
-      icon: Layers,
-    });
-    if (detail.value.permissions.manage_members) {
-      links.push({
-        label: t('audit.title'),
-        to: { name: 'account-audit', params: { accountId: accountId.value } },
-        routeName: 'account-audit',
-        icon: ShieldCheck,
-      });
-    }
-    return links;
-  });
+  const workspaceLinks = useWorkspaceMenuLinks();
 
   const personalLinks = usePersonalSettingsLinks();
 
   return {
     detail,
     workspaceLinks,
-    accountLinks,
     personalLinks,
   };
 }

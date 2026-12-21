@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
+import CoreSignInView from '@/modules/admin/CoreSignInView.vue';
+import { platformRedirect } from '@/app/router/redirect';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAsyncAction } from '@/shared/composables/useAsyncAction';
 import { useForm } from '@/shared/composables/useForm';
@@ -10,9 +12,7 @@ import AppSignInForm from '@/shared/ui/surfaces/AppSignInForm.vue';
 const auth = useAuthStore();
 const router = useRouter();
 const route = useRoute();
-const redirectTarget = computed(() =>
-  typeof route.query.redirect === 'string' ? route.query.redirect : null,
-);
+const redirectTarget = computed(() => platformRedirect(route.query.redirect, router));
 let controller = new AbortController();
 const usePasskey = ref(false);
 const passkeySubmitted = ref(false);
@@ -60,10 +60,12 @@ async function onSubmit(passkey = false): Promise<void> {
 </script>
 
 <template>
+  <CoreSignInView v-if="route.name === 'admin-login'" />
   <AppSignInForm
+    v-else
     v-model:email="form.values.email"
     v-model:password="form.values.password"
-    :title="$t('auth.signIn')"
+    :title="$t('auth.platformSignIn')"
     :error="message"
     email-id="login-email"
     password-id="login-password"
@@ -88,6 +90,11 @@ async function onSubmit(passkey = false): Promise<void> {
       </p>
     </template>
     <template #footer>
+      <RouterLink
+        :to="{ name: 'admin-login', query: redirectTarget ? { redirect: redirectTarget } : {} }"
+      >
+        {{ $t('auth.organizationSignIn') }}
+      </RouterLink>
       <RouterLink :to="{ name: 'password-reset-request' }">
         {{ $t('auth.forgotPassword') }}
       </RouterLink>

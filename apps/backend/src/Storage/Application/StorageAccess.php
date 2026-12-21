@@ -14,7 +14,28 @@ final readonly class StorageAccess
     public function __construct(
         private ModuleRepository $modules,
         private EducationAccess $educationAccess,
+        private StorageStore $store,
     ) {}
+
+    /**
+     * A file change must still invalidate the student's list after a move to trash.
+     * @param list<string> $ids
+     * @return list<string>
+     */
+    public function visibleFileIds(AuthenticatedIdentity $identity, string $organization, array $ids, bool $includeDeleted = false): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        try {
+            return $this->store->visibleFileIds($this->studentScope($identity, $organization), $ids, $includeDeleted);
+        } catch (StorageError $error) {
+            if (!in_array($error->status, [403, 404], true)) {
+                throw $error;
+            }
+            return [];
+        }
+    }
 
     public function studentScope(AuthenticatedIdentity $identity, string $organizationId): StorageScope
     {

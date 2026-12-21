@@ -94,6 +94,10 @@ export function useFileViewer() {
   onScopeDispose(close);
   return {
     close,
+    currentId: () =>
+      session.value && session.value === owned
+        ? session.value.files[session.value.index]?.id
+        : undefined,
     open(file: ViewerFile, collection: ViewerFile[] = []) {
       const index = collection.findIndex((entry) => entry.id === file.id);
       owned = index < 0 ? { files: [file], index: 0 } : { files: collection.slice(), index };

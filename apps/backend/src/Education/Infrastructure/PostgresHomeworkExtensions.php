@@ -6,6 +6,7 @@ namespace App\Education\Infrastructure;
 
 use App\Activity\Application\ActivityPluginRegistry;
 use App\Activity\Application\ActivityPayload;
+use App\Core\Account\Application\AccountRepository;
 use App\Education\Application\{AchievementService, ActivityCode, ActivityResultView, EducationAccess, EducationError, EducationStore, HomeworkExtensions, Input, Scope};
 use App\Notifications\Application\NotificationsService;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -23,6 +24,7 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         private ActivityAwardNotifications $awards,
         private ParentNotifications $parents,
         private NotificationsService $notifications,
+        private AccountRepository $accounts,
     ) {}
 
     public function validateSubmission(Scope $scope, array $assignment, array $submission): ?string
@@ -119,16 +121,15 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
     public function submissionView(Scope $scope, array $assignment, array $submission): array
     {
         $reviews = [];
+        $teacherNames = [];
         foreach ($submission['reviews'] ?? [] as $entry) {
             $review = ActivityPayload::assoc($entry);
-            $person = $this->db->createCommand(
-                'SELECT a.person_id::text
-                 FROM education.homework_reviews r
-                 JOIN core.accounts a ON a.id = r.teacher_account_id
-                 WHERE r.id = CAST(:id AS uuid)',
-                [':id' => $review['id']],
-            )->queryScalar();
-            $review['reviewerName'] = is_string($person) ? ($this->access->personName($person) ?? '') : '';
+            $teacher = PostgresValue::text($review['teacherAccountId']);
+            if (!array_key_exists($teacher, $teacherNames)) {
+                $person = $this->accounts->findById($teacher)?->personId;
+                $teacherNames[$teacher] = $person === null ? null : $this->access->personName($person);
+            }
+            $review['teacherName'] = $teacherNames[$teacher];
             $reviews[] = $review;
         }
         $submission['reviews'] = $reviews;

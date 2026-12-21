@@ -8,17 +8,16 @@ import { useUnsavedChangesGuard } from '@/shared/composables/useUnsavedChangesGu
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
-import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import AppUnsavedChangesDialog from '@/shared/ui/overlays/AppUnsavedChangesDialog.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
-import AppSettingsPage from '@/shared/ui/settings/AppSettingsPage.vue';
+import CoreProfileLayout from '@/modules/admin/profile/CoreProfileLayout.vue';
 import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
 import { useEducationMutation, useEducationFeedback } from './resources';
 import { useEducationI18n } from './i18n';
-import AppAvatar from '@/shared/ui/surfaces/AppAvatar.vue';
+import AppProfileAvatarField from '@/shared/ui/settings/AppProfileAvatarField.vue';
 import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
@@ -123,14 +122,8 @@ async function reconcile(): Promise<void> {
 }
 </script>
 <template>
-  <AppSettingsPage
-    :title="t('navigation.profile')"
-    active="profile"
-    :items="[]"
-    :label="t('navigation.profile')"
-    :save-state="saved ? 'saved' : 'idle'"
-  >
-    <AppSettingsSection :title="t('education.profile')">
+  <CoreProfileLayout :save-state="saved ? 'saved' : 'idle'">
+    <AppSettingsSection :title="t('education.classIdentity')">
       <AppFormPage
         width="full"
         :action-error="actionError"
@@ -141,12 +134,25 @@ async function reconcile(): Promise<void> {
         :submit-label="t('education.save')"
         @submit="save"
       >
-        <AppAvatar
+        <AppProfileAvatarField
+          v-model="file"
           :src="avatarImage.data.value"
           :name="workspace.header?.displayName"
           :label="t('education.avatar')"
-          size="l"
-        />
+          :hint="t('education.avatarFileHint')"
+          :disabled="disabled"
+          :busy="busy"
+        >
+          <template #remove>
+            <AppCheckbox
+              v-if="avatar"
+              id="education-remove-avatar"
+              v-model="removeAvatar"
+              :label="t('education.removeAvatar')"
+              :disabled="disabled"
+            />
+          </template>
+        </AppProfileAvatarField>
         <AppSettingsRow
           v-slot="{ labelId }"
           :label="t('education.displayName')"
@@ -163,22 +169,6 @@ async function reconcile(): Promise<void> {
             :disabled="disabled"
           />
         </AppSettingsRow>
-        <AppFileDropzone
-          v-model="file"
-          compact
-          accept="image/png,image/jpeg,image/webp"
-          :label="t('education.avatar')"
-          :hint="t('education.avatarFileHint')"
-          :disabled="disabled"
-          :busy="busy"
-        />
-        <AppCheckbox
-          v-if="avatar"
-          id="education-remove-avatar"
-          v-model="removeAvatar"
-          :label="t('education.removeAvatar')"
-          :disabled="disabled"
-        />
         <AppButton
           v-if="uncertain"
           type="button"
@@ -199,7 +189,7 @@ async function reconcile(): Promise<void> {
     <AppSettingsSection :title="t('education.appearance')">
       <ThemePreferenceField />
     </AppSettingsSection>
-  </AppSettingsPage>
+  </CoreProfileLayout>
   <AppUnsavedChangesDialog
     v-model="discardOpen"
     @discard="confirmDiscard"

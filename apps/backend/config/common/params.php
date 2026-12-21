@@ -109,6 +109,7 @@ return [
     'auditEventDefinitions' => $auditEventDefinitions,
     'runtimeTrustedEntitlementKeys' => json_decode($envOr('RUNTIME_ENTITLEMENT_TRUSTED_KEYS', '{}'), true, 16, JSON_THROW_ON_ERROR),
     'runtimeControlPlaneUrl' => $envOr('CONTROL_PLANE_URL', ''),
+    'workspaceIdentityOrigin' => $envOr('WORKSPACE_IDENTITY_ORIGIN', ''),
     'runtimeDeploymentCredentialReference' => $envOr('CONTROL_PLANE_DEPLOYMENT_CREDENTIAL_REF', ''),
     'application' => require __DIR__ . '/application.php',
 

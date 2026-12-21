@@ -11,6 +11,7 @@ use App\Core\Privacy\Application\LawfulProcessingBasisContributorRegistry;
 use App\Core\Privacy\Application\LawfulProcessingBasisResolver;
 use App\Core\Privacy\Application\LegalHoldService;
 use App\Core\Privacy\Application\PrivacyDeadlinePolicy;
+use App\Core\Privacy\Application\PrivacyResourceUsePolicy;
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
 use App\Core\Privacy\Application\RetentionDependencyContributorRegistry;
 use App\Core\Privacy\Application\RetentionEvaluator;
@@ -211,6 +212,15 @@ final readonly class PrivacyRetentionB3Cest
             $block = new ProcessingBlockService($db, $clock, $purposes, $container->get(AuditService::class));
             $block->createBlock($actor, $subject, 'purpose', 'b3.delete', null, null, 'termination_review');
             assertTrue($block->isBlocked($subject, 'b3.delete'));
+            $another = (string) $db->createCommand(
+                "INSERT INTO core.persons (given_name, family_name) VALUES ('Another', 'Subject') RETURNING id::text",
+            )->queryScalar();
+            $use = new PrivacyResourceUsePolicy($block, $purposes);
+            $resources = [$subject => $subject, $another => $another];
+            assertFalse($use->allowed($subject, 'core.person', $subject, 'identity'));
+            assertSame([$another => $another], $use->allowedResources($resources, 'core.person', 'identity'));
+            assertSame($resources, $use->allowedResources($resources, 'core.person', 'preferences'));
+            assertSame([], $use->allowedResources([], 'core.person', 'identity'));
             assertTrue($hold->release($actor, $id, 'review_complete'));
             assertFalse($hold->release($actor, $id, 'review_complete'));
             assertSame('eligible_delete', $evaluator->evaluate($delete)->code);

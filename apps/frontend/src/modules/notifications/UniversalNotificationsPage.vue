@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
-import WorkspaceNavigation from '@/modules/workspace/WorkspaceNavigation.vue';
 import { notificationsApi } from '@/shared/api/notificationsApi';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -25,25 +24,20 @@ const activeOrg = computed({
 });
 
 watch(
-  [() => route.query.delivery, coreAdminSessionEpoch],
-  async ([token], _, onCleanup) => {
-    if (typeof token !== 'string') return;
+  [() => route.query.delivery, coreAdminSessionEpoch, canUse],
+  async ([token, , authorized], _, onCleanup) => {
+    if (typeof token !== 'string' || !authorized) return;
     const request = new AbortController();
     onCleanup(() => request.abort());
     try {
       const result = await notificationsApi.resolvePushClick(token, request.signal);
       if (request.signal.aborted) return;
       operations.setOrganizationId(result.organizationId);
-      const roles = auth.identity?.roles ?? [];
-      const isStudentOnly =
-        roles.includes('education.student') &&
-        !roles.some((role) => role === 'core.admin' || role.startsWith('education.teacher'));
-      const roomsPath = result.parentStudentId
-        ? '/parent/messages'
-        : isStudentOnly
-          ? '/student/messages'
-          : '/chat';
-      const path = notificationTarget(result.item, router, roomsPath);
+      const path = notificationTarget(result.item, router, {
+        organizationId: result.organizationId,
+        parentStudentId: result.parentStudentId,
+        student: auth.can('education.student.use') && !auth.can('education.schedule.manage'),
+      });
       if (path) {
         if (!result.item.readAt && !result.item.archivedAt) {
           void notificationsApi
@@ -63,35 +57,29 @@ watch(
 </script>
 
 <template>
-  <AppPage
-    width="wide"
-    :contained-body="Boolean(activeOrg && personId && canUse)"
+  <NotificationsCenterView
+    v-if="activeOrg && personId && canUse"
+    :organization-id="activeOrg"
+    :person-id="personId"
+    :heading-level="1"
   >
-    <template #navigation>
-      <WorkspaceNavigation />
-    </template>
-    <NotificationsCenterView
-      v-if="activeOrg && personId && canUse"
-      :organization-id="activeOrg"
-      :person-id="personId"
-      :heading-level="1"
-    >
-      <template #context>
-        <AppDropdown
-          v-if="operations.organizations.length > 1"
-          v-model="activeOrg"
-          :label="$t('workspace.organizationLabel')"
-          :options="operations.organizations.map((org) => ({ value: org.id, label: org.name }))"
-          show-label
-        />
-      </template>
-    </NotificationsCenterView>
-    <template v-else>
-      <AppPageHeader
-        :title="$t('nav.notifications')"
-        title-visually-hidden
+    <template #context>
+      <AppDropdown
+        v-if="operations.organizations.length > 1"
+        v-model="activeOrg"
+        :label="$t('workspace.organizationLabel')"
+        :options="operations.organizations.map((org) => ({ value: org.id, label: org.name }))"
+        show-label
       />
-      <AppEmptyState :title="$t('workspace.notificationsNoScope')" />
     </template>
+  </NotificationsCenterView>
+  <AppPage
+    v-else
+    width="wide"
+  >
+    <template #header>
+      <AppPageHeader :title="$t('nav.notifications')" />
+    </template>
+    <AppEmptyState :title="$t('workspace.notificationsNoScope')" />
   </AppPage>
 </template>

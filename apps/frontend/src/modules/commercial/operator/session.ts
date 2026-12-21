@@ -10,7 +10,13 @@ export interface OperatorIdentity {
   catalog: boolean;
 }
 // An independent memory-only session. Never import customer/Core stores or their tokens here.
-const tokens = ref<SessionTokens | null>(null);
+type ScopedAccess = { access_token: string };
+type WorkspaceOperator = {
+  userId: string;
+  issue: () => Promise<ScopedAccess>;
+};
+let workspace: WorkspaceOperator | null = null;
+const tokens = ref<SessionTokens | ScopedAccess | null>(null);
 export const operatorIdentity = ref<OperatorIdentity | null>(null);
 export const operatorEpoch = ref(0);
 export const operatorChallenge = ref('');
@@ -25,6 +31,7 @@ function isTokens(value: unknown): value is SessionTokens {
 export function clearOperator(): void {
   operatorEpoch.value++;
   tokens.value = null;
+  workspace = null;
   operatorIdentity.value = null;
   operatorChallenge.value = '';
 }
@@ -64,12 +71,19 @@ const rawOperatorHttp = createHttpClient({
   getSessionEpoch: () => operatorEpoch.value,
   onUnauthorized: clearOperator,
   refreshTokens: async (expected) => {
-    const refresh = tokens.value?.refresh_token;
-    if (!refresh) return { status: 'expired' };
+    const source = workspace;
+    const previous = tokens.value;
+    if (!previous) return { status: 'expired' };
     try {
-      const value = await auth('/refresh', { refresh_token: refresh });
-      if (expected !== operatorEpoch.value || tokens.value?.refresh_token !== refresh)
-        return { status: 'stale' };
+      if (source) {
+        const grant = await source.issue();
+        if (expected !== operatorEpoch.value || source !== workspace) return { status: 'stale' };
+        tokens.value = grant;
+        return { status: 'refreshed', tokens: grant };
+      }
+      if (!('refresh_token' in previous)) return { status: 'expired' };
+      const value = await auth('/refresh', { refresh_token: previous.refresh_token });
+      if (expected !== operatorEpoch.value || tokens.value !== previous) return { status: 'stale' };
       if (!isTokens(value)) throw new ApiResponseError('/auth/refresh');
       tokens.value = value;
       return { status: 'refreshed', tokens: value };
@@ -159,6 +173,25 @@ async function establish(
   if (epoch !== operatorEpoch.value) throw new SupersededOperationError();
   if (!isTokens(value)) throw new ApiResponseError('/auth/login');
   tokens.value = value;
+  return verifyAccess(epoch, onVerified);
+}
+
+// A scoped credential is issued only on entry to the operator area. The account
+// client retains the browser cookie and the server checks all operator assignments.
+export async function openOperatorWorkspace(source: WorkspaceOperator): Promise<void> {
+  clearOperator();
+  const epoch = operatorEpoch.value;
+  const grant = await source.issue();
+  if (epoch !== operatorEpoch.value) throw new SupersededOperationError();
+  workspace = source;
+  tokens.value = grant;
+  return verifyAccess(epoch);
+}
+
+async function verifyAccess(
+  epoch: number,
+  onVerified?: () => Promise<void> | undefined,
+): Promise<void> {
   try {
     const identity = await operatorHttp.get<OperatorIdentity>('/operator/me', {
       retryTransient: false,
@@ -166,6 +199,7 @@ async function establish(
     if (epoch !== operatorEpoch.value) throw new SupersededOperationError();
     if (
       !identity?.user?.id ||
+      (workspace && identity.user.id !== workspace.userId) ||
       typeof identity.user.email !== 'string' ||
       typeof identity.privacy !== 'boolean' ||
       typeof identity.finance !== 'boolean' ||
@@ -179,7 +213,7 @@ async function establish(
     operatorChallenge.value = '';
   } catch (error) {
     if (epoch === operatorEpoch.value) {
-      const token = tokens.value?.access_token;
+      const token = workspace ? null : tokens.value?.access_token;
       clearOperator();
       if (token) {
         try {
@@ -252,7 +286,7 @@ export async function verifyOperator(
   await establish(value, epoch, onVerified);
 }
 export async function logoutOperator(): Promise<void> {
-  const token = tokens.value?.access_token;
+  const token = workspace ? null : tokens.value?.access_token;
   clearOperator();
   if (token) await revokeOperatorToken(token);
 }

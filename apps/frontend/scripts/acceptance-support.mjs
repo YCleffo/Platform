@@ -121,8 +121,8 @@ export function provider(change = null) {
   const program = '$p=$argv[1];$f=fopen($p,"c+");flock($f,LOCK_EX);$v=stream_get_contents($f);$s=$v?json_decode($v,true,flags:JSON_THROW_ON_ERROR):[];$c=json_decode(stream_get_contents(STDIN),true,flags:JSON_THROW_ON_ERROR);if(is_array($c)){$s=array_replace_recursive($s,$c);rewind($f);ftruncate($f,0);fwrite($f,json_encode($s,JSON_THROW_ON_ERROR));}echo json_encode($s,JSON_THROW_ON_ERROR);flock($f,LOCK_UN);fclose($f);';
   return JSON.parse(docker(['exec', '-i', appContainer, ...php(), '-r', program, path], JSON.stringify(change)));
 }
-export async function api(path, { method = 'GET', body, token, expected = 200, key } = {}) {
-  const headers = { Accept: 'application/json' };
+export async function api(path, { method = 'GET', body, token, expected = 200, key, headers: extraHeaders } = {}) {
+  const headers = { ...extraHeaders, Accept: 'application/json' };
   if (token) headers.Authorization = 'Bearer ' + token;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (key) headers['Idempotency-Key'] = key;

@@ -24,7 +24,7 @@ export interface RequestOptions {
 type ReadOptions = Omit<RequestOptions, 'method' | 'body'>;
 
 export type RefreshOutcome =
-  | { status: 'refreshed'; tokens: SessionTokens }
+  | { status: 'refreshed'; tokens: SessionTokens | Pick<SessionTokens, 'access_token'> }
   | { status: 'stale' }
   | { status: 'expired' }
   | { status: 'unavailable'; error: Error };

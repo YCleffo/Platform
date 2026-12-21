@@ -28,16 +28,30 @@ const open = computed({
   },
 });
 
+const history = computed(() =>
+  [
+    {
+      failed: true,
+      title: t('workspace.opsFailed'),
+      rows: operations.failedOperations,
+      uploads: operations.failedUploads,
+    },
+    {
+      failed: false,
+      title: t('workspace.opsCompleted'),
+      rows: operations.completedOperations,
+      uploads: operations.finishedUploads,
+    },
+  ].filter((group) => group.rows.length || group.uploads.length),
+);
+
 const hasAnyItems = computed(
   () =>
     operations.runningUploads.length > 0 ||
     operations.runningOperations.length > 0 ||
     operations.undoableOperations.length > 0 ||
     operations.scheduledOperations.length > 0 ||
-    operations.failedOperations.length > 0 ||
-    operations.failedUploads.length > 0 ||
-    operations.completedOperations.length > 0 ||
-    operations.finishedUploads.length > 0,
+    history.value.length > 0,
 );
 
 async function handleUndo(opId: string): Promise<void> {
@@ -63,7 +77,8 @@ async function handleCancelOp(opId: string): Promise<void> {
 async function handleRetryOp(opId: string): Promise<void> {
   try {
     const op = await operations.retryOperation(opId);
-    if (op) toast.info(operationStatusLabel(op.status));
+    if (op?.status === 'failed') toast.error(operationError(op.errorCode));
+    else if (op) toast.info(operationStatusLabel(op.status));
   } catch (caught) {
     const message = resolveErrorMessage(caught);
     if (message) toast.error(message);
@@ -85,7 +100,8 @@ async function saveUpload(uploadId: string): Promise<void> {
 watch(
   open,
   (isOpen) => {
-    if (isOpen) void operations.syncOperations();
+    if (isOpen && !operations.loading && operations.historyAllowed)
+      void operations.syncOperations();
   },
   { immediate: true },
 );
@@ -100,6 +116,7 @@ watch(
   >
     <template #header-actions>
       <AppIconButton
+        v-if="operations.historyAllowed"
         :label="$t('workspace.opsRefresh')"
         :disabled="operations.loading"
         @click="operations.syncOperations()"
@@ -201,7 +218,7 @@ watch(
             size="s"
           />
           <div
-            v-if="op.canCancel !== false"
+            v-if="op.canCancel"
             class="ops-drawer__card-actions"
           >
             <AppButton
@@ -293,7 +310,7 @@ watch(
             {{ formatDateTime(op.scheduledFor, locale, auth.identity?.timezone ?? undefined) }}
           </time>
           <div
-            v-if="op.canCancel !== false"
+            v-if="op.canCancel"
             class="ops-drawer__card-actions"
           >
             <AppButton
@@ -309,48 +326,99 @@ watch(
         </article>
       </section>
 
-      <!-- Failed -->
       <section
-        v-if="operations.failedOperations.length > 0 || operations.failedUploads.length > 0"
+        v-for="group in history"
+        :key="group.failed ? 'failed' : 'finished'"
         class="ops-drawer__section"
       >
-        <h3 class="ops-drawer__section-title">{{ $t('workspace.opsFailed') }}</h3>
+        <div class="ops-drawer__section-head">
+          <h3 class="ops-drawer__section-title">{{ group.title }}</h3>
+          <AppButton
+            v-if="!group.failed"
+            size="s"
+            variant="ghost"
+            @click="operations.clearCompleted()"
+          >
+            {{ $t('workspace.opsClearCompleted') }}
+          </AppButton>
+        </div>
         <article
-          v-for="upload in operations.failedUploads"
+          v-for="upload in group.uploads"
           :key="upload.id"
-          class="ops-drawer__card ops-drawer__card--failed"
+          class="ops-drawer__card"
+          :class="{ 'ops-drawer__card--failed': group.failed }"
         >
           <div class="ops-drawer__card-head">
             <strong class="ops-drawer__card-title">{{ upload.label }}</strong>
-            <AppBadge variant="danger">{{ $t('workspace.opsFailedLabel') }}</AppBadge>
+            <AppBadge
+              :variant="
+                group.failed ? 'danger' : upload.status === 'cancelled' ? 'neutral' : 'success'
+              "
+            >
+              {{ operationStatusLabel(upload.status) }}
+            </AppBadge>
+            <AppButton
+              v-if="group.failed"
+              icon="close"
+              :label="$t('common.close')"
+              size="s"
+              variant="ghost"
+              @click="operations.dismissUpload(upload.id)"
+            />
           </div>
           <p
-            v-if="upload.error"
+            v-if="group.failed && upload.error"
             class="ops-drawer__error"
           >
             {{ upload.error }}
           </p>
+          <AppButton
+            v-if="operations.canSaveUpload(upload)"
+            variant="secondary"
+            size="s"
+            :loading="operations.isOperationBusy(upload.id)"
+            @click="saveUpload(upload.id)"
+          >
+            {{ $t('workspace.saveToHistory') }}
+          </AppButton>
         </article>
         <article
-          v-for="op in operations.failedOperations"
+          v-for="op in group.rows"
           :key="op.id"
-          class="ops-drawer__card ops-drawer__card--failed"
-          data-testid="operations-failed-item"
+          class="ops-drawer__card"
+          :class="{ 'ops-drawer__card--failed': group.failed }"
+          :data-testid="group.failed ? 'operations-failed-item' : 'operations-completed-item'"
         >
           <div class="ops-drawer__card-head">
             <strong class="ops-drawer__card-title">
               {{ operationTitle(op.actionCode, op.title) }}
             </strong>
-            <AppBadge variant="danger">{{ operationStatusLabel(op.status) }}</AppBadge>
+            <AppBadge
+              :variant="
+                group.failed
+                  ? 'danger'
+                  : op.status === 'cancelled' || op.status === 'undone'
+                    ? 'neutral'
+                    : 'success'
+              "
+            >
+              {{ operationStatusLabel(op.status === 'undoable' ? 'completed' : op.status) }}
+            </AppBadge>
           </div>
           <p
-            v-if="op.errorCode || op.errorMessage"
+            v-if="group.failed"
             class="ops-drawer__error"
           >
             {{ operationError(op.errorCode) }}
           </p>
+          <span
+            v-if="op.entityType === 'workspace.upload'"
+            class="text-muted"
+          >
+            {{ formatDateTime(op.createdAt, locale, auth.identity?.timezone ?? undefined) }}
+          </span>
           <div
-            v-if="op.canRetry !== false"
+            v-if="op.canRetry"
             class="ops-drawer__card-actions"
           >
             <AppButton
@@ -365,68 +433,14 @@ watch(
           </div>
         </article>
       </section>
-
-      <!-- Completed & History -->
-      <section
-        v-if="operations.completedOperations.length > 0 || operations.finishedUploads.length > 0"
-        class="ops-drawer__section"
+      <AppButton
+        v-if="operations.hasMoreOperations"
+        variant="secondary"
+        :loading="operations.loading"
+        @click="operations.syncOperations(true)"
       >
-        <div class="ops-drawer__section-head">
-          <h3 class="ops-drawer__section-title">{{ $t('workspace.opsCompleted') }}</h3>
-          <AppButton
-            size="s"
-            variant="ghost"
-            @click="operations.clearCompleted()"
-          >
-            {{ $t('workspace.opsClearCompleted') }}
-          </AppButton>
-        </div>
-        <article
-          v-for="upload in operations.finishedUploads"
-          :key="upload.id"
-          class="ops-drawer__card"
-        >
-          <div class="ops-drawer__card-head">
-            <strong class="ops-drawer__card-title">{{ upload.label }}</strong>
-            <AppBadge :variant="upload.status === 'cancelled' ? 'neutral' : 'success'">
-              {{
-                upload.status === 'cancelled'
-                  ? $t('workspace.opsCancelledLabel')
-                  : $t('workspace.opsCompletedLabel')
-              }}
-            </AppBadge>
-          </div>
-          <AppButton
-            v-if="operations.canSaveUpload(upload)"
-            variant="secondary"
-            size="s"
-            :loading="operations.isOperationBusy(upload.id)"
-            @click="saveUpload(upload.id)"
-          >
-            {{ $t('workspace.saveToHistory') }}
-          </AppButton>
-        </article>
-        <article
-          v-for="op in operations.completedOperations"
-          :key="op.id"
-          class="ops-drawer__card"
-        >
-          <div class="ops-drawer__card-head">
-            <strong class="ops-drawer__card-title">
-              {{ operationTitle(op.actionCode, op.title) }}
-            </strong>
-            <AppBadge :variant="op.status === 'completed' ? 'success' : 'neutral'">
-              {{ operationStatusLabel(op.status) }}
-            </AppBadge>
-          </div>
-          <span
-            v-if="op.entityType === 'workspace.upload'"
-            class="text-muted"
-          >
-            {{ formatDateTime(op.createdAt, locale, auth.identity?.timezone ?? undefined) }}
-          </span>
-        </article>
-      </section>
+        {{ $t('workspace.moreOperations') }}
+      </AppButton>
     </div>
   </AppDialog>
 </template>

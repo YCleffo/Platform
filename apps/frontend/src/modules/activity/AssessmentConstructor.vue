@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
-import { useI18n } from 'vue-i18n';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import { ref } from 'vue';
 import QuestionBankDrawer from './components/QuestionBankDrawer.vue';
 import type { ActivityItem } from './activityApi';
 import { useAssessmentEditorModel } from './composables/useAssessmentEditorModel';
@@ -18,13 +19,13 @@ import AssessmentPreviewPane from './components/AssessmentPreviewPane.vue';
 
 const props = withDefaults(
   defineProps<{
-    assessmentId?: string;
+    initialActivity?: ActivityItem;
     organizationId: string;
     showBackButton?: boolean;
     headingLevel?: 1 | 2;
   }>(),
   {
-    assessmentId: undefined,
+    initialActivity: undefined,
     showBackButton: true,
     headingLevel: 1,
   },
@@ -37,18 +38,19 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
-const { t } = useI18n();
 const showVersions = ref(false);
 
-const model = useAssessmentEditorModel({ assessmentId: props.assessmentId });
+const model = useAssessmentEditorModel({ assessmentId: props.initialActivity?.id });
 const questionActions = useAssessmentQuestions(model.questions, model.isReadOnly);
 const persistence = useAssessmentPersistence({
   organizationId: props.organizationId,
+  initialActivity: props.initialActivity,
   model,
   questionActions,
   emit,
 });
-const { discardOpen, confirmDiscard } = useUnsavedChangesGuard(model.isDirty);
+const { discardOpen, confirmDiscard, requestDiscard } = useUnsavedChangesGuard(model.isDirty);
+defineExpose({ requestDiscard, busy: persistence.busy });
 
 const {
   currentId,
@@ -66,9 +68,7 @@ const {
   revealAnswersPolicy,
   gradingPolicy,
   questions,
-  loading,
   editingNewVersion,
-  isPublishedLocked,
   isReadOnly,
   isDirty,
   totalPoints,
@@ -76,12 +76,12 @@ const {
 
 const {
   saving,
+  busy,
   publishing,
   previewMode,
   showBankDrawer,
   toastMessage,
   errorMessage,
-  loadAssessment,
   saveDraft,
   publishTest,
   duplicateAsDraft,
@@ -89,44 +89,34 @@ const {
   importFromBank,
   saveToBank,
 } = persistence;
-
-watch(
-  () => props.assessmentId,
-  (newId) => {
-    if (newId !== currentId.value) {
-      currentId.value = newId;
-      void loadAssessment();
-    }
-  },
-);
-
-onMounted(() => {
-  void loadAssessment();
-});
 </script>
 
 <template>
-  <div class="edu-assessment-editor">
-    <AssessmentEditorHeader
-      :heading-level="props.headingLevel"
-      :current-id="currentId"
-      :status="status"
-      :version-number="versionNumber"
-      :is-dirty="isDirty"
-      :is-read-only="isReadOnly"
-      :is-published-locked="isPublishedLocked"
-      :preview-mode="previewMode"
-      :saving="saving"
-      :publishing="publishing"
-      :loading="loading"
-      :editing-new-version="editingNewVersion"
-      :show-back-button="props.showBackButton"
-      @back="emit('cancel')"
-      @toggle-preview="previewMode = !previewMode"
-      @toggle-versions="showVersions = !showVersions"
-      @save-draft="saveDraft"
-      @publish="publishTest"
-    />
+  <AppPage
+    width="full"
+    :embedded="props.headingLevel === 2"
+  >
+    <template #header>
+      <AssessmentEditorHeader
+        :heading-level="props.headingLevel"
+        :current-id="currentId"
+        :status="status"
+        :version-number="versionNumber"
+        :is-dirty="isDirty"
+        :is-read-only="isReadOnly"
+        :preview-mode="previewMode"
+        :saving="saving"
+        :publishing="publishing"
+        :busy="busy"
+        :editing-new-version="editingNewVersion"
+        :show-back-button="props.showBackButton"
+        @back="emit('cancel')"
+        @toggle-preview="previewMode = !previewMode"
+        @toggle-versions="showVersions = !showVersions"
+        @save-draft="saveDraft"
+        @publish="publishTest"
+      />
+    </template>
 
     <div
       v-if="toastMessage"
@@ -135,19 +125,16 @@ onMounted(() => {
     >
       {{ toastMessage }}
     </div>
-    <div
+    <AppContentState
       v-if="errorMessage"
-      class="app-notice app-notice--danger app-notice--flush"
-      role="alert"
-    >
-      {{ errorMessage }}
-    </div>
+      :error="errorMessage"
+      compact
+    />
 
     <AssessmentPublishBanner
       v-if="status === 'PUBLISHED'"
       :editing-new-version="editingNewVersion"
-      :saving="saving"
-      :publishing="publishing"
+      :busy="busy"
       @duplicate="duplicateAsDraft"
       @edit-new-version="editingNewVersion = true"
     />
@@ -159,15 +146,8 @@ onMounted(() => {
       @close="showVersions = false"
     />
 
-    <div
-      v-if="loading"
-      class="edu-loading-state"
-    >
-      {{ t('common.loading') }}
-    </div>
-
     <AssessmentPreviewPane
-      v-else-if="previewMode"
+      v-if="previewMode"
       :title="title"
       :description="description"
       :instructions="instructions"
@@ -183,12 +163,12 @@ onMounted(() => {
           v-model:title="title"
           v-model:description="description"
           v-model:instructions="instructions"
-          :is-read-only="isReadOnly"
+          :is-read-only="isReadOnly || busy"
         />
 
         <AssessmentQuestionList
           :questions="questions"
-          :is-read-only="isReadOnly"
+          :is-read-only="isReadOnly || busy"
           :total-points="totalPoints"
           :actions="questionActions"
           :on-save-to-bank="saveToBank"
@@ -206,7 +186,7 @@ onMounted(() => {
           v-model:shuffle-questions="shuffleQuestions"
           v-model:shuffle-options="shuffleOptions"
           v-model:open-practice="openPractice"
-          :is-read-only="isReadOnly"
+          :is-read-only="isReadOnly || busy"
         />
       </aside>
     </div>
@@ -217,7 +197,7 @@ onMounted(() => {
       @close="showBankDrawer = false"
       @select="importFromBank"
     />
-  </div>
+  </AppPage>
   <AppUnsavedChangesDialog
     v-model="discardOpen"
     @discard="confirmDiscard"
@@ -225,13 +205,6 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.edu-assessment-editor {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-  color: var(--text-1);
-}
-
 .edu-editor-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;

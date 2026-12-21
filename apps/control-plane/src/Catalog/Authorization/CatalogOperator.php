@@ -20,6 +20,7 @@ final readonly class CatalogOperator
             WHERE o.control_user_id = ?
                 AND o.revoked_at IS NULL
                 AND u.status = 'active'
+                AND u.archived_at IS NULL
             LIMIT 1
             SQL, [$controlUserId]) !== false;
     }

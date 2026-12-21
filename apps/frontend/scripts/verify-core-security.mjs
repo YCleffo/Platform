@@ -48,6 +48,11 @@ await context.route('**/api/**', async route => {
     if (enabled && statusRefreshGate) await statusRefreshGate.promise;
     data = { totpEnabled: enabled, verifiedAt: enabled ? now : null, recoveryCodesRemaining: remaining };
   }
+  else if (path === '/api/auth/me/password/change' && request.method() === 'POST') {
+    if (recent) return respond(403, { status: 'error', error: { code: 'auth.recent_required', message: 'recent authentication required' } });
+    mutations.push({ path, method: request.method(), body: request.postDataJSON() });
+    data = { message: 'updated' };
+  }
   else if (path === '/api/auth/sessions') { sessionReads += 1; data = sessions; }
   else if (path.startsWith('/api/auth/sessions/') && request.method() !== 'GET') {
     mutations.push({ path, method: request.method() });
@@ -101,14 +106,13 @@ try {
   await challenge.waitFor({ state: 'hidden' });
   states.push('direct entry keeps protected data hidden, focuses the challenge and leaves security on Escape');
   await page.setViewportSize({ width: 1440, height: 1000 });
-  const sidebar = page.locator('.admin .app-workspace-sidebar nav');
+  const sidebar = page.locator('.app-workspace-sidebar__nav');
   await sidebar.locator('a[href="/admin/modules"]').click();
   await page.waitForURL(url => url.pathname === '/admin/modules');
-  await page.locator('header [data-shell-profile]').click();
-  await page.getByRole('menuitem', { name: 'Security', exact: true }).click();
+  await shellAction(page, 'security', 'Security');
   await challenge.getByRole('button', { name: 'Close', exact: true }).click();
   await page.waitForURL(url => url.pathname === '/admin/modules');
-  await sidebar.locator('a[href="/admin/security"]').click();
+  await shellAction(page, 'security', 'Security');
   await recover.click();
   await page.waitForURL(url => url.pathname === '/admin/forgot-password');
   await page.locator('#core-recovery-email').waitFor();
@@ -127,14 +131,14 @@ try {
     return previous;
   });
   await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--ui-font-scale').trim() === '1.4');
-  await sidebar.locator('a[href="/admin/security"]').click();
+  await shellAction(page, 'security', 'Безопасность');
   const russian = page.getByRole('dialog', { name: 'Подтвердите личность', exact: true });
   await russian.getByRole('link', { name: 'Восстановить доступ', exact: true }).waitFor();
   for (const width of [1440, 393, 320]) {
     await page.setViewportSize({ width, height: 640 });
     await inspect('confirmation RU custom light palette 140% reduced motion width ' + width);
     assert.ok(await russian.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-    const actions = await russian.locator('form footer button').evaluateAll(buttons => buttons.map(button => {
+    const actions = await russian.locator('form .app-form-actions button').evaluateAll(buttons => buttons.map(button => {
       const { top, width } = button.getBoundingClientRect();
       return { top, width };
     }));
@@ -154,7 +158,7 @@ try {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await shellAction(page, 'locale');
   await shellAction(page, 'theme', 'Dark theme');
-  await sidebar.locator('a[href="/admin/security"]').click();
+  await shellAction(page, 'security', 'Security');
   await passwordGate.fill(correctPassword);
   confirmationGate = Promise.withResolvers();
   const pending = page.waitForRequest(request => request.url().endsWith('/auth/me/security-confirmation') && request.method() === 'POST');
@@ -164,6 +168,9 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForURL(url => url.pathname === '/admin/modules');
   await cancelled;
+  // History changes before the previous Vue route has finished mounting.
+  await sidebar.locator('a[href="/admin/modules"][aria-current="page"]').waitFor();
+  await page.locator('main .core-security').waitFor({ state: 'detached' });
   confirmationGate.resolve();
   confirmationGate = undefined;
   await navigateClientSide(page, '/admin/security/sessions');
@@ -201,6 +208,22 @@ try {
   await stableScreenshot(page, `${artifacts}/core-security-sessions-desktop.png`);
   await navigateClientSide(page, '/admin/security'); await page.locator('#admin-new-password').waitFor();
   assert.equal(await page.locator('#admin-current-password').count(), 0);
+  const passwordForm = page.locator('.admin-security form');
+  const passwordMutationCount = mutations.length;
+  await passwordForm.locator('#admin-new-password').fill('short');
+  await passwordForm.getByRole('button', { name: 'Next', exact: true }).click();
+  assert.equal(await passwordForm.locator('#admin-confirm-password').count(), 0);
+  await passwordForm.locator('#admin-new-password').fill('Fixture-only-new-password');
+  await passwordForm.getByRole('button', { name: 'Next', exact: true }).click();
+  await passwordForm.locator('#admin-confirm-password').fill('mismatch');
+  await passwordForm.getByRole('button', { name: 'Change password', exact: true }).click();
+  assert.equal(mutations.length, passwordMutationCount);
+  await passwordForm.locator('#admin-confirm-password').fill('Fixture-only-new-password');
+  await passwordForm.getByRole('button', { name: 'Change password', exact: true }).click();
+  await page.getByText('Password changed.', { exact: true }).waitFor();
+  assert.deepEqual(mutations.at(-1), { path: '/api/auth/me/password/change', method: 'POST', body: { newPassword: 'Fixture-only-new-password' } });
+  assert.equal(await passwordForm.locator('#admin-new-password').inputValue(), '');
+  states.push('shared password steps validate confirmation, submit only the authorized Core payload, and clear the draft');
   await navigateClientSide(page, '/admin/security/sessions'); await page.getByText('Another laptop', { exact: true }).waitFor();
   for (const width of [320, 393, 768]) { await page.setViewportSize({ width, height: 1000 }); await inspect('sessions width ' + width); }
   await page.getByRole('button', { name: 'Revoke other sessions', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Revoke', exact: true }).click();

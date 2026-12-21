@@ -88,6 +88,9 @@ const CODE_KEYS: Record<string, string> = {
   rate_limited: 'errors.rate_limited',
   email_unavailable: 'errors.email_unavailable',
   validation_failed: 'errors.validation_failed',
+  invalid_folder_path: 'drive.invalidFolderPath',
+  folder_not_empty: 'drive.folderNotEmpty',
+  storage_object_missing: 'drive.uploadIncomplete',
   request_too_large: 'errors.request_too_large',
   resource_not_found: 'errors.notFound',
   operation_rejected: 'errors.operationRejected',
@@ -113,7 +116,7 @@ export function resolveErrorMessage(error: unknown, fallback?: string): string {
   }
   if (error instanceof ApiError) {
     const key = errorMessageKey(error.code);
-    return key ? i18n.global.t(key) : fallback ?? i18n.global.t('errors.generic');
+    return key ? i18n.global.t(key) : (fallback ?? i18n.global.t('errors.generic'));
   }
   return fallback ?? i18n.global.t('common.unexpectedError');
 }

@@ -37,7 +37,7 @@ final class PasskeyTest extends DatabaseTestCase
         $id = $this->uuid();
         $registered = $auth->register($email, self::PASSWORD, self::IP, $id);
         $auth->verifyEmail($registered['verification_token'], $id);
-        $session = $auth->login($email, self::PASSWORD, self::IP, self::AGENT, $id);
+        $session = $this->authSecurityService()->login($email, self::PASSWORD, self::IP, self::AGENT, $id);
         return $auth->authenticateAccessToken($session['access_token']);
     }
 

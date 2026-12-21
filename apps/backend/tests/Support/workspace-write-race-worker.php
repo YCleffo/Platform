@@ -23,8 +23,8 @@ $identity = new AuthenticatedIdentity(
     $accountId,
     $personId,
     $sessionId,
-    $permissions->getRoles($accountId),
-    $permissions->getPermissions($accountId),
+    array_column($permissions->getRoles($accountId), 'code'),
+    array_column($permissions->getPermissions($accountId), 'code'),
     'ru-RU',
     'UTC',
 );
@@ -32,6 +32,21 @@ $db->createCommand("SET statement_timeout = '15s'")->execute();
 echo $db->createCommand('SELECT pg_backend_pid()')->queryScalar() . PHP_EOL;
 fflush(STDOUT);
 try {
+    if ($operation === 'preference') {
+        $result = $container->get(WorkspaceOperationService::class)->execute($identity, $orgId, [
+            'actionKey' => 'workspace.preference.set', 'mode' => 'reversible',
+            'payload' => ['key' => $target, 'value' => 'second'],
+        ]);
+        echo $result['result']['previousExisted'] ? $result['result']['previousValue'] : 'absent';
+        exit(0);
+    }
+    if ($operation === 'empty-trash') {
+        $result = $container->get(WorkspaceOperationService::class)->execute($identity, $orgId, [
+            'actionKey' => 'trash.empty', 'mode' => 'confirmed', 'confirmDangerous' => true,
+        ]);
+        echo $result['status'] . ' ' . $result['result']['purgedCount'];
+        exit(0);
+    }
     if ($operation === 'upload-history') {
         $batch = json_decode($target, true, flags: JSON_THROW_ON_ERROR);
         $result = $container->get(WorkspaceOperationService::class)->trackOperation($identity, $orgId, $batch);

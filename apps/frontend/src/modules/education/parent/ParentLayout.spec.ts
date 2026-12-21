@@ -7,19 +7,25 @@ import { i18n } from '@/shared/i18n';
 import { parentApi, type ParentChild, type ParentContext } from './api';
 import { parentChildKey, useParentWorkspace } from './workspace';
 import ParentLayout from './ParentLayout.vue';
+import EducationPortalLayout from '../EducationPortalLayout.vue';
 
 const state = vi.hoisted(() => ({ route: undefined as unknown, push: vi.fn(), replace: vi.fn() }));
 vi.mock('vue-router', () => ({
   useRoute: () => state.route,
-  useRouter: () => ({ push: state.push, replace: state.replace }),
+  useRouter: () => ({ hasRoute: () => true, push: state.push, replace: state.replace }),
   RouterLink: {
     name: 'RouterLink',
     props: ['to'],
     template: '<a><slot /></a>',
   },
 }));
+const grants = ref<string[]>([]);
 vi.mock('@/core/admin/adminAuthStore', () => ({
-  useAdminAuthStore: () => ({ isAuthenticated: true, logout: vi.fn() }),
+  useAdminAuthStore: () => ({
+    isAuthenticated: true,
+    can: (key: string) => grants.value.includes(key),
+    logout: vi.fn(),
+  }),
 }));
 vi.mock('@/app/theme', () => ({ useTheme: () => ({ isDark: ref(false), toggleTheme: vi.fn() }) }));
 vi.mock('../i18n', () => ({
@@ -27,7 +33,12 @@ vi.mock('../i18n', () => ({
 }));
 vi.mock('./api', () => ({ parentApi: { context: vi.fn() } }));
 vi.mock('@/modules/workspace/useOperationsCenter', () => ({
-  useOperationsCenter: () => ({ setOrganizationId: vi.fn() }),
+  useOperationsCenter: () => ({
+    contextLoaded: true,
+    availableModules: ['chat', 'notifications'],
+    notificationsAvailable: true,
+    setOrganizationId: vi.fn(),
+  }),
 }));
 const first: ParentChild = {
   id: '01900000-0000-7000-8000-000000000001',
@@ -63,7 +74,7 @@ function open() {
     global: {
       plugins: [i18n],
       stubs: {
-        AppWorkspaceShell: { template: '<main><slot /></main>' },
+        AppWorkspaceSection: { template: '<main><slot name="page-context" /><slot /></main>' },
         AppDropdown: dropdown,
         RouterLink: { template: '<a><slot /></a>' },
         RouterView: true,
@@ -75,6 +86,7 @@ function open() {
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  grants.value = [];
   setActivePinia(createPinia());
   coreAdminSession.set({
     accessToken: 'access',
@@ -97,6 +109,48 @@ afterEach(() => {
 });
 
 describe('parent child navigation', () => {
+  it('keeps names and family tools scoped to the selected child and effective grants', async () => {
+    state.route = reactive({
+      path: '/parent/messages',
+      fullPath: '/parent/messages',
+      name: 'education-parent-messages',
+      meta: { parentSection: 'messages' },
+      query: { child: first.id, organization: first.organizationId },
+    });
+    vi.mocked(parentApi.context).mockResolvedValueOnce({
+      ...context,
+      displayName: '',
+      children: [{ ...first, name: '' }, second],
+    });
+    const wrapper = open();
+    await flushPromises();
+    const portal = wrapper.getComponent(EducationPortalLayout);
+    const missing = i18n.global.t('common.nameMissing');
+    expect(portal.props('identity')).toBe(missing);
+    expect(portal.props('selector')?.options[0]?.label).toBe(`${missing} · School A`);
+    expect(wrapper.text()).not.toContain(first.id);
+    expect(wrapper.text()).not.toContain(first.personId);
+    expect(wrapper.find('router-view-stub').exists()).toBe(false);
+    expect(wrapper.text()).toContain(i18n.global.t('common.accessDeniedTitle'));
+    expect(portal.props('items').some((item) => item.routeName === 'messages')).toBe(false);
+    grants.value = ['chat.use', 'notifications.use'];
+    await flushPromises();
+    expect(wrapper.find('router-view-stub').exists()).toBe(true);
+    expect(portal.props('items').find((item) => item.routeName === 'messages')?.to).toEqual({
+      path: '/parent/messages',
+      query: { child: first.id, organization: first.organizationId },
+    });
+    expect(
+      portal.props('groups')[0]?.links.find((item) => item.routeName === 'notifications')?.to,
+    ).toEqual({
+      path: '/parent/notifications',
+      query: { child: first.id, organization: first.organizationId },
+    });
+    grants.value = ['notifications.use'];
+    await flushPromises();
+    expect(wrapper.find('router-view-stub').exists()).toBe(false);
+    expect(useParentWorkspace().child?.id).toBe(first.id);
+  });
   it('honors a cross-organization notification link before rendering child content', async () => {
     const wrapper = open();
     await flushPromises();
@@ -175,6 +229,30 @@ describe('parent child navigation', () => {
     expect(wrapper.find('router-view-stub').exists()).toBe(false);
     expect(wrapper.text()).toContain('education.parentChildUnavailable');
   });
+  it('drops message links on a child switch and retains the old child when navigation is cancelled', async () => {
+    state.route = reactive({
+      path: '/parent/messages',
+      fullPath: '/parent/messages',
+      meta: { parentSection: 'messages' },
+      query: {
+        child: second.id,
+        organization: second.organizationId,
+        thread: 'old-room',
+        messageId: 'old-message',
+      },
+    });
+    state.push.mockResolvedValueOnce({ type: 4 });
+    const wrapper = open();
+    await flushPromises();
+    await wrapper.find('select').setValue(parentChildKey(first));
+    await flushPromises();
+    expect(state.push.mock.calls[0]?.[0]).toStrictEqual({
+      path: '/parent/messages',
+      query: { child: first.id, organization: first.organizationId },
+    });
+    expect(useParentWorkspace().child?.id).toBe(second.id);
+  });
+
   it('updates navigation history on a child change and follows Back to the earlier child', async () => {
     const wrapper = open();
     await flushPromises();

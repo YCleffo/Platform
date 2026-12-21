@@ -6,7 +6,7 @@ import { i18n } from '@/shared/i18n';
 import { isRequestOptions, type RequestOptionsJson } from '@/shared/webauthn';
 
 export interface CoreAdminIdentity {
-  account: { id: string; personId: string | null };
+  account: { id: string; personId: string | null; platformUserId?: string };
   roles: string[];
   permissions: string[];
   locale: string | null;
@@ -75,12 +75,18 @@ function validIdentity(value: unknown): value is CoreAdminIdentity {
     object(value.account) &&
     typeof value.account.id === 'string' &&
     (value.account.personId === null || typeof value.account.personId === 'string') &&
+    (value.account.platformUserId === undefined ||
+      (typeof value.account.platformUserId === 'string' && value.account.platformUserId !== '')) &&
     Array.isArray(value.roles) &&
     value.roles.every((role) => typeof role === 'string') &&
     Array.isArray(value.permissions) &&
     value.permissions.every((permission) => typeof permission === 'string') &&
     typeof value.sessionId === 'string'
   );
+}
+
+export function readCoreIdentity(data: unknown): CoreAdminIdentity {
+  return expectData(data, validIdentity, '/auth/me');
 }
 
 interface CoreEnvelope<T> {
@@ -207,6 +213,16 @@ export const coreAdminAuth = {
       signal,
     }).then(authentication);
   },
+  workspaceLogin(
+    platformUser: string,
+    tab: string,
+    signal: AbortSignal,
+  ): Promise<CoreAdminLoginResult> {
+    const init = jsonInit('POST', {});
+    const headers = new Headers(init.headers);
+    headers.set('X-Platform-Expected-Control-User', platformUser);
+    return request('/auth/workspace-login', { ...init, headers, signal }, tab).then(authentication);
+  },
   login(identifier: string, password: string, signal?: AbortSignal): Promise<CoreAdminLoginResult> {
     return request<CoreAdminLoginResult>('/auth/login', {
       ...jsonInit('POST', { identifierType: 'email', identifier, password }),
@@ -327,7 +343,7 @@ export const coreAdminAuth = {
       method: 'GET',
       headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
       signal,
-    }).then((data) => expectData(data, validIdentity, '/auth/me'));
+    }).then(readCoreIdentity);
   },
   refresh(refreshToken: string): Promise<CoreAdminTokens> {
     return request<CoreAdminTokens>('/auth/refresh', jsonInit('POST', { refreshToken })).then(

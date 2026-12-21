@@ -20,7 +20,11 @@ final readonly class EmailService
 
     public function queue(QueueEmailCommand $command): OutboxEvent
     {
-        $variables = $command->variables;
+        [$recipientName, $variables] = EmailRequest::recipientForTemplate(
+            $command->templateCode,
+            $command->recipientName,
+            $command->variables,
+        );
         if (isset($variables['actionUrl']) && is_string($variables['actionUrl'])) {
             $sealed = $this->cipher->encrypt($variables['actionUrl']);
             unset($variables['actionUrl']);
@@ -34,7 +38,7 @@ final readonly class EmailService
                 'schemaVersion' => 1,
                 'recipient' => [
                     'address' => $command->recipientAddress,
-                    'name' => $command->recipientName,
+                    'name' => $recipientName,
                 ],
                 'locale' => $this->supportedLocales->resolve($command->locale)->tag,
                 'templateCode' => $command->templateCode,

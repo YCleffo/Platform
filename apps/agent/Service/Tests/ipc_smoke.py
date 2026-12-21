@@ -36,6 +36,23 @@ def main():
     if not agent.is_file():
         raise RuntimeError("Build Platform.Agent in the same configuration as Platform.Service.")
     with tempfile.TemporaryDirectory(prefix="platform-ipc-smoke-") as directory:
+        checks = subprocess.run(
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-File",
+                str(Path(__file__).with_name("DeploymentChecks.ps1")),
+                "-TemporaryRoot",
+                directory,
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            timeout=30,
+        )
+        print(checks.stdout.decode(errors="replace").strip())
+        checks.check_returncode()
         env = dict(os.environ)
         env.update(
             PLATFORM_AGENT_STATE_DIR=directory,
@@ -44,6 +61,38 @@ def main():
             PLATFORM_AGENT_DANGEROUS_WINDOWS_MODE="0",
             PLATFORM_AGENT_DANGEROUS_MODE="false",
         )
+        for bad_config in (
+            {"PLATFORM_AGENT_BASE_URL": "http://example.invalid/"},
+            {"PLATFORM_AGENT_BASE_URL": "https://example.invalid/?unexpected=1"},
+            {"PLATFORM_AGENT_TRANSFER_CONCURRENCY": "0"},
+        ):
+            rejected = subprocess.run(
+                ["dotnet", str(service), "--console"],
+                env=dict(env, **bad_config),
+                capture_output=True,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+                timeout=10,
+            )
+            assert rejected.returncode == 2, "Invalid configuration must stop startup."
+            assert not list(Path(directory).glob("agent-state.json*")), (
+                "Invalid configuration modified the journal."
+            )
+        for unsupported in (["--unknown"], ["--console", "--unknown"]):
+            result = subprocess.run(
+                ["dotnet", str(service), *unsupported],
+                env=env,
+                capture_output=True,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+                timeout=10,
+            )
+            assert result.returncode == 2 and b"Usage:" in result.stderr
+            assert not list(Path(directory).glob("agent-state.json*")), (
+                "Invalid arguments modified the journal."
+            )
+        print(
+            "PASS service preflight rejects invalid arguments, endpoints and transfer bounds before writing state"
+        )
+
         process = subprocess.Popen(
             ["dotnet", str(service), "--console"],
             env=env,

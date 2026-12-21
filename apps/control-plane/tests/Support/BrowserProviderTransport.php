@@ -68,6 +68,9 @@ final readonly class BrowserProviderTransport
                         $document['status'] = $mode === 'declined' ? 'canceled' : ($mode === 'capture' ? 'waiting_for_capture' : 'pending');
                         $document['paid'] = false;
                         $document['metadata'] = $body['metadata'] ?? [];
+                        if (is_string($body['confirmation']['return_url'] ?? null)) {
+                            $state['return_urls'][$id] = $body['confirmation']['return_url'];
+                        }
                         if ($mode === 'declined') unset($document['confirmation']);
                         else $document['confirmation'] = ['type' => 'redirect', 'confirmation_url' => 'https://provider.e2e.test/confirm/' . $id];
                         if ($mode === 'declined') $document['cancellation_details'] = ['reason' => 'general_decline'];

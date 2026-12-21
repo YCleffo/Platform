@@ -366,6 +366,11 @@ final readonly class PasskeyHardeningCest
             {
                 throw new RateLimiterUnavailableException('Redis cluster connection timed out.');
             }
+
+            public function reserve(string $scope, string $subjectDigest, int $limit, int $windowSeconds): ?\Closure
+            {
+                throw new RateLimiterUnavailableException('Redis cluster connection timed out.');
+            }
         };
 
         // Construct service with failing limiter

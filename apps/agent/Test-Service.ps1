@@ -5,7 +5,9 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'TestVmGuard.ps1')
 if (-not $ConfirmIsolatedVm) { throw 'Explicit isolated-VM acknowledgement is required.' }
 $expiry = Assert-PlatformTestVm -RequireElevation
-$service = Get-CimInstance Win32_Service -Filter "Name='PlatformAgent'"
+$install = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Platform\Agent'
+$registration = Get-PlatformAgentRegistration -Install $install
+$service = $registration.Current
 if (-not $service -or $service.State -ne 'Running' -or $service.StartName -ne 'LocalSystem') { throw 'The managed service must be running as LocalSystem.' }
 $pipe = [IO.Pipes.NamedPipeClientStream]::new('.', 'platform-agent', [IO.Pipes.PipeDirection]::InOut,
     [IO.Pipes.PipeOptions]::Asynchronous, [Security.Principal.TokenImpersonationLevel]::Impersonation)
@@ -28,9 +30,7 @@ try {
     $text = $read.Result
     if (-not $text -or $text.Length -gt 16384) { throw 'Invalid IPC response size.' }
     $reply = $text | ConvertFrom-Json
-    if ($reply.version -ne 1 -or $reply.requestId -ne $requestId -or -not $reply.ok) { throw 'The service rejected or mismatched the status request.' }
-    if ($ExpectNative -and $reply.state.testAdapter) { throw 'The service is using the test adapter; native logon is not enabled.' }
-    if (-not $ExpectNative -and -not $reply.state.testAdapter) { throw 'Unexpected native mode.' }
+    Assert-PlatformAgentStatusReply -Reply $reply -RequestId $requestId -ExpectNative:$ExpectNative
     $state = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'Platform\Agent'
     $acl = Get-Acl -LiteralPath $state
     if (-not $acl.AreAccessRulesProtected) { throw 'Private state directory inherits access permissions.' }
@@ -38,27 +38,19 @@ try {
         $sid = $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
         if ($rule.AccessControlType -eq 'Allow' -and $sid -notin 'S-1-5-18', 'S-1-5-32-544') { throw "Unexpected state ACL principal: $sid" }
     }
-    $clsid = '{A14BF3C8-E945-47C4-83AB-38CF95BB7F02}'
-    $providerServer = "HKLM:\SOFTWARE\Classes\CLSID\$clsid\InprocServer32"
+    $legacy = $registration.Legacy
     if ($ExpectNative) {
-        $dll = (Get-Item -LiteralPath $providerServer).GetValue('')
-        $expected = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Platform\Agent\Platform.CredentialProvider.dll'
-        if ($dll -ne $expected -or -not (Test-Path -LiteralPath $dll)) { throw 'Native COM registration does not point to the managed DLL.' }
-        if (-not (Test-Path -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\$clsid")) { throw 'Credential Provider tile registration is missing.' }
+        if ($registration.ProviderOwner -ne 'current' -or -not (Test-Path -LiteralPath $registration.ProviderDll -PathType Leaf)) {
+            throw 'Native COM registration does not point to the managed DLL.'
+        }
+        if (-not (Test-Path -LiteralPath $legacy.CredentialProviderTile)) { throw 'Credential Provider tile registration is missing.' }
     }
-    elseif (Test-Path -LiteralPath $providerServer) {
+    elseif ($registration.ProviderOwner -ne 'none') {
         throw 'A classroom Credential Provider is registered while native mode is disabled.'
     }
-    $legacy = Get-PlatformLegacyInstallation
-    $previous = Get-CimInstance Win32_Service -Filter ("Name='" + $legacy.ServiceName + "'")
+    $previous = $registration.Previous
     if ($previous -and ($previous.State -ne 'Stopped' -or $previous.StartMode -ne 'Disabled')) {
         throw 'The earlier agent service is still active or enabled after migration.'
-    }
-    if (Test-Path -LiteralPath $legacy.CredentialProviderServer) {
-        $legacyProvider = (Get-Item -LiteralPath $legacy.CredentialProviderServer).GetValue('')
-        if (-not $legacyProvider -or (Test-PlatformPathInside -Path $legacyProvider -Root $legacy.InstallRoot)) {
-            throw 'The earlier classroom Credential Provider registration remains active.'
-        }
     }
     if (Test-Path -LiteralPath $legacy.TestVmPermit) {
         throw 'The earlier test VM permit remains after migration; the canonical Platform key must be authoritative.'

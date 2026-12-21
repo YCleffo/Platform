@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Activity\Application\ActivityDomainPolicyInterface;
+use App\Activity\Application\ActivityEngineService;
+use App\Core\Communication\Application\ProductNotificationEmailGuard;
+use App\Core\Messaging\Application\OutboxEvent;
+use App\Core\Module\Application\ModuleRepository;
+use App\Activity\Application\DefaultActivityDomainPolicy;
 use App\Chat\Application\ChatService;
 use App\Shared\Application\HttpError;
 use App\Notifications\Application\NotificationsService;
@@ -11,12 +17,20 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Client\Application\ClientContextResolver;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Rbac\Application\PermissionService;
+use App\Core\Time\Application\ClockInterface;
 use App\Education\Application\ParentFamily;
 use App\Education\Application\ParentReadService;
 use App\Education\Application\ParentScope;
 use App\Education\Application\Scope;
+use App\Education\Infrastructure\ParentNotifications;
 use App\Education\Infrastructure\PersonalDataContributor;
 use App\Education\Infrastructure\WorkspaceErasureHandler;
+use App\Media\Application\MediaAccessAuthorizer;
+use App\Media\Application\MediaScope;
+use App\Realtime\Application\RealtimeChannelAuthorizerInterface;
+use App\Realtime\Application\RealtimeService;
+use App\Workspace\Application\WorkspaceDashboardService;
+use App\Workspace\Application\WorkspaceSearchService;
 use DateInterval;
 use HttpSoft\Message\ServerRequest;
 
@@ -146,6 +160,26 @@ final class ParentAccessTest extends HomeworkFixture
         $this->rejection([403, 404], fn() => $this->scopeFor($parent));
     }
 
+    public function testExpiredParentRoleCannotConsumeAnInvitationOrRestoreAccess(): void
+    {
+        $parent = $this->parent();
+        $this->confirmed($parent);
+        $invitation = $this->invite($parent);
+        $this->db->createCommand(
+            "INSERT INTO core.account_roles(account_id,role_id,assigned_at,expires_at)
+             SELECT CAST(:account AS uuid),id,now()-interval '2 hours',now()-interval '1 hour'
+             FROM core.roles WHERE code='education.parent'",
+            [':account' => $parent['accountId']],
+        )->execute();
+        $this->rejection(403, fn() => $this->family->activate($parent['identity'], ['code' => $invitation['code']]), 'access_denied');
+        self::assertSame(0, $this->rowCount('parent_accounts', 'account_id', $parent['accountId']));
+        self::assertSame(1, (int) $this->db->createCommand(
+            'SELECT count(*) FROM education.parent_invites WHERE code_hash=:hash AND used_at IS NULL AND revoked_at IS NULL',
+            [':hash' => hash('sha256', $invitation['code'])],
+        )->queryScalar());
+        $this->rejection(403, fn() => $this->scopeFor($parent));
+    }
+
     public function testRevokedAndReissuedInvitationsCannotRestoreAccess(): void
     {
         $parent = $this->parent();
@@ -177,6 +211,8 @@ final class ParentAccessTest extends HomeworkFixture
     {
         $parent = $this->parent();
         $this->activate($parent);
+        $originalNotices = array_column($this->parents->context($parent['identity'])['notices'], 'id');
+        self::assertNotEmpty($originalNotices);
         $otherTeacher = $this->outsider;
         $this->addMembership($parent['personId'], $otherTeacher->organizationId);
         $otherGroup = $this->education->write('create_group', $otherTeacher, ['name' => 'Other school']);
@@ -185,6 +221,7 @@ final class ParentAccessTest extends HomeworkFixture
         $invite = $this->invite($parent, $otherChild['id'], $otherTeacher);
         $this->family->activate($parent['identity'], ['code' => $invite['code']]);
         self::assertCount(2, $this->parents->context($parent['identity'])['children']);
+        self::assertGreaterThan(count($originalNotices), count($this->parents->context($parent['identity'])['notices']));
         $this->rejection([403, 404], fn() => $this->scopeFor($parent, $otherChild['id']));
         $scope = $this->scopeFor($parent, $otherChild['id'], $otherTeacher->organizationId);
         self::assertSame($otherChild['id'], $scope->studentId);
@@ -194,6 +231,7 @@ final class ParentAccessTest extends HomeworkFixture
         )->execute();
         $this->rejection([403, 404], fn() => $this->parents->read('home', $scope));
         self::assertSame([$this->learner['id']], array_column($this->parents->context($parent['identity'])['children'], 'id'));
+        self::assertEqualsCanonicalizing($originalNotices, array_column($this->parents->context($parent['identity'])['notices'], 'id'));
     }
 
     public function testRevocationInvalidatesAnAlreadyResolvedParentScopeWithoutRemovingHomeworkHistory(): void
@@ -454,6 +492,293 @@ final class ParentAccessTest extends HomeworkFixture
         }
     }
 
+    public function testAcceptedFamilyInvitationRestoresOnlyReadHistoryWithoutPendingDeliveries(): void
+    {
+        $parent = $this->parent();
+        $account = $parent['accountId'];
+        $org = $this->teacher->organizationId;
+        $person = $parent['personId'];
+        $email = 'family-' . bin2hex(random_bytes(6)) . '@example.test';
+        $this->db->createCommand(
+            "INSERT INTO core.auth_identifiers(account_id,identifier_type,value,normalized_value,is_primary,verified_at)
+             VALUES(CAST(:account AS uuid),'email',:email,:email,true,now())",
+            [':account' => $account, ':email' => $email],
+        )->execute();
+        $this->db->createCommand(
+            "INSERT INTO notifications.preferences(account_id,organization_id,category,in_app,realtime,web_push,email,sound)
+             VALUES(CAST(:account AS uuid),CAST(:org AS uuid),'family',true,true,true,true,false)",
+            [':account' => $account, ':org' => $org],
+        )->execute();
+        $this->db->createCommand(
+            'INSERT INTO notifications.push_subscriptions(account_id,person_id,organization_id,endpoint)
+             VALUES(CAST(:account AS uuid),CAST(:person AS uuid),CAST(:org AS uuid),:endpoint)',
+            [':account' => $account, ':person' => $person, ':org' => $org, ':endpoint' => 'https://push.example.test/' . $account],
+        )->execute();
+        $base = getenv('NOTIFICATIONS_EMAIL_LINK_BASE');
+        putenv('NOTIFICATIONS_EMAIL_LINK_BASE=https://platform.test');
+        try {
+            $this->confirmed($parent);
+            $previous = $this->invite($parent);
+            $current = $this->invite($parent);
+            self::assertSame([], $this->notifications->familyNotices($parent['identity']));
+            $this->family->activate($parent['identity'], ['code' => $current['code']]);
+        } finally {
+            putenv($base === false ? 'NOTIFICATIONS_EMAIL_LINK_BASE' : 'NOTIFICATIONS_EMAIL_LINK_BASE=' . $base);
+        }
+        $items = $this->db->createCommand(
+            "SELECT i.kind, i.event_key, i.read_at, d.outcome, d.closed_at,
+                  (SELECT count(*) FROM core.outbox_events e WHERE e.aggregate_id=i.id::text) AS mail,
+                  (SELECT count(*) FROM realtime.outbox_events e WHERE e.aggregate_id=i.id::text) AS broadcasts
+             FROM notifications.items i
+             JOIN notifications.push_deliveries d ON d.notification_id=i.id
+             WHERE i.person_id=CAST(:person AS uuid) AND i.account_id=CAST(:account AS uuid) AND category='family'",
+            [':person' => $person, ':account' => $account],
+        )->queryAll();
+        self::assertCount(2, $items);
+        self::assertContains('family:invited:' . $current['id'], array_column($items, 'event_key'));
+        self::assertNotContains('family:invited:' . $previous['id'], array_column($items, 'event_key'));
+        foreach ($items as $item) {
+            self::assertNotNull($item['read_at']);
+            self::assertNotNull($item['closed_at']);
+            self::assertSame('skipped', $item['outcome']);
+            self::assertSame(0, (int) $item['mail']);
+            self::assertSame(0, (int) $item['broadcasts']);
+        }
+        self::assertSame(0, $this->notifications->inboxUnreadCount($parent['identity'], $org, $this->learner['id']));
+    }
+
+    public function testExistingParentReceivesOnlyThePendingInvitationForAnotherChild(): void
+    {
+        $parent = $this->parent();
+        $this->activate($parent);
+        $child = $this->peer['id'];
+        $this->confirmed($parent, $child);
+        $this->clock->instant = $this->container->get(ClockInterface::class)->now();
+        $email = 'family-' . bin2hex(random_bytes(6)) . '@example.test';
+        $this->db->createCommand(
+            "INSERT INTO core.auth_identifiers(account_id,identifier_type,value,normalized_value,is_primary,verified_at)
+             VALUES(CAST(:account AS uuid),'email',:email,:email,true,now())",
+            [':account' => $parent['accountId'], ':email' => $email],
+        )->execute();
+        $delivery = function (string $invitation) use ($parent): OutboxEvent {
+            $notification = $this->db->createCommand(
+                'SELECT id::text FROM notifications.items WHERE account_id=CAST(:account AS uuid) AND event_key=:key',
+                [':account' => $parent['accountId'], ':key' => 'family:invited:' . $invitation],
+            )->queryScalar();
+            self::assertIsString($notification);
+            return new OutboxEvent(
+                1,
+                $this->id(),
+                'core.notifications',
+                'email.send',
+                'notification',
+                $notification,
+                [],
+                [],
+                null,
+                null,
+                'pending',
+                0,
+                gmdate('c'),
+                gmdate('c'),
+                null,
+                null,
+                null,
+                null,
+            );
+        };
+        $guard = $this->container->get(ProductNotificationEmailGuard::class);
+        $previous = $delivery($this->invite($parent, $child)['id']);
+        self::assertTrue($guard->allowed($previous, $email));
+        $invite = $this->invite($parent, $child);
+        $current = $delivery($invite['id']);
+        self::assertFalse($guard->allowed($previous, $email));
+        self::assertTrue($guard->allowed($current, $email));
+        $this->family->activate($parent['identity'], ['code' => $invite['code']]);
+        self::assertFalse($guard->allowed($current, $email));
+        self::assertContains($current->aggregateId, array_column($this->notifications->familyNotices($parent['identity']), 'id'));
+    }
+
+    public function testSharedHomeworkAndScheduleKeepDistinctChildKeysAndRejectDuplicateNotifications(): void
+    {
+        $parent = $this->parent();
+        $this->activate($parent);
+        $this->confirmed($parent, $this->peer['id']);
+        $this->family->activate($parent['identity'], ['code' => $this->invite($parent, $this->peer['id'])['code']]);
+        $assignment = $this->publish();
+        $lesson = $this->education->write('create_lesson', $this->teacher, [
+            'groupId' => $this->group['id'], 'title' => 'Both siblings',
+            'startsAt' => '2026-11-16T10:00:00Z', 'endsAt' => '2026-11-16T11:00:00Z',
+        ]);
+        $notices = $this->container->get(ParentNotifications::class);
+        for ($repeat = 0; $repeat < 2; ++$repeat) {
+            $notices->homework($this->teacher, 'published', $assignment);
+            $notices->schedule($this->teacher, $lesson, [$this->learner['id'], $this->peer['id']]);
+        }
+        foreach ([$this->learner, $this->peer] as $child) {
+            $inbox = $this->notifications->listNotifications($parent['identity'], $this->teacher->organizationId, [], $child['id']);
+            $kinds = array_count_values(array_column($inbox['items'], 'kind'));
+            self::assertSame(1, $kinds['parent_homework_published']);
+            self::assertSame(1, $kinds['parent_schedule_changed']);
+            self::assertNotContains(false, array_column($inbox['items'], 'resourceAvailable'));
+            self::assertSame([$child['id']], array_values(array_unique(array_column($inbox['items'], 'parentStudentId'))));
+            $student = $this->notifications->listNotifications($child['identity'], $this->teacher->organizationId, ['category' => 'schedule']);
+            self::assertEqualsCanonicalizing(['schedule_created', 'schedule_changed'], array_column($student['items'], 'kind'));
+        }
+    }
+
+    public function testLifecycleNoticesRetainOnlyTheRevocationAndRequireAnActiveMembership(): void
+    {
+        $parent = $this->parent();
+        $this->activate($parent);
+        $identity = $parent['identity'];
+        $org = $this->teacher->organizationId;
+        $before = $this->parents->context($identity)['notices'];
+        self::assertContains('parent_family_confirmed', array_column($before, 'kind'));
+        self::assertContains('parent_family_invited', array_column($before, 'kind'));
+        $this->family->write('revoke', $this->teacher, $this->learner['id'], $parent['personId']);
+        $revoked = $this->parents->context($identity);
+        self::assertSame([], $revoked['children']);
+        self::assertSame(['parent_family_revoked'], array_column($revoked['notices'], 'kind'));
+        self::assertEqualsCanonicalizing(['id', 'kind', 'createdAt', 'readAt'], array_keys($revoked['notices'][0]));
+        self::assertSame([], $this->access->context($identity)['organizations']);
+
+        $this->db->createCommand(
+            "UPDATE core.organization_memberships SET status='left', left_at=now()
+             WHERE organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid) AND status='active'",
+            [':org' => $org, ':person' => $parent['personId']],
+        )->execute();
+        self::assertSame([], $this->parents->context($identity)['notices']);
+        self::assertSame([], $this->notifications->familyNotices($identity));
+    }
+
+    public function testStudentAndParentContextsFollowIndependentProcessingRestrictions(): void
+    {
+        $parent = $this->peer;
+        $this->activate($parent);
+        $identity = $parent['identity'];
+        $org = $this->teacher->organizationId;
+        $roles = $this->access->context($identity)['organizations'][0];
+        self::assertTrue($roles['student']);
+        self::assertTrue($roles['parent']);
+        $this->block($parent['personId'], 'education.family', $this->learner['id']);
+        $studentOnly = $this->access->context($identity)['organizations'][0];
+        self::assertTrue($studentOnly['student']);
+        self::assertFalse($studentOnly['parent']);
+        self::assertSame([], $this->parents->context($identity)['notices']);
+        self::assertSame([], $this->parents->context($identity)['children']);
+        self::assertSame($this->peer['id'], $this->access->studentScope($identity, $org, 'education.student.use')->studentId);
+        $this->block($parent['personId'], 'education.student', $this->peer['id']);
+        self::assertSame([], $this->access->context($identity)['organizations']);
+        $this->rejection(403, fn() => $this->access->studentScope($identity, $org, 'education.student.use'));
+    }
+
+    public function testParentWithoutNotificationGrantRetainsTheChildAndHasNoNoticesOrUnreadCount(): void
+    {
+        $parent = $this->parent();
+        $this->activate($parent);
+        $identity = $parent['identity'];
+        $scope = $this->scopeFor($parent);
+        self::assertNotEmpty($this->parents->context($identity)['notices']);
+        $role = $this->db->createCommand(
+            "INSERT INTO core.roles(code,name) VALUES(:code,'Family access without inbox') RETURNING id::text",
+            [':code' => 'education.qa.parent.' . bin2hex(random_bytes(6))],
+        )->queryScalar();
+        $this->db->createCommand(
+            "INSERT INTO core.role_permissions(role_id,permission_id) SELECT CAST(:role AS uuid),id
+             FROM core.permissions WHERE code IN ('education.access','education.parent.use')",
+            [':role' => $role],
+        )->execute();
+        $this->db->createCommand('DELETE FROM core.account_roles WHERE account_id=CAST(:account AS uuid)', [':account' => $parent['accountId']])->execute();
+        $this->db->createCommand(
+            'INSERT INTO core.account_roles(account_id,role_id) VALUES(CAST(:account AS uuid),CAST(:role AS uuid))',
+            [':account' => $parent['accountId'], ':role' => $role],
+        )->execute();
+        $context = $this->parents->context($identity);
+        self::assertSame([$scope->studentId], array_column($context['children'], 'id'));
+        self::assertSame([], $context['notices']);
+        self::assertSame([], $this->notifications->familyNotices($identity));
+        self::assertSame(0, $this->parents->read('home', $scope)['unreadCount']);
+        $assignment = $this->publish(['groupId' => null, 'studentIds' => [$scope->studentId]]);
+        self::assertSame(0, (int) $this->db->createCommand(
+            "SELECT count(*) FROM notifications.items WHERE person_id=CAST(:person AS uuid)
+             AND resource_id=CAST(:assignment AS uuid) AND kind='parent_homework_published'",
+            [':person' => $parent['personId'], ':assignment' => $assignment['id']],
+        )->queryScalar());
+    }
+
+    public function testLockedOrMismatchedAccountsCannotReuseStoredEducationScopes(): void
+    {
+        $parent = $this->parent();
+        $this->activate($parent);
+        $scope = $this->scopeFor($parent);
+        $mismatch = new AuthenticatedIdentity($parent['accountId'], $this->peer['personId'], $this->id(), [], [], 'en-US', 'UTC');
+        $this->rejection(403, fn() => $this->access->context($mismatch));
+        $this->rejection(403, fn() => $this->parents->context($mismatch));
+        $this->db->createCommand(
+            "UPDATE core.accounts SET locked_until=now()+interval '1 hour' WHERE id IN (CAST(:parent AS uuid),CAST(:teacher AS uuid))",
+            [':parent' => $parent['accountId'], ':teacher' => $this->teacher->accountId],
+        )->execute();
+        $this->rejection(403, fn() => $this->parents->read('home', $scope));
+        $this->rejection(403, fn() => $this->parents->context($parent['identity']));
+        $this->rejection(403, fn() => $this->family->candidates($this->teacher));
+        $this->rejection(403, fn() => $this->family->history($this->teacher, $this->learner['id']));
+        self::assertSame([], $this->notifications->familyNotices($parent['identity']));
+    }
+
+    public function testRestrictedScheduleAndHomeworkRecipientEventsDisappearFromAllInboxOperations(): void
+    {
+        $parent = $this->parent();
+        $this->activate($parent);
+        $scope = $this->scopeFor($parent);
+        $assignment = $this->publish(['groupId' => null, 'studentIds' => [$scope->studentId]]);
+        $lesson = $this->education->write('create_lesson', $this->teacher, [
+            'groupId' => $this->group['id'], 'title' => 'Family visibility',
+            'startsAt' => '2026-11-16T10:00:00Z', 'endsAt' => '2026-11-16T11:00:00Z',
+        ]);
+        $this->notifications->notify(
+            organizationId: $scope->organizationId,
+            personId: $scope->personId,
+            category: 'homework',
+            kind: 'parent_homework_recipient_added',
+            title: 'Added to homework',
+            resourceType: 'homework',
+            resourceId: $assignment['id'],
+            parentStudentId: $scope->studentId,
+            accountId: $scope->accountId,
+        );
+        $inbox = fn() => $this->notifications->listNotifications($parent['identity'], $scope->organizationId, ['includeTotal' => true], $scope->studentId);
+        $before = $inbox();
+        $all = array_column($before['items'], null, 'kind');
+        self::assertArrayHasKey('parent_schedule_created', $all);
+        self::assertArrayHasKey('parent_homework_recipient_added', $all);
+        $this->block($scope->studentPersonId, 'education.lesson', $lesson['id']);
+        $this->block($scope->personId, 'education.homework', $assignment['id']);
+        $after = $inbox();
+        $blocked = ['parent_schedule_created', 'parent_homework_recipient_added', 'parent_homework_published'];
+        self::assertSame($before['total'] - count($blocked), $after['total']);
+        self::assertSame($before['unreadCount'] - count($blocked), $after['unreadCount']);
+        self::assertSame($after['unreadCount'], $this->notifications->inboxUnreadCount($parent['identity'], $scope->organizationId, $scope->studentId));
+        foreach ($blocked as $kind) {
+            self::assertNotContains($kind, array_column($after['items'], 'kind'));
+            try {
+                $this->notifications->markRead($parent['identity'], $scope->organizationId, $all[$kind]['id'], $scope->studentId);
+                self::fail('A restricted family event was marked read.');
+            } catch (HttpError $error) {
+                self::assertSame(404, $error->status);
+            }
+        }
+        $this->education->write('update_lesson', $this->teacher, [
+            'groupId' => $this->group['id'], 'title' => 'Blocked change',
+            'startsAt' => '2026-11-16T10:00:00Z', 'endsAt' => '2026-11-16T11:00:00Z', 'location' => 'QA room',
+        ], $lesson['id']);
+        self::assertSame(0, (int) $this->db->createCommand(
+            "SELECT count(*) FROM notifications.items WHERE person_id=CAST(:person AS uuid)
+             AND resource_id=CAST(:lesson AS uuid) AND kind='parent_schedule_changed'",
+            [':person' => $scope->personId, ':lesson' => $lesson['id']],
+        )->queryScalar());
+    }
+
     public function testGuardianProcessingRestrictionImmediatelyBlocksAPreviouslyResolvedScope(): void
     {
         $parent = $this->parent();
@@ -474,6 +799,47 @@ final class ParentAccessTest extends HomeworkFixture
         $this->rejection([403, 404], fn() => $this->parents->read('home', $scope));
         self::assertSame([$this->peer['id']], array_column($this->parents->context($parent['identity'])['children'], 'id'));
         self::assertSame($this->peer['id'], $this->scopeFor($parent, $this->peer['id'])->studentId);
+    }
+
+    public function testLinkedMediaFollowsTheSameStudentAndParentRulesAsHomeworkDownloads(): void
+    {
+        $parent = $this->parent();
+        $this->activate($parent);
+        $organization = $this->teacher->organizationId;
+        $assignment = $this->publish();
+        $recipient = $this->detail($assignment['id'])['recipient']['id'];
+        $material = $this->id();
+        $answer = $this->id();
+        $this->db->createCommand(
+            "INSERT INTO education.homework_files
+                (organization_id, assignment_id, recipient_id, owner_person_id, purpose, name, mime, size_bytes, sha256, storage_key)
+             VALUES (:org::uuid, :assignment::uuid, NULL, :teacher::uuid, 'material', 'question.png', 'image/png', 1, :hash, :material::uuid),
+                    (:org::uuid, :assignment::uuid, :recipient::uuid, :student::uuid, 'submission', 'answer.png', 'image/png', 1, :hash, :answer::uuid)",
+            [
+                ':org' => $organization, ':assignment' => $assignment['id'], ':recipient' => $recipient,
+                ':teacher' => $this->teacher->personId, ':student' => $this->learner['personId'],
+                ':hash' => hash('sha256', 'x'), ':material' => $material, ':answer' => $answer,
+            ],
+        )->execute();
+
+        $authorization = $this->container->get(MediaAccessAuthorizer::class);
+        $materialId = $this->id();
+        $answerId = $this->id();
+        $student = new MediaScope($organization, $this->learner['identity']);
+        $peer = new MediaScope($organization, $this->peer['identity']);
+        $guardian = new MediaScope($organization, $parent['identity']);
+        $files = [$materialId => $material, $answerId => $answer];
+        $studentFiles = $authorization->readableAssets($student, $files);
+        self::assertTrue($studentFiles[$materialId]);
+        self::assertTrue($studentFiles[$answerId]);
+        self::assertArrayNotHasKey($answerId, $authorization->readableAssets($peer, $files));
+        $parentFiles = $authorization->readableAssets($guardian, $files);
+        self::assertTrue($parentFiles[$materialId]);
+        self::assertArrayNotHasKey($answerId, $parentFiles);
+
+        $this->block($parent['personId'], 'education.homework', $assignment['id']);
+        self::assertArrayNotHasKey($materialId, $authorization->readableAssets($guardian, $files));
+        self::assertTrue($authorization->readableAssets($student, $files)[$materialId]);
     }
 
     public function testAResourceProcessingBlockRemovesHomeworkWithoutRemovingTheChild(): void
@@ -601,6 +967,517 @@ final class ParentAccessTest extends HomeworkFixture
             'INSERT INTO core.account_roles(account_id,role_id) VALUES(CAST(:account AS uuid),CAST(:role AS uuid))',
             [':account' => $teacher->accountId, ':role' => $role],
         )->execute();
+    }
+
+    public function testTwoChildContactsReopenOnlyTheirOwnTeacherConversation(): void
+    {
+        $parent = $this->parent();
+        $this->activate($parent);
+        $student = $this->learner['id'];
+        $sibling = $this->peer['id'];
+        $this->confirmed($parent, $sibling);
+        $identity = $parent['identity'];
+        $this->family->activate($identity, ['code' => $this->invite($parent, $sibling)['code']]);
+        $org = $this->teacher->organizationId;
+        $teacher = new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, $this->id(), [], [], null, null);
+        $chat = $this->container->get(ChatService::class);
+        $firstPage = $chat->contacts($identity, $org, null, ['limit' => 1]);
+        $secondPage = $chat->contacts($identity, $org, null, ['limit' => 1, 'offset' => 1]);
+        self::assertTrue($firstPage['hasMore']);
+        self::assertFalse($secondPage['hasMore']);
+        $contacts = [...$firstPage['items'], ...$secondPage['items']];
+        self::assertSame([$teacher->personId, $teacher->personId], array_column($contacts, 'personId'));
+        self::assertEqualsCanonicalizing([$student, $sibling], array_column($contacts, 'contextId'));
+        self::assertSame(['student', 'student'], array_column($contacts, 'contextType'));
+        self::assertSame([$sibling], array_column($chat->contacts($identity, $org, 'Peer')['items'], 'contextId'));
+        $reverse = array_filter($chat->contacts($teacher, $org)['items'], static fn(array $item): bool => $item['personId'] === $parent['personId']);
+        self::assertEqualsCanonicalizing([$student, $sibling], array_column($reverse, 'contextId'));
+
+        $select = fn(string $id, ?string $key = null): array => $chat->createRoom($identity, $org, [
+            'roomType' => 'context', 'contextType' => 'student', 'contextId' => $id,
+            'recipientPersonId' => $teacher->personId, 'clientKey' => $key ?? $this->id(),
+        ]);
+        $key = $this->id();
+        $first = $select($student, $key);
+        self::assertSame($first['id'], $select($student, $key)['id']);
+        $this->accessDenied(fn() => $select($sibling, $key));
+        $second = $select($sibling);
+        self::assertNotSame($first['id'], $second['id']);
+        self::assertSame($first['id'], $select($student)['id']);
+        self::assertSame($second['id'], $chat->createRoom($teacher, $org, [
+            'roomType' => 'context', 'contextType' => 'student', 'contextId' => $sibling, 'recipientPersonId' => $parent['personId'],
+        ])['id']);
+        $this->accessDenied(fn() => $chat->getRoom($identity, $org, $first['id'], ['contextType' => 'student', 'contextId' => $sibling]));
+        $this->accessDenied(fn() => $chat->createRoom($identity, $org, ['recipientPersonId' => $teacher->personId]));
+        $this->block($parent['personId'], 'education.family', $student);
+        self::assertSame([$sibling], array_column($chat->contacts($identity, $org)['items'], 'contextId'));
+        self::assertSame([$second['id']], array_column($chat->listRooms($identity, $org)['items'], 'id'));
+        self::assertSame($second['id'], $chat->getRoom($identity, $org, $second['id'])['id']);
+        $this->accessDenied(fn() => $select($student));
+        $this->accessDenied(fn() => $chat->listMessages($identity, $org, $first['id']));
+    }
+
+    public function testChatAndNotificationSwitchesAreIndependentAndPreserveSavedHistoryWithoutEducation(): void
+    {
+        $modules = $this->container->get(ModuleRepository::class);
+        $modules->setEnabled('education', false);
+        $chat = $this->container->get(ChatService::class);
+        $realtime = $this->container->get(RealtimeService::class);
+        $org = $this->teacher->organizationId;
+        $teacher = new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, $this->id(), [], [], null, null);
+        $peer = $this->peer['identity'];
+        $person = $this->peer['personId'];
+        $room = $chat->createRoom($teacher, $org, ['roomType' => 'direct', 'recipientPersonId' => $person])['id'];
+        $start = $realtime->latestSeq($org);
+        $message = $chat->sendMessage($teacher, $org, $room, ['body' => 'Original message']);
+        $chat->saveDraft($peer, $org, $room, ['draftText' => 'Private reply']);
+        $other = $this->notifications->notify($org, $person, 'system', 'fixture', 'Other notice');
+        self::assertIsArray($other);
+        $inbox = fn() => $this->notifications->listNotifications($peer, $org, ['includeTotal' => true]);
+        $history = fn() => $realtime->sinceSeq($peer->accountId, $person, $org, 'user:' . $person, $start);
+        $before = $inbox();
+        self::assertSame(2, $before['unreadCount']);
+        $notices = array_column($before['items'], 'id', 'category');
+        self::assertArrayHasKey('message', $notices);
+        self::assertContains('chat.draft.updated', array_column($history(), 'eventType'));
+
+        $modules->setEnabled('chat', false);
+        $this->accessDenied(fn() => $chat->myOrganizations($peer));
+        $this->accessDenied(fn() => $chat->listMessages($peer, $org, $room));
+        $this->accessDenied(fn() => $chat->sendMessage($teacher, $org, $room, ['body' => 'Unavailable']));
+        $this->accessDenied(fn() => $realtime->sinceSeq($peer->accountId, $person, $org, 'room:' . $room, 0));
+        $this->accessDenied(fn() => $this->notifications->markRead($peer, $org, $notices['message']));
+        self::assertSame([$other['id']], array_column($inbox()['items'], 'id'));
+        self::assertSame(1, $this->notifications->inboxUnreadCount($peer, $org));
+        $visible = $history();
+        self::assertSame(['notification.created'], array_column($visible, 'eventType'));
+        self::assertSame('system', $visible[0]['payload']['category']);
+
+        $modules->setEnabled('chat', true);
+        $modules->setEnabled('notifications', false);
+        $this->accessDenied($inbox);
+        $this->accessDenied(fn() => $this->notifications->preferences($peer, $org));
+        $this->accessDenied(fn() => $this->notifications->markRead($peer, $org, $other['id']));
+        self::assertNull($this->notifications->notify($org, $person, 'system', 'fixture', 'Unavailable'));
+        self::assertSame(0, $this->notifications->unreadCount($org, $person, $peer->accountId));
+        self::assertSame($message['id'], $chat->listMessages($peer, $org, $room)['items'][0]['id']);
+        $next = $chat->sendMessage($teacher, $org, $room, ['body' => 'Independent chat']);
+        self::assertTrue($chat->markRead($peer, $org, $room, $next['id'])['read']);
+        $types = array_column($history(), 'eventType');
+        self::assertContains('chat.draft.updated', $types);
+        self::assertNotContains('notification.created', $types);
+        self::assertNotContains('notifications.updated', $types);
+
+        $modules->setEnabled('notifications', true);
+        $restored = $inbox();
+        self::assertEqualsCanonicalizing(array_values($notices), array_column($restored['items'], 'id'));
+        self::assertSame(2, $restored['unreadCount']);
+        self::assertSame(2, count(array_keys(array_column($history(), 'eventType'), 'notification.created', true)));
+    }
+
+    public function testEducationAndActivityModuleSwitchesPreserveOnlyAvailableAssignmentScopes(): void
+    {
+        $org = $this->teacher->organizationId;
+        $teacher = new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, $this->id(), [], [], null, null);
+        $student = $this->learner['identity'];
+        $engine = $this->container->get(ActivityEngineService::class);
+        $authorizer = $this->container->get(RealtimeChannelAuthorizerInterface::class);
+        $activity = $engine->createActivity($teacher, $org, [
+            'pluginCode' => 'platform-typing', 'title' => 'Independent assignments', 'visibility' => 'private', 'publish' => true,
+        ]);
+        $group = ['targetType' => 'group', 'targetId' => $this->group['id']];
+        $groupAssignment = $engine->assignActivity($teacher, $org, $activity['id'], $group);
+        $personal = $engine->assignActivity($teacher, $org, $activity['id'], [
+            'targetType' => 'person', 'targetId' => $this->learner['personId'],
+        ]);
+        $assignments = fn() => array_column($engine->listAssignments($student, $org, ['activityId' => $activity['id']])['items'], 'id');
+        $notices = fn() => array_column($this->notifications->listNotifications($student, $org, ['category' => 'activity'])['items'], 'resourceId');
+        $subscribed = fn() => $authorizer->canSubscribe($student->accountId, $this->learner['personId'], $org, 'activity:' . $activity['id']);
+        $both = [$groupAssignment['id'], $personal['id']];
+        self::assertEqualsCanonicalizing($both, $assignments());
+        self::assertEqualsCanonicalizing($both, $notices());
+        self::assertTrue($subscribed());
+
+        $this->db->createCommand("UPDATE core.modules SET enabled=false, disabled_at=now() WHERE code='education'")->execute();
+        self::assertSame([$personal['id']], $assignments());
+        self::assertSame([$personal['id']], $notices());
+        self::assertTrue($subscribed());
+        $this->accessDenied(fn() => $engine->assignActivity($teacher, $org, $activity['id'], $group));
+
+        $this->db->createCommand("UPDATE core.modules SET enabled=false, disabled_at=now() WHERE code='activity'")->execute();
+        $this->accessDenied($assignments);
+        self::assertSame([], $notices());
+        self::assertFalse($subscribed());
+        $this->db->createCommand(
+            "UPDATE core.modules SET enabled=true,enabled_at=now(),disabled_at=NULL WHERE code IN ('education','activity')",
+        )->execute();
+        self::assertEqualsCanonicalizing($both, $assignments());
+        self::assertEqualsCanonicalizing($both, $notices());
+    }
+
+    public function testActivityGroupAssignmentsUseActiveStudentAccountsAndFilterBeforeThePageLimit(): void
+    {
+        $parent = $this->parent();
+        $this->activate($parent);
+        $org = $this->teacher->organizationId;
+        $teacher = new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, $this->id(), [], [], null, null);
+        $engine = $this->container->get(ActivityEngineService::class);
+        $policy = $this->container->get(ActivityDomainPolicyInterface::class);
+        $activity = $engine->createActivity($teacher, $org, [
+            'pluginCode' => 'platform-typing', 'title' => 'Group practice', 'visibility' => 'private', 'publish' => true,
+        ]);
+        $group = $this->group['id'];
+        $assigned = $engine->assignActivity($teacher, $org, $activity['id'], ['targetType' => 'group', 'targetId' => $group]);
+        $recipients = fn() => $policy->resolveAssignmentRecipients($org, 'group', $group, $this->teacher->personId);
+        $assignments = fn(array $actor) => array_column($engine->listAssignments(
+            $actor['identity'],
+            $org,
+            ['activityId' => $activity['id']],
+        )['items'], 'id');
+        $notices = fn(array $actor) => array_column($this->notifications->listNotifications(
+            $actor['identity'],
+            $org,
+            ['category' => 'activity'],
+        )['items'], 'resourceId');
+        self::assertEqualsCanonicalizing([$this->learner['personId'], $this->peer['personId']], $recipients());
+        self::assertSame([$assigned['id']], $notices($this->learner));
+        self::assertSame([$assigned['id']], $notices($this->peer));
+        self::assertSame([], $notices($parent));
+        self::assertSame([$assigned['id']], $assignments($parent));
+        self::assertFalse($policy->isAssignmentRecipient($parent['identity'], $org, $assigned));
+
+        $this->db->createCommand(
+            "INSERT INTO activity.assignments(organization_id,activity_id,version_id,assigned_by_person_id,target_type,target_id,status,created_at)
+             SELECT organization_id,activity_id,version_id,assigned_by_person_id,'person',CAST(:peer AS uuid),'ACTIVE',
+                    created_at + n * interval '1 second'
+             FROM activity.assignments CROSS JOIN generate_series(1,301) n WHERE id=CAST(:id AS uuid)",
+            [':peer' => $this->peer['personId'], ':id' => $assigned['id']],
+        )->execute();
+        self::assertSame([$assigned['id']], $assignments($this->learner));
+        self::assertSame([$assigned['id']], $assignments($parent));
+        self::assertCount(100, $assignments($this->peer));
+
+        $this->block($this->learner['personId'], 'education.group', $group);
+        self::assertSame([], $assignments($this->learner));
+        self::assertSame([], $assignments($parent));
+        self::assertSame([], $notices($this->learner));
+        self::assertSame([$assigned['id']], $notices($this->peer));
+        self::assertSame([$this->peer['personId']], $recipients());
+        self::assertFalse($policy->isAssignmentRecipient($this->learner['identity'], $org, $assigned));
+        self::assertTrue($policy->isAssignmentRecipient($this->peer['identity'], $org, $assigned));
+
+        self::assertSame(1, $this->db->createCommand(
+            'DELETE FROM education.student_accounts WHERE student_id=CAST(:student AS uuid) AND organization_id=CAST(:org AS uuid)',
+            [':student' => $this->peer['id'], ':org' => $org],
+        )->execute());
+        self::assertSame([], $recipients());
+        self::assertSame([], $notices($this->peer));
+        self::assertFalse($policy->isAssignmentRecipient($this->peer['identity'], $org, $assigned));
+        self::assertCount(100, $assignments($this->peer));
+    }
+
+    public function testParentActivityAnalyticsAndAttemptsRespectEachSideOfTheFamilyRestriction(): void
+    {
+        $parent = $this->parent();
+        $this->activate($parent);
+        $org = $this->teacher->organizationId;
+        $engine = $this->container->get(ActivityEngineService::class);
+        $attempts = [];
+        for ($i = 0; $i < 2; ++$i) {
+            $typing = $this->education->write(
+                'student_start_attempt',
+                $this->learner['scope'],
+                ['language' => 'en', 'timeLimitSeconds' => 15],
+                'platform-typing',
+            );
+            $attempts[] = $typing['attempt']['id'];
+            $this->education->write('student_finish_attempt', $this->learner['scope'], [
+                'typed' => substr($typing['exercise']['text'], 0, 25), 'elapsedSeconds' => 15,
+            ], $typing['attempt']['id']);
+        }
+        $analytics = fn() => $engine->analytics($parent['identity'], $org, [
+            'personId' => $this->learner['personId'], 'pluginCode' => 'platform-typing',
+        ]);
+        $attempt = fn(string $id) => $engine->getAttempt($parent['identity'], $org, $id);
+        self::assertSame(2, $analytics()['summary']['totalAttempts']);
+        $released = fn() => array_values(array_filter(
+            $this->notifications->listNotifications($parent['identity'], $org, [], $this->learner['id'])['items'],
+            static fn(array $row): bool => $row['kind'] === 'parent_activity_finished',
+        ));
+        self::assertEqualsCanonicalizing($attempts, array_column($released(), 'resourceId'));
+        self::assertSame([true, true], array_column($released(), 'resourceAvailable'));
+        self::assertSame($attempts[0], $attempt($attempts[0])['id']);
+        $this->block($parent['personId'], 'education.attempt', $attempts[0]);
+        $this->accessDenied(fn() => $attempt($attempts[0]));
+        self::assertSame([$attempts[1]], array_column($released(), 'resourceId'));
+        $filtered = $analytics();
+        self::assertSame(1, $filtered['summary']['totalAttempts']);
+        self::assertSame([$attempts[1]], array_column($filtered['recentAttempts'], 'id'));
+        self::assertSame($attempts[1], $attempt($attempts[1])['id']);
+        self::assertSame(2, $engine->analytics($this->learner['identity'], $org, [
+            'pluginCode' => 'platform-typing',
+        ])['summary']['totalAttempts']);
+        $this->block($this->learner['personId'], 'education.attempt', $attempts[1]);
+        $this->accessDenied(fn() => $attempt($attempts[1]));
+        self::assertSame([], $released());
+        self::assertSame(0, $analytics()['summary']['totalAttempts']);
+        self::assertSame([], $analytics()['recentAttempts']);
+        $this->block($parent['personId'], 'education.family', $this->learner['id']);
+        $this->accessDenied($analytics);
+    }
+
+    public function testRoomActivityNoticesAndReplayFollowCurrentFamilyAccess(): void
+    {
+        $parent = $this->parent();
+        $this->activate($parent);
+        $identity = $parent['identity'];
+        $person = $parent['personId'];
+        $org = $this->teacher->organizationId;
+        $teacher = new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, $this->id(), [], [], null, null);
+        $chat = $this->container->get(ChatService::class);
+        $room = $chat->createRoom($identity, $org, [
+            'roomType' => 'context', 'contextType' => 'student', 'contextId' => $this->learner['id'],
+            'recipientPersonId' => $teacher->personId,
+        ])['id'];
+        $engine = $this->container->get(ActivityEngineService::class);
+        $activity = $engine->createActivity($teacher, $org, [
+            'pluginCode' => 'platform-typing', 'title' => 'Private family activity', 'visibility' => 'private', 'publish' => true,
+        ]);
+        $assigned = $engine->assignActivity($teacher, $org, $activity['id'], ['targetType' => 'room', 'targetId' => $room]);
+        $inbox = fn() => $this->notifications->listNotifications($identity, $org, ['category' => 'activity', 'includeTotal' => true]);
+        $before = $inbox();
+        self::assertSame(1, $before['total']);
+        self::assertSame(1, $before['unreadCount']);
+        $notice = $before['items'][0];
+        self::assertSame('activity_assigned', $notice['kind']);
+        self::assertSame($assigned['id'], $notice['resourceId']);
+        self::assertTrue($notice['resourceAvailable']);
+        self::assertNull($notice['roomId']);
+        self::assertSame('/activities/' . $activity['id'] . '/run?assignmentId=' . $assigned['id'], $notice['resourcePath']);
+
+        $address = 'assignment-' . bin2hex(random_bytes(6)) . '@example.test';
+        $this->db->createCommand(
+            "INSERT INTO core.auth_identifiers(account_id,identifier_type,value,normalized_value,is_primary,verified_at)
+             VALUES(CAST(:account AS uuid),'email',:address,:address,true,now())",
+            [':account' => $identity->accountId, ':address' => $address],
+        )->execute();
+        $email = new OutboxEvent(
+            1,
+            $this->id(),
+            'core.notifications',
+            'email.send',
+            'notification',
+            $notice['id'],
+            [],
+            [],
+            null,
+            null,
+            'pending',
+            0,
+            gmdate('c'),
+            gmdate('c'),
+            null,
+            null,
+            null,
+            null,
+        );
+        $guard = $this->container->get(ProductNotificationEmailGuard::class);
+        self::assertTrue($guard->allowed($email, $address));
+        self::assertFalse($guard->allowed($email, 'other@example.test'));
+        $modules = $this->container->get(ModuleRepository::class);
+        $modules->setEnabled('notifications', false);
+        self::assertFalse($guard->allowed($email, $address));
+        $modules->setEnabled('notifications', true);
+        self::assertTrue($guard->allowed($email, $address));
+
+        $realtime = $this->container->get(RealtimeService::class);
+        $channel = 'user:' . $person;
+        $history = fn(int $since, int $limit) => $realtime->sinceSeq($identity->accountId, $person, $org, $channel, $since, $limit);
+        $events = array_values(array_filter($history(0, 100), static fn(array $e): bool => $e['eventType'] === 'activity.assigned'));
+        self::assertCount(1, $events);
+        self::assertSame($assigned['id'], $events[0]['payload']['assignmentId']);
+        $cursor = $events[0]['seq'] - 1;
+        $other = $this->notifications->notify($org, $person, 'activity', 'achievement_unlocked', 'Unrelated achievement');
+        self::assertNotNull($other);
+        self::assertSame(['activity.assigned'], array_column($history($cursor, 1), 'eventType'));
+
+        $this->block($person, 'education.family', $this->learner['id']);
+        self::assertFalse($guard->allowed($email, $address));
+        $after = $inbox();
+        self::assertSame(1, $after['total']);
+        self::assertSame(1, $after['unreadCount']);
+        self::assertSame([$other['id']], array_column($after['items'], 'id'));
+        self::assertSame(1, $this->notifications->inboxUnreadCount($identity, $org));
+        $this->accessDenied(fn() => $this->notifications->markRead($identity, $org, $notice['id']));
+        self::assertSame([$other['id']], array_column($history($cursor, 1), 'aggregateId'));
+        self::assertStringNotContainsString($assigned['id'], json_encode($history(0, 100), JSON_THROW_ON_ERROR));
+        self::assertSame(1, (int) $this->db->createCommand(
+            'SELECT count(*) FROM notifications.items n JOIN activity.assignments a ON n.resource_id = a.id
+             WHERE n.id = CAST(:notice AS uuid) AND a.id = CAST(:assignment AS uuid) AND n.read_at IS NULL',
+            [':notice' => $notice['id'], ':assignment' => $assigned['id']],
+        )->queryScalar());
+    }
+
+    public function testParentRoleRevocationStopsHistorySearchMediaNotificationsAndLiveUpdatesWhileChatRemainsEnabled(): void
+    {
+        $this->db->createCommand(
+            "UPDATE core.modules SET enabled=true,enabled_at=now(),disabled_at=NULL WHERE code IN ('workspace','chat','notifications')",
+        )->execute();
+        $parent = $this->parent();
+        $this->activate($parent);
+        $identity = $parent['identity'];
+        $org = $this->teacher->organizationId;
+        $teacher = new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, $this->id(), [], [], null, null);
+        $chat = $this->container->get(ChatService::class);
+        $search = $this->container->get(WorkspaceSearchService::class);
+        $dashboard = $this->container->get(WorkspaceDashboardService::class);
+        $authorizer = $this->container->get(RealtimeChannelAuthorizerInterface::class);
+        $realtime = $this->container->get(RealtimeService::class);
+        $media = $this->container->get(MediaAccessAuthorizer::class);
+        $mediaScope = new MediaScope($org, $identity);
+        $participant = $identity->personId;
+        self::assertIsString($participant);
+        $context = ['contextType' => 'student', 'contextId' => $this->learner['id']];
+        $room = $chat->createRoom($identity, $org, [
+            ...$context, 'roomType' => 'context', 'recipientPersonId' => $teacher->personId, 'title' => 'OrchidFamilyTitle',
+        ])['id'];
+        $policies = [
+            $this->container->get(ActivityDomainPolicyInterface::class),
+            $this->container->get(DefaultActivityDomainPolicy::class),
+        ];
+        $assignment = ['targetType' => 'room', 'targetId' => $room];
+        foreach ($policies as $policy) {
+            self::assertTrue($policy->canAssignTarget($teacher, $org, 'room', $room, creating: true));
+            self::assertTrue($policy->isAssignmentRecipient($identity, $org, $assignment));
+            self::assertSame([$participant], $policy->resolveAssignmentRecipients($org, 'room', $room, $this->teacher->personId));
+        }
+        $message = $chat->sendMessage($teacher, $org, $room, ['body' => 'OrchidFamilyMessage']);
+        $asset = $this->id();
+        $this->db->createCommand(
+            'UPDATE chat.messages SET media_asset_id=CAST(:asset AS uuid) WHERE id=CAST(:id AS uuid)',
+            [':asset' => $asset, ':id' => $message['id']],
+        )->execute();
+        $files = [$asset => 'test/chat/' . $asset];
+        self::assertTrue($media->readableAssets($mediaScope, $files)[$asset]);
+        self::assertTrue($authorizer->canSubscribe($identity->accountId, $participant, $org, 'room:' . $room));
+        self::assertContains($identity->accountId, $authorizer->roomEventRecipients($org, $room, $message['id'])[$participant]);
+        self::assertContains('chat.room.updated', array_column($realtime->sinceSeq($identity->accountId, $participant, $org, 'user:' . $participant, 0), 'eventType'));
+        self::assertSame(1, $search->search($identity, $org, ['q' => 'OrchidFamilyMessage'])['facets']['messages']);
+        self::assertSame(1, $dashboard->getDashboard($identity, $org)['summary']['chatRooms']);
+        $notices = $this->notifications->listNotifications($identity, $org, ['category' => 'message'])['items'];
+        self::assertSame([$room], array_column($notices, 'roomId'));
+        self::assertSame(1, $this->notifications->inboxUnreadCount($identity, $org));
+
+        $this->db->createCommand(
+            "UPDATE core.account_roles SET role_id=(SELECT id FROM core.roles WHERE code='core.member')
+             WHERE account_id=CAST(:account AS uuid) AND role_id=(SELECT id FROM core.roles WHERE code='education.parent')",
+            [':account' => $identity->accountId],
+        )->execute();
+        $this->db->createCommand(
+            "WITH extra AS (
+                INSERT INTO core.roles(code,name) VALUES(:code, 'Activity only') RETURNING id
+             ), grants AS (
+                INSERT INTO core.role_permissions(role_id,permission_id) SELECT extra.id,p.id FROM extra CROSS JOIN core.permissions p
+                WHERE p.code='activity.use'
+             )
+             INSERT INTO core.account_roles(account_id,role_id) SELECT CAST(:account AS uuid),id FROM extra",
+            [':code' => 'test.activity.' . bin2hex(random_bytes(6)), ':account' => $identity->accountId],
+        )->execute();
+        self::assertTrue($this->container->get(PermissionService::class)->hasPermission($identity->accountId, 'chat.use'));
+        self::assertTrue($this->container->get(PermissionService::class)->hasPermission($identity->accountId, 'activity.use'));
+        foreach ($policies as $policy) {
+            self::assertFalse($policy->canAssignTarget($identity, $org, 'room', $room, creating: true));
+            self::assertFalse($policy->isAssignmentRecipient($identity, $org, $assignment));
+            self::assertFalse($policy->canViewAssignment($identity, $org, $assignment));
+            self::assertSame([], $policy->resolveAssignmentRecipients($org, 'room', $room, $this->teacher->personId));
+            self::assertSame([], $policy->resolveAssignmentRecipients($org, 'room', $room, $participant));
+        }
+        self::assertSame([], $chat->contacts($identity, $org)['items']);
+        self::assertSame([], $chat->contacts($teacher, $org, null, $context)['items']);
+        self::assertSame([], $chat->listRooms($identity, $org)['items']);
+        self::assertSame([], $chat->searchMessages($identity, $org, 'OrchidFamilyMessage')['items']);
+        self::assertSame(0, $search->search($identity, $org, ['q' => 'OrchidFamilyTitle'])['facets']['chats']);
+        self::assertSame(0, $search->search($identity, $org, ['q' => 'OrchidFamilyMessage'])['facets']['messages']);
+        self::assertSame(0, $dashboard->getDashboard($identity, $org)['summary']['chatRooms']);
+        self::assertSame([], $media->readableAssets($mediaScope, $files));
+        self::assertFalse($authorizer->canSubscribe($identity->accountId, $participant, $org, 'room:' . $room));
+        self::assertArrayNotHasKey($participant, $authorizer->roomEventRecipients($org, $room, $message['id']));
+        self::assertNotContains('chat.room.updated', array_column($realtime->sinceSeq($identity->accountId, $participant, $org, 'user:' . $participant, 0), 'eventType'));
+        self::assertSame([], $this->notifications->listNotifications($identity, $org, ['category' => 'message'])['items']);
+        self::assertSame(0, $this->notifications->inboxUnreadCount($identity, $org));
+        $this->accessDenied(fn() => $chat->getRoom($identity, $org, $room));
+        $this->accessDenied(fn() => $chat->listMessages($identity, $org, $room));
+        $this->accessDenied(fn() => $chat->sendMessage($identity, $org, $room, ['body' => 'Blocked']));
+        $this->accessDenied(fn() => $chat->markRead($identity, $org, $room, $message['id']));
+        $this->accessDenied(fn() => $this->notifications->markRead($identity, $org, $notices[0]['id']));
+        $this->accessDenied(fn() => $realtime->sinceSeq($identity->accountId, $participant, $org, 'room:' . $room, 0));
+        self::assertSame('OrchidFamilyMessage', $chat->listMessages($teacher, $org, $room)['items'][0]['body']);
+    }
+
+    private function accessDenied(callable $action): void
+    {
+        try {
+            $action();
+            self::fail('The requested resource must be inaccessible.');
+        } catch (HttpError $error) {
+            self::assertContains($error->status, [403, 404]);
+        }
+    }
+
+    public function testCoreChatRejectsInactiveAndMismatchedAccountsWhenEducationIsDisabled(): void
+    {
+        $this->db->createCommand("UPDATE core.modules SET enabled=false, disabled_at=now() WHERE code='education'")->execute();
+        $chat = $this->container->get(ChatService::class);
+        $org = $this->teacher->organizationId;
+        $teacher = new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, $this->id(), [], [], null, null);
+        $peer = $this->peer['identity'];
+        $this->db->createCommand(
+            "INSERT INTO core.account_roles(account_id,role_id) SELECT CAST(:teacher AS uuid),id FROM core.roles WHERE code='education.family_verifier'",
+            [':teacher' => $teacher->accountId],
+        )->execute();
+        $roles = array_column($chat->contacts($peer, $org)['items'], 'role', 'personId');
+        self::assertSame('education.teacher', $roles[$teacher->personId]);
+        $mismatch = new AuthenticatedIdentity($teacher->accountId, $this->peer['personId'], $this->id(), [], [], null, null);
+        $direct = ['roomType' => 'direct', 'recipientPersonId' => $this->peer['personId']];
+        $room = $chat->createRoom($teacher, $org, $direct)['id'];
+        self::assertSame($room, $chat->createRoom($teacher, $org, $direct)['id']);
+        self::assertContains($this->peer['personId'], array_column($chat->contacts($teacher, $org)['items'], 'personId'));
+        self::assertSame([], $chat->contacts($teacher, $org, null, ['contextType' => 'student', 'contextId' => $this->peer['id']])['items']);
+        $activities = $this->container->get(ActivityEngineService::class);
+        $this->accessDenied(fn() => $this->notifications->listNotifications($mismatch, $org));
+        $this->accessDenied(fn() => $activities->listAssignments($mismatch, $org));
+        $this->accessDenied(fn() => $chat->listRooms($mismatch, $org));
+        $this->accessDenied(fn() => $chat->getRoom($mismatch, $org, $room));
+        $this->db->createCommand(
+            "UPDATE core.accounts SET locked_until=now()+interval '1 hour' WHERE id=CAST(:peer AS uuid)",
+            [':peer' => $peer->accountId],
+        )->execute();
+        self::assertNotContains($this->peer['personId'], array_column($chat->contacts($teacher, $org)['items'], 'personId'));
+        self::assertSame([], $chat->listRooms($teacher, $org, ['q' => 'Peer'])['items']);
+        $summary = $chat->listRooms($teacher, $org)['items'][0];
+        self::assertSame(1, (int) $summary['memberCount']);
+        self::assertNull($summary['peerPersonId']);
+        self::assertSame([$teacher->personId], array_column($chat->getRoom($teacher, $org, $room)['members'], 'personId'));
+        $this->accessDenied(fn() => $this->notifications->listNotifications($peer, $org));
+        $this->accessDenied(fn() => $activities->listAssignments($peer, $org));
+        $this->accessDenied(fn() => $chat->getRoom($peer, $org, $room));
+        $this->accessDenied(fn() => $chat->createRoom($teacher, $org, $direct));
+        $this->db->createCommand('UPDATE core.accounts SET locked_until=NULL WHERE id=CAST(:peer AS uuid)', [':peer' => $peer->accountId])->execute();
+        $this->db->createCommand(
+            "UPDATE core.account_roles SET assigned_at=now()-interval '2 hours', expires_at=now()-interval '1 hour'
+             WHERE account_id=CAST(:peer AS uuid)",
+            [':peer' => $peer->accountId],
+        )->execute();
+        self::assertNotContains($this->peer['personId'], array_column($chat->contacts($teacher, $org)['items'], 'personId'));
+        $this->accessDenied(fn() => $chat->createRoom($teacher, $org, $direct));
+        $this->accessDenied(fn() => $chat->getRoom($peer, $org, $room));
+        $this->db->createCommand(
+            "INSERT INTO core.account_roles(account_id,role_id) SELECT CAST(:peer AS uuid),id FROM core.roles WHERE code='core.member'",
+            [':peer' => $peer->accountId],
+        )->execute();
+        $restored = $chat->contacts($teacher, $org, 'Peer')['items'];
+        self::assertSame(['core.member'], array_column($restored, 'role'));
+        self::assertSame($room, $chat->getRoom($peer, $org, $room)['id']);
     }
 
     public function testParentMessagingWithTeacherAndImmediateRevocation(): void

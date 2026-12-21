@@ -1,7 +1,7 @@
 import { isRecord as record } from '@/shared/api/guards';
-import { createSHA256 } from 'hash-wasm';
 import { watch } from 'vue';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import {
   ApiError,
@@ -9,7 +9,7 @@ import {
   NetworkError,
   SupersededOperationError,
 } from '@/shared/api/errors';
-import { hashBlobSha256, sendBinary } from '@/shared/api/binaryTransfer';
+import { createTransferHash, hashBlobSha256, sendBinary } from '@/shared/api/binaryTransfer';
 import { downloadBlob, downloadFromUrl } from '@/shared/browser/download';
 import {
   isSignedObjectRequest,
@@ -187,7 +187,7 @@ async function downloadObject(
     assertTransferCurrent(epoch, signal);
     if (!response.ok || !response.body) throw signedResponseError(response.status);
     reader = response.body.getReader();
-    const hash = await createSHA256();
+    const hash = await createTransferHash(controller.signal);
     const chunks: Uint8Array<ArrayBuffer>[] = [];
     let received = 0;
     while (true) {
@@ -264,7 +264,7 @@ export async function educationUpload(
   const epoch = coreAdminSession.epoch();
   const sha256 = await hashBlob(file, options);
   assertTransferCurrent(epoch, options.signal);
-  const headers = { 'X-Education-Organization': org };
+  const headers = organizationHeaders(org);
   const transfer = await coreAdminHttp.request<unknown>(path, {
     method: 'POST',
     headers,
@@ -316,7 +316,7 @@ export async function educationDownloadRequest(org: string, path: string, signal
   const epoch = coreAdminSession.epoch();
   const result = await coreAdminHttp.request<unknown>(path, {
     method: 'GET',
-    headers: { 'X-Education-Organization': org },
+    headers: organizationHeaders(org),
     signal,
   });
   assertTransferCurrent(epoch, signal);

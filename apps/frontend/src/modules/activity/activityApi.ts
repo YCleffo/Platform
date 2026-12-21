@@ -1,4 +1,5 @@
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 
 export interface ActivityPluginDescriptor {
   code: string;
@@ -18,6 +19,11 @@ export interface ActivityAnalytics {
     averagePercentage: number | string | null;
     bestPercentage: number | string | null;
     currencyBalance?: number;
+    typingResultCount?: number;
+    typingBestWpm?: number | null;
+    typingBestAccuracy?: number | null;
+    typingAverageWpm?: number | null;
+    typingBestConsistency?: number | null;
   };
   recentAttempts: Array<Record<string, unknown>>;
 }
@@ -32,6 +38,7 @@ export interface ActivityAssignment {
 
 export interface ActivityItem {
   id: string;
+  authorPersonId?: string | null;
   pluginCode: string;
   pluginTitle: string;
   category: string;
@@ -172,15 +179,12 @@ export interface QuestionImportResult {
   items: Omit<UniversalQuestionBankItem, 'updatedAt' | 'archivedAt'>[];
 }
 
-function orgHeaders(organizationId: string): Record<string, string> {
-  return { 'X-Education-Organization': organizationId };
-}
-
 export const activityApi = {
-  async listPlugins(organizationId: string): Promise<{ items: ActivityPluginDescriptor[] }> {
+  async listPlugins(organizationId: string, signal?: AbortSignal): Promise<{ items: ActivityPluginDescriptor[] }> {
     return coreAdminHttp.request('/activity/plugins', {
       method: 'GET',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
+      signal,
     });
   },
 
@@ -198,7 +202,7 @@ export const activityApi = {
     const qs = q.toString();
     return coreAdminHttp.request(`/activity/items${qs ? '?' + qs : ''}`, {
       method: 'GET',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       signal,
     });
   },
@@ -210,7 +214,7 @@ export const activityApi = {
   ): Promise<ActivityItem> {
     return coreAdminHttp.request(`/activity/items/${encodeURIComponent(id)}`, {
       method: 'GET',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       signal,
     });
   },
@@ -221,7 +225,7 @@ export const activityApi = {
   ): Promise<ActivityItem> {
     return coreAdminHttp.request('/activity/items', {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: payload,
     });
   },
@@ -233,7 +237,7 @@ export const activityApi = {
   ): Promise<ActivityItem> {
     return coreAdminHttp.request(`/activity/items/${encodeURIComponent(id)}`, {
       method: 'PUT',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: payload,
     });
   },
@@ -241,7 +245,7 @@ export const activityApi = {
   async duplicateActivity(organizationId: string, id: string): Promise<ActivityItem> {
     return coreAdminHttp.request(`/activity/items/${encodeURIComponent(id)}/duplicate`, {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: {},
     });
   },
@@ -268,7 +272,7 @@ export const activityApi = {
   > {
     return coreAdminHttp.request(`/activity/items/${encodeURIComponent(activityId)}/versions`, {
       method: 'GET',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       signal,
     });
   },
@@ -281,11 +285,12 @@ export const activityApi = {
       assignmentId?: string;
       idempotencyKey?: string;
       resumeActive?: boolean;
+      repeatAttemptId?: string;
     },
   ): Promise<ActivityAttempt> {
     return coreAdminHttp.request(`/activity/items/${encodeURIComponent(activityId)}/attempts`, {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: payload ?? {},
     });
   },
@@ -297,7 +302,7 @@ export const activityApi = {
   ): Promise<ActivityItem> {
     return coreAdminHttp.request(`/activity/plugins/${encodeURIComponent(pluginCode)}/bootstrap`, {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: {},
       signal,
     });
@@ -310,7 +315,7 @@ export const activityApi = {
   ): Promise<ActivityAttempt> {
     return coreAdminHttp.request(`/activity/attempts/${encodeURIComponent(attemptId)}`, {
       method: 'GET',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       signal,
     });
   },
@@ -331,7 +336,7 @@ export const activityApi = {
   }> {
     return coreAdminHttp.request(`/activity/attempts/${encodeURIComponent(attemptId)}/draft`, {
       method: 'PUT',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: payload,
     });
   },
@@ -348,7 +353,7 @@ export const activityApi = {
   ): Promise<ActivityAttempt> {
     return coreAdminHttp.request(`/activity/attempts/${encodeURIComponent(attemptId)}/submit`, {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: payload,
     });
   },
@@ -366,7 +371,7 @@ export const activityApi = {
       `/activity/items/${encodeURIComponent(activityId)}/attempts${qs ? '?' + qs : ''}`,
       {
         method: 'GET',
-        headers: orgHeaders(organizationId),
+        headers: organizationHeaders(organizationId),
         signal,
       },
     );
@@ -390,7 +395,7 @@ export const activityApi = {
   ): Promise<ActivityAttempt> {
     return coreAdminHttp.request(`/activity/attempts/${encodeURIComponent(attemptId)}/review`, {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: payload,
     });
   },
@@ -402,7 +407,7 @@ export const activityApi = {
   ): Promise<ActivityAttempt> {
     return coreAdminHttp.request(`/activity/attempts/${encodeURIComponent(attemptId)}/regrade`, {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: payload ?? {},
     });
   },
@@ -414,7 +419,7 @@ export const activityApi = {
   ): Promise<ActivityAttempt> {
     return coreAdminHttp.request(`/activity/attempts/${encodeURIComponent(attemptId)}/publish`, {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: { publish },
     });
   },
@@ -439,7 +444,7 @@ export const activityApi = {
     const qs = q.toString();
     return coreAdminHttp.request(`/activity/question-bank${qs ? '?' + qs : ''}`, {
       method: 'GET',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       signal,
     });
   },
@@ -450,7 +455,7 @@ export const activityApi = {
   ): Promise<UniversalQuestionBankItem> {
     return coreAdminHttp.request('/activity/question-bank', {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: payload,
     });
   },
@@ -462,7 +467,7 @@ export const activityApi = {
   ): Promise<QuestionImportResult> {
     return coreAdminHttp.request('/activity/question-bank/import', {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: { items },
       signal,
     });
@@ -475,7 +480,7 @@ export const activityApi = {
   ): Promise<{ id: string; archived: boolean }> {
     return coreAdminHttp.request(`/activity/question-bank/${encodeURIComponent(id)}/archive`, {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: { restore },
     });
   },
@@ -483,6 +488,7 @@ export const activityApi = {
   async analytics(
     organizationId: string,
     params?: { pluginCode?: string; personId?: string },
+    signal?: AbortSignal,
   ): Promise<ActivityAnalytics> {
     const q = new URLSearchParams();
     if (params?.pluginCode) q.set('pluginCode', params.pluginCode);
@@ -490,7 +496,8 @@ export const activityApi = {
     const qs = q.toString();
     return coreAdminHttp.request(`/activity/analytics${qs ? '?' + qs : ''}`, {
       method: 'GET',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
+      signal,
     });
   },
 
@@ -507,7 +514,7 @@ export const activityApi = {
   ): Promise<Record<string, unknown>> {
     return coreAdminHttp.request(`/activity/items/${encodeURIComponent(activityId)}/assignments`, {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       body: payload,
     });
   },
@@ -524,7 +531,7 @@ export const activityApi = {
     const qs = q.toString();
     return coreAdminHttp.request(`/activity/assignments${qs ? '?' + qs : ''}`, {
       method: 'GET',
-      headers: orgHeaders(organizationId),
+      headers: organizationHeaders(organizationId),
       signal,
     });
   },

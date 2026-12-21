@@ -35,7 +35,7 @@ describe('device management api', () => {
     expect(page.items[0]?.status).toBe('OFFLINE');
     expect(coreAdminHttp.request).toHaveBeenLastCalledWith(
       '/device-management/devices?offset=0',
-      expect.objectContaining({ headers: { 'X-Education-Organization': org } }),
+      expect.objectContaining({ headers: { 'X-Platform-Organization': org } }),
     );
     vi.mocked(coreAdminHttp.request).mockResolvedValue({
       items: [{ ...device, status: 'NONSENSE' }],
@@ -102,6 +102,23 @@ describe('device management api', () => {
     expect(detail.sessions[0]?.status).toBe('ACTIVE');
     expect(canDevice(detail, 'end_session')).toBe(true);
     expect(canDevice(detail, 'assign')).toBe(false);
+    const technical = { id: org, status: 'ACTIVE', desiredStatus: null };
+    const response = { ...detail, activeSession: technical, sessions: [] };
+    vi.mocked(coreAdminHttp.request).mockResolvedValue(response);
+    const redacted = await deviceApi.device(org, id);
+    expect(redacted.activeSession).toEqual(technical);
+    expect(canDevice(redacted, 'end_session')).toBe(true);
+    vi.mocked(coreAdminHttp.request).mockResolvedValue({ ...detail, activeSession: null });
+    expect(canDevice(await deviceApi.device(org, id), 'end_session')).toBe(false);
+    for (const activeSession of [
+      { ...technical, id: 'bad' },
+      { ...technical, desiredStatus: 'UNKNOWN' },
+      { ...technical, status: 'CLOSED' },
+      { ...technical, status: ['ACTIVE'] },
+    ]) {
+      vi.mocked(coreAdminHttp.request).mockResolvedValue({ ...detail, activeSession });
+      await expect(deviceApi.device(org, id)).rejects.toBeInstanceOf(ApiResponseError);
+    }
     vi.mocked(coreAdminHttp.request).mockResolvedValue({ ...device, sessions: 'broken' });
     await expect(deviceApi.device(org, id)).rejects.toBeInstanceOf(ApiResponseError);
   });
@@ -125,7 +142,8 @@ describe('device management api', () => {
       expect.objectContaining({ method: 'PUT', body: { name: 'PC 1 Renamed', number: '10' } }),
     );
   });
-  it('loads every classroom page without a hidden selection limit', async () => {
+  it('requests classroom pages on demand and preserves the server search', async () => {
+    vi.mocked(coreAdminHttp.request).mockClear();
     const classroom = { id, name: 'Room', createdAt: '2026-03-08T10:00:00Z' };
     vi.mocked(coreAdminHttp.request)
       .mockResolvedValueOnce({ items: [classroom], limit: 50, offset: 0, nextOffset: 50 })
@@ -135,9 +153,14 @@ describe('device management api', () => {
         offset: 50,
         nextOffset: null,
       });
-    expect((await deviceApi.allClassrooms(org)).items).toHaveLength(2);
+    const first = await deviceApi.classrooms(org, undefined, 0, '0');
+    expect(first.nextOffset).toBe(50);
+    expect(coreAdminHttp.request).toHaveBeenCalledTimes(1);
+    const second = await deviceApi.classrooms(org, undefined, first.nextOffset!, '0');
+    expect([...first.items, ...second.items].map((item) => item.id)).toEqual([id, org]);
+    expect(second.nextOffset).toBeNull();
     expect(coreAdminHttp.request).toHaveBeenLastCalledWith(
-      '/device-management/classrooms?offset=50',
+      '/device-management/classrooms?offset=50&search=0',
       expect.anything(),
     );
   });
@@ -185,7 +208,7 @@ describe('device management api', () => {
       expect.objectContaining({
         method: 'GET',
         signal,
-        headers: { 'X-Education-Organization': org },
+        headers: { 'X-Platform-Organization': org },
       }),
     );
     const command = {

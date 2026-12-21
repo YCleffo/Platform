@@ -33,7 +33,7 @@ const parentToken = await login(parent);
 const teacherToken = await login(fixture.accounts.teacher);
 const evidence = [];
 async function check(path, contractPath, token, org = fixture.organizationId) {
-  const response = await fetch(origin + '/api/education' + path, { headers: { Authorization: 'Bearer ' + token, 'X-Education-Organization': org }, cache: 'no-store' });
+  const response = await fetch(origin + '/api/education' + path, { headers: { Authorization: 'Bearer ' + token, 'X-Platform-Organization': org }, cache: 'no-store' });
   assert.equal(response.status, 200, contractPath);
   assert.match(response.headers.get('cache-control') ?? '', /no-store/);
   const body = await response.json();

@@ -6,6 +6,7 @@ import { createAppRouter } from '@/app/router';
 import { commercialAccount } from '@/core/api';
 import { ApiError } from '@/shared/api/errors';
 import { i18n } from '@/shared/i18n';
+import { mediaController } from '@/shared/media/mediaController';
 import { workspaceApi } from '@/shared/api/workspaceApi';
 import { notificationsApi, type NotificationDeliverySettings } from '@/shared/api/notificationsApi';
 import { clearToasts } from '@/shared/composables/useToast';
@@ -17,6 +18,7 @@ import GlobalSearchView from './GlobalSearchView.vue';
 import UndoToastHost from './UndoToastHost.vue';
 import CommandPalette from './CommandPalette.vue';
 import WorkspaceDashboardView from './WorkspaceDashboardView.vue';
+import WorkspaceShellOverlays from './WorkspaceShellOverlays.vue';
 import { workspaceDestinations } from './workspaceNavigation';
 import NotificationsCenterView from '@/modules/notifications/NotificationsCenterView.vue';
 import { useOperationsCenter } from './useOperationsCenter';
@@ -67,7 +69,7 @@ vi.mock('@/shared/realtime/realtimeClient', () => ({
     connect: vi.fn().mockResolvedValue(undefined),
     disconnect: vi.fn(),
     subscribe: vi.fn(() => vi.fn()),
-    onAnyEvent: vi.fn(() => vi.fn()),
+    onStatusChange: vi.fn(() => vi.fn()),
   },
 }));
 
@@ -128,6 +130,30 @@ describe('Workspace views and components', () => {
   afterEach(() => {
     if (coreAdminSession.accessToken()) coreAdminSession.clear();
     vi.mocked(commercialAccount.me).mockRestore();
+  });
+
+  it('preserves the player within one organization and stops it when the scope clears', async () => {
+    const reset = vi.spyOn(mediaController, 'reset');
+    const operations = useOperationsCenter();
+    const router = createWorkspaceRouter();
+    await router.push('/');
+    const wrapper = mount(WorkspaceShellOverlays, {
+      global: { plugins: [pinia, i18n, router] },
+    });
+    try {
+      operations.setOrganizationId('school');
+      await router.push('/drive');
+      operations.setOrganizationId('school');
+      expect(reset).not.toHaveBeenCalled();
+      operations.setOrganizationId(null);
+      expect(reset).toHaveBeenCalledTimes(1);
+      operations.setOrganizationId('other');
+      operations.setOrganizationId('school');
+      expect(reset).toHaveBeenCalledTimes(2);
+    } finally {
+      wrapper.unmount();
+      reset.mockRestore();
+    }
   });
 
   it('TrashView handles 409 restore_conflict and retries with renameOnConflict', async () => {
@@ -510,6 +536,7 @@ describe('Workspace views and components', () => {
   it('CommandPalette opens via Ctrl+K and asks confirmation for dangerous commands', async () => {
     startWorkspaceSession();
     const operations = useOperationsCenter();
+    operations.availableModules = ['workspace'];
     operations.setOrganizationId('org-1');
 
     const auth = useAdminAuthStore();
@@ -586,6 +613,58 @@ describe('Workspace views and components', () => {
       updatedAt: '2026-01-01T00:00:00Z',
     }));
   }
+
+  it('opens the operations panel, shows one live history and keeps navigation scoped', async () => {
+    startWorkspaceSession();
+    const operations = useOperationsCenter();
+    const rows = recentDashboard();
+    operations.setOrganizationId('org-1');
+    operations.operations = rows.slice(0, 1);
+    vi.mocked(workspaceApi.getDashboard).mockResolvedValueOnce({
+      organizationId: 'org-1',
+      accountId: 'acc-1',
+      roleContext: 'member',
+      availableModules: ['workspace'],
+      widgets: [
+        {
+          id: 'workspace.operations',
+          kind: 'list',
+          title: 'Repeated',
+          items: [{ id: 'aa', title: 'Duplicate' }],
+        },
+      ],
+      quickActions: [],
+      summary: { activeOperations: 1 },
+      recentActivity: [
+        { id: 'bb', type: 'operation', title: 'Duplicate', createdAt: '2026-01-01T00:00:00Z' },
+      ],
+    });
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        {
+          name: 'workspace',
+          path: '/workspace',
+          component: WorkspaceDashboardView,
+          meta: { requiresAdminAuth: true },
+        },
+      ],
+    });
+    await router.push('/workspace?workspaceOrg=org-1&panel=operations');
+    const wrapper = mount(WorkspaceDashboardView, { global: { plugins: [pinia, i18n, router] } });
+    try {
+      await flushPromises();
+      expect(operations.drawerOpen).toBe(true);
+      expect(router.currentRoute.value.query).toEqual({ workspaceOrg: 'org-1' });
+      expect(wrapper.text()).not.toContain('Duplicate');
+      expect(wrapper.findAll('li.ws-widget__item')).toHaveLength(1);
+      expect(wrapper.get('a.app-compact-link').attributes('href')).toBe(
+        '/workspace?panel=operations&workspaceOrg=org-1',
+      );
+    } finally {
+      wrapper.unmount();
+    }
+  });
 
   it('shows populated dashboard blocks in the saved order and saves visibility changes', async () => {
     startWorkspaceSession();
@@ -725,13 +804,23 @@ describe('Workspace views and components', () => {
 
   it('drops previous organization preferences and blocks edits after a denied read', async () => {
     startWorkspaceSession();
+    const auth = useAdminAuthStore();
+    auth.status = 'authenticated';
+    auth.identity = {
+      account: { id: 'acc-1', personId: 'p-1' },
+      roles: [],
+      permissions: ['workspace.use'],
+      locale: 'en',
+      timezone: 'UTC',
+      sessionId: 's-1',
+    };
     const rows = recentDashboard();
     vi.mocked(workspaceApi.getContext).mockResolvedValue({
       organizations: [
         { id: 'org-1', name: 'First' },
         { id: 'org-2', name: 'Second' },
       ],
-      availableModules: [],
+      availableModules: ['workspace'],
     });
     vi.mocked(workspaceApi.listOperations).mockResolvedValue({
       items: rows,
@@ -937,6 +1026,53 @@ describe('Workspace views and components', () => {
       }
     },
   );
+
+  it.each([
+    ['en', 'Achievement unlocked'],
+    ['ru', 'Получено достижение'],
+  ] as const)('translates activity notices with Education disabled (%s)', async (locale, label) => {
+    const previous = i18n.global.locale.value;
+    i18n.global.locale.value = locale;
+    vi.mocked(notificationsApi.list).mockResolvedValueOnce({
+      unreadCount: 1,
+      hasMore: false,
+      offset: 0,
+      items: [
+        {
+          id: 'achievement',
+          category: 'activity',
+          kind: 'achievement_unlocked',
+          title: 'Raw title',
+          body: '',
+          roomId: null,
+          messageId: null,
+          resourceType: null,
+          resourceId: null,
+          resourcePath: null,
+          resourceAvailable: false,
+          parentStudentId: null,
+          priority: 'normal',
+          payload: {},
+          createdAt: '2026-11-25T10:00:00Z',
+          readAt: null,
+        },
+      ],
+    });
+    const router = createAppRouter(createMemoryHistory(), []);
+    const wrapper = mount(NotificationsCenterView, {
+      props: { organizationId: 'org-1', personId: 'person-1', preview: true },
+      global: { plugins: [pinia, i18n, router] },
+    });
+    try {
+      await flushPromises();
+      expect(router.hasRoute('education-contexts')).toBe(false);
+      expect(wrapper.get('[data-testid="notif-item"]').text()).toContain(label);
+      expect(wrapper.text()).not.toContain('education.');
+    } finally {
+      wrapper.unmount();
+      i18n.global.locale.value = previous;
+    }
+  });
 
   it('NotificationsCenterView shows unavailable badge, bulk actions, and honest push status', async () => {
     vi.mocked(notificationsApi.list).mockResolvedValueOnce({

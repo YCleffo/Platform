@@ -6,6 +6,7 @@ namespace App\Workspace\Infrastructure\Dashboard;
 
 use App\Workspace\Application\DashboardContext;
 use App\Workspace\Application\DashboardProviderInterface;
+use App\Workspace\Application\WorkspaceOperationLog;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class WorkspaceOperationsDashboardProvider implements DashboardProviderInterface
@@ -42,22 +43,22 @@ final readonly class WorkspaceOperationsDashboardProvider implements DashboardPr
             'SELECT id::text, action_key AS "actionKey", entity_type AS "entityType",
                     entity_id::text AS "entityId", mode, status, revision,
                     undo_deadline::text AS "undoDeadline", execute_at::text AS "executeAt",
-                    created_at::text AS "createdAt", updated_at::text AS "updatedAt"
+                    created_at::text AS "createdAt", updated_at::text AS "updatedAt",
+                    count(*) FILTER (WHERE ' . WorkspaceOperationLog::ACTIVE_CONDITION . ') OVER () AS "activeCount"
              FROM workspace.operations
              WHERE organization_id = CAST(:org AS uuid)
                AND account_id = CAST(:account AS uuid)
+               AND person_id = CAST(:person AS uuid)
              ORDER BY created_at DESC, id DESC
              LIMIT 10',
-            [':org' => $context->organizationId, ':account' => $context->accountId],
+            [':org' => $context->organizationId, ':account' => $context->accountId, ':person' => $context->personId],
         )->queryAll();
 
-        $activeOpsCount = 0;
+        $activeOpsCount = (int) ($operations[0]['activeCount'] ?? 0);
         $recentActivity = [];
         /** @var array<string, mixed> $op */
-        foreach ($operations as $op) {
-            if (in_array($op['status'], ['pending', 'running', 'undoable'], true)) {
-                ++$activeOpsCount;
-            }
+        foreach ($operations as $index => $op) {
+            unset($operations[$index]['activeCount']);
             $recentActivity[] = [
                 'type' => 'operation',
                 'id' => (string) $op['id'],
@@ -65,7 +66,7 @@ final readonly class WorkspaceOperationsDashboardProvider implements DashboardPr
                 'status' => (string) $op['status'],
                 'module' => 'workspace',
                 'occurredAt' => (string) $op['updatedAt'],
-                'route' => '/workspace/operations',
+                'route' => '/workspace?panel=operations',
             ];
         }
 
@@ -94,7 +95,7 @@ final readonly class WorkspaceOperationsDashboardProvider implements DashboardPr
             'quickActions' => [[
                 'key' => 'workspace.trash',
                 'label' => 'Open Trash',
-                'route' => '/workspace/trash',
+                'route' => '/trash',
                 'module' => 'workspace',
             ]],
             'recentActivity' => $recentActivity,

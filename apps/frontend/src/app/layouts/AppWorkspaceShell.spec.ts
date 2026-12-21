@@ -1,6 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPinia } from 'pinia';
+import { h, ref } from 'vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import DriveHeader from '@/modules/storage/DriveHeader.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { i18n } from '@/shared/i18n';
 import { useCoreAccountSettings } from '@/core/admin/accountSettingsStore';
@@ -16,7 +20,7 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock('@/core/admin/adminAuthStore', () => ({ useAdminAuthStore: () => auth }));
 
-async function render(desktop: boolean) {
+async function render(desktop: boolean, content?: () => ReturnType<typeof h>) {
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: desktop && query === '(min-width: 768px)',
     addEventListener() {},
@@ -27,6 +31,7 @@ async function render(desktop: boolean) {
     history: createMemoryHistory(),
     routes: [
       { path: '/', name: 'catalog', component },
+      { path: '/trash', name: 'trash', component },
       { path: '/admin/profile', name: 'admin-profile', component },
       { path: '/admin/security', name: 'admin-security', component },
       { path: '/settings/appearance', name: 'settings-appearance', component },
@@ -38,13 +43,84 @@ async function render(desktop: boolean) {
   await router.push('/');
   return mount(AppWorkspaceShell, {
     attachTo: document.body,
-    global: { plugins: [createPinia(), router, i18n], stubs: { SiteContextMenu: true } },
+    slots: content ? { default: content } : {},
+    global: { plugins: [createPinia(), router, i18n] },
     props: { items: [], activeRoute: 'catalog', sessionAction: { kind: 'signOut' } },
   });
 }
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('AppWorkspaceShell page identity', () => {
+  it.each([true, false])('keeps one live heading, summary and action (desktop %s)', async (desktop) => {
+    const title = ref('Inbox');
+    const count = ref(2);
+    const wrapper = await render(desktop, () =>
+      h(AppCollectionPage, { title: title.value }, {
+        summary: () => h('span', { 'data-summary': '' }, String(count.value)),
+        'header-actions': () => h('button', { 'data-action': '' }, 'Read'),
+        default: () => h(AppPageHeader, { headingLevel: 2, title: 'Details' }),
+      }),
+    );
+    try {
+      await wrapper.setProps({ pageLabel: 'Section' });
+      await flushPromises();
+      expect(wrapper.get('.app-layout__section-title').text()).toBe('Inbox');
+      expect(wrapper.findAll('h1')).toHaveLength(1);
+      expect(wrapper.get('main h1').classes()).toContain('visually-hidden');
+      expect(wrapper.get('main h2').classes()).not.toContain('visually-hidden');
+      expect(wrapper.get('main [data-action]').text()).toBe('Read');
+      expect(wrapper.findAll('[data-summary]')).toHaveLength(1);
+      const host = desktop ? '.app-header' : 'main';
+      expect(wrapper.get(host + ' [data-summary]').text()).toBe('2');
+      title.value = 'Received';
+      count.value = 3;
+      await flushPromises();
+      expect(wrapper.get('.app-layout__section-title').text()).toBe('Received');
+      expect(wrapper.get('main h1').text()).toBe('Received');
+      expect(wrapper.get(host + ' [data-summary]').text()).toBe('3');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('publishes the Drive summary when the first server response arrives after mount', async () => {
+    const size = ref<string | null>(null);
+    const wrapper = await render(true, () =>
+      h(DriveHeader, { fileCount: 0, sizeText: size.value, viewMode: 'grid', empty: true }),
+    );
+    try {
+      await flushPromises();
+      const summary = '.app-header [data-testid="drive-storage-summary"]';
+      expect(wrapper.find(summary).exists()).toBe(false);
+      size.value = '0 B';
+      await flushPromises();
+      expect(wrapper.get(summary).text()).toContain('0 B');
+      size.value = null;
+      await flushPromises();
+      expect(wrapper.find(summary).exists()).toBe(false);
+      size.value = '6 MB';
+      await flushPromises();
+      expect(wrapper.get(summary).text()).toContain('6 MB');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('keeps private conversation titles in the page', async () => {
+    const wrapper = await render(true, () =>
+      h(AppPageHeader, { title: 'Private room', keepTitleInPage: true }),
+    );
+    try {
+      await wrapper.setProps({ pageLabel: 'Chats' });
+      expect(wrapper.get('.app-layout__section-title').text()).toBe('Chats');
+      expect(wrapper.get('main h1').classes()).not.toContain('visually-hidden');
+    } finally {
+      wrapper.unmount();
+    }
+  });
 });
 
 describe('AppWorkspaceShell account controls', () => {

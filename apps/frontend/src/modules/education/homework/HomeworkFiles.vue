@@ -56,12 +56,8 @@ let uploadController: AbortController | null = null;
 let uploadHandle: UploadTrackerHandle | null = null;
 
 function clearTransfers(): void {
-  if (uploadHandle) {
-    void operations.cancelUpload(uploadHandle.id);
-    uploadHandle = null;
-  } else {
-    uploadController?.abort();
-  }
+  cancelHomeworkUpload();
+  uploadHandle = null;
   uploadController = null;
   progress.value = null;
   uploadPreview.value = null;
@@ -70,7 +66,7 @@ function clearTransfers(): void {
 
 function cancelHomeworkUpload(): void {
   if (uploadHandle) {
-    void operations.cancelUpload(uploadHandle.id);
+    uploadHandle.cancel();
   } else {
     uploadController?.abort();
   }

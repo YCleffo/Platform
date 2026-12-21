@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { educationStatusVariant } from '../status';
 import { actT } from '@/modules/activity/activityI18n';
-import { formatDateTime } from '@/shared/formatting/date';
+import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import { formatPercent } from '@/shared/formatting/number';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -18,6 +16,7 @@ import { useEducationI18n } from '../i18n';
 import { useEducationFeedback } from '../resources';
 import { studentRunnerContext, studentSession } from '../student/session';
 import HomeworkFiles from './HomeworkFiles.vue';
+import HomeworkAssignmentDetails from './HomeworkAssignmentDetails.vue';
 import HomeworkActivitySummary from './HomeworkActivitySummary.vue';
 import HomeworkAnswerHistory from './HomeworkAnswerHistory.vue';
 import ActivityRunnerView from '@/modules/activity/ActivityRunnerView.vue';
@@ -28,7 +27,7 @@ import {
 } from '@/shared/composables/useOrganizationResource';
 const route = useRoute(),
   { t, locale } = useEducationI18n(),
-  { issue, stateError } = useEducationFeedback();
+  { issue } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? '')),
   org = () => studentSession.organizationId;
 const { data, loading, error, refresh } = useOrganizationResource(
@@ -139,63 +138,49 @@ async function reconcile(): Promise<void> {
 }
 </script>
 <template>
-  <AppPage>
-    <template #header>
-      <AppPageHeader
-        class="edu-page-title"
-        :title="data?.assignment.title ?? t('education.myHomework')"
-        :back-to="'/student/homework'"
-      />
+  <AppEntityPage
+    class="edu-page-title"
+    :title="data?.assignment.title ?? t('education.myHomework')"
+    back-to="/student/homework"
+    :back-label="t('education.myHomework')"
+    :loading="loading"
+    :error="error ? issue(error) : null"
+    :error-kind="resolvePageErrorKind(error)"
+    @retry="refresh"
+  >
+    <template
+      v-if="data"
+      #status
+    >
+      <AppBadge
+        size="s"
+        :variant="educationStatusVariant(data.submission.state)"
+      >
+        {{ t(`education.homework${data.submission.state}`) }}
+      </AppBadge>
+      <AppBadge
+        size="s"
+        :variant="educationStatusVariant(data.assignment.status)"
+      >
+        {{ t(`education.homework${data.assignment.status}`) }}
+      </AppBadge>
     </template>
-    <AppContentState
-      :loading="loading"
-      v-bind="stateError(error)"
-      retry
-      @retry="refresh"
-    />
     <template v-if="data">
-      <AppPageSection>
-        <div class="app-inline-actions">
-          <AppBadge
-            size="s"
-            :variant="educationStatusVariant(data.submission.state)"
-          >
-            {{ t(`education.homework${data.submission.state}`) }}
-          </AppBadge>
-          <span>{{ t(`education.homework${data.assignment.status}`) }}</span>
-        </div>
-        <p class="app-multiline">{{ data.assignment.description }}</p>
-        <h2>{{ t('common.instructions') }}</h2>
-        <p class="app-multiline">{{ data.assignment.instructions }}</p>
-        <p>
-          {{ t('education.homeworkDue') }}:
-          {{
-            data.assignment.dueAt
-              ? formatDateTime(data.assignment.dueAt, locale, studentSession.timezone)
-              : t('education.homeworkNoDue')
-          }}
-          <strong
-            v-if="overdue"
-            class="app-feedback-error"
-          >
-            · {{ t('education.homeworkOverdue') }}
-          </strong>
-          <span v-if="data.assignment.allowLate">· {{ t('education.homeworkLateAllowed') }}</span>
-        </p>
-        <RouterLink
-          v-if="data.assignment.lessonId"
-          :to="`/student/diary/${data.assignment.lessonId}`"
-          class="app-compact-link"
-        >
-          {{ t('education.lesson') }}
-        </RouterLink>
+      <HomeworkAssignmentDetails
+        :assignment="data.assignment"
+        :timezone="studentSession.timezone"
+        :overdue="overdue"
+        :lesson-to="
+          data.assignment.lessonId ? `/student/diary/${data.assignment.lessonId}` : undefined
+        "
+      >
         <HomeworkFiles
           :organization-id="org()"
           :assignment-id="id"
           :files="data.assignment.files ?? []"
           :title="t('education.homeworkMaterials')"
         />
-      </AppPageSection>
+      </HomeworkAssignmentDetails>
       <AppPageSection :title="t('education.homeworkAnswer')">
         <template v-if="activity">
           <HomeworkActivitySummary :assignment="data.assignment" />
@@ -358,13 +343,15 @@ async function reconcile(): Promise<void> {
       variant="secondary"
       @click="reconcile"
     />
-    <AppConfirmDialog
-      v-model="confirm"
-      :title="t('education.homeworkSubmit')"
-      :description="t('education.homeworkSubmitConfirm')"
-      :confirm-label="t('education.homeworkSubmit')"
-      :busy="busy"
-      @confirm="submit"
-    />
-  </AppPage>
+    <template #overlays>
+      <AppConfirmDialog
+        v-model="confirm"
+        :title="t('education.homeworkSubmit')"
+        :description="t('education.homeworkSubmitConfirm')"
+        :confirm-label="t('education.homeworkSubmit')"
+        :busy="busy"
+        @confirm="submit"
+      />
+    </template>
+  </AppEntityPage>
 </template>

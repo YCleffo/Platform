@@ -5,8 +5,7 @@ import { actT } from '@/modules/activity/activityI18n';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import { computed } from 'vue';
 import { studentPortalApi } from './api';
 import { studentSession } from './session';
@@ -45,32 +44,24 @@ function latest(code: string): string {
 }
 </script>
 <template>
-  <AppPage>
-    <template #header>
-      <AppPageHeader
-        class="edu-page-title"
-        :title="t('education.activities')"
+  <AppCollectionPage
+    :title="t('education.activities')"
+    title-class="edu-page-title"
+    :loading="loading"
+    v-bind="stateError(error)"
+    :empty="data && !available.length ? t('education.noActivities') : null"
+    loading-variant="card"
+    :show-pagination="false"
+    @retry="refresh"
+  >
+    <template #header-actions>
+      <RouterLink
+        to="/student/achievements"
+        class="app-compact-link"
       >
-        <template #actions>
-          <RouterLink
-            to="/student/achievements"
-            class="app-compact-link"
-          >
-            {{ t('education.achievements') }}
-          </RouterLink>
-        </template>
-      </AppPageHeader>
+        {{ t('education.achievements') }}
+      </RouterLink>
     </template>
-    <AppContentState
-      :loading="loading"
-      v-bind="stateError(error)"
-      retry
-      @retry="refresh"
-    />
-    <AppContentState
-      v-if="data && !available.length"
-      :empty="t('education.noActivities')"
-    />
     <ul
       v-if="data"
       class="app-card-grid"
@@ -78,19 +69,21 @@ function latest(code: string): string {
       <AppCard
         v-for="activity in available"
         :key="activity.id"
-        class="edu-activity-card"
         as="li"
+        :heading="activity.name"
+        heading-as="h2"
       >
-        <AppBadge
-          variant="neutral"
-          size="s"
-        >
-          {{
-            t(activity.code === 'platform-logic' ? 'education.logicType' : 'education.typingType')
-          }}
-          · {{ actT('difficulty') }} 1–3
-        </AppBadge>
-        <h3>{{ activity.name }}</h3>
+        <template #status>
+          <AppBadge
+            variant="neutral"
+            size="s"
+          >
+            {{
+              t(activity.code === 'platform-logic' ? 'education.logicType' : 'education.typingType')
+            }}
+            · {{ actT('difficulty') }} 1–3
+          </AppBadge>
+        </template>
         <p>
           {{
             t(
@@ -100,29 +93,34 @@ function latest(code: string): string {
             )
           }}
         </p>
-        <p class="app-caption">
-          {{ t('education.activityLanguages') }} ·
-          {{
-            activity.code === 'platform-logic'
-              ? t('education.logicModes')
-              : t('education.typingModes')
-          }}
-        </p>
-        <p>{{ t('education.lastResult') }}: {{ latest(activity.code) }}</p>
-        <p v-if="progress.data.value">
-          {{ t('education.bestTyping') }}:
-          {{
-            activity.code === 'platform-logic'
-              ? (progress.data.value.logic.bestScore ?? '—')
-              : `${progress.data.value.typing.bestWpm ?? '—'} ${actT('typingWpm')}`
-          }}
-        </p>
-        <AppButton
-          :to="target(activity.code)"
-          variant="primary"
-        >
-          {{ t('education.openActivity') }}
-        </AppButton>
+        <template #meta>
+          <p class="app-caption">
+            {{ t('education.activityLanguages') }} ·
+            {{
+              activity.code === 'platform-logic'
+                ? t('education.logicModes')
+                : t('education.typingModes')
+            }}
+          </p>
+          <p>{{ t('education.lastResult') }}: {{ latest(activity.code) }}</p>
+          <p v-if="progress.data.value">
+            {{ t('education.bestTyping') }}:
+            {{
+              activity.code === 'platform-logic'
+                ? (progress.data.value.logic.bestScore ?? '—')
+                : `${progress.data.value.typing.bestWpm ?? '—'} ${actT('typingWpm')}`
+            }}
+          </p>
+        </template>
+        <template #actions>
+          <AppButton
+            :to="target(activity.code)"
+            variant="primary"
+            block
+          >
+            {{ t('education.openActivity') }}
+          </AppButton>
+        </template>
       </AppCard>
     </ul>
     <AppContentState
@@ -130,19 +128,5 @@ function latest(code: string): string {
       retry
       @retry="progress.refresh"
     />
-  </AppPage>
+  </AppCollectionPage>
 </template>
-
-<style scoped>
-.edu-activity-card {
-  display: grid;
-  align-content: start;
-  gap: var(--space-12);
-  margin: 0;
-  min-width: 0;
-}
-.edu-activity-card h3,
-.edu-activity-card p {
-  margin: 0;
-}
-</style>

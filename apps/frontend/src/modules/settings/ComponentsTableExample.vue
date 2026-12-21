@@ -2,7 +2,7 @@
 import { computed, ref, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -198,48 +198,30 @@ async function deleteTableRow(): Promise<void> {
       </template>
     </AppDataTable>
   </AppPageSection>
-  <AppDialog
+  <AppFormDialog
     v-model="tableEditOpen"
+    id="demo-table-edit-form"
+    :submit-disabled="!canSaveTableRow"
+    @submit="saveTableRow"
     :title="$t(tableDraft.id ? 'controls.adaptiveTableEditTitle' : 'admin.create')"
     size="s"
   >
-    <form
-      id="demo-table-edit-form"
-      class="app-field-stack"
-      @submit.prevent="saveTableRow"
-    >
-      <AppInput
-        id="demo-table-edit-name"
-        v-model="tableDraft.label"
-        :label="$t('menus.language')"
-        maxlength="64"
-        required
-        autofocus
-      />
-      <AppInput
-        id="demo-table-edit-code"
-        v-model="tableDraft.value"
-        :label="$t('configuration.code')"
-        maxlength="20"
-        required
-      />
-    </form>
-    <template #footer="{ requestClose }">
-      <AppButton
-        variant="secondary"
-        @click="requestClose"
-      >
-        {{ $t('common.cancel') }}
-      </AppButton>
-      <AppButton
-        form="demo-table-edit-form"
-        type="submit"
-        :disabled="!canSaveTableRow"
-      >
-        {{ $t('common.save') }}
-      </AppButton>
-    </template>
-  </AppDialog>
+    <AppInput
+      id="demo-table-edit-name"
+      v-model="tableDraft.label"
+      :label="$t('menus.language')"
+      maxlength="64"
+      required
+      autofocus
+    />
+    <AppInput
+      id="demo-table-edit-code"
+      v-model="tableDraft.value"
+      :label="$t('configuration.code')"
+      maxlength="20"
+      required
+    />
+  </AppFormDialog>
   <AppConfirmDialog
     v-model="tableDeleteOpen"
     :title="$t('controls.adaptiveTableDeleteRow', { name: rowToDelete?.label ?? '' })"

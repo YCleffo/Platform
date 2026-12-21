@@ -19,7 +19,7 @@ final class RecentAuthenticationTest extends DatabaseTestCase
         $password = 'correct horse battery staple';
         $registered = $auth->register($email, $password, '192.0.2.77', $correlation);
         $auth->verifyEmail($registered['verification_token'], $correlation);
-        $session = $auth->login($email, $password, '192.0.2.77', 'recent test', $correlation);
+        $session = $security->login($email, $password, '192.0.2.77', 'recent test', $correlation);
         $principal = $auth->authenticateAccessToken($session['access_token']);
         $setup = $security->beginTotpSetup($principal, $correlation);
         $recoveryCodes = $security->confirmTotpSetup($principal, $setup['factor_id'], $this->totp($setup['secret'], time()), $correlation);
@@ -59,7 +59,7 @@ final class RecentAuthenticationTest extends DatabaseTestCase
         $password = 'correct horse battery staple';
         $registered = $auth->register($email, $password, '192.0.2.78', $correlation);
         $auth->verifyEmail($registered['verification_token'], $correlation);
-        $session = $auth->login($email, $password, '192.0.2.78', 'replay test', $correlation);
+        $session = $security->login($email, $password, '192.0.2.78', 'replay test', $correlation);
         $principal = $auth->authenticateAccessToken($session['access_token']);
         $setup = $security->beginTotpSetup($principal, $correlation);
         $security->confirmTotpSetup($principal, $setup['factor_id'], $this->totp($setup['secret'], time()), $correlation);
@@ -83,7 +83,7 @@ final class RecentAuthenticationTest extends DatabaseTestCase
         $password = 'correct horse battery staple';
         $registered = $auth->register($email, $password, '192.0.2.79', $correlation);
         $auth->verifyEmail($registered['verification_token'], $correlation);
-        $session = $auth->login($email, $password, '192.0.2.79', 'wrong test', $correlation);
+        $session = $security->login($email, $password, '192.0.2.79', 'wrong test', $correlation);
         $principal = $auth->authenticateAccessToken($session['access_token']);
         $setup = $security->beginTotpSetup($principal, $correlation);
         $security->confirmTotpSetup($principal, $setup['factor_id'], $this->totp($setup['secret'], time()), $correlation);

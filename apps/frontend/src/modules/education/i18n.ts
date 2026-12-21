@@ -84,14 +84,6 @@ export const educationCopy = {
     'Получено новое достижение. Посмотрите условия и результат.',
     'You unlocked an achievement. View its conditions and result.',
   ],
-  parentNotice_parent_activity_finished: [
-    'Ребёнок завершил учебное упражнение.',
-    'Your child completed a learning activity.',
-  ],
-  parentNotice_parent_achievement_unlocked: [
-    'Ребёнок получил новое достижение.',
-    'Your child unlocked an achievement.',
-  ],
   activityHistoryLimit: [
     'Графики показывают последние {count} завершённых попыток.',
     'Charts show the latest {count} completed attempts.',
@@ -101,6 +93,9 @@ export const educationCopy = {
   typingMode_sentences: ['Предложения', 'Sentences'],
   typingMode_numbers: ['Цифры и знаки', 'Numbers and punctuation'],
   typingMode_code: ['Простой код', 'Simple code'],
+  typingMode_keys: ['Клавиши', 'Keys'],
+  typingMode_python: ['Код Python', 'Python'],
+  typingMode_js: ['Код JavaScript', 'JavaScript'],
   typingMode_accuracy: ['Точность', 'Accuracy'],
   typingMode_zen: ['Дзен', 'Zen'],
   typingMode_quote: ['Цитаты', 'Quotes'],
@@ -165,7 +160,6 @@ export const educationCopy = {
   wpmTrend: ['Скорость печати по тренировкам', 'Typing speed over time'],
   accuracyTrend: ['Точность по тренировкам', 'Typing accuracy over time'],
   logicTrend: ['Результаты Logic по играм', 'Logic scores over time'],
-  chartData: ['Данные графика', 'Chart data'],
   logicType: ['Логическая игра', 'Logic game'],
   typingType: ['Клавиатурный тренажёр', 'Typing trainer'],
   platformTyping: ['Platform Typing · Печать', 'Platform Typing'],
@@ -204,42 +198,6 @@ export const educationCopy = {
   attempt_revoked: ['Отозвана', 'Revoked'],
   attempt_expired: ['Истекла', 'Expired'],
   attempt_failed: ['Не завершена', 'Not completed'],
-  parentNotice_parent_homework_published: [
-    'Назначено новое домашнее задание.',
-    'New homework was assigned.',
-  ],
-  parentNotice_parent_homework_reviewed: [
-    'Работа проверена. Результат доступен в домашних заданиях.',
-    'Homework was reviewed. The result is available in Homework.',
-  ],
-  parentNotice_parent_homework_returned: [
-    'Работа возвращена на доработку.',
-    'Homework was returned for revision.',
-  ],
-  parentNotice_parent_homework_deadline_changed: [
-    'Изменён срок домашнего задания.',
-    'A homework deadline changed.',
-  ],
-  parentNotice_parent_schedule_changed: [
-    'Расписание ребёнка изменилось.',
-    'Your child’s schedule changed.',
-  ],
-  parentNotice_parent_schedule_created: [
-    'В расписании ребёнка появилось новое занятие.',
-    'A new lesson was added to your child’s schedule.',
-  ],
-  parentNotice_parent_family_added: [
-    'Добавлена семейная связь. Ожидается подтверждение.',
-    'A family relationship was added and awaits confirmation.',
-  ],
-  parentNotice_parent_family_updated: [
-    'Семейная связь обновлена.',
-    'A family relationship was updated.',
-  ],
-  parentNotice_parent_family_relationship_changed: [
-    'Изменён тип родства.',
-    'The family relationship type changed.',
-  ],
   familyAction_invitation_revoked: ['Приглашение отозвано', 'Invitation revoked'],
   parentChildUnavailable: [
     'Доступ к выбранному ребёнку отсутствует. Выберите другого ребёнка из списка.',
@@ -247,22 +205,6 @@ export const educationCopy = {
   ],
   homeworkACCEPTED: ['Принято', 'Accepted'],
   parentAccessNotices: ['Изменения родительского доступа', 'Parent access changes'],
-  parentNotice_parent_family_revoked: [
-    'Семейная связь отозвана. Доступ к данным ребёнка прекращён.',
-    'A family relationship was revoked. Access to the child data has ended.',
-  ],
-  parentNotice_parent_family_invitation_revoked: [
-    'Приглашение родителя отозвано.',
-    'A parent invitation was revoked.',
-  ],
-  parentNotice_parent_family_confirmed: [
-    'Право представительства подтверждено.',
-    'Guardianship authority was confirmed.',
-  ],
-  parentNotice_parent_family_invited: [
-    'Создано приглашение родителя.',
-    'A parent invitation was issued.',
-  ],
   noLessons: ['Занятий за выбранный период нет.', 'No lessons in the selected period.'],
   parentCabinet: ['Кабинет родителя', 'Parent cabinet'],
   selectedChild: ['Ребёнок', 'Child'],
@@ -307,10 +249,10 @@ export const educationCopy = {
     'Работы доступны для просмотра. Ответ сдаёт и изменяет сам ученик.',
     'Homework is read only here. The student submits and edits their own answers.',
   ],
-  parentHomeworkTotal: ['Всего заданий: {count}', 'Total assignments: {count}'],
-  parentHomeworkSubmitted: ['Сдано: {count}', 'Submitted: {count}'],
-  parentHomeworkReviewed: ['Проверено: {count}', 'Reviewed: {count}'],
-  parentHomeworkReturned: ['На доработке: {count}', 'Returned: {count}'],
+  parentHomeworkTotal: ['Всего заданий', 'Total assignments'],
+  parentHomeworkSubmitted: ['Сдано', 'Submitted'],
+  parentHomeworkReviewed: ['Проверено', 'Reviewed'],
+  parentHomeworkReturned: ['На доработке', 'Returned'],
   parentNoActivities: [
     'Завершённых учебных активностей пока нет.',
     'No completed learning activities yet.',
@@ -318,6 +260,10 @@ export const educationCopy = {
   parentAchievements: ['Достижения', 'Achievements'],
   parentNoAchievements: ['Достижений пока нет.', 'No achievements yet.'],
   totalLessons: ['Всего занятий', 'Total lessons'],
+  invitationAccepted: [
+    'Приглашение принято. Для открытия кабинета нужно обновить права доступа.',
+    'Invitation accepted. Refresh your access to open your workspace.',
+  ],
   parentActivationHint: [
     'Код выдаёт уполномоченный сотрудник организации после проверки семейной связи.',
     'An authorized organization employee issues this code after verifying the family relationship.',
@@ -442,6 +388,12 @@ export const educationCopy = {
   ],
   homeworkRecipients: ['Получатели и работы', 'Recipients and submissions'],
   homeworkAddRecipients: ['Добавить получателей', 'Add recipients'],
+  homeworkWrongLessonGroup: [
+    'Занятие не относится к выбранной группе.',
+    'This lesson does not belong to the selected group.',
+  ],
+  homeworkUnlinkLesson: ['Отвязать занятие', 'Unlink lesson'],
+  homeworkWithoutLesson: ['Без привязки к занятию', 'No linked lesson'],
   homeworkRecipientHint: [
     'Выберите группу и/или учеников. При публикации фиксируется объединённый список.',
     'Choose a group and/or students. Publishing freezes the combined recipient list.',
@@ -628,6 +580,7 @@ export const educationCopy = {
   evening: ['Добрый вечер', 'Good evening'],
   notifications: ['Уведомления', 'Notifications'],
   profile: ['Профиль', 'Profile'],
+  classIdentity: ['Имя и фото на занятиях', 'Name and photo in class'],
   week: ['Выбор даты', 'Choose a date'],
   nextLesson: ['Следующее занятие', 'Next lesson'],
   now: ['Сейчас', 'Now'],
@@ -684,7 +637,6 @@ export const educationCopy = {
   signOut: ['Выйти', 'Sign out'],
   email: ['Электронная почта', 'Email'],
   password: ['Пароль', 'Password'],
-  loginTitle: ['Вход в Education', 'Sign in to Education'],
   loginHint: ['Занятия, ученики и ваш учебный день.', 'Your lessons, students and teaching day.'],
   forgotPassword: ['Забыли пароль?', 'Forgot password?'],
   mfaTitle: ['Подтвердите вход', 'Verify your sign-in'],
@@ -895,6 +847,7 @@ export const educationCopy = {
   noClassrooms: ['Классов пока нет', 'No classrooms yet'],
   noDevices: ['Компьютеров пока нет', 'No computers yet'],
   computerNumber: ['Компьютер №{number}', 'Computer #{number}'],
+  unnamedComputer: ['Компьютер без названия', 'Unnamed computer'],
   lastSeen: ['На связи', 'Last seen'],
   generateEnrollment: ['Код регистрации', 'Enrollment code'],
   assignStudent: ['Назначить ученика', 'Assign student'],

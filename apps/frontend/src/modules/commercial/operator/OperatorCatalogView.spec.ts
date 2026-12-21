@@ -67,15 +67,18 @@ describe('Operator catalog feedback', () => {
       expect(wrapper.text()).toContain(operatorEn.catalogEditor.empty);
       expect((wrapper.get('input#catalog-code').element as HTMLInputElement).value).toBe('plus');
 
-      await button('Save draft').trigger('click');
+      const form = wrapper.get('form');
+      expect(button('Save draft').attributes('form')).toBe(form.attributes('id'));
+      await form.trigger('submit');
       expect(wrapper.text()).toContain(operatorEn.catalogEditor.invalidAmount);
       expect(post).not.toHaveBeenCalled();
 
       await wrapper.get('input#catalog-name').setValue('Plus');
       await wrapper.get('input#catalog-amount-0').setValue('12500');
       post.mockRejectedValueOnce(new Error('Write failed'));
-      await button('Save draft').trigger('click');
+      await wrapper.get('form').trigger('submit');
       await flushPromises();
+      expect(wrapper.text()).not.toContain(operatorEn.catalogEditor.invalidAmount);
       expect(post).toHaveBeenCalledExactlyOnceWith(
         '/operator/catalog/plans',
         {

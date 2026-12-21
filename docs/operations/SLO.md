@@ -35,10 +35,10 @@ RPO — допустимая потеря данных, RTO — допустим
 
 ## Базовые измерения производительности
 
-Единый инструмент: [производительность-базовые измерения.mjs](../../scripts/observability/capacity-baseline.mjs). Нужны явные цель и окружение, а для промышленной среды — отдельное подтверждение. Минимальный запуск в испытательном окружении:
+Для измерений используйте [capacity-baseline.mjs](../../scripts/observability/capacity-baseline.mjs). Укажите адрес и окружение. Для промышленной среды требуется отдельное подтверждение. Следующий пример проверяет доступность процесса Core на испытательном стенде.
 
 ```bash
-CAPACITY_TARGET_URL=https://staging.example/api/health/live \
+CAPACITY_TARGET_URL=https://staging.example/health/live \
 CAPACITY_ENVIRONMENT=staging \
 CAPACITY_DURATION_SECONDS=300 \
 CAPACITY_CONCURRENCY=20 \

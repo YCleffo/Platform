@@ -10,12 +10,12 @@
 
 | Схема | Таблицы | Столбцы | Внешние ключи | Проверки CHECK | Индексы | Пользовательские триггеры |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `core` | 50 | 563 | 86 | 197 | 164 | 19 |
+| `core` | 50 | 566 | 86 | 199 | 164 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 64 | 637 | 102 | 276 | 185 | 53 |
+| `commercial` | 64 | 638 | 103 | 276 | 186 | 53 |
 | `education` | 55 | 499 | 84 | 124 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
-| `media` | 4 | 65 | 6 | 18 | 20 | 0 |
+| `media` | 5 | 69 | 8 | 19 | 22 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 33 | 0 |
 | `activity` | 8 | 116 | 9 | 33 | 25 | 0 |
 | `chat` | 8 | 79 | 7 | 7 | 32 | 0 |
@@ -355,6 +355,7 @@
 | `geo_city` | `character varying(160)` | да | — | Примерный город по IP; не точное местоположение. |
 | `geo_timezone` | `character varying(64)` | да | — | — |
 | `access_expires_at` | `timestamp with time zone` | нет | — | Срок текущего краткоживущего непрозрачного токена доступа; expires_at — абсолютный срок сессии. |
+| `external_session_ref` | `character varying(160)` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -362,7 +363,7 @@
 
 - `fk_auth_sessions_account`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE CASCADE`.
 
-Проверки CHECK: 13, индексы: 7, пользовательские триггеры: 0.
+Проверки CHECK: 14, индексы: 7, пользовательские триггеры: 0.
 
 ## core.auth_totp_factors
 
@@ -795,12 +796,14 @@
 | `archived_at` | `timestamp with time zone` | да | — | Время архивирования; NULL означает, что запись не архивирована. |
 | `job_title` | `text` | да | — | — |
 | `avatar_jpeg` | `bytea` | да | — | — |
+| `personal_name_pending` | `boolean` | нет | false | Personal registration awaiting a given or family name. Missing components are empty strings. |
+| `public_name` | `text` | да | GENERATED — | Display name or available given and family names. Empty until the person supplies a name. |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
 У этой таблицы нет внешних ключей.
 
-Проверки CHECK: 7, индексы: 7, пользовательские триггеры: 0.
+Проверки CHECK: 8, индексы: 7, пользовательские триггеры: 0.
 
 ## core.privacy_cleanup_runs
 
@@ -1594,15 +1597,17 @@
 | `invalidated_at` | `timestamp with time zone` | да | — | — |
 | `created_at` | `timestamp with time zone` | нет | now() | — |
 | `passkey_id` | `uuid` | да | — | — |
+| `control_session_id` | `uuid` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
 **Внешние ключи:**
 
+- `control_auth_challenges_control_session_id_fkey`: `FOREIGN KEY (control_session_id) REFERENCES commercial.control_sessions(id) ON DELETE CASCADE`.
 - `control_auth_challenges_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 - `control_auth_challenges_passkey_id_fkey`: `FOREIGN KEY (passkey_id) REFERENCES commercial.control_user_passkeys(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 5, индексы: 5, пользовательские триггеры: 0.
+Проверки CHECK: 5, индексы: 6, пользовательские триггеры: 0.
 
 ## commercial.control_session_refresh_history
 
@@ -4375,6 +4380,24 @@
 - `assets_owner_person_id_fkey`: `FOREIGN KEY (owner_person_id) REFERENCES core.persons(id)`.
 
 Проверки CHECK: 7, индексы: 6, пользовательские триггеры: 0.
+
+## media.folders
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | нет | — | — |
+| `owner_person_id` | `uuid` | нет | — | — |
+| `folder_path` | `character varying(500)` | нет | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (organization_id, owner_person_id, folder_path)`.
+
+**Внешние ключи:**
+
+- `folders_organization_id_fkey`: `FOREIGN KEY (organization_id) REFERENCES core.organizations(id) ON DELETE CASCADE`.
+- `folders_owner_person_id_fkey`: `FOREIGN KEY (owner_person_id) REFERENCES core.persons(id) ON DELETE CASCADE`.
+
+Проверки CHECK: 1, индексы: 2, пользовательские триггеры: 0.
 
 ## media.processing_jobs
 

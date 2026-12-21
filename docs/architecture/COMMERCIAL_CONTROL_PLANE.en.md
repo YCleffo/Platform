@@ -2,7 +2,7 @@
 
 [Русский](COMMERCIAL_CONTROL_PLANE.md) · English
 
-`apps/control-plane` — a separate Symfony application. It owns the DB `platform_commercial`, schema `commercial`, central users, commercial accounts, catalog, and calculations. Yii Core has separate accounts and DBs. Matching email or UUID does not link the records in the system.
+`apps/control-plane` — a separate Symfony application. It owns the DB `platform_commercial`, schema `commercial`, central users, commercial accounts, catalog, and calculations. Yii Core has separate accounts and DBs. Matching email or UUID does not link the records in the system. For [personal Platform sign-in](AUTHENTICATION_AUTHORIZATION.en.md#personal-platform-sign-in), the Control Plane confirms the user identifier and parent session status through its API. Core owns the profile, personal workspace and workspace permissions.
 
 [DB schema](../database/README.en.md) · [Processes](../processes/README.en.md) · [HTTP-contract](../../contracts/openapi/control-plane.yaml)
 
@@ -12,7 +12,11 @@
 
 Registration creates the user in `pending_verification`, the one-time verification record, an audit entry, and an outbox event in one transaction. Email verification moves the user to `active`. Passwords and tokens are stored as hashes. For bearer authentication, reuse of a rotated refresh token revokes the session family. The browser cabinet uses a separate cookie session. [Sessions and MFA](COMMERCIAL_SECURITY.en.md)
 
-Account creation atomically records it, owner membership, audit, outgoing event, and result of immutability. Changes to owners are serialized through account blocking; delayed triggers prohibit fixation without an active owner. Roles `owner`, `admin`, `billing`, `technical` are verified by `AccountAuthorization`; they do not match with RBAC Core.
+Account creation records the account, owner membership, audit entry, outgoing event and idempotent result in one transaction. Ownership changes lock the account. Deferred triggers prevent a commit without an active owner. `AccountAuthorization` checks the commercial roles `owner`, `admin`, `billing` and `technical` independently of Core RBAC.
+
+When a user picks a plan, the cabinet requests `GET /api/control/accounts?permission=billing.manage`. The server checks active membership and billing permissions before counting `total` and paging the results. The regular account list and switcher remain unfiltered. A single match opens billing directly. With several matches the user chooses the account, and with no matches they can create an account. Only the selected account's billing page receives `planPrice`. If the catalog no longer offers that price, the user selects another one explicitly. Refreshing the profile preserves their selection.
+
+By default, `GET /api/control/accounts/{accountId}` returns the original permissions. The shared client adds `?include=manage_account` on initial load and refresh to request `permissions.manage_account`. Unsupported values for `include` or `permission` return HTTP 422. Owners and administrators can confirm the catalog in the account overview. Owners can also confirm it in billing. `POST /api/control/accounts/{accountId}/onboarding/catalog-reviewed` checks `account.manage`, an active billing profile and the `catalog_selection_pending` state before moving the account to `ready_for_subscription`. The `billing` role's `billing.manage` permission alone does not grant catalog confirmation.
 
 ## Catalog and permissions
 
@@ -38,6 +42,14 @@ Cabinet analytics requests `GET /api/control/accounts/{accountId}/analytics?curr
 ## Provider, notifications, and fiscalization
 
 YooKassa checkout accepts RUB through SBP or card. Automatic collection uses a saved card. The catalog can hold prices in other currencies. Merchant secrets are resolved through `secret_ref` from external configuration. Integration readiness requires verification with the merchant's actual settings.
+
+The customer chooses whether to save a card. For `sbp` the client sends `save_payment_method=false`. To resume checkout, the client loads the payment and continues the open attempt from `attempts` with its existing `method_type`. A `pending` response with `confirmation.url` allows opening the payment page. For `waiting_for_capture` or a pending response without a link, the customer can check the status. A zero-value invoice can settle without contacting the provider.
+
+After a confirmed attempt cancellation the customer can explicitly start a new payment attempt for the unpaid invoice. If the response is lost, the client checks the current state and reuses the original `Idempotency-Key` for the same request. After a reload, the server resumes the existing attempt with its original payment method and provider key.
+
+Set `CONTROL_YOOKASSA_RETURN_URL` to the absolute URL of `/payments/return` on the customer site. The server adds `paymentId` to the query while preserving other parameters and the fragment. The page uses the current session, including in another tab. After sign-in it calls `GET /api/control/me/payments/{paymentId}/return`. Only current members with `billing.manage` can read the status. A missing identifier or inaccessible payment leaves a path back to the account list. The page ignores status parameters in the URL. The response carries `Cache-Control: no-store`. A verified provider event or reconciliation determines the payment status.
+
+The page displays the status recorded by Commercial. Customers can check again while confirmation is pending. Returning to the site never changes a payment or activates a subscription. Settlement relies on a verified provider response.
 
 The provider's incoming notification is just a message. The incoming queue removes duplicates; the application receives a reliable state through the provider's API and checks the amount, currency, and local IDs. The JSON notifications do not prove payment. The request key is saved for repeated attempts; an undefined timeout does not allow new deductions with a new key.
 
@@ -66,6 +78,10 @@ If the paid upgrade cannot be applied, it becomes `paid_unapplied`. When YooKass
 ## Refunds and external compensation
 
 `refunds` and `refund_items` allocate a refund to the original lines. Payment locks and database constraints keep concurrent refunds within the confirmed amount. With fiscalization enabled, a successful refund creates a separate fiscal obligation.
+
+The payment's `refundable_minor` accounts for refund amounts in `pending` and `succeeded` states. The available amount is zero before provider settlement, when fiscal configuration is incomplete or when an external compensation claim is `proposed` or `approved`. A replay with the same key and payload returns the existing record.
+
+The customer portal calculates the remaining balance of each line in minor units. If 1,500 remains on a line of two units priced at 1,000 each, the form offers 1,000 first. The remaining 500 requires a separate refund and confirmation. A `201` response means the request was created. Its `status` specifies the result. A `canceled` refund releases its reserved amount.
 
 External compensation restores the corresponding shift `paid_unapplied`. Two different active financial operators with recent MFA confirm the same evidence and external transfer. The commercial account owner does not become an operator automatically. Approval fixes the certificate and completes compensation, without sending money or creating a fake provider refund. See [operator order](../operations/EXTERNAL_COMPENSATION.en.md).
 

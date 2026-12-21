@@ -1,13 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { Router } from 'vue-router';
+import { describe, expect, it } from 'vitest';
+import { createMemoryHistory } from 'vue-router';
+import { createAppRouter } from '@/app/router';
+import { educationRoutes } from '@/modules/education/routes';
 import type { NotificationItem } from '@/shared/api/notificationsApi';
 import { notificationTarget } from './notificationTarget';
 
-function router(found = true): Router {
-  return {
-    resolve: vi.fn(() => ({ name: found ? 'target' : 'not-found' })),
-  } as unknown as Router;
-}
+const router = createAppRouter(createMemoryHistory(), educationRoutes);
+const core = createAppRouter(createMemoryHistory(), []);
 
 function item(overrides: Partial<NotificationItem> = {}): NotificationItem {
   return {
@@ -34,32 +33,53 @@ function item(overrides: Partial<NotificationItem> = {}): NotificationItem {
 }
 
 describe('notificationTarget', () => {
-  it('opens a message in the requested cabinet route', () => {
-    expect(
-      notificationTarget(
-        item({ roomId: 'room-1', messageId: 'message-1' }),
-        router(),
-        '/parent/messages',
-      ),
-    ).toBe('/parent/messages/room-1?messageId=message-1');
+  it('opens a real family conversation with child, organization and exact message', () => {
+    const notice = item({ roomId: 'room-1', messageId: 'msg-1', parentStudentId: 'pupil' });
+    const scope = { parentStudentId: 'pupil', organizationId: 'org' };
+    const path = notificationTarget(notice, router, scope);
+    expect(path).not.toBeNull();
+    const route = router.resolve(path!);
+    expect(route.name).toBe('education-parent-messages');
+    expect(route.query).toEqual({
+      child: 'pupil',
+      organization: 'org',
+      thread: 'room-1',
+      messageId: 'msg-1',
+    });
+    expect(notificationTarget(notice, router, { ...scope, parentStudentId: 'another' })).toBeNull();
+    expect(notificationTarget(notice, core, scope)).toBeNull();
+    expect(notificationTarget(notice, router)).toBeNull();
+  });
+
+  it('uses the active chat route and leaves the shared messenger usable without Education', () => {
+    const notice = item({ roomId: 'room-1', messageId: 'msg-1' });
+    const student = { student: true, organizationId: 'org' };
+    const teacher = { education: true, organizationId: 'org' };
+    expect(notificationTarget(notice, router, student)).toBe(
+      '/student/messages/room-1?messageId=msg-1',
+    );
+    expect(notificationTarget(notice, router, teacher)).toBe('/messages/room-1?messageId=msg-1');
+    expect(notificationTarget(notice, router)).toBe('/chat/room-1?messageId=msg-1');
+    expect(notificationTarget(notice, core, student)).toBe('/chat/room-1?messageId=msg-1');
+    expect(notificationTarget(notice, core, teacher)).toBe('/chat/room-1?messageId=msg-1');
   });
 
   it('uses the stored resource path outside Messenger', () => {
-    expect(notificationTarget(item({ resourcePath: '/student/homework/42' }), router())).toBe(
+    expect(notificationTarget(item({ resourcePath: '/student/homework/42' }), router)).toBe(
       '/student/homework/42',
     );
   });
 
   it('rejects unavailable resources and unresolvable routes', () => {
     expect(
-      notificationTarget(item({ resourceAvailable: false, resourcePath: '/x' }), router()),
+      notificationTarget(item({ resourceAvailable: false, resourcePath: '/x' }), router),
     ).toBeNull();
-    expect(notificationTarget(item({ resourcePath: '/missing' }), router(false))).toBeNull();
+    expect(notificationTarget(item({ resourcePath: '/missing' }), core)).toBeNull();
   });
 
   it('rejects absolute, protocol-relative and backslash paths', () => {
-    expect(notificationTarget(item({ resourcePath: 'https://evil.test' }), router())).toBeNull();
-    expect(notificationTarget(item({ resourcePath: '//evil.test' }), router())).toBeNull();
-    expect(notificationTarget(item({ resourcePath: '/\\evil' }), router())).toBeNull();
+    expect(notificationTarget(item({ resourcePath: 'https://evil.test' }), router)).toBeNull();
+    expect(notificationTarget(item({ resourcePath: '//evil.test' }), router)).toBeNull();
+    expect(notificationTarget(item({ resourcePath: '/\\evil' }), router)).toBeNull();
   });
 });

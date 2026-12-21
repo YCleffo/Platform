@@ -15,6 +15,7 @@ final readonly class EducationObjectCleanup
         private S3Config $config,
         private S3ClientFactory $clients,
         private S3FileStore $files,
+        private EducationStorageReferences $references,
     ) {}
 
     public function run(int $limit = 100): array
@@ -64,12 +65,6 @@ final readonly class EducationObjectCleanup
     private function referenced(string $key): bool
     {
         $uuid = str_starts_with($key, 'objects/') ? substr($key, 8) : null;
-        $found = $this->db->createCommand(
-            'SELECT EXISTS(SELECT 1 FROM education.files WHERE storage_key=CAST(:uuid AS uuid))
-            OR EXISTS(SELECT 1 FROM education.homework_files WHERE storage_key=CAST(:uuid AS uuid))
-            OR EXISTS(SELECT 1 FROM education.file_transfers WHERE status=\'pending\' AND (staging_key=:key OR final_key=CAST(:uuid AS uuid)))',
-            [':uuid' => $uuid, ':key' => $key],
-        )->queryScalar();
-        return in_array($found, [true, 't', '1', 1], true);
+        return $this->references->referencedKeys($uuid !== null ? [$uuid] : [], [$key]) !== [];
     }
 }

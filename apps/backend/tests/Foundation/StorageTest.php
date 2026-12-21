@@ -24,6 +24,8 @@ use App\Storage\Application\StorageScope;
 use App\Storage\Application\StorageService;
 use App\Storage\Application\StorageStore;
 use App\Storage\Infrastructure\StorageTransferService;
+use App\Workspace\Application\WorkspaceDashboardService;
+use App\Workspace\Application\WorkspaceSearchService;
 use App\Workspace\Application\WorkspaceTrashService;
 use DateTimeImmutable;
 use HttpSoft\Message\ServerRequest;
@@ -224,6 +226,17 @@ final class StorageTest extends TestCase
         self::assertNotNull($file);
         $body = ['path' => $path, 'fileId' => $file['id']];
         $before = $this->outboxCount('storage.file.changed', $file['id']);
+        $realtime = $this->container->get(\App\Realtime\Application\RealtimeService::class);
+        $cursor = $realtime->latestSeq($this->organization);
+        $history = fn() => array_column($realtime->sinceSeq(
+            $this->studentScope->accountId,
+            $this->studentScope->personId,
+            $this->organization,
+            'user:' . $this->studentScope->personId,
+            $cursor,
+        ), 'eventType');
+        self::assertSame([$file['id']], $this->access->visibleFileIds($this->studentIdentity, $this->organization, [$file['id'], $this->id()]));
+        self::assertSame([], $this->access->visibleFileIds($this->teacher, $this->organization, [$file['id']]));
         [$code, $deleted] = $this->storageRequest('delete_file', 'DELETE', $body);
         self::assertSame(200, $code);
         self::assertTrue($deleted['deleted']);
@@ -235,6 +248,12 @@ final class StorageTest extends TestCase
         self::assertSame(0, $this->store->space($this->studentScope)['fileCount']);
         self::assertSame($before + 1, $this->outboxCount('storage.file.changed', $file['id']));
         self::assertSame(1, $this->outboxCount('workspace.trash.updated', $trashId));
+        self::assertSame([], $this->access->visibleFileIds($this->studentIdentity, $this->organization, [$file['id']]));
+        self::assertContains('storage.file.changed', $history());
+        $this->db->createCommand("UPDATE core.modules SET enabled=false, disabled_at=now() WHERE code='storage'")->execute();
+        self::assertNotContains('storage.file.changed', $history());
+        $this->db->createCommand("UPDATE core.modules SET enabled=true, disabled_at=NULL WHERE code='storage'")->execute();
+        self::assertContains('storage.file.changed', $history());
 
         $trash = $this->container->get(WorkspaceTrashService::class);
         $items = $trash->listTrash($this->studentIdentity, $this->organization, ['category' => 'files'])['items'];
@@ -387,9 +406,10 @@ final class StorageTest extends TestCase
         array $query = [],
         ?string $organization = null,
         ?AuthenticatedIdentity $identity = null,
+        ?string $id = null,
     ): array {
         $route = new CurrentRoute();
-        $route->setRouteWithArguments(Route::get('/files'), ['operation' => $operation]);
+        $route->setRouteWithArguments(Route::get('/files'), ['operation' => $operation] + ($id !== null ? ['id' => $id] : []));
         $request = (new ServerRequest(method: $method, queryParams: $query, headers: ['X-Education-Organization' => $organization ?? $this->organization]))
             ->withParsedBody($body)
             ->withAttribute(AuthenticatedIdentity::ATTRIBUTE, $identity ?? $this->studentIdentity);
@@ -439,6 +459,62 @@ final class StorageTest extends TestCase
         self::assertSame($space['id'], $this->service->agentSpace($device['id'])['id']);
     }
 
+    public function testWorkspaceLinksUseTheSameDocumentScopeAsTheTarget(): void
+    {
+        $search = $this->container->get(WorkspaceSearchService::class);
+        $dashboard = $this->container->get(WorkspaceDashboardService::class);
+        $adminPerson = $this->person('Workspace administrator');
+        $this->member($adminPerson);
+        $adminAccount = $this->account($adminPerson, 'Administrator', 'core.superadmin');
+        $admin = new AuthenticatedIdentity($adminAccount, $adminPerson, $this->id(), ['core.superadmin'], [], 'ru-RU', 'UTC');
+        $org = $this->organization;
+        $student = $this->studentIdentity;
+        $ticket = $this->service->write('ticket', $this->studentScope, ['purpose' => 'upload', 'path' => 'private/evidence.txt']);
+        $this->service->uploadWithTicket($ticket['token'], $this->stream('body'), hash('sha256', 'body'));
+        $file = $this->store->fileByPath($this->studentScope, 'private/evidence.txt');
+        self::assertNotNull($file);
+        $fileId = (string) $file['id'];
+        $query = ['q' => 'evidence', 'category' => 'files'];
+        $found = $search->search($student, $org, $query);
+        self::assertSame(1, $found['total']);
+        self::assertSame('/student/documents?fileId=' . $fileId, $found['items'][0]['route']);
+        self::assertSame([], $search->search($admin, $org, $query)['items']);
+        self::assertSame(0, $search->search($admin, $org, $query)['total']);
+
+        $mediaId = $this->id();
+        $this->db->createCommand(
+            "INSERT INTO media.assets (id, organization_id, owner_person_id, owner_account_id, kind,
+                        original_name, original_mime, size_bytes, sha256, storage_key, status, created_at, updated_at)
+             SELECT CASE WHEN n = 0 THEN CAST(:media AS uuid) ELSE uuidv7() END, CAST(:org AS uuid),
+                    CASE WHEN n = 0 THEN CAST(:student AS uuid) ELSE CAST(:admin AS uuid) END,
+                    CASE WHEN n = 0 THEN CAST(:owner AS uuid) ELSE CAST(:account AS uuid) END,
+                    'image', 'portfolio.png', 'image/png', 8, repeat('5', 64), uuidv7(), 'READY',
+                    now() - interval '1 day', now() - CASE WHEN n = 0 THEN interval '1 day' ELSE interval '0' END
+             FROM generate_series(0, 201) n",
+            [':media' => $mediaId, ':org' => $org, ':student' => $student->personId, ':admin' => $adminPerson,
+                ':owner' => $student->accountId, ':account' => $adminAccount],
+        )->execute();
+        $found = $search->search($student, $org, ['q' => 'portfolio', 'category' => 'documents']);
+        self::assertSame(1, $found['total']);
+        self::assertSame(1, $found['facets']['documents']);
+        self::assertSame('/drive?assetId=' . $mediaId, $found['items'][0]['route']);
+
+        $view = $dashboard->getDashboard($student, $org);
+        self::assertSame(1, $view['summary']['storageFilesCount']);
+        self::assertSame(1, $view['summary']['mediaAssetsCount']);
+        $routes = array_column($view['recentActivity'], 'route');
+        self::assertContains('/student/documents?fileId=' . $fileId, $routes);
+        self::assertContains('/drive?assetId=' . $mediaId, $routes);
+        $other = $dashboard->getDashboard($admin, $org);
+        self::assertSame(201, $other['summary']['mediaAssetsCount']);
+        self::assertSame(0, $other['summary']['storageFilesCount']);
+        self::assertStringNotContainsString('private/evidence.txt', json_encode($other, JSON_THROW_ON_ERROR));
+
+        $this->db->createCommand("UPDATE core.modules SET enabled=false, disabled_at=now() WHERE code='storage'")->execute();
+        self::assertSame(0, $search->search($student, $org, $query)['total']);
+        self::assertSame(404, $this->storageRequest('file_details', 'GET', id: $fileId)[0]);
+    }
+
     public function testStudentCannotTouchAnotherSpace(): void
     {
         $secondPerson = $this->person('Other storage student');
@@ -455,6 +531,17 @@ final class StorageTest extends TestCase
         $this->service->uploadWithTicket($ticket['token'], $this->stream('mine'), hash('sha256', 'mine'));
         $file = $this->store->fileByPath($this->studentScope, 'mine.txt');
         self::assertNotNull($file);
+        [$status, $entry] = $this->storageRequest('file_details', 'GET', id: $file['id']);
+        self::assertSame(200, $status);
+        self::assertSame($file['id'], $entry['id']);
+        self::assertSame('mine.txt', $entry['path']);
+        self::assertArrayNotHasKey('storageKey', $entry);
+        self::assertArrayNotHasKey('versionId', $entry);
+        self::assertSame(404, $this->storageRequest('file_details', 'GET', identity: $secondIdentity, id: $file['id'])[0]);
+        self::assertSame(404, $this->storageRequest('file_details', 'GET', id: $this->id())[0]);
+        self::assertSame(422, $this->storageRequest('file_details', 'GET', id: 'invalid')[0]);
+        self::assertSame(403, $this->storageRequest('file_details', 'GET', identity: $this->teacher, id: $file['id'])[0]);
+        self::assertSame(403, $this->storageRequest('file_details', 'GET', organization: $this->id(), id: $file['id'])[0]);
         [$code] = $this->storageRequest('delete_file', 'DELETE', ['path' => 'mine.txt', 'fileId' => $file['id']], identity: $secondIdentity);
         self::assertSame(404, $code);
         [$code] = $this->storageRequest('delete_file', 'DELETE', ['path' => 'mine.txt', 'fileId' => $file['id']], identity: $this->teacher);

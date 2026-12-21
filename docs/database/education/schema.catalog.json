@@ -22698,6 +22698,31 @@
           "generated": "",
           "type_name": "bytea",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "personal_name_pending",
+          "type": "boolean",
+          "comment": "Personal registration awaiting a given or family name. Missing components are empty strings.",
+          "default": "false",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "bool",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "public_name",
+          "type": "text",
+          "comment": "Display name or available given and family names. Empty until the person supplies a name.",
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "v",
+          "type_name": "text",
+          "type_schema": "pg_catalog",
+          "generated_expression": "COALESCE(NULLIF(btrim((display_name)::text), ''::text), btrim((((given_name)::text || ' '::text) || (family_name)::text)))"
         }
       ],
       "comment": "Physical individuals separated from accounts. Core v1 base table (1 of 23). Data hygiene constraints applied.",
@@ -22833,14 +22858,14 @@
         },
         {
           "kind": "c",
-          "name": "chk_persons_family_name_not_blank",
+          "name": "chk_persons_family_name_clean",
           "columns": [
             "family_name"
           ],
           "on_delete": " ",
           "on_update": " ",
           "deferrable": false,
-          "definition": "CHECK (btrim(family_name::text) <> ''::text)",
+          "definition": "CHECK (family_name::text !~ '[[:cntrl:]]|^[[:space:]  ​ ﻿]|[[:space:]  ​ ﻿]$'::text)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -22848,14 +22873,14 @@
         },
         {
           "kind": "c",
-          "name": "chk_persons_given_name_not_blank",
+          "name": "chk_persons_given_name_clean",
           "columns": [
             "given_name"
           ],
           "on_delete": " ",
           "on_update": " ",
           "deferrable": false,
-          "definition": "CHECK (btrim(given_name::text) <> ''::text)",
+          "definition": "CHECK (given_name::text !~ '[[:cntrl:]]|^[[:space:]  ​ ﻿]|[[:space:]  ​ ﻿]$'::text)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -22871,6 +22896,23 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "CHECK (middle_name IS NULL OR btrim(middle_name::text) <> ''::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "chk_persons_personal_name_pending",
+          "columns": [
+            "personal_name_pending",
+            "given_name",
+            "family_name"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (personal_name_pending = (given_name::text = ''::text OR family_name::text = ''::text))",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -22961,6 +23003,21 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "CHECK (job_title IS NULL OR char_length(job_title) >= 1 AND char_length(job_title) <= 120 AND job_title = btrim(job_title))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "persons_personal_name_pending_not_null",
+          "columns": [
+            "personal_name_pending"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL personal_name_pending",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,

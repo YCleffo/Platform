@@ -7,6 +7,7 @@ import {
   type RealtimeEventEnvelope,
   type PresenceEntry,
 } from '@/shared/realtime/realtimeClient';
+import { subscribeUserEvents } from '@/shared/realtime/userChannel';
 import { chatApi, type ChatMember, type ChatMessage, type ChatRoomSummary } from './chatApi';
 import { chatT } from './chatI18n';
 import type { ChatContext } from './chatTypes';
@@ -104,6 +105,7 @@ export function useChatSession(options: {
     } catch (error) {
       if (
         error instanceof ApiError &&
+        generation === roomLoadGeneration &&
         [403, 404].includes(error.status) &&
         roomId === options.activeRoomId.value &&
         organization === options.organizationId.value
@@ -125,7 +127,7 @@ export function useChatSession(options: {
     roomController?.abort();
     roomController = null;
     messagesError.value = '';
-    mediaController.reset();
+    if (revoked) mediaController.reset();
     options.attachmentsCancel();
     if (revoked) options.dropQueuedForRoom(options.activeRoomId.value);
     unsubRoom?.();
@@ -252,9 +254,8 @@ export function useChatSession(options: {
       }
       messagesError.value = resolveErrorMessage(error, chatT('roomUnavailable'));
       options.onError(messagesError.value);
-      if (!aroundMessageId) {
-        clearActiveRoom(error instanceof ApiError && [403, 404].includes(error.status));
-      }
+      const denied = error instanceof ApiError && [401, 403, 404].includes(error.status);
+      if (denied || !aroundMessageId) clearActiveRoom(denied);
     } finally {
       if (
         generation === roomLoadGeneration &&
@@ -391,7 +392,7 @@ export function useChatSession(options: {
         if (removedRoomId === options.activeRoomId.value) {
           clearActiveRoom(true);
           options.onCloseRoom();
-        }
+        } else options.dropQueuedForRoom(removedRoomId);
         void options.loadRooms();
       }
     } else if (event.eventType === 'presence.changed') {
@@ -437,8 +438,8 @@ export function useChatSession(options: {
     const organization = options.organizationId.value;
     if (!organization) return;
     if (options.currentPersonId.value) {
-      unsubUser = realtimeClient.subscribe(
-        `user:${options.currentPersonId.value}`,
+      unsubUser = subscribeUserEvents(
+        { organizationId: organization, personId: options.currentPersonId.value },
         handleUserOrOrgEvent,
       );
     }
@@ -587,7 +588,8 @@ export function useChatSession(options: {
   }
 
   async function onReact(message: ChatMessage, emoji: string): Promise<void> {
-    if (!options.activeRoomId.value) return;
+    if (!options.activeRoomId.value || message.roomId !== options.activeRoomId.value) return;
+    const generation = roomLoadGeneration;
     try {
       const result = await chatApi.toggleReaction(
         options.organizationId.value,
@@ -595,14 +597,15 @@ export function useChatSession(options: {
         message.id,
         emoji,
       );
-      message.reactions = result.reactions;
+      if (generation === roomLoadGeneration) message.reactions = result.reactions;
     } catch {
-      options.onError(chatT('reactionFailed'));
+      if (generation === roomLoadGeneration) options.onError(chatT('reactionFailed'));
     }
   }
 
   async function onDeleteMessage(message: ChatMessage, mode: 'for_me' | 'for_all'): Promise<void> {
-    if (!options.activeRoomId.value) return;
+    if (!options.activeRoomId.value || message.roomId !== options.activeRoomId.value) return;
+    const generation = roomLoadGeneration;
     try {
       await chatApi.deleteMessage(
         options.organizationId.value,
@@ -610,6 +613,7 @@ export function useChatSession(options: {
         message.id,
         mode,
       );
+      if (generation !== roomLoadGeneration) return;
       if (mode === 'for_all') {
         message.body = null;
         message.deletedAt = new Date().toISOString();
@@ -620,36 +624,44 @@ export function useChatSession(options: {
         options.removeMessage(message.id);
       }
     } catch {
-      options.onError(chatT('roomUpdateFailed'));
+      if (generation === roomLoadGeneration) options.onError(chatT('roomUpdateFailed'));
     }
   }
 
   async function onPin(messageId: string | null): Promise<void> {
+    const generation = roomLoadGeneration;
     const roomId = options.activeRoomId.value;
     const organization = options.organizationId.value;
     if (!roomId) return;
     try {
       const result = await chatApi.pinMessage(organization, roomId, messageId);
-      if (roomId !== options.activeRoomId.value || organization !== options.organizationId.value)
+      if (
+        generation !== roomLoadGeneration ||
+        roomId !== options.activeRoomId.value ||
+        organization !== options.organizationId.value
+      )
         return;
       if (options.roomDetails.value)
         options.roomDetails.value.pinnedMessageId = result.pinnedMessageId;
       await refreshRoomDetails();
     } catch {
-      options.onError(chatT('roomUpdateFailed'));
+      if (generation === roomLoadGeneration) options.onError(chatT('roomUpdateFailed'));
     }
   }
 
   async function onForwardTo(targetRoomId: string, source: ChatMessage): Promise<void> {
+    if (!options.activeRoomId.value || options.activeRoomId.value !== source.roomId) return;
+    const generation = roomLoadGeneration;
     const organization = options.organizationId.value;
     try {
       await chatApi.sendMessage(organization, targetRoomId, {
         forwardedFromMessageId: source.id,
       });
-      if (organization !== options.organizationId.value) return;
+      if (generation !== roomLoadGeneration || organization !== options.organizationId.value)
+        return;
       await openRoom(targetRoomId);
     } catch {
-      options.onError(chatT('roomUpdateFailed'));
+      if (generation === roomLoadGeneration) options.onError(chatT('roomUpdateFailed'));
     }
   }
 

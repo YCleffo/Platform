@@ -185,6 +185,7 @@ onBeforeUnmount(cancelRequest);
     <AppPageHeader
       class="rbac-matrix__header"
       :title="$t('admin.rbacMatrixTitle')"
+      :heading-level="2"
       title-class="rbac-matrix__title"
       size="m"
     />

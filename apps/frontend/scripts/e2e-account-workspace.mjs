@@ -79,6 +79,24 @@ async function inspectBillingPreferences(page, billingPath) {
   verified.push('Billing profile retained draft and translated validation across RU/EN and light/dark');
 }
 
+async function verifyAccountDenial(page, accountId) {
+  const response = page.waitForResponse((result) =>
+    result.request().method() === 'GET' &&
+    new URL(result.url()).pathname === '/api/control/accounts/' + accountId,
+  );
+  await navigateClientSide(page, '/accounts/' + accountId);
+  const denied = await response;
+  assert.equal(denied.status(), 404, 'The same response must protect unknown and inaccessible accounts');
+  const body = await denied.json();
+  assert.equal(body.error?.code, 'resource_not_found');
+  assert.equal('display_name' in body || 'legal_name' in body || 'permissions' in body, false);
+  await page.locator('.account-layout .app-error').getByText(
+    'This account was not found or you do not have access to it.',
+    { exact: true },
+  ).waitFor({ timeout: 20_000 });
+  assert.equal(await page.locator('.account-layout__name').count(), 0);
+}
+
 async function main() {
   await guard();
   mkdirSync(outDir, { recursive: true });
@@ -199,7 +217,15 @@ async function main() {
     const enrollmentResponse = await enrollment;
     assert.equal(enrollmentResponse.status(), 403);
     assert.equal((await enrollmentResponse.json()).error?.code, 'mfa_enrollment_required');
-    await page.getByRole('link', { name: 'Open Security Center', exact: true }).first().click();
+    const securityLink = page.getByRole('link', { name: 'Open Security Center', exact: true }).first();
+    const unsaved = page.getByRole('dialog', { name: 'Unsaved changes', exact: true });
+    await securityLink.click();
+    await unsaved.getByRole('button', { name: 'Keep editing', exact: true }).click();
+    await unsaved.waitFor({ state: 'hidden' });
+    assert.equal(new URL(page.url()).pathname, billingPath);
+    assert.equal(await page.locator('#billing-legal-name').inputValue(), 'Unsaved QA billing profile');
+    await securityLink.click();
+    await unsaved.getByRole('button', { name: 'Discard changes', exact: true }).click();
     await page.waitForURL((url) => url.pathname === '/settings/security');
     const enrollmentUrl = new URL(page.url());
     assert.equal(enrollmentUrl.searchParams.get('billingAccount'), accountA);
@@ -224,10 +250,10 @@ async function main() {
     await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link', { name: 'Analytics', exact: true }).click();
     await page.waitForURL(`**/accounts/${accountA}/analytics`, { timeout: 20_000 });
     await page.waitForSelector('.analytics__title', { timeout: 20_000 });
-    await page.locator('.analytics__bar').first().waitFor({ state: 'visible', timeout: 20_000 });
+    await page.locator('.app-bar-chart__column').first().waitFor({ state: 'visible', timeout: 20_000 });
     await assertAccountNavigation(page, `/accounts/${accountA}/analytics`);
     check(await page.getByText('Members', { exact: true }).first().isVisible(), 'analytics page renders');
-    check(await page.locator('.analytics__bar').count() > 0, 'analytics activity chart renders');
+    check(await page.locator('.app-bar-chart__column').count() > 0, 'analytics activity chart renders');
     await assertNoOverflow(page, 'analytics 393');
     await stableScreenshot(page, join(outDir, 'frontend05-analytics-393-light.png'));
 
@@ -251,13 +277,17 @@ async function main() {
     await menuTrigger.press('Enter');
     const accountMenu = page.getByRole('dialog', { name: 'Menu' });
     await accountMenu.waitFor();
-    check(await accountMenu.getByRole('link', { name: 'Billing', exact: true }).isVisible(), 'mobile menu exposes billing');
-    check(await accountMenu.getByRole('link', { name: 'Usage', exact: true }).isVisible(), 'mobile menu exposes usage');
-    check(await accountMenu.getByRole('link', { name: 'Analytics', exact: true }).isVisible(), 'mobile menu exposes analytics');
-    check(await accountMenu.getByRole('link', { name: 'Audit log', exact: true }).isVisible(), 'mobile menu exposes audit');
+    await accountMenu.locator('a[href="/cabinet"]').waitFor();
+    for (const section of ['Billing', 'Usage', 'Analytics', 'Audit log']) {
+      assert.equal(await accountMenu.getByRole('link', { name: section, exact: true }).count(), 0, `Global menu does not duplicate ${section}`);
+    }
     await page.keyboard.press('Escape');
     await accountMenu.waitFor({ state: 'detached' });
     assert.equal(await menuTrigger.evaluate((button) => button === document.activeElement), true, 'Menu Escape restores focus');
+    const accountTabs = page.getByRole('navigation', { name: 'Account sections' });
+    for (const section of ['Billing', 'Usage', 'Analytics', 'Audit log']) {
+      await accountTabs.getByRole('link', { name: section, exact: true }).waitFor();
+    }
     verified.push('Owner account tabs expose Overview/Members/Invitations/Billing/Usage/Analytics/Audit and mark one active indicator');
 
     await navigateClientSide(page, '/settings/privacy');
@@ -285,12 +315,7 @@ async function main() {
     check(await switchButton.evaluate((button) => document.activeElement !== button), 'Tab must move focus away from the switcher');
 
     // Unknown account via client-side navigation.
-    await navigateClientSide(page, '/accounts/018f0000-0000-7000-8000-0000000000ff');
-    await page.waitForSelector('.app-error', { timeout: 20_000 });
-    check(
-      await page.getByText('This account was not found or you do not have access to it.').first().isVisible(),
-      'unknown account shows the not-found/denied state',
-    );
+    await verifyAccountDenial(page, '018f0000-0000-7000-8000-0000000000ff');
 
     await page.goto(`${APP}${billingPath}`, { waitUntil: 'networkidle' });
     await page.locator('#billing-legal-name').waitFor();
@@ -378,16 +403,8 @@ async function main() {
     await submitLogin(pageB, emailB, password);
     await pageB.waitForURL('**/cabinet', { timeout: 20_000 });
     if (accountAId !== '') {
-      await navigateClientSide(pageB, `/accounts/${accountAId}`);
-      await pageB.waitForSelector('.app-error', { timeout: 20_000 });
-      check(
-        await pageB.getByText('This account was not found or you do not have access to it.').first().isVisible(),
-        'user B must be denied access to account A',
-      );
-      check(
-        (await pageB.locator('.account-layout__name').count()) === 0,
-        'user B must not see account A data',
-      );
+      await verifyAccountDenial(pageB, accountAId);
+      assert.equal(await pageB.getByText(nameA, { exact: true }).count(), 0);
       verified.push('Unrelated user denied access to the account and its identity data');
     }
   } catch (error) {

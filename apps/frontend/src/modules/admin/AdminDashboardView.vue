@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import AppMetricCard from '@/shared/ui/data/AppMetricCard.vue';
+import AppMetricGrid from '@/shared/ui/data/AppMetricGrid.vue';
+
 import { computed, onMounted, ref } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -257,24 +260,23 @@ onMounted(load);
     />
 
     <template v-if="cards.length">
-      <section
-        class="admin-dashboard__cards"
+      <AppMetricGrid
+        as="section"
+        density="compact"
         :aria-label="$t('admin.metricCard.title')"
         :aria-busy="refreshing"
       >
-        <AppCard
+        <AppMetricCard
           v-for="card in cards"
           :key="card.key"
           v-tooltip.delayed="card.description"
           :to="card.to"
           :aria-description="card.description"
+          :label="card.caption"
+          :value="card.count"
           class="admin-dashboard__card"
-          padding="compact"
-        >
-          <span>{{ card.caption }}</span>
-          <strong>{{ card.count }}</strong>
-        </AppCard>
-      </section>
+        />
+      </AppMetricGrid>
 
       <AdminDashboardStatistics
         :records="cards"
@@ -299,48 +301,6 @@ onMounted(load);
 </template>
 
 <style scoped>
-.admin-dashboard {
-  container: admin-overview / inline-size;
-}
-.admin-dashboard__cards {
-  --metric-columns: 2;
-  --metric-gap: var(--space-12);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--metric-gap);
-}
-.admin-dashboard__card {
-  flex: 1 1 calc((100% - (var(--metric-columns) - 1) * var(--metric-gap)) / var(--metric-columns));
-  min-inline-size: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  overflow-wrap: anywhere;
-}
-.admin-dashboard__card span {
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
-  color: var(--text-2);
-}
-.admin-dashboard__card strong {
-  margin-block-start: auto;
-  font-size: var(--type-metric-number-size);
-  letter-spacing: var(--type-metric-number-tracking);
-  line-height: var(--type-metric-number-line);
-  font-weight: var(--type-metric-number-weight);
-  font-variant-numeric: tabular-nums;
-}
-@container admin-overview (min-width: 30rem) {
-  .admin-dashboard__cards {
-    --metric-columns: 3;
-  }
-}
-@container admin-overview (min-width: 49rem) {
-  .admin-dashboard__cards {
-    --metric-columns: 5;
-  }
-}
 .admin-dashboard__failed {
   display: grid;
   gap: var(--space-4);

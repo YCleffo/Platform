@@ -6,6 +6,7 @@ namespace ControlPlane\Tests\Integration;
 
 use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\ProviderPayment;
+use ControlPlane\Payment\Provider\ProviderPaymentFailure;
 use ControlPlane\Tests\Support\FakePaymentProviderGateway;
 
 final class YooKassaCheckoutTest extends PaymentTestCase
@@ -29,8 +30,41 @@ final class YooKassaCheckoutTest extends PaymentTestCase
         self::assertIsArray($attempt);
         self::assertSame($result['attempt_id'], $attempt['id']);
         self::assertSame('sbp', $attempt['method_type']);
+        self::assertFalse($gateway->createCalls[0][1]->savePaymentMethod);
+        self::assertSame(0, $this->paymentReader()->get($owner, $account, $payment['id'])['refundable_minor']);
         self::assertSame($gateway->createCalls[0][1]->providerRequestKey, $attempt['provider_request_key']);
         self::assertNotNull($attempt['provider_payment_id']);
+    }
+
+    public function testSbpCannotSaveAMethodAndACancelledAttemptCanBeRetried(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('sbp-resume');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'sbp-pay', $this->uuid());
+        $this->yooKassaProviderAccount();
+        $gateway = new FakePaymentProviderGateway();
+        $checkout = $this->yooKassaCheckout($gateway);
+        try {
+            $checkout->start($owner, $account, $payment['id'], 'yookassa', 'sbp', true, 'sbp-invalid', $this->uuid());
+            self::fail('SBP cannot be saved.');
+        } catch (\InvalidArgumentException $exception) {
+            self::assertSame('SBP cannot be saved as a payment method.', $exception->getMessage());
+        }
+        self::assertSame([], $this->paymentReader()->get($owner, $account, $payment['id'])['attempts']);
+        self::assertCount(0, $gateway->createCalls);
+
+        $gateway->createCancellation = new ProviderPaymentFailure(ProviderPaymentFailure::RETRYABLE, 'insufficient_funds');
+        $cancelled = $checkout->start($owner, $account, $payment['id'], 'yookassa', 'sbp', false, 'sbp-first', $this->uuid());
+        self::assertSame('cancelled', $cancelled['status']);
+        self::assertNull($cancelled['confirmation']);
+        $public = $this->paymentReader()->get($owner, $account, $payment['id']);
+        self::assertSame('pending', $public['status']);
+        self::assertSame('cancelled', $public['attempts'][0]['status']);
+        self::assertSame(0, $public['refundable_minor']);
+
+        $next = $checkout->start($owner, $account, $payment['id'], 'yookassa', 'sbp', false, 'sbp-next', $this->uuid());
+        self::assertNotSame($cancelled['attempt_id'], $next['attempt_id']);
+        self::assertSame('pending', $next['status']);
+        self::assertCount(2, $gateway->createCalls);
     }
 
     public function testSameAndDifferentLocalKeysReuseOneAttemptAndOneProviderPayment(): void
@@ -75,6 +109,7 @@ final class YooKassaCheckoutTest extends PaymentTestCase
         $replay = $checkout->start($owner, $account, $payment['id'], 'yookassa', 'sbp', false, 'settled-replay-key', $this->uuid());
         self::assertSame($first['attempt_id'], $replay['attempt_id']);
         self::assertSame('succeeded', $replay['status']);
+        self::assertNull($replay['confirmation']);
         self::assertCount(1, $gateway->createCalls);
         self::assertSame('paid', $this->connection->fetchOne('SELECT status FROM commercial.invoices WHERE id = ?', [$invoice['id']]));
         self::assertSame('active', $this->connection->fetchOne('SELECT status FROM commercial.subscriptions WHERE id = ?', [$subscription]));
@@ -123,8 +158,8 @@ final class YooKassaCheckoutTest extends PaymentTestCase
         try {
             $this->yooKassaCheckout($gateway)->start($owner, $account, $payment['id'], 'yookassa', 'sbp', false, 'usd-key', $this->uuid());
             self::fail('USD checkout must be rejected.');
-        } catch (\DomainException) {
-            self::addToAssertionCount(1);
+        } catch (\DomainException $exception) {
+            self::assertSame('YooKassa checkout supports RUB only.', $exception->getMessage());
         }
         self::assertCount(0, $gateway->createCalls);
 
@@ -134,8 +169,8 @@ final class YooKassaCheckoutTest extends PaymentTestCase
         try {
             $this->yooKassaCheckout($gateway)->start($rubOwner, $rubAccount, $rubPayment['id'], 'yookassa', 'sbp', false, 'ambiguous-key', $this->uuid());
             self::fail('Ambiguous configuration must fail closed.');
-        } catch (\DomainException) {
-            self::addToAssertionCount(1);
+        } catch (\DomainException $exception) {
+            self::assertSame('YooKassa provider configuration is ambiguous.', $exception->getMessage());
         }
         self::assertCount(0, $gateway->createCalls);
     }

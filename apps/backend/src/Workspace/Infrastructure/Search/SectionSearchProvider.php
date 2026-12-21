@@ -4,18 +4,27 @@ declare(strict_types=1);
 
 namespace App\Workspace\Infrastructure\Search;
 
+use App\Notifications\Application\NotificationsAvailability;
 use App\Workspace\Application\SearchProviderInterface;
 use App\Workspace\Application\SearchQuery;
+use App\Workspace\Application\SearchSqlHelper;
+use App\Workspace\Domain\WorkspaceAccess;
 
 final readonly class SectionSearchProvider implements SearchProviderInterface
 {
-    /** @return list<array{id: string, title: string, keywords: string, subtitle: string, route: string, module: string, requiredModule: ?string, requiredPermission: ?string}> */
+    public function __construct(
+        private WorkspaceAccess $access,
+        private NotificationsAvailability $notifications,
+    ) {}
+
+    /** @return list<array{id: string, title: string, titleRu: string, keywords: string, subtitle: string, route: string, module: string, requiredModule: ?string, requiredPermission: ?string}> */
     private static function catalog(): array
     {
         return [
             [
                 'id' => 'workspace.dashboard',
-                'title' => 'Dashboard / Главная панель',
+                'title' => 'Dashboard',
+                'titleRu' => 'Главная панель',
                 'keywords' => 'dashboard workspace overview главная панель обзор дашборд',
                 'subtitle' => 'Workspace',
                 'route' => '/workspace',
@@ -25,7 +34,8 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
             ],
             [
                 'id' => 'workspace.trash',
-                'title' => 'Trash / Корзина',
+                'title' => 'Trash',
+                'titleRu' => 'Корзина',
                 'keywords' => 'trash deleted restore bin корзина удаленные восстановить',
                 'subtitle' => 'Workspace Trash',
                 'route' => '/trash',
@@ -35,17 +45,19 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
             ],
             [
                 'id' => 'workspace.operations',
-                'title' => 'Operations & Undo / Операции и отмена',
+                'title' => 'Operations & Undo',
+                'titleRu' => 'Операции и отмена',
                 'keywords' => 'operations undo history actions операции отмена действия',
                 'subtitle' => 'Action Engine',
-                'route' => '/workspace/operations',
+                'route' => '/workspace?panel=operations',
                 'module' => 'workspace',
                 'requiredModule' => 'workspace',
                 'requiredPermission' => 'workspace.use',
             ],
             [
                 'id' => 'notifications.center',
-                'title' => 'Notifications / Уведомления',
+                'title' => 'Notifications',
+                'titleRu' => 'Уведомления',
                 'keywords' => 'notifications alerts push unread уведомления оповещения',
                 'subtitle' => 'Notifications Center',
                 'route' => '/notifications-center',
@@ -55,7 +67,8 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
             ],
             [
                 'id' => 'chat.rooms',
-                'title' => 'Messages & Chats / Сообщения и чаты',
+                'title' => 'Messages & Chats',
+                'titleRu' => 'Сообщения и чаты',
                 'keywords' => 'chat messages rooms dialogs чаты сообщения диалоги',
                 'subtitle' => 'Universal Chat',
                 'route' => '/chat',
@@ -65,7 +78,8 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
             ],
             [
                 'id' => 'activity.studio',
-                'title' => 'Activities & Tests / Активности и тесты',
+                'title' => 'Activities & Tests',
+                'titleRu' => 'Активности и тесты',
                 'keywords' => 'activity tests quizzes assessment активности тесты задания тренажер',
                 'subtitle' => 'Activity Engine',
                 'route' => '/activities',
@@ -75,17 +89,19 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
             ],
             [
                 'id' => 'storage.files',
-                'title' => 'Files & Storage / Файлы и хранилище',
-                'keywords' => 'files storage documents media файлы документы хранилище',
+                'title' => 'Drive',
+                'titleRu' => 'Диск',
+                'keywords' => 'drive files storage documents media диск файлы документы хранилище',
                 'subtitle' => 'Storage',
-                'route' => '/files',
+                'route' => '/drive',
                 'module' => 'storage',
-                'requiredModule' => 'storage',
+                'requiredModule' => null,
                 'requiredPermission' => null,
             ],
             [
                 'id' => 'education.schedule',
-                'title' => 'Education Schedule / Расписание и уроки',
+                'title' => 'Education Schedule',
+                'titleRu' => 'Расписание и уроки',
                 'keywords' => 'education schedule lessons groups homework расписание уроки группы домашнее задание',
                 'subtitle' => 'Education',
                 'route' => '/calendar',
@@ -95,7 +111,8 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
             ],
             [
                 'id' => 'device_management.devices',
-                'title' => 'Devices & Classrooms / Устройства и классы',
+                'title' => 'Devices & Classrooms',
+                'titleRu' => 'Устройства и классы',
                 'keywords' => 'devices computers classrooms workstations устройства компьютеры классы',
                 'subtitle' => 'Device Management',
                 'route' => '/devices',
@@ -105,10 +122,11 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
             ],
             [
                 'id' => 'core.privacy',
-                'title' => 'Privacy & GDPR / Приватность и ПДн',
+                'title' => 'Privacy & GDPR',
+                'titleRu' => 'Приватность и ПДн',
                 'keywords' => 'privacy gdpr export erasure consent приватность персональные данные',
                 'subtitle' => 'Core Privacy',
-                'route' => '/admin/privacy',
+                'route' => '/admin/privacy/registry',
                 'module' => 'core',
                 'requiredModule' => null,
                 'requiredPermission' => 'core.privacy.read',
@@ -145,7 +163,7 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
                 continue;
             }
 
-            $haystack = mb_strtolower($entry['title'] . ' ' . $entry['keywords'] . ' ' . $entry['subtitle']);
+            $haystack = mb_strtolower($entry['title'] . ' ' . $entry['titleRu'] . ' ' . $entry['keywords'] . ' ' . $entry['subtitle']);
             $score = 0.0;
             if (str_contains($haystack, $needle)) {
                 $score = 0.85;
@@ -166,14 +184,29 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
                 continue;
             }
 
+            if ($entry['id'] === 'notifications.center' && !$this->notifications->ready()) {
+                continue;
+            }
+            if ($entry['id'] === 'device_management.devices'
+                && (!$query->isModuleEnabled('education') || !$query->hasPermission('education.access'))) {
+                continue;
+            }
+            if ($entry['id'] === 'education.schedule') {
+                $roles = $this->access->educationRoles($query->identity, $query->organizationId, $query->personId);
+                if (!$roles['teacher'] && !$roles['student'] && !$roles['parent']) {
+                    continue;
+                }
+                $entry['route'] = $roles['teacher'] ? '/calendar' : ($roles['student'] ? '/student/schedule' : '/parent/schedule');
+            }
+            $title = str_starts_with($query->locale, 'ru') ? $entry['titleRu'] : $entry['title'];
             ++$total;
             $items[] = SearchSqlHelper::item(
                 entityType: 'workspace.section',
                 entityId: $entry['id'],
                 category: 'sections',
-                title: $entry['title'],
+                title: $title,
                 subtitle: $entry['subtitle'],
-                snippet: $entry['subtitle'] . ' -> ' . $entry['route'],
+                snippet: $title,
                 route: $entry['route'],
                 module: $entry['module'],
                 organizationId: $query->organizationId,

@@ -21,14 +21,26 @@ final readonly class AuthenticationFlowService
         private SessionIssuer $sessions,
         private SecurityAuditService $audit,
         private PasswordCredentialRepository $passwords,
+        private ExternalSessionVerifier $externalSessions,
     ) {}
 
     public function completeFirstFactor(
         string $accountId,
         string $method,
         ClientContext $context,
+        ?string $externalSessionRef = null,
     ): AuthenticationFlowResult {
         AuthenticationMethod::firstFactor($method);
+        if (($method === AuthenticationMethod::WORKSPACE) !== ($externalSessionRef !== null)) {
+            throw new InvalidCredentialsException();
+        }
+        $binding = [
+            'firstFactor' => $method,
+            'clientBinding' => self::clientBinding($context),
+        ];
+        if ($externalSessionRef !== null) {
+            $binding['externalSessionRef'] = $externalSessionRef;
+        }
         if ($this->passwords->findByAccountId($accountId)?->mustChangePassword === true) {
             $token = $this->tokens->issue();
             $this->challenges->storeChallenge(new CreateAuthChallengeCommand(
@@ -36,7 +48,7 @@ final readonly class AuthenticationFlowService
                 challengeType: 'password_change_required',
                 secretHashHex: $token->hashHex,
                 targetNormalized: null,
-                payload: ['purpose' => 'password_change', 'firstFactor' => $method, 'clientBinding' => self::clientBinding($context)],
+                payload: ['purpose' => 'password_change', ...$binding],
                 maxAttempts: 5,
                 expiresAt: $this->clock->now()->modify(sprintf('+%d seconds', $this->policy->mfaChallengeTtlSeconds))->format('Y-m-d\TH:i:s\Z'),
             ));
@@ -44,7 +56,7 @@ final readonly class AuthenticationFlowService
         }
         if ($this->totpFactors->findActive($accountId) === null) {
             return AuthenticationFlowResult::authenticated(
-                $this->sessions->issue($accountId, $method, $context, false),
+                $this->sessions->issue($accountId, $method, $context, false, $externalSessionRef),
             );
         }
 
@@ -54,11 +66,7 @@ final readonly class AuthenticationFlowService
             challengeType: 'mfa_login',
             secretHashHex: $token->hashHex,
             targetNormalized: null,
-            payload: [
-                'purpose' => 'login',
-                'firstFactor' => $method,
-                'clientBinding' => self::clientBinding($context),
-            ],
+            payload: ['purpose' => 'login', ...$binding],
             maxAttempts: 5,
             expiresAt: $this->clock->now()
                 ->modify(sprintf('+%d seconds', $this->policy->mfaChallengeTtlSeconds))
@@ -76,6 +84,27 @@ final readonly class AuthenticationFlowService
         ));
 
         return AuthenticationFlowResult::mfaRequired($token->raw);
+    }
+
+    /**
+     * Recheck a suspended login before changing credentials or consuming a second factor.
+     * @return array{method:string,reference:?string}|null
+     */
+    public function challengedFirstFactor(AuthChallenge $challenge, ClientContext $context, string $purpose): ?array
+    {
+        $method = $challenge->payload['firstFactor'] ?? null;
+        if (!is_string($method) || ($challenge->payload['purpose'] ?? null) !== $purpose
+            || ($challenge->payload['clientBinding'] ?? null) !== self::clientBinding($context)) {
+            return null;
+        }
+        $reference = $challenge->payload['externalSessionRef'] ?? null;
+        if ($method !== AuthenticationMethod::WORKSPACE) {
+            return $reference === null ? ['method' => $method, 'reference' => null] : null;
+        }
+        if (!is_string($reference) || $reference === '' || $this->externalSessions->activeSubject($reference) === null) {
+            return null;
+        }
+        return ['method' => $method, 'reference' => $reference];
     }
 
     public static function clientBinding(ClientContext $context): string

@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import type { RoleOption } from './accountPresentation';
 import type { AccountRole } from '@/shared/types';
 
@@ -37,29 +36,23 @@ function submit(): void {
 </script>
 
 <template>
-  <AppDialog
+  <AppFormDialog
     v-model="open"
     :title="$t('account.roleDialogTitle')"
     :description="$t('account.roleDialogDescription', { email: memberEmail })"
-    :persistent="busy"
     size="s"
+    :submitting="busy"
+    :submit-disabled="selected === ''"
+    :action-error="error"
+    @submit="submit"
   >
-    <AppFormPage
-      width="full"
-      :submitting="busy"
-      :submit-disabled="selected === ''"
-      :action-error="error"
-      @submit="submit"
-      @cancel="open = false"
-    >
-      <AppDropdown
-        id="member-role"
-        v-model="selected"
-        :label="$t('account.selectRole')"
-        :options="roles"
-        :disabled="busy"
-        show-label
-      />
-    </AppFormPage>
-  </AppDialog>
+    <AppDropdown
+      id="member-role"
+      v-model="selected"
+      :label="$t('account.selectRole')"
+      :options="roles"
+      :disabled="busy"
+      show-label
+    />
+  </AppFormDialog>
 </template>

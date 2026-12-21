@@ -9,16 +9,18 @@ import GlobalMediaHost from '@/shared/media/GlobalMediaHost.vue';
 import GlobalMiniPlayer from '@/shared/media/GlobalMiniPlayer.vue';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { useOperationsCenter } from './useOperationsCenter';
+import { workspaceNotificationAccess } from './workspaceAccess';
+import { useWorkspaceAccess } from './workspaceNavigation';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { useNotifications } from '@/modules/notifications/useNotifications';
-import { useParentWorkspace } from '@/modules/education/parent/workspace';
 import CommandPalette from './CommandPalette.vue';
 import OperationsCenterDrawer from './OperationsCenterDrawer.vue';
 
 const adminAuth = useAdminAuthStore();
 const operations = useOperationsCenter();
+const access = useWorkspaceAccess();
 const notifications = useNotifications();
 const { t } = useI18n();
 const NotificationsCenterView = defineAsyncComponent({
@@ -30,8 +32,11 @@ const NotificationsCenterView = defineAsyncComponent({
 const notificationPreview =
   useTemplateRef<InstanceType<typeof NotificationsCenterView>>('notification-preview');
 const route = useRoute();
-const family = useParentWorkspace();
-const parentMode = computed(() => route.path.startsWith('/parent/'));
+const parentMode = computed(() => Boolean(route.meta.notificationStudent));
+const parentStudent = computed(() => {
+  const child = route.meta.notificationStudent?.();
+  return child && child.organizationId === operations.organizationId ? child : null;
+});
 const studentMode = computed(() => route.path.startsWith('/student/'));
 const isEducation = computed(
   () => studentMode.value || route.matched.some(({ meta }) => meta.requiresEducationAuth),
@@ -44,12 +49,15 @@ watch(layoutSelectsOrganization, (active) => operations.setLayoutSelection(activ
   immediate: true,
   flush: 'sync',
 });
-const parentStudentId = computed(() => (parentMode.value ? family.child?.id : undefined));
+const parentStudentId = computed(() => parentStudent.value?.id);
 const historyPath = computed(() =>
   parentMode.value
     ? {
         path: '/parent/notifications',
-        query: { child: family.child?.id, organization: family.child?.organizationId },
+        query: {
+          child: parentStudent.value?.id,
+          organization: parentStudent.value?.organizationId,
+        },
       }
     : studentMode.value
       ? '/student/notifications'
@@ -65,12 +73,11 @@ watch(
     coreAdminSessionEpoch,
     parentMode,
     parentStudentId,
-    () => operations.notificationsAvailable,
-    () => adminAuth.isAuthenticated && adminAuth.can('notifications.use'),
+    () => workspaceNotificationAccess(access.value),
   ],
-  ([organizationId, personId, , parent, studentId, available, canUse]) => {
+  ([organizationId, personId, , parent, studentId, availability]) => {
     const scope =
-      organizationId && personId && canUse && available === true && (!parent || studentId)
+      organizationId && personId && availability === 'available' && (!parent || studentId)
         ? { organizationId, personId, studentId }
         : null;
     notifications.setScope(scope, coreAdminSession.sessionId());
@@ -91,23 +98,10 @@ watch(
 
 watch(
   [() => adminAuth.isAuthenticated, coreAdminSessionEpoch, layoutSelectsOrganization],
-  async ([authed, , layoutSelects], _previous, onCleanup) => {
+  async ([authed]) => {
     if (authed) {
-      const unsubscribe = operations.initRealtime();
-      let active = true;
-      onCleanup(() => {
-        active = false;
-        unsubscribe();
-      });
-      try {
-        await operations.ensureOrganization();
-      } catch {
-        // The destination or operations drawer owns the visible retry state.
-        return;
-      }
-      // Layout selections already synchronize operations through setOrganizationId.
-      if (!active || layoutSelects) return;
-      void operations.syncOperations().catch(() => undefined);
+      // Selection and permission changes are synchronized by the operations store.
+      await operations.ensureOrganization().catch(() => undefined);
     } else {
       operations.reset();
     }
@@ -123,7 +117,7 @@ watch(
     } else {
       realtimeClient.disconnect(false);
     }
-    if (nextOrg && prevOrg && nextOrg !== prevOrg) {
+    if (prevOrg && nextOrg !== prevOrg) {
       mediaController.reset();
     }
   },

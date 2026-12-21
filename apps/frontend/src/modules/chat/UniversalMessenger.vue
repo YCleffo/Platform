@@ -2,6 +2,7 @@
 import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
+import { coreAdminSession } from '@/core/admin/session';
 import { useI18n } from 'vue-i18n';
 import { formatNumber } from '@/shared/formatting/number';
 import { useChatRoomMembers } from './useChatRoomMembers';
@@ -11,6 +12,7 @@ import { isRoomMuted, roomLabel } from './chatLabels';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 import { useHeaderSearch } from '@/shared/navigation/headerSearch';
@@ -62,6 +64,7 @@ const emit = defineEmits<{
 
 const organizationId = computed(() => props.organizationId);
 const currentPersonId = computed(() => props.currentPersonId);
+const sessionEpoch = coreAdminSession.epoch();
 const timezone = computed(() => props.timezone);
 const context = computed(() =>
   props.contextType && props.contextId
@@ -266,7 +269,7 @@ const {
   refreshRoom: session.refreshRoomDetails,
   loadRooms: roomList.loadRooms,
   onLeave: () => {
-    session.clearActiveRoom();
+    session.clearActiveRoom(true);
     emit('close-room');
   },
   onError: setError,
@@ -381,7 +384,11 @@ async function toggleMuteRoom(): Promise<void> {
 
 watch(
   () => [props.organizationId, props.currentPersonId, props.contextId, props.contextType] as const,
-  ([organization, personId], previous) => {
+  ([organization, personId], previous, onCleanup) => {
+    let active = true;
+    onCleanup(() => {
+      active = false;
+    });
     if (
       previous &&
       (previous[0] !== organization ||
@@ -390,7 +397,7 @@ watch(
         previous[3] !== props.contextType)
     ) {
       hadDisconnect = false;
-      session.clearActiveRoom();
+      session.clearActiveRoom(true);
       outbound.resetQueue();
       forwardingMessage.value = null;
       isNewChatOpen.value = false;
@@ -400,7 +407,8 @@ watch(
     session.bindIdentitySubscriptions();
     if (!organization) return;
     void roomList.loadRooms().then(() => {
-      if (organization !== props.organizationId || personId !== props.currentPersonId) return;
+      if (!active || organization !== props.organizationId || personId !== props.currentPersonId)
+        return;
       if (
         activeRoomId.value &&
         (!roomDetails.value || roomDetails.value.id !== activeRoomId.value)
@@ -465,7 +473,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  composer.saveCurrentDraft();
+  if (coreAdminSession.epoch() === sessionEpoch) composer.saveCurrentDraft();
   outbound.dispose();
   session.cleanup();
   attachments.cancelMediaUpload();
@@ -645,26 +653,14 @@ onBeforeUnmount(() => {
                   ref="messagesContent"
                   class="uchat__message-list"
                 >
-                  <p
-                    v-if="session.roomLoading.value"
-                    class="uchat__empty"
-                    role="status"
-                  >
-                    {{ chatT('loadingMessages') }}
-                  </p>
-                  <p
-                    v-else-if="session.messagesError.value"
-                    class="uchat__empty"
-                    role="alert"
-                  >
-                    {{ session.messagesError.value }}
-                  </p>
-                  <p
-                    v-else-if="messages.length === 0"
-                    class="uchat__empty"
-                  >
-                    {{ chatT('emptyMessages') }}
-                  </p>
+                  <AppContentState
+                    :loading="session.roomLoading.value"
+                    loading-variant="list"
+                    :loading-lines="3"
+                    :error="session.messagesError.value"
+                    :empty="messages.length === 0 ? chatT('emptyMessages') : null"
+                    compact
+                  />
 
                   <template
                     v-for="message in messages"
@@ -735,12 +731,12 @@ onBeforeUnmount(() => {
         />
       </template>
 
-      <div
+      <AppContentState
         v-else
-        class="uchat__empty"
-      >
-        {{ chatT('selectRoomHint') }}
-      </div>
+        :empty="chatT('selectRoomHint')"
+        compact
+        state-class="uchat__room-placeholder"
+      />
     </section>
 
     <ChatNewChatDialog

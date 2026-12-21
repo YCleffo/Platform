@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Platform DeviceManagement API",
-    "version": "1.0.0",
-    "description": "Управление учебными компьютерами, агентами и Windows-сессиями. Доступ преподавателей через Core RBAC (education.devices.manage); агент — через краткоживущий Bearer-ключ устройства."
+    "version": "1.3.0",
+    "description": "Управление учебными компьютерами и сеансами. Преподавателям требуется право education.devices.manage в Core. Агент получает Bearer-ключ устройства при регистрации. Ключ действует до отзыва или замены. Подтверждение входа в Windows относится только к работе с профилем Windows."
   },
   "paths": {
     "/classrooms": {
@@ -12,13 +12,7 @@
         "summary": "Учебные классы",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "offset",
@@ -29,11 +23,7 @@
             }
           },
           {
-            "name": "search",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
+            "$ref": "#/components/parameters/Search"
           },
           {
             "name": "archived",
@@ -48,6 +38,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
             "headers": {
@@ -109,16 +102,13 @@
         "summary": "Создать класс",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
             "headers": {
@@ -193,13 +183,7 @@
         "summary": "Компьютеры организации",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "offset",
@@ -210,9 +194,30 @@
               "minimum": 0,
               "default": 0
             }
+          },
+          {
+            "name": "classroomId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/DeviceStatus"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Search"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
             "headers": {
@@ -274,16 +279,13 @@
         "summary": "Зарегистрировать компьютер",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
             "headers": {
@@ -358,13 +360,7 @@
         "summary": "Компьютер и его сессии",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -377,6 +373,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
             "headers": {
@@ -438,13 +437,7 @@
         "summary": "Обновить параметры устройства или переместить между классами",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -467,6 +460,9 @@
           }
         },
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Устройство обновлено",
             "content": {
@@ -521,13 +517,7 @@
         "summary": "Одноразовый код регистрации",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -540,6 +530,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
             "headers": {
@@ -616,13 +609,7 @@
         "summary": "Отозвать регистрацию",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -635,6 +622,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
             "headers": {
@@ -711,13 +701,7 @@
         "summary": "Журнал событий компьютера",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -740,6 +724,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
             "headers": {
@@ -804,13 +791,7 @@
         "summary": "Назначить ученика на компьютер",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -823,6 +804,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
             "headers": {
@@ -897,13 +881,7 @@
         "summary": "Штатно завершить сессию",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -916,6 +894,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
             "headers": {
@@ -1313,7 +1294,7 @@
                       ]
                     },
                     "data": {
-                      "$ref": "#/components/schemas/AgentSessionState"
+                      "$ref": "#/components/schemas/AgentSession"
                     }
                   },
                   "required": [
@@ -1511,13 +1492,7 @@
         "summary": "Обновить учебный класс",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1540,6 +1515,9 @@
           }
         },
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Класс успешно обновлён",
             "content": {
@@ -1594,13 +1572,7 @@
         "summary": "Архивировать учебный класс",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1625,6 +1597,9 @@
           }
         },
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Класс архивирован",
             "content": {
@@ -1679,13 +1654,7 @@
         "summary": "История сессий устройства",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1706,6 +1675,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Список сессий устройства",
             "content": {
@@ -1760,13 +1732,7 @@
         "summary": "Журнал событий компьютера",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1789,6 +1755,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
             "headers": {
@@ -1854,13 +1823,7 @@
         "description": "Отменяет назначение в состоянии AUTHORIZED. Для начатой или штатно завершённой сессии возвращает 409 assignment_already_started. Для ещё не отменённого назначения устаревшая версия устройства возвращает 409 state_version_conflict.",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1873,6 +1836,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Назначение отменено. Повтор запроса возвращает тот же результат для ранее отменённого назначения, даже если версия устройства изменилась.",
             "headers": {
@@ -1947,13 +1913,7 @@
         "summary": "Штатно завершить сессию",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -1966,6 +1926,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
             "headers": {
@@ -2040,13 +2003,7 @@
         "summary": "Архивировать учебный класс",
         "parameters": [
           {
-            "name": "X-Education-Organization",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Organization"
           },
           {
             "name": "id",
@@ -2071,6 +2028,9 @@
           }
         },
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Класс архивирован",
             "content": {
@@ -2197,8 +2157,7 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "properties": {},
-                "required": []
+                "properties": {}
               }
             }
           }
@@ -2208,6 +2167,27 @@
     }
   },
   "components": {
+    "parameters": {
+      "Search": {
+        "name": "search",
+        "in": "query",
+        "description": "Поиск по названию класса или по имени и номеру компьютера. Пустая строка снимает фильтр. Строка 0 участвует в поиске.",
+        "schema": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "Organization": {
+        "name": "X-Platform-Organization",
+        "in": "header",
+        "required": true,
+        "description": "UUID текущей организации. Для совместимости сервер принимает X-Education-Organization. Все переданные значения организации должны совпадать. Права проверяются по активной сессии и членству.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
     "securitySchemes": {
       "AgentBearer": {
         "type": "http",
@@ -2216,6 +2196,9 @@
       }
     },
     "responses": {
+      "InvalidOrganization": {
+        "description": "Ошибка validation.failed. Поле error.meta.deviceCode содержит conflicting_organization_context или invalid_organization_context."
+      },
       "Error": {
         "description": "Ошибка",
         "content": {
@@ -2326,6 +2309,21 @@
           "nextOffset"
         ]
       },
+      "DeviceStatus": {
+        "type": "string",
+        "enum": [
+          "OFFLINE",
+          "AVAILABLE",
+          "RESERVED",
+          "PREPARING",
+          "SYNCING_IN",
+          "ACTIVE",
+          "SYNCING_OUT",
+          "CLEANUP",
+          "RECOVERY_REQUIRED",
+          "ERROR"
+        ]
+      },
       "Device": {
         "type": "object",
         "additionalProperties": false,
@@ -2350,19 +2348,7 @@
             "nullable": true
           },
           "status": {
-            "type": "string",
-            "enum": [
-              "OFFLINE",
-              "AVAILABLE",
-              "RESERVED",
-              "PREPARING",
-              "SYNCING_IN",
-              "ACTIVE",
-              "SYNCING_OUT",
-              "CLEANUP",
-              "RECOVERY_REQUIRED",
-              "ERROR"
-            ]
+            "$ref": "#/components/schemas/DeviceStatus"
           },
           "enrollmentState": {
             "type": "string",
@@ -2417,21 +2403,21 @@
         "properties": {
           "classroomId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true,
+            "description": "При сохранении null или отсутствие поля означает компьютер без класса."
           },
           "name": {
             "type": "string",
-            "maxLength": 160
+            "maxLength": 160,
+            "default": ""
           },
           "number": {
             "type": "string",
-            "maxLength": 40
+            "maxLength": 40,
+            "default": ""
           }
-        },
-        "required": [
-          "name",
-          "number"
-        ]
+        }
       },
       "DevicePage": {
         "type": "object",
@@ -2485,7 +2471,8 @@
             "format": "uuid"
           },
           "studentName": {
-            "type": "string"
+            "type": "string",
+            "description": "Текущее публичное имя. Пустая строка означает, что пользователь пока не указал имя."
           },
           "status": {
             "type": "string",
@@ -2578,19 +2565,7 @@
             "nullable": true
           },
           "status": {
-            "type": "string",
-            "enum": [
-              "OFFLINE",
-              "AVAILABLE",
-              "RESERVED",
-              "PREPARING",
-              "SYNCING_IN",
-              "ACTIVE",
-              "SYNCING_OUT",
-              "CLEANUP",
-              "RECOVERY_REQUIRED",
-              "ERROR"
-            ]
+            "$ref": "#/components/schemas/DeviceStatus"
           },
           "enrollmentState": {
             "type": "string",
@@ -2613,7 +2588,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DeviceSession"
-            }
+            },
+            "description": "Доступная текущему пользователю история. Отсутствие записи не означает, что устройство свободно."
           },
           "stateVersion": {
             "type": "integer",
@@ -2654,28 +2630,13 @@
             }
           },
           "progress": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SessionProgress"
-              }
-            ],
-            "nullable": true
+            "$ref": "#/components/schemas/SessionProgress"
           },
           "lastError": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SessionError"
-              }
-            ],
-            "nullable": true
+            "$ref": "#/components/schemas/SessionError"
           },
           "recovery": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/RecoveryStatus"
-              }
-            ],
-            "nullable": true
+            "$ref": "#/components/schemas/RecoveryStatus"
           },
           "online": {
             "type": "boolean"
@@ -2687,6 +2648,60 @@
           "testAdapter": {
             "type": "boolean",
             "description": "Explicit safe test adapter mode; this is not proof of Windows interactive logon."
+          },
+          "activeSession": {
+            "type": "object",
+            "nullable": true,
+            "description": "Техническое состояние открытого сеанса устройства. Сохраняет доступные действия управления, когда сведения об ученике скрыты. null означает отсутствие активного сеанса.",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "AUTHORIZED",
+                  "PREPARING",
+                  "WINDOWS_PROFILE_READY",
+                  "SYNCING_IN",
+                  "ACTIVE",
+                  "ENDING",
+                  "SYNCING_OUT",
+                  "STORAGE_CONFIRMED",
+                  "CLEANUP",
+                  "CLOSED",
+                  "SYNC_PENDING",
+                  "RECOVERY_REQUIRED",
+                  "FAILED"
+                ]
+              },
+              "desiredStatus": {
+                "type": "string",
+                "enum": [
+                  "AUTHORIZED",
+                  "PREPARING",
+                  "WINDOWS_PROFILE_READY",
+                  "SYNCING_IN",
+                  "ACTIVE",
+                  "ENDING",
+                  "SYNCING_OUT",
+                  "STORAGE_CONFIRMED",
+                  "CLEANUP",
+                  "CLOSED",
+                  "SYNC_PENDING",
+                  "RECOVERY_REQUIRED",
+                  "FAILED"
+                ],
+                "nullable": true
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "desiredStatus"
+            ]
           }
         },
         "required": [
@@ -2708,7 +2723,8 @@
           "stateVersion",
           "online",
           "agentVersion"
-        ]
+        ],
+        "description": "Для скрытого сеанса счётчики синхронизации progress недоступны. Поля lastError.code и lastError.message содержат только категорию ошибки без исходного текста, путей или имён файлов."
       },
       "DeviceEnrollment": {
         "type": "object",
@@ -2763,10 +2779,51 @@
             "format": "uuid"
           },
           "kind": {
-            "type": "string"
+            "type": "string",
+            "description": "Неизвестный тип события отображается как agent_event."
           },
           "payload": {
-            "type": "object"
+            "type": "object",
+            "description": "В журнале оператора для session_state видны только распознанные переходы. Для остальных событий передаётся пустой объект.",
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "type": "string",
+                "enum": [
+                  "AUTHORIZED",
+                  "PREPARING",
+                  "WINDOWS_PROFILE_READY",
+                  "SYNCING_IN",
+                  "ACTIVE",
+                  "ENDING",
+                  "SYNCING_OUT",
+                  "STORAGE_CONFIRMED",
+                  "CLEANUP",
+                  "CLOSED",
+                  "SYNC_PENDING",
+                  "RECOVERY_REQUIRED",
+                  "FAILED"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "AUTHORIZED",
+                  "PREPARING",
+                  "WINDOWS_PROFILE_READY",
+                  "SYNCING_IN",
+                  "ACTIVE",
+                  "ENDING",
+                  "SYNCING_OUT",
+                  "STORAGE_CONFIRMED",
+                  "CLEANUP",
+                  "CLOSED",
+                  "SYNC_PENDING",
+                  "RECOVERY_REQUIRED",
+                  "FAILED"
+                ]
+              }
+            }
           },
           "createdAt": {
             "type": "string",
@@ -2896,7 +2953,33 @@
         "properties": {
           "state": {
             "type": "object",
-            "description": "Agent state: version, machineReady, hasUnfinishedDocuments, optional progress. Readiness is distinct from registration and logon."
+            "description": "Состояние клиента. Готовность к назначению, регистрация устройства и вход в ОС проверяются независимо. Дополнительные поля телеметрии допускаются.",
+            "additionalProperties": true,
+            "properties": {
+              "version": {
+                "type": "string",
+                "example": "platform-agent/1.1"
+              },
+              "testAdapter": {
+                "type": "boolean",
+                "description": "Режим изолированной проверки. Не подтверждает вход пользователя в ОС."
+              },
+              "machineReady": {
+                "type": "boolean",
+                "description": "Клиент готов к новому назначению, только если нет незавершённых документов и текущего сеанса."
+              },
+              "hasUnfinishedDocuments": {
+                "type": "boolean"
+              },
+              "sessionId": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true
+              },
+              "progress": {
+                "$ref": "#/components/schemas/SessionProgress"
+              }
+            }
           }
         }
       },
@@ -2908,14 +2991,7 @@
             "type": "string"
           },
           "session": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/AgentSessionState"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/AgentSessionState"
           },
           "device": {
             "type": "object",
@@ -2953,11 +3029,28 @@
           "session"
         ]
       },
-      "AgentSessionState": {
+      "AgentSession": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "session": {
+            "$ref": "#/components/schemas/AgentSessionState"
+          }
+        },
+        "required": [
+          "session"
+        ]
+      },
+      "AgentSessionState": {
+        "type": "object",
+        "nullable": true,
+        "additionalProperties": false,
+        "properties": {
           "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
             "type": "string",
             "format": "uuid"
           },
@@ -3026,11 +3119,30 @@
             "type": "string"
           },
           "payload": {
-            "type": "object"
+            "type": "object",
+            "description": "Команда start_session содержит sessionId и studentId. Для end_session нужен только sessionId. Сервер применяет те же правила к командам, которые уже стояли в очереди.",
+            "properties": {
+              "sessionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "studentId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
           },
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "delivered"
+            ],
+            "description": "Состояние команды на момент выборки. Неподтверждённая команда может быть доставлена повторно после 30 секунд."
           }
         },
         "required": [
@@ -3098,22 +3210,19 @@
             "$ref": "#/components/schemas/SessionEvidence"
           },
           "progress": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SessionProgress"
-              }
-            ],
-            "nullable": true
+            "$ref": "#/components/schemas/SessionProgress"
           },
           "error": {
             "type": "object",
             "nullable": true,
             "properties": {
               "code": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 60
               },
               "message": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 500
               }
             },
             "required": [
@@ -3224,7 +3333,8 @@
           "limit",
           "offset",
           "nextOffset"
-        ]
+        ],
+        "description": "История с учётом прав на учеников в выбранной организации. Смещение и следующая страница учитывают только доступные записи."
       },
       "DeviceCommand": {
         "type": "object",
@@ -3238,7 +3348,15 @@
             "type": "string"
           },
           "payload": {
-            "type": "object"
+            "type": "object",
+            "description": "Сведения о команде для оператора устройства без идентификаторов ученика и человека. Агент получает данные по отдельному контракту.",
+            "additionalProperties": false,
+            "properties": {
+              "sessionId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
           },
           "status": {
             "type": "string",
@@ -3308,6 +3426,7 @@
       },
       "SessionProgress": {
         "type": "object",
+        "nullable": true,
         "additionalProperties": false,
         "properties": {
           "stage": {
@@ -3331,6 +3450,7 @@
       },
       "SessionError": {
         "type": "object",
+        "nullable": true,
         "additionalProperties": false,
         "properties": {
           "code": {
@@ -3354,6 +3474,7 @@
       },
       "RecoveryStatus": {
         "type": "object",
+        "nullable": true,
         "additionalProperties": false,
         "properties": {
           "required": {
@@ -3394,8 +3515,7 @@
           "cleanupDone": {
             "type": "boolean"
           }
-        },
-        "required": []
+        }
       },
       "SessionCancelled": {
         "type": "object",
@@ -3456,8 +3576,7 @@
             "type": "integer",
             "minimum": 0
           }
-        },
-        "required": []
+        }
       }
     }
   }

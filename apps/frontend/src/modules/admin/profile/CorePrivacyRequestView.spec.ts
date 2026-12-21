@@ -149,6 +149,8 @@ describe('privacy response component lifetime', () => {
     await flushPromises();
     expect(wrapper!.text()).toContain(other.id);
     expect(wrapper!.text()).not.toContain(row.id);
+    expect(wrapper!.classes()).toContain('app-entity-page');
+    expect(wrapper!.classes()).toContain('app-page-content');
     expect(wrapper!.find('h2').text()).toBe('Portable data export');
   });
 });

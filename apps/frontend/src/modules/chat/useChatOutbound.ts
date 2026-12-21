@@ -1,4 +1,5 @@
 import { nextTick, ref, type Ref } from 'vue';
+import { coreAdminSession } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { chatApi, type ChatMessage } from './chatApi';
@@ -25,14 +26,36 @@ export function useChatOutbound(options: {
   const offlineQueue = ref<OutboundQueueItem[]>([]);
   let retryingQueue = false;
   let disposed = false;
+  let generation = 0;
+  const roomRevisions = new Map<string, number>();
+  let editing: { id: string; roomId: string } | null = null;
+
+  function currentScope(roomId: string) {
+    const revision = generation;
+    const roomRevision = roomRevisions.get(roomId);
+    const epoch = coreAdminSession.epoch();
+    const organization = options.organizationId.value;
+    const person = options.currentPersonId.value;
+    return () =>
+      !disposed &&
+      revision === generation &&
+      roomRevisions.get(roomId) === roomRevision &&
+      epoch === coreAdminSession.epoch() &&
+      organization === options.organizationId.value &&
+      person === options.currentPersonId.value;
+  }
 
   async function sendTextMessage(): Promise<void> {
     const roomId = options.activeRoomId.value;
     const body = options.composerText.value.trim();
-    if (!roomId || !body || !options.canWrite()) return;
+    if (disposed || !roomId || !body || !options.canWrite()) return;
+    const current = currentScope(roomId);
 
     if (options.editingMessage.value) {
       const target = options.editingMessage.value;
+      if (editing?.id === target.id && editing.roomId === roomId) return;
+      const request = { id: target.id, roomId };
+      editing = request;
       try {
         const updated = await chatApi.editMessage(
           options.organizationId.value,
@@ -40,12 +63,20 @@ export function useChatOutbound(options: {
           target.id,
           body,
         );
-        if (roomId !== options.activeRoomId.value) return;
-        options.editingMessage.value = null;
-        options.composerText.value = '';
+        if (!current() || roomId !== options.activeRoomId.value) return;
+        if (
+          options.editingMessage.value?.id === target.id &&
+          options.composerText.value.trim() === body
+        ) {
+          options.editingMessage.value = null;
+          options.composerText.value = '';
+        }
         options.replaceMessage(updated);
       } catch (error) {
-        options.onError(resolveErrorMessage(error, chatT('roomUpdateFailed')));
+        if (current() && roomId === options.activeRoomId.value)
+          options.onError(resolveErrorMessage(error, chatT('roomUpdateFailed')));
+      } finally {
+        if (editing === request) editing = null;
       }
       return;
     }
@@ -82,7 +113,8 @@ export function useChatOutbound(options: {
     };
     options.messages.value.push(optimistic);
     await nextTick();
-    options.scrollToBottom();
+    if (!current()) return;
+    if (roomId === options.activeRoomId.value) options.scrollToBottom();
 
     const item: OutboundQueueItem = { roomId, body, clientKey, replyToId };
     if (navigator.onLine === false) {
@@ -93,13 +125,10 @@ export function useChatOutbound(options: {
   }
 
   async function transmit(item: OutboundQueueItem): Promise<boolean> {
+    if (disposed) return false;
     const organization = options.organizationId.value;
-    const person = options.currentPersonId.value;
     const roomId = item.roomId;
-    const stillHere = () =>
-      !disposed &&
-      organization === options.organizationId.value &&
-      person === options.currentPersonId.value;
+    const stillHere = currentScope(roomId);
     try {
       const saved = await chatApi.sendMessage(organization, roomId, {
         body: item.body,
@@ -138,7 +167,8 @@ export function useChatOutbound(options: {
           options.composerText.value = item.body;
         }
       }
-      options.onError(resolveErrorMessage(error, chatT('roomUpdateFailed')));
+      if (roomId === options.activeRoomId.value)
+        options.onError(resolveErrorMessage(error, chatT('roomUpdateFailed')));
       return false;
     }
   }
@@ -146,11 +176,14 @@ export function useChatOutbound(options: {
   async function flushOfflineQueue(): Promise<void> {
     if (retryingQueue || !options.organizationId.value || !offlineQueue.value.length) return;
     retryingQueue = true;
+    const revision = generation;
     try {
       const organization = options.organizationId.value;
       const pending = [...offlineQueue.value];
       for (const item of pending) {
         if (
+          disposed ||
+          revision !== generation ||
           organization !== options.organizationId.value ||
           !offlineQueue.value.some((entry) => entry.clientKey === item.clientKey)
         ) {
@@ -159,7 +192,7 @@ export function useChatOutbound(options: {
         await transmit(item);
       }
     } finally {
-      retryingQueue = false;
+      if (revision === generation) retryingQueue = false;
     }
   }
 
@@ -168,16 +201,22 @@ export function useChatOutbound(options: {
   }
 
   function resetQueue(): void {
+    generation++;
+    roomRevisions.clear();
+    editing = null;
+    retryingQueue = false;
     offlineQueue.value = [];
   }
 
   function dropQueuedForRoom(roomId: string): void {
+    if (roomId) roomRevisions.set(roomId, (roomRevisions.get(roomId) ?? 0) + 1);
+    if (editing?.roomId === roomId) editing = null;
     offlineQueue.value = offlineQueue.value.filter((item) => item.roomId !== roomId);
   }
 
   function dispose(): void {
     disposed = true;
-    offlineQueue.value = [];
+    resetQueue();
   }
 
   return {

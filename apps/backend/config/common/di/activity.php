@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Activity\Application\ActivityAccess;
 use App\Activity\Application\ActivityAnalyticsService;
+use App\Activity\Application\ActivityAssignmentLookup;
 use App\Activity\Application\ActivityAttemptRows;
 use App\Activity\Application\ActivityAttemptService;
 use App\Activity\Application\ActivityAuthoringService;
@@ -14,33 +15,42 @@ use App\Activity\Application\ActivityPluginCatalogService;
 use App\Activity\Application\ActivityPluginRegistry;
 use App\Activity\Application\ActivityQuestionBankService;
 use App\Activity\Application\ActivityResultListenerInterface;
-use App\Activity\Infrastructure\DefaultActivityDomainPolicy;
+use App\Activity\Application\DefaultActivityDomainPolicy;
+use App\Activity\Infrastructure\PostgresActivityAssignmentLookup;
+use App\Chat\Application\ChatRoomVisibility;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
 use App\Core\Settings\Application\SettingsService;
+use App\Education\Application\EducationAccess;
 use App\Education\Infrastructure\EducationActivityDomainPolicy;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
+use Psr\Container\ContainerInterface;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 return [
+    ActivityAssignmentLookup::class => PostgresActivityAssignmentLookup::class,
     ActivityDomainPolicyInterface::class => static function (
         ConnectionInterface $db,
-        PermissionService $permissions,
-    ): ActivityDomainPolicyInterface {
-        if (getenv('EDUCATION_ENABLED') === '1' && class_exists(EducationActivityDomainPolicy::class)) {
-            return new EducationActivityDomainPolicy($db, $permissions);
-        }
-        return new DefaultActivityDomainPolicy($db, $permissions);
-    },
-    ActivityAccess::class => static function (
-        ConnectionInterface $db,
+        ActivityAssignmentLookup $assignments,
         OrganizationRepository $organizations,
         PermissionService $permissions,
-        ActivityDomainPolicyInterface $domainPolicy,
-    ): ActivityAccess {
-        return new ActivityAccess($db, $organizations, $permissions, $domainPolicy);
+        ChatRoomVisibility $chat,
+        ContainerInterface $container,
+    ): ActivityDomainPolicyInterface {
+        if (getenv('EDUCATION_ENABLED') === '1' && class_exists(EducationActivityDomainPolicy::class)) {
+            return new EducationActivityDomainPolicy(
+                $db,
+                $assignments,
+                $organizations,
+                $permissions,
+                $chat,
+                static fn(): EducationAccess => $container->get(EducationAccess::class),
+            );
+        }
+        return new DefaultActivityDomainPolicy($assignments, $organizations, $permissions, $chat);
     },
+    ActivityAccess::class => ActivityAccess::class,
     ActivityAuthoringService::class => static function (
         ConnectionInterface $db,
         ActivityAccess $access,

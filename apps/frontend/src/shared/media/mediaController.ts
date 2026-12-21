@@ -1,5 +1,6 @@
 import { computed, reactive, readonly, shallowRef } from 'vue';
 import { ApiError } from '@/shared/api/errors';
+import { closeFileViewer } from './fileViewer';
 import {
   clearMediaSessionHandlers,
   registerMediaSessionHandlers,
@@ -108,6 +109,7 @@ let source: MediaSource | null = null;
 let request: AbortController | null = null;
 let generation = 0;
 let wantsPlayback = false;
+let resolvingSource = false;
 let autoRecoveryUsed = false;
 let stallTimer: ReturnType<typeof setTimeout> | undefined;
 const order = shallowRef<number[]>([]);
@@ -119,6 +121,7 @@ function clearStall(): void {
 
 function invalidate(): void {
   generation++;
+  resolvingSource = false;
   request?.abort();
   request = null;
   clearStall();
@@ -218,7 +221,11 @@ function syncSessionActions(): void {
 function fail(error: unknown): void {
   invalidate();
   wantsPlayback = false;
-  if (state.hostedGlobally && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+  if (
+    state.hostedGlobally &&
+    error instanceof ApiError &&
+    [401, 403, 404, 410].includes(error.status)
+  ) {
     host.value?.stop();
     source?.release?.();
     source = null;
@@ -231,8 +238,8 @@ function fail(error: unknown): void {
   syncPlayback();
 }
 
-function expiresSoon(value: MediaSource): boolean {
-  return Boolean(value.expiresAt && Date.parse(value.expiresAt) <= Date.now() + 5000);
+function expiresWithin(value: MediaSource, ms: number): boolean {
+  return Boolean(value.expiresAt && Date.parse(value.expiresAt) <= Date.now() + ms);
 }
 
 async function start(reload = false, recovering = false): Promise<void> {
@@ -248,13 +255,28 @@ async function start(reload = false, recovering = false): Promise<void> {
   state.ended = false;
   state.error = null;
   try {
-    if (state.hostedGlobally && host.value && (reload || !source || expiresSoon(source))) {
-      const next = track.resolveSource
-        ? await track.resolveSource(abort.signal)
-        : { url: track.src };
+    if (state.hostedGlobally && host.value && (reload || !source || expiresWithin(source, 5000))) {
+      // Events from the previous element cannot cancel an in-flight renewal or rewind it.
+      resolvingSource = true;
+      let next = track.resolveSource ? await track.resolveSource(abort.signal) : { url: track.src };
+      if (
+        operation === generation &&
+        track.resolveSource &&
+        expiresWithin(next, 0) &&
+        !autoRecoveryUsed
+      ) {
+        next.release?.();
+        autoRecoveryUsed = true;
+        next = await track.resolveSource(abort.signal);
+      }
       if (operation !== generation) {
         next.release?.();
         return;
+      }
+      resolvingSource = false;
+      if (expiresWithin(next, 0)) {
+        next.release?.();
+        throw new ApiError(410, 'media_source_expired', 'Expired media source');
       }
       if (!next.url) {
         next.release?.();
@@ -280,6 +302,7 @@ async function start(reload = false, recovering = false): Promise<void> {
     if (operation !== generation) return;
     if (
       !recovering &&
+      !resolvingSource &&
       source &&
       state.hostedGlobally &&
       error instanceof DOMException &&
@@ -472,12 +495,17 @@ function reportState(id: string, patch: StatePatch): void {
 }
 
 function reportGlobalHostState(patch: StatePatch): void {
-  if (!state.hostedGlobally || (!wantsPlayback && (patch.playing || patch.ended))) return;
+  if (
+    !state.hostedGlobally ||
+    resolvingSource ||
+    (!wantsPlayback && (patch.playing || patch.ended))
+  )
+    return;
   applyPatch(patch);
 }
 
 function recover(error: Error): void {
-  if (!state.hostedGlobally || !source || !wantsPlayback) return;
+  if (!state.hostedGlobally || resolvingSource || !source || !wantsPlayback) return;
   if (autoRecoveryUsed) {
     fail(error);
     return;
@@ -573,6 +601,7 @@ function revokeAllObjectUrls(): void {
 }
 
 function reset(): void {
+  closeFileViewer();
   stop();
   for (const instance of instances.values()) {
     if (instance.stop) instance.stop();

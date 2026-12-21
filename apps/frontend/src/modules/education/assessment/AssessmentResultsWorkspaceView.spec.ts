@@ -42,7 +42,7 @@ beforeEach(() => {
     items: [
       {
         id: 'first',
-        participantName: 'First',
+        participantName: '',
         state: 'PENDING_REVIEW',
         passed: null,
         percentage: null,
@@ -66,7 +66,10 @@ afterEach(() => {
 async function render() {
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/', component: AssessmentResultsWorkspaceView }],
+    routes: [
+      { path: '/', component: AssessmentResultsWorkspaceView },
+      { path: '/assessments', name: 'education-assessments', component: { template: '<div />' } },
+    ],
   });
   await router.push('/');
   const wrapper = mount(AssessmentResultsWorkspaceView, {
@@ -74,7 +77,6 @@ async function render() {
     global: {
       plugins: [i18n, router],
       directives: { tooltip: () => {} },
-      stubs: { AppPageHeader: true },
     },
   });
   await flushPromises();
@@ -92,6 +94,10 @@ it('keeps status badges consistent and discards the previous selection even when
     .mockResolvedValue(attempt);
   const wrapper = await render();
   try {
+    expect(wrapper.get('.edu-attempt-item strong').text()).toBe(
+      i18n.global.t('common.nameMissing'),
+    );
+    expect(wrapper.get('.edu-attempt-list').text()).toContain('Second');
     expect(wrapper.get('.edu-attempt-list .app-badge--warning').text()).toBe(
       actT('manualReviewBadge'),
     );
@@ -102,10 +108,10 @@ it('keeps status badges consistent and discards the previous selection even when
     expect(get).toHaveBeenCalledTimes(2);
     resolveFirst({ ...attempt, id: 'first', activityTitle: 'Old assessment' });
     await flushPromises();
-    expect(wrapper.get('.uact-result-panel__title').text()).toBe('Selected result');
-    expect(wrapper.get('.uact-result-panel__badges .app-badge--success').text()).toBe(
-      actT('passedBadge'),
-    );
+    expect(wrapper.get('.uact-result-panel h2').text()).toBe('Selected result');
+    expect(
+      wrapper.get('.uact-result-panel .app-page-header__status .app-badge--success').text(),
+    ).toBe(actT('passedBadge'));
   } finally {
     wrapper.unmount();
   }
@@ -175,7 +181,7 @@ it('submits a review once and ignores its late completion after the reviewer ope
     await flushPromises();
     complete({ ...first, activityTitle: 'Stale review' });
     await flushPromises();
-    expect(wrapper.get('.uact-result-panel__title').text()).toBe('Selected result');
+    expect(wrapper.get('.uact-result-panel h2').text()).toBe('Selected result');
     expect(wrapper.find('.uact-success').exists()).toBe(false);
   } finally {
     wrapper.unmount();

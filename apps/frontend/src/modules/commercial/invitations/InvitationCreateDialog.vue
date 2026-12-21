@@ -4,8 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { createIdempotencyKey } from '@/shared/api/idempotency';
 import { useForm } from '@/shared/composables/useForm';
 import { email as emailRule } from '@/shared/validation/rules';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
+import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import type { InvitationRole } from '@/shared/types';
@@ -61,42 +60,34 @@ function submit(): void {
 </script>
 
 <template>
-  <AppDialog
+  <AppFormDialog
     v-model="open"
     :title="$t('invitations.createTitle')"
     :description="$t('invitations.createDescription')"
-    :persistent="busy"
     :confirm-close="form.isDirty.value || role !== 'admin'"
     size="s"
+    :native-validation="false"
+    :submitting="busy"
+    :action-error="error"
+    :submit-label="$t('invitations.send')"
+    @submit="submit"
   >
-    <template #default="{ requestClose }">
-      <AppFormPage
-        width="full"
-        :native-validation="false"
-        :submitting="busy"
-        :action-error="error"
-        :submit-label="$t('invitations.send')"
-        @submit="submit"
-        @cancel="requestClose"
-      >
-        <AppInput
-          id="invitation-email"
-          v-model="form.values.email"
-          :label="$t('invitations.email')"
-          :error="form.errors.email ? $t(form.errors.email) : undefined"
-          type="email"
-          autocomplete="off"
-          required
-        />
-        <AppDropdown
-          id="invitation-role"
-          v-model="role"
-          :label="$t('invitations.role')"
-          :options="roleOptions"
-          :disabled="busy"
-          show-label
-        />
-      </AppFormPage>
-    </template>
-  </AppDialog>
+    <AppInput
+      id="invitation-email"
+      v-model="form.values.email"
+      :label="$t('invitations.email')"
+      :error="form.errors.email ? $t(form.errors.email) : undefined"
+      type="email"
+      autocomplete="off"
+      required
+    />
+    <AppDropdown
+      id="invitation-role"
+      v-model="role"
+      :label="$t('invitations.role')"
+      :options="roleOptions"
+      :disabled="busy"
+      show-label
+    />
+  </AppFormDialog>
 </template>

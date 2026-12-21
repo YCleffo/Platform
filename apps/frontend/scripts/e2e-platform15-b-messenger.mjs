@@ -21,10 +21,7 @@ async function apiReq(
 ) {
   const hdrs = { Accept: 'application/json', ...headers };
   if (token) hdrs.Authorization = `Bearer ${token}`;
-  if (orgId)
-    hdrs[
-      urlPath.startsWith('/api/chat/') ? 'X-Platform-Organization' : 'X-Education-Organization'
-    ] = orgId;
+  if (orgId) hdrs['X-Platform-Organization'] = orgId;
   const opts = { method, headers: hdrs };
   if (jsonBody !== undefined) {
     hdrs['Content-Type'] = 'application/json';
@@ -159,7 +156,7 @@ async function publishAndPreviewStudentDocument(page, name, input) {
   const row = page.locator('.app-item-list__row').filter({ has: page.getByText(name, { exact: true }) });
   const [response] = await Promise.all([
     page.waitForResponse(signedResponse('GET')),
-    row.getByRole('button', { name: /^(Preview|Предпросмотр)$/ }).click(),
+    row.getByRole('button', { name: /^(Preview|Предпросмотр) / }).click(),
   ]);
   assert.ok(response.ok(), `Signed Documents preview failed with ${response.status()}`);
   const bytes = await response.body();
@@ -341,6 +338,10 @@ async function main() {
       });
       assert.equal(historyRes.status, 201, historyRes.text);
     }
+    const teacherSockets = [];
+    teacherCtx.page.on('websocket', (socket) => {
+      if (new URL(socket.url()).searchParams.has('ticket')) teacherSockets.push(socket);
+    });
     await teacherCtx.page.reload({ waitUntil: 'domcontentloaded' });
     await relogin(teacherCtx.page, teacher, `/chat/${groupRoom.id}`);
     await teacherCtx.page
@@ -708,9 +709,14 @@ async function main() {
     ]);
 
     // 7. Reconnect check: reload student page / reconnect WS
+    const refreshedRooms = studentCtx.page.waitForResponse(response =>
+      response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/chat/rooms');
     await studentCtx.page.reload({ waitUntil: 'domcontentloaded' });
-    await relogin(studentCtx.page, student1, '/student/messages');
-    await studentCtx.page.waitForTimeout(800);
+    const roomList = await refreshedRooms;
+    assert.equal(roomList.status(), 200, 'The same browser session must restore after reload');
+    assert.ok(!(await roomList.json()).data.items.some((room) => room.id === groupRoom.id),
+      'Removed room returned by the restored session');
+    await studentCtx.page.locator('.uchat[data-ws-status="connected"]').waitFor();
     assert.equal(
       await studentCtx.page.getByText(groupRoom.title).count(),
       0,
@@ -721,10 +727,13 @@ async function main() {
     assert.equal(legacy.count, 0, 'Legacy message table remained in the schema');
 
     // 9. Logout tears down the session and the realtime connection, and Messenger requires a new login.
-    await navigateClientSide(teacherCtx.page, '/admin');
-    // pushState updates the URL before Vue replaces the Messenger profile menu.
-    await teacherCtx.page.locator('#admin-main .admin-dashboard').waitFor();
-    await signOutCore(teacherCtx.page);
+    await teacherCtx.page.locator('.uchat[data-ws-status="connected"]').waitFor();
+    const liveSockets = teacherSockets.filter(socket => !socket.isClosed());
+    assert.equal(liveSockets.length, 1, 'Messenger shares one active Realtime connection');
+    await Promise.all([
+      liveSockets[0].waitForEvent('close'),
+      signOutCore(teacherCtx.page),
+    ]);
     const postLogoutStatus = await teacherCtx.page.evaluate(async (organization) => {
       const response = await fetch('/api/chat/rooms', {
         headers: { 'X-Platform-Organization': organization },

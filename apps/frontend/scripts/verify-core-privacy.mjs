@@ -323,16 +323,16 @@ try {
   await page.locator('#admin-identifier').fill('fixture@example.test');
   await page.locator('#admin-password').fill('fixture-password');
   await page.locator('form button[type=submit]').click();
-  await page.locator('.core-privacy__list > .app-card').first().waitFor();
-  assert.equal(await page.locator('.core-privacy__list > .app-card').count(), 25);
+  await page.locator('[data-testid="privacy-request-list"] > .app-card').first().waitFor();
+  assert.equal(await page.locator('[data-testid="privacy-request-list"] > .app-card').count(), 25);
   failPage = true;
   await page.getByRole('button', { name: 'Load more', exact: true }).click();
   await page.getByRole('button', { name: 'Try again', exact: true }).waitFor();
-  assert.equal(await page.locator('.core-privacy__list > .app-card').count(), 25);
+  assert.equal(await page.locator('[data-testid="privacy-request-list"] > .app-card').count(), 25);
   failPage = false;
   await page.getByRole('button', { name: 'Try again', exact: true }).click();
   await page.waitForFunction(
-    () => document.querySelectorAll('.core-privacy__list > .app-card').length === 30,
+    () => document.querySelectorAll('[data-testid="privacy-request-list"] > .app-card').length === 30,
   );
   await inspect('bounded pagination; failed next page retains rows and retries');
   rows = [];
@@ -493,7 +493,7 @@ try {
   await page.getByRole('button', { name: 'Открыть меню', exact: true }).click();
   await page.getByRole('dialog', { name: 'Меню', exact: true }).getByRole('button', { name: 'Выйти', exact: true }).click();
   await page.waitForURL((url) => url.pathname === '/admin/login');
-  assert.equal(await page.locator('.core-privacy__list').count(), 0);
+  assert.equal(await page.locator('[data-testid="privacy-request-list"]').count(), 0);
   assert.deepEqual(errors, []);
   writeFileSync(
     'screenshots/core-privacy-ui-results.json',

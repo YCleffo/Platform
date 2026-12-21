@@ -854,6 +854,223 @@
     },
     {
       "rls": false,
+      "name": "folders",
+      "schema": "media",
+      "columns": [
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "owner_person_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "folder_path",
+          "type": "character varying(500)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "organization_id",
+            "owner_person_id",
+            "folder_path"
+          ],
+          "name": "folders_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 3,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX folders_pkey ON media.folders USING btree (organization_id, owner_person_id, folder_path)",
+          "attribute_count": 3
+        },
+        {
+          "keys": [
+            "owner_person_id"
+          ],
+          "name": "media_folders_owner",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE INDEX media_folders_owner ON media.folders USING btree (owner_person_id)",
+          "attribute_count": 1
+        }
+      ],
+      "policies": [],
+      "triggers": [],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "n",
+          "name": "folders_created_at_not_null",
+          "columns": [
+            "created_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL created_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "folders_folder_path_not_null",
+          "columns": [
+            "folder_path"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL folder_path",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "folders_organization_id_fkey",
+          "columns": [
+            "organization_id"
+          ],
+          "on_delete": "c",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (organization_id) REFERENCES core.organizations(id) ON DELETE CASCADE",
+          "target_table": "organizations",
+          "target_schema": "core",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "folders_organization_id_not_null",
+          "columns": [
+            "organization_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL organization_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "folders_owner_person_id_fkey",
+          "columns": [
+            "owner_person_id"
+          ],
+          "on_delete": "c",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (owner_person_id) REFERENCES core.persons(id) ON DELETE CASCADE",
+          "target_table": "persons",
+          "target_schema": "core",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "folders_owner_person_id_not_null",
+          "columns": [
+            "owner_person_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL owner_person_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "folders_pkey",
+          "columns": [
+            "organization_id",
+            "owner_person_id",
+            "folder_path"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (organization_id, owner_person_id, folder_path)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "media_folder_path_canonical",
+          "columns": [
+            "folder_path"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (folder_path::text <> ''::text AND folder_path::text = btrim(folder_path::text, '/'::text) AND strpos(folder_path::text, '//'::text) = 0 AND strpos(folder_path::text, chr(92)) = 0 AND folder_path::text !~ '(^|/)[.]{1,2}(/|$)'::text AND folder_path::text !~ '(^|/)[[:space:]]|[[:space:]](/|$)|[[:cntrl:]]'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
       "name": "processing_jobs",
       "schema": "media",
       "columns": [
@@ -7999,6 +8216,31 @@
           "generated": "",
           "type_name": "bytea",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "personal_name_pending",
+          "type": "boolean",
+          "comment": "Personal registration awaiting a given or family name. Missing components are empty strings.",
+          "default": "false",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "bool",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "public_name",
+          "type": "text",
+          "comment": "Display name or available given and family names. Empty until the person supplies a name.",
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "v",
+          "type_name": "text",
+          "type_schema": "pg_catalog",
+          "generated_expression": "COALESCE(NULLIF(btrim((display_name)::text), ''::text), btrim((((given_name)::text || ' '::text) || (family_name)::text)))"
         }
       ],
       "comment": "Physical individuals separated from accounts. Core v1 base table (1 of 23). Data hygiene constraints applied.",
@@ -8134,14 +8376,14 @@
         },
         {
           "kind": "c",
-          "name": "chk_persons_family_name_not_blank",
+          "name": "chk_persons_family_name_clean",
           "columns": [
             "family_name"
           ],
           "on_delete": " ",
           "on_update": " ",
           "deferrable": false,
-          "definition": "CHECK (btrim(family_name::text) <> ''::text)",
+          "definition": "CHECK (family_name::text !~ '[[:cntrl:]]|^[[:space:]  ​ ﻿]|[[:space:]  ​ ﻿]$'::text)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -8149,14 +8391,14 @@
         },
         {
           "kind": "c",
-          "name": "chk_persons_given_name_not_blank",
+          "name": "chk_persons_given_name_clean",
           "columns": [
             "given_name"
           ],
           "on_delete": " ",
           "on_update": " ",
           "deferrable": false,
-          "definition": "CHECK (btrim(given_name::text) <> ''::text)",
+          "definition": "CHECK (given_name::text !~ '[[:cntrl:]]|^[[:space:]  ​ ﻿]|[[:space:]  ​ ﻿]$'::text)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -8172,6 +8414,23 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "CHECK (middle_name IS NULL OR btrim(middle_name::text) <> ''::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "chk_persons_personal_name_pending",
+          "columns": [
+            "personal_name_pending",
+            "given_name",
+            "family_name"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (personal_name_pending = (given_name::text = ''::text OR family_name::text = ''::text))",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -8268,6 +8527,21 @@
           "initially_deferred": false
         },
         {
+          "kind": "n",
+          "name": "persons_personal_name_pending_not_null",
+          "columns": [
+            "personal_name_pending"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL personal_name_pending",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
           "kind": "p",
           "name": "persons_pkey",
           "columns": [
@@ -8322,7 +8596,8 @@
     "004_s3_transfers.sql",
     "005_media_foundation.sql",
     "006_media_processing.sql",
-    "007_remove_duplicate_version_index.sql"
+    "007_remove_duplicate_version_index.sql",
+    "008_media_folders.sql"
   ],
   "migration_sources": [
     {
@@ -8352,6 +8627,10 @@
     {
       "path": "apps/backend/migrations/storage/007_remove_duplicate_version_index.sql",
       "sha256": "539c6bb62e855869a80f1a5c7dbe546f7ebb5e66b2111997fa780d5c77b1a6a3"
+    },
+    {
+      "path": "apps/backend/migrations/storage/008_media_folders.sql",
+      "sha256": "5e071b20c4c7ea44977f8df15e23cb5be4a317eee822e23900cc1fa07075573f"
     }
   ]
 }

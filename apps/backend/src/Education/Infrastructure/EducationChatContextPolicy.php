@@ -6,25 +6,104 @@ namespace App\Education\Infrastructure;
 
 use App\Chat\Application\ChatContactSearch;
 use App\Chat\Application\ChatContextPolicyInterface;
-use App\Chat\Infrastructure\DefaultChatContextPolicy;
+use App\Chat\Application\DefaultChatContextPolicy;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\OrganizationRepository;
+use App\Core\Rbac\Application\PermissionService;
+use App\Education\Application\EducationAccess;
+use App\Education\Application\EducationError;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /**
- * Enforces Education domain contact isolation in Universal Chat:
- * - Teachers can message colleague teachers, students in groups they teach, and confirmed parents of those students.
- * - Students can message teachers of their active (non-archived) groups.
- * - Parents can message teachers of active groups of their confirmed children.
- * - Arbitrary non-admin org members or unlinked students/parents cannot bypass isolation.
+ * @psalm-type Actor = array{teacher:bool,student:?string,children:list<string>,admin:bool}
+ * @psalm-type Candidate = array{room?:string,person:string,account:string,role:string,student:?string,child:?string,team:?string,group_name:?string,kind:?string}
+ * @psalm-type VisibleCandidate = array{room:?string,person:string,account:string,role:string,student:?string,team:?string,kind:?string,name:string,contextName:?string}
+ * @psalm-type Contact = array{id:string,personId:string,name:string,role:string,contextType:?string,contextId:?string,contextName:?string}
  */
 final readonly class EducationChatContextPolicy implements ChatContextPolicyInterface
 {
+    /** @param \Closure():EducationAccess $education */
     public function __construct(
         private ConnectionInterface $db,
         private OrganizationRepository $organizations,
         private DefaultChatContextPolicy $fallback,
+        private ModuleRepository $modules,
+        private PermissionService $permissions,
+        private \Closure $education,
     ) {}
+
+    /**
+     * @param list<array{room:string,person:string,kind:?string,resource:?string,accounts:list<string>}> $members
+     * @return array<string,array<string,list<string>>> Eligible account IDs by room and person.
+     */
+    public function roomAccounts(string $organizationId, array $members): array
+    {
+        $allowed = $this->fallback->roomAccounts($organizationId, $members);
+        $requests = [];
+        $accounts = [];
+        foreach ($members as $member) {
+            if (in_array($member['kind'], ['student', 'group'], true) && $member['resource'] !== null) {
+                $requests[] = [
+                    'room' => $member['room'], 'person' => $member['person'],
+                    'kind' => $member['kind'], 'resource' => $member['resource'],
+                ];
+                $accounts[$member['room']][$member['person']] = $member['accounts'];
+            }
+        }
+        if ($requests === [] || $this->modules->findByCode('education')?->enabled !== true) {
+            return $allowed;
+        }
+        // A teacher retains the history of an archived group they own. Student access follows current enrollment.
+        /** @var list<Candidate> $rows */
+        $rows = $this->db->createCommand(<<<'SQL'
+            WITH requested AS (
+                SELECT * FROM jsonb_to_recordset(CAST(:requests AS jsonb)) m(room uuid, person uuid, kind text, resource uuid)
+            ), candidates(room,person,account,role,student,child,team,group_name,kind) AS (
+                SELECT m.room, m.person, pa.account_id, 'parent', s.id, s.person_id, NULL::uuid, NULL::text, m.kind
+                FROM requested m
+                JOIN education.students s ON s.id=m.resource AND s.organization_id=CAST(:org AS uuid)
+                JOIN education.student_guardians sg ON sg.organization_id=s.organization_id AND sg.student_id=s.id
+                  AND sg.guardian_person_id=m.person AND sg.status='confirmed'
+                JOIN education.parent_accounts pa ON pa.organization_id=sg.organization_id
+                  AND pa.guardian_person_id=m.person AND pa.revoked_at IS NULL
+                WHERE m.kind='student'
+                UNION ALL
+                SELECT m.room, m.person, sa.account_id, 'student', s.id, s.person_id, g.id, g.name, m.kind
+                FROM requested m
+                JOIN education.groups g ON g.id=m.resource AND g.organization_id=CAST(:org AS uuid) AND g.archived_at IS NULL
+                JOIN education.group_students gs ON gs.organization_id=g.organization_id AND gs.group_id=g.id
+                JOIN education.students s ON s.id=gs.student_id AND s.organization_id=gs.organization_id AND s.person_id=m.person
+                JOIN education.student_accounts sa ON sa.organization_id=s.organization_id AND sa.student_id=s.id
+                  AND sa.person_id=m.person AND sa.revoked_at IS NULL
+                WHERE m.kind='group'
+                UNION ALL
+                SELECT m.room, m.person, t.account_id, 'teacher', s.id, s.person_id, g.id, g.name, m.kind
+                FROM requested m
+                JOIN education.teachers t ON t.organization_id=CAST(:org AS uuid) AND t.person_id=m.person
+                JOIN education.groups g ON g.organization_id=t.organization_id AND (
+                    (t.account_id=g.owner_account_id AND t.person_id=g.owner_person_id) OR EXISTS (
+                        SELECT 1 FROM education.group_teachers gt
+                        WHERE gt.organization_id=g.organization_id AND gt.group_id=g.id AND gt.account_id=t.account_id
+                    )
+                )
+                LEFT JOIN education.group_students gs ON gs.group_id=g.id AND gs.organization_id=g.organization_id
+                  AND m.kind='student' AND gs.student_id=m.resource
+                LEFT JOIN education.students s ON s.id=gs.student_id AND s.organization_id=gs.organization_id
+                WHERE (m.kind='group' AND g.id=m.resource) OR (m.kind='student' AND g.archived_at IS NULL AND s.id IS NOT NULL)
+            )
+            SELECT room::text, person::text, account::text, role, student::text, child::text, team::text, group_name, kind
+            FROM candidates
+            SQL, [':org' => $organizationId, ':requests' => json_encode($requests, JSON_THROW_ON_ERROR)])->queryAll();
+
+        foreach ($this->authorized($organizationId, $rows) as $row) {
+            $room = $row['room'];
+            if ($room !== null && in_array($row['account'], $accounts[$room][$row['person']] ?? [], true)) {
+                $allowed[$room][$row['person']][] = $row['account'];
+            }
+        }
+        return $allowed;
+    }
 
     public function canCreateRoomWith(
         AuthenticatedIdentity $identity,
@@ -34,57 +113,40 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
         ?string $contextType = null,
         ?string $contextId = null,
     ): bool {
-        $actorPerson = $identity->personId;
-        if ($actorPerson === null || !$this->organizations->activeMember($actorPerson, $organizationId)) {
+        if (!$this->fallback->canUse($identity, $organizationId)) {
             return false;
         }
-        $cleanTargetIds = [];
-        foreach ($memberPersonIds as $pid) {
-            if (!is_string($pid)) {
-                return false;
-            }
-            if (strcasecmp($pid, $actorPerson) !== 0) {
-                $cleanTargetIds[] = strtolower($pid);
-            }
-        }
-        $cleanTargetIds = array_values(array_unique($cleanTargetIds));
-
-        if (!$this->isEducationModuleEnabled()) {
+        $actor = $this->actor($identity, $organizationId);
+        if ($actor === null) {
             return $this->fallback->canCreateRoomWith($identity, $organizationId, $roomType, $memberPersonIds, $contextType, $contextId);
         }
-
-        $roles = $this->actorRoles($identity->accountId, $actorPerson, $organizationId);
-        if ($roomType === 'organization' && !$roles['teacher'] && !$roles['admin']) {
+        if (!$actor['teacher'] && !$actor['admin'] && $roomType === 'organization') {
             return false;
         }
-        if ($roles['admin'] && !$roles['teacher'] && !$roles['student'] && !$roles['parent']) {
-            return $this->fallback->canCreateRoomWith($identity, $organizationId, $roomType, $memberPersonIds, $contextType, $contextId);
-        }
-        if (!$roles['teacher'] && !$roles['student'] && !$roles['parent']) {
-            return !$roles['educationRole']
-                && $this->fallback->canCreateRoomWith($identity, $organizationId, $roomType, $memberPersonIds, $contextType, $contextId);
-        }
-        if ($roles['parent'] && !$roles['teacher'] && !$roles['admin']
-            && ($contextType !== 'student' || $contextId === null)) {
+        if (!$actor['teacher'] && $actor['student'] === null && $actor['children'] === []) {
             return false;
         }
-        if ($cleanTargetIds === []) {
-            return true;
-        }
-
-        $allowed = $this->queryAllowedContacts($organizationId, $actorPerson, $roles, null, null, $contextType, $contextId);
-        $allowedSet = [];
-        foreach ($allowed as $contact) {
-            if ($contact['role'] !== 'parent' || $contextType === 'student') {
-                $allowedSet[strtolower($contact['personId'])] = true;
-            }
-        }
-        foreach ($cleanTargetIds as $targetPid) {
-            if (!isset($allowedSet[$targetPid])) {
+        $targets = [];
+        foreach ($memberPersonIds as $person) {
+            if (!is_string($person)) {
                 return false;
             }
+            if (strtolower($person) !== $identity->personId) {
+                $targets[strtolower($person)] = true;
+            }
         }
-        return true;
+        if ($targets === []) {
+            return $actor['teacher'] || $actor['student'] !== null;
+        }
+        $contacts = $this->contacts($identity, $organizationId, $actor, null, $contextType, $contextId);
+        foreach ($contacts as $contact) {
+            // A family relationship authorizes only its own child's context, even for dual roles.
+            if ($contact['contextType'] === 'student' && $contextType !== 'student') {
+                continue;
+            }
+            unset($targets[$contact['personId']]);
+        }
+        return $targets === [];
     }
 
     public function listAvailableContacts(
@@ -96,304 +158,259 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
         int $limit = 100,
         int $offset = 0,
     ): array {
-        $actorPerson = $identity->personId;
-        if ($actorPerson === null || !$this->organizations->activeMember($actorPerson, $organizationId)) {
+        if (!$this->fallback->canUse($identity, $organizationId)) {
             return [];
         }
-
-        if (!$this->isEducationModuleEnabled()) {
+        $actor = $this->actor($identity, $organizationId);
+        if ($actor === null) {
             return $this->fallback->listAvailableContacts($identity, $organizationId, $query, $contextType, $contextId, $limit, $offset);
         }
-
-        $roles = $this->actorRoles($identity->accountId, $actorPerson, $organizationId);
-        if ($roles['admin'] && !$roles['teacher'] && !$roles['student'] && !$roles['parent']) {
-            return $this->fallback->listAvailableContacts($identity, $organizationId, $query, $contextType, $contextId, $limit, $offset);
-        }
-        if (!$roles['teacher'] && !$roles['student'] && !$roles['parent']) {
-            return $roles['educationRole'] ? []
-                : $this->fallback->listAvailableContacts($identity, $organizationId, $query, $contextType, $contextId, $limit, $offset);
-        }
-
-        return $this->queryAllowedContacts($organizationId, $actorPerson, $roles, $query, $limit, $contextType, $contextId, $offset);
+        $contacts = $this->contacts($identity, $organizationId, $actor, $query, $contextType, $contextId);
+        return array_slice($contacts, max(0, $offset), max(1, min(101, $limit)));
     }
 
-    private function isEducationModuleEnabled(): bool
+    /** @return Actor|null Null delegates ordinary organization contacts to Chat. */
+    private function actor(AuthenticatedIdentity $identity, string $organizationId): ?array
     {
-        $enabled = $this->db->createCommand(
-            "SELECT enabled FROM core.modules WHERE code = 'education'",
-        )->queryScalar();
-        return (bool) $enabled;
-    }
-
-    /** @return array{teacher: bool, student: bool, parent: bool, admin: bool, educationRole: bool} */
-    private function actorRoles(string $accountId, string $personId, string $organizationId): array
-    {
-        $row = $this->db->createCommand(
-            "SELECT
-                EXISTS (
-                    SELECT 1 FROM education.teachers t
-                    WHERE t.organization_id = CAST(:org AS uuid) AND t.person_id = CAST(:person AS uuid)
-                ) AS is_teacher,
-                EXISTS (
-                    SELECT 1 FROM education.students s
-                    WHERE s.organization_id = CAST(:org AS uuid) AND s.person_id = CAST(:person AS uuid)
-                ) AS is_student,
-                EXISTS (
-                    SELECT 1 FROM education.parent_accounts pa
-                    JOIN education.student_guardians sg
-                      ON sg.organization_id = pa.organization_id AND sg.guardian_person_id = pa.guardian_person_id
-                    WHERE pa.organization_id = CAST(:org AS uuid)
-                      AND pa.guardian_person_id = CAST(:person AS uuid)
-                      AND pa.revoked_at IS NULL
-                      AND sg.status = 'confirmed'
-                ) AS is_parent,
-                EXISTS (
-                    SELECT 1 FROM core.account_roles ar
-                    JOIN core.roles r ON r.id = ar.role_id
-                    WHERE ar.account_id = CAST(:acc AS uuid)
-                      AND r.code IN ('core.admin', 'core.superadmin')
-                ) AS is_admin,
-                EXISTS (
-                    SELECT 1 FROM core.account_roles ar JOIN core.roles r ON r.id = ar.role_id
-                    WHERE ar.account_id = CAST(:acc AS uuid)
-                      AND r.code IN ('education.teacher', 'education.student', 'education.parent')
-                ) AS has_education_role",
-            [':org' => $organizationId, ':person' => $personId, ':acc' => $accountId],
-        )->queryOne();
-
-        if (!is_array($row)) {
-            return ['teacher' => false, 'student' => false, 'parent' => false, 'admin' => false, 'educationRole' => true];
+        if ($this->modules->findByCode('education')?->enabled !== true) {
+            return null;
         }
-        return [
-            'teacher' => (bool) ($row['is_teacher'] ?? false),
-            'student' => (bool) ($row['is_student'] ?? false),
-            'parent' => (bool) ($row['is_parent'] ?? false),
-            'admin' => (bool) ($row['is_admin'] ?? false),
-            'educationRole' => (bool) ($row['has_education_role'] ?? true),
-        ];
+        $roles = array_column($this->permissions->getRoles($identity->accountId), 'code');
+        $admin = array_intersect(['core.admin', 'core.superadmin'], $roles) !== [];
+        // A stale or restricted domain relationship cannot turn into unrestricted directory access.
+        $linked = $this->db->createCommand(<<<'SQL'
+            SELECT 1 FROM education.teachers WHERE organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid)
+            UNION ALL SELECT 1 FROM education.students WHERE organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid)
+            UNION ALL SELECT 1 FROM education.parent_accounts WHERE organization_id=CAST(:org AS uuid) AND guardian_person_id=CAST(:person AS uuid)
+            LIMIT 1
+            SQL, [':org' => $organizationId, ':person' => $identity->personId])->queryScalar();
+        if (!$linked && ($admin || array_intersect(['education.teacher', 'education.student', 'education.parent'], $roles) === [])) {
+            return null;
+        }
+
+        $access = ($this->education)();
+        $teacher = false;
+        $student = null;
+        try {
+            $access->scope($identity, $organizationId, 'education.people.manage');
+            $teacher = true;
+        } catch (EducationError $error) {
+            if ($error->status !== 403) {
+                throw $error;
+            }
+        }
+        try {
+            $student = $access->studentScope($identity, $organizationId, 'education.student.use')->studentId;
+        } catch (EducationError $error) {
+            if ($error->status !== 403) {
+                throw $error;
+            }
+        }
+        $children = array_column($access->parentScopes($identity, $organizationId), 'studentId');
+        return ['teacher' => $teacher, 'student' => $student, 'children' => $children, 'admin' => $admin];
     }
 
     /**
-     * @param array{teacher: bool, student: bool, parent: bool, admin: bool, educationRole: bool} $roles
-     * @return list<array{id: string, personId: string, name: string, role: string, contextType: ?string, contextId: ?string, contextName: ?string}>
+     * @param Actor $actor
+     * @return list<Candidate>
      */
-    private function queryAllowedContacts(
-        string $organizationId,
-        string $actorPerson,
-        array $roles,
-        ?string $query,
-        ?int $limit,
-        ?string $contextType = null,
-        ?string $contextId = null,
-        int $offset = 0,
-    ): array {
-        $unions = [];
-
-        if ($roles['teacher']) {
-            // 1. Colleague teachers in the same organization
-            $unions[] = "SELECT
-                    t.person_id::text AS person_id,
-                    'teacher'::text AS role,
-                    NULL::text AS context_type,
-                    NULL::text AS context_id,
-                    NULL::text AS context_name,
-                    1 AS priority
-                 FROM education.teachers t
-                 WHERE t.organization_id = CAST(:org AS uuid)
-                   AND t.person_id <> CAST(:self AS uuid)";
-
-            // 2. Students in non-archived groups taught/owned by this teacher
-            $unions[] = "SELECT
-                    s.person_id::text AS person_id,
-                    'student'::text AS role,
-                    'group'::text AS context_type,
-                    g.id::text AS context_id,
-                    g.name AS context_name,
-                    2 AS priority
-                 FROM education.groups g
-                 JOIN education.group_students gs ON gs.group_id = g.id AND gs.organization_id = g.organization_id
-                 JOIN education.students s ON s.id = gs.student_id AND s.organization_id = g.organization_id
-                 WHERE g.organization_id = CAST(:org AS uuid)
-                   AND g.archived_at IS NULL
-                   AND (
-                       g.owner_person_id = CAST(:self AS uuid)
-                       OR EXISTS (
-                           SELECT 1 FROM education.group_teachers gt
-                           JOIN education.teachers tt ON tt.organization_id = gt.organization_id AND tt.account_id = gt.account_id
-                           WHERE gt.organization_id = g.organization_id AND gt.group_id = g.id AND tt.person_id = CAST(:self AS uuid)
-                       )
-                   )";
-
-            // 3. Confirmed parents of students in groups taught/owned by this teacher
-            $unions[] = "SELECT
-                    sg.guardian_person_id::text AS person_id,
-                    'parent'::text AS role,
-                    'student'::text AS context_type,
-                    s.id::text AS context_id,
-                    COALESCE(NULLIF(sp.display_name, ''), NULLIF(CONCAT_WS(' ', sp.given_name, sp.family_name), ''), 'Student') AS context_name,
-                    3 AS priority
-                 FROM education.groups g
-                 JOIN education.group_students gs ON gs.group_id = g.id AND gs.organization_id = g.organization_id
-                 JOIN education.students s ON s.id = gs.student_id AND s.organization_id = g.organization_id
-                 LEFT JOIN core.persons sp ON sp.id = s.person_id
-                 JOIN education.student_guardians sg ON sg.student_id = s.id AND sg.organization_id = g.organization_id
-                 JOIN education.parent_accounts pa ON pa.organization_id = g.organization_id AND pa.guardian_person_id = sg.guardian_person_id
-                 WHERE g.organization_id = CAST(:org AS uuid)
-                   AND g.archived_at IS NULL
-                   AND sg.status = 'confirmed'
-                   AND pa.revoked_at IS NULL
-                   AND (
-                       g.owner_person_id = CAST(:self AS uuid)
-                       OR EXISTS (
-                           SELECT 1 FROM education.group_teachers gt
-                           JOIN education.teachers tt ON tt.organization_id = gt.organization_id AND tt.account_id = gt.account_id
-                           WHERE gt.organization_id = g.organization_id AND gt.group_id = g.id AND tt.person_id = CAST(:self AS uuid)
-                       )
-                   )";
+    private function candidates(AuthenticatedIdentity $identity, string $organizationId, array $actor): array
+    {
+        $branches = [];
+        $params = [':org' => $organizationId, ':self' => $identity->personId];
+        if ($actor['teacher']) {
+            $params[':actor'] = $identity->accountId;
+            $branches[] = <<<'SQL'
+                SELECT t.person_id, t.account_id, 'teacher'::text, NULL::uuid, NULL::uuid, NULL::uuid, NULL::text, NULL::text
+                FROM education.teachers t WHERE t.organization_id=CAST(:org AS uuid)
+                SQL;
+            $branches[] = <<<'SQL'
+                SELECT s.person_id, sa.account_id, 'student', s.id, s.person_id, g.id, g.name, 'group'
+                FROM roster g
+                JOIN education.students s ON s.id=g.student_id AND s.organization_id=g.organization_id
+                JOIN education.student_accounts sa ON sa.organization_id=s.organization_id AND sa.student_id=s.id
+                  AND sa.person_id=s.person_id AND sa.revoked_at IS NULL
+                WHERE g.account_id=CAST(:actor AS uuid) AND g.person_id=CAST(:self AS uuid)
+                SQL;
+            $branches[] = <<<'SQL'
+                SELECT pa.guardian_person_id, pa.account_id, 'parent', s.id, s.person_id, g.id, g.name, 'student'
+                FROM roster g
+                JOIN education.students s ON s.id=g.student_id AND s.organization_id=g.organization_id
+                JOIN education.student_guardians sg ON sg.organization_id=s.organization_id AND sg.student_id=s.id AND sg.status='confirmed'
+                JOIN education.parent_accounts pa ON pa.organization_id=sg.organization_id AND pa.guardian_person_id=sg.guardian_person_id
+                  AND pa.revoked_at IS NULL
+                WHERE g.account_id=CAST(:actor AS uuid) AND g.person_id=CAST(:self AS uuid)
+                SQL;
         }
-
-        if ($roles['student']) {
-            // Teachers of active groups the student is enrolled in
-            $unions[] = "SELECT
-                    t.person_id::text AS person_id,
-                    'teacher'::text AS role,
-                    'group'::text AS context_type,
-                    g.id::text AS context_id,
-                    g.name AS context_name,
-                    1 AS priority
-                 FROM education.students s
-                 JOIN education.group_students gs ON gs.student_id = s.id AND gs.organization_id = s.organization_id
-                 JOIN education.groups g ON g.id = gs.group_id AND g.organization_id = gs.organization_id
-                 JOIN education.teachers t ON t.organization_id = g.organization_id AND (
-                     t.person_id = g.owner_person_id
-                     OR EXISTS (
-                         SELECT 1 FROM education.group_teachers gt
-                         WHERE gt.organization_id = g.organization_id AND gt.group_id = g.id AND gt.account_id = t.account_id
-                     )
-                 )
-                 WHERE s.organization_id = CAST(:org AS uuid)
-                   AND s.person_id = CAST(:self AS uuid)
-                   AND g.archived_at IS NULL";
+        if ($actor['student'] !== null) {
+            $params[':student'] = $actor['student'];
+            $branches[] = <<<'SQL'
+                SELECT g.person_id, g.account_id, 'teacher', g.student_id, CAST(:self AS uuid), g.id, g.name, 'group'
+                FROM roster g WHERE g.student_id=CAST(:student AS uuid)
+                SQL;
         }
-
-        if ($roles['parent']) {
-            // Teachers of active groups of the parent's confirmed children
-            $unions[] = "SELECT
-                    t.person_id::text AS person_id,
-                    'teacher'::text AS role,
-                    'student'::text AS context_type,
-                    s.id::text AS context_id,
-                    COALESCE(NULLIF(sp.display_name, ''), NULLIF(CONCAT_WS(' ', sp.given_name, sp.family_name), ''), 'Student') AS context_name,
-                    1 AS priority
-                 FROM education.parent_accounts pa
-                 JOIN education.student_guardians sg ON sg.organization_id = pa.organization_id AND sg.guardian_person_id = pa.guardian_person_id
-                 JOIN education.students s ON s.id = sg.student_id AND s.organization_id = sg.organization_id
-                 LEFT JOIN core.persons sp ON sp.id = s.person_id
-                 JOIN education.group_students gs ON gs.student_id = s.id AND gs.organization_id = s.organization_id
-                 JOIN education.groups g ON g.id = gs.group_id AND g.organization_id = gs.organization_id
-                 JOIN education.teachers t ON t.organization_id = g.organization_id AND (
-                     t.person_id = g.owner_person_id
-                     OR EXISTS (
-                         SELECT 1 FROM education.group_teachers gt
-                         WHERE gt.organization_id = g.organization_id AND gt.group_id = g.id AND gt.account_id = t.account_id
-                     )
-                 )
-                 WHERE pa.organization_id = CAST(:org AS uuid)
-                   AND pa.guardian_person_id = CAST(:self AS uuid)
-                   AND pa.revoked_at IS NULL
-                   AND sg.status = 'confirmed'
-                   AND g.archived_at IS NULL";
-
-            // Organization administration (core.admin) in the same organization
-            $unions[] = "SELECT
-                    a.person_id::text AS person_id,
-                    'admin'::text AS role,
-                    NULL::text AS context_type,
-                    NULL::text AS context_id,
-                    NULL::text AS context_name,
-                    2 AS priority
-                 FROM core.organization_memberships om
-                 JOIN core.accounts a ON a.person_id = om.person_id AND a.status = 'active' AND a.disabled_at IS NULL AND a.archived_at IS NULL
-                 JOIN core.account_roles ar ON ar.account_id = a.id
-                 JOIN core.roles r ON r.id = ar.role_id AND r.code = 'core.admin'
-                 WHERE om.organization_id = CAST(:org AS uuid)
-                   AND om.status = 'active'
-                   AND a.person_id <> CAST(:self AS uuid)";
+        if ($actor['children'] !== []) {
+            $params[':children'] = json_encode($actor['children'], JSON_THROW_ON_ERROR);
+            $branches[] = <<<'SQL'
+                SELECT g.person_id, g.account_id, 'teacher', s.id, s.person_id, g.id, g.name, 'student'
+                FROM roster g
+                JOIN education.students s ON s.id=g.student_id AND s.organization_id=g.organization_id
+                WHERE s.id IN (SELECT jsonb_array_elements_text(CAST(:children AS jsonb))::uuid)
+                SQL;
         }
-
-        if ($unions === []) {
+        if ($branches === []) {
             return [];
         }
-
-        $params = [':org' => $organizationId, ':self' => $actorPerson];
-        $contextSql = '';
-        if ($contextType !== null && $contextId !== null) {
-            $contextSql = " AND c.context_type = :contextType AND c.context_id = :contextId";
-            $params[':contextType'] = $contextType;
-            $params[':contextId'] = $contextId;
-        }
-        $searchSql = '';
-        $search = $query === null ? '' : ChatContactSearch::normalize($query);
-        if ($search !== '') {
-            $searchSql = " AND (
-                p.display_name ILIKE :q ESCAPE '!'
-                OR p.given_name ILIKE :q ESCAPE '!'
-                OR p.family_name ILIKE :q ESCAPE '!'
-                OR CONCAT_WS(' ', p.given_name, p.family_name) ILIKE :q ESCAPE '!'
-                OR c.context_name ILIKE :q ESCAPE '!'
-            )";
-            $params[':q'] = ChatContactSearch::likePattern($search);
-        }
-        $limitSql = $limit !== null && $limit > 0 ? ' LIMIT ' . max(1, min(101, $limit)) : '';
-        $offsetSql = $limitSql !== '' && $offset > 0 ? ' OFFSET ' . $offset : '';
-
-        $sql = "WITH raw_contacts AS (" . implode(' UNION ALL ', $unions) . "),
-                deduped AS (
-                    SELECT DISTINCT ON (c.person_id)
-                        c.person_id,
-                        c.role,
-                        c.context_type,
-                        c.context_id,
-                        c.context_name
-                    FROM raw_contacts c
-                    JOIN core.organization_memberships om
-                      ON om.organization_id = CAST(:org AS uuid)
-                     AND om.person_id = CAST(c.person_id AS uuid)
-                     AND om.status = 'active'
-                    JOIN core.persons p ON p.id = om.person_id AND p.status = 'active'
-                    WHERE p.id <> CAST(:self AS uuid) {$contextSql}
-                    ORDER BY c.person_id, c.priority ASC, c.context_id ASC NULLS LAST
+        $union = implode(' UNION ALL ', $branches);
+        /** @var list<Candidate> $rows */
+        $rows = $this->db->createCommand(<<<SQL
+            WITH roster AS (
+                SELECT g.id, g.name, g.organization_id, gs.student_id, t.person_id, t.account_id
+                FROM education.groups g
+                JOIN education.group_students gs ON gs.organization_id=g.organization_id AND gs.group_id=g.id
+                JOIN education.teachers t ON t.organization_id=g.organization_id AND (
+                    (t.account_id=g.owner_account_id AND t.person_id=g.owner_person_id) OR EXISTS (
+                        SELECT 1 FROM education.group_teachers gt
+                        WHERE gt.organization_id=g.organization_id AND gt.group_id=g.id AND gt.account_id=t.account_id
+                    )
                 )
-                SELECT
-                    d.person_id AS id,
-                    d.person_id AS \"personId\",
-                    COALESCE(NULLIF(p.display_name, ''), NULLIF(CONCAT_WS(' ', p.given_name, p.family_name), ''), 'Member') AS name,
-                    d.role,
-                    d.context_type AS \"contextType\",
-                    d.context_id AS \"contextId\",
-                    d.context_name AS \"contextName\"
-                FROM deduped d
-                JOIN core.persons p ON p.id = CAST(d.person_id AS uuid)
-                LEFT JOIN LATERAL (SELECT d.context_name) c ON true
-                WHERE 1=1 {$searchSql}
-                 ORDER BY name ASC, d.person_id ASC{$limitSql}{$offsetSql}";
+                WHERE g.organization_id=CAST(:org AS uuid) AND g.archived_at IS NULL
+            ), contacts(person,account,role,student,child,team,group_name,kind) AS ({$union})
+            SELECT DISTINCT person::text, account::text, role, student::text, child::text, team::text, group_name, kind
+            FROM contacts WHERE person <> CAST(:self AS uuid)
+            ORDER BY person, role, kind NULLS FIRST, student, team
+            SQL, $params)->queryAll();
+        return $rows;
+    }
 
-        $rows = $this->db->createCommand($sql, $params)->queryAll();
+    /**
+     * @param list<Candidate> $rows
+     * @return list<VisibleCandidate>
+     */
+    private function authorized(string $organization, array $rows, ?string $actor = null): array
+    {
+        if ($rows === []) {
+            return [];
+        }
+        $access = ($this->education)();
+        $students = [];
+        $people = [];
+        $groups = [];
+        $studentChecks = [];
+        $families = [];
+        foreach ($rows as $row) {
+            $people[$row['person']] = true;
+            if ($row['student'] !== null && $row['child'] !== null) {
+                $students[$row['student']] = $row['child'];
+                if ($row['role'] === 'parent') {
+                    $families[] = ['student' => $row['student'], 'guardian' => $row['person'], 'child' => $row['child']];
+                }
+            }
+            foreach ([$actor, $row['person']] as $subject) {
+                if ($subject === null) {
+                    continue;
+                }
+                if ($row['team'] !== null) {
+                    $groups[] = ['subject' => $subject, 'resource' => $row['team']];
+                }
+                if ($row['student'] !== null) {
+                    $studentChecks[] = ['subject' => $subject, 'resource' => $row['student']];
+                }
+            }
+        }
+        $visibleStudents = $access->visibleStudents($students, $organization);
+        $visiblePeople = $access->memberNames(array_keys($people), $organization);
+        $allowedFamily = $access->allowedFamilyPairs($organization, $families);
+        $blockedGroups = $access->blockedPairs('group', $groups);
+        $blockedStudents = $access->blockedPairs('student', $studentChecks);
+        $eligible = [];
+        foreach (['teacher' => 'education.people.manage', 'student' => 'education.student.use', 'parent' => 'education.parent.use'] as $role => $permission) {
+            $ids = [];
+            foreach ($rows as $row) {
+                if ($row['role'] === $role && isset($visiblePeople[$row['person']])) {
+                    $ids[$row['person']] = true;
+                }
+            }
+            $eligible[$role] = $this->organizations->grantedMembers($organization, ['chat.use', 'education.access', $permission], array_keys($ids));
+        }
 
         $out = [];
-        /** @var array<string, mixed> $r */
-        foreach ($rows as $r) {
+        foreach ($rows as $row) {
+            $person = $row['person'];
+            $member = $eligible[$row['role']][$person] ?? null;
+            if ($member === null || !in_array($row['account'], $member['accountIds'], true)) {
+                continue;
+            }
+            $team = $row['team'];
+            if ($team !== null && (isset($blockedGroups[$team][$person]) || ($actor !== null && isset($blockedGroups[$team][$actor])))) {
+                continue;
+            }
+            $student = $row['student'];
+            if ($student !== null && (!isset($visibleStudents[$student]) || isset($blockedStudents[$student][$person])
+                || ($actor !== null && isset($blockedStudents[$student][$actor]))
+                || ($row['role'] === 'parent' && !isset($allowedFamily[$student][$person])))) {
+                continue;
+            }
+            $contextName = $row['kind'] === 'student' && $student !== null ? $visibleStudents[$student]['name'] : $row['group_name'];
             $out[] = [
-                'id' => (string) $r['id'],
-                'personId' => (string) $r['personId'],
-                'name' => (string) $r['name'],
-                'role' => (string) $r['role'],
-                'contextType' => isset($r['contextType']) ? (string) $r['contextType'] : null,
-                'contextId' => isset($r['contextId']) ? (string) $r['contextId'] : null,
-                'contextName' => isset($r['contextName']) ? (string) $r['contextName'] : null,
+                'room' => $row['room'] ?? null, 'person' => $person, 'account' => $row['account'],
+                'role' => $row['role'], 'student' => $student, 'team' => $team, 'kind' => $row['kind'],
+                'name' => $member['name'], 'contextName' => $contextName,
             ];
         }
         return $out;
     }
 
+    /**
+     * @param Actor $actor
+     * @return list<Contact>
+     */
+    private function contacts(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        array $actor,
+        ?string $query,
+        ?string $contextType,
+        ?string $contextId,
+    ): array {
+        if ($identity->personId === null || ($contextType === null) !== ($contextId === null)) {
+            return [];
+        }
+        $rows = [];
+        foreach ($this->candidates($identity, $organizationId, $actor) as $row) {
+            $id = $row['kind'] === 'student' ? $row['student'] : $row['team'];
+            if ($contextType === null || ($row['kind'] === $contextType && $id === $contextId)) {
+                $rows[] = $row;
+            }
+        }
+        $visible = $this->authorized($organizationId, $rows, $identity->personId);
+        $search = ChatContactSearch::normalize($query ?? '');
+        $matches = $search === '' ? [] : $this->organizations->grantedMembers(
+            $organizationId,
+            ['chat.use'],
+            array_column($visible, 'person'),
+            namePattern: ChatContactSearch::likePattern($search),
+        );
+        $contacts = [];
+        foreach ($visible as $row) {
+            $person = $row['person'];
+            if ($search !== '' && !isset($matches[$person]) && mb_stripos($row['contextName'] ?? '', $search) === false) {
+                continue;
+            }
+            $child = $row['kind'] === 'student' ? $row['student'] : null;
+            $key = $child === null ? $person : $person . ':' . $child;
+            $contacts[$key] ??= [
+                'id' => $person,
+                'personId' => $person,
+                'name' => $row['name'],
+                'role' => $row['role'],
+                'contextType' => $row['kind'],
+                'contextId' => $child ?? $row['team'],
+                'contextName' => $row['contextName'],
+            ];
+        }
+        uasort($contacts, static fn(array $a, array $b): int =>
+            [$a['name'], $a['personId'], $a['contextId']] <=> [$b['name'], $b['personId'], $b['contextId']]);
+        return array_values($contacts);
+    }
 }

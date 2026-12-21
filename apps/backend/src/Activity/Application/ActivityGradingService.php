@@ -276,7 +276,8 @@ final readonly class ActivityGradingService
             $assignmentId = is_string($row['assignmentId']) && $row['assignmentId'] !== '' ? $row['assignmentId'] : null;
             $authorPersonId = is_string($row['authorPersonId']) && $row['authorPersonId'] !== '' ? $row['authorPersonId'] : null;
 
-            if (!$policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
+            if (!$this->access->participantActive($orgId, $participantId)
+                || !$policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
                 throw new HttpError(403, 'attempt_forbidden');
             }
             if ($expectedRevision !== null && $expectedRevision !== (int) $row['revision']) {
@@ -462,7 +463,8 @@ final readonly class ActivityGradingService
             $assignmentId = is_string($row['assignmentId']) && $row['assignmentId'] !== '' ? $row['assignmentId'] : null;
             $authorPersonId = is_string($row['authorPersonId']) && $row['authorPersonId'] !== '' ? $row['authorPersonId'] : null;
 
-            if (!$policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
+            if (!$this->access->participantActive($orgId, $participantId)
+                || !$policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
                 throw new HttpError(403, 'attempt_forbidden');
             }
 
@@ -613,7 +615,8 @@ final readonly class ActivityGradingService
             $assignmentId = is_string($row['assignmentId']) && $row['assignmentId'] !== '' ? $row['assignmentId'] : null;
             $authorPersonId = is_string($row['authorPersonId']) && $row['authorPersonId'] !== '' ? $row['authorPersonId'] : null;
 
-            if (!$policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
+            if (!$this->access->participantActive($orgId, $participantId)
+                || !$policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
                 throw new HttpError(403, 'attempt_forbidden');
             }
             $state = (string) $row['state'];
@@ -693,7 +696,8 @@ final readonly class ActivityGradingService
             $assignmentId = is_string($row['assignmentId']) && $row['assignmentId'] !== '' ? $row['assignmentId'] : null;
             $authorPersonId = is_string($row['authorPersonId']) && $row['authorPersonId'] !== '' ? $row['authorPersonId'] : null;
 
-            if (!$policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
+            if (!$this->access->participantActive($orgId, $participantId)
+                || !$policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
                 throw new HttpError(403, 'attempt_forbidden');
             }
 

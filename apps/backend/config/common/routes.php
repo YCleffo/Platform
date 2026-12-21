@@ -177,6 +177,15 @@ return [
         ->action(LoginAction::class)
         ->name('auth/login'),
 
+    Route::post('/api/auth/workspace-login')
+        ->action(\App\PlatformRuntime\WorkspaceLoginAction::class)
+        ->name('auth/workspace-login'),
+
+    Route::post('/api/auth/workspace-login/native')
+        ->defaults(['channel' => 'native'])
+        ->action(\App\PlatformRuntime\WorkspaceLoginAction::class)
+        ->name('auth/workspace-login/native'),
+
     Route::post('/api/auth/password/change-required')
         ->action(CompleteRequiredPasswordChangeAction::class)
         ->name('auth/password/change-required'),

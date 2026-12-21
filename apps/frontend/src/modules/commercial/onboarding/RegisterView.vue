@@ -89,11 +89,13 @@ async function resend(): Promise<void> {
     v-else
     :title="$t('auth.signUp')"
     :error="message"
+    :submitting="submitting"
     @submit="onSubmit"
   >
     <template #form>
       <AppInput
         id="register-email"
+        autofocus
         v-model="form.values.email"
         :label="$t('auth.email')"
         :error="form.errors.email ? $t(form.errors.email) : undefined"

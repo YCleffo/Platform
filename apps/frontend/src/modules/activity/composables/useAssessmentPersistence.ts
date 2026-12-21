@@ -1,4 +1,5 @@
-import { computed, ref } from 'vue';
+import { computed, onScopeDispose, ref } from 'vue';
+import { useOrganizationMutation } from '@/shared/composables/useOrganizationResource';
 import { i18n } from '@/shared/i18n';
 import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
@@ -17,6 +18,7 @@ export interface AssessmentPersistenceEmit {
 
 export interface AssessmentPersistenceOptions {
   organizationId: string;
+  initialActivity?: ActivityItem;
   model: AssessmentEditorModel;
   questionActions: QuestionActions;
   emit: AssessmentPersistenceEmit;
@@ -25,20 +27,34 @@ export interface AssessmentPersistenceOptions {
 export function useAssessmentPersistence(options: AssessmentPersistenceOptions) {
   const { model, emit } = options;
 
-  const saving = ref(false);
-  const publishing = ref(false);
+  const write = useOrganizationMutation(() => options.organizationId);
+  const publishingNow = ref(false);
+  const busy = computed(() => write.busy.value || write.uncertain.value);
+  const publishing = computed(() => write.busy.value && publishingNow.value);
+  const saving = computed(() => write.busy.value && !publishingNow.value);
   const previewMode = ref(false);
   const showBankDrawer = ref(false);
   const toastMessage = ref<string | null>(null);
-  const errorMessage = ref<string | null>(null);
-  let expectedUpdatedAt: string | undefined;
+  const validation = ref<string | null>(null);
+  const errorMessage = computed(
+    () =>
+      validation.value ||
+      (write.uncertain.value
+        ? actT('activityUncertain')
+        : write.error.value
+          ? mapServerError(write.error.value)
+          : null),
+  );
+  let original = options.initialActivity;
+  let loadedQuestions = '';
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  onScopeDispose(() => clearTimeout(toastTimer));
 
   function showToast(msg: string): void {
+    clearTimeout(toastTimer);
     toastMessage.value = msg;
-    setTimeout(() => {
-      if (toastMessage.value === msg) {
-        toastMessage.value = null;
-      }
+    toastTimer = setTimeout(() => {
+      toastMessage.value = null;
     }, 3500);
   }
 
@@ -155,21 +171,34 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
     });
   }
 
+  function timeInMinutes(act: ActivityItem) {
+    return act.timeLimitSeconds ? Math.round(act.timeLimitSeconds / 60) : null;
+  }
+
+  function practiceEnabled(act: ActivityItem) {
+    return Boolean(act.config?.openPractice ?? act.visibility === 'public_catalog');
+  }
+
+  function duration() {
+    if (original && model.timeLimitMinutes.value === timeInMinutes(original))
+      return original.timeLimitSeconds;
+    return model.timeLimitMinutes.value !== null && model.timeLimitMinutes.value > 0
+      ? Math.max(30, Math.min(14400, Math.round(model.timeLimitMinutes.value * 60)))
+      : null;
+  }
+
   function buildPayload(publish: boolean): Record<string, unknown> {
-    const timeLimitSeconds =
-      model.timeLimitMinutes.value !== null && model.timeLimitMinutes.value > 0
-        ? Math.max(30, Math.min(14400, Math.round(model.timeLimitMinutes.value * 60)))
-        : null;
-
-    const serializedQuestions = serializeQuestions();
-
+    const practiceChanged = !original || practiceEnabled(original) !== model.openPractice.value;
+    const questionsChanged = !original || loadedQuestions !== JSON.stringify(model.questions.value);
     return {
       pluginCode: 'platform-assessment',
       title: model.title.value.trim(),
       description: model.description.value.trim(),
       instructions: model.instructions.value.trim(),
-      visibility: model.openPractice.value ? 'public_catalog' : 'organization',
-      timeLimitSeconds,
+      ...(practiceChanged
+        ? { visibility: model.openPractice.value ? 'public_catalog' : 'organization' }
+        : {}),
+      timeLimitSeconds: duration(),
       passingScorePercent: Math.max(0, Math.min(100, Number(model.passingScorePercent.value) || 0)),
       maxAttempts: Math.max(0, Math.min(20, Number(model.maxAttempts.value) || 0)),
       gradingPolicy: model.gradingPolicy.value,
@@ -177,35 +206,29 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
         shuffleQuestions: model.shuffleQuestions.value,
         shuffleOptions: model.shuffleOptions.value,
         revealAnswersPolicy: model.revealAnswersPolicy.value,
-        openPractice: model.openPractice.value,
-        examOnly: !model.openPractice.value,
+        ...(practiceChanged
+          ? { openPractice: model.openPractice.value, examOnly: !model.openPractice.value }
+          : {}),
       },
-      content: { questions: serializedQuestions },
+      // The server retains omitted fields. A metadata edit must not rewrite answer keys.
+      ...(questionsChanged
+        ? { content: { ...original?.content, questions: serializeQuestions() } }
+        : {}),
       publish,
     };
   }
 
-  async function loadAssessment(): Promise<void> {
-    if (!model.currentId.value) {
-      model.markClean();
-      return;
-    }
-    model.loading.value = true;
-    errorMessage.value = null;
-    try {
-      const act = await activityApi.getActivity(options.organizationId, model.currentId.value);
-      expectedUpdatedAt = act.updatedAt;
+  function initialize(act?: ActivityItem): void {
+    if (act) {
       const cfg = (act.config ?? {}) as Record<string, unknown>;
       model.title.value = act.title;
       model.description.value = act.description ?? '';
       model.instructions.value = act.instructions ?? '';
       model.status.value = act.status;
       model.versionNumber.value = act.versionNumber ?? 1;
-      model.openPractice.value = Boolean(cfg.openPractice ?? act.visibility === 'public_catalog');
+      model.openPractice.value = practiceEnabled(act);
       model.passingScorePercent.value = act.passingScorePercent ?? 60;
-      model.timeLimitMinutes.value = act.timeLimitSeconds
-        ? Math.round(act.timeLimitSeconds / 60)
-        : null;
+      model.timeLimitMinutes.value = timeInMinutes(act);
       model.maxAttempts.value = act.maxAttempts ?? 1;
       model.shuffleQuestions.value = Boolean(cfg.shuffleQuestions);
       model.shuffleOptions.value = Boolean(cfg.shuffleOptions);
@@ -218,110 +241,58 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
       model.questions.value = rawQs.map((q) =>
         model.normalizeLoadedQuestion(q as Record<string, unknown>),
       );
-      model.editingNewVersion.value = false;
-      model.markClean();
-    } catch (err) {
-      errorMessage.value = mapServerError(err, actT('loadError'));
-    } finally {
-      model.loading.value = false;
     }
+    loadedQuestions = JSON.stringify(model.questions.value);
+    model.markClean();
   }
 
-  async function saveDraft(): Promise<void> {
-    if (
-      saving.value ||
-      publishing.value ||
-      model.isReadOnly.value ||
-      model.status.value === 'PUBLISHED'
-    )
-      return;
-    const validationError = validateBeforeSave(false);
-    if (validationError) {
-      errorMessage.value = validationError;
-      return;
-    }
-    errorMessage.value = null;
-    saving.value = true;
-    try {
-      const payload = buildPayload(false);
-      const saved = model.currentId.value
-        ? await activityApi.updateActivity(options.organizationId, model.currentId.value, {
-            ...payload,
-            expectedUpdatedAt,
-          })
-        : await activityApi.createActivity(options.organizationId, payload);
-      expectedUpdatedAt = saved.updatedAt;
-      model.currentId.value = saved.id;
-      model.status.value = saved.status;
-      model.versionNumber.value = saved.versionNumber ?? model.versionNumber.value;
-      model.markClean();
-      showToast(actT('draftNotice'));
-      emit('saved', saved);
-    } catch (err) {
-      errorMessage.value = mapServerError(err);
-    } finally {
-      saving.value = false;
-    }
-  }
+  initialize(original);
 
-  async function publishTest(): Promise<void> {
-    if (saving.value || publishing.value || model.isPublishedLocked.value) return;
-    const validationError = validateBeforeSave(true);
-    if (validationError) {
-      errorMessage.value = validationError;
+  async function save(publish: boolean): Promise<void> {
+    if (busy.value || model.isReadOnly.value || (!publish && model.status.value === 'PUBLISHED'))
       return;
-    }
-    errorMessage.value = null;
-    publishing.value = true;
-    try {
-      const payload = buildPayload(true);
-      const published = model.currentId.value
-        ? await activityApi.updateActivity(options.organizationId, model.currentId.value, {
-            ...payload,
-            expectedUpdatedAt,
-          })
-        : await activityApi.createActivity(options.organizationId, payload);
-      expectedUpdatedAt = published.updatedAt;
-      model.currentId.value = published.id;
-      model.status.value = 'PUBLISHED';
-      model.versionNumber.value = published.versionNumber ?? model.versionNumber.value;
-      model.editingNewVersion.value = false;
-      model.markClean();
-      showToast(actT('publishedNotice'));
-      emit('published', published);
-    } catch (err) {
-      errorMessage.value = mapServerError(err);
-    } finally {
-      publishing.value = false;
-    }
+    validation.value = validateBeforeSave(publish);
+    if (validation.value) return;
+    publishingNow.value = publish;
+    toastMessage.value = null;
+    const payload = buildPayload(publish);
+    const id = model.currentId.value;
+    await write.run(
+      () =>
+        id
+          ? activityApi.updateActivity(options.organizationId, id, {
+              ...payload,
+              expectedUpdatedAt: original?.updatedAt,
+            })
+          : activityApi.createActivity(options.organizationId, payload),
+      (saved) => {
+        original = saved;
+        loadedQuestions = JSON.stringify(model.questions.value);
+        model.currentId.value = saved.id;
+        model.status.value = saved.status;
+        model.versionNumber.value = saved.versionNumber ?? model.versionNumber.value;
+        model.editingNewVersion.value = false;
+        model.markClean();
+        showToast(actT(publish ? 'publishedNotice' : 'draftNotice'));
+        if (publish) emit('published', saved);
+        else emit('saved', saved);
+      },
+    );
   }
 
   async function duplicateAsDraft(): Promise<void> {
-    if (saving.value || publishing.value) return;
-    errorMessage.value = null;
-    saving.value = true;
-    try {
-      if (model.currentId.value) {
-        const copy = await activityApi.duplicateActivity(
-          options.organizationId,
-          model.currentId.value,
-        );
-        model.currentId.value = copy.id;
-        model.status.value = 'DRAFT';
-        model.editingNewVersion.value = false;
-        await loadAssessment();
-        emit('duplicated', copy.id);
-        showToast(actT('draftNotice'));
-      }
-    } catch (err) {
-      errorMessage.value = mapServerError(err);
-    } finally {
-      saving.value = false;
-    }
+    const id = model.currentId.value;
+    if (busy.value || !id || model.isDirty.value) return;
+    validation.value = null;
+    publishingNow.value = false;
+    await write.run(
+      () => activityApi.duplicateActivity(options.organizationId, id),
+      (copy) => emit('duplicated', copy.id),
+    );
   }
 
   const previewExercise = computed<Record<string, unknown>>(() => ({
-    timeLimitSeconds: model.timeLimitMinutes.value ? model.timeLimitMinutes.value * 60 : null,
+    timeLimitSeconds: duration(),
     questions: model.questions.value.map((q) => ({
       id: q.id,
       questionType: q.type,
@@ -337,14 +308,16 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
   }));
 
   function importFromBank(q: AssessmentQuestion): void {
-    if (model.isReadOnly.value) return;
+    if (model.isReadOnly.value || busy.value) return;
     model.questions.value.push(q);
     showBankDrawer.value = false;
     showToast(actT('importedFromBankNotice'));
   }
 
   async function saveToBank(question: AssessmentQuestion): Promise<void> {
-    errorMessage.value = null;
+    if (model.isReadOnly.value || busy.value) return;
+    validation.value = null;
+    publishingNow.value = false;
     const content: Record<string, unknown> = {
       prompt: question.prompt,
       media: assessmentMedia(question.media),
@@ -363,29 +336,22 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
       category: 'general',
     };
 
-    try {
-      await activityApi.createQuestionBankItem(options.organizationId, payload);
-      showToast(actT('savedToBankNotice'));
-    } catch (err) {
-      errorMessage.value = mapServerError(err);
-    }
+    await write.run(
+      () => activityApi.createQuestionBankItem(options.organizationId, payload),
+      () => showToast(actT('savedToBankNotice')),
+    );
   }
 
   return {
+    busy,
     saving,
     publishing,
     previewMode,
     showBankDrawer,
     toastMessage,
     errorMessage,
-    showToast,
-    mapServerError,
-    validateBeforeSave,
-    serializeQuestions,
-    buildPayload,
-    loadAssessment,
-    saveDraft,
-    publishTest,
+    saveDraft: () => save(false),
+    publishTest: () => save(true),
     duplicateAsDraft,
     previewExercise,
     importFromBank,

@@ -195,7 +195,6 @@ describe('Education asynchronous scope', () => {
     scope.stop();
   });
   it('requests only the first classroom page when a filter changes on a later page', async () => {
-    const all = vi.spyOn(deviceApi, 'allClassrooms').mockResolvedValue({ items: [] });
     const list = vi
       .spyOn(deviceApi, 'classrooms')
       .mockImplementation(async (_org, _signal, offset = 0) => ({
@@ -207,6 +206,11 @@ describe('Education asynchronous scope', () => {
     const scope = effectScope();
     try {
       const classrooms = scope.run(useClassrooms)!;
+      await nextTick();
+      expect(list).not.toHaveBeenCalled();
+      classrooms.open.value = true;
+      await nextTick();
+      expect(list).toHaveBeenCalledExactlyOnceWith('first', expect.any(AbortSignal), 0, '', false);
       classrooms.offset.value = 50;
       await nextTick();
       list.mockClear();
@@ -224,7 +228,6 @@ describe('Education asynchronous scope', () => {
       );
     } finally {
       scope.stop();
-      all.mockRestore();
       list.mockRestore();
     }
   });

@@ -8,14 +8,14 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use App\Workspace\Application\TrashProviderInterface;
-use App\Workspace\Domain\WorkspaceAccess;
+use App\Workspace\Application\TrashAccess;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class StorageFileTrashProvider implements TrashProviderInterface
 {
     public function __construct(
         private ConnectionInterface $db,
-        private WorkspaceAccess $access,
+        private TrashAccess $access,
         private RealtimeService $realtime,
     ) {}
 
@@ -232,24 +232,7 @@ final readonly class StorageFileTrashProvider implements TrashProviderInterface
             [':id' => $entityId],
         )->execute();
 
-        $uniqueKeys = array_values(array_unique(array_filter($keys, static fn(string $k): bool => $k !== '')));
-        $unreferencedKeys = [];
-        foreach ($uniqueKeys as $k) {
-            $stillUsed = $this->db->createCommand(
-                'SELECT 1 FROM storage.versions WHERE storage_key::text = :key
-                 UNION ALL
-                 SELECT 1 FROM media.assets WHERE storage_key::text = :key
-                 UNION ALL
-                 SELECT 1 FROM media.variants WHERE storage_key::text = :key
-                 LIMIT 1',
-                [':key' => $k],
-            )->queryScalar();
-            if ($stillUsed === false || $stillUsed === null) {
-                $unreferencedKeys[] = $k;
-            }
-        }
-
-        return $unreferencedKeys;
+        return array_values(array_unique(array_filter($keys, static fn(string $key): bool => $key !== '')));
     }
 
     private static function parkedPath(string $entityId, string $originalPath): string

@@ -591,13 +591,10 @@ final readonly class ActivityAuthoringService
         $title = is_string($rawActTitle) ? $rawActTitle : 'Activity';
         $recipientPersonIds = $policy->resolveAssignmentRecipients($orgId, $targetType, $targetId, $assignerId);
 
-        foreach ($recipientPersonIds as $pid) {
-            if ($pid === $assignerId) {
-                continue;
-            }
-            $this->notifications->notify(
+        foreach (array_chunk(array_diff($recipientPersonIds, [$assignerId]), 250) as $recipients) {
+            $this->notifications->notifyBatch(
                 organizationId: $orgId,
-                personId: $pid,
+                personIds: $recipients,
                 category: ($activity['pluginCode'] ?? '') === 'platform-assessment' ? 'assessment' : 'activity',
                 kind: 'activity_assigned',
                 title: $title,
@@ -608,17 +605,21 @@ final readonly class ActivityAuthoringService
                 eventKey: 'activity:assigned:' . $assignmentId,
                 groupKey: 'activity:' . $aid,
             );
-            $this->realtime->publish(
-                organizationId: $orgId,
-                channel: 'user:' . $pid,
-                eventType: 'activity.assigned',
-                payload: ['assignmentId' => $assignmentId, 'activityId' => $aid, 'title' => $title, 'dueAt' => $dueAt],
-                actorAccountId: $identity->accountId,
-                actorPersonId: $assignerId,
-                targetPersonIds: [$pid],
-                aggregateType: 'activity_assignment',
-                aggregateId: $assignmentId,
-            );
+            $events = [];
+            foreach ($recipients as $pid) {
+                $events[] = [
+                    'organizationId' => $orgId,
+                    'channel' => 'user:' . $pid,
+                    'eventType' => 'activity.assigned',
+                    'payload' => ['assignmentId' => $assignmentId, 'activityId' => $aid, 'title' => $title, 'dueAt' => $dueAt],
+                    'actorAccountId' => $identity->accountId,
+                    'actorPersonId' => $assignerId,
+                    'targetPersonIds' => [$pid],
+                    'aggregateType' => 'activity_assignment',
+                    'aggregateId' => $assignmentId,
+                ];
+            }
+            $this->realtime->publishBatch($events);
         }
         $this->realtime->relayCommittedPending(50);
 
@@ -659,6 +660,7 @@ final readonly class ActivityAuthoringService
             $params[':aid'] = $activityFilter;
         }
 
+        /** @var iterable<array<string,mixed>> $rows */
         $rows = $this->db->createCommand(
             "SELECT
                 a.id::text, a.activity_id::text AS \"activityId\", a.version_id::text AS \"versionId\",
@@ -671,26 +673,20 @@ final readonly class ActivityAuthoringService
                 v.time_limit_seconds AS \"timeLimitSeconds\",
                 v.max_attempts AS \"maxAttempts\",
                 v.passing_score_percent AS \"passingScorePercent\",
-                (SELECT count(*)::int FROM activity.attempts att WHERE att.assignment_id = a.id AND att.participant_person_id = CAST(:person AS uuid) AND att.state NOT IN ('CANCELLED', 'INVALIDATED')) AS \"myAttemptsCount\",
-                (SELECT att.id::text FROM activity.attempts att WHERE att.assignment_id = a.id AND att.participant_person_id = CAST(:person AS uuid) AND att.state = 'IN_PROGRESS' AND (att.expires_at IS NULL OR att.expires_at >= now()) ORDER BY att.created_at DESC LIMIT 1) AS \"activeAttemptId\",
-                (SELECT MAX(att.percentage) FROM activity.attempts att WHERE att.assignment_id = a.id AND att.participant_person_id = CAST(:person AS uuid) AND att.state IN ('EVALUATED', 'COMPLETED') AND att.results_published_at IS NOT NULL) AS \"myBestPercentage\"
+                (SELECT count(*)::int FROM activity.attempts att WHERE att.assignment_id = a.id AND att.organization_id = a.organization_id AND att.participant_person_id = CAST(:person AS uuid) AND att.state NOT IN ('CANCELLED', 'INVALIDATED')) AS \"myAttemptsCount\",
+                (SELECT att.id::text FROM activity.attempts att WHERE att.assignment_id = a.id AND att.organization_id = a.organization_id AND att.participant_person_id = CAST(:person AS uuid) AND att.state = 'IN_PROGRESS' AND (att.expires_at IS NULL OR att.expires_at >= now()) ORDER BY att.created_at DESC LIMIT 1) AS \"activeAttemptId\",
+                (SELECT MAX(att.percentage) FROM activity.attempts att WHERE att.assignment_id = a.id AND att.organization_id = a.organization_id AND att.participant_person_id = CAST(:person AS uuid) AND att.state IN ('EVALUATED', 'COMPLETED') AND att.results_published_at IS NOT NULL) AS \"myBestPercentage\"
              FROM activity.assignments a
-             JOIN activity.items i ON i.id = a.activity_id
-             JOIN activity.versions v ON v.id = a.version_id
+             JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
+             JOIN activity.versions v ON v.id = a.version_id AND v.activity_id = a.activity_id
              WHERE {$where}
-             ORDER BY a.created_at DESC
-             LIMIT 300",
+             ORDER BY a.created_at DESC, a.id DESC",
             $params,
-        )->queryAll();
+        )->query();
 
-        $policy = $this->access->policy();
         $visible = [];
-        foreach ($rows as $row) {
-            $assocRow = ActivityPayload::assoc($row);
-            if (!$policy->canViewAssignment($identity, $orgId, $assocRow)) {
-                continue;
-            }
-            $visible[] = $assocRow;
+        foreach ($this->access->viewableAssignments($identity, $orgId, $rows) as $row) {
+            $visible[] = $row;
             if (count($visible) >= 100) {
                 break;
             }

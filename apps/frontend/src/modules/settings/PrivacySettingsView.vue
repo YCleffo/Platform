@@ -14,6 +14,8 @@ import AppMetadataList from '@/shared/ui/surfaces/AppMetadataList.vue';
 import type { AppMetadataItem } from '@/shared/ui/surfaces/AppMetadataList.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 
 const { t } = useI18n();
 const toast = useToast();
@@ -67,7 +69,11 @@ const { submitting, message, run } = useAsyncAction(async () => {
 </script>
 
 <template>
-  <div class="privacy">
+  <AppPage
+    class="privacy"
+    embedded
+    as="div"
+  >
     <AppSettingsSection :title="$t('privacy.exportTitle')">
       <AppSettingsRow
         :label="$t('privacy.download')"
@@ -81,13 +87,11 @@ const { submitting, message, run } = useAsyncAction(async () => {
           {{ $t('privacy.download') }}
         </AppButton>
       </AppSettingsRow>
-      <p
+      <AppErrorState
         v-if="message"
-        class="privacy__error"
-        role="alert"
-      >
-        {{ message }}
-      </p>
+        :message="message"
+        inline
+      />
     </AppSettingsSection>
 
     <AppSettingsSection
@@ -99,22 +103,5 @@ const { submitting, message, run } = useAsyncAction(async () => {
       </template>
       <AppMetadataList :items="summaryItems" />
     </AppSettingsSection>
-  </div>
+  </AppPage>
 </template>
-
-<style scoped>
-.privacy {
-  display: grid;
-  gap: var(--space-16);
-  min-width: 0;
-}
-
-.privacy__error {
-  margin: 0;
-  color: var(--danger-text);
-  font-size: var(--type-body-medium-size);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-}
-</style>

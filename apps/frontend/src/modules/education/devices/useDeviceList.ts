@@ -1,13 +1,14 @@
-import { onScopeDispose, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { useEducationResource } from '../resources';
 import { useEducationWorkspace } from '../workspace';
-import { deviceApi } from './api';
+import { deviceApi, type ClassroomSelection } from './api';
 
 export function useDeviceList() {
   const workspace = useEducationWorkspace();
   const offset = ref(0);
-  const selectedClassroomId = ref('');
+  const selectedClassroom = ref<ClassroomSelection | null>(null);
+  const selectedClassroomId = computed(() => selectedClassroom.value?.id);
   const selectedStatus = ref('');
   const searchQuery = ref('');
   const appliedQuery = ref('');
@@ -18,7 +19,7 @@ export function useDeviceList() {
       deviceApi.devices(
         org,
         offset.value,
-        selectedClassroomId.value || undefined,
+        selectedClassroomId.value,
         selectedStatus.value || undefined,
         appliedQuery.value || undefined,
         signal,
@@ -58,7 +59,7 @@ export function useDeviceList() {
     clearTimeout(searchTimer);
     searchTimer = undefined;
     offset.value = 0;
-    selectedClassroomId.value = '';
+    selectedClassroom.value = null;
     selectedStatus.value = '';
   }
 
@@ -73,7 +74,7 @@ export function useDeviceList() {
   return {
     ...resource,
     offset,
-    selectedClassroomId,
+    selectedClassroom,
     selectedStatus,
     searchQuery,
     submitSearch,

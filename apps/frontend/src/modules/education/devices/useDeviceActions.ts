@@ -6,6 +6,7 @@ import { useEducationFeedback } from '../resources';
 import { useEducationI18n } from '../i18n';
 import { useEducationWorkspace } from '../workspace';
 import {
+  activeDeviceSession,
   canDevice,
   deviceApi,
   type DeviceAction,
@@ -50,6 +51,7 @@ export function useDeviceActions(options: DeviceActionOptions) {
   const assignAllowed = computed(
     () =>
       !!detail.value &&
+      !detailError.value &&
       detail.value.id === assignDevice.value?.id &&
       canDevice(detail.value, 'assign'),
   );
@@ -113,21 +115,17 @@ export function useDeviceActions(options: DeviceActionOptions) {
   ): Promise<void> {
     const target = detail.value;
     if (!target || actionBusy.value || detailLoading.value || detailError.value) return;
+    const session = activeDeviceSession(target);
     if (
       target.id !== observed.id ||
       target.stateVersion !== observed.stateVersion ||
+      session?.id !== activeDeviceSession(observed)?.id ||
       !canDevice(target, action)
     ) {
       actionError.value = t('education.deviceReadinessChanged');
       return;
     }
     const ctx = context();
-    const session = target.sessions.find((item) => item.status !== 'CLOSED');
-    if (!session && (action === 'end_session' || action === 'cancel_assignment')) {
-      actionError.value = t('education.deviceReadinessChanged');
-      await loadDetail();
-      return;
-    }
     actionBusy.value = true;
     actionError.value = '';
     try {

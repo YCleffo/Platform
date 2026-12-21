@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Foundation;
 
 use App\Media\Application\MediaError;
+use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Media\Application\MediaScope;
 use App\Media\Application\MediaService;
 use App\Media\Domain\MediaKind;
@@ -14,6 +15,19 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 
 final class MediaServiceTest extends TestCase
 {
+    private function scope(): MediaScope
+    {
+        return new MediaScope('00000000-0000-0000-0000-000000000001', new AuthenticatedIdentity(
+            '00000000-0000-0000-0000-000000000002',
+            '00000000-0000-0000-0000-000000000003',
+            '00000000-0000-0000-0000-000000000004',
+            [],
+            [],
+            'en-US',
+            'UTC',
+        ));
+    }
+
     public function testMediaKindValidationAndAllowlists(): void
     {
         self::assertTrue(MediaKind::isValid('voice'));
@@ -43,7 +57,7 @@ final class MediaServiceTest extends TestCase
     {
         $db = $this->createMock(ConnectionInterface::class);
         $service = new MediaService($db);
-        $scope = new MediaScope('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+        $scope = $this->scope();
 
         $this->expectException(MediaError::class);
         $this->expectExceptionMessage('invalid_checksum');
@@ -54,7 +68,7 @@ final class MediaServiceTest extends TestCase
     {
         $db = $this->createMock(ConnectionInterface::class);
         $service = new MediaService($db);
-        $scope = new MediaScope('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+        $scope = $this->scope();
 
         $this->expectException(MediaError::class);
         $this->expectExceptionMessage('unsupported_mime_type');
@@ -66,7 +80,7 @@ final class MediaServiceTest extends TestCase
     {
         $db = $this->createMock(ConnectionInterface::class);
         $service = new MediaService($db);
-        $scope = new MediaScope('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+        $scope = $this->scope();
 
         $this->expectException(MediaError::class);
         $this->expectExceptionMessage('size_exceeded');
@@ -99,7 +113,7 @@ final class MediaServiceTest extends TestCase
         );
 
         $service = new MediaService($db);
-        $scope = new MediaScope('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+        $scope = $this->scope();
 
         $this->expectException(MediaError::class);
         $this->expectExceptionMessage('session_expired_or_invalid');
@@ -131,7 +145,7 @@ final class MediaServiceTest extends TestCase
         );
 
         $service = new MediaService($db);
-        $scope = new MediaScope('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+        $scope = $this->scope();
 
         $this->expectException(MediaError::class);
         $this->expectExceptionMessage('checksum_mismatch');
@@ -163,7 +177,7 @@ final class MediaServiceTest extends TestCase
         );
 
         $service = new MediaService($db);
-        $scope = new MediaScope('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+        $scope = $this->scope();
 
         $this->expectException(MediaError::class);
         $this->expectExceptionMessage('size_mismatch');
@@ -197,7 +211,7 @@ final class MediaServiceTest extends TestCase
         ]);
 
         $service = new MediaService($db);
-        $scope = new MediaScope('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+        $scope = $this->scope();
 
         $this->expectException(MediaError::class);
         $this->expectExceptionMessage('media_not_ready');
@@ -232,12 +246,26 @@ final class MediaServiceTest extends TestCase
         $command->method('queryAll')->willReturn([]);
 
         $service = new MediaService($db);
-        $scope = new MediaScope('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+        $scope = $this->scope();
 
         $previousKey = $_ENV['AUTH_TOTP_ENCRYPTION_KEY'] ?? null;
         $_ENV['AUTH_TOTP_ENCRYPTION_KEY'] = bin2hex(random_bytes(32));
         try {
             $playback = $service->playbackUrl($scope, '00000000-0000-0000-0000-000000000010');
+            parse_str((string) parse_url($playback['url'], PHP_URL_QUERY), $query);
+            $ticket = (string) $query['ticket'];
+            $verified = MediaService::verifyTicket($ticket);
+            self::assertNotNull($verified);
+            self::assertSame($scope->identity->sessionId, $verified['sessionId']);
+            self::assertSame($scope->identity->accountId, $verified['accountId']);
+            self::assertSame($scope->personId, $verified['personId']);
+            self::assertSame($scope->organizationId, $verified['org']);
+            self::assertNull(MediaService::verifyTicket(''));
+            self::assertNull(MediaService::verifyTicket('old.payload'));
+            self::assertNull(MediaService::verifyTicket(str_repeat('x', 2049)));
+            self::assertNull(MediaService::verifyTicket(substr($ticket, 1)));
+            self::assertNull(MediaService::verifyTicket(($ticket[0] === 'A' ? 'B' : 'A') . substr($ticket, 1)));
+            self::assertNull(MediaService::verifyTicket(MediaService::generateTicket($verified['assetId'], $scope, 0)));
         } finally {
             if ($previousKey === null) {
                 unset($_ENV['AUTH_TOTP_ENCRYPTION_KEY']);
@@ -274,7 +302,7 @@ final class MediaServiceTest extends TestCase
         );
 
         $service = new MediaService($db, null);
-        $scope = new MediaScope('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+        $scope = $this->scope();
 
         $this->expectException(MediaError::class);
         $this->expectExceptionMessage('storage_unavailable');

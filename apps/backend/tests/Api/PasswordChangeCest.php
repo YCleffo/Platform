@@ -51,6 +51,11 @@ final readonly class PasswordChangeCest
         assertSame(1, (int) $audit);
         $email = ApiTester::getDb()->createCommand("SELECT count(*) FROM core.outbox_events WHERE aggregate_id = :id AND payload #>> '{templateCode}' = 'auth.password.changed'", [':id' => $fixture['accountId']])->queryScalar();
         assertSame(1, (int) $email);
+        assertSame('', ApiTester::getDb()->createCommand(<<<'SQL'
+            SELECT payload #>> '{variables,displayName}' FROM core.outbox_events
+            WHERE aggregate_id = :id AND payload->>'templateCode' = 'auth.password.changed'
+              AND payload #> '{recipient,name}' = 'null'::jsonb
+            SQL, [':id' => $fixture['accountId']])->queryScalar());
     }
 
     public function forcedChangeIssuesShortLivedChallengeAndNoSessionBeforeCompletion(ApiTester $I): void

@@ -9,6 +9,7 @@ import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
+import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
 import { useAdminOperation } from '../useAdminOperation';
 import { coreResources } from '../workbench/catalog';
 import {
@@ -118,28 +119,26 @@ onMounted(load);
   <AppSettingsSection
     :title="t('dataTable.bulkActions')"
     :help="t('dataTable.bulkSettingsHint')"
+    :loading="!policy && !error"
+    :error="!policy ? error : null"
+    retry
+    @retry="load"
   >
-    <AppErrorState
-      v-if="error && !policy"
-      :message="error"
-      retry
-      @retry="load"
-    />
-    <p
-      v-else-if="!policy"
-      role="status"
-    >
-      {{ t('common.loading') }}
-    </p>
-    <template v-else>
-      <AppDropdown
-        :model-value="key"
+    <template v-if="policy">
+      <AppSettingsRow
         :label="t('dataTable.bulkSettingsTable')"
-        :options="tables"
-        :disabled="busy"
-        show-label
-        @update:model-value="typeof $event === 'string' && (key = $event)"
-      />
+        label-for="bulk-settings-table"
+        control-width="full"
+      >
+        <AppDropdown
+          id="bulk-settings-table"
+          :model-value="key"
+          :label="t('dataTable.bulkSettingsTable')"
+          :options="tables"
+          :disabled="busy"
+          @update:model-value="typeof $event === 'string' && (key = $event)"
+        />
+      </AppSettingsRow>
       <AppCheckbox
         v-for="(action, index) in actions"
         :id="`bulk-action-setting-${index}`"
@@ -149,12 +148,11 @@ onMounted(load);
         :disabled="busy || !canManage"
         @update:model-value="setAction(action.key, $event)"
       />
-      <p
+      <AppErrorState
         v-if="error"
-        role="alert"
-      >
-        {{ error }}
-      </p>
+        :message="error"
+        inline
+      />
       <p
         v-if="saved"
         role="status"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
@@ -14,13 +15,13 @@ import {
 } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
-import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import type { MenuGroup, MenuLink } from '@/app/layouts/appNavigationLinks';
 import { useEducationI18n } from '../i18n';
+import { useEducationNavigation } from '../secondaryNavigation';
 import EducationPortalLayout from '../EducationPortalLayout.vue';
 import { parentChildKey, useParentWorkspace } from './workspace';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
+import { familyNoticeLabels } from '@/modules/notifications/notificationI18n';
 const workspace = useParentWorkspace();
 const operations = useOperationsCenter();
 watch(
@@ -30,11 +31,11 @@ watch(
   },
   { immediate: true },
 );
-const auth = useAdminAuthStore();
 const route = useRoute();
 const router = useRouter();
 const { t } = useEducationI18n();
-const tabs = [
+const { canOpen } = useEducationNavigation();
+const sections = [
   'home',
   'schedule',
   'diary',
@@ -44,18 +45,6 @@ const tabs = [
   'notifications',
 ] as const;
 const activeSection = computed(() => route.meta.parentSection);
-const tabItems = computed<AppTabItem[]>(() => {
-  const child = workspace.child;
-  if (!child) return [];
-  return tabs.map((tab) => ({
-    value: tab,
-    label: t(`education.parent${tab}`),
-    to: {
-      path: `/parent/${tab}`,
-      query: { child: child.id, organization: child.organizationId },
-    },
-  }));
-});
 const sectionIcons = {
   home: Home,
   schedule: Calendar,
@@ -65,14 +54,21 @@ const sectionIcons = {
   messages: Message,
   notifications: Bell,
 };
-const navItems = computed<MenuLink[]>(() =>
-  tabItems.value.map((tab) => ({
-    label: tab.label,
-    routeName: tab.value,
-    to: tab.to,
-    icon: sectionIcons[tab.value as keyof typeof sectionIcons],
-  })),
-);
+const navItems = computed<MenuLink[]>(() => {
+  const child = workspace.child;
+  if (!child) return [];
+  return sections
+    .filter((section) => canOpen(`education-parent-${section}`))
+    .map((section) => ({
+      label: t(`education.parent${section}`),
+      routeName: section,
+      icon: sectionIcons[section],
+      to: {
+        path: `/parent/${section}`,
+        query: { child: child.id, organization: child.organizationId },
+      },
+    }));
+});
 const primaryNames = ['home', 'schedule', 'diary', 'messages'];
 const navigation = computed(() =>
   navItems.value.filter((item) => primaryNames.includes(item.routeName)),
@@ -95,7 +91,7 @@ const choices = computed(
   () =>
     workspace.context?.children.map((child) => ({
       value: parentChildKey(child),
-      label: `${child.name} · ${child.organizationName}`,
+      label: `${personLabel(child.name)} · ${child.organizationName}`,
     })) ?? [],
 );
 watch(
@@ -118,22 +114,18 @@ function refreshContext(): void {
   const organization = typeof route.query.organization === 'string' ? route.query.organization : '';
   void workspace.loadContext(child && organization ? `${organization}:${child}` : undefined);
 }
-function chooseChild(value: string): void {
+async function chooseChild(value: string): Promise<void> {
   const child = workspace.context?.children.find((item) => parentChildKey(item) === value);
   if (!child) return;
-  workspace.chooseChild(value);
-  void router.push({
-    path: route.path,
-    query: { ...route.query, child: child.id, organization: child.organizationId },
-  });
+  const revision = workspace.revision;
+  const query = { ...route.query };
+  delete query.thread;
+  delete query.messageId;
+  query.child = child.id;
+  query.organization = child.organizationId;
+  const failure = await router.push({ path: route.path, query });
+  if (!failure && workspace.revision === revision) workspace.chooseChild(value);
 }
-watch(
-  () => auth.isAuthenticated,
-  (value) => {
-    if (!value)
-      void router.replace({ name: 'education-login', query: { redirect: route.fullPath } });
-  },
-);
 let timer: ReturnType<typeof setInterval> | undefined;
 onMounted(() => {
   refreshContext();
@@ -143,19 +135,20 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   if (timer) clearInterval(timer);
-  workspace.reset();
+  workspace.leave();
 });
 </script>
 <template>
   <EducationPortalLayout
-    class="education-parent"
     main-id="parent-main"
+    sidebar-id="parent"
+    :home="navItems[0]?.to ?? { name: 'education-parent-home' }"
     :items="navigation"
     :active-route="String(activeSection ?? '')"
     :groups="groups"
-    :tabs="tabItems"
     :label="t('education.parentCabinet')"
-    :identity="workspace.context?.displayName"
+    :identity="workspace.context ? personLabel(workspace.context.displayName) : null"
+    :context-ready="Boolean(workspace.child && workspace.context)"
     :loading="workspace.loading"
     :error="workspace.error"
     :selector="{
@@ -191,7 +184,7 @@ onBeforeUnmount(() => {
               v-for="notice in workspace.context.notices"
               :key="notice.id"
             >
-              {{ t(`education.parentNotice_${notice.kind}`) }}
+              {{ t(familyNoticeLabels[notice.kind] ?? 'education.parentAccessNotices') }}
             </li>
           </AppItemList>
         </details>

@@ -47,6 +47,8 @@ function date(value: string): string {
   <AppEntityPage
     class="edu-page-title"
     :title="data?.title ?? t('education.lesson')"
+    back-to="/student/diary"
+    :back-label="t('education.myDiary')"
     :loading="loading"
     :error="error ? issue(error) : null"
     :error-kind="resolvePageErrorKind(error)"
@@ -61,15 +63,6 @@ function date(value: string): string {
         {{ data.groupName }}
       </p>
     </template>
-    <template #actions>
-      <RouterLink
-        to="/student/diary"
-        class="app-compact-link"
-      >
-        {{ t('education.myDiary') }}
-      </RouterLink>
-    </template>
-
     <template v-if="data">
       <AppPageSection :title="t('education.attendanceHistory')">
         <p>

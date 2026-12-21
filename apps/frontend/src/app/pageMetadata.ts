@@ -1,11 +1,11 @@
-import { computed, inject, provide, shallowRef, watch, type Ref } from 'vue';
+import { computed, inject, provide, shallowRef, watch, type Ref, type Slot } from 'vue';
 import {
   matchedRouteKey,
   useRoute,
   type RouteLocationNormalizedLoaded,
   type RouteRecordNormalized,
 } from 'vue-router';
-import { registerPageHeading, shellPageLabel } from '@/shared/ui/pages/pageHeading';
+import { registerPageHeading, shellPageLabel, shellPageSummary } from '@/shared/ui/pages/pageHeading';
 import { platformBranding } from '@/shared/branding';
 import { i18n } from '@/shared/i18n';
 
@@ -13,44 +13,43 @@ const catalogPlan = shallowRef<{ code: string; name?: string }>();
 const shellPages = shallowRef<readonly { path: string; label: string }[]>([]);
 
 export function provideShellPageTitle(
-  pageLabel: () => string | undefined,
+  fallback: () => string | undefined,
   desktop: Readonly<Ref<boolean>>,
-): void {
+  metadataLabel = fallback,
+) {
   const route = useRoute();
-  provide(
-    shellPageLabel,
-    computed(() => (desktop.value ? (pageLabel() ?? '') : '')),
-  );
   const shellRecord = inject(matchedRouteKey, undefined)?.value;
   type PageHeading = {
     title: Readonly<Ref<string>>;
     record?: RouteRecordNormalized;
     path: string;
+    summary?: Slot;
   };
   const pageHeadings = shallowRef<readonly PageHeading[]>([]);
-  provide(registerPageHeading, (title, record) => {
-    const heading = { title, record, path: route.path };
+  provide(registerPageHeading, (title, record, summary) => {
+    const heading = { title, record, path: route.path, summary };
     pageHeadings.value = [...pageHeadings.value, heading];
     return () => {
       pageHeadings.value = pageHeadings.value.filter((entry) => entry !== heading);
     };
   });
-  const pageTitle = computed(() => {
-    if (shellRecord && !route.matched.some((record) => record === shellRecord)) return '';
-    const label = pageLabel();
-    if (label) return label;
-    const headings = pageHeadings.value.filter(({ title }) => title.value.trim());
+
+  // Transitions can keep the previous view mounted. Only the most specific
+  // primary heading of the current route may contribute to the persistent bar.
+  const activeHeading = computed(() => {
+    if (shellRecord && !route.matched.includes(shellRecord)) return;
+    const headings = pageHeadings.value.filter(({ title }) => title.value.trim()).reverse();
     for (const record of [...route.matched].reverse()) {
-      const heading = headings.filter((entry) => entry.record === record).at(-1);
-      if (heading) return heading.title.value.trim();
+      const heading = headings.find((entry) => entry.record === record);
+      if (heading) return heading;
     }
-    return (
-      headings
-        .filter((entry) => !entry.record && entry.path === route.path)
-        .at(-1)
-        ?.title.value.trim() ?? ''
-    );
+    return headings.find((entry) => !entry.record && entry.path === route.path);
   });
+  const pageTitle = computed(() => activeHeading.value?.title.value.trim() || metadataLabel());
+  const sectionTitle = computed(() => pageTitle.value || fallback() || '');
+  const pageSummary = computed(() => (desktop.value ? activeHeading.value?.summary : undefined));
+  provide(shellPageLabel, sectionTitle);
+  provide(shellPageSummary, pageSummary);
   watch(
     [() => route.path, pageTitle],
     ([path, label], _previous, cleanup) => {
@@ -58,6 +57,7 @@ export function provideShellPageTitle(
     },
     { immediate: true },
   );
+  return { sectionTitle, pageSummary };
 }
 
 function publishShellPageTitle(path: string, label: string): () => void {

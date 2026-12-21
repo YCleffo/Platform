@@ -2,7 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, reactive, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
-import { ApiError } from '@/shared/api/errors';
+import { ApiError, NetworkError } from '@/shared/api/errors';
 import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
 import ActivityRunnerView from '@/modules/activity/ActivityRunnerView.vue';
 import { i18n } from '@/shared/i18n';
@@ -155,6 +155,17 @@ afterEach(() => {
 });
 
 describe('Homework learner view', () => {
+  it('uses the entity page and shared assignment information for the learner', async () => {
+    const wrapper = open(StudentHomeworkView);
+    await flushPromises();
+    expect(wrapper.classes()).toContain('app-entity-page');
+    expect(wrapper.findAll('h1')).toHaveLength(1);
+    expect(wrapper.get('.app-page-header__status').text()).toContain(
+      'education.homeworkIN_PROGRESS',
+    );
+    expect(wrapper.get('.app-metadata-list').text()).toContain('education.homeworkDue');
+    expect(wrapper.text()).toContain('Show an example.');
+  });
   it.each([
     ['platform-math-sprint', 'education.platformMathSprint', 'education.homeworkRunActivity'],
     ['platform-assessment', 'education.platformAssessment', 'education.takeAssessment'],
@@ -390,6 +401,142 @@ describe('Homework teacher form', () => {
       groups.mockRestore();
       list.mockRestore();
     }
+  });
+
+  describe('lesson links', () => {
+    const lessonId = '01900000-0000-7000-8000-000000000003';
+    const other = '01900000-0000-7000-8000-000000000004';
+    const timezone = 'Asia/Yekaterinburg';
+    const lesson = {
+      id: lessonId,
+      groupId: id,
+      groupName: 'First group',
+      title: 'Linked class',
+      startsAt: '2026-03-08T22:30:00Z',
+      endsAt: '2026-03-08T23:10:00Z',
+      location: 'Room',
+      status: 'scheduled' as const,
+      studentCount: 3,
+    };
+    beforeEach(() => {
+      (state.route as { query: object }).query = { lessonId, groupId: id };
+      (state.workspace as { header: { timezone: string } }).header.timezone = timezone;
+      const page = { items: [], limit: 50, offset: 0, nextOffset: null };
+      const items = [
+        { id, name: 'First group', archivedAt: null },
+        { id: other, name: 'Second group', archivedAt: null },
+      ];
+      vi.spyOn(educationApi, 'groups').mockImplementation(async (_, __, ___, filters) => ({
+        ...page,
+        items: items.filter((group) => !filters?.id || filters.id === group.id),
+      }));
+      vi.spyOn(educationApi, 'groupStudents').mockResolvedValue(page);
+      vi.spyOn(educationApi, 'students').mockResolvedValue(page);
+      vi.spyOn(educationApi, 'schedule').mockImplementation(async (_, from, to) => ({
+        from,
+        to,
+        timezone,
+        lessons: [],
+        events: [],
+      }));
+      vi.mocked(homeworkApi.create).mockResolvedValue(answer());
+    });
+    afterEach(() => vi.restoreAllMocks());
+    async function draft() {
+      const wrapper = open(HomeworkForm);
+      await flushPromises();
+      await wrapper.get('#homework-title').setValue('My draft');
+      await wrapper.get('#homework-instructions').setValue('Show the solution');
+      return wrapper;
+    }
+    function delayLesson() {
+      let resolve!: (data: typeof lesson) => void;
+      vi.spyOn(educationApi, 'lesson').mockImplementationOnce(
+        () =>
+          new Promise((done) => {
+            resolve = done;
+          }),
+      );
+      return async () => {
+        resolve(lesson);
+        await flushPromises();
+      };
+    }
+
+    it('verifies the lesson before saving and selects its week in organization time without overwriting edits', async () => {
+      const finish = delayLesson();
+      const wrapper = await draft();
+      expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
+      expect(educationApi.schedule).not.toHaveBeenCalled();
+      await finish();
+      expect(educationApi.schedule).toHaveBeenCalledExactlyOnceWith(
+        org,
+        '2026-03-09',
+        '2026-03-15',
+        expect.any(AbortSignal),
+      );
+      expect(wrapper.get<HTMLInputElement>('#homework-lesson-date').element.value).toBe(
+        '03/09/2026',
+      );
+      expect(wrapper.get<HTMLSelectElement>('#homework-lesson').element.value).toBe(lessonId);
+      await wrapper.get('form').trigger('submit');
+      expect(homeworkApi.create).toHaveBeenCalledExactlyOnceWith(
+        org,
+        expect.objectContaining({ title: 'My draft', groupId: id, lessonId }),
+      );
+    });
+
+    it('ignores a late reply when the teacher switches groups', async () => {
+      const finish = delayLesson();
+      const wrapper = await draft();
+      const signal = vi.mocked(educationApi.lesson).mock.lastCall?.[2];
+      await wrapper.get('#education-homework-group').setValue(other);
+      expect(signal?.aborted).toBe(true);
+      await finish();
+      await wrapper.get('form').trigger('submit');
+      expect(homeworkApi.create).toHaveBeenCalledExactlyOnceWith(
+        org,
+        expect.objectContaining({ title: 'My draft', groupId: other, lessonId: null }),
+      );
+    });
+
+    it('exposes an error with a working retry and keeps the draft', async () => {
+      const read = vi
+        .spyOn(educationApi, 'lesson')
+        .mockRejectedValueOnce(new NetworkError())
+        .mockResolvedValueOnce(lesson);
+      const wrapper = await draft();
+      expect(wrapper.text()).toContain('education.homeworkUnlinkLesson');
+      expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
+      const failure = wrapper
+        .findAllComponents({ name: 'AppContentState' })
+        .find((state) => state.props('retry') && state.props('error'));
+      expect(failure?.text()).toBeTruthy();
+      await failure!.get('button').trigger('click');
+      await flushPromises();
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(wrapper.text()).not.toContain('education.homeworkUnlinkLesson');
+      await wrapper.get('form').trigger('submit');
+      expect(homeworkApi.create).toHaveBeenCalledExactlyOnceWith(
+        org,
+        expect.objectContaining({ title: 'My draft', groupId: id, lessonId }),
+      );
+    });
+
+    it('never sends a conflicting group and lets the teacher remove just the invalid link', async () => {
+      vi.spyOn(educationApi, 'lesson').mockResolvedValue({ ...lesson, groupId: other });
+      const wrapper = await draft();
+      expect(wrapper.text()).toContain('education.homeworkWrongLessonGroup');
+      await wrapper.get('form').trigger('submit');
+      expect(homeworkApi.create).not.toHaveBeenCalled();
+      await findButton(wrapper, 'education.homeworkUnlinkLesson').trigger('click');
+      await flushPromises();
+      await wrapper.get('form').trigger('submit');
+      expect(homeworkApi.create).toHaveBeenCalledExactlyOnceWith(
+        org,
+        expect.objectContaining({ title: 'My draft', groupId: id, lessonId: null }),
+      );
+    });
   });
 
   it('keeps the draft and enables save once a deep-linked group has been verified', async () => {

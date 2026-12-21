@@ -25,4 +25,10 @@ describe('header breadcrumbs', () => {
     expect(breadcrumbs('admin-security-mfa', {}, t).at(-1)?.label).toBe('navigation.mfa');
     expect(breadcrumbs('admin-dashboard', {}, t)).toEqual([{ label: 'admin.dashboard' }]);
   });
+  it('keeps the payment return under the cabinet until billing access is known', () => {
+    expect(breadcrumbs('payment-return', {}, t)).toEqual([
+      { label: 'nav.cabinet', to: { name: 'cabinet' } },
+      { label: 'billing.paymentReturnTitle' },
+    ]);
+  });
 });

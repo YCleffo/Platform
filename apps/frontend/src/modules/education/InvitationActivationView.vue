@@ -6,6 +6,7 @@ import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { ApiError, SupersededOperationError } from '@/shared/api/errors';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -17,6 +18,8 @@ import { parentApi } from './parent/api';
 
 const props = defineProps<{ audience: 'parent' | 'student' }>();
 const auth = useAdminAuthStore();
+const operations = useOperationsCenter();
+const accepted = ref(false);
 const router = useRouter();
 const { t } = useEducationI18n();
 const { issue } = useEducationFeedback();
@@ -42,6 +45,7 @@ function reset(): void {
   password.value = '';
   repeated.value = '';
   registering.value = false;
+  accepted.value = false;
   busy.value = false;
   error.value = '';
 }
@@ -56,7 +60,7 @@ watch(() => props.audience, reset, { flush: 'sync' });
 onScopeDispose(reset);
 
 async function activate(): Promise<void> {
-  if (busy.value || !code.value.trim()) return;
+  if (busy.value || (!accepted.value && !code.value.trim())) return;
   error.value = '';
   const registeringGuest = registering.value && guest.value;
   if (!auth.isAuthenticated && !registeringGuest) return;
@@ -82,10 +86,15 @@ async function activate(): Promise<void> {
       } finally {
         signingIn = false;
       }
-    } else if (parent.value) {
-      await parentApi.activate(code.value.trim(), request.signal);
     } else {
-      await educationApi.activateStudent(code.value.trim(), request.signal);
+      if (!accepted.value) {
+        if (parent.value) await parentApi.activate(code.value.trim(), request.signal);
+        else await educationApi.activateStudent(code.value.trim(), request.signal);
+        if (!current()) return;
+        accepted.value = true;
+        code.value = '';
+      }
+      await operations.refreshWorkspaceAccess({ afterChange: true });
     }
     if (current() && auth.isAuthenticated) {
       code.value = '';
@@ -94,6 +103,7 @@ async function activate(): Promise<void> {
   } catch (failure) {
     if (current() && !(failure instanceof SupersededOperationError)) {
       error.value =
+        !accepted.value &&
         !parent.value &&
         failure instanceof ApiError &&
         [404, 409, 410, 422].includes(failure.status)
@@ -145,15 +155,18 @@ async function activate(): Promise<void> {
     :title="title"
     :action-error="error"
     :submitting="busy"
-    :submit-disabled="!code.trim()"
-    :submit-label="t('education.activate')"
+    :submit-disabled="!accepted && !code.trim()"
+    :submit-label="t(accepted ? 'education.retry' : 'education.activate')"
     :cancel-to="guest ? '/education/login' : parent ? '/parent/home' : '/student'"
     :cancel-label="
       t(guest ? 'education.back' : parent ? 'education.parentCabinet' : 'education.studentCabinet')
     "
     @submit="activate"
   >
+    <p v-if="accepted">{{ t('education.invitationAccepted') }}</p>
     <AppInput
+      v-else
+      autofocus
       :id="parent ? 'parent-invite-code' : 'education-student-invite'"
       :hint="t(parent ? 'education.parentActivationHint' : 'education.studentActivationHint')"
       v-model="code"

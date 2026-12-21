@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Workspace\Api;
 
+use App\Api\Shared\OrganizationInput;
 use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Shared\Application\HttpError;
@@ -46,13 +47,10 @@ final readonly class WorkspaceAction
             /** @var array<string, mixed> $query */
             $query = $request->getQueryParams();
 
-            $orgId = $request->getHeaderLine('X-Education-Organization');
-            if ($orgId === '') {
-                $orgId = (string) ($request->getHeaderLine('X-Platform-Organization') ?: ($body['organizationId'] ?? $query['organizationId'] ?? ''));
-            }
-            if ($orgId === '' && !in_array($operation, ['preferences_get', 'preferences_set'], true)) {
-                throw new HttpError(400, 'missing_organization_header');
-            }
+            $orgId = OrganizationInput::Request->resolve(
+                $request,
+                required: !in_array($operation, ['preferences_get', 'preferences_set'], true),
+            );
 
             if ($operation === 'trash_thumbnail') {
                 $image = $trash->openThumbnail($identity, $orgId, $id);

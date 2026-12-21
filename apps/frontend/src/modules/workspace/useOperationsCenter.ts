@@ -1,5 +1,7 @@
-import { computed, getCurrentInstance, reactive, ref, watch } from 'vue';
-import { defineStore, getActivePinia } from 'pinia';
+import { computed, reactive, ref, shallowRef, watch } from 'vue';
+import { defineStore } from 'pinia';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { canOpenWorkspacePage } from './workspaceAccess';
 import { i18n } from '@/shared/i18n';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import type { UploadProgressInfo } from '@/shared/api/mediaApi';
@@ -12,7 +14,7 @@ import {
   type WorkspaceOperation,
 } from '@/shared/api/workspaceApi';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import { realtimeClient } from '@/shared/realtime/realtimeClient';
+import { subscribeUserEvents } from '@/shared/realtime/userChannel';
 
 export type ClientUploadStatus = 'preparing' | 'uploading' | 'completed' | 'cancelled' | 'failed';
 
@@ -54,13 +56,12 @@ export interface RegisterUploadInput {
 export interface UploadTrackerHandle {
   id: string;
   readonly percent: number | null;
+  cancel: () => boolean;
   updateProgress: (info: Partial<UploadProgressInfo> & { loaded: number; total?: number }) => void;
   markCompleted: () => void;
   markCancelled: () => void;
   markFailed: (errorMessage: string) => void;
 }
-
-const DEFAULT_UNDO_WINDOW_MS = 10_000;
 
 function computeRemainingSeconds(deadlineIso: string | null | undefined, nowMs: number): number {
   if (!deadlineIso) return 0;
@@ -69,24 +70,39 @@ function computeRemainingSeconds(deadlineIso: string | null | undefined, nowMs: 
   return Math.max(0, Math.ceil((deadlineMs - nowMs) / 1000));
 }
 
-function isRunningStatus(status: WorkspaceOperation['status']): boolean {
-  return status === 'pending' || status === 'queued' || status === 'running';
+function isScheduled(op: WorkspaceOperation): boolean {
+  return (
+    op.status === 'scheduled' ||
+    op.status === 'deferred' ||
+    (op.status === 'pending' && op.mode === 'deferred')
+  );
 }
-
-function isScheduledStatus(status: WorkspaceOperation['status']): boolean {
-  return status === 'scheduled' || status === 'deferred';
+function isRunning(op: WorkspaceOperation): boolean {
+  return (
+    (op.status === 'pending' && !isScheduled(op)) ||
+    op.status === 'queued' ||
+    op.status === 'running'
+  );
 }
-
 function isUndoableOp(op: WorkspaceOperation, nowMs: number): boolean {
-  if (op.status === 'undone' || op.status === 'cancelled' || op.status === 'failed') return false;
-  const flag = op.status === 'undoable' || op.canUndo === true;
-  if (!flag) return false;
-  if (!op.undoDeadline) return true;
-  return computeRemainingSeconds(op.undoDeadline, nowMs) > 0;
+  return (
+    op.status === 'undoable' &&
+    op.canUndo !== false &&
+    !!op.undoDeadline &&
+    computeRemainingSeconds(op.undoDeadline, nowMs) > 0
+  );
+}
+
+function keepCurrent(
+  current: WorkspaceOperation | undefined,
+  incoming: WorkspaceOperation,
+): current is WorkspaceOperation {
+  return current?.revision !== undefined && current.revision >= (incoming.revision ?? 0);
 }
 
 function createOperationsCenterState() {
   const operations = ref<WorkspaceOperation[]>([]);
+  const nextOffset = ref<number | null>(null);
   const clientUploads = ref<ClientUploadEntry[]>([]);
   const undoQueue = ref<UndoToastEntry[]>([]);
   const drawerOpen = ref(false);
@@ -96,16 +112,24 @@ function createOperationsCenterState() {
   const organizationId = ref<string | null>(null);
   const organizations = ref<Array<{ id: string; name: string }>>([]);
   const availableModules = ref<string[]>([]);
+  const auth = useAdminAuthStore();
+  const historyAllowed = computed(() =>
+    canOpenWorkspacePage('workspace', {
+      isAdminAuthenticated: auth.isAuthenticated,
+      can: auth.can,
+      availableModules: availableModules.value,
+    }),
+  );
   const notificationsAvailable = ref<boolean | null>(null);
   const nowMs = ref(Date.now());
   const pendingActions = reactive(new Map<string, symbol>());
 
   let countdownTimer: ReturnType<typeof setInterval> | null = null;
-  let realtimeUnsub: (() => void) | null = null;
   let uploadSeq = 0;
   let scopeRevision = 0;
   let syncRequest: AbortController | undefined;
-  let contextLoaded = false;
+  const contextLoaded = ref(false);
+  const contextError = shallowRef<unknown>(null);
   let selectionOwnedByLayout = false;
   let contextRequest: { controller: AbortController; result: Promise<string | null> } | undefined;
 
@@ -155,13 +179,8 @@ function createOperationsCenterState() {
   }
 
   function syncUndoEntryFromOp(op: WorkspaceOperation): void {
-    const deadline =
-      op.undoDeadline ??
-      (op.status === 'undoable' || op.canUndo
-        ? new Date(Date.now() + DEFAULT_UNDO_WINDOW_MS).toISOString()
-        : null);
-
-    if (!isUndoableOp({ ...op, undoDeadline: deadline }, nowMs.value) || !deadline) {
+    const deadline = op.undoDeadline;
+    if (!deadline || !isUndoableOp(op, nowMs.value)) {
       const idx = undoQueue.value.findIndex((entry) => entry.operationId === op.id);
       if (idx >= 0 && !undoQueue.value[idx]!.error && !isOperationBusy(op.id)) {
         undoQueue.value.splice(idx, 1);
@@ -197,8 +216,10 @@ function createOperationsCenterState() {
   }
 
   function upsertOperation(op: WorkspaceOperation): void {
-    reconcileUpload(op);
+    if (op.organizationId && op.organizationId !== organizationId.value) return;
     const idx = operations.value.findIndex((item) => item.id === op.id);
+    if (keepCurrent(operations.value[idx], op)) return;
+    reconcileUpload(op);
     if (idx >= 0) {
       operations.value[idx] = op;
     } else {
@@ -207,18 +228,37 @@ function createOperationsCenterState() {
     syncUndoEntryFromOp(op);
   }
 
-  function applyOrganizationId(nextOrgId: string | null): boolean {
-    if (nextOrgId === organizationId.value) return false;
-    organizationId.value = nextOrgId;
+  function setOrganizationId(nextOrgId: string | null): void {
+    if (nextOrgId === organizationId.value) return;
     clearOperations();
-    return true;
+    organizationId.value = nextOrgId;
   }
 
-  function setOrganizationId(nextOrgId: string | null): void {
-    if (applyOrganizationId(nextOrgId) && nextOrgId && coreAdminSession.accessToken()) {
-      void syncOperations().catch(() => undefined);
-    }
-  }
+  watch(
+    [organizationId, historyAllowed, () => auth.identity?.account.personId],
+    ([org, allowed, personId], _, onCleanup) => {
+      if (!allowed) {
+        clearOperations();
+        commandPaletteOpen.value = false;
+        if (!clientUploads.value.some((item) => item.organizationId === org))
+          drawerOpen.value = false;
+      } else if (org && personId && coreAdminSession.accessToken()) {
+        onCleanup(
+          subscribeUserEvents(
+            { organizationId: org, personId },
+            (event) => {
+              if (event.eventType !== 'workspace.operation.updated') return;
+              const op = normalizeWorkspaceOperation(event.payload);
+              if (op?.organizationId === org) upsertOperation(op);
+            },
+            () => void syncOperations(),
+          ),
+        );
+        void syncOperations();
+      }
+    },
+    { flush: 'sync' },
+  );
 
   function setLayoutSelection(active: boolean): void {
     selectionOwnedByLayout = active;
@@ -231,15 +271,26 @@ function createOperationsCenterState() {
       !selectionOwnedByLayout &&
       !organizations.value.some((org) => org.id === organizationId.value)
     ) {
-      applyOrganizationId(organizations.value[0]?.id ?? null);
+      setOrganizationId(organizations.value[0]?.id ?? null);
     }
     return organizationId.value;
+  }
+
+  async function refreshWorkspaceAccess(options: { afterChange?: boolean } = {}): Promise<void> {
+    if (options.afterChange) {
+      // A lookup begun before the membership change cannot confirm the new scope.
+      contextRequest?.controller.abort();
+      contextRequest = undefined;
+      contextLoaded.value = false;
+    }
+    await Promise.all([auth.refreshAccess(options), ensureOrganization(true)]);
   }
 
   async function ensureOrganization(forceReload = false): Promise<string | null> {
     if (!coreAdminSession.accessToken()) return null;
     if (contextRequest) return contextRequest.result;
-    if (contextLoaded && !forceReload) return resolveOrganization();
+    if (contextLoaded.value && !forceReload) return resolveOrganization();
+    contextError.value = null;
     const controller = new AbortController();
     const result = workspaceApi
       .getContext(controller.signal)
@@ -248,8 +299,12 @@ function createOperationsCenterState() {
         organizations.value = context.organizations;
         availableModules.value = context.availableModules;
         notificationsAvailable.value = context.notificationsAvailable ?? true;
-        contextLoaded = true;
+        contextLoaded.value = true;
         return resolveOrganization();
+      })
+      .catch((failure) => {
+        if (!controller.signal.aborted) contextError.value = failure;
+        throw failure;
       })
       .finally(() => {
         if (contextRequest?.controller === controller) contextRequest = undefined;
@@ -258,11 +313,10 @@ function createOperationsCenterState() {
     return result;
   }
 
-  async function syncOperations(params?: {
-    status?: string;
-    limit?: number;
-    offset?: number;
-  }): Promise<void> {
+  async function syncOperations(append = false): Promise<void> {
+    if (!historyAllowed.value) return;
+    if (append && (loading.value || nextOffset.value === null)) return;
+    const offset = append ? (nextOffset.value ?? 0) : 0;
     const epoch = coreAdminSession.epoch();
     const currentOrganization = organizationId.value;
     let org: string | null;
@@ -274,8 +328,16 @@ function createOperationsCenterState() {
       }
       return;
     }
-    if (!org || org !== organizationId.value || epoch !== coreAdminSession.epoch()) return;
+    if (
+      !historyAllowed.value ||
+      !org ||
+      org !== organizationId.value ||
+      epoch !== coreAdminSession.epoch() ||
+      (!currentOrganization && syncRequest)
+    )
+      return;
     syncRequest?.abort();
+    const before = new Map(operations.value.map((op) => [op.id, op]));
     const request = new AbortController();
     syncRequest = request;
     loading.value = true;
@@ -283,13 +345,33 @@ function createOperationsCenterState() {
     try {
       const res = await workspaceApi.listOperations(
         {
-          ...params,
+          ...(append ? { offset } : {}),
           organizationId: org,
         },
         request.signal,
       );
-      if (request.signal.aborted) return;
-      operations.value = res.items ?? [];
+      if (
+        request.signal.aborted ||
+        org !== organizationId.value ||
+        epoch !== coreAdminSession.epoch()
+      )
+        return;
+      // A response can predate a realtime update, even on the first page.
+      const current = new Map(operations.value.map((op) => [op.id, op]));
+      const received = new Map(res.items.map((op) => [op.id, op]));
+      const merged = operations.value
+        .filter((op) => append || (!received.has(op.id) && before.get(op.id) !== op))
+        .map((op) => {
+          const update = received.get(op.id);
+          received.delete(op.id);
+          return !update || keepCurrent(op, update) ? op : update;
+        });
+      for (const op of received.values()) {
+        const local = current.get(op.id);
+        merged.push(keepCurrent(local, op) ? local : op);
+      }
+      operations.value = merged;
+      nextOffset.value = res.hasMore && res.items.length ? offset + res.items.length : null;
       nowMs.value = Date.now();
       for (const op of operations.value) {
         reconcileUpload(op);
@@ -330,6 +412,8 @@ function createOperationsCenterState() {
       get percent() {
         return entry.percent;
       },
+      // The upload owner can still abort its request while leaving the old organization.
+      cancel: () => cancelTrackedUpload(entry),
       updateProgress(info) {
         if (
           entry.status === 'cancelled' ||
@@ -377,10 +461,8 @@ function createOperationsCenterState() {
     };
   }
 
-  async function cancelUpload(uploadId: string): Promise<boolean> {
-    const entry = clientUploads.value.find((item) => item.id === uploadId);
-    if (!entry) return false;
-    if (entry.status === 'completed' || entry.status === 'cancelled') return false;
+  function cancelTrackedUpload(entry: ClientUploadEntry): boolean {
+    if (entry.status !== 'preparing' && entry.status !== 'uploading') return false;
 
     entry.status = 'cancelled';
     entry.indeterminate = false;
@@ -390,13 +472,21 @@ function createOperationsCenterState() {
     return true;
   }
 
+  async function cancelUpload(uploadId: string): Promise<boolean> {
+    const entry = visibleUploads.value.find((item) => item.id === uploadId);
+    return !!entry && cancelTrackedUpload(entry);
+  }
+
   function dismissUpload(uploadId: string): void {
-    clientUploads.value = clientUploads.value.filter((item) => item.id !== uploadId);
+    const entry = visibleUploads.value.find((item) => item.id === uploadId);
+    if (entry && entry.status !== 'preparing' && entry.status !== 'uploading') {
+      clientUploads.value = clientUploads.value.filter((item) => item !== entry);
+    }
   }
 
   function reconcileUpload(op: WorkspaceOperation): void {
     if (op.entityType !== 'workspace.upload' || !op.entityId || op.status !== 'completed') return;
-    const entry = clientUploads.value.find(
+    const entry = visibleUploads.value.find(
       (item) => item.organizationId === op.organizationId && item.batchId === op.entityId,
     );
     if (entry) dismissUpload(entry.id);
@@ -404,6 +494,7 @@ function createOperationsCenterState() {
 
   function canSaveUpload(upload: ClientUploadEntry): boolean {
     return (
+      historyAllowed.value &&
       upload.status === 'completed' &&
       !!organizationId.value &&
       upload.organizationId === organizationId.value &&
@@ -413,7 +504,7 @@ function createOperationsCenterState() {
 
   async function saveUpload(uploadId: string): Promise<WorkspaceOperation | null> {
     return runOperationAction(uploadId, async (org, isCurrent) => {
-      const upload = clientUploads.value.find((item) => item.id === uploadId);
+      const upload = visibleUploads.value.find((item) => item.id === uploadId);
       if (!org || !upload || !canSaveUpload(upload)) return null;
       // Reuse the batch key after a lost response. The label can contain a private file name.
       upload.batchId ??= crypto.randomUUID();
@@ -427,15 +518,11 @@ function createOperationsCenterState() {
   }
 
   function clearCompleted(): void {
-    clientUploads.value = clientUploads.value.filter(
-      (item) => item.status === 'preparing' || item.status === 'uploading',
-    );
+    const finished = new Set(finishedUploads.value);
+    clientUploads.value = clientUploads.value.filter((item) => !finished.has(item));
     operations.value = operations.value.filter(
       (op) =>
-        isRunningStatus(op.status) ||
-        isScheduledStatus(op.status) ||
-        op.status === 'failed' ||
-        isUndoableOp(op, nowMs.value),
+        isRunning(op) || isScheduled(op) || op.status === 'failed' || isUndoableOp(op, nowMs.value),
     );
   }
 
@@ -537,32 +624,13 @@ function createOperationsCenterState() {
     return res;
   }
 
-  function initRealtime(): () => void {
-    if (realtimeUnsub) return realtimeUnsub;
-    const unsubscribe = realtimeClient.onAnyEvent((ev) => {
-      if (
-        ev.eventType === 'workspace.operation.updated' &&
-        ev.organizationId === organizationId.value
-      ) {
-        const raw = ev.payload.operation ?? ev.payload;
-        if (raw && typeof raw === 'object' && 'id' in raw && 'status' in raw) {
-          upsertOperation(normalizeWorkspaceOperation(raw));
-        }
-      }
-    });
-    realtimeUnsub = () => {
-      unsubscribe();
-      realtimeUnsub = null;
-    };
-    return realtimeUnsub;
-  }
-
   function clearOperations(): void {
     scopeRevision += 1;
     syncRequest?.abort();
     syncRequest = undefined;
     stopTicker();
     operations.value = [];
+    nextOffset.value = null;
     undoQueue.value = [];
     error.value = '';
     loading.value = false;
@@ -573,7 +641,8 @@ function createOperationsCenterState() {
     pendingActions.clear();
     contextRequest?.controller.abort();
     contextRequest = undefined;
-    contextLoaded = false;
+    contextLoaded.value = false;
+    contextError.value = null;
     organizationId.value = null;
     organizations.value = [];
     availableModules.value = [];
@@ -588,7 +657,7 @@ function createOperationsCenterState() {
 
   const visibleUploads = computed(() =>
     clientUploads.value.filter(
-      (upload) => !organizationId.value || upload.organizationId === organizationId.value,
+      (upload) => upload.organizationId === (organizationId.value ?? undefined),
     ),
   );
   const runningUploads = computed(() =>
@@ -599,20 +668,18 @@ function createOperationsCenterState() {
     visibleUploads.value.filter((u) => u.status === 'completed' || u.status === 'cancelled'),
   );
 
-  const runningOperations = computed(() =>
-    operations.value.filter((op) => isRunningStatus(op.status)),
-  );
+  const runningOperations = computed(() => operations.value.filter(isRunning));
   const undoableOperations = computed(() =>
     operations.value.filter((op) => isUndoableOp(op, nowMs.value)),
   );
-  const scheduledOperations = computed(() =>
-    operations.value.filter((op) => isScheduledStatus(op.status)),
-  );
+  const scheduledOperations = computed(() => operations.value.filter(isScheduled));
   const failedOperations = computed(() => operations.value.filter((op) => op.status === 'failed'));
   const completedOperations = computed(() =>
     operations.value.filter(
       (op) =>
-        (op.status === 'completed' && !isUndoableOp(op, nowMs.value)) ||
+        op.status === 'completed' ||
+        op.status === 'committed' ||
+        (op.status === 'undoable' && !isUndoableOp(op, nowMs.value)) ||
         op.status === 'cancelled' ||
         op.status === 'undone',
     ),
@@ -622,6 +689,7 @@ function createOperationsCenterState() {
     () =>
       runningUploads.value.length +
       runningOperations.value.length +
+      scheduledOperations.value.length +
       undoableOperations.value.length,
   );
 
@@ -632,10 +700,14 @@ function createOperationsCenterState() {
     drawerOpen,
     commandPaletteOpen,
     loading,
+    hasMoreOperations: computed(() => nextOffset.value !== null),
     error,
     organizationId,
+    historyAllowed,
     organizations,
     availableModules,
+    contextLoaded,
+    contextError,
     notificationsAvailable,
     runningUploads,
     failedUploads,
@@ -649,6 +721,7 @@ function createOperationsCenterState() {
     setLayoutSelection,
     setOrganizationId,
     ensureOrganization,
+    refreshWorkspaceAccess,
     syncOperations,
     upsertOperation,
     registerUpload,
@@ -664,36 +737,8 @@ function createOperationsCenterState() {
     cancelOperation,
     retryOperation,
     executeAction,
-    initRealtime,
     reset,
   };
 }
 
-export const useOperationsCenterStore = defineStore(
-  'operationsCenter',
-  createOperationsCenterState,
-);
-
-let standaloneInstance: ReturnType<typeof useOperationsCenterStore> | null = null;
-
-/**
- * Returns the Pinia Operations Center store when Pinia is active,
- * or a standalone reactive singleton in isolated unit tests without Pinia.
- */
-export function useOperationsCenter(): ReturnType<typeof useOperationsCenterStore> {
-  const vm = getCurrentInstance();
-  const hasAppPinia = vm
-    ? Boolean(
-        (vm.appContext.config.globalProperties as Record<string, unknown> | undefined)?.$pinia,
-      )
-    : Boolean(getActivePinia());
-  if (hasAppPinia) {
-    return useOperationsCenterStore();
-  }
-  if (!standaloneInstance) {
-    standaloneInstance = reactive(createOperationsCenterState()) as unknown as ReturnType<
-      typeof useOperationsCenterStore
-    >;
-  }
-  return standaloneInstance;
-}
+export const useOperationsCenter = defineStore('operationsCenter', createOperationsCenterState);

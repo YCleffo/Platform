@@ -1,5 +1,4 @@
 import { computed, reactive, ref, watch, type ComputedRef } from 'vue';
-import { commercialAccount } from '@/core/api';
 import type { CommercialBillingApi } from '@/shared/api/commercial/billing';
 import type { BillingState } from '@/shared/api/commercial/billingState';
 import type { CommercialAccountDetail } from '@/shared/types';
@@ -41,6 +40,8 @@ function emptyProfile(): BillingProfileDraft {
 export function useBillingProfile(options: BillingProfileOptions) {
   const { accountId, billingApi, detail, canManage, perform, refreshAccount, translate } = options;
   const profile = reactive<BillingProfileDraft>(emptyProfile());
+  const baseline = ref(JSON.stringify(profile));
+  const dirty = computed(() => baseline.value !== JSON.stringify(profile));
   const profileErrorKey = ref<string | null>(null);
   const profileError = computed(() =>
     profileErrorKey.value ? translate(profileErrorKey.value) : null,
@@ -65,6 +66,7 @@ export function useBillingProfile(options: BillingProfileOptions) {
     profile.city = '';
     profile.line1 = '';
     profile.postal_code = '';
+    baseline.value = JSON.stringify(profile);
   }
 
   function applySavedProfile(saved: BillingState['billing_profile']): void {
@@ -79,6 +81,7 @@ export function useBillingProfile(options: BillingProfileOptions) {
     for (const field of ['city', 'line1', 'postal_code'] as const) {
       profile[field] = typeof saved.address[field] === 'string' ? saved.address[field] : '';
     }
+    baseline.value = JSON.stringify(profile);
   }
 
   async function saveProfile(): Promise<void> {
@@ -107,19 +110,12 @@ export function useBillingProfile(options: BillingProfileOptions) {
     }, translate('billing.profileSaved'));
   }
 
-  async function reviewCatalog(): Promise<void> {
-    await perform(async () => {
-      await commercialAccount.reviewCatalog(accountId.value);
-      await refreshAccount(accountId.value);
-    }, translate('billing.catalogReviewed'));
-  }
-
   return {
     profile,
+    dirty,
     profileError,
     resetProfile,
     applySavedProfile,
     saveProfile,
-    reviewCatalog,
   };
 }

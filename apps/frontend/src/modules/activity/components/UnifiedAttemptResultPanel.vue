@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppMetricCard from '@/shared/ui/data/AppMetricCard.vue';
+import AppMetricGrid from '@/shared/ui/data/AppMetricGrid.vue';
 import { computed, reactive, ref, watch } from 'vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AttemptResultBadge from './AttemptResultBadge.vue';
@@ -7,6 +9,7 @@ import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useOrganizationMutation } from '@/shared/composables/useOrganizationResource';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import { formatDateTime } from '@/shared/formatting/date';
 import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import { i18n } from '@/shared/i18n';
@@ -130,27 +133,27 @@ function regrade() {
 </script>
 
 <template>
-  <div class="uact-result-panel">
-    <header class="uact-result-panel__header">
-      <div>
-        <h2 class="uact-result-panel__title">{{ attempt.activityTitle }}</h2>
-        <p class="uact-result-panel__meta">
-          {{ formatDateTime(attempt.submittedAt || attempt.startedAt, locale) }}
-        </p>
-      </div>
-      <div class="uact-result-panel__badges">
-        <AttemptResultBadge
-          :attempt="attempt"
-          :pending-publication="isPendingPublication"
-        />
-        <AppBadge
-          v-if="canReview"
-          :variant="attempt.resultsPublished ? 'success' : 'neutral'"
-        >
-          {{ attempt.resultsPublished ? actT('publishedBadge') : actT('unpublishedBadge') }}
-        </AppBadge>
-      </div>
-    </header>
+  <AppEntityPage
+    class="uact-result-panel"
+    :title="attempt.activityTitle"
+    :heading-level="2"
+    header-size="m"
+  >
+    <template #meta>
+      {{ formatDateTime(attempt.submittedAt || attempt.startedAt, locale) }}
+    </template>
+    <template #status>
+      <AttemptResultBadge
+        :attempt="attempt"
+        :pending-publication="isPendingPublication"
+      />
+      <AppBadge
+        v-if="canReview"
+        :variant="attempt.resultsPublished ? 'success' : 'neutral'"
+      >
+        {{ attempt.resultsPublished ? actT('publishedBadge') : actT('unpublishedBadge') }}
+      </AppBadge>
+    </template>
 
     <p
       v-if="isPendingReview"
@@ -165,28 +168,20 @@ function regrade() {
       {{ actT('pendingPublicationNote') }}
     </p>
 
-    <div
+    <AppMetricGrid
       v-if="!isPendingPublication"
-      class="uact-result-panel__stats"
+      density="compact"
     >
-      <div class="uact-stat-card">
-        <span class="uact-stat-card__value">
-          {{ formatNumber(attempt.rawScore, locale) }} /
-          {{ formatNumber(attempt.maxScore, locale) }}
-        </span>
-        <span class="uact-stat-card__label">{{ actT('activityPointsLabel') }}</span>
-      </div>
-      <div class="uact-stat-card">
-        <span class="uact-stat-card__value">
-          {{ formatPercent(attempt.percentage, locale) }}
-        </span>
-        <span class="uact-stat-card__label">
-          {{ actT('completionPercentLabel') }}
-          ({{ actT('passingThresholdLabel') }}:
-          {{ formatPercent(attempt.passingScorePercent ?? 60, locale) }})
-        </span>
-      </div>
-    </div>
+      <AppMetricCard
+        :label="actT('activityPointsLabel')"
+        :value="`${formatNumber(attempt.rawScore, locale)} / ${formatNumber(attempt.maxScore, locale)}`"
+      />
+      <AppMetricCard
+        :label="actT('completionPercentLabel')"
+        :value="formatPercent(attempt.percentage, locale)"
+        :description="`${actT('passingThresholdLabel')}: ${formatPercent(attempt.passingScorePercent ?? 60, locale)}`"
+      />
+    </AppMetricGrid>
 
     <p
       v-if="!attempt.canRevealAnswers && !canReview && !isPendingPublication"
@@ -372,46 +367,10 @@ function regrade() {
         </li>
       </ul>
     </section>
-  </div>
+  </AppEntityPage>
 </template>
 
 <style scoped>
-.uact-result-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-20);
-  color: var(--text-1);
-}
-
-.uact-result-panel__header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--space-16);
-  flex-wrap: wrap;
-}
-
-.uact-result-panel__title {
-  margin: 0;
-  font-size: var(--type-h1-size);
-  font-weight: var(--type-h1-weight);
-  line-height: var(--type-h1-line);
-}
-
-.uact-result-panel__meta {
-  margin: var(--space-4) 0 0;
-  color: var(--text-2);
-  font-size: var(--type-body-large-size);
-  font-weight: var(--type-body-large-weight);
-  line-height: var(--type-body-large-line);
-}
-
-.uact-result-panel__badges {
-  display: flex;
-  gap: var(--space-8);
-  flex-wrap: wrap;
-}
-
 .uact-result-panel__notice {
   margin: 0;
   padding: var(--space-12) var(--space-16);
@@ -425,35 +384,6 @@ function regrade() {
 
 .uact-result-panel__notice--warn {
   border-color: var(--warning);
-}
-
-.uact-result-panel__stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: var(--space-12);
-}
-
-.uact-stat-card {
-  padding: var(--space-12) var(--space-16);
-  border-radius: var(--radius-control-s);
-  background: var(--surface-2);
-  border: var(--control-stroke) solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.uact-stat-card__value {
-  font-size: var(--type-h1-size);
-  line-height: var(--type-h1-line);
-  font-weight: var(--type-h1-weight);
-}
-
-.uact-stat-card__label {
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  line-height: var(--type-body-small-line);
-  color: var(--text-2);
 }
 
 .uact-result-panel__breakdown {

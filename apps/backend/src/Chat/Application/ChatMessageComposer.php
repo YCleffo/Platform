@@ -44,7 +44,7 @@ final readonly class ChatMessageComposer
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
-        $member = $this->access->assertRoomMember($orgId, $rid, $personId);
+        $member = $this->access->assertRoomMember($identity, $orgId, $rid);
 
         if (!$member['canWrite']) {
             throw new HttpError(403, 'room_read_only');
@@ -94,7 +94,7 @@ final readonly class ChatMessageComposer
                    AND NOT EXISTS (SELECT 1 FROM chat.message_deletions d WHERE d.message_id = m.id AND d.person_id = CAST(:person AS uuid))',
                 [':id' => $forwardedMsgId, ':org' => $orgId, ':person' => $personId],
             )->queryOne();
-            if (!is_array($src)) {
+            if (!is_array($src) || !$this->access->visibility->allows($identity->accountId, $personId, $orgId, (string) $src['roomId'])) {
                 throw new HttpError(404, 'forwarded_message_not_found');
             }
             $rawSrcBody = $src['body'] ?? null;

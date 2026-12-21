@@ -1,5 +1,17 @@
-import type { DeviceAction } from './api';
+import type { Device, DeviceAction } from './api';
 import { educationCopy } from '../i18n';
+
+export function deviceTitle(
+  device: Pick<Device, 'name' | 'number'>,
+  translate: (key: string, values?: Record<string, string>) => string,
+  compact = false,
+): string {
+  const name = device.name.trim();
+  const number = device.number.trim();
+  if (!number || (compact && name)) return name || translate('education.unnamedComputer');
+  const label = translate('education.computerNumber', { number });
+  return name ? `${label} · ${name}` : label;
+}
 
 const fallbackLabels = {
   deviceCommand: 'otherDeviceCommand',

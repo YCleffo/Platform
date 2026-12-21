@@ -1,3 +1,8 @@
+import { createPinia, disposePinia } from 'pinia';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { coreAdminSession } from '@/core/admin/session';
+import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
+import { workspaceApi } from '@/shared/api/workspaceApi';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { i18n } from '@/shared/i18n';
 import { ref } from 'vue';
@@ -73,14 +78,39 @@ vi.mock('../i18n', () => ({
 }));
 
 const wrappers: VueWrapper[] = [];
+let pinia: ReturnType<typeof createPinia>;
 
 async function openRoute(path: string) {
+  coreAdminSession.set({
+    accessToken: 'access',
+    refreshToken: 'refresh',
+    accessExpiresAt: '',
+    sessionExpiresAt: '',
+    sessionId: 'education',
+  });
+  pinia = createPinia();
+  const auth = useAdminAuthStore(pinia);
+  auth.status = 'authenticated';
+  auth.identity = {
+    account: { id: 'account', personId: 'person-1' },
+    roles: [],
+    permissions: ['activity.use', 'activity.create', 'activity.review', 'activity.assign'],
+    locale: 'en-US',
+    timezone: 'UTC',
+    sessionId: 'education',
+  };
+  vi.spyOn(workspaceApi, 'listOperations').mockResolvedValue({
+    items: [],
+    activeCount: 0,
+    total: 0,
+  });
+  useOperationsCenter(pinia).setOrganizationId('org-1');
   const router = createRouter({ history: createMemoryHistory(), routes: educationRoutes });
   await router.push(path);
   const outlet = { template: '<RouterView />' };
   const shell = mount(RouterView, {
     global: {
-      plugins: [i18n, router],
+      plugins: [pinia, i18n, router],
       stubs: { EducationLayout: outlet, StudentLayout: outlet },
     },
   });
@@ -90,6 +120,8 @@ async function openRoute(path: string) {
 
 afterEach(() => {
   wrappers.splice(0).forEach((w) => w.unmount());
+  if (pinia) disposePinia(pinia);
+  coreAdminSession.clear();
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
@@ -99,6 +131,7 @@ describe('Assessment Studio Components', () => {
     const mockItems: ActivityItem[] = [
       {
         id: 'asm-1',
+        authorPersonId: 'person-1',
         pluginCode: 'platform-assessment',
         pluginTitle: 'Assessment',
         category: 'assessment',
@@ -119,6 +152,7 @@ describe('Assessment Studio Components', () => {
       },
       {
         id: 'asm-2',
+        authorPersonId: 'person-1',
         pluginCode: 'platform-assessment',
         pluginTitle: 'Assessment',
         category: 'assessment',
@@ -172,6 +206,21 @@ describe('Assessment Studio Components', () => {
     expect(router.currentRoute.value.name).toBe('education-assessment-create');
   });
 
+  it('removes authoring, review and assignment actions as soon as the role changes', async () => {
+    const { wrapper } = await openAssessmentList();
+    expect(wrapper.text()).toContain(actT('publishAssessment'));
+    expect(wrapper.text()).toContain(actT('editAssessment'));
+    expect(wrapper.text()).toContain(actT('assignAssessment'));
+    expect(wrapper.text()).toContain('education.reviewAttempts');
+    useAdminAuthStore(pinia).identity!.permissions = ['activity.use'];
+    await flushPromises();
+    expect(wrapper.text()).not.toContain(actT('publishAssessment'));
+    expect(wrapper.text()).not.toContain(actT('editAssessment'));
+    expect(wrapper.text()).not.toContain(actT('assignAssessment'));
+    expect(wrapper.text()).not.toContain('education.reviewAttempts');
+    expect(wrapper.text()).toContain('Python Basics Test');
+  });
+
   it('checks the selected group only, discards stale reads and checks again after a lost assignment response', async () => {
     vi.spyOn(educationApi, 'groups').mockResolvedValue({
       items: ['a', 'b'].map((id) => ({ id, name: id, archivedAt: null })),
@@ -210,7 +259,7 @@ describe('Assessment Studio Components', () => {
       '/activity/assignments?targetId=b&activityId=asm-1',
       expect.objectContaining({
         method: 'GET',
-        headers: { 'X-Education-Organization': 'org-1' },
+        headers: { 'X-Platform-Organization': 'org-1' },
       }),
     );
     stale({ items: [previous] });
@@ -278,6 +327,7 @@ describe('Assessment Studio Components', () => {
   it('AssessmentEditorView supports all 8 question types, unique option IDs, duplication, preview, and published immutability', async () => {
     vi.mocked(activityApi.getActivity).mockResolvedValue({
       id: 'asm-pub-1',
+      authorPersonId: 'person-1',
       pluginCode: 'platform-assessment',
       pluginTitle: 'Assessment',
       category: 'assessment',

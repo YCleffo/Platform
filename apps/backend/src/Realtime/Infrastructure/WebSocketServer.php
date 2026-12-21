@@ -378,7 +378,11 @@ final class WebSocketServer
                 continue;
             }
             if ($opcode === 0x1 || $opcode === 0x2) { // Text/Binary
-                $this->handleJsonCommand($cid, $payload);
+                try {
+                    $this->handleJsonCommand($cid, $payload);
+                } catch (Throwable) {
+                    $this->authorizationUnavailable($cid);
+                }
             }
         }
     }
@@ -386,8 +390,7 @@ final class WebSocketServer
     private function performHandshake(int $cid, string $rawHeaders): void
     {
         if (!$this->redisReady) {
-            @fwrite($this->clients[$cid]['socket'], "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
-            $this->dropClient($cid);
+            $this->authorizationUnavailable($cid);
             return;
         }
         $lines = explode("\r\n", $rawHeaders);
@@ -425,7 +428,12 @@ final class WebSocketServer
             return;
         }
 
-        $verified = $this->realtime->verifyWsTicket($ticket);
+        try {
+            $verified = $this->realtime->verifyWsTicket($ticket);
+        } catch (Throwable) {
+            $this->authorizationUnavailable($cid);
+            return;
+        }
         if ($verified === null) {
             @fwrite($this->clients[$cid]['socket'], "HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain\r\n\r\ninvalid_ticket");
             $this->dropClient($cid);
@@ -642,21 +650,48 @@ final class WebSocketServer
         }
 
         $roomRecipients = null;
-        if (str_starts_with($channel, 'room:')) {
-            $messageId = in_array($eventType, ['chat.message.created', 'chat.message.updated'], true)
+        $room = str_starts_with($channel, 'room:') ? substr($channel, 5) : null;
+        $messageEvent = in_array($eventType, RealtimeService::MESSAGE_EVENTS, true);
+        if ($messageEvent && ($room === null || ($payload['roomId'] ?? null) !== $room)) {
+            return;
+        }
+        if (in_array($eventType, ['chat.room.created', 'chat.room.updated', 'chat.draft.updated', 'chat.message.deleted'], true)) {
+            $eventRoom = $payload['roomId'] ?? null;
+            if (!is_string($eventRoom) || ($room !== null && $room !== $eventRoom)) {
+                return;
+            }
+            $room = $eventRoom;
+        }
+        if ($room !== null) {
+            $messageId = $messageEvent
                 ? (string) ($event['aggregateId'] ?? '') : null;
             try {
-                $roomRecipients = $this->realtime->roomEventRecipients($org, substr($channel, 5), $messageId);
+                $roomRecipients = $this->authorizer->roomEventRecipients($org, $room, $messageId);
             } catch (Throwable) {
+                foreach ($this->clients as $cid => $client) {
+                    if ($client['org'] === $org && isset($client['channels'][$channel])) {
+                        $this->authorizationUnavailable($cid);
+                    }
+                }
                 return;
             }
         }
-        $targetAccount = (str_starts_with($eventType, 'notification.') || str_starts_with($eventType, 'notifications.'))
-            ? ($payload['targetAccountId'] ?? null) : null;
+        $notificationEvent = str_starts_with($eventType, 'notification.') || str_starts_with($eventType, 'notifications.');
+        $chatEvent = $roomRecipients === null && (str_starts_with($eventType, 'chat.')
+            || ($notificationEvent && (($payload['category'] ?? null) === 'message' || ($payload['action'] ?? null) === 'room_read')));
+        $resource = RealtimeService::privateResource($eventType, $payload);
+        if (($notificationEvent || $chatEvent || $resource !== null) && !str_starts_with($channel, 'user:')) {
+            return;
+        }
+        $targetAccount = $notificationEvent ? ($payload['targetAccountId'] ?? null) : null;
         $event = RealtimeService::clientEvent($event);
-        $requiresResourceAccess = $roomRecipients !== null || str_starts_with($channel, 'activity:')
+        $workspaceEvent = str_starts_with($eventType, 'workspace.');
+        $requiresResourceAccess = $workspaceEvent || $resource !== null || $notificationEvent || $chatEvent
+            || !$isEphemeral || $roomRecipients !== null || str_starts_with($channel, 'activity:')
             || str_starts_with($channel, 'assessment:');
         $authorized = [];
+        $moduleAllowed = [];
+        $resourceAllowed = [];
 
         foreach (array_keys($this->clients) as $cid) {
             if (!isset($this->clients[$cid])) {
@@ -670,13 +705,45 @@ final class WebSocketServer
                 continue;
             }
             if ((is_string($targetAccount) && $client['accountId'] !== $targetAccount)
-                || ($roomRecipients !== null && !isset($roomRecipients[$client['personId']]))
+                || ($roomRecipients !== null && !in_array($client['accountId'], $roomRecipients[$client['personId']] ?? [], true))
                 || ($targets !== null && !in_array($client['personId'], $targets, true))) {
                 continue;
             }
             if ($requiresResourceAccess) {
                 $accessKey = $client['accountId'] . ':' . $client['personId'];
-                $authorized[$accessKey] ??= $this->authorizer->canSubscribe($client['accountId'], $client['personId'], $org, $channel);
+                try {
+                    // Room recipients include the current account and realtime grant, queried once for the whole room.
+                    $authorized[$accessKey] ??= ($roomRecipients !== null && str_starts_with($channel, 'room:'))
+                        || $this->authorizer->canSubscribe($client['accountId'], $client['personId'], $org, $channel);
+                    if ($authorized[$accessKey] && $resource !== null) {
+                        $resourceAllowed[$accessKey] ??= in_array(
+                            $resource['id'],
+                            $this->authorizer->visibleResourceIds(
+                                $client['accountId'],
+                                $client['personId'],
+                                $org,
+                                $resource['type'],
+                                [$resource['id']],
+                            ),
+                            true,
+                        );
+                        if (!$resourceAllowed[$accessKey]) {
+                            continue;
+                        }
+                    }
+                    if ($authorized[$accessKey] && ($workspaceEvent || $notificationEvent || $chatEvent)) {
+                        $moduleAllowed[$accessKey] ??= (!$workspaceEvent || $this->authorizer->canReceiveWorkspaceEvents($client['accountId']))
+                            && (!$notificationEvent || $this->authorizer->canReceiveNotificationEvents($client['accountId']))
+                            && (!$chatEvent || $this->authorizer->canReceiveChatEvents($client['accountId']));
+                        if (!$moduleAllowed[$accessKey]) {
+                            // Keep the user's other authorized events on the same connection.
+                            continue;
+                        }
+                    }
+                } catch (Throwable) {
+                    $this->authorizationUnavailable($cid);
+                    continue;
+                }
                 if (!$authorized[$accessKey]) {
                     unset($this->clients[$cid]['channels'][$channel]);
                     $this->sendJson($cid, ['type' => 'unsubscribed', 'channel' => $channel, 'reason' => 'access_revoked']);
@@ -708,7 +775,7 @@ final class WebSocketServer
             $this->clients[$cid]['lastAuthCheckAt'] = $now;
 
             try {
-                if (!$this->realtime->isConnectionStillAuthorized($client['accountId'], $client['personId'], $client['sessionId'], $client['org'])) {
+                if (!$this->authorizer->canConnect($client['accountId'], $client['personId'], $client['sessionId'], $client['org'])) {
                     $this->closeClientWithCode($cid, 4001, 'session_revoked', 'session_revoked');
                     continue;
                 }
@@ -721,9 +788,23 @@ final class WebSocketServer
                     }
                 }
             } catch (Throwable) {
-                // Transient DB hiccup: do not mass-disconnect healthy clients; retry on next sweep
+                $this->authorizationUnavailable($cid);
             }
         }
+    }
+
+    private function authorizationUnavailable(int $cid): void
+    {
+        if (!isset($this->clients[$cid])) {
+            return;
+        }
+        if (!$this->clients[$cid]['handshaked']) {
+            @fwrite($this->clients[$cid]['socket'], "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+            $this->dropClient($cid);
+            return;
+        }
+        // A temporary issuer or storage outage requires a new ticket, not a new sign-in.
+        $this->closeClientWithCode($cid, 1013, 'authorization_unavailable');
     }
 
     private function recordSeenSeq(int $cid, int $seq): bool
@@ -745,6 +826,10 @@ final class WebSocketServer
     {
         if (!isset($this->clients[$cid])) {
             return;
+        }
+        if ($code === 4001 || $code === 1013) {
+            // Buffered application data may no longer be delivered to this peer.
+            $this->clients[$cid]['writeBuffer'] = '';
         }
         if ($errorCode !== null) {
             $this->sendJson($cid, ['type' => 'error', 'code' => $errorCode]);

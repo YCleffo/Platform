@@ -2,20 +2,28 @@
 
 declare(strict_types=1);
 
+use App\Core\Account\Application\AccountRepository;
 use App\DeviceManagement\Application\DeviceStore;
+use App\DeviceManagement\Application\DeviceSyncAccess;
 use App\DeviceManagement\Application\Mutation;
 use App\DeviceManagement\Infrastructure\DeviceMutation;
 use App\DeviceManagement\Infrastructure\PostgresDeviceStore;
+use App\DeviceManagement\Infrastructure\PostgresDeviceSyncAccess;
+use App\Storage\Application\StorageStore;
+use Yiisoft\Definitions\Reference;
 
 if (!class_exists(PostgresDeviceStore::class)) {
     return [];
 }
 return [
+    DeviceSyncAccess::class => ['class' => PostgresDeviceSyncAccess::class],
     DeviceStore::class => [
         'class' => PostgresDeviceStore::class,
         '__construct()' => [
+            'accounts' => Reference::to(AccountRepository::class),
             'realtime' => \Yiisoft\Definitions\Reference::to(\App\Realtime\Application\RealtimeService::class),
             'notifications' => \Yiisoft\Definitions\Reference::to(\App\Notifications\Application\NotificationsService::class),
+            'storage' => interface_exists(StorageStore::class) ? Reference::to(StorageStore::class) : null,
         ],
     ],
     Mutation::class => ['class' => DeviceMutation::class],

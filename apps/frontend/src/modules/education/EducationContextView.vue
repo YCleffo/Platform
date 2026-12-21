@@ -11,12 +11,10 @@ import { educationApi } from './api';
 import { educationContexts, educationLanding } from './contexts';
 import type { EducationContext } from './educationTypes';
 import { coreAdminSession } from '@/core/admin/session';
-import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 const { stateError } = useEducationFeedback();
 
 const { t } = useEducationI18n();
 const router = useRouter();
-const auth = useAdminAuthStore();
 const data = shallowRef<EducationContext | null>(null);
 const error = shallowRef<unknown>(null);
 const loading = ref(false);
@@ -80,11 +78,5 @@ onScopeDispose(() => {
         {{ t('education.activateParentInvitation') }}
       </RouterLink>
     </nav>
-    <AppButton
-      variant="ghost"
-      @click="auth.logout().then(() => router.replace('/education/login'))"
-    >
-      {{ t('education.signOut') }}
-    </AppButton>
   </AppPage>
 </template>

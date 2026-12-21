@@ -74,7 +74,7 @@ export const coreAdminHttp = {
       client.request<unknown>(path, options).then((payload) => unwrap<T>(payload, path)),
     );
   },
-  binary(path: string, headers: Record<string, string>, signal?: AbortSignal): Promise<Blob> {
+  binary(path: string, headers?: Record<string, string>, signal?: AbortSignal): Promise<Blob> {
     return scoped(() =>
       client.get<Blob>(path, { responseType: 'blob', headers, signal, retryTransient: false }),
     );

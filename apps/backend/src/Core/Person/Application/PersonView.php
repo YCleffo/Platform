@@ -17,6 +17,7 @@ final readonly class PersonView
         public string $createdAt,
         public string $updatedAt,
         public ?string $archivedAt,
+        public string $publicName,
         public ?string $jobTitle = null,
     ) {}
 

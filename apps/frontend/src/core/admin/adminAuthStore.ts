@@ -3,17 +3,20 @@ import { defineStore } from 'pinia';
 import { ApiError, SupersededOperationError } from '@/shared/api/errors';
 import {
   coreAdminAuth,
+  readCoreIdentity,
   type CoreAdminIdentity,
   type CoreAdminLoginResult,
   type CoreExternalProvider,
 } from '@/shared/api/core/adminAuth';
 import { coreAdminSession, type CoreAdminTokens } from '@/core/admin/session';
 import {
+  browserTab,
   currentBrowserTab,
   forgetBrowserSession,
   hasBrowserSession,
   rememberBrowserSession,
 } from './browserSession';
+import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { coreProfile, type CoreOwnProfile } from '@/shared/api/core/profile';
 import { coreAccount, type CorePreferences } from '@/shared/api/core/account';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
@@ -49,7 +52,12 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   const profile = ref<CoreOwnProfile | null>(null);
   const displayName = computed(() => {
     const person = profile.value?.person;
-    return person ? person.displayName || [person.givenName, person.familyName].join(' ') : null;
+    if (!person) return null;
+    return (
+      person.displayName?.trim() ||
+      [person.givenName, person.familyName].filter(Boolean).join(' ').trim() ||
+      null
+    );
   });
   const challengeToken = ref<string | null>(null);
   const restoreUnavailable = ref(false);
@@ -63,6 +71,7 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   let generation = 0;
   let pending: Operation | null = null;
   let restoring: Promise<void> | null = null;
+  let accessLoad: { controller: AbortController; promise: Promise<void> } | null = null;
   let profileLoad: { controller: AbortController; promise: Promise<CoreOwnProfile> } | null = null;
 
   function clearProfile(): void {
@@ -98,7 +107,8 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     if (profile.value) return Promise.resolve(profile.value);
     if (profileLoad) return profileLoad.promise;
     const controller = new AbortController();
-    const promise = coreProfile.get(controller.signal)
+    const promise = coreProfile
+      .get(controller.signal)
       .then((value) => {
         controller.signal.throwIfAborted();
         takeProfile(value);
@@ -118,6 +128,8 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   }
 
   function resetIdentity(): void {
+    accessLoad?.controller.abort();
+    accessLoad = null;
     preferenceChange.value?.abort();
     preferenceChange.value = null;
     status.value = 'anonymous';
@@ -134,6 +146,39 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
 
   function can(permission: string): boolean {
     return roles.value.includes('core.superadmin') || permissions.value.includes(permission);
+  }
+
+  function refreshAccess(options: { afterChange?: boolean } = {}): Promise<void> {
+    if (!isAuthenticated.value) return Promise.resolve();
+    if (accessLoad && !options.afterChange) return accessLoad.promise;
+    accessLoad?.controller.abort();
+    const controller = new AbortController();
+    const epoch = coreAdminSession.epoch();
+    const promise = coreAdminHttp
+      .get<unknown>('/auth/me', controller.signal)
+      .then(readCoreIdentity)
+      .then((me) => {
+        if (controller.signal.aborted || epoch !== coreAdminSession.epoch() || !identity.value)
+          return;
+        const { account, sessionId } = identity.value;
+        if (
+          me.sessionId !== sessionId ||
+          me.account.id !== account.id ||
+          me.account.personId !== account.personId ||
+          me.account.platformUserId !== account.platformUserId
+        ) {
+          coreAdminSession.notifyUnauthorized();
+          throw new SupersededOperationError();
+        }
+        // Preferences can be saved while a permission refresh is in flight.
+        identity.value.roles = me.roles;
+        identity.value.permissions = me.permissions;
+      })
+      .finally(() => {
+        if (accessLoad?.controller === controller) accessLoad = null;
+      });
+    accessLoad = { controller, promise };
+    return promise;
   }
 
   function begin(): Operation {
@@ -236,22 +281,42 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     return operation;
   }
 
-  async function login(identifier: string, password: string): Promise<void> {
+  async function signIn(
+    authenticate: (signal: AbortSignal) => Promise<CoreAdminLoginResult>,
+  ): Promise<void> {
     const operation = startSignIn();
     try {
-      await accept(
-        await coreAdminAuth.login(identifier.trim(), password, operation.controller.signal),
-        operation,
-      );
+      await accept(await authenticate(operation.controller.signal), operation);
     } catch (error) {
       if (current(operation)) {
         coreAdminSession.clear();
         resetIdentity();
+      } else if (error instanceof DOMException && error.name === 'AbortError') {
+        throw new SupersededOperationError();
       }
       throw error;
     } finally {
       if (current(operation)) pending = null;
     }
+  }
+
+  function login(identifier: string, password: string): Promise<void> {
+    return signIn((signal) => coreAdminAuth.login(identifier.trim(), password, signal));
+  }
+
+  function loginWithWorkspace(
+    platformUser: string,
+    issue: (tab: string, signal: AbortSignal) => Promise<void>,
+  ): Promise<void> {
+    return signIn(async (signal) => {
+      const tab = await browserTab();
+      signal.throwIfAborted();
+      if (!tab)
+        throw new ApiError(400, 'auth.browser.required', 'Secure browser session required.');
+      await issue(tab, signal);
+      signal.throwIfAborted();
+      return coreAdminAuth.workspaceLogin(platformUser, tab, signal);
+    });
   }
 
   async function continueChallenge(
@@ -279,53 +344,22 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     }
   }
 
-  async function loginWithPasskey(): Promise<void> {
-    const operation = startSignIn();
-    try {
-      const options = await coreAdminAuth.startPasskeyAuthentication(operation.controller.signal);
-      assertCurrent(operation);
-      const credential = await authenticatePasskey(options, operation.controller.signal);
-      assertCurrent(operation);
-      await accept(
-        await coreAdminAuth.completePasskeyAuthentication(credential, operation.controller.signal),
-        operation,
-      );
-    } catch (error) {
-      if (current(operation)) {
-        coreAdminSession.clear();
-        resetIdentity();
-      }
-      throw error;
-    } finally {
-      if (current(operation)) pending = null;
-    }
+  function loginWithPasskey(): Promise<void> {
+    return signIn(async (signal) => {
+      const options = await coreAdminAuth.startPasskeyAuthentication(signal);
+      signal.throwIfAborted();
+      const credential = await authenticatePasskey(options, signal);
+      signal.throwIfAborted();
+      return coreAdminAuth.completePasskeyAuthentication(credential, signal);
+    });
   }
 
-  async function completeExternalLogin(
+  function completeExternalLogin(
     provider: CoreExternalProvider,
     state: string,
     code: string,
   ): Promise<void> {
-    const operation = startSignIn();
-    try {
-      await accept(
-        await coreAdminAuth.completeExternalLogin(
-          provider,
-          state,
-          code,
-          operation.controller.signal,
-        ),
-        operation,
-      );
-    } catch (error) {
-      if (current(operation)) {
-        coreAdminSession.clear();
-        resetIdentity();
-      }
-      throw error;
-    } finally {
-      if (current(operation)) pending = null;
-    }
+    return signIn((signal) => coreAdminAuth.completeExternalLogin(provider, state, code, signal));
   }
 
   async function verifyMfa(code: string | null, recoveryCode: string | null): Promise<void> {
@@ -384,7 +418,9 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     permissions,
     roles,
     can,
+    refreshAccess,
     login,
+    loginWithWorkspace,
     restoreBrowserSession,
     loginWithPasskey,
     verifyMfa,

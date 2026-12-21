@@ -9,14 +9,9 @@ use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use ControlPlane\Identity\Application\AuthService;
-use ControlPlane\Identity\Security\ControlUserPrincipal;
-use ControlPlane\Identity\Security\DatabaseRateLimiter;
-use ControlPlane\Identity\Security\TokenCodec;
+use ControlPlane\Tests\Support\IdentityServices;
 use ControlPlane\Account\Authorization\AccountAuthorization;
 use ControlPlane\Billing\Application\IssueInvoice;
-use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory;
-use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasher;
 use Symfony\Component\Uid\Uuid;
 
 final class ConcurrencyTest extends TestCase
@@ -113,15 +108,52 @@ final class ConcurrencyTest extends TestCase
 
     public function testConcurrentVerificationAndRefreshAreSingleUse(): void
     {
-        $auth = $this->authService();
+        $services = new IdentityServices($this->connection);
         $correlation = Uuid::v7()->toRfc4122();
         $ipPart = bin2hex(random_bytes(4));
         $clientIp = '2001:db8::' . substr($ipPart, 0, 4) . ':' . substr($ipPart, 4, 4);
-        $registered = $auth->register('tokens-' . bin2hex(random_bytes(5)) . '@example.test', 'correct horse battery staple', $clientIp, $correlation);
+        $registered = $services->sessions->register('tokens-' . bin2hex(random_bytes(5)) . '@example.test', 'correct horse battery staple', $clientIp, $correlation);
         self::assertSame([0, 2], $this->race('verify', $registered['verification_token'], $correlation, $registered['verification_token'], $correlation));
-        $session = $auth->login('tokens-' . $this->emailSuffix($registered['user_id']), 'correct horse battery staple', $clientIp, 'PHPUnit', $correlation);
+        $session = $services->security->login('tokens-' . $this->emailSuffix($registered['user_id']), 'correct horse battery staple', $clientIp, 'PHPUnit', $correlation);
         self::assertSame([0, 2], $this->race('refresh', $session['refresh_token'], $correlation, $session['refresh_token'], $correlation));
         self::assertNotNull($this->connection->fetchOne('SELECT revoked_at FROM commercial.control_sessions WHERE control_user_id = ?', [$registered['user_id']]));
+    }
+
+    public function testLogoutAndRefreshOfTheSameCredentialPairCannotBothSucceed(): void
+    {
+        $services = new IdentityServices($this->connection);
+        $correlation = Uuid::v7()->toRfc4122();
+        $ip = '2001:db8::' . bin2hex(random_bytes(2)) . ':' . bin2hex(random_bytes(2));
+        $email = 'logout-' . bin2hex(random_bytes(6)) . '@example.test';
+        $password = 'correct horse battery staple';
+        $registered = $services->sessions->register($email, $password, $ip, $correlation);
+        $services->sessions->verifyEmail($registered['verification_token'], $correlation);
+        $session = $services->security->login($email, $password, $ip, 'PHPUnit', $correlation);
+        $principal = $services->sessions->authenticateAccessToken($session['access_token']);
+        $start = (string) (microtime(true) + 0.4);
+        $worker = __DIR__ . '/race-worker.php';
+        $logout = $this->launch($worker, 'logout', $session['access_token'], $correlation, $start);
+        $refresh = $this->launch($worker, 'refresh_during_logout', $session['refresh_token'], $correlation, $start);
+        $results = [$this->finish($logout), $this->finish($refresh)];
+
+        $state = $this->connection->fetchAssociative(<<<'SQL'
+SELECT s.generation, s.revoked_at, s.revoke_reason,
+       (SELECT count(*) FROM commercial.audit_events WHERE resource_id = s.id::text AND action = 'control_session.logout') AS logouts
+FROM commercial.control_sessions s WHERE s.id = ?
+SQL, [$principal->sessionId()]);
+        self::assertIsArray($state);
+        // Only a stale bearer or a revoked refresh returns 4. SQL errors must fail this test.
+        if ($state['revoked_at'] !== null) {
+            self::assertSame([0, 4], $results);
+            self::assertSame('logout', $state['revoke_reason']);
+            self::assertSame(0, (int) $state['generation']);
+            self::assertSame(1, (int) $state['logouts']);
+        } else {
+            self::assertSame([4, 0], $results);
+            self::assertNull($state['revoke_reason']);
+            self::assertSame(1, (int) $state['generation']);
+            self::assertSame(0, (int) $state['logouts']);
+        }
     }
 
     public function testConcurrentSubscriptionActivationProducesOneStableResult(): void
@@ -190,14 +222,6 @@ final class ConcurrencyTest extends TestCase
         $this->connection->executeStatement("INSERT INTO commercial.control_users (id, email, email_normalized, password_hash, status, email_verified_at, password_changed_at) VALUES (?, ?, ?, '!race-hash!', 'active', now(), now())", [$id, $email, strtolower($email)]);
 
         return $id;
-    }
-
-    private function authService(): AuthService
-    {
-        $tokens = new TokenCodec('test-only-control-token-secret-at-least-32-chars');
-        $factory = new PasswordHasherFactory([ControlUserPrincipal::class => ['algorithm' => 'auto']]);
-
-        return new AuthService($this->connection, new UserPasswordHasher($factory), $tokens, new DatabaseRateLimiter($this->connection, $tokens), 3600, 900, 2592000);
     }
 
     /** @return list<int> */

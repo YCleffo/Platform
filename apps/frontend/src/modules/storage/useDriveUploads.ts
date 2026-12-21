@@ -35,7 +35,7 @@ export function useDriveUploads(context: DriveUploadsContext) {
     uploadFiles.value = [];
     uploadError.value = '';
     if (currentUpload.value) {
-      void operations.cancelUpload(currentUpload.value.id);
+      currentUpload.value.cancel();
     } else {
       uploadController?.abort();
     }
@@ -147,6 +147,7 @@ export function useDriveUploads(context: DriveUploadsContext) {
   }
 
   return {
+    uploading: computed(() => currentUpload.value !== null),
     uploadProgress,
     uploadError,
     uploadFiles,

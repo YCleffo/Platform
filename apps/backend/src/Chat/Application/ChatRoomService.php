@@ -58,6 +58,13 @@ final readonly class ChatRoomService
         $where = 'r.organization_id = CAST(:org AS uuid) AND me.person_id = CAST(:person AS uuid) AND me.left_at IS NULL';
         $params = [':org' => $orgId, ':person' => $personId, ':limit' => $limit + 1, ':offset' => $offset];
 
+        $directory = $this->access->visibility->directory(
+            $identity->accountId,
+            $personId,
+            $orgId,
+            pattern: $search === '' ? null : ChatContactSearch::likePattern($search),
+        );
+        $params[':directory'] = json_encode($directory, JSON_THROW_ON_ERROR);
         if ($tab === 'archived') {
             $where .= ' AND (me.archived_at IS NOT NULL OR r.archived_at IS NOT NULL)';
         } else {
@@ -76,27 +83,24 @@ final readonly class ChatRoomService
             $params[':ctxId'] = $contextId;
         }
         if ($search !== '') {
-            $where .= " AND (
-                r.title ILIKE :q ESCAPE '!'
-                OR EXISTS (
-                    SELECT 1 FROM chat.active_members pm
-                    JOIN core.persons pp ON pp.id = pm.person_id
-                    WHERE pm.room_id = r.id AND pm.left_at IS NULL
-                      AND (
-                          pp.display_name ILIKE :q ESCAPE '!'
-                          OR pp.given_name ILIKE :q ESCAPE '!'
-                          OR pp.family_name ILIKE :q ESCAPE '!'
-                          OR CONCAT_WS(' ', pp.given_name, pp.family_name) ILIKE :q ESCAPE '!'
-                      )
-                )
-            )";
+            $where .= " AND (r.title ILIKE :q ESCAPE '!' OR peers.matched)";
             $params[':q'] = ChatContactSearch::likePattern($search);
         }
 
         $unreadFilter = $tab === 'unread' ? ' AND unread.cnt > 0' : '';
 
         $rows = $this->db->createCommand(
-            "SELECT
+            "WITH peers AS (
+                SELECT d.room, count(*)::int AS cnt, bool_or(d.matched) AS matched,
+                    (array_agg(d.person::text ORDER BY m.joined_at, d.person)
+                        FILTER (WHERE d.person <> CAST(:person AS uuid)))[1] AS person_id,
+                    (array_agg(d.name ORDER BY m.joined_at, d.person)
+                        FILTER (WHERE d.person <> CAST(:person AS uuid)))[1] AS name
+                FROM jsonb_to_recordset(CAST(:directory AS jsonb)) d(room uuid, person uuid, name text, matched boolean)
+                JOIN chat.active_members m ON m.room_id=d.room AND m.person_id=d.person
+                GROUP BY d.room
+            )
+             SELECT
                 r.id::text,
                 r.room_type AS \"roomType\",
                 r.title,
@@ -112,9 +116,9 @@ final readonly class ChatRoomService
                 me.pinned_order AS \"pinnedOrder\",
                 me.draft_text AS \"draftText\",
                 me.draft_reply_to_id::text AS \"draftReplyToId\",
-                COALESCE(mc.cnt, 0) AS \"memberCount\",
-                peer.person_id AS \"peerPersonId\",
-                peer.name AS \"peerName\",
+                peers.cnt AS \"memberCount\",
+                peers.person_id AS \"peerPersonId\",
+                peers.name AS \"peerName\",
                 lm.body AS \"lastMessageBody\",
                 lm.kind AS \"lastMessageKind\",
                 lm.created_at AS \"lastMessageAt\",
@@ -122,21 +126,7 @@ final readonly class ChatRoomService
                 COALESCE(unread.cnt, 0) AS \"unreadCount\"
              FROM chat.rooms r
              JOIN chat.active_members me ON me.room_id = r.id AND me.organization_id = r.organization_id
-             LEFT JOIN LATERAL (
-                SELECT count(*)::int AS cnt
-                FROM chat.active_members m2
-                WHERE m2.room_id = r.id AND m2.left_at IS NULL
-             ) mc ON true
-             LEFT JOIN LATERAL (
-                SELECT
-                    p2.person_id::text AS person_id,
-                    COALESCE(NULLIF(p.display_name, ''), CONCAT_WS(' ', p.given_name, p.family_name)) AS name
-                FROM chat.active_members p2
-                JOIN core.persons p ON p.id = p2.person_id
-                WHERE p2.room_id = r.id AND p2.left_at IS NULL AND p2.person_id <> CAST(:person AS uuid)
-                ORDER BY p2.joined_at ASC
-                LIMIT 1
-             ) peer ON true
+             JOIN peers ON peers.room=r.id
              LEFT JOIN LATERAL (
                 SELECT lm2.body, lm2.kind, lm2.created_at::text AS created_at, lm2.sender_person_id::text AS sender_person_id
                 FROM chat.visible_messages lm2
@@ -216,7 +206,8 @@ final readonly class ChatRoomService
             [':room' => $rid, ':org' => $orgId, ':person' => $personId],
         )->queryOne();
 
-        if (!is_array($room)) {
+        $directory = $this->access->visibility->directory($identity->accountId, $personId, $orgId, $rid);
+        if (!is_array($room) || $directory === []) {
             throw new HttpError(404, 'room_not_found');
         }
         $this->access->assertContext($room, $context);
@@ -224,18 +215,18 @@ final readonly class ChatRoomService
         $members = $this->db->createCommand(
             "SELECT
                 m.person_id::text AS \"personId\",
-                COALESCE(NULLIF(p.display_name, ''), NULLIF(CONCAT_WS(' ', p.given_name, p.family_name), ''), 'Member') AS name,
+                d.name,
                 m.role,
                 m.can_write AS \"canWrite\",
                 m.last_read_at::text AS \"lastReadAt\",
                 m.joined_at::text AS \"joinedAt\"
              FROM chat.active_members m
-             JOIN core.persons p ON p.id = m.person_id
+             JOIN jsonb_to_recordset(CAST(:directory AS jsonb)) d(person uuid, name text) ON d.person=m.person_id
              WHERE m.room_id = CAST(:room AS uuid)
                AND m.organization_id = CAST(:org AS uuid)
                AND m.left_at IS NULL
              ORDER BY m.role = 'owner' DESC, name ASC, m.person_id ASC",
-            [':room' => $rid, ':org' => $orgId],
+            [':room' => $rid, ':org' => $orgId, ':directory' => json_encode($directory, JSON_THROW_ON_ERROR)],
         )->queryAll();
 
         $presences = [];
@@ -324,7 +315,6 @@ final readonly class ChatRoomService
         if ($roomType === 'direct' && count($memberPersonIds) !== 1) {
             throw new HttpError(422, 'direct_requires_one_recipient');
         }
-        $this->access->assertActiveOrgMembers($orgId, $memberPersonIds);
 
         $rawCtxType = $input['contextType'] ?? null;
         $contextType = is_string($rawCtxType) && trim($rawCtxType) !== ''
@@ -352,19 +342,21 @@ final readonly class ChatRoomService
         }
 
         $allMembers = array_values(array_unique([$personId, ...$memberPersonIds]));
-        // For org channels without explicit member list, enroll active org members (capped at 500)
+        // Apply the same domain and account restrictions to bulk enrollment as to explicit recipients.
         if ($roomType === 'organization' && count($allMembers) === 1 && !empty($input['includeAllOrgMembers'])) {
-            $orgMembers = $this->db->createCommand(
-                "SELECT person_id::text FROM core.organization_memberships
-                 WHERE organization_id = CAST(:org AS uuid) AND status = 'active' LIMIT 500",
-                [':org' => $orgId],
-            )->queryColumn();
-            foreach ($orgMembers as $om) {
-                if (is_string($om)) {
-                    $allMembers[] = $om;
+            $offset = 0;
+            do {
+                $page = $this->contextPolicy->listAvailableContacts($identity, $orgId, limit: 100, offset: $offset);
+                foreach ($page as $contact) {
+                    if (($contact['contextType'] ?? null) !== 'student') {
+                        $allMembers[] = $contact['personId'];
+                        if (count($allMembers) >= 500) {
+                            break 2;
+                        }
+                    }
                 }
-            }
-            $allMembers = array_values(array_unique($allMembers));
+                $offset += count($page);
+            } while (count($page) === 100);
         }
 
         $rawKey = $input['clientKey'] ?? null;
@@ -388,11 +380,13 @@ final readonly class ChatRoomService
             $initialBody,
             $memberPersonIds,
         ): void {
+            $pairRoom = $roomType === 'direct'
+                || ($roomType === 'context' && $contextType === 'student' && count($memberPersonIds) === 1);
             $lockKey = null;
-            if ($roomType === 'direct') {
+            if ($pairRoom) {
                 $pair = [$personId, $memberPersonIds[0]];
                 sort($pair, SORT_STRING);
-                $lockKey = implode(':', $pair);
+                $lockKey = ($contextId === null ? '' : $contextId . ':') . implode(':', $pair);
             } elseif ($clientKey !== null) {
                 $lockKey = $personId . ':' . $clientKey;
             }
@@ -405,25 +399,33 @@ final readonly class ChatRoomService
 
             if ($clientKey !== null) {
                 $existing = $this->db->createCommand(
-                    'SELECT id::text FROM chat.rooms WHERE organization_id = CAST(:org AS uuid)
-                       AND created_by_person_id = CAST(:person AS uuid) AND client_key = :key',
+                    'SELECT id::text, room_type, context_type, context_id::text FROM chat.rooms
+                     WHERE organization_id=CAST(:org AS uuid)
+                       AND created_by_person_id=CAST(:person AS uuid) AND client_key=:key',
                     [':org' => $orgId, ':person' => $personId, ':key' => $clientKey],
-                )->queryScalar();
-                if (is_string($existing)) {
-                    $roomId = $existing;
+                )->queryOne();
+                if (is_array($existing)) {
+                    if ($existing['room_type'] !== $roomType || $existing['context_type'] !== $contextType
+                        || $existing['context_id'] !== $contextId) {
+                        throw new HttpError(403, 'chat_context_denied');
+                    }
+                    $roomId = (string) $existing['id'];
                     return;
                 }
             }
 
-            if ($roomType === 'direct') {
+            if ($pairRoom) {
                 $existing = $this->db->createCommand(
                     "SELECT r.id::text FROM chat.rooms r
                      JOIN chat.active_members actor ON actor.room_id = r.id AND actor.person_id = CAST(:actor AS uuid) AND actor.left_at IS NULL
                      JOIN chat.active_members peer ON peer.room_id = r.id AND peer.person_id = CAST(:peer AS uuid) AND peer.left_at IS NULL
-                     WHERE r.organization_id = CAST(:org AS uuid) AND r.room_type = 'direct' AND r.archived_at IS NULL
-                       AND (SELECT count(*) FROM chat.active_members m WHERE m.room_id = r.id AND m.left_at IS NULL) = 2
-                     ORDER BY r.last_activity_at DESC LIMIT 1",
-                    [':org' => $orgId, ':actor' => $personId, ':peer' => $memberPersonIds[0]],
+                     WHERE r.organization_id = CAST(:org AS uuid) AND r.room_type = :type AND r.archived_at IS NULL
+                       AND r.context_type IS NOT DISTINCT FROM CAST(:contextType AS text)
+                       AND r.context_id IS NOT DISTINCT FROM CAST(:contextId AS uuid)
+                       AND (SELECT count(*) FROM chat.members m WHERE m.room_id = r.id AND m.left_at IS NULL) = 2
+                     ORDER BY r.last_activity_at DESC, r.id DESC LIMIT 1",
+                    [':org' => $orgId, ':actor' => $personId, ':peer' => $memberPersonIds[0],
+                        ':type' => $roomType, ':contextType' => $contextType, ':contextId' => $contextId],
                 )->queryScalar();
                 if (is_string($existing)) {
                     $roomId = $existing;
@@ -492,7 +494,7 @@ final readonly class ChatRoomService
 
         $this->afterCommit->push($publishedEvents);
 
-        return $this->getRoom($identity, $orgId, $roomId);
+        return $this->getRoom($identity, $orgId, $roomId, $contextType === null ? [] : ['contextType' => $contextType, 'contextId' => $contextId]);
     }
 
     /**
@@ -514,9 +516,8 @@ final readonly class ChatRoomService
         if ($targetPid === $actorPersonId) {
             throw new HttpError(422, 'cannot_add_self');
         }
-        $this->access->assertActiveOrgMembers($orgId, [$targetPid]);
 
-        $member = $this->access->assertRoomMember($orgId, $rid, $actorPersonId);
+        $member = $this->access->assertRoomMember($identity, $orgId, $rid);
         $isModerator = in_array($member['role'], ['owner', 'admin', 'moderator'], true)
             || $this->permissions->hasPermission($identity->accountId, 'chat.manage');
         if (!$isModerator) {
@@ -610,7 +611,7 @@ final readonly class ChatRoomService
                 'SELECT room_type FROM chat.rooms WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid) FOR UPDATE',
                 [':room' => $room, ':org' => $org],
             )->queryScalar();
-            $member = $this->access->assertRoomMember($org, $room, $person);
+            $member = $this->access->assertRoomMember($identity, $org, $room);
             if ($kind === 'direct' || $member['role'] !== 'owner' || $target === $person) {
                 throw new HttpError(403, 'cannot_update_member');
             }
@@ -659,10 +660,10 @@ final readonly class ChatRoomService
             return ['removed' => true, 'roomId' => $rid, 'personId' => $targetPid];
         }
 
-        $member = $this->access->assertRoomMember($orgId, $rid, $actorPersonId);
+        $member = $this->access->assertRoomMember($identity, $orgId, $rid);
         $isModerator = in_array($member['role'], ['owner', 'admin', 'moderator'], true)
             || $this->permissions->hasPermission($identity->accountId, 'chat.manage');
-        $targetMembership = $this->access->assertRoomMember($orgId, $rid, $targetPid);
+        $targetMembership = $this->access->memberState($orgId, $rid, $targetPid);
         if (!$isModerator || $targetMembership['role'] === 'owner'
             || ($targetMembership['role'] === 'admin' && $member['role'] === 'moderator')) {
             throw new HttpError(403, 'cannot_remove_member');
@@ -687,7 +688,7 @@ final readonly class ChatRoomService
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
-        $this->access->assertRoomMember($orgId, $rid, $personId);
+        $this->access->assertRoomMember($identity, $orgId, $rid);
 
         $this->revokeMemberAccess($orgId, $rid, $personId, $identity->accountId, $personId);
         return ['left' => true, 'roomId' => $rid, 'personId' => $personId];
@@ -788,7 +789,7 @@ final readonly class ChatRoomService
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
-        $this->access->assertRoomMember($orgId, $rid, $personId);
+        $this->access->assertRoomMember($identity, $orgId, $rid);
 
         if (array_key_exists('archived', $input)) {
             $this->db->createCommand(

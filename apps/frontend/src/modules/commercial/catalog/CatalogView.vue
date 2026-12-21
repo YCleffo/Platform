@@ -26,7 +26,7 @@ const offers = computed(() => latestPlans(plans.value));
     @retry="load"
   >
     <template #loading>
-      <div class="catalog__grid">
+      <div class="app-card-grid">
         <AppCard
           v-for="i in 3"
           :key="i"
@@ -40,7 +40,7 @@ const offers = computed(() => latestPlans(plans.value));
       </div>
     </template>
 
-    <div class="catalog__grid">
+    <div class="app-card-grid">
       <PlanCard
         v-for="plan in offers"
         :key="plan.id"
@@ -51,25 +51,3 @@ const offers = computed(() => latestPlans(plans.value));
     </div>
   </AppCollectionPage>
 </template>
-
-<style scoped>
-.catalog__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-16);
-  min-width: 0;
-}
-
-@media (min-width: 768px) {
-  .catalog__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-20);
-  }
-}
-
-@media (min-width: 1024px) {
-  .catalog__grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-</style>

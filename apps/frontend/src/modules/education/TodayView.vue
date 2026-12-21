@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppLinkSection from '@/shared/ui/surfaces/AppLinkSection.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
@@ -17,6 +18,7 @@ import { useEducationWorkspace } from './workspace';
 import type { Lesson } from './educationTypes';
 import { educationApi } from './api';
 import { useEducationI18n } from './i18n';
+import { useEducationNavigation } from './secondaryNavigation';
 import { useEducationFeedback, useEducationResource } from './resources';
 import { educationStatusVariant, lessonDisplayStatus } from './status';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
@@ -67,6 +69,7 @@ interface DashboardUpcomingLesson {
 
 const workspace = useEducationWorkspace();
 const { t, locale, students } = useEducationI18n();
+const { canOpen } = useEducationNavigation();
 const selected = ref(workspace.header!.date);
 watch(
   () => workspace.header?.date,
@@ -105,15 +108,20 @@ const educationWidgetData = computed(() => {
 });
 
 const currentGroups = computed(() =>
-  (educationWidgetData.value.currentGroups ?? []).map((group) => ({
-    id: group.id,
-    title: group.name,
-    description: students(group.studentCount),
-    to: `/groups/${group.id}`,
-  })),
+  (canOpen('education-people') ? (educationWidgetData.value.currentGroups ?? []) : []).map(
+    (group) => ({
+      id: group.id,
+      title: group.name,
+      description: students(group.studentCount),
+      to: `/groups/${group.id}`,
+    }),
+  ),
 );
 const pendingReviews = computed(() =>
-  (educationWidgetData.value.pendingReviews ?? []).map((review) => ({
+  (canOpen('education-homework-review')
+    ? (educationWidgetData.value.pendingReviews ?? [])
+    : []
+  ).map((review) => ({
     id: review.submissionId,
     title: review.assignmentTitle,
     description: t(`education.homework${review.state}`),
@@ -121,10 +129,13 @@ const pendingReviews = computed(() =>
   })),
 );
 const pendingManualGrading = computed(() =>
-  (educationWidgetData.value.pendingManualGrading ?? []).map((attempt) => ({
+  (canOpen('education-assessment-results')
+    ? (educationWidgetData.value.pendingManualGrading ?? [])
+    : []
+  ).map((attempt) => ({
     id: attempt.attemptId,
     title: attempt.activityTitle,
-    description: attempt.studentName,
+    description: personLabel(attempt.studentName),
     to: `/assessments/${attempt.activityId}/results/${attempt.attemptId}`,
   })),
 );
@@ -137,6 +148,7 @@ const upcomingLessons = computed(() =>
   })),
 );
 const recentNotifications = computed(() => {
+  if (!canOpen('education-notifications')) return [];
   const widget = dashboard.value?.widgets.find((w) => w.id === 'notifications.unread') as
     { data?: { items?: DashboardNotificationItem[] } } | undefined;
   return (widget?.data?.items ?? []).map((item) => ({
@@ -154,14 +166,16 @@ const hasSecondary = computed(
     recentNotifications.value.length,
 );
 
-const quick = [
-  { key: 'currentLesson', path: '/lessons/current', icon: 'chevron-right' },
-  { key: 'createLesson', path: '/lessons/new', icon: 'plus' },
-  { key: 'createGroup', path: '/groups/new', icon: 'people' },
-  { key: 'addStudent', path: '/students/new', icon: 'user-plus' },
-  { key: 'uploadMaterials', path: '/materials/upload', icon: 'upload' },
-  { key: 'writeMessage', path: '/messages/new', icon: 'message' },
-];
+const quick = computed(() =>
+  [
+    { key: 'currentLesson', route: 'education-current-lesson', icon: 'chevron-right' },
+    { key: 'createLesson', route: 'education-create-lesson', icon: 'plus' },
+    { key: 'createGroup', route: 'education-create-group', icon: 'people' },
+    { key: 'addStudent', route: 'education-enroll-student', icon: 'user-plus' },
+    { key: 'uploadMaterials', route: 'education-upload-material', icon: 'upload' },
+    { key: 'writeMessage', route: 'education-create-message', icon: 'message' },
+  ].filter((item) => canOpen(item.route)),
+);
 function time(value: string): string {
   return formatZonedTime(value, locale.value, workspace.header!.timezone);
 }
@@ -196,6 +210,7 @@ const dateLine = computed(() =>
     <template #header>
       <AppPageHeader
         class="edu-greeting"
+        keep-title-in-page
         inline-actions
         :title="`${t(`education.${workspace.header!.greeting}`)}${workspace.header!.displayName ? `, ${workspace.header!.displayName}` : ''}!`"
       >
@@ -394,8 +409,8 @@ const dateLine = computed(() =>
               <template #start>
                 <AppButton
                   v-for="item in quick"
-                  :key="item.path"
-                  :to="item.path"
+                  :key="item.route"
+                  :to="{ name: item.route }"
                   class="edu-quick__action"
                   :data-action="item.key"
                   :leading-icon="item.icon"

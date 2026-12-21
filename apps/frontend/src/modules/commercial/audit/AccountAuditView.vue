@@ -3,8 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { codeLabel } from '@/shared/i18n/codeLabel';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import AppStructuredData from '@/shared/ui/surfaces/AppStructuredData.vue';
+import AppRecordDetailsDialog from '@/shared/ui/overlays/AppRecordDetailsDialog.vue';
 import AppAuditFilters, { type AuditOutcomeFilter } from '@/shared/ui/data/AppAuditFilters.vue';
 import AppTableToolbar from '@/shared/ui/data/AppTableToolbar.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
@@ -236,16 +235,12 @@ watch([accountId, sessionEpoch], resetFilters, { immediate: true, flush: 'sync' 
       </template>
     </AppDataTable>
     <template #overlays>
-      <AppDialog
+      <AppRecordDetailsDialog
         :model-value="!!details"
         :title="t('audit.metadata')"
+        :data="details?.metadata"
         @update:model-value="details = null"
-      >
-        <AppStructuredData
-          v-if="details"
-          :data="details.metadata"
-        />
-      </AppDialog>
+      />
     </template>
     <template
       v-if="moreError"

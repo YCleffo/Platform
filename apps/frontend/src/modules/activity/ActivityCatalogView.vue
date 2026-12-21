@@ -1,73 +1,109 @@
 <script setup lang="ts">
-import { chatApi } from '@/modules/chat/chatApi';
-import { onMounted, onScopeDispose, ref } from 'vue';
-import { useRouter } from 'vue-router';
-import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { computed, ref, shallowRef, watch } from 'vue';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
+import {
+  useOrganizationMutation,
+  useOrganizationResource,
+} from '@/shared/composables/useOrganizationResource';
+import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
 import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import { i18n } from '@/shared/i18n';
-import { useToast } from '@/shared/composables/useToast';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
-import { activityApi, type ActivityAnalytics, type ActivityItem } from './activityApi';
+import AppMetricCard from '@/shared/ui/data/AppMetricCard.vue';
+import AppMetricGrid from '@/shared/ui/data/AppMetricGrid.vue';
+import { activityApi, type ActivityAnalytics } from './activityApi';
+import { useActivityWorkspace } from './activityAccess';
 import { actT } from './activityI18n';
 
-const router = useRouter();
 const { locale } = i18n.global;
-const toast = useToast();
-const orgId = ref('');
-const loading = ref(true);
-const loadError = ref('');
-const items = ref<ActivityItem[]>([]);
+const { organizationId, canUse, canCreate, canEdit, context } = useActivityWorkspace();
+const organization = computed(() => (canUse.value ? organizationId.value : ''));
+const search = ref('');
+const submitted = ref('');
 const offset = ref(0);
 const limit = 24;
-const nextOffset = ref<number | null>(null);
-let activeRequest: AbortController | undefined;
-const analytics = ref<ActivityAnalytics | null>(null);
+const analytics = shallowRef<ActivityAnalytics | null>(null);
+watch(
+  [organization, coreAdminSessionEpoch],
+  () => {
+    analytics.value = null;
+    search.value = '';
+    submitted.value = '';
+    offset.value = 0;
+  },
+  { flush: 'sync' },
+);
 
-async function loadAll(targetOffset = offset.value): Promise<void> {
-  activeRequest?.abort();
-  const request = new AbortController();
-  activeRequest = request;
-  loading.value = true;
-  loadError.value = '';
-  try {
-    if (!orgId.value) {
-      const ctx = await chatApi.listOrganizations();
-      if (request.signal.aborted || !ctx.items[0]) return;
-      orgId.value = ctx.items[0].id;
-    }
-    const [actRes, anaRes] = await Promise.all([
-      activityApi.listActivities(orgId.value, { offset: targetOffset, limit }, request.signal),
-      analytics.value ?? activityApi.analytics(orgId.value),
+const collection = useOrganizationResource(
+  () => organization.value,
+  async (org, signal) => {
+    const params = {
+      offset: offset.value,
+      limit,
+      ...(submitted.value ? { q: submitted.value } : {}),
+    };
+    const [page, stats] = await Promise.all([
+      activityApi.listActivities(org, params, signal),
+      analytics.value ?? activityApi.analytics(org, undefined, signal),
     ]);
-    if (request.signal.aborted) return;
-    items.value = actRes.items;
-    offset.value = actRes.offset;
-    nextOffset.value = actRes.nextOffset;
-    analytics.value = anaRes;
-  } catch (caught) {
-    if (!request.signal.aborted) loadError.value = resolveErrorMessage(caught);
-  } finally {
-    if (!request.signal.aborted) loading.value = false;
-  }
-}
+    return { page, stats };
+  },
+);
+const mutation = useOrganizationMutation(
+  () => organization.value,
+  () => canCreate.value,
+);
+const { busy: duplicating } = mutation;
+watch(collection.data, (result) => {
+  if (!result) return;
+  analytics.value = result.stats;
+  offset.value = result.page.offset;
+  mutation.uncertain.value = false;
+  mutation.error.value = null;
+});
+const items = computed(() => collection.data.value?.page.items ?? []);
+const loading = computed(() => context.loading.value || collection.loading.value);
+const failure = computed(
+  () => context.error.value ?? collection.error.value ?? mutation.error.value,
+);
+const loadError = computed(() =>
+  mutation.uncertain.value
+    ? actT('activityUncertain')
+    : failure.value
+      ? resolveErrorMessage(failure.value, actT('loadError'))
+      : null,
+);
+const errorKind = computed(() =>
+  !canUse.value
+    ? 'access-denied'
+    : mutation.uncertain.value
+      ? 'recoverable'
+      : resolvePageErrorKind(failure.value),
+);
 
-async function launchActivity(id: string): Promise<void> {
-  void router.push(`/activities/${id}/run`);
+function loadPage(next = offset.value) {
+  offset.value = next;
+  return organization.value ? collection.refresh() : context.refresh();
 }
-
+function submitSearch() {
+  submitted.value = search.value.trim();
+  void loadPage(0);
+}
+function clearSearch() {
+  search.value = '';
+  submitSearch();
+}
 async function duplicate(id: string): Promise<void> {
-  try {
-    await activityApi.duplicateActivity(orgId.value, id);
-    await loadAll(0);
-  } catch (caught) {
-    toast.error(resolveErrorMessage(caught));
-  }
+  if (!canCreate.value || !organization.value) return;
+  await mutation.run(
+    () => activityApi.duplicateActivity(organization.value, id),
+    () => loadPage(0),
+  );
 }
-
-onMounted(() => void loadAll());
-onScopeDispose(() => activeRequest?.abort());
 </script>
 
 <template>
@@ -75,113 +111,112 @@ onScopeDispose(() => activeRequest?.abort());
     class="uact-cat"
     :title="actT('catalogTitle')"
     :loading="loading"
-    :error="loadError || null"
-    :empty="offset === 0 && items.length === 0 ? actT('catalogEmpty') : null"
+    :error="loadError"
+    :error-kind="errorKind"
+    :empty="
+      !organization
+        ? $t('workspace.noOrganization')
+        : offset === 0 && !items.length
+          ? actT('catalogEmpty')
+          : null
+    "
+    :search-active="!!submitted"
+    :search-empty="!items.length ? actT('catalogSearchEmpty') : null"
     :offset="offset"
     :limit="limit"
-    :next-offset="nextOffset"
+    :next-offset="collection.data.value?.page.nextOffset ?? null"
     width="wide"
-    @retry="loadAll"
-    @update:offset="loadAll"
+    @retry="loadPage()"
+    @update:offset="loadPage"
+    @clear-search="clearSearch"
   >
-    <template #header-actions>
+    <template
+      v-if="canCreate && organization"
+      #header-actions
+    >
       <AppButton
         variant="primary"
-        @click="router.push('/activities/studio')"
+        to="/activities/studio"
       >
         {{ actT('newActivity') }}
       </AppButton>
     </template>
-
-    <div
-      v-if="analytics"
-      class="uact-cat__stats"
+    <template
+      v-if="organization"
+      #toolbar
     >
-      <div class="uact-stat">
-        <small>{{ actT('totalAttempts') }}</small>
-        <strong>{{ formatNumber(analytics.summary.totalAttempts, locale) }}</strong>
-      </div>
-      <div class="uact-stat">
-        <small>{{ actT('completedAttempts') }}</small>
-        <strong>{{ formatNumber(analytics.summary.completedAttempts, locale) }}</strong>
-      </div>
-      <div class="uact-stat">
-        <small>{{ actT('averagePct') }}</small>
-        <strong>{{ formatPercent(analytics.summary.averagePercentage, locale) }}</strong>
-      </div>
-      <div class="uact-stat">
-        <small>{{ actT('bestPct') }}</small>
-        <strong>{{ formatPercent(analytics.summary.bestPercentage, locale) }}</strong>
-      </div>
-    </div>
+      <AppSearchField
+        id="activity-catalog-search"
+        v-model="search"
+        :label="actT('catalogSearch')"
+        header-search="local"
+        @submit="submitSearch"
+        @clear="clearSearch"
+      />
+    </template>
 
-    <div class="uact-cat__grid">
-      <article
+    <AppMetricGrid
+      v-if="analytics"
+      density="compact"
+    >
+      <AppMetricCard
+        :label="actT('totalAttempts')"
+        :value="formatNumber(analytics.summary.totalAttempts, locale)"
+      />
+      <AppMetricCard
+        :label="actT('completedAttempts')"
+        :value="formatNumber(analytics.summary.completedAttempts, locale)"
+      />
+      <AppMetricCard
+        :label="actT('averagePct')"
+        :value="formatPercent(analytics.summary.averagePercentage, locale)"
+      />
+      <AppMetricCard
+        :label="actT('bestPct')"
+        :value="formatPercent(analytics.summary.bestPercentage, locale)"
+      />
+    </AppMetricGrid>
+
+    <div class="app-card-grid">
+      <AppCard
+        as="article"
         v-for="item in items"
         :key="item.id"
-        class="uact-cat__card"
+        :heading="item.title"
+        heading-as="h2"
       >
-        <div class="uact-cat__top">
-          <strong>{{ item.title }}</strong>
+        <template #status>
           <AppBadge variant="primary">{{ item.pluginTitle }}</AppBadge>
-        </div>
+        </template>
         <p>{{ item.description }}</p>
-        <div class="uact-cat__actions">
+        <template #actions>
           <AppButton
             v-if="item.status === 'PUBLISHED'"
             size="s"
             variant="primary"
-            @click="launchActivity(item.id)"
+            :to="`/activities/${item.id}/run`"
           >
             {{ actT('runNow') }}
           </AppButton>
           <AppButton
+            v-if="canEdit(item)"
             size="s"
             variant="secondary"
-            @click="router.push(`/activities/studio/${item.id}`)"
+            :to="`/activities/studio/${item.id}`"
           >
             {{ actT('openStudio') }}
           </AppButton>
           <AppButton
+            v-if="canCreate"
             size="s"
             variant="ghost"
+            :disabled="duplicating"
             @click="duplicate(item.id)"
           >
             {{ actT('duplicate') }}
           </AppButton>
-        </div>
-      </article>
+        </template>
+      </AppCard>
     </div>
   </AppCollectionPage>
 </template>
-
-<style scoped>
-.uact-cat__top,
-.uact-cat__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-10);
-}
-.uact-cat__stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: var(--space-10);
-}
-.uact-stat,
-.uact-cat__card {
-  padding: var(--space-12);
-  border: var(--control-stroke) solid var(--border);
-  border-radius: var(--radius-control-m);
-  background: var(--card);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
-.uact-cat__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: var(--space-12);
-}
-</style>

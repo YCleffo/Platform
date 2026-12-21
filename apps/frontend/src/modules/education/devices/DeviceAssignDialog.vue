@@ -1,14 +1,17 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { useEducationFeedback } from '../resources';
 import { computed, ref, watch } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
+import { formatNumber } from '@/shared/formatting/number';
 import { useEducationI18n } from '../i18n';
 import { useStudentChoices } from '../useStudentChoices';
 import type { DeviceDetail } from './api';
+import { deviceTitle } from './deviceActionLabels';
 const { stateError } = useEducationFeedback();
 
 const props = defineProps<{
@@ -20,7 +23,7 @@ const props = defineProps<{
   error: string;
 }>();
 const emit = defineEmits<{ close: []; assign: [studentId: string] }>();
-const { t } = useEducationI18n();
+const { t, locale } = useEducationI18n();
 
 const {
   search,
@@ -39,102 +42,85 @@ watch([students, () => props.device?.id], ([rows, deviceId], [, previousId]) => 
 
 const title = computed(() =>
   props.device
-    ? `${t('education.assignStudent')}: ${props.device.number} (${props.device.name})`
+    ? `${t('education.assignStudent')} · ${deviceTitle(props.device, t)}`
     : t('education.assignStudent'),
 );
 </script>
 
 <template>
-  <AppDialog
+  <AppFormDialog
     :model-value="open"
+    :persistent="false"
+    :submitting="busy"
+    :submit-disabled="detailLoading || !assignAllowed || !studentId"
+    :submit-label="t('education.startPreparation')"
+    :cancel-label="t('education.cancel')"
+    :action-error="
+      error || (!detailLoading && !assignAllowed ? t('education.deviceReadinessChanged') : null)
+    "
+    @submit="emit('assign', studentId)"
     :title="title"
     :description="t('education.assignHint')"
     size="l"
     @update:model-value="emit('close')"
   >
-    <div class="edu-dialog-stack">
-      <AppSearchField
-        id="roster-search"
-        v-model="search"
-        :label="t('education.searchStudents')"
-        :disabled="busy"
-        show-label
-        maxlength="160"
-      />
-      <AppContentState
-        :loading="loading && !students.length"
-        v-bind="stateError(rosterError)"
-        :empty="students.length || hasMore ? undefined : t('education.noPeople')"
-        :search-empty="
-          !students.length && search.trim() ? t('education.noSearchResults') : undefined
-        "
-        :allow-global-search="false"
-        compact
-        retry
-        @clear-search="search = ''"
-        @retry="refresh"
-      />
-      <AppScrollArea
-        v-if="students.length"
-        v-slot="{ viewport }"
-        overlay
+    <AppSearchField
+      id="roster-search"
+      v-model="search"
+      :label="t('education.searchStudents')"
+      :disabled="busy"
+      show-label
+      maxlength="160"
+      @keydown.enter.prevent
+    />
+    <AppContentState
+      :loading="loading && !students.length"
+      v-bind="stateError(rosterError)"
+      :empty="students.length || hasMore ? undefined : t('education.noPeople')"
+      :search-empty="
+        !students.length && !hasMore && search.trim() ? t('education.noSearchResults') : undefined
+      "
+      :allow-global-search="false"
+      compact
+      retry
+      @clear-search="search = ''"
+      @retry="refresh"
+    />
+    <AppScrollArea
+      v-if="students.length"
+      v-slot="{ viewport }"
+      overlay
+    >
+      <div
+        v-bind="viewport"
+        class="edu-roster-list"
       >
-        <div
-          v-bind="viewport"
-          class="edu-roster-list"
-        >
-          <button
-            v-for="student in students"
-            :key="student.id"
-            type="button"
-            :disabled="busy"
-            :aria-pressed="studentId === student.id"
-            class="edu-roster-item"
-            :class="{ 'edu-roster-item--selected': studentId === student.id }"
-            @click="studentId = student.id"
-          >
-            <strong>{{ student.name || student.id }}</strong>
-            <span class="app-secondary-text">{{ student.id.slice(0, 8) }}</span>
-          </button>
-        </div>
-      </AppScrollArea>
-      <AppButton
-        v-if="hasMore && !rosterError"
-        type="button"
-        variant="soft"
-        :disabled="busy || loading"
-        :loading="loading"
-        @click="loadMore"
-      >
-        {{ t('education.loadMore') }}
-      </AppButton>
-      <div class="app-inline-actions">
-        <AppButton
-          type="button"
-          :disabled="busy || detailLoading || !assignAllowed || !studentId"
-          @click="emit('assign', studentId)"
-          variant="primary"
-        >
-          {{ t('education.startPreparation') }}
-        </AppButton>
-        <AppButton
+        <button
+          v-for="(student, index) in students"
+          :key="student.id"
           type="button"
           :disabled="busy"
-          @click="emit('close')"
-          variant="soft"
+          :aria-pressed="studentId === student.id"
+          class="edu-roster-item"
+          :class="{ 'edu-roster-item--selected': studentId === student.id }"
+          @click="studentId = student.id"
         >
-          {{ t('education.cancel') }}
-        </AppButton>
+          <strong>{{ personLabel(student.name) }}</strong>
+          <span class="app-secondary-text">{{ formatNumber(index + 1, locale) }}</span>
+        </button>
       </div>
-      <p
-        v-if="error || (!detailLoading && !assignAllowed)"
-        class="app-feedback-error"
-        role="alert"
-      >
-        {{ error || t('education.deviceReadinessChanged') }}
-      </p>
-    </div>
-  </AppDialog>
+    </AppScrollArea>
+    <AppButton
+      v-if="hasMore && !rosterError"
+      type="button"
+      variant="soft"
+      :disabled="busy || loading"
+      :loading="loading"
+      @click="loadMore"
+    >
+      {{ t('education.loadMore') }}
+    </AppButton>
+  </AppFormDialog>
 </template>
 
 <style scoped>
@@ -166,10 +152,5 @@ const title = computed(() =>
 .edu-roster-item--selected {
   background: var(--surface-2);
   box-shadow: inset var(--control-stroke-strong) 0 0 var(--focus-border);
-}
-
-.edu-dialog-stack {
-  display: grid;
-  gap: var(--space-16);
 }
 </style>

@@ -10,5 +10,8 @@ interface AccountRepository
 
     public function findById(string $id): ?AccountView;
 
+    /** Lock the person in the current transaction and reject any previously created account. */
+    public function lockForFirstAccount(string $personId): bool;
+
     public function create(CreateAccountCommand $command): AccountView;
 }

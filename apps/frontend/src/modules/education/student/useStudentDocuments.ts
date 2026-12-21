@@ -1,7 +1,8 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { realtimeClient } from '@/shared/realtime/realtimeClient';
+import { subscribeUserEvents } from '@/shared/realtime/userChannel';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
+import { useWorkspaceResource } from '@/modules/workspace/useWorkspaceResource';
 import { ApiError } from '@/shared/api/errors';
 import { extractRestoreConflict, workspaceApi } from '@/shared/api/workspaceApi';
 import { useToast } from '@/shared/composables/useToast';
@@ -173,16 +174,18 @@ export function useStudentDocuments() {
     ([organization, personId], _, onCleanup) => {
       if (!organization || !personId) return;
       const ctx = context();
-      const unsubscribe = realtimeClient.subscribe('user:' + personId, (event) => {
-        if (
-          ctx.current() &&
-          event.organizationId === organization &&
-          event.eventType === 'storage.file.changed' &&
-          !uploadBusy.value
-        )
-          void refresh();
-      });
-      onCleanup(unsubscribe);
+      const refreshFiles = () => {
+        if (ctx.current() && !uploadBusy.value) void refresh();
+      };
+      onCleanup(
+        subscribeUserEvents(
+          { organizationId: organization, personId },
+          (event) => {
+            if (event.eventType === 'storage.file.changed') refreshFiles();
+          },
+          refreshFiles,
+        ),
+      );
     },
     { immediate: true },
   );
@@ -486,6 +489,18 @@ export function useStudentDocuments() {
       if (ctx.current()) uploadBusy.value = false;
     }
   }
+  useWorkspaceResource(
+    'education-student-documents',
+    'fileId',
+    org,
+    async (organization, id, signal) => {
+      const file = await storageApi.file(organization, id, signal);
+      if (!signal.aborted) openFile(file);
+    },
+    viewer.currentId,
+    viewer.close,
+  );
+
   function openFile(file: StorageFile): void {
     const orgId = org.value;
     if (!orgId) return;

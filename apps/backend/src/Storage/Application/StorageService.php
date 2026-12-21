@@ -29,6 +29,7 @@ final readonly class StorageService
         $offset = max(0, (int) ($query['offset'] ?? 0));
         return match ($operation) {
             'space' => $this->store->space($scope),
+            'file_details' => $this->store->fileById($scope, self::uuid($id)) ?? throw new StorageError(404, 'not_found'),
             'files' => array_key_exists('folder', $query)
                 ? $this->directory($scope, $query['folder'], $offset)
                 : $this->pageOf(fn(): array => $this->store->files($scope, $offset), $offset),

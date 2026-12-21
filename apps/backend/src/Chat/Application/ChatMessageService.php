@@ -84,7 +84,7 @@ final readonly class ChatMessageService
                 'SELECT id FROM chat.rooms WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid) FOR UPDATE',
                 [':room' => $rid, ':org' => $orgId],
             )->queryScalar();
-            $membership = $this->access->assertRoomMember($orgId, $rid, $personId);
+            $membership = $this->access->assertRoomMember($identity, $orgId, $rid);
             if (!$membership['canWrite']) {
                 throw new HttpError(403, 'room_read_only');
             }
@@ -133,11 +133,11 @@ final readonly class ChatMessageService
 
             if ($mediaAssetId === null && $replyToId === null) {
                 $senderNameRaw = $this->db->createCommand(
-                    "SELECT COALESCE(NULLIF(display_name, ''), NULLIF(CONCAT_WS(' ', given_name, family_name), ''), 'User')
+                    "SELECT public_name
                      FROM core.persons WHERE id = CAST(:person AS uuid)",
                     [':person' => $personId],
                 )->queryScalar();
-                $senderName = is_string($senderNameRaw) && $senderNameRaw !== '' ? $senderNameRaw : 'User';
+                $senderName = is_string($senderNameRaw) ? $senderNameRaw : '';
                 $formatted = [
                     'id' => $insertedId,
                     'roomId' => $rid,
@@ -188,10 +188,14 @@ final readonly class ChatMessageService
                 [':room' => $rid, ':org' => $orgId, ':person' => $personId],
             )->queryAll();
 
+            $participants = $this->access->visibility->participants($orgId, $rid);
             $peerIds = [];
             $notified = [];
             foreach ($peerRows as $peer) {
                 $id = (string) $peer['person_id'];
+                if (!isset($participants[$id])) {
+                    continue;
+                }
                 $peerIds[] = $id;
                 if (!(bool) $peer['muted']) {
                     $notified[] = $id;
@@ -260,7 +264,7 @@ final readonly class ChatMessageService
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
         $mid = RealtimeService::assertUuid($messageId, 'messageId');
-        $this->access->assertRoomMember($orgId, $rid, $personId);
+        $this->access->assertRoomMember($identity, $orgId, $rid);
 
         $trimmed = trim($newBody);
         if ($trimmed === '' || mb_strlen($trimmed) > 10000) {
@@ -327,7 +331,7 @@ final readonly class ChatMessageService
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
         $mid = RealtimeService::assertUuid($messageId, 'messageId');
-        $member = $this->access->assertRoomMember($orgId, $rid, $personId);
+        $member = $this->access->assertRoomMember($identity, $orgId, $rid);
         $deleteMode = $mode === 'for_all' ? 'for_all' : 'for_me';
 
         /** @var list<RealtimeEvent> $publishedEvents */
@@ -398,7 +402,7 @@ final readonly class ChatMessageService
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
         $mid = RealtimeService::assertUuid($messageId, 'messageId');
-        $this->access->assertRoomMember($orgId, $rid, $personId);
+        $this->access->assertRoomMember($identity, $orgId, $rid);
 
         $cleanEmoji = trim($emoji);
         if ($cleanEmoji === '' || mb_strlen($cleanEmoji) > 16) {
@@ -473,7 +477,7 @@ final readonly class ChatMessageService
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
-        $this->access->assertRoomMember($orgId, $rid, $personId);
+        $this->access->assertRoomMember($identity, $orgId, $rid);
 
         $msgId = $lastSeenMessageId !== null && $lastSeenMessageId !== ''
             ? RealtimeService::assertUuid($lastSeenMessageId, 'lastSeenMessageId') : null;
@@ -547,7 +551,7 @@ final readonly class ChatMessageService
         $org = RealtimeService::assertUuid($organizationId, 'organizationId');
         $room = RealtimeService::assertUuid($roomId, 'roomId');
         $message = RealtimeService::assertUuid($messageId, 'messageId');
-        $this->access->assertRoomMember($org, $room, $person);
+        $this->access->assertRoomMember($identity, $org, $room);
         $changed = $this->db->createCommand(
             'UPDATE chat.members member
              SET last_delivered_at = m.created_at, last_delivered_message_id = m.id
@@ -600,7 +604,7 @@ final readonly class ChatMessageService
                  WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid) FOR UPDATE',
                 [':room' => $rid, ':org' => $orgId],
             )->queryOne();
-            $this->access->assertRoomMember($orgId, $rid, $personId);
+            $this->access->assertRoomMember($identity, $orgId, $rid);
             if (!is_array($room)) {
                 throw new HttpError(404, 'room_not_found');
             }
@@ -667,7 +671,7 @@ final readonly class ChatMessageService
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
-        $this->access->assertRoomMember($orgId, $rid, $personId);
+        $this->access->assertRoomMember($identity, $orgId, $rid);
 
         $text = isset($input['draftText']) && is_string($input['draftText']) ? mb_substr($input['draftText'], 0, 10000) : null;
         if ($text === '') {

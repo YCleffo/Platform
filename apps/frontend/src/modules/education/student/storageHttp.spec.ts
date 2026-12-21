@@ -41,6 +41,6 @@ it('uses the real Core client to send one /api prefix and an object as the ticke
     path: 'notes.txt',
     expectedSize: 5,
   });
-  expect(new Headers(options?.headers).get('X-Education-Organization')).toBe(org);
+  expect(new Headers(options?.headers).get('X-Platform-Organization')).toBe(org);
   expect(new Headers(options?.headers).get('Authorization')).toBe('Bearer core-access');
 });

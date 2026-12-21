@@ -1,0 +1,129 @@
+<script setup lang="ts">
+import { useId } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import AppFilePreview from './AppFilePreview.vue';
+import type { MediaKind } from './types';
+
+withDefaults(
+  defineProps<{
+    name: string;
+    file?: Blob | null;
+    mime?: string;
+    kind?: MediaKind;
+    thumbnailUrl?: string | null;
+    grid?: boolean;
+    disabled?: boolean;
+    interactive?: boolean;
+  }>(),
+  { interactive: true },
+);
+defineEmits<{ preview: [] }>();
+const { t } = useI18n();
+const detailsId = `file-details-${useId()}`;
+</script>
+
+<template>
+  <div
+    class="app-file-summary"
+    :class="{ 'app-file-summary--grid': grid }"
+  >
+    <AppFilePreview
+      :file="file"
+      :name="name"
+      :mime="mime"
+      :kind="kind"
+      :thumbnail-url="thumbnailUrl"
+      thumbnail-only
+    />
+    <div class="app-file-summary__details">
+      <component
+        :is="interactive ? 'button' : 'span'"
+        class="app-file-identity"
+        v-tooltip="interactive"
+        v-bind="
+          interactive
+            ? {
+                type: 'button',
+                'data-context-long-press': '',
+                'aria-label': `${t('media.preview')} ${name}`,
+                'aria-describedby': $slots.default ? detailsId : undefined,
+                disabled,
+                onClick: () => $emit('preview'),
+              }
+            : {}
+        "
+      >
+        <strong :title="interactive ? undefined : name">{{ name }}</strong>
+      </component>
+      <span
+        v-if="$slots.default"
+        :id="detailsId"
+        class="app-file-summary__metadata"
+      >
+        <slot />
+      </span>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.app-file-summary {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--control-size-m) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  max-width: 100%;
+  text-align: start;
+  color: var(--text-1);
+}
+
+.app-file-identity {
+  max-inline-size: 100%;
+  padding: 0;
+  border-radius: var(--radius-control-s);
+  text-align: inherit;
+  color: inherit;
+}
+
+/* Keep the thumbnail and metadata in the preview hit area, outside the button's name. */
+button.app-file-identity::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+button.app-file-identity:not(:disabled):hover strong,
+button.app-file-identity:focus-visible strong {
+  text-decoration: underline;
+}
+
+.app-file-summary--grid {
+  grid-template-columns: minmax(0, 1fr);
+  inline-size: 100%;
+}
+
+.app-file-summary__details,
+.app-file-summary__metadata {
+  display: grid;
+  min-width: 0;
+  max-inline-size: 100%;
+  justify-items: start;
+  gap: var(--space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.app-file-summary__metadata:empty {
+  display: none;
+}
+
+.app-file-identity strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

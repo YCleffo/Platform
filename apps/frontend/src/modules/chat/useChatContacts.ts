@@ -5,6 +5,12 @@ import type { ChatContext } from './chatTypes';
 
 const CONTACT_PAGE_SIZE = 100;
 
+export function contactKey(contact: ChatContact): string {
+  return contact.contextType === 'student' && contact.contextId
+    ? `${contact.personId}-student-${contact.contextId}`
+    : contact.personId;
+}
+
 /** One paged directory for room creation and invitations. */
 export function useChatContacts(options: {
   enabled: () => boolean;
@@ -27,7 +33,7 @@ export function useChatContacts(options: {
         options.context(),
         { offset, limit: CONTACT_PAGE_SIZE, signal },
       ),
-    { errorLabel: 'contactsUnavailable', itemKey: (contact) => contact.personId },
+    { errorLabel: 'contactsUnavailable', itemKey: contactKey },
   );
   const contactsLoading = computed(
     () => scheduled.value || directory.loading.value || directory.loadingMore.value,

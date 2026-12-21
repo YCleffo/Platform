@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { launchBrowser, mockSignedInCommercialUi, selectDropdown } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
+const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const browser = await launchBrowser();
 const errors = [];
 const check = (value, message) => {
@@ -9,10 +10,10 @@ const check = (value, message) => {
 };
 const shots = [];
 const observedExternalOrigins = new Set();
-mkdirSync('screenshots', { recursive: true });
+mkdirSync(artifacts, { recursive: true });
 let activePage;
 async function shot(page, name, fullPage = false) {
-  await page.screenshot({ path: `screenshots/${name}.png`, animations: 'disabled', fullPage });
+  await page.screenshot({ path: `${artifacts}/${name}.png`, animations: 'disabled', fullPage });
   shots.push(name);
 }
 async function overflow(page) {
@@ -158,8 +159,9 @@ try {
   );
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-  await page.goto(`${base}/__dev/components`);
-  const iconButton = page.locator('button.app-icon-button[aria-label]:visible').first();
+  await page.goto(`${base}/__dev/components`, { waitUntil: 'networkidle' });
+  // Keep the same action when other header controls appear after session restoration.
+  const iconButton = page.locator('.app-header').getByTestId('operations-drawer-trigger');
   const tooltip = page.locator('[role="tooltip"]');
   await iconButton.waitFor();
   const baseline = await page.evaluate(() => window.__overlayListenerCount());
@@ -199,8 +201,9 @@ try {
       }),
       'The tooltip allows pointer events underneath',
     );
+    // Cross the bubble vertically so the pointer does not land on the adjacent avatar.
     await page.mouse.move(
-      tooltipBox.x + tooltipBox.width / 2,
+      Math.min(buttonBox.x + buttonBox.width / 2, tooltipBox.x + tooltipBox.width - 4),
       tooltipBox.y + tooltipBox.height / 2,
       { steps: 8 },
     );
@@ -307,12 +310,12 @@ try {
     externalOriginsOutsideVisualAssets: [...observedExternalOrigins],
     screenshots: shots,
   };
-  writeFileSync('screenshots/ux-results.json', JSON.stringify(result, null, 2));
+  writeFileSync(`${artifacts}/ux-results.json`, JSON.stringify(result, null, 2));
   console.log('UX CHECKS PASSED:', JSON.stringify(result));
   await context.close();
 } catch (error) {
   if (activePage && !activePage.isClosed())
-    await activePage.screenshot({ path: 'screenshots/ux-failure.png', fullPage: true });
+    await activePage.screenshot({ path: `${artifacts}/ux-failure.png`, fullPage: true });
   throw error;
 } finally {
   await browser.close();

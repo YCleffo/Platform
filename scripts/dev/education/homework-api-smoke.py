@@ -102,7 +102,7 @@ class ApiClient:
             headers.update(
                 {
                     "Authorization": "Bearer " + actor["token"],
-                    "X-Education-Organization": org or self.organization_id,
+                    "X-Platform-Organization": org or self.organization_id,
                 }
             )
         encoded: bytes | None = None

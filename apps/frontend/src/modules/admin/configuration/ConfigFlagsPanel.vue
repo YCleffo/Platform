@@ -42,6 +42,17 @@ const rollout = ref(0);
 const description = ref('');
 const draft = ref(draftValue({}));
 const ack = ref(false);
+const snapshot = () =>
+  JSON.stringify([
+    code.value,
+    moduleCode.value,
+    enabled.value,
+    rollout.value,
+    description.value,
+    draft.value,
+    ack.value,
+  ]);
+const baseline = ref(snapshot());
 const validationError = ref(false);
 const collection = useConfigCollection(
   () => coreConfiguration.flags(),
@@ -104,6 +115,7 @@ function showEditor(remove = false): void {
   ack.value = false;
   validationError.value = false;
   actionError.value = null;
+  baseline.value = snapshot();
   open.value = true;
   if (!remove) void loadModules();
 }
@@ -223,6 +235,7 @@ watch(
     @remove="edit($event, true)"
   />
   <ConfigEditDialog
+    :dirty="baseline !== snapshot()"
     v-model="open"
     v-model:acknowledged="ack"
     :title="

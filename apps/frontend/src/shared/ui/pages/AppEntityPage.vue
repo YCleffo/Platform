@@ -18,14 +18,17 @@ interface Props {
   title: string;
   width?: AppPageWidth;
   icon?: string;
-  headingLevel?: 1 | 2;
+  headingLevel?: 1 | 2 | 3;
   headerSize?: 'm' | 'l';
   backTo?: RouteLocationRaw;
   backLabel?: string;
+  backAction?: boolean;
+  backDisabled?: boolean;
   breadcrumbs?: readonly Breadcrumb[];
   loading?: boolean;
   error?: string | null;
   errorKind?: AppErrorKind;
+  empty?: string | null;
   notFound?: boolean;
   notFoundMessage?: string;
   accessDenied?: boolean;
@@ -45,10 +48,13 @@ const props = withDefaults(defineProps<Props>(), {
   headerSize: 'l',
   backTo: undefined,
   backLabel: undefined,
+  backAction: false,
+  backDisabled: false,
   breadcrumbs: undefined,
   loading: false,
   error: null,
   errorKind: undefined,
+  empty: null,
   notFound: false,
   notFoundMessage: undefined,
   accessDenied: false,
@@ -61,7 +67,7 @@ const props = withDefaults(defineProps<Props>(), {
   titleClass: undefined,
 });
 
-const emit = defineEmits<{ retry: []; 'update:active-tab': [value: string] }>();
+const emit = defineEmits<{ retry: []; back: []; 'update:active-tab': [value: string] }>();
 const { t } = useI18n();
 const errorKind = computed(() =>
   props.accessDenied ? 'access-denied' : props.notFound ? 'not-found' : props.errorKind,
@@ -79,10 +85,12 @@ const message = computed(() =>
   <AppPage
     class="app-entity-page"
     :width="props.width"
+    :embedded="props.headingLevel !== 1"
     :loading="props.loading"
     :loading-lines="4"
     :error="message"
     :error-kind="errorKind"
+    :empty="props.empty"
     @retry="emit('retry')"
   >
     <template #header="{ blocked }">
@@ -93,8 +101,11 @@ const message = computed(() =>
         :size="props.headerSize"
         :back-to="props.backTo"
         :back-label="props.backLabel"
+        :back-action="props.backAction"
+        :back-disabled="props.backDisabled"
         :breadcrumbs="props.breadcrumbs"
         :title-class="props.titleClass"
+        @back="emit('back')"
       >
         <template
           v-if="$slots.description && !blocked"
@@ -164,26 +175,45 @@ const message = computed(() =>
       <slot name="loading" />
     </template>
     <template
-      v-if="errorKind === 'not-found' && ($slots['not-found-action'] || props.backTo)"
+      v-if="
+        errorKind === 'not-found' &&
+        ($slots['not-found-action'] || props.backTo || props.backAction)
+      "
       #error
     >
       <slot name="not-found-action">
         <AppButton
-          v-if="props.backTo"
+          v-if="props.backTo || props.backAction"
           variant="secondary"
           :to="props.backTo"
+          :disabled="props.backDisabled"
+          @click="props.backAction && !props.backTo && emit('back')"
         >
           {{ props.backLabel ?? t('common.back') }}
         </AppButton>
       </slot>
     </template>
-    <div class="app-entity-page__layout">
+    <div
+      v-if="props.metadata?.length || $slots.default || $slots.aside"
+      class="app-entity-page__layout"
+    >
       <div class="app-entity-page__main">
         <AppPageSection
           v-if="props.metadata && props.metadata.length > 0"
           :title="props.metadataTitle"
+          :heading-level="props.headingLevel === 1 ? 2 : props.headingLevel === 2 ? 3 : 4"
         >
-          <AppMetadataList :items="props.metadata" />
+          <AppMetadataList :items="props.metadata">
+            <template
+              v-if="$slots['metadata-value']"
+              #value="scope"
+            >
+              <slot
+                name="metadata-value"
+                v-bind="scope"
+              />
+            </template>
+          </AppMetadataList>
         </AppPageSection>
         <slot />
       </div>

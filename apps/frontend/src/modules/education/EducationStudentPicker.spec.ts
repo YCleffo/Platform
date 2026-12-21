@@ -38,6 +38,41 @@ afterEach(() => {
 });
 
 describe('Education student picker', () => {
+  it('keeps selection keys out of participant labels even for historical students', async () => {
+    vi.mocked(educationApi.students).mockResolvedValue({
+      ...page([]),
+      items: [{ id: 'hidden-id', personId: 'private-person', name: '' }],
+    });
+    const wrapper = open();
+    try {
+      await wrapper.setProps({
+        modelValue: 'hidden-id',
+        historical: [
+          { id: 'former', name: '' },
+          { id: 'student', name: 'Alias' },
+        ],
+      });
+      await flushPromises();
+      const label = i18n.global.t('common.nameMissing');
+      const dropdown = wrapper.getComponent(AppDropdown);
+      expect(dropdown.props()).toMatchObject({
+        options: [
+          { value: 'hidden-id', label },
+          { value: 'former', label },
+          { value: 'student', label: 'Alias' },
+        ],
+      });
+      expect(wrapper.text()).toContain(label);
+      expect(wrapper.text()).not.toContain('hidden-id');
+      await wrapper.setProps({ modelValue: 'unloaded-id' });
+      expect(wrapper.text()).not.toContain('unloaded-id');
+      dropdown.vm.$emit('update:modelValue', 'former');
+      expect(wrapper.emitted('update:modelValue')).toEqual([['former']]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('uses server search, appends matching pages and keeps selected labels across searches', async () => {
     const students = vi
       .mocked(educationApi.students)

@@ -6,8 +6,11 @@ PostgreSQL stores state and event sequence in `realtime.outbox_events`. Redis Pu
 
 ## Access and Restoration
 
+Live delivery and history replay on a `user:` channel check module availability and current grants. Chat events require `chat.use`, notification events require `notifications.use`, and message notifications require both grants. The author of a private draft must still have access to the room. Disabling a module leaves the connection open for other authorized events.
+
 - `POST /api/realtime/ticket` issues a short-lived ticket for the current session and organization. The ticket contains `jti` and is accepted by the WebSocket Gateway only once: reuse is rejected through Redis `SET NX` with TTL longer than the ticket's lifespan. `GET /api/realtime/events` rechecks the channel permission and returns the event page after `sinceSeq`.
-- Channels `org:`, `user:`, `room:`, `activity:`, and `assessment:` check the current organization, membership, permissions, and access to resources. Personal events are limited to recipients. Subscriptions are reviewed upon revocation of access and during periodic checks; revoked session receives `4001` and is not automatically reconnected.
+- Channels `org:`, `user:`, `room:`, `activity:` and `assessment:` check the organization, membership, permissions and resource access. Only intended recipients receive personal events. HTTP and WebSocket use the same Core Auth checks for the session, account lock and person binding.
+- A confirmed denial ends the handshake with `401` or closes an existing connection with `4001`. If authorization is temporarily unavailable, delivery stops and the server returns `503` during the handshake or closes the socket with `1013`. In that case the client keeps the session, requests a fresh single-use ticket with backoff and resumes subscriptions from the last position only for the current organization.
 - `REALTIME_ALLOWED_ORIGINS` separates the list of allowed origins with a comma. An empty value leaves the signed ticket verification unchanged; in production, the list is required and matches the public origin of the application. The signature secret is taken from `REALTIME_TICKET_SECRET` or `AUTH_TOTP_ENCRYPTION_KEY`; there is no default built-in secret, and if the key is missing, ticket issuance ends at `503`, and verification is rejected.
 - The application shell client manages connections, subscriptions, and recovery. In supported browsers, Web Locks selects one connection for tabs within a single session and organization. BroadcastChannel transmits status and events in the same context. Other sessions authenticate independently.
 - When the WebSocket Redis subscription closes, it is closed; new connections are rejected until the subscription is restored. The client restores subscriptions from the last position, requests remaining pages, and deletes duplicates based on `eventId` and `seq`. Channel cursors experience reconnection; when a session or organization changes, they are cleared.
@@ -19,10 +22,15 @@ PostgreSQL stores state and event sequence in `realtime.outbox_events`. Redis Pu
 | --- | --- | --- |
 | `chat.*`, `presence.changed` | Chat and Real-Time | Messenger |
 | `notification.*`, `notifications.updated` | Notifications | Center and Global Counter |
-| `media.asset.ready`, `workspace.operation.updated` | Media and Workspace | Media and background operations |
+| `media.asset.ready`, `media.processing.completed`, `media.processing.failed` | Media | File readiness and processing results in Drive |
+| `workspace.operation.updated`, `workspace.trash.updated` | [Workspace](WORKSPACE_ARCHITECTURE.en.md) | Operation and trash updates after rechecking `workspace.use` |
 | `storage.file.changed` | Storage | Student documents |
-| `classroom.session.updated` | Device Management | Device card |
+| `classroom.device.updated`, `classroom.session.updated` | Device Management | Computer list and details |
 | `activity.*` | Activity | Assignments and execution |
+
+Before live delivery or replay on `user:`, the resource owner checks current access to the assignment, student file, computer or session. Moving a file to trash still invalidates its owner's list. Events do not carry the file content. For a room channel, Chat checks the message belongs to that room and remains visible to the reader. Hidden events neither consume a page slot nor interrupt other deliveries.
+
+Consumers of `subscribeUserEvents` share one subscription for the person in the current organization. Reconnection reconciles open lists with the server. Disabling notifications leaves Drive, student documents and [computer updates](EDUCATION_BACKEND.en.md) active.
 
 Typing and presence are delivered as short signals. The impulse `typing=true` is frequency-limited, and `typing=false` is not discarded by the limit: otherwise the indicator remains until the TTL expires. The server stores the flag in Redis for no more than 6 seconds. Message history and files are loaded via API with current permissions.
 

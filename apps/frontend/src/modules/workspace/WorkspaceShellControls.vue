@@ -1,23 +1,16 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance } from 'vue';
 import type { Router } from 'vue-router';
-import {
-  Bell,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Layers,
-  LayoutGrid,
-  Trash2,
-} from '@/shared/ui/icons';
+import { Bell, ChevronLeft, ChevronRight, Clock } from '@/shared/ui/icons';
 import { i18n } from '@/shared/i18n';
 import { shortcutAria, shortcutLabel } from '@/shared/navigation/shortcuts';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { useNotifications } from '@/modules/notifications/useNotifications';
-import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { workspaceNotificationAccess } from './workspaceAccess';
 import { useToast } from '@/shared/composables/useToast';
 import { useOperationsCenter } from './useOperationsCenter';
+import { useGlobalSearchAccess, useWorkspaceAccess } from './workspaceNavigation';
 import { globalSearchLocation, useHeaderSearch } from '@/shared/navigation/headerSearch';
 import { usePageHistory } from '@/shared/navigation/usePageHistory';
 
@@ -25,7 +18,6 @@ withDefaults(
   defineProps<{
     showNotifications?: boolean;
     notificationsVariant?: 'ghost' | 'secondary';
-    showWorkspaceLinks?: boolean;
     showSpotlight?: boolean;
     showOperations?: boolean;
     showBack?: boolean;
@@ -34,7 +26,6 @@ withDefaults(
   {
     showNotifications: false,
     notificationsVariant: 'ghost',
-    showWorkspaceLinks: false,
     showSpotlight: true,
     showOperations: true,
     showBack: false,
@@ -45,17 +36,16 @@ withDefaults(
 const vm = getCurrentInstance();
 const operations = useOperationsCenter();
 const notifications = useNotifications();
-const auth = useAdminAuthStore();
+const access = useWorkspaceAccess();
 const headerSearch = useHeaderSearch();
 const pageSearch = computed(() => headerSearch?.field.value);
-const hasWorkspaceSearch = computed(() => Boolean(pageSearch.value || auth.isAuthenticated));
+const canSearchGlobally = useGlobalSearchAccess();
+const hasWorkspaceSearch = computed(
+  () => pageSearch.value?.mode === 'local' || canSearchGlobally.value,
+);
 const toast = useToast();
 const notificationsOffline = computed(
-  () =>
-    operations.notificationsAvailable === false &&
-    auth.isAuthenticated &&
-    auth.can('notifications.use') &&
-    !!operations.organizationId,
+  () => workspaceNotificationAccess(access.value) === 'unavailable' && !!operations.organizationId,
 );
 
 function openNotifications(event: MouseEvent): void {
@@ -77,11 +67,11 @@ function getRouter(): Router | undefined {
 const { canGoBack, canGoForward, goBack, goForward } = usePageHistory(getRouter());
 
 function startSearch(event: MouseEvent): void {
-  if (pageSearch.value) {
+  if (pageSearch.value && hasWorkspaceSearch.value) {
     headerSearch?.open(
       event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined,
     );
-  } else if (auth.isAuthenticated) {
+  } else if (canSearchGlobally.value) {
     void getRouter()?.push(globalSearchLocation(''));
   } else {
     operations.commandPaletteOpen = true;
@@ -191,48 +181,6 @@ function startSearch(event: MouseEvent): void {
         {{ Math.min(notifications.unreadCount, 99) }}
       </span>
     </AppIconButton>
-
-    <AppIconButton
-      v-if="showWorkspaceLinks"
-      :to="{ name: 'workspace-modules' }"
-      class="ws-shell-controls__icon-link ws-shell-controls__desktop-only"
-      :label="t('workspace.moduleDirectory')"
-      size="s"
-      data-testid="shell-modules-link"
-    >
-      <LayoutGrid
-        size="var(--icon-control)"
-        aria-hidden="true"
-      />
-    </AppIconButton>
-
-    <AppIconButton
-      v-if="showWorkspaceLinks"
-      :to="{ name: 'workspace' }"
-      class="ws-shell-controls__icon-link ws-shell-controls__desktop-only"
-      :label="t('nav.workspace')"
-      size="s"
-      data-testid="shell-workspace-link"
-    >
-      <Layers
-        size="var(--icon-control)"
-        aria-hidden="true"
-      />
-    </AppIconButton>
-
-    <AppIconButton
-      v-if="showWorkspaceLinks"
-      :to="{ name: 'trash' }"
-      class="ws-shell-controls__icon-link ws-shell-controls__desktop-only"
-      :label="t('nav.trash')"
-      size="s"
-      data-testid="shell-trash-link"
-    >
-      <Trash2
-        size="var(--icon-control)"
-        aria-hidden="true"
-      />
-    </AppIconButton>
   </div>
 </template>
 
@@ -267,24 +215,8 @@ function startSearch(event: MouseEvent): void {
   justify-content: center;
 }
 
-.ws-shell-controls__desktop-only {
-  display: none;
-}
-
-@media (min-width: 768px) {
-  .ws-shell-controls__desktop-only {
-    display: inline-flex;
-  }
-}
-
 @media (max-width: 1279px) {
   .ws-shell-controls--compact .ws-shell-controls__operations-btn {
-    display: none;
-  }
-}
-
-@media (max-width: 599px) {
-  .ws-shell-controls--compact .ws-shell-controls__icon-link {
     display: none;
   }
 }

@@ -25,10 +25,7 @@ final readonly class ChatDiscoveryService
     /** @return array{items: list<array{id: string, name: string}>, personId: string} */
     public function myOrganizations(AuthenticatedIdentity $identity, ?string $roomId = null): array
     {
-        $personId = $identity->personId;
-        if ($personId === null || $personId === '') {
-            throw new HttpError(403, 'access_denied');
-        }
+        $personId = $this->access->assertPermission($identity, 'chat.use');
         $preferredOrg = null;
         if ($roomId !== null) {
             $room = RealtimeService::assertUuid($roomId, 'roomId');
@@ -37,6 +34,9 @@ final readonly class ChatDiscoveryService
                  WHERE person_id = CAST(:person AS uuid) AND room_id = CAST(:room AS uuid)',
                 [':person' => $personId, ':room' => $room],
             )->queryScalar();
+            if (!is_string($preferredOrg) || !$this->access->visibility->allows($identity->accountId, $personId, $preferredOrg, $room)) {
+                $preferredOrg = null;
+            }
         }
         $organizations = $this->access->organizationMemberships($personId);
         usort(

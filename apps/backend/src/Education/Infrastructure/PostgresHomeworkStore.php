@@ -58,7 +58,7 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
     private const RECIPIENT = 'r.id::text,r.assignment_id::text AS "assignmentId",r.organization_id::text AS "organizationId",
         r.student_id::text AS "studentId",r.person_id::text AS "personId",r.assigned_at::text AS "assignedAt",
         r.activity_assignment_id::text AS "activityAssignmentId"';
-    private const TEACHER = '(h.author_account_id=CAST(:actor AS uuid) OR (h.group_id IS NOT NULL AND education.can_teach_group(h.organization_id,CAST(:actor AS uuid),h.group_id)))';
+    public const TEACHER = '(h.author_account_id=CAST(:actor AS uuid) OR (h.group_id IS NOT NULL AND education.can_teach_group(h.organization_id,CAST(:actor AS uuid),h.group_id)))';
 
     public function assignment(Scope $scope, string $id, bool $lock = false): array
     {
@@ -415,7 +415,23 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
         if ($row['resourceId'] !== $id || self::canonical(PostgresValue::row($row['request'])) !== self::canonical($request)) {
             throw new EducationError(409, 'idempotency_conflict');
         }
-        return PostgresValue::row($row['response']);
+        $response = PostgresValue::row($row['response']);
+        // Old submit/review snapshots used an undocumented key. Preserve the
+        // original value and all other fields without rerunning the operation.
+        if (isset($response['submission']['reviews'])) {
+            $reviews = PostgresValue::rows($response['submission']['reviews']);
+            foreach ($reviews as $index => $review) {
+                if (array_key_exists('reviewerName', $review)) {
+                    if (!array_key_exists('teacherName', $review)) {
+                        $review['teacherName'] = $review['reviewerName'];
+                    }
+                    unset($review['reviewerName']);
+                    $reviews[$index] = $review;
+                }
+            }
+            $response['submission']['reviews'] = $reviews;
+        }
+        return $response;
     }
 
     public function remember(Scope $scope, string $operation, string $key, string $id, array $request, array $response): void

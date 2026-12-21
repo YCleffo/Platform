@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { AppIcon } from '@/shared/ui/icons';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import AppFilePreview from './AppFilePreview.vue';
+import AppFileIdentity from './AppFileIdentity.vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
@@ -12,7 +12,6 @@ import {
   type ViewerFile,
 } from '@/shared/media/fileViewer';
 import { formatFileSize } from '@/shared/formatting/fileSize';
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import type { MediaAsset } from './types';
 
 const props = withDefaults(
@@ -100,44 +99,20 @@ function openPreview(): void {
       'app-file-attachment--full': fullWidth,
     }"
   >
-    <AppFilePreview
-      class="app-file-attachment__thumbnail"
+    <AppFileIdentity
+      class="app-file-attachment__identity"
       :name="displayName"
       :mime="resolvedMime"
       :kind="file?.kind || asset?.kind"
       :thumbnail-url="asset?.thumbnailUrl"
-      thumbnail-only
-    />
-
-    <component
-      :is="previewByName ? 'button' : 'div'"
-      class="app-file-attachment__info"
-      v-tooltip="previewByName"
-      v-bind="
-        previewByName
-          ? {
-              type: 'button',
-              disabled,
-              'data-context-long-press': '',
-              'aria-label': `${t('media.preview')} ${displayName}`,
-              onClick: openPreview,
-            }
-          : {}
-      "
+      :interactive="previewByName"
+      :disabled="disabled"
+      @preview="openPreview"
     >
-      <span
-        class="app-file-attachment__name"
-        :title="previewByName ? undefined : displayName"
-      >
-        {{ displayName }}
-      </span>
-      <span
-        v-if="isUnavailable || displaySize"
-        class="app-file-attachment__size"
-      >
+      <small v-if="isUnavailable || displaySize">
         {{ isUnavailable ? t('media.unavailable') : displaySize }}
-      </span>
-    </component>
+      </small>
+    </AppFileIdentity>
 
     <div
       v-if="(!compactActions && (canPreview || canDownload)) || $slots.actions"
@@ -207,39 +182,8 @@ function openPreview(): void {
   opacity: 0.75;
 }
 
-.app-file-attachment__thumbnail {
-  flex: 0 0 var(--space-40);
-  inline-size: var(--space-40);
-}
-
-.app-file-attachment__info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+.app-file-attachment__identity {
   flex: 1 1 6ch;
-}
-
-button.app-file-attachment__info {
-  text-align: start;
-  cursor: pointer;
-}
-
-.app-file-attachment__name {
-  font-size: var(--type-body-small-emphasis-size);
-  line-height: var(--type-body-small-emphasis-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-  color: var(--text-1);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.app-file-attachment__size {
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-caption-weight);
-  color: var(--text-2);
-  margin-top: var(--space-2);
 }
 
 .app-file-attachment__actions {

@@ -17,6 +17,7 @@ final readonly class NotificationDeliveryService
         private ConnectionInterface $db,
         private RealtimeService $realtime,
         private NotificationInboxService $inbox,
+        private NotificationAccess $access,
         private ?NotificationEmailDelivery $email = null,
     ) {}
 
@@ -43,12 +44,22 @@ final readonly class NotificationDeliveryService
         array $payload = [],
         ?string $accountId = null,
         ?string $groupKey = null,
+        ?string $historyCreatedAt = null,
     ): ?array {
+        if ($historyCreatedAt !== null && ($accountId === null || $parentStudentId === null || $eventKey === null
+            || !in_array($kind, ['parent_family_invited', 'parent_family_confirmed'], true))) {
+            throw new \InvalidArgumentException('Only completed family activation events can be recorded as history.');
+        }
+        if (!$this->access->availability->enabled()) {
+            return null;
+        }
         $cat = NotificationTypeRegistry::categoryFor($kind, $category);
         $prio = in_array($priority, ['low', 'normal', 'high', 'urgent'], true) ? $priority : NotificationTypeRegistry::defaultPriority($kind);
         $resolvedGroupKey = $groupKey !== null && $groupKey !== '' ? mb_substr($groupKey, 0, 160) : $cat;
 
-        if ($this->eligibleRecipients($organizationId, [$personId], $accountId) === []) {
+        if (($cat === 'message' && $roomId === null)
+            || !$this->access->canDeliverFamilyResource($organizationId, $personId, $accountId, $parentStudentId, $kind, $resourceId)
+            || $this->access->eligibleRecipients($organizationId, [$personId], $accountId, $roomId, $messageId) === []) {
             return null;
         }
 
@@ -77,16 +88,19 @@ final readonly class NotificationDeliveryService
             $prio,
             $payload,
             $personPref,
+            $historyCreatedAt,
         ): ?array {
             $row = $this->db->createCommand(
                 'INSERT INTO notifications.items (
                     organization_id, person_id, account_id, category, kind, title, body,
                     room_id, message_id, resource_type, resource_id, resource_path,
-                    event_key, group_key, parent_student_id, priority, payload
+                    event_key, group_key, parent_student_id, priority, payload, created_at, read_at
                 ) VALUES (
                     CAST(:org AS uuid), CAST(:person AS uuid), CAST(:account AS uuid), :cat, :kind, :title, :body,
                     CAST(:room AS uuid), CAST(:msg AS uuid), :rtype, CAST(:rid AS uuid), :rpath,
-                    :ek, :gkey, CAST(:parentStudent AS uuid), :prio, CAST(:payload AS jsonb)
+                    :ek, :gkey, CAST(:parentStudent AS uuid), :prio, CAST(:payload AS jsonb),
+                    COALESCE(CAST(:historyAt AS timestamptz), now()),
+                    CASE WHEN CAST(:historyAt AS timestamptz) IS NOT NULL THEN now() END
                 )
                 ON CONFLICT (organization_id, person_id, event_key) WHERE event_key IS NOT NULL DO NOTHING
                 RETURNING
@@ -112,6 +126,7 @@ final readonly class NotificationDeliveryService
                     ':gkey' => $resolvedGroupKey,
                     ':parentStudent' => $parentStudentId,
                     ':prio' => $prio,
+                    ':historyAt' => $historyCreatedAt,
                     ':payload' => $payload === [] ? '{}' : json_encode($payload, JSON_THROW_ON_ERROR),
                 ],
             )->queryOne();
@@ -121,6 +136,15 @@ final readonly class NotificationDeliveryService
             }
 
             $row['payload'] = $payload;
+            if ($historyCreatedAt !== null) {
+                // The insert trigger enqueues Push even for read items. Close those jobs before commit.
+                $this->db->createCommand(
+                    "UPDATE notifications.push_deliveries SET closed_at = now(), outcome = 'skipped'
+                     WHERE notification_id = CAST(:id AS uuid) AND closed_at IS NULL",
+                    [':id' => $row['id']],
+                )->execute();
+                return $row;
+            }
             if (($personPref['email'] ?? false) && $this->email !== null) {
                 $this->email->queue(
                     (string) $row['id'],
@@ -177,13 +201,36 @@ final readonly class NotificationDeliveryService
         ?string $parentStudentId = null,
         ?string $groupKey = null,
     ): array {
+        $cat = NotificationTypeRegistry::categoryFor($kind, $category);
+        if (!$this->access->availability->enabled()) {
+            // A disabled feed must not acknowledge an event that never reached the inbox.
+            if ($cat === 'billing') {
+                throw new \DomainException('Billing notification delivery is paused.');
+            }
+            return [];
+        }
+        if ($cat === 'message' && $roomId === null) {
+            return [];
+        }
         $cleanPersonIds = array_values(array_unique(array_filter($personIds, static fn(string $p): bool => $p !== '')));
-        $cleanPersonIds = $this->eligibleRecipients($organizationId, $cleanPersonIds, $accountId);
+        if (isset(NotificationTypeRegistry::FAMILY_RESOURCES[$kind])) {
+            $cleanPersonIds = array_values(array_filter(
+                $cleanPersonIds,
+                fn(string $person): bool => $this->access->canDeliverFamilyResource(
+                    $organizationId,
+                    $person,
+                    $accountId,
+                    $parentStudentId,
+                    $kind,
+                    $resourceId,
+                ),
+            ));
+        }
+        $cleanPersonIds = $this->access->eligibleRecipients($organizationId, $cleanPersonIds, $accountId, $roomId, $messageId);
         if ($cleanPersonIds === []) {
             return [];
         }
 
-        $cat = NotificationTypeRegistry::categoryFor($kind, $category);
         $prio = in_array($priority, ['low', 'normal', 'high', 'urgent'], true) ? $priority : NotificationTypeRegistry::defaultPriority($kind);
         $cleanTitle = mb_substr($title, 0, 255);
         $payloadJson = $payload === [] ? '{}' : json_encode($payload, JSON_THROW_ON_ERROR);
@@ -300,42 +347,6 @@ final readonly class NotificationDeliveryService
     }
 
     /**
-     * Keeps a notification recipient tied to an active account and organization membership.
-     *
-     * @param list<string> $personIds
-     * @return list<string>
-     */
-    private function eligibleRecipients(string $organizationId, array $personIds, ?string $accountId = null): array
-    {
-        if ($personIds === []) {
-            return [];
-        }
-        $rows = $this->db->createCommand(
-            "SELECT DISTINCT a.person_id::text AS \"personId\"
-             FROM core.accounts a
-             JOIN core.persons p ON p.id = a.person_id AND p.status = 'active'
-             JOIN core.organization_memberships m ON m.person_id = a.person_id
-                AND m.organization_id = CAST(:org AS uuid)
-                AND m.status = 'active' AND m.left_at IS NULL
-             WHERE a.status = 'active' AND a.disabled_at IS NULL AND a.archived_at IS NULL
-               AND a.person_id = ANY(CAST(:persons AS uuid[]))
-               AND (CAST(:account AS uuid) IS NULL OR a.id = CAST(:account AS uuid))",
-            [
-                ':org' => $organizationId,
-                ':persons' => '{' . implode(',', $personIds) . '}',
-                ':account' => $accountId,
-            ],
-        )->queryColumn();
-        $eligible = [];
-        foreach ($rows as $personId) {
-            if (is_string($personId) && $personId !== '') {
-                $eligible[$personId] = true;
-            }
-        }
-        return array_keys($eligible);
-    }
-
-    /**
      * Resolves per-recipient inApp and realtime preferences for a notification category.
      * Security notifications are never suppressed.
      *
@@ -430,12 +441,17 @@ final readonly class NotificationDeliveryService
         string $roomId,
         string $messageId,
         string $messageCreatedAt,
-        ?string $accountId = null,
+        string $accountId,
     ): ?RealtimeEvent {
+        if (!$this->access->availability->enabled()
+            || $this->access->eligibleRecipients($organizationId, [$personId], $accountId, $roomId, null) === []) {
+            return null;
+        }
         $changed = $this->db->createCommand(
             'UPDATE notifications.items n SET read_at = now()
              FROM chat.messages m
              WHERE n.organization_id = CAST(:org AS uuid) AND n.person_id = CAST(:person AS uuid)
+               AND (n.account_id IS NULL OR n.account_id = CAST(:account AS uuid))
                AND n.room_id = CAST(:room AS uuid) AND n.read_at IS NULL
                AND m.id = n.message_id AND m.room_id = n.room_id AND m.organization_id = n.organization_id
                AND (m.created_at, m.id) <= (CAST(:at AS timestamptz), CAST(:message AS uuid))',
@@ -444,6 +460,7 @@ final readonly class NotificationDeliveryService
                 ':person' => $personId,
                 ':room' => $roomId,
                 ':message' => $messageId,
+                ':account' => $accountId,
                 ':at' => $messageCreatedAt,
             ],
         )->execute();
@@ -455,7 +472,7 @@ final readonly class NotificationDeliveryService
             organizationId: $organizationId,
             channel: 'user:' . $personId,
             eventType: 'notifications.updated',
-            payload: ['action' => 'room_read', 'unreadCount' => $this->inbox->unreadCount($organizationId, $personId), 'targetAccountId' => $accountId],
+            payload: ['action' => 'room_read', 'unreadCount' => $this->inbox->unreadCount($organizationId, $personId, $accountId), 'targetAccountId' => $accountId],
             actorPersonId: $personId,
             targetPersonIds: [$personId],
             aggregateType: 'notification',

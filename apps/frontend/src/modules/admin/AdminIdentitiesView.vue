@@ -18,10 +18,8 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppMetadataList, { type AppMetadataItem } from '@/shared/ui/surfaces/AppMetadataList.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-import '@/shared/ui/settings/credentials.css';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 const { t, locale } = useI18n();
 const confirmAgain = inject(requestSecurityConfirmation);
 const reads = useAdminOperation();
@@ -158,148 +156,146 @@ onBeforeUnmount(() => controller?.abort());
 onMounted(load);
 </script>
 <template>
-  <section class="core-credentials">
-    <AppPageHeader
-      :title="$t('coreCredentials.identitiesTitle')"
-      :heading-level="2"
-      title-visually-hidden
-      size="m"
-    >
-      <template #actions>
-        <AppButton
-          icon="restart"
-          :label="$t('coreCredentials.refresh')"
-          variant="secondary"
-          :loading="loading"
-          :disabled="busy || loading"
-          @click="load"
-        />
-      </template>
-    </AppPageHeader>
-    <p
-      v-if="success"
-      role="status"
-    >
-      {{ $t(success) }}
-    </p>
-    <p
-      v-if="identities && loadMessage"
-      role="alert"
-    >
-      {{ loadMessage }}
-    </p>
-    <p
-      v-if="message && !withdrawal"
-      role="alert"
-    >
-      {{ message }}
-    </p>
-    <AppButton
-      v-if="recent"
-      variant="secondary"
-      @click="confirmIdentityAgain"
-    >
-      {{ $t('coreSecurity.confirmIdentityTitle') }}
-    </AppButton>
-    <div
-      v-if="pendingProvider"
-      class="core-credentials__actions"
-    >
-      <p role="status">
-        {{ $t('coreCredentials.waitingProvider', { provider: providerName(pendingProvider) }) }}
-      </p>
+  <AppSettingsSection
+    class="core-credentials"
+    :title="$t('coreCredentials.identitiesTitle')"
+    title-visually-hidden
+    :surface="false"
+    :loading="identities === null && loading"
+    :loading-lines="4"
+    :error="identities === null ? loadMessage : undefined"
+    retry
+    @retry="load"
+  >
+    <template #actions>
       <AppButton
+        icon="restart"
+        :label="$t('coreCredentials.refresh')"
         variant="secondary"
-        @click="cancel"
-      >
-        {{ $t('common.cancel') }}
-      </AppButton>
-    </div>
-    <AppContentState
-      :loading="identities === null && loading"
-      :loading-lines="4"
-      :error="identities === null ? loadMessage : undefined"
-      retry
-      @retry="load"
-    >
-      <div
-        v-if="identities"
-        class="core-credentials__grid"
-      >
-        <AppSettingsSection
-          v-for="provider in providerCards"
-          :key="provider.code"
-          :title="provider.name"
-          :heading-level="3"
-        >
-          <div class="core-credentials__card">
-            <AppBadge :variant="provider.linked ? 'success' : 'neutral'">
-              {{
-                $t(provider.linked ? 'coreCredentials.connected' : 'coreCredentials.notConnected')
-              }}
-            </AppBadge>
-            <template v-if="provider.linked">
-              <p v-if="provider.linked.displayName">{{ provider.linked.displayName }}</p>
-              <p v-if="provider.linked.email">{{ provider.linked.email }}</p>
-              <AppBadge v-if="provider.linked.emailVerified">
-                {{ $t('coreCredentials.emailVerified') }}
-              </AppBadge>
-              <AppMetadataList
-                :items="identityDates(provider.linked)"
-                :columns="1"
-              />
-              <AppButton
-                variant="danger"
-                :disabled="busy"
-                :aria-label="$t('coreCredentials.unlinkNamed', { provider: provider.name })"
-                @click="
-                  withdrawal = provider.code;
-                  error = null;
-                  success = '';
-                "
-              >
-                {{ $t('coreCredentials.unlink') }}
-              </AppButton>
-            </template>
-            <template v-else>
-              <p>
-                {{
-                  $t(
-                    provider.available
-                      ? 'coreCredentials.connectHint'
-                      : 'coreCredentials.providerUnavailable',
-                  )
-                }}
-              </p>
-              <AppButton
-                :disabled="busy || !provider.available"
-                :aria-label="$t('coreCredentials.connectNamed', { provider: provider.name })"
-                @click="link(provider.code)"
-              >
-                {{ $t('coreCredentials.connect') }}
-              </AppButton>
-            </template>
-          </div>
-        </AppSettingsSection>
-      </div>
-    </AppContentState>
-    <AppConfirmDialog
-      v-model="confirmOpen"
-      :title="$t('coreCredentials.unlink')"
-      :description="
-        $t('coreCredentials.unlinkHint', { provider: withdrawal ? providerName(withdrawal) : '' })
-      "
-      :confirm-label="$t('coreCredentials.unlink')"
-      :busy="busy"
-      danger
-      @confirm="unlink"
-    >
+        :loading="loading"
+        :disabled="busy || loading"
+        @click="load"
+      />
+    </template>
+    <template #feedback>
       <p
-        v-if="message"
+        v-if="success"
+        role="status"
+      >
+        {{ $t(success) }}
+      </p>
+      <p
+        v-if="identities && loadMessage"
+        role="alert"
+      >
+        {{ loadMessage }}
+      </p>
+      <p
+        v-if="message && !withdrawal"
         role="alert"
       >
         {{ message }}
       </p>
-    </AppConfirmDialog>
-  </section>
+      <AppButton
+        v-if="recent"
+        variant="secondary"
+        @click="confirmIdentityAgain"
+      >
+        {{ $t('coreSecurity.confirmIdentityTitle') }}
+      </AppButton>
+      <div
+        v-if="pendingProvider"
+        class="app-inline-actions"
+      >
+        <p role="status">
+          {{ $t('coreCredentials.waitingProvider', { provider: providerName(pendingProvider) }) }}
+        </p>
+        <AppButton
+          variant="secondary"
+          @click="cancel"
+        >
+          {{ $t('common.cancel') }}
+        </AppButton>
+      </div>
+    </template>
+    <div
+      v-if="identities"
+      class="app-card-grid"
+    >
+      <AppCard
+        v-for="provider in providerCards"
+        :key="provider.code"
+        :heading="provider.name"
+      >
+        <template #status>
+          <AppBadge :variant="provider.linked ? 'success' : 'neutral'">
+            {{ $t(provider.linked ? 'coreCredentials.connected' : 'coreCredentials.notConnected') }}
+          </AppBadge>
+        </template>
+        <template v-if="provider.linked">
+          <p v-if="provider.linked.displayName">{{ provider.linked.displayName }}</p>
+          <p v-if="provider.linked.email">{{ provider.linked.email }}</p>
+          <AppBadge v-if="provider.linked.emailVerified">
+            {{ $t('coreCredentials.emailVerified') }}
+          </AppBadge>
+          <AppMetadataList
+            :items="identityDates(provider.linked)"
+            :columns="1"
+          />
+        </template>
+        <template v-else>
+          <p>
+            {{
+              $t(
+                provider.available
+                  ? 'coreCredentials.connectHint'
+                  : 'coreCredentials.providerUnavailable',
+              )
+            }}
+          </p>
+        </template>
+        <template #actions>
+          <AppButton
+            v-if="provider.linked"
+            variant="danger"
+            :disabled="busy"
+            :aria-label="$t('coreCredentials.unlinkNamed', { provider: provider.name })"
+            @click="
+              withdrawal = provider.code;
+              error = null;
+              success = '';
+            "
+          >
+            {{ $t('coreCredentials.unlink') }}
+          </AppButton>
+          <AppButton
+            v-else
+            :disabled="busy || !provider.available"
+            :aria-label="$t('coreCredentials.connectNamed', { provider: provider.name })"
+            @click="link(provider.code)"
+          >
+            {{ $t('coreCredentials.connect') }}
+          </AppButton>
+        </template>
+      </AppCard>
+    </div>
+  </AppSettingsSection>
+  <AppConfirmDialog
+    v-model="confirmOpen"
+    :title="$t('coreCredentials.unlink')"
+    :description="
+      $t('coreCredentials.unlinkHint', { provider: withdrawal ? providerName(withdrawal) : '' })
+    "
+    :confirm-label="$t('coreCredentials.unlink')"
+    :busy="busy"
+    danger
+    @confirm="unlink"
+  >
+    <p
+      v-if="message"
+      role="alert"
+    >
+      {{ message }}
+    </p>
+  </AppConfirmDialog>
 </template>

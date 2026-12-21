@@ -30,7 +30,7 @@ final readonly class ChatMessageQueryService
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
-        $this->access->assertRoomMember($orgId, $rid, $personId);
+        $this->access->assertRoomMember($identity, $orgId, $rid);
         if (isset($query['contextType']) || isset($query['contextId'])) {
             $this->access->assertContext($this->access->roomContext($orgId, $rid), $query);
         }
@@ -101,7 +101,7 @@ final readonly class ChatMessageQueryService
                 m.room_id::text AS \"roomId\",
                 m.seq, m.client_key AS \"clientKey\",
                 m.sender_person_id::text AS \"senderPersonId\",
-                COALESCE(NULLIF(sp.display_name, ''), NULLIF(CONCAT_WS(' ', sp.given_name, sp.family_name), ''), 'User') AS \"senderName\",
+                COALESCE(sp.public_name, '') AS \"senderName\",
                 CASE WHEN m.deleted_at IS NOT NULL THEN NULL ELSE m.body END AS body,
                 m.kind,
                 m.media_asset_id::text AS \"mediaAssetId\",
@@ -241,9 +241,10 @@ final readonly class ChatMessageQueryService
         }
 
         $params = [':org' => $orgId, ':person' => $personId, ':tsquery' => implode(' & ', $terms)];
-        $roomFilter = '';
+        $roomFilter = ' AND m.room_id = ANY(CAST(:visibleRooms AS uuid[]))';
+        $params[':visibleRooms'] = $this->access->visibility->roomList($identity->accountId, $personId, [$orgId]);
         if ($roomId !== null && $roomId !== '') {
-            $roomFilter = ' AND m.room_id = CAST(:room AS uuid)';
+            $roomFilter .= ' AND m.room_id = CAST(:room AS uuid)';
             $params[':room'] = RealtimeService::assertUuid($roomId, 'roomId');
         }
 
@@ -270,7 +271,7 @@ final readonly class ChatMessageQueryService
             "SELECT
                 m.id::text, m.room_id::text AS \"roomId\", r.title AS \"roomTitle\",
                 m.sender_person_id::text AS \"senderPersonId\",
-                COALESCE(NULLIF(p.display_name, ''), CONCAT_WS(' ', p.given_name, p.family_name)) AS \"senderName\",
+                COALESCE(p.public_name, '') AS \"senderName\",
                 m.body, m.kind, m.created_at::text AS \"createdAt\"
              FROM chat.visible_messages m
              JOIN chat.rooms r ON r.id = m.room_id AND r.organization_id = m.organization_id

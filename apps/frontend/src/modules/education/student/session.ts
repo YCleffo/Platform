@@ -1,16 +1,14 @@
 import { computed, reactive } from 'vue';
 
-export const studentSession = reactive<{
-  organizationId: string;
-  displayName: string | null;
-  timezone: string;
-  personId: string;
-}>({
-  organizationId: '',
-  displayName: null,
-  timezone: 'UTC',
-  personId: '',
-});
+function emptySession() {
+  return { organizationId: '', displayName: null as string | null, timezone: 'UTC', personId: '' };
+}
+
+export const studentSession = reactive(emptySession());
+
+export function clearStudentSession() {
+  Object.assign(studentSession, emptySession());
+}
 
 export const studentRunnerContext = computed(() => ({
   organizationId: studentSession.organizationId,

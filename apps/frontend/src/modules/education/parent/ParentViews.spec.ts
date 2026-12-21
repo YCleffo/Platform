@@ -29,6 +29,7 @@ vi.mock('@/shared/realtime/realtimeClient', () => ({
     connect: vi.fn().mockResolvedValue(undefined),
     disconnect: vi.fn(),
     subscribe: vi.fn(() => vi.fn()),
+    onStatusChange: vi.fn(() => vi.fn()),
   },
 }));
 vi.mock('../workspace', () => ({ useEducationWorkspace: () => state.teacher }));

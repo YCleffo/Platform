@@ -5,7 +5,6 @@ import {
   buildPromptWords,
   buildTypingSubmission,
   buildTypingTelemetry,
-  buildWpmChartGeometry,
   calculateTypingStats,
   computeCharacterStates,
   defaultTypingArenaConfig,
@@ -178,20 +177,6 @@ describe('typingEngine', () => {
       isZen: true,
     });
     expect(resolveTypingContext({ promptText: '' }, config).isZen).toBe(true);
-  });
-
-  it('builds WPM chart geometry from samples', () => {
-    const geometry = buildWpmChartGeometry([
-      { second: 1, wpm: 20, rawWpm: 24, errors: 0 },
-      { second: 2, wpm: 40, rawWpm: 44, errors: 1 },
-    ]);
-    expect(geometry).not.toBeNull();
-    expect(geometry?.maxWpm).toBe(44);
-    expect(geometry?.pts).toHaveLength(2);
-    expect(geometry?.pts[0]?.x).toBe(20);
-    expect(geometry?.pts[1]?.x).toBe(580);
-    expect(buildWpmChartGeometry([])).toBeNull();
-    expect(buildWpmChartGeometry([{ second: 1, wpm: 20, rawWpm: 24, errors: 0 }])).toBeNull();
   });
 
   it('maps history rows and appends deduplicated telemetry samples', () => {

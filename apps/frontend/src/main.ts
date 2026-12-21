@@ -2,18 +2,19 @@ import { isUuid } from '@/shared/api/guards';
 import { createApp, watch } from 'vue';
 import { createPinia } from 'pinia';
 import App from './App.vue';
-import { router, usesCommercialSession } from './app/router';
+import { router } from './app/router';
 import { initPageMetadata } from './app/pageMetadata';
 import { i18n, initLocale } from './shared/i18n';
 import { initTheme } from './app/theme';
 import { initAppearance } from './app/appearance';
 import { loadPlatformBranding } from './shared/branding';
 import { sessionEpoch, setUnauthorizedHandler } from './core/auth/session';
+import { platformSessionHint, usePlatformSession } from './core/auth/platformSession';
 import { useAuthStore } from './core/auth/authStore';
 import { useAdminAuthStore } from './core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from './core/admin/session';
 import { clearToasts } from './shared/composables/useToast';
-import { studentSession } from './modules/education/student/session';
+import { useOperationsCenter } from './modules/workspace/useOperationsCenter';
 import { mediaController } from './shared/media/mediaController';
 import './shared/styles/tokens.css';
 import './shared/styles/theme.css';
@@ -34,57 +35,63 @@ initTheme();
 initLocale();
 void router.isReady().then(() => {
   initPageMetadata(router.currentRoute);
-  if (router.currentRoute.value.name !== 'core-recovery-callback') {
-    void useAdminAuthStore(pinia).restoreBrowserSession();
-  }
 });
 if (import.meta.env.VITE_CORE_BRANDING_ENABLED !== '0') {
   void loadPlatformBranding().catch(() => undefined);
 }
 
+const session = usePlatformSession(pinia);
+const core = useAdminAuthStore(pinia);
+const personal = useAuthStore(pinia);
 setUnauthorizedHandler(() => {
-  const auth = useAuthStore(pinia);
   const route = router.currentRoute.value;
-  const redirect = auth.isAuthenticated && route.meta.requiresAuth === true;
-  auth.reset();
-  clearToasts();
+  const redirect =
+    personal.isAuthenticated &&
+    (route.meta.requiresAuth === true || session.linked || session.workspaceUnavailable);
+  personal.reset();
   if (redirect) void router.replace({ name: 'login', query: { redirect: route.fullPath } });
 });
 
-window.addEventListener('focus', () => {
-  if (usesCommercialSession(router.currentRoute.value)) {
-    void useAuthStore(pinia)
-      .refreshUser()
+function refreshSession(): void {
+  if (session.signingOut) return;
+  if (session.hasPersonalAccount) void personal.refreshUser().catch(() => undefined);
+  if (core.isAuthenticated && !session.restoreBlocked) {
+    void useOperationsCenter()
+      .refreshWorkspaceAccess()
       .catch(() => undefined);
   }
+}
+window.addEventListener('focus', refreshSession);
+window.addEventListener('storage', (event) => {
+  if (event.key === platformSessionHint) refreshSession();
 });
+
+watch(
+  () => core.isAuthenticated,
+  (active, previous) => {
+    if (active || !previous || session.signingOut) return;
+    const route = router.currentRoute.value;
+    if (route.meta.requiresEducationAuth || route.meta.requiresAdminAuth) {
+      if (session.workspaceUnavailable) {
+        refreshSession();
+        return;
+      }
+      const name = route.meta.requiresEducationAuth
+        ? 'education-login'
+        : route.path.startsWith('/admin')
+          ? 'admin-login'
+          : 'login';
+      void router.replace({ name, query: { redirect: route.fullPath } });
+    }
+  },
+);
 
 // Any session boundary invalidates transient notifications from the previous user.
 watch(
-  sessionEpoch,
+  [sessionEpoch, coreAdminSessionEpoch],
   () => {
     clearToasts();
     mediaController.reset();
-  },
-  { flush: 'sync' },
-);
-watch(
-  coreAdminSessionEpoch,
-  () => {
-    clearToasts();
-    mediaController.reset();
-  },
-  { flush: 'sync' },
-);
-
-let lastStudentOrganization = '';
-watch(
-  () => studentSession.organizationId,
-  (organization) => {
-    if (!organization) return;
-    if (lastStudentOrganization && lastStudentOrganization !== organization)
-      mediaController.reset();
-    lastStudentOrganization = organization;
   },
   { flush: 'sync' },
 );

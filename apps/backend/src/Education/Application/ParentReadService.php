@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Education\Application;
 
-use App\Notifications\Application\NotificationsService;
+use App\Activity\Application\ActivityOverview;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Module\Application\ModuleService;
+use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
 use App\Core\Time\Application\ClockInterface;
+use App\Notifications\Application\NotificationsAvailability;
+use App\Notifications\Application\NotificationsService;
 use DateTimeImmutable;
 use DateTimeZone;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -18,56 +22,46 @@ final readonly class ParentReadService
     public function __construct(
         private ConnectionInterface $db,
         private EducationAccess $access,
+        private OrganizationRepository $organizations,
         private PermissionService $permissions,
         private CurriculumStore $curriculum,
         private EducationStore $education,
         private ClockInterface $clock,
         private AchievementService $achievements,
         private NotificationsService $notifications,
+        private NotificationsAvailability $availability,
+        private ModuleService $modules,
+        private ActivityOverview $activities,
         private ?FileStore $files = null,
     ) {}
 
     public function context(AuthenticatedIdentity $identity): array
     {
         $person = $this->access->assertAvailable($identity);
-        $active = $this->db->createCommand("SELECT id FROM core.accounts WHERE id=CAST(:account AS uuid) AND person_id=CAST(:person AS uuid)
-            AND status='active' AND disabled_at IS NULL AND archived_at IS NULL", [':account' => $identity->accountId,':person' => $person])->queryOne();
-        if (!is_array($active)) {
-            throw new EducationError(403, 'access_denied');
-        }
         if (!$this->permissions->hasPermission($identity->accountId, 'education.parent.use')) {
             throw new EducationError(403, 'access_denied');
         }
-        $rows = $this->all("SELECT sg.student_id::text AS id,sg.organization_id::text AS \"organizationId\"
-            FROM education.student_guardians sg JOIN education.parent_accounts pa ON pa.organization_id=sg.organization_id
-            AND pa.guardian_person_id=sg.guardian_person_id WHERE sg.guardian_person_id=CAST(:person AS uuid)
-            AND pa.account_id=CAST(:account AS uuid) AND pa.revoked_at IS NULL AND sg.status='confirmed'
-            ORDER BY sg.organization_id,sg.created_at,sg.student_id", [':person' => $person,':account' => $identity->accountId]);
         $children = [];
-        foreach ($rows as $row) {
+        $names = array_column($this->organizations->listFor($person), 'name', 'id');
+        foreach ($this->access->parentScopes($identity) as $scope) {
             try {
-                $scope = $this->access->parentScope($identity, Input::uuid($row['organizationId']), Input::uuid($row['id']));
-                $children[] = $this->child($scope);
+                $children[] = $this->child($scope, $names[$scope->organizationId] ?? null);
             } catch (EducationError $error) {
                 if (!in_array($error->status, [403,404], true)) {
                     throw $error;
                 }
             }
         }
-        // Lifecycle notices remain useful after revoke; no child identifiers, names or data are exposed here.
-        $notices = $this->all("SELECT id::text,kind,created_at::text AS \"createdAt\",read_at::text AS \"readAt\"
-            FROM notifications.items WHERE person_id=CAST(:person AS uuid) AND parent_student_id IS NOT NULL
-            AND archived_at IS NULL AND kind IN
-            ('parent_family_revoked','parent_family_invitation_revoked','parent_family_confirmed','parent_family_invited')
-            ORDER BY created_at DESC,id DESC LIMIT 20", [':person' => $person]);
+        $notices = $this->notificationsAvailable($identity->accountId)
+            ? EducationPage::familyRows($this->notifications->familyNotices($identity)) : [];
         return ['personId' => $person,'displayName' => $this->access->personName($person),'locale' => $identity->locale ?? 'ru-RU',
             'timezone' => $identity->timezone ?? 'UTC','children' => $children,'notices' => $notices];
     }
 
-    public function read(string $operation, ParentScope $scope, array $query = []): array
+    private function refresh(ParentScope $scope): ParentScope
     {
         // Recheck persisted relationships and live RBAC even if an application caller retained an old scope.
-        $scope = $this->access->parentScope(new AuthenticatedIdentity(
+        return $this->access->parentScope(new AuthenticatedIdentity(
             $scope->accountId,
             $scope->personId,
             '',
@@ -76,6 +70,11 @@ final readonly class ParentReadService
             $scope->locale,
             $scope->timezone,
         ), $scope->organizationId, $scope->studentId);
+    }
+
+    public function read(string $operation, ParentScope $scope, array $query = []): array
+    {
+        $scope = $this->refresh($scope);
         $offset = Input::page($query['offset'] ?? null);
         return match ($operation) {
             'child' => $this->child($scope),'home' => $this->home($scope),
@@ -85,14 +84,11 @@ final readonly class ParentReadService
         };
     }
 
-    /** @return array{stream: resource, name: string, mime: string, size: int} */
-    public function homeworkMaterialDownload(ParentScope $scope, string $fileId): array
+    /** @return array<string, mixed> */
+    public function homeworkMaterialForDownload(ParentScope $scope, string $fileId): array
     {
         $this->read('child', $scope);
         Input::uuid($fileId);
-        if ($this->files === null) {
-            throw new EducationError(503, 'file_store_unavailable');
-        }
         $file = $this->db->createCommand(
             "SELECT f.id::text, f.assignment_id::text AS \"assignmentId\", f.name, f.mime, f.sha256, f.size_bytes AS \"sizeBytes\", f.storage_key::text AS \"storageKey\"
              FROM education.homework_files f
@@ -110,6 +106,16 @@ final readonly class ParentReadService
         if (!is_array($file) || !$this->allowed($scope, 'homework', (string) $file['assignmentId'])) {
             throw new EducationError(404, 'file_not_found');
         }
+        return $file;
+    }
+
+    /** @return array{stream: resource, name: string, mime: string, size: int} */
+    public function homeworkMaterialDownload(ParentScope $scope, string $fileId): array
+    {
+        $file = $this->homeworkMaterialForDownload($scope, $fileId);
+        if ($this->files === null) {
+            throw new EducationError(503, 'file_store_unavailable');
+        }
         $stream = $this->files->open((string) $file['storageKey'], (int) $file['sizeBytes'], (string) $file['sha256']);
         return [
             'stream' => $stream,
@@ -119,9 +125,18 @@ final readonly class ParentReadService
         ];
     }
 
-    private function child(ParentScope $scope): array
+    private function notificationsAvailable(string $accountId): bool
     {
-        $organization = $this->db->createCommand('SELECT name FROM core.organizations WHERE id=CAST(:id AS uuid)', [':id' => $scope->organizationId])->queryScalar();
+        return $this->modules->isEnabled('notifications') && $this->permissions->hasPermission($accountId, 'notifications.use')
+            && $this->availability->ready();
+    }
+
+    private function child(ParentScope $scope, ?string $organization = null): array
+    {
+        $organization ??= array_column($this->organizations->listFor($scope->personId), 'name', 'id')[$scope->organizationId] ?? null;
+        if ($organization === null) {
+            throw new EducationError(403, 'access_denied');
+        }
         $groups = $this->all('SELECT g.id::text,g.name FROM education.groups g JOIN education.group_students gs ON gs.group_id=g.id
             WHERE gs.organization_id=CAST(:org AS uuid) AND g.organization_id=CAST(:org AS uuid) AND gs.student_id=CAST(:student AS uuid)
             ORDER BY g.created_at,g.id', self::params($scope));
@@ -317,56 +332,56 @@ final readonly class ParentReadService
         $diary = $this->visibleLessons($scope, $this->lessons($scope, '1970-01-01T00:00:00Z', $now->modify('+1 day')->format(DATE_ATOM), 0, 51, true, true));
         $results = array_values(array_filter($diary, static fn(array $l): bool => $l['status'] === 'completed' && $l['resultStatus'] !== 'pending'));
         $identity = new AuthenticatedIdentity($scope->accountId, $scope->personId, '', [], [], $scope->locale, $scope->timezone);
-        $unread = $this->notifications->inboxUnreadCount($identity, $scope->organizationId, $scope->studentId);
-        $upcomingAssessments = $this->all(
-            "SELECT DISTINCT aa.id::text, i.id::text AS \"activityId\", i.title, i.plugin_code AS \"pluginCode\",
-                    aa.due_at::text AS \"dueAt\", aa.opens_at::text AS \"opensAt\", aa.status
-             FROM activity.assignments aa
-             JOIN activity.items i ON i.id = aa.activity_id AND i.deleted_at IS NULL
-             WHERE aa.organization_id = CAST(:org AS uuid)
-               AND aa.status = 'ACTIVE'
-               AND (aa.due_at IS NULL OR aa.due_at >= now())
-               AND (
-                   (aa.target_type = 'student' AND aa.target_id = CAST(:student AS uuid))
-                   OR (aa.target_type = 'person' AND aa.target_id = CAST(:studentPerson AS uuid))
-                   OR (aa.target_type = 'group' AND EXISTS (
-                       SELECT 1 FROM education.group_students gs
-                       JOIN education.groups g ON g.id = gs.group_id AND g.organization_id = gs.organization_id
-                       WHERE gs.organization_id = CAST(:org AS uuid)
-                         AND gs.student_id = CAST(:student AS uuid)
-                         AND gs.group_id = aa.target_id
-                         AND g.archived_at IS NULL
-                   ))
-               )
-             ORDER BY \"dueAt\" ASC NULLS LAST
-             LIMIT 5",
-            [':org' => $scope->organizationId, ':student' => $scope->studentId, ':studentPerson' => $scope->studentPersonId],
-        );
-        $activityResults = array_values(array_filter(
-            $this->all(
-                "SELECT a.id::text, a.activity_id::text AS \"activityId\", i.plugin_code AS \"activityCode\",
-                        i.title AS \"activityName\", 'finished' AS status, a.assignment_id::text AS \"assignmentId\",
-                        a.started_at::text AS \"startedAt\", COALESCE(a.evaluated_at, a.submitted_at)::text AS \"finishedAt\",
-                        a.raw_score::float AS \"rawScore\", a.max_score::float AS \"maxScore\",
-                        a.percentage::float AS accuracy, a.passed,
-                        js.educational_grade AS \"educationalGrade\"
-                 FROM activity.attempts a
-                 JOIN activity.items i ON i.id = a.activity_id AND i.deleted_at IS NULL
-                 LEFT JOIN education.activity_journal_sync js ON js.attempt_id = a.id AND js.organization_id = a.organization_id
-                 WHERE a.organization_id = CAST(:org AS uuid)
-                   AND a.participant_person_id = CAST(:studentPerson AS uuid)
-                   AND a.state IN ('EVALUATED', 'COMPLETED')
-                   AND a.results_published_at IS NOT NULL
-                 ORDER BY \"finishedAt\" DESC NULLS LAST, a.id DESC
-                 LIMIT 5",
-                [':org' => $scope->organizationId, ':studentPerson' => $scope->studentPersonId],
-            ),
-            fn(array $a): bool => $this->allowed($scope, 'attempt', (string) $a['id']),
-        ));
+        $unread = $this->notificationsAvailable($scope->accountId)
+            ? $this->notifications->inboxUnreadCount($identity, $scope->organizationId, $scope->studentId)
+            : 0;
+        [$upcomingAssessments, $activityResults] = $this->activityOverview($scope);
         return ['child' => $this->child($scope),'nextLesson' => $next,'results' => array_slice($results, 0, 5),
             'homework' => array_slice($this->homework($scope, 0)['items'], 0, 5),'attendance' => $this->attendance($scope, $month),
             'upcomingAssessments' => $upcomingAssessments, 'activityResults' => $activityResults,
             'unreadCount' => $unread];
+    }
+
+    /** @return array{list<array<string, mixed>>, list<array<string, mixed>>} */
+    public function activityOverview(ParentScope $scope): array
+    {
+        $scope = $this->refresh($scope);
+        if (!$this->modules->isEnabled('activity') || !$this->permissions->hasPermission($scope->accountId, 'activity.use')) {
+            return [[], []];
+        }
+
+        $groups = [];
+        foreach ($this->all(
+            'SELECT g.id::text FROM education.group_students gs
+             JOIN education.groups g ON g.id=gs.group_id AND g.organization_id=gs.organization_id
+             WHERE gs.organization_id=CAST(:org AS uuid) AND gs.student_id=CAST(:student AS uuid) AND g.archived_at IS NULL',
+            self::params($scope),
+        ) as $group) {
+            if ($this->allowed($scope, 'group', $group['id'])) {
+                $groups[] = (string) $group['id'];
+            }
+        }
+        $upcoming = $this->activities->upcoming($scope->organizationId, $scope->studentId, $scope->studentPersonId, $groups);
+        $results = [];
+        foreach ($this->activities->publishedResults($scope->organizationId, $scope->studentPersonId) as $result) {
+            if ($this->allowed($scope, 'attempt', $result['id'])) {
+                $results[] = $result;
+                if (count($results) === 5) {
+                    break;
+                }
+            }
+        }
+        if ($results !== []) {
+            $grades = array_column($this->all(
+                'SELECT attempt_id::text, educational_grade FROM education.activity_journal_sync
+                 WHERE organization_id=CAST(:org AS uuid) AND attempt_id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))::uuid)',
+                [':org' => $scope->organizationId, ':ids' => json_encode(array_column($results, 'id'), JSON_THROW_ON_ERROR)],
+            ), 'educational_grade', 'attempt_id');
+            foreach ($results as $key => $result) {
+                $results[$key]['educationalGrade'] = $grades[(string) $result['id']] ?? null;
+            }
+        }
+        return [$upcoming, array_values($results)];
     }
 
     /** @return array{string, string, string, string} */
@@ -380,9 +395,7 @@ final readonly class ParentReadService
     }
     private function allowed(ParentScope $scope, string $type, mixed $id): bool
     {
-        return is_string($id) && $id !== ''
-            && $this->access->resourceAllowed($scope->personId, $type, $id)
-            && $this->access->resourceAllowed($scope->studentPersonId, $type, $id);
+        return is_string($id) && $id !== '' && $this->access->familyResourceAllowed($scope, $type, $id);
     }
     private static function params(ParentScope $scope): array
     {

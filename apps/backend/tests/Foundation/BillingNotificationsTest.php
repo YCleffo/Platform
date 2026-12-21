@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Foundation;
 
 use App\Environment;
+use App\Core\Auth\Application\AuthIdentifierNormalizer;
+use App\Core\Auth\Application\IdentifierRepository;
 use App\Core\Auth\Application\AuthenticationPayloadCipher;
 use App\Core\Communication\Application\EmailOutboxPolicy;
 use App\Core\Communication\Application\EmailOutboxProcessor;
@@ -14,6 +16,7 @@ use App\Core\Communication\Domain\EmailDeliveryResult;
 use App\Core\Communication\Domain\EmailMessage;
 use App\Core\Internationalization\Application\SupportedLocales;
 use App\Core\Messaging\Application\OutboxRepository;
+use App\Core\Module\Application\ModuleRepository;
 use App\Core\Rbac\Application\PermissionService;
 use App\Notifications\Application\BillingNotificationBinding;
 use App\Notifications\Application\BillingNotificationEvent;
@@ -23,6 +26,7 @@ use App\Notifications\Application\BillingNotificationSynchronizer;
 use App\Notifications\Application\BillingNotificationRecipientPolicy;
 use App\Notifications\Application\NotificationsService;
 use App\Notifications\Application\NotificationEmailGuard;
+use App\Notifications\Application\NotificationAccess;
 use App\Notifications\Application\WebPushDelivery;
 use App\PlatformRuntime\InstallationRepository;
 use App\PlatformRuntime\RuntimeSecretResolver;
@@ -181,6 +185,11 @@ SQL, [':binding_id' => $this->binding['binding_id'], ':installation_id' => $this
         $policy = $this->policy($feed);
         $sync = new BillingNotificationSynchronizer(new BillingNotificationService($policy, $this->notifications), $this->db, $policy);
         self::assertTrue($sync->configured());
+        $modules = $this->container->get(ModuleRepository::class);
+        $modules->setEnabled('notifications', false);
+        self::assertSame(0, $sync->sync(100));
+        self::assertSame([], $feed->calls);
+        $modules->setEnabled('notifications', true);
         self::assertSame(2, $sync->sync(100));
         self::assertSame(0, $sync->sync(100));
         self::assertSame([9, 102], $feed->calls);
@@ -329,12 +338,18 @@ SQL, [':id' => $noticeId])->queryColumn();
                 $this->container->get(EmailOutboxPolicy::class),
                 $this->container->get(SupportedLocales::class),
                 $this->container->get(AuthenticationPayloadCipher::class),
-                new NotificationEmailGuard($this->db, $policy),
+                new NotificationEmailGuard(
+                    $this->db,
+                    $policy,
+                    $this->container->get(IdentifierRepository::class),
+                    $this->container->get(AuthIdentifierNormalizer::class),
+                    $this->container->get(NotificationAccess::class),
+                ),
             );
             self::assertSame(1, $emails->process('billing-recipient-test', 1)->dead);
             self::assertSame(0, $sender->calls);
             self::assertTrue(WebPushDelivery::available());
-            self::assertSame(1, (new WebPushDelivery($this->db, $this->permissions, $this->notifications, $policy))->process(1));
+            self::assertSame(1, (new WebPushDelivery($this->db, $this->container->get(NotificationAccess::class), $policy))->process(1));
             self::assertSame('skipped', $this->db->createCommand(
                 'SELECT outcome FROM notifications.push_deliveries WHERE notification_id = CAST(:id AS uuid)',
                 [':id' => $noticeId],

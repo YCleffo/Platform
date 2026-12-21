@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppDialog from './AppDialog.vue';
+import AppFormDialog from './AppFormDialog.vue';
 
 const props = defineProps<{
   title: string;
@@ -27,44 +26,24 @@ function submit(): void {
 </script>
 
 <template>
-  <AppDialog
+  <AppFormDialog
     v-model="open"
+    :id="formId"
     :title="title"
-    :persistent="busy"
+    :submitting="busy"
+    :submit-disabled="!canSubmit"
+    :submit-label="submitLabel"
     size="s"
+    @submit="submit"
   >
-    <form
-      :id="formId"
-      :aria-busy="busy || undefined"
-      @submit.prevent="submit"
-    >
-      <AppInput
-        :id="`${formId}-input`"
-        v-model="name"
-        :label="label"
-        :maxlength="maxlength"
-        :readonly="busy"
-        autofocus
-        :required="!allowEmpty"
-      />
-    </form>
-    <template #footer>
-      <AppButton
-        variant="ghost"
-        :disabled="busy"
-        @click="open = false"
-      >
-        {{ $t('common.cancel') }}
-      </AppButton>
-      <AppButton
-        leading-icon="check"
-        type="submit"
-        :form="formId"
-        :disabled="!canSubmit"
-        :loading="busy"
-      >
-        {{ submitLabel ?? $t('common.save') }}
-      </AppButton>
-    </template>
-  </AppDialog>
+    <AppInput
+      :id="`${formId}-input`"
+      v-model="name"
+      :label="label"
+      :maxlength="maxlength"
+      :readonly="busy"
+      autofocus
+      :required="!allowEmpty"
+    />
+  </AppFormDialog>
 </template>

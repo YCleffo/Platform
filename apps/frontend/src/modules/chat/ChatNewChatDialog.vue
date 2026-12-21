@@ -1,13 +1,14 @@
 <script setup lang="ts">
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import { chatApi, type ChatContact } from './chatApi';
-import { useChatContacts } from './useChatContacts';
+import { contactKey, useChatContacts } from './useChatContacts';
 import { roomTypeLabel } from './chatLabels';
 import { chatContactLabel, chatT } from './chatI18n';
 
@@ -49,15 +50,18 @@ let dialogGeneration = 0;
 let createController: AbortController | null = null;
 let initialRecipientApplied = false;
 
-const selectedContactIds = computed(() =>
-  selectedContacts.value.map((contact) => contact.personId),
-);
+const selectedContactIds = computed(() => selectedContacts.value.map(contactKey));
 const visibleContacts = computed(() => {
-  const present = new Set(contacts.value.map((contact) => contact.personId));
+  const present = new Set(contacts.value.map(contactKey));
   return [
     ...contacts.value,
-    ...selectedContacts.value.filter((item) => !present.has(item.personId)),
-  ];
+    ...selectedContacts.value.filter((item) => !present.has(contactKey(item))),
+  ].filter(
+    (item) =>
+      item.contextType !== 'student' ||
+      newRoomType.value === 'direct' ||
+      context.value?.type === 'student',
+  );
 });
 
 const roomTypes = ['direct', 'group', 'organization', 'support'] as const;
@@ -67,6 +71,11 @@ const roomTypeTabs = computed<AppTabItem[]>(() =>
 
 function selectRoomType(value: string): void {
   newRoomType.value = value as (typeof roomTypes)[number];
+  if (newRoomType.value !== 'direct' && context.value?.type !== 'student') {
+    selectedContacts.value = selectedContacts.value.filter(
+      (contact) => contact.contextType !== 'student',
+    );
+  }
   if (newRoomType.value === 'direct' && selectedContacts.value.length > 1) {
     selectedContacts.value = [selectedContacts.value[0]!];
   } else if (newRoomType.value === 'organization') {
@@ -80,13 +89,13 @@ function toggleContact(contact: ChatContact, selected: boolean): void {
     return;
   }
   if (selected) {
-    if (!selectedContactIds.value.includes(contact.personId)) {
+    if (!selectedContactIds.value.includes(contactKey(contact))) {
       selectedContacts.value = [...selectedContacts.value, contact];
     }
     return;
   }
   selectedContacts.value = selectedContacts.value.filter(
-    (item) => item.personId !== contact.personId,
+    (item) => contactKey(item) !== contactKey(contact),
   );
 }
 
@@ -104,7 +113,11 @@ function resetDialogState(): void {
 
 watch(contacts, (items) => {
   if (initialRecipientApplied || !props.initialRecipientId || contactQuery.value.trim()) return;
-  const recipient = items.find((item) => item.personId === props.initialRecipientId);
+  const recipient = items.find(
+    (item) =>
+      item.personId === props.initialRecipientId &&
+      (item.contextType !== 'student' || item.contextId === context.value?.id),
+  );
   if (!recipient) return;
   initialRecipientApplied = true;
   if (!selectedContacts.value.length) selectedContacts.value = [recipient];
@@ -121,7 +134,9 @@ async function submit(): Promise<void> {
     const onlyContact = selectedContacts.value.length === 1 ? selectedContacts.value[0] : undefined;
     const targetContext =
       context.value ??
-      (onlyContact?.role === 'parent' && onlyContact.contextType && onlyContact.contextId
+      (newRoomType.value === 'direct' &&
+      onlyContact?.contextType === 'student' &&
+      onlyContact.contextId
         ? { type: onlyContact.contextType, id: onlyContact.contextId }
         : undefined);
     const created = await chatApi.createRoom(
@@ -173,8 +188,21 @@ onBeforeUnmount(resetDialogState);
 </script>
 
 <template>
-  <AppDialog
+  <AppFormDialog
     v-model="open"
+    :persistent="false"
+    :submitting="creatingRoom"
+    :submit-disabled="
+      newRoomType !== 'organization' &&
+      (selectedContactIds.length === 0 ||
+        (newRoomType === 'direct' && selectedContactIds.length !== 1))
+    "
+    :confirm-close="
+      !creatingRoom && Boolean(newRoomTitle || newRoomFirstBody || selectedContactIds.length)
+    "
+    :submit-label="chatT('createRoom')"
+    :show-cancel="false"
+    @submit="submit"
     :title="chatT('newChat')"
     size="m"
   >
@@ -197,6 +225,7 @@ onBeforeUnmount(resetDialogState);
       <div class="uchat__header-meta">{{ chatT('selectParticipants') }}</div>
       <AppInput
         id="uchat-contact-search"
+        @keydown.enter.prevent
         v-model="contactQuery"
         :label="chatT('searchContacts')"
         :placeholder="chatT('searchContacts')"
@@ -212,41 +241,33 @@ onBeforeUnmount(resetDialogState);
           class="uchat__contact-list"
           :aria-busy="contactsLoading"
         >
-          <p
+          <AppContentState
             v-if="contactsLoading && visibleContacts.length === 0"
-            class="uchat__empty"
-            role="status"
-          >
-            {{ contactQuery.trim() ? chatT('searchingContacts') : chatT('contactsLoading') }}
-          </p>
+            loading
+            loading-variant="list"
+            :loading-lines="3"
+          />
           <AppCheckbox
             v-for="contact in visibleContacts"
-            :id="`chat-contact-${contact.personId}`"
-            :key="contact.personId"
+            :id="`chat-contact-${contactKey(contact)}`"
+            :key="contactKey(contact)"
             :label="chatContactLabel(contact)"
-            :model-value="selectedContactIds.includes(contact.personId)"
+            :model-value="selectedContactIds.includes(contactKey(contact))"
             @update:model-value="toggleContact(contact, $event)"
           />
-          <p
-            v-if="contactsError"
-            class="uchat__empty"
-            role="alert"
-          >
-            {{ contactsError }}
-          </p>
-          <p
-            v-else-if="visibleContacts.length === 0 && !contactsLoading"
-            class="uchat__empty"
-          >
-            {{ contactQuery.trim() ? chatT('noSearchResults') : chatT('noContacts') }}
-          </p>
-          <AppButton
-            v-if="contactsError"
-            variant="ghost"
-            icon="restart"
-            class="uchat__list-action"
-            :label="chatT('retry')"
-            @click="loadContacts"
+          <AppContentState
+            v-if="!contactsLoading || contactsError"
+            :error="contactsError"
+            :empty="
+              visibleContacts.length === 0
+                ? contactQuery.trim()
+                  ? chatT('noSearchResults')
+                  : chatT('noContacts')
+                : null
+            "
+            :retry="Boolean(contactsError)"
+            compact
+            @retry="loadContacts"
           />
           <AppButton
             v-if="!contactsError && hasMoreContacts"
@@ -265,20 +286,5 @@ onBeforeUnmount(resetDialogState);
       v-model="newRoomFirstBody"
       :label="chatT('firstMessage')"
     />
-    <template #footer>
-      <AppButton
-        :loading="creatingRoom"
-        leading-icon="check"
-        :disabled="
-          newRoomType !== 'organization' &&
-          (selectedContactIds.length === 0 ||
-            (newRoomType === 'direct' && selectedContactIds.length !== 1))
-        "
-        variant="primary"
-        @click="submit"
-      >
-        {{ chatT('createRoom') }}
-      </AppButton>
-    </template>
-  </AppDialog>
+  </AppFormDialog>
 </template>

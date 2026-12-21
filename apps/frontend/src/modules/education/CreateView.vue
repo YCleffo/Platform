@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -83,6 +84,25 @@ const selectedDate =
     : workspace.header!.date;
 const startsAt = ref(`${selectedDate}T10:00`);
 const endsAt = ref(`${selectedDate}T11:00`);
+const snapshot = () =>
+  JSON.stringify([
+    name.value,
+    groupId.value,
+    personId.value,
+    studentMode.value,
+    givenName.value,
+    familyName.value,
+    middleName.value,
+    birthDate.value,
+    curriculumLessonId.value,
+    location.value,
+    eventKind.value,
+    startsAt.value,
+    endsAt.value,
+    file.value && [file.value.name, file.value.size, file.value.lastModified],
+  ]);
+const baseline = ref(snapshot());
+const dirty = computed(() => baseline.value !== snapshot());
 const localError = ref('');
 const choices = useEducationResource(
   (org, signal) =>
@@ -138,7 +158,10 @@ async function reconcileGroup(): Promise<void> {
   busy.value = true;
   try {
     const group = await educationApi.group(org, request.id);
-    if (revision === workspace.revision) await router.replace(`/groups/${group.id}`);
+    if (revision === workspace.revision) {
+      baseline.value = snapshot();
+      await router.replace(`/groups/${group.id}`);
+    }
   } catch (caught) {
     if (revision !== workspace.revision) return;
     if (caught instanceof ApiError && caught.status === 404) {
@@ -249,6 +272,7 @@ async function submit(): Promise<void> {
       }
     },
     async (result) => {
+      baseline.value = snapshot();
       if (props.kind === 'group') await router.push(`/groups/${result.id}`);
       else if (props.kind === 'student')
         await router.push(
@@ -268,6 +292,8 @@ async function submit(): Promise<void> {
     :title="title"
     :back-to="listPath"
     :cancel-to="listPath"
+    :unsaved="dirty"
+    guard-unsaved
     :action-error="formError || null"
     :submitting="busy"
     :submit-label="t('education.save')"
@@ -301,7 +327,7 @@ async function submit(): Promise<void> {
           v-if="existingStudent.data.value"
           class="app-multiline"
         >
-          <strong>{{ existingStudent.data.value.name }}</strong>
+          <strong>{{ personLabel(existingStudent.data.value.name) }}</strong>
         </p>
         <p class="app-secondary-text">{{ t('education.addToAnotherGroupHint') }}</p>
       </template>
@@ -367,8 +393,10 @@ async function submit(): Promise<void> {
                 :label="t('education.choosePerson')"
                 show-label
                 :options="
-                  choices.data.value?.items.map((item) => ({ value: item.id, label: item.name })) ??
-                  []
+                  choices.data.value?.items.map((item) => ({
+                    value: item.id,
+                    label: personLabel(item.name),
+                  })) ?? []
                 "
                 :disabled="busy || uncertain"
               />

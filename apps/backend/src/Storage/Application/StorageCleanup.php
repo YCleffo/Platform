@@ -1,0 +1,21 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Storage\Application;
+
+interface StorageCleanup
+{
+    /**
+     * Record deletion candidates in the same transaction that releases their references.
+     * @param list<string> $keys Storage UUIDs or staging paths.
+     */
+    public function queue(array $keys, int $delaySeconds = 0): void;
+
+    /**
+     * Try only these queued keys after commit. Any outstanding work remains with storage:cleanup.
+     * @param list<string> $keys Storage UUIDs or staging paths.
+     * @return list<string> Keys actually removed.
+     */
+    public function deleteQueued(array $keys): array;
+}

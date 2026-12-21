@@ -79,6 +79,8 @@ let pressStart: { id: number; x: number; y: number; target: HTMLElement } | null
 let completedPress: HTMLElement | null = null;
 let suppressContextUntil = 0;
 let suppressClickUntil = 0;
+let releaseGuard: AbortController | null = null;
+let releaseTimer: ReturnType<typeof setTimeout> | undefined;
 let generation = 0;
 
 const NATIVE_CONTEXT = [
@@ -181,6 +183,7 @@ async function show(event: ContextEvent): Promise<void> {
   if (event.type === 'contextmenu' && pressStart?.target.contains(target)) {
     completedPress = pressStart.target;
     suppressClickUntil = Date.now() + 800;
+    guardTouchRelease(pressStart.id);
     cancelPress();
   }
   if (open.value && (mobile.value || activeTarget.value === target)) return;
@@ -201,6 +204,46 @@ function cancelPress(): void {
     pressTimer = undefined;
   }
   pressStart = null;
+}
+
+function clearTouchRelease(): void {
+  releaseGuard?.abort();
+  releaseGuard = null;
+  clearTimeout(releaseTimer);
+  releaseTimer = undefined;
+}
+
+function guardTouchRelease(pointerId: number): void {
+  clearTouchRelease();
+  releaseGuard = new AbortController();
+  const options = { capture: true, signal: releaseGuard.signal };
+  const finish = (event: PointerEvent) => {
+    if (event.pointerId !== pointerId) return;
+    clearTimeout(releaseTimer);
+    releaseTimer = setTimeout(clearTouchRelease, 800);
+  };
+  // Opening a modal during a held touch can retarget its trailing click to
+  // the modal or its backdrop. Consume that gesture before overlay handlers.
+  window.addEventListener(
+    'click',
+    (event) => {
+      if (
+        !(event instanceof PointerEvent) ||
+        event.pointerType !== 'touch' ||
+        event.pointerId !== pointerId
+      )
+        return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      suppressClickUntil = 0;
+      clearTouchRelease();
+    },
+    options,
+  );
+  window.addEventListener('pointerdown', clearTouchRelease, options);
+  window.addEventListener('pointerup', finish, options);
+  window.addEventListener('pointercancel', finish, options);
+  window.addEventListener('blur', clearTouchRelease, { signal: releaseGuard.signal });
 }
 
 function pointerDown(event: PointerEvent): void {
@@ -227,6 +270,7 @@ function pointerDown(event: PointerEvent): void {
     completedPress = start.target;
     suppressContextUntil = Date.now() + 1_000;
     suppressClickUntil = Date.now() + 800;
+    guardTouchRelease(start.id);
     if (!open.value) void openAt(start.target, { x: start.x, y: start.y }, event);
   }, CONTEXT_MENU_LONG_PRESS_MS);
 }
@@ -324,6 +368,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', showOutsideArea);
   generation++;
   cancelPress();
+  clearTouchRelease();
 });
 </script>
 

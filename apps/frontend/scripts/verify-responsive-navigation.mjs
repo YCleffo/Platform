@@ -1,6 +1,6 @@
 // Responsive shell navigation: overflow, active state, menu lifecycle, resize and scroll restoration.
 import assert from 'node:assert/strict';
-import { launchBrowser, mockDefaultBranding, selectDropdown } from './e2e-support.mjs';
+import { launchBrowser, mockDefaultBranding, verifyBottomNavigationSettings } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
 const browser = await launchBrowser();
@@ -47,14 +47,25 @@ async function verifyWideCanvas() {
   const headerContent = header.locator('.app-header__inner');
   const routeSurface = screen.locator('.app-layout__route');
   const settings = screen.locator('.app-settings-page-frame--split');
-  const checkFrame = async (viewportWidth) => {
+  const checkFrame = async (viewportWidth, hasSidebar = false) => {
     const band = await header.boundingBox();
     const box = await headerContent.boundingBox();
     const expected = Math.min(viewportWidth, 2560);
-    assert.equal(band.width, viewportWidth, 'The header surface covers the entire viewport');
-    assert.equal(band.x, 0);
-    assert.equal(box.width, expected, 'Only the header content shares the workspace width ceiling');
-    assert.equal(box.x, (viewportWidth - expected) / 2, 'The header content is centered');
+    const workspaceStart = (viewportWidth - expected) / 2;
+    let contentStart = workspaceStart;
+    if (hasSidebar) {
+      const sidebar = await screen.locator('.app-workspace-sidebar').boundingBox();
+      assert.equal(sidebar.x, workspaceStart, 'The sidebar starts at the shared workspace edge');
+      contentStart += sidebar.width;
+      assert.equal(band.x, contentStart, 'The header begins beside the sidebar');
+      assert.equal(band.x + band.width, viewportWidth, 'The header band reaches the viewport edge');
+      assert.equal(band.y + band.height, (await screen.locator('.app-workspace-sidebar__heading').boundingBox()).height);
+    } else {
+      assert.equal(band.width, viewportWidth, 'The header surface covers the entire viewport');
+      assert.equal(band.x, 0);
+    }
+    assert.equal(box.x, contentStart, 'The header content aligns with the workspace content');
+    assert.equal(box.x + box.width, workspaceStart + expected, 'The workspace shares one width ceiling');
     assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     return box;
   };
@@ -64,17 +75,15 @@ async function verifyWideCanvas() {
       await screen.goto(`${base}/__dev/components`);
       const gallery = screen.locator('.components-view');
       await gallery.waitFor();
-      const box = await checkFrame(width);
+      const box = await checkFrame(width, true);
       const galleryBox = await gallery.boundingBox();
-      const gutters = await headerContent.evaluate(el =>
-        parseFloat(getComputedStyle(el).paddingInlineStart));
-      assert.ok(gutters >= 32 && gutters <= 64);
-      assert.equal(await routeSurface.evaluate(el => parseFloat(getComputedStyle(el.closest('main')).paddingInlineStart)), gutters);
+      const gutters = await routeSurface.evaluate(el => parseFloat(getComputedStyle(el.closest('main')).paddingInlineStart));
+      assert.equal(gutters, 12, 'The workspace uses the shared compact content gutter');
       assert.ok(galleryBox.x >= box.x + gutters);
       assert.ok(galleryBox.x + galleryBox.width <= box.x + box.width - gutters);
-      if (width >= 3840) assert.ok(galleryBox.width > 2300, 'Workspaces keep useful room at 4K');
+      if (width >= 3840) assert.ok(galleryBox.width > 2200, 'Workspaces keep useful room at 4K');
 
-      await header.locator('a[href="/settings"]').click();
+      await screen.locator('.app-workspace-sidebar__nav a[href="/settings"]').click();
       await settings.waitFor();
       const settingsBox = await settings.boundingBox();
       const extraRoom = await settings.evaluate(el =>
@@ -121,8 +130,10 @@ async function verifySmallScreenScaleAndLabels() {
   await scale('1.4');
   assert.ok(Math.abs(await fontSize() / sizes[4] - 1.4) < 0.01);
 
-  // Emulate extra-large user text so even this four-item bar cannot show the full label.
+  // Two guest links still have space at double scale. Larger text must switch to icon-only mode.
   await scale('2');
+  await label.waitFor();
+  await scale('3.5');
   await label.waitFor({ state: 'hidden' });
   assert.equal(await settings.getAttribute('aria-label'), 'Настройки');
   assert.equal(await settings.locator('svg').isVisible(), true);
@@ -302,34 +313,7 @@ async function verifyBottomPages() {
     const screen = await ctx.newPage();
     screen.on('pageerror', error => errors.push(error.message));
     await screen.goto(`${base}/settings`);
-    await screen.locator('[data-settings-section-link="settings-bottom-nav"]:visible').tap();
-    const rows = screen.locator('.sortable__item');
-    await rows.first().waitFor();
-    const bar = screen.locator('.app-bottom-nav');
-    const order = () => bar.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href')));
-    const original = ['/', '/cabinet', '/drive', '/settings'];
-    assert.equal(await screen.locator('.app-header').count(), 1);
-    assert.equal(await bar.count(), 1);
-    assert.deepEqual(await order(), original);
-    await rows.nth(1).locator('.app-icon-button').tap();
-    assert.deepEqual(await order(), ['/', '/drive', '/settings']);
-    assert.equal(await rows.nth(1).locator('.sortable__handle').evaluate(el => el === document.activeElement), true);
-    await selectDropdown(screen, 'bottom-navigation-add', 'cabinet');
-    assert.deepEqual(await order(), ['/', '/drive', '/settings', '/cabinet']);
-    assert.equal(await rows.last().locator('.sortable__handle').evaluate(el => el === document.activeElement), true);
-    await rows.first().locator('.sortable__handle').press('Alt+ArrowDown');
-    assert.deepEqual(await order(), ['/drive', '/', '/settings', '/cabinet']);
-    assert.equal(await bar.locator('a[aria-current="page"]').getAttribute('href'), '/settings');
-    assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await screen.reload();
-    await rows.first().waitFor();
-    assert.deepEqual(await order(), ['/drive', '/', '/settings', '/cabinet']);
-    await screen.setViewportSize({ width: 1366, height: 850 });
-    await screen.locator('.app-layout__nav:visible').waitFor();
-    assert.deepEqual(await screen.locator('.app-layout__nav a').evaluateAll(links =>
-      links.map(link => link.getAttribute('href'))), original, 'Customizing the phone leaves desktop links unchanged');
-    await screen.locator('.app-settings-section__actions .app-icon-button').click();
-    assert.deepEqual(await order(), original);
+    await verifyBottomNavigationSettings(screen, ['/', '/settings'], 'settings');
   } finally {
     await ctx.close();
   }
@@ -356,7 +340,7 @@ async function verifySignInPresentation() {
   const routes = [
     ['/login', 'login-password'],
     ['/admin/login', 'admin-password'],
-    ['/drive', 'admin-password'],
+    ['/drive', 'login-password'],
     ['/operator', 'operator-password'],
   ];
   try {
@@ -375,7 +359,9 @@ async function verifySignInPresentation() {
       assert.equal(await signIn.locator('html').getAttribute('data-color-mode'), 'custom');
       if (path === '/drive') {
         assert.equal(new URL(signIn.url()).searchParams.get('redirect'), '/drive');
-        assert.equal(await signIn.getByRole('heading', { name: 'Вход в Диск', exact: true }).count(), 1);
+        assert.equal(new URL(signIn.url()).pathname, '/login');
+        assert.equal(await signIn.getByRole('heading', { name: 'Вход в Platform', exact: true }).count(), 1);
+        assert.equal(await signIn.locator('#login-email:focus').count(), 1);
       }
       for (const width of [920, 320]) {
         await signIn.setViewportSize({ width, height: 980 });
@@ -552,7 +538,9 @@ try {
       return { width: rect.width, height: rect.height, current: link.getAttribute('aria-current') };
     }),
   );
-  assert.equal(targets.length, 4, 'unexpected bottom navigation item count');
+  assert.equal(targets.length, 2, 'unexpected guest navigation item count');
+  assert.deepEqual(await bottomNav.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href'))),
+    ['/', '/settings']);
   for (const target of targets) {
     assert.ok(
       target.height >= 44 && target.width >= 44,
@@ -565,7 +553,7 @@ try {
   assert.equal(await page.locator('.app-header .app-breadcrumbs').count(), 0);
   assert.equal(await bottomNav.locator('a[href="/settings"]').getAttribute('aria-current'), 'page');
 
-  assert.equal(await page.locator('.app-layout__nav').isVisible(), false);
+  assert.equal(await page.locator('.app-workspace-sidebar__nav').isVisible(), false);
   const menuButton = page.locator('.app-layout__menu-button');
   assert.equal(await menuButton.isVisible(), true);
 
@@ -669,8 +657,8 @@ try {
   assert.equal(await page.evaluate(() => getComputedStyle(document.body).overflow), 'visible');
   assert.equal(
     await page.evaluate(() => document.activeElement?.id),
-    'auth-main',
-    'route focus did not move to the page content',
+    'login-email',
+    'route focus did not move to the first field',
   );
   await page.goto(`${base}/settings`);
   await page.locator('.app-bottom-nav a[href="/"]').click();
@@ -684,7 +672,8 @@ try {
   await noHorizontalOverflow();
   assert.equal(await page.locator('.app-bottom-nav').isVisible(), false);
   assert.equal(await page.locator('.app-layout__menu-button').isVisible(), false);
-  assert.equal(await page.locator('.app-layout__nav').isVisible(), true);
+  assert.equal(await page.locator('.app-workspace-sidebar__nav').isVisible(), true);
+    assert.equal(await page.locator('.app-header nav').count(), 0);
 
   await page.setViewportSize({ width: 320, height: 568 });
   await page.waitForTimeout(300);

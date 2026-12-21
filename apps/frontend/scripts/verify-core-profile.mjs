@@ -1,6 +1,6 @@
 // UI contract/UX tests with explicit HTTP fixtures; no working account is changed.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { shellAction,
@@ -10,6 +10,7 @@ import { shellAction,
   stableScreenshot,
 } from './e2e-support.mjs';
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
+const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const browser = await launchBrowser();
 const context = await browser.newContext({ viewport: { width: 1440, height: 1100 } });
 await context.addInitScript(() => {
@@ -56,7 +57,7 @@ let definitions = [definition('updates'), definition('required', false)];
 const consent = (code) => {
   const d = definitions.find((item) => item.code === code);
   return {
-    id: '01900000-0000-7000-8000-000000000001',
+    id: randomUUID(),
     consent_code: code,
     purpose_code: code,
     document_version: d.current_document_version,
@@ -69,6 +70,7 @@ const consent = (code) => {
   };
 };
 let consents = [consent('required')];
+const grants = [];
 await context.route('**/api/**', async (route) => {
   const request = route.request();
   const path = new URL(request.url()).pathname;
@@ -128,6 +130,8 @@ await context.route('**/api/**', async (route) => {
     const d = definitions.find((item) => item.code === code);
     if (request.method() === 'POST') {
       const body = request.postDataJSON();
+      assert.ok(d?.document, 'Only published consent documents may be submitted');
+      grants.push({ code, ...body });
       if (
         body.document_version !== d.current_document_version ||
         body.document_sha256 !== d.current_document_sha256
@@ -147,7 +151,7 @@ await context.route('**/api/**', async (route) => {
   }
   return respond(200, { status: 'success', data });
 });
-mkdirSync('screenshots', { recursive: true });
+mkdirSync(artifacts, { recursive: true });
 async function inspect(label) {
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
@@ -177,13 +181,13 @@ async function login() {
 }
 
 async function inspectAdminDrawer() {
-  const sidebar = page.locator('.admin .app-workspace-sidebar');
-  const desktopLinks = await sidebar.locator('nav a').evaluateAll((links) =>
+  const sidebar = page.locator('.app-workspace-sidebar');
+  const desktopLinks = await sidebar.locator('.app-workspace-sidebar__nav a').evaluateAll((links) =>
     links.map((link) => link.getAttribute('href')),
   );
+  assert.ok(desktopLinks.includes('/settings'));
+  assert.ok(!desktopLinks.includes('/admin') && !desktopLinks.includes('/admin/accounts'));
   const toggle = sidebar.getByRole('button', { name: 'Collapse sidebar', exact: true });
-  const desktopCurrent = sidebar.locator('a[href="/admin/profile"]');
-  await desktopCurrent.waitFor();
   await page.locator('header [data-shell-profile]').click();
   const preferences = page.locator('[role="menu"] [data-menu-id="interface"]');
   await preferences.waitFor();
@@ -192,9 +196,33 @@ async function inspectAdminDrawer() {
     return first.getBoundingClientRect().top - heading.getBoundingClientRect().bottom;
   });
   assert.ok(profileSpacing > 0, 'Profile heading and first menu item must be separated');
-  assert.equal(await preferences.getAttribute('href'), '/admin/interface/appearance');
+  const appearance = await preferences.getAttribute('href');
+  assert.equal(appearance, '/settings/appearance');
   await page.keyboard.press('Escape');
   await preferences.waitFor({ state: 'hidden' });
+  await page.setViewportSize({ width: 320, height: 800 });
+  const skip = page.locator('a[href="#admin-main"]');
+  await skip.focus();
+  await skip.press('Enter');
+  await page.waitForFunction(() => document.activeElement?.id === 'admin-main');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+  assert.ok(await page.locator('header [data-shell-profile]').isVisible());
+  const trigger = page.locator('.app-layout__menu-button');
+  const drawer = page.getByRole('dialog', { name: 'Menu', exact: true });
+  await trigger.click();
+  const mobilePreferences = drawer.locator('.mobile-menu__preferences a');
+  assert.equal(
+    await mobilePreferences.getAttribute('href'),
+    appearance,
+    'On the profile page, the mobile menu and avatar must open the same settings',
+  );
+  await drawer.locator('nav a[href="/settings"]').click();
+  await page.waitForURL((url) => url.pathname === '/settings');
+  await drawer.waitFor({ state: 'hidden' });
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  // Profile links live under the avatar. Settings is a shared destination on both menus.
+  const desktopCurrent = sidebar.locator('a[href="/settings"]');
+  await desktopCurrent.waitFor();
   assert.equal(await desktopCurrent.getAttribute('aria-current'), 'page');
   const marker = sidebar.locator('.app-nav-rail__marker');
   assert.ok(await marker.isVisible());
@@ -204,18 +232,9 @@ async function inspectAdminDrawer() {
   assert.equal(await marker.getAttribute('style'), defaultMarker);
   await toggle.click();
   assert.equal(await sidebar.getByRole('button', { name: 'Expand sidebar', exact: true }).getAttribute('aria-expanded'), 'false');
-  await page.setViewportSize({ width: 320, height: 800 });
-  const skip = page.locator('a[href="#admin-main"]');
-  await skip.focus();
-  await skip.press('Enter');
-  await page.waitForFunction(() => document.activeElement?.id === 'admin-main');
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-  assert.ok(await page.locator('header [data-shell-profile]').isVisible());
   await page.setViewportSize({ width: 393, height: 852 });
-  const trigger = page.locator('.app-layout__menu-button');
-  const drawer = page.getByRole('dialog', { name: 'Menu', exact: true });
   const close = drawer.getByRole('button', { name: 'Close', exact: true });
-  const current = drawer.locator('nav a[href="/admin/profile"]');
+  const current = drawer.locator('nav a[href="/settings"]');
   const first = drawer.locator('.mobile-menu nav a').first();
 
   await trigger.waitFor({ state: 'visible' });
@@ -223,8 +242,9 @@ async function inspectAdminDrawer() {
   await drawer.waitFor();
   assert.deepEqual(await drawer.locator('.mobile-menu__content > nav a, .mobile-menu__section nav a, .mobile-menu__preferences a').evaluateAll((links) =>
     links.map((link) => link.getAttribute('href')).sort(),
-  ), desktopLinks.sort(), 'the desktop rail and mobile menu use the same destinations');
-  assert.ok(await drawer.locator('.mobile-menu__preferences a[href="/admin/interface/appearance"]').isVisible());
+  ), [...desktopLinks, appearance].sort(), 'the mobile menu matches the desktop rail and profile preferences');
+  assert.ok(await mobilePreferences.isVisible());
+  assert.equal(await mobilePreferences.getAttribute('href'), appearance);
   await page.waitForFunction(() => document.querySelector('.app-header').getBoundingClientRect().bottom >= innerHeight - 1);
   assert.ok((await close.boundingBox()).y < 100, 'the same close control stays at the top');
   assert.equal(
@@ -258,7 +278,7 @@ async function inspectAdminDrawer() {
   await trigger.click();
   await current.click();
   await drawer.waitFor({ state: 'hidden' });
-  await page.waitForURL((url) => url.pathname === '/admin/profile');
+  await page.waitForURL((url) => url.pathname === '/settings');
 
   const previousOverflow = await page.evaluate(() => document.body.style.overflow);
   await trigger.click();
@@ -270,6 +290,9 @@ async function inspectAdminDrawer() {
   );
   await drawer.waitFor({ state: 'detached', timeout: 2_000 });
   assert.equal(await drawer.count(), 0, 'desktop removes the mobile drawer and releases scroll');
+  await shellAction(page, 'profile');
+  await page.waitForURL((url) => url.pathname === '/admin/profile');
+  await page.locator('#core-profile-givenName').waitFor();
   states.push(
     'Mobile Core drawer traps Tab, marks the active link, restores focus, closes on current link and releases scroll on desktop',
   );
@@ -425,11 +448,13 @@ try {
     await page.setViewportSize({ width, height: 1100 });
     await inspect('preferences EN dark width ' + width);
   }
-  await stableScreenshot(page, 'screenshots/core-profile-preferences-desktop.png');
+  await stableScreenshot(page, `${artifacts}/core-profile-preferences-desktop.png`);
   await navigateClientSide(page, '/admin/profile/consents');
   await page.getByText('Optional product updates', { exact: true }).waitFor();
   const card = page.locator('.core-consents__grid .app-card').first();
   await card.getByRole('button', { name: 'Read document', exact: true }).click();
+  const review = page.getByRole('dialog', { name: 'Optional product updates', exact: true });
+  assert.equal(await review.locator('.core-consents__document').textContent(), definitions[0].document.text);
   assert.equal(
     await page.getByRole('button', { name: 'Give consent', exact: true }).isDisabled(),
     true,
@@ -449,10 +474,13 @@ try {
     .waitFor();
   assert.equal(consents.length, 1);
   await card.getByRole('button', { name: 'Read document', exact: true }).click();
+  assert.equal(await review.locator('.core-consents__document').textContent(), definitions[0].document.text);
+  assert.equal(await page.locator('#core-consent-accepted').isChecked(), false);
   await page.locator('#core-consent-accepted').check();
   await page.getByRole('button', { name: 'Give consent', exact: true }).click();
   await page.getByText('Consent recorded.', { exact: true }).waitFor();
   assert.equal(consents.find((item) => item.consent_code === 'updates').document_version, 'v2');
+  assert.deepEqual(grants.map((item) => item.document_version), ['v1', 'v2']);
   assert.equal(
     await page
       .locator('.core-consents__grid .app-card')
@@ -491,24 +519,56 @@ try {
     await page.setViewportSize({ width, height: 1100 });
     await inspect('consents RU light 140% reduced motion width ' + width);
   }
-  await stableScreenshot(page, 'screenshots/core-profile-consents-desktop-ru.png');
+  await stableScreenshot(page, `${artifacts}/core-profile-consents-desktop-ru.png`);
   await navigateClientSide(page, '/admin/profile');
   await page.locator('#core-profile-givenName').waitFor();
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: 1100 });
     await inspect('personal profile RU light 140% reduced motion width ' + width);
   }
-  definitions = [];
-  await navigateClientSide(page, '/admin/profile/preferences');
-  await page.locator('#core-profile-email').waitFor();
-  await navigateClientSide(page, '/admin/profile/consents');
-  await page.getByText('Новости и обновления продукта', { exact: true }).waitFor();
+  const reopenConsents = async () => {
+    await navigateClientSide(page, '/admin/profile/preferences');
+    await page.locator('#core-profile-email').waitFor();
+    await navigateClientSide(page, '/admin/profile/consents');
+  };
+  definitions.push({ ...definition('unavailable'), document: null });
+  consents.push(consent('unavailable'));
+  await reopenConsents();
   await page.setViewportSize({ width: 393, height: 1100 });
-  await page.getByRole('button', { name: 'Прочитать документ', exact: true }).first().click();
-  await inspect('editable scaffold templates, no fake published consent');
-  await stableScreenshot(page, 'screenshots/core-profile-template-mobile.png');
+  const consentCards = page.locator('.core-consents__grid .app-card');
+  const required = consentCards.filter({ has: page.getByText('Required document', { exact: true }) });
+  await required.getByRole('button', { name: 'Прочитать документ', exact: true }).click();
+  const activeReview = page.getByRole('dialog', { name: 'Required document', exact: true });
+  assert.equal(await activeReview.locator('.core-consents__document').textContent(), definitions[1].document.text);
   assert.equal(await page.getByRole('button', { name: 'Дать согласие', exact: true }).count(), 0);
-  await page.getByRole('button', { name: 'Закрыть документ', exact: true }).click();
+  await inspect('published document remains readable after consent without another grant');
+  await stableScreenshot(page, `${artifacts}/core-profile-consent-mobile.png`);
+  await activeReview.getByRole('button', { name: 'Закрыть документ', exact: true }).click();
+  await activeReview.waitFor({ state: 'hidden' });
+  const unavailable = consentCards.filter({ has: page.getByText('unavailable', { exact: true }) });
+  await unavailable.getByText('Текст документа недоступен. Дать согласие сейчас нельзя.', { exact: true }).waitFor();
+  assert.deepEqual(await unavailable.getByRole('button').allTextContents().then((items) => items.map((text) => text.trim())), ['Отозвать согласие']);
+  await unavailable.getByRole('button', { name: 'Отозвать согласие', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Отозвать согласие', exact: true }).click();
+  await page.getByText('Согласие отозвано.', { exact: true }).waitFor();
+  assert.ok(consents.find((item) => item.consent_code === 'unavailable').withdrawn_at);
+  await unavailable.getByRole('button').waitFor({ state: 'detached' });
+  await inspect('missing document blocks review and grant while preserving permitted withdrawal');
+  definitions = [];
+  consents = consents.map((item) => ({ ...item, current: false }));
+  await reopenConsents();
+  const history = page.locator('.core-consents li');
+  await history.first().waitFor();
+  assert.equal(await history.count(), consents.length);
+  for (const item of consents) await history.getByText(item.consent_code, { exact: true }).waitFor();
+  assert.equal(await page.locator('.core-consents button, .core-consents .app-empty').count(), 0);
+  await inspect('retired consent definitions retain all returned history');
+  consents = [];
+  await reopenConsents();
+  await page.locator('.core-consents .app-empty').getByText('Документов для согласия пока нет.', { exact: true }).waitFor();
+  assert.equal(await page.locator('.core-consents button, .core-consents .app-card').count(), 0);
+  assert.equal(grants.length, 2);
+  await inspect('empty consent registry and history render the shared empty state');
   await navigateClientSide(page, '/settings/developer');
   await page.waitForURL((url) => url.pathname === '/admin/accounts');
   await page.getByRole('alert').getByText('Нет прав на этот раздел.', { exact: true }).waitFor();
@@ -523,12 +583,12 @@ try {
   assert.equal(await page.locator('.core-preferences').count(), 0);
   assert.deepEqual(errors, []);
   writeFileSync(
-    'screenshots/core-profile-ui-results.json',
+    `${artifacts}/core-profile-ui-results.json`,
     JSON.stringify({ passed: true, fixtureOnly: true, states }, null, 2),
   );
   console.log(JSON.stringify({ passed: true, fixtureOnly: true, states }));
 } catch (error) {
-  await stableScreenshot(page, 'screenshots/core-profile-failure.png');
+  await stableScreenshot(page, `${artifacts}/core-profile-failure.png`);
   throw error;
 } finally {
   await context.close();

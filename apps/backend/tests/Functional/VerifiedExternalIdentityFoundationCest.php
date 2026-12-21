@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Core\Account\Application\RegisterPersonalAccount;
 use App\Core\Auth\Application\ExternalAuthenticationException;
 use App\Core\Auth\Application\ExternalIdentityLastMethodException;
 use App\Core\Auth\Application\VerifiedExternalIdentity;
 use App\Core\Auth\Application\VerifiedExternalIdentityService;
 use App\Core\Client\Application\ClientContextResolver;
+use App\Core\Person\Api\PersonInput;
+use App\Core\Person\Application\PersonRepository;
 use App\Environment;
 use App\Tests\Support\FunctionalTester;
 use HttpSoft\Message\ServerRequest;
@@ -132,6 +135,140 @@ final readonly class VerifiedExternalIdentityFoundationCest
                 "SELECT metadata::text FROM core.audit_events WHERE action = 'auth.external_login.failed' ORDER BY id DESC LIMIT 1",
             )->queryScalar();
             assertTrue(!str_contains($failed, $unknown->externalUserId));
+        } finally {
+            $transaction->rollBack();
+        }
+    }
+
+    public function workspaceSignInIsIdempotentAndDoesNotRestoreRemovedAccess(FunctionalTester $tester): void
+    {
+        $container = $this->container();
+        $db = $container->get(ConnectionInterface::class);
+        $transaction = $db->beginTransaction();
+        try {
+            $service = $container->get(VerifiedExternalIdentityService::class);
+            $registration = $container->get(RegisterPersonalAccount::class);
+            $identity = new VerifiedExternalIdentity('platform', 'workspace-' . bin2hex(random_bytes(12)));
+            $reference = bin2hex(random_bytes(32));
+            $context = $container->get(ClientContextResolver::class)->resolve(new ServerRequest(
+                serverParams: ['REMOTE_ADDR' => '127.0.0.1'],
+                headers: ['User-Agent' => 'personal workspace test'],
+            ));
+            $login = static fn(): array => $service->signInOrRegister($identity, $context, $registration, $reference)->toArray();
+            $first = $login();
+            assertSame('authenticated', $first['status']);
+            assertTrue(!str_contains(json_encode($first, JSON_THROW_ON_ERROR), $reference));
+            $account = $service->findAccountByExternalIdentity($identity);
+            assertTrue(is_string($account));
+            $session = $this->session($db, $account);
+            try {
+                $service->linkExternalIdentity($account, $identity, $session, $context);
+                $tester->fail('A personal identity cannot be attached manually.');
+            } catch (ExternalAuthenticationException) {
+                assertSame($account, $service->findAccountByExternalIdentity($identity));
+            }
+            try {
+                $service->unlinkExternalIdentity($account, $identity, $session, $context);
+                $tester->fail('Removing the workspace binding could create a second account on the next sign-in.');
+            } catch (ExternalAuthenticationException) {
+                assertSame($account, $service->findAccountByExternalIdentity($identity));
+            }
+            $params = [':account' => $account];
+            $roles = static fn(): array => $db->createCommand(
+                'SELECT r.code FROM core.account_roles ar JOIN core.roles r ON r.id = ar.role_id WHERE ar.account_id = CAST(:account AS uuid)',
+                $params,
+            )->queryColumn();
+            $memberships = static fn(): int => (int) $db->createCommand(
+                'SELECT count(*) FROM core.organization_memberships m JOIN core.accounts a ON a.person_id = m.person_id WHERE a.id = CAST(:account AS uuid)',
+                $params,
+            )->queryScalar();
+            assertSame(['core.member'], $roles());
+            assertSame(1, $memberships());
+            $personId = (string) $db->createCommand(
+                'SELECT person_id::text FROM core.accounts WHERE id = CAST(:account AS uuid)',
+                $params,
+            )->queryScalar();
+            $persons = $container->get(PersonRepository::class);
+            $created = $persons->findById($personId);
+            assertSame('', $created?->givenName);
+            assertSame('', $created?->familyName);
+            assertSame('', $created?->publicName);
+            assertSame(null, $created?->displayName);
+            $pending = static fn(): int => (int) $db->createCommand(
+                'SELECT personal_name_pending::int FROM core.persons WHERE id = CAST(:person AS uuid)',
+                [':person' => $personId],
+            )->queryScalar();
+            assertSame(1, $pending());
+            assertSame('', $db->createCommand(
+                "SELECT to_tsvector('simple', COALESCE(display_name, '') || ' ' || given_name || ' ' || family_name)::text
+                 FROM core.persons WHERE id = CAST(:person AS uuid)",
+                [':person' => $personId],
+            )->queryScalar());
+            $update = static fn(array $input) => $persons->update(PersonInput::updatePerson($personId, $input, selfService: true));
+            assertSame('Alias', $update(['displayName' => 'Alias'])?->publicName);
+            assertSame('Alias', $update(['familyName' => 'Last'])?->publicName);
+            assertSame(1, $pending());
+            assertSame('Last', $update(['displayName' => null])?->publicName);
+            assertSame('First Last', $update(['givenName' => 'First'])?->publicName);
+            assertSame(0, $pending());
+            assertSame($reference, $db->createCommand(
+                "SELECT external_session_ref FROM core.auth_sessions WHERE authentication_method = 'workspace' AND id = CAST(:session AS uuid)",
+                [':session' => $first['sessionId']],
+            )->queryScalar());
+            assertTrue($first['sessionId'] !== $login()['sessionId']);
+            assertSame($account, $service->findAccountByExternalIdentity($identity));
+            assertSame(1, $memberships());
+            assertSame('First Last', $persons->findById($personId)?->publicName);
+            $db->createCommand('DELETE FROM core.account_roles WHERE account_id = CAST(:account AS uuid)', $params)->execute();
+            $db->createCommand(
+                'DELETE FROM core.organization_memberships WHERE person_id = (SELECT person_id FROM core.accounts WHERE id = CAST(:account AS uuid))',
+                $params,
+            )->execute();
+            $login();
+            assertSame($account, $service->findAccountByExternalIdentity($identity));
+            assertSame([], $roles());
+            assertSame(0, $memberships());
+            try {
+                $service->authenticate($identity, $context);
+                $tester->fail('A workspace sign-in must carry a verified session reference.');
+            } catch (ExternalAuthenticationException) {
+                // A generic external login cannot be used in place of the browser session.
+            }
+        } finally {
+            $transaction->rollBack();
+        }
+    }
+
+    public function pendingRegistrationRequiresMissingComponentsAndRejectsWhitespace(FunctionalTester $tester): void
+    {
+        $db = $this->container()->get(ConnectionInterface::class);
+        $transaction = $db->beginTransaction();
+        try {
+            $db->createCommand(<<<'SQL'
+                DO $test$
+                DECLARE candidate record;
+                BEGIN
+                    FOR candidate IN SELECT * FROM (VALUES
+                        ('', '', false), ('First', '', false), ('', 'Last', false),
+                        ('First', 'Last', true), (' ', '', true), ('', E'\t', true),
+                        ('', U&'\00A0', true), (E'First\n', 'Last', false),
+                        ('First', ' Last', false), (U&'\200B', '', true)
+                    ) AS input(given_name, family_name, pending) LOOP
+                        BEGIN
+                            INSERT INTO core.persons (given_name, family_name, personal_name_pending)
+                            VALUES (candidate.given_name, candidate.family_name, candidate.pending);
+                            RAISE EXCEPTION 'Invalid name accepted';
+                        EXCEPTION WHEN check_violation THEN
+                            NULL;
+                        END;
+                    END LOOP;
+                END
+                $test$
+                SQL)->execute();
+            assertSame('Platform User', $db->createCommand(
+                "INSERT INTO core.persons (given_name, family_name) VALUES ('Platform', 'User')
+                 RETURNING CASE WHEN NOT personal_name_pending THEN public_name END",
+            )->queryScalar());
         } finally {
             $transaction->rollBack();
         }

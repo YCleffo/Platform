@@ -34,7 +34,7 @@ it('opens a searched student page from the URL and resets its offset for a new n
   const list = vi
     .spyOn(educationApi, 'students')
     .mockResolvedValueOnce({
-      items: [student('Alpha student', 'alpha')],
+      items: [student('Alpha student', 'alpha'), student('', 'private-student')],
       limit: 50,
       offset: 50,
       nextOffset: null,
@@ -59,6 +59,10 @@ it('opens a searched student page from the URL and resets its offset for a new n
     await flushPromises();
     expect(list).toHaveBeenNthCalledWith(1, 'school-a', 50, expect.any(AbortSignal), 'alpha');
     expect(wrapper.text()).toContain('Alpha student');
+    expect(wrapper.get('a[href="/students/private-student"]').text()).toBe(
+      i18n.global.t('common.nameMissing'),
+    );
+    expect(wrapper.text()).not.toContain('private-student');
     const field = wrapper.get<HTMLInputElement>('#education-people-search');
     await field.setValue('beta');
     await field.trigger('keydown', { key: 'Enter' });

@@ -10,6 +10,8 @@ The structure is determined by migrations and [PostgreSQL catalogs](database/REA
 
 `commercial.control_users` — Control Plane users with their email confirmation, sessions, and MFA. `commercial.commercial_accounts` — commercial clients; access is determined by membership. `core.organizations` — organizations within a specific installation. Matching email addresses, UUIDs or names do not establish identity.
 
+On [personal sign-in](architecture/AUTHENTICATION_AUTHORIZATION.en.md#personal-platform-sign-in), Core receives a verified subject from the `platform` provider. The `core.auth_external_identities` record points to one account with a shared profile. Core uses `core.auth_sessions.external_session_ref` to verify the parent session through the API. Commercial accounts and memberships independently govern access to subscriptions and billing.
+
 ## Data owners
 
 | Owner | Data | Record boundary |

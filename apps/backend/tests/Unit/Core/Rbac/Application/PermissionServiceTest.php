@@ -62,6 +62,11 @@ final class PermissionServiceTest extends Unit
                 return null;
             }
 
+            public function findByCode(string $code): ?RoleView
+            {
+                return null;
+            }
+
             public function findByAccountId(string $accountId): array
             {
                 return [];
@@ -70,6 +75,11 @@ final class PermissionServiceTest extends Unit
             public function accountHasRoleCode(string $accountId, string $roleCode): bool
             {
                 return $this->superadmin && $roleCode === 'core.superadmin';
+            }
+
+            public function assignInitialMemberRole(string $accountId): bool
+            {
+                return false;
             }
 
             public function assign(string $accountId, string $roleId, string $assignedByAccountId): bool

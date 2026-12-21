@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Api;
 
 use App\Api\Shared\ApiMessage;
+use App\Api\Shared\OrganizationInput;
 use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Client\Domain\ClientContext;
@@ -14,6 +15,7 @@ use App\Education\Application\EducationError;
 use App\Education\Application\Input;
 use App\Education\Application\ParentFamily;
 use App\Education\Application\ParentReadService;
+use App\Shared\Application\HttpError;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\StreamFactoryInterface;
@@ -48,7 +50,7 @@ final readonly class ParentAction
             if ($operation === 'activate') {
                 return $responses->success($family->activate($identity, $body));
             }
-            $organization = $request->getHeaderLine('X-Education-Organization');
+            $organization = OrganizationInput::Header->resolve($request, required: false);
             if (str_starts_with($operation, 'staff_')) {
                 $scope = $access->scope($identity, $organization, 'education.people.manage');
                 $student = $route->getArgument('studentId');
@@ -76,7 +78,7 @@ final readonly class ParentAction
                     ->withHeader('Content-Disposition', "attachment; filename=\"download\"; filename*=UTF-8''" . rawurlencode($file['name']));
             }
             return $responses->success($parents->read($operation, $scope, $request->getQueryParams()));
-        } catch (EducationError $error) {
+        } catch (EducationError|HttpError $error) {
             return $responses->error(match ($error->status) {
                 403 => ApiMessage::AUTH_PERMISSION_DENIED,404 => ApiMessage::HTTP_NOT_FOUND,
                 default => ApiMessage::VALIDATION_FAILED,

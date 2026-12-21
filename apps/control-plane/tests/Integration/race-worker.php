@@ -23,12 +23,8 @@ use ControlPlane\Fiscalization\Application\CreateRefundReceiptObligation;
 use ControlPlane\Fiscalization\Application\ReceiptSnapshot;
 use ControlPlane\Fiscalization\Application\SubmitYooKassaReceipt;
 use ControlPlane\Identity\Application\AuthFailure;
-use ControlPlane\Identity\Application\AuthService;
-use ControlPlane\Identity\Application\AuthSecurityService;
+use ControlPlane\Tests\Support\IdentityServices;
 use ControlPlane\Identity\Security\ControlUserPrincipal;
-use ControlPlane\Identity\Security\DatabaseRateLimiter;
-use ControlPlane\Identity\Security\TokenCodec;
-use ControlPlane\Identity\Security\TotpSecretCipher;
 use ControlPlane\Subscription\Application\ActivateSubscription;
 use ControlPlane\Subscription\Application\AdvanceSubscriptionPeriod;
 use ControlPlane\Subscription\Application\CancelSubscription;
@@ -64,8 +60,6 @@ use ControlPlane\M2m\DeploymentIdentity;
 use ControlPlane\Tests\Support\FakeFiscalReceiptProviderGateway;
 use ControlPlane\Tests\Support\FakePaymentProviderGateway;
 use ControlPlane\Tests\Support\FakeRefundProviderGateway;
-use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory;
-use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasher;
 
 $url = getenv('CONTROL_DATABASE_URL');
 $parts = is_string($url) ? parse_url($url) : false;
@@ -147,31 +141,44 @@ try {
             break;
         case 'register':
             [$correlationId, $ip] = explode('|', $extra);
-            authService($connection)->register($value, 'correct horse battery staple', $ip, $correlationId);
+            (new IdentityServices($connection))->sessions->register($value, 'correct horse battery staple', $ip, $correlationId);
             break;
         case 'verify':
-            authService($connection)->verifyEmail($value, $extra);
+            (new IdentityServices($connection))->sessions->verifyEmail($value, $extra);
             break;
+        case 'logout':
+            if (!(new IdentityServices($connection))->sessions->logout($value, $extra)) {
+                exit(4);
+            }
+            break;
+        case 'refresh_during_logout':
         case 'refresh':
-            authService($connection)->refresh($value, '198.51.100.11', 'race-worker', $extra);
+            try {
+                (new IdentityServices($connection))->sessions->refresh($value, '198.51.100.11', 'race-worker', $extra);
+            } catch (AuthFailure $failure) {
+                if ($mode === 'refresh_during_logout' && $failure->errorCode === 'refresh_revoked') {
+                    exit(4);
+                }
+                throw $failure;
+            }
             break;
         case 'mfa_verify':
             [$code, $correlationId] = explode('|', $extra, 2);
-            authSecurityService($connection)->verifyMfaLogin($value, $code, null, '198.51.100.12', 'race-worker', $correlationId);
+            (new IdentityServices($connection))->security->verifyMfaLogin($value, $code, null, '198.51.100.12', 'race-worker', $correlationId);
             break;
         case 'mfa_recovery_verify':
             [$code, $correlationId] = explode('|', $extra, 2);
-            authSecurityService($connection)->verifyMfaLogin($value, null, $code, '198.51.100.12', 'race-worker', $correlationId);
+            (new IdentityServices($connection))->security->verifyMfaLogin($value, null, $code, '198.51.100.12', 'race-worker', $correlationId);
             break;
         case 'reauth_recovery':
             [$userId, $email, $password, $code, $correlationId] = explode('|', $extra, 5);
             $session = $connection->fetchAssociative('SELECT primary_authenticated_at, mfa_authenticated_at FROM commercial.control_sessions WHERE id = ?', [$value]);
             if ($session === false) { exit(3); }
-            authSecurityService($connection)->reauthenticate(new ControlUserPrincipal($userId, $email, passwordHash($connection, $userId), $value, new DateTimeImmutable((string) $session['primary_authenticated_at']), $session['mfa_authenticated_at'] === null ? null : new DateTimeImmutable((string) $session['mfa_authenticated_at'])), $password, null, $code, $correlationId);
+            (new IdentityServices($connection))->security->reauthenticate(new ControlUserPrincipal($userId, $email, passwordHash($connection, $userId), $value, new DateTimeImmutable((string) $session['primary_authenticated_at']), $session['mfa_authenticated_at'] === null ? null : new DateTimeImmutable((string) $session['mfa_authenticated_at'])), $password, null, $code, $correlationId);
             break;
         case 'reset_confirm':
             [$password, $correlationId] = explode('|', $extra, 2);
-            authSecurityService($connection)->confirmPasswordReset($value, $password, $correlationId);
+            (new IdentityServices($connection))->security->confirmPasswordReset($value, $password, $correlationId);
             break;
         case 'membership':
             [$actorId, $accountId, $targetId, $correlationId] = explode('|', $extra);
@@ -403,23 +410,6 @@ function renewalProviderPayment(\Doctrine\DBAL\Connection $connection, string $a
     $providerId = is_string($row['provider_payment_id']) ? $row['provider_payment_id'] : 'yk-' . str_replace('-', '', $attemptId);
     return new ProviderPayment($providerId, 'succeeded', true, (int) $row['amount_minor'], (string) $row['currency'],
         ['payment_id' => $row['payment_id'], 'attempt_id' => $attemptId, 'invoice_id' => $row['invoice_id']], null, $capturedAt);
-}
-
-function authService(\Doctrine\DBAL\Connection $connection): AuthService
-{
-    $tokens = new TokenCodec('test-only-control-token-secret-at-least-32-chars');
-    $factory = new PasswordHasherFactory([ControlUserPrincipal::class => ['algorithm' => 'auto']]);
-
-    return new AuthService($connection, new UserPasswordHasher($factory), $tokens, new DatabaseRateLimiter($connection, $tokens), 3600, 900, 2592000);
-}
-
-function authSecurityService(\Doctrine\DBAL\Connection $connection): AuthSecurityService
-{
-    $tokens = new TokenCodec('test-only-control-token-secret-at-least-32-chars');
-    $factory = new PasswordHasherFactory([ControlUserPrincipal::class => ['algorithm' => 'auto']]);
-    return new AuthSecurityService($connection, new UserPasswordHasher($factory), $tokens,
-        new TotpSecretCipher('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='), new DatabaseRateLimiter($connection, $tokens),
-        authService($connection), 3600, 300, 600, 900);
 }
 
 function passwordHash(\Doctrine\DBAL\Connection $connection, string $userId): string

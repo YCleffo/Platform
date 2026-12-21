@@ -29,7 +29,8 @@ public sealed class MainForm : Form
     private AgentAppearance _appearance;
     private ServiceView _serviceView;
     private AgentStatus? _lastStatus;
-    private bool _querying;
+    private readonly CancellationTokenSource _lifetime = new();
+    private CancellationTokenSource? _query;
     private bool _actionPending;
 
     private enum ServiceView { Checking, Connected, Disconnected, Unavailable }
@@ -290,11 +291,13 @@ public sealed class MainForm : Form
 
     private async Task QueryServiceStatusAsync()
     {
-        if (_querying || _actionPending || IsDisposed) return;
-        _querying = true;
+        if (_query is not null || _actionPending || IsDisposed || Disposing) return;
+        using var query = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _query = query;
         try
         {
-            var response = await ServicePipeClient.SendAsync("status");
+            var response = await ServicePipeClient.SendAsync("status", cancellation: query.Token);
+            if (query.IsCancellationRequested) return;
             if (!response.Ok || response.State is null) throw new IOException("Статус недоступен.");
             ApplyStatus(response.State);
             _serviceStatusLabel.Text = response.State.ServerConnected ? "Служба работает · сервер доступен" : "Служба работает · нет связи с сервером";
@@ -305,7 +308,12 @@ public sealed class MainForm : Form
         catch (Exception failure) when (failure is IOException or OperationCanceledException or JsonException
             or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
+            if (query.IsCancellationRequested) return;
             _lastStatus = null;
+            _deviceNumberLabel.Text = "Номер ПК: —\nКласс: —\nРегистрация: неизвестна";
+            _studentLabel.Text = "Ученик: —";
+            _sessionStatusLabel.Text = "Состояние: нет связи со службой";
+            _syncInfoLabel.Text = "Документы: состояние неизвестно";
             _endSessionButton.Enabled = false;
             _enrollButton.Enabled = false;
             _serviceStatusLabel.Text = "Служба недоступна";
@@ -313,7 +321,10 @@ public sealed class MainForm : Form
             ApplyStatusColors();
             _footerStatus.Text = "Нет ответа от службы Platform Agent";
         }
-        finally { _querying = false; }
+        finally
+        {
+            if (_query == query) _query = null;
+        }
     }
 
     private void ApplyStatus(AgentStatus state)
@@ -323,6 +334,7 @@ public sealed class MainForm : Form
         _studentLabel.Text = $"Ученик: {state.StudentId ?? "—"}";
         _sessionStatusLabel.Text = "Состояние: " + StateText(state.SessionStatus) + (state.TestAdapter ? " (тестовый адаптер)" : "");
         _syncInfoLabel.Text = state.RecoveryPending ? "Документы сохранены локально. Требуется восстановление." :
+            state.Progress is { Stage: "active" } ? "Документы загружены" :
             state.Progress is { } progress ? $"Документы: {StateText(progress.Stage)} {progress.Completed}/{progress.Total}" :
             state.SessionStatus == "CLOSED" ? "Учебная сессия отсутствует" : "Документы: ожидание подтверждения";
         if (state.LastError is { } error) _syncInfoLabel.Text += $"\nОшибка: {ErrorText(error.Code)}";
@@ -356,21 +368,25 @@ public sealed class MainForm : Form
         "busy" => "Агент занят. Повторите действие через несколько секунд.",
         "session_mismatch" => "Сессия уже изменилась. Обновите состояние.",
         "session_not_active" => "Сессия не готова к завершению.",
-        "invalid_code" or "invalid_enrollment" or "enrollment_expired" => "Проверьте одноразовый код регистрации.",
+        "enrollment_revoked" or "device_revoked" => "Регистрация отозвана. Обратитесь к администратору компьютера.",
+        "invalid_code" or "enrollment_invalid" or "invalid_enrollment" or "enrollment_expired" => "Проверьте одноразовый код регистрации.",
         "enrollment_blocked" => "Регистрация заблокирована текущей сессией или несохранёнными документами.",
         "network_error" => "Нет связи с сервером. Документы остаются на компьютере.",
         "version_conflict" => "Есть другая версия файла. Обратитесь к преподавателю.",
         "integrity_error" => "Проверка документов не пройдена. Требуется восстановление.",
         _ => "Операция не подтверждена. Обновите состояние или обратитесь к преподавателю.",
     };
-    private async Task PerformAsync(string command, string? code = null)
+    private async Task PerformAsync(string command, string? code = null, string? sessionId = null)
     {
-        if (_actionPending) return;
+        if (_actionPending || IsDisposed || Disposing) return;
         _actionPending = true;
+        _query?.Cancel();
+        _query = null;
         _endSessionButton.Enabled = _enrollButton.Enabled = false;
         try
         {
-            var response = await ServicePipeClient.SendAsync(command, code, _lastStatus?.SessionId);
+            var response = await ServicePipeClient.SendAsync(command, code, sessionId, _lifetime.Token);
+            if (_lifetime.IsCancellationRequested) return;
             if (response.State is { } state) ApplyStatus(state);
             if (!response.Ok) MessageBox.Show(this, ErrorText(response.Error ?? ""), "Действие не выполнено", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             else _footerStatus.Text = command == "enroll" ? "Регистрация подтверждена сервером" : "Запрос завершения принят сервером";
@@ -378,6 +394,7 @@ public sealed class MainForm : Form
         catch (Exception failure) when (failure is IOException or OperationCanceledException or JsonException
             or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
+            if (_lifetime.IsCancellationRequested) return;
             MessageBox.Show(this, "Служба не подтвердила операцию. Обновите состояние перед повтором.", "Нет связи", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally { _actionPending = false; await QueryServiceStatusAsync(); }
@@ -390,15 +407,25 @@ public sealed class MainForm : Form
     }
     private async void OnEndSessionClicked(object? sender, EventArgs e)
     {
-        if (_lastStatus?.CanEndSession != true) return;
+        // A modal dialog still pumps the timer. Only end the assignment the user actually saw.
+        if (_lastStatus is not { CanEndSession: true, SessionId: { } sessionId }) return;
         if (MessageBox.Show(this, "Завершить учебную сессию и сохранить документы на сервере?", "Подтверждение",
-            MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) await PerformAsync("end_session");
+            MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        if (IsDisposed || Disposing) return;
+        if (_lastStatus?.SessionId != sessionId || !_lastStatus.CanEndSession)
+        {
+            _footerStatus.Text = ErrorText("session_mismatch");
+            return;
+        }
+        await PerformAsync("end_session", sessionId: sessionId);
     }
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
+        if (disposing && !IsDisposed)
         {
+            _lifetime.Cancel();
+            _lifetime.Dispose();
             SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
             _pollTimer.Stop();
             _pollTimer.Dispose();

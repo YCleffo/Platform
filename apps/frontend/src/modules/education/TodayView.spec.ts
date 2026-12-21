@@ -1,4 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia } from 'pinia';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
+import { educationRoutes } from './routes';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { expect, it, vi } from 'vitest';
 import { i18n } from '@/shared/i18n';
@@ -27,17 +31,26 @@ vi.mock('./api', () => ({
   },
 }));
 
-async function open() {
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: '/calendar', name: 'education-calendar', component: TodayView },
-      { path: '/:pathMatch(.*)*', component: TodayView },
-    ],
-  });
+async function open(permissions: string[] = []) {
+  const router = createRouter({ history: createMemoryHistory(), routes: educationRoutes });
+  const pinia = createPinia();
+  const auth = useAdminAuthStore(pinia);
+  auth.status = 'authenticated';
+  auth.identity = {
+    account: { id: 'account', personId: 'teacher' },
+    sessionId: 'session',
+    roles: [],
+    permissions,
+    locale: 'en-US',
+    timezone: 'UTC',
+  };
+  const operations = useOperationsCenter(pinia);
+  operations.availableModules = ['education', 'chat', 'activity', 'notifications'];
+  operations.notificationsAvailable = true;
+  operations.contextLoaded = true;
   await router.push('/today');
   await router.isReady();
-  const wrapper = mount(TodayView, { global: { plugins: [i18n, router] } });
+  const wrapper = mount(TodayView, { global: { plugins: [pinia, i18n, router] } });
   await flushPromises();
   return wrapper;
 }
@@ -70,7 +83,14 @@ it('presents dashboard destinations in shared link sections and keeps unread sta
       },
     ],
   });
-  const wrapper = await open();
+  const wrapper = await open([
+    'activity.use',
+    'activity.review',
+    'education.people.manage',
+    'education.homework.manage',
+    'notifications.use',
+    'chat.use',
+  ]);
   try {
     const sections = wrapper.findAllComponents(AppLinkSection);
     expect(sections.map((section) => section.get('li a').attributes('href'))).toEqual([
@@ -84,6 +104,16 @@ it('presents dashboard destinations in shared link sections and keeps unread sta
     expect(sections[3]!.text()).toContain('Ada');
     expect(sections[4]!.text()).toContain('Room 4');
     expect(sections[4]!.text()).toContain(i18n.global.t('education.unread'));
+    expect(wrapper.get('[data-action="writeMessage"]').attributes('href')).toBe('/messages/new');
+    expect(wrapper.find('[data-action="createLesson"]').exists()).toBe(false);
+    expect(wrapper.find('[data-action="uploadMaterials"]').exists()).toBe(false);
+    expect(wrapper.get('[data-action="createGroup"]').attributes('href')).toBe('/groups/new');
+    useAdminAuthStore().identity!.permissions = [];
+    await flushPromises();
+    expect(wrapper.find('[data-action="writeMessage"]').exists()).toBe(false);
+    expect(wrapper.find('[data-action="createGroup"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Room 4');
+    expect(wrapper.text()).not.toContain('Ada');
   } finally {
     wrapper.unmount();
   }

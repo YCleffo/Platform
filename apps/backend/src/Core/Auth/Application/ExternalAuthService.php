@@ -49,7 +49,10 @@ final readonly class ExternalAuthService
                 'displayName' => $provider->displayName,
                 'loginEnabled' => $provider->allowLogin,
             ],
-            $this->providers->findEnabled(),
+            array_values(array_filter(
+                $this->providers->findEnabled(),
+                static fn(AuthProvider $provider): bool => $provider->protocol !== 'workspace',
+            )),
         );
     }
 
@@ -58,7 +61,10 @@ final readonly class ExternalAuthService
     {
         return array_map(
             static fn(ExternalIdentity $identity): array => $identity->toSafeArray(),
-            $this->identities->findByAccount($accountId),
+            array_values(array_filter(
+                $this->identities->findByAccount($accountId),
+                static fn(ExternalIdentity $identity): bool => $identity->providerCode !== 'platform',
+            )),
         );
     }
 
@@ -312,7 +318,7 @@ final readonly class ExternalAuthService
         $this->recentAuthentication->require($accountId, $sessionId);
         $provider = $this->providers->findByCode($providerCode);
         $identity = $provider === null ? null : $this->identities->findByAccountProvider($accountId, $provider->id);
-        if ($provider === null || $identity === null) {
+        if ($provider === null || $provider->protocol === 'workspace' || $identity === null) {
             throw new ExternalAuthenticationException();
         }
         $guard = $this->mutationGuard ?? new CredentialMutationGuard(

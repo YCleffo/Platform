@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { ActivityAttempt } from './activityApi';
+import type { ActivityAnalytics, ActivityAttempt } from './activityApi';
 import { activityRunnerPlugin } from './activityRunnerPlugins';
 
 const props = defineProps<{
@@ -11,12 +11,16 @@ const props = defineProps<{
   isOnline: boolean;
   submitting: boolean;
   typingHistory: Array<Record<string, unknown>>;
+  typingSummary?: ActivityAnalytics['summary'] | null;
+  typingHistoryLoading?: boolean;
+  typingHistoryError?: boolean;
 }>();
 
 const emit = defineEmits<{
   'update:submission': [submission: Record<string, unknown>, telemetry: Record<string, unknown>];
   submit: [submission?: Record<string, unknown>, telemetry?: Record<string, unknown>];
   restart: [config: Record<string, unknown>];
+  repeat: [];
   'retry-sync': [];
 }>();
 
@@ -35,6 +39,9 @@ const pluginProps = computed(() => {
       attempt: props.attempt,
       assigned: Boolean(props.attempt.assignmentId),
       history: props.typingHistory,
+      summary: props.typingSummary,
+      historyLoading: props.typingHistoryLoading,
+      historyError: props.typingHistoryError,
       submitting: props.submitting,
     };
   }
@@ -68,6 +75,7 @@ const pluginProps = computed(() => {
         emit('submit', submission, telemetry)
     "
     @restart="(config: Record<string, unknown>) => emit('restart', config)"
+    @repeat="emit('repeat')"
     @retry-sync="emit('retry-sync')"
   />
 </template>

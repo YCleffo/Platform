@@ -31,7 +31,7 @@ import {
 import type { AppDataTableColumn, AppDataTableSort } from '@/shared/ui/data/AppDataTable.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import OperationDialog from './OperationDialog.vue';
-import RecordView from './RecordView.vue';
+import RecordDetailsDialog from './RecordDetailsDialog.vue';
 import { isWorkbenchDate, useWorkbenchPresentation } from './useWorkbenchPresentation';
 import { rowsFrom, serialize, type Operation, type Field } from './form';
 import EntityPicker from './EntityPicker.vue';
@@ -762,13 +762,11 @@ onBeforeUnmount(() => {
         :session-key="epoch"
         @done="load()"
       />
-      <AppDialog
+      <RecordDetailsDialog
         v-model="detailOpen"
         :title="t('admin.details')"
-        size="full"
-      >
-        <RecordView :data="detail" />
-      </AppDialog>
+        :data="detail"
+      />
     </template>
   </AppCollectionPage>
 </template>

@@ -8,11 +8,15 @@ use App\Core\Privacy\Application\ModulePersonalDataContributor;
 use App\Core\Privacy\Application\PagedPersonalDataContributor;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Privacy\Application\PersonalDataSection;
+use App\Media\Application\DriveFolderPrivacy;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class WorkspacePrivacyContributor implements PagedPersonalDataContributor, ModulePersonalDataContributor
 {
-    public function __construct(private ConnectionInterface $db) {}
+    public function __construct(
+        private ConnectionInterface $db,
+        private DriveFolderPrivacy $folders,
+    ) {}
 
     public function isInstalled(): bool
     {
@@ -119,6 +123,12 @@ final readonly class WorkspacePrivacyContributor implements PagedPersonalDataCon
                 yield new PersonalDataSection($this->code(), $this->categories(), $records);
                 $offset += count($rows);
             } while (count($rows) === 200);
+        }
+
+        foreach ($this->folders->pages($context->subjectPersonId) as $page) {
+            $anyYielded = true;
+            $records = array_map(static fn(array $row): array => ['type' => 'drive_folder', ...$row], $page);
+            yield new PersonalDataSection($this->code(), $this->categories(), $records);
         }
 
         if (!$anyYielded) {

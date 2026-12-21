@@ -5,19 +5,41 @@ declare(strict_types=1);
 namespace App\Realtime\Infrastructure;
 
 use App\Activity\Application\ActivityAccess;
+use App\Chat\Application\ChatRoomVisibility;
+use App\Api\Shared\Uuid;
+use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Auth\Application\AuthenticationService;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
+use App\DeviceManagement\Application\DeviceAccess;
+use App\Notifications\Application\NotificationsAvailability;
 use App\Realtime\Application\RealtimeChannelAuthorizerInterface;
-use Yiisoft\Db\Connection\ConnectionInterface;
+use App\Storage\Application\StorageAccess;
+use Closure;
 
 final readonly class DefaultRealtimeChannelAuthorizer implements RealtimeChannelAuthorizerInterface
 {
+    /**
+     * @param (Closure(): DeviceAccess)|null $devices
+     * @param (Closure(): StorageAccess)|null $storage
+     */
     public function __construct(
-        private ConnectionInterface $db,
+        private ChatRoomVisibility $chat,
         private OrganizationRepository $organizations,
         private PermissionService $permissions,
         private ActivityAccess $activities,
+        private AuthenticationService $authentication,
+        private NotificationsAvailability $notifications,
+        private ?Closure $devices,
+        private ?Closure $storage,
     ) {}
+
+    public function canConnect(string $accountId, string $personId, string $sessionId, string $organizationId): bool
+    {
+        return $organizationId !== ''
+            && $this->authentication->sessionIsActiveFor($accountId, $personId, $sessionId)
+            && $this->canSubscribe($accountId, $personId, $organizationId, 'org:' . $organizationId);
+    }
 
     public function canSubscribe(string $accountId, string $personId, string $organizationId, string $channel): bool
     {
@@ -41,24 +63,56 @@ final readonly class DefaultRealtimeChannelAuthorizer implements RealtimeChannel
         return match ($prefix) {
             'org' => strcasecmp($targetId, $organizationId) === 0,
             'user' => strcasecmp($targetId, $personId) === 0,
-            'room' => $this->permissions->hasPermission($accountId, 'chat.use')
-                && $this->isRoomMember($organizationId, $personId, $targetId),
+            'room' => $this->chat->allows($accountId, $personId, $organizationId, $targetId),
             'assessment', 'activity' => $this->activities->canSubscribe($accountId, $organizationId, $personId, $targetId),
             default => false,
         };
     }
 
-    private function isRoomMember(string $organizationId, string $personId, string $roomId): bool
+    public function canReceiveChatEvents(string $accountId): bool
     {
-        $exists = $this->db->createCommand(
-            'SELECT 1 FROM chat.active_members m
-             JOIN chat.rooms r ON r.id = m.room_id AND r.organization_id = m.organization_id
-             WHERE m.room_id = CAST(:room AS uuid)
-               AND m.organization_id = CAST(:org AS uuid)
-               AND m.person_id = CAST(:person AS uuid)
-               AND m.left_at IS NULL',
-            [':room' => $roomId, ':org' => $organizationId, ':person' => $personId],
-        )->queryScalar();
-        return $exists !== false;
+        return $this->chat->enabled() && $this->permissions->hasPermission($accountId, 'chat.use');
+    }
+
+    public function canReceiveNotificationEvents(string $accountId): bool
+    {
+        return $this->notifications->enabled() && $this->permissions->hasPermission($accountId, 'notifications.use');
+    }
+
+    public function canReceiveWorkspaceEvents(string $accountId): bool
+    {
+        return $this->permissions->hasPermission($accountId, 'workspace.use');
+    }
+
+    public function roomEventRecipients(string $organization, string $room, ?string $message): array
+    {
+        return $this->chat->participants($organization, $room, ['realtime.connect'], $message);
+    }
+
+    public function visibleResourceIds(string $accountId, string $personId, string $organizationId, string $type, array $ids): array
+    {
+        $ids = array_values(array_filter($ids, Uuid::isValid(...)));
+        if ($ids === []) {
+            return [];
+        }
+        $viewer = new AuthenticatedIdentity($accountId, $personId, '', [], [], null, null);
+        return match ($type) {
+            'activity.assignment' => $this->activities->visibleAssignments($accountId, $personId, $organizationId, $ids),
+            'device', 'classroom.session' => $this->devices === null ? []
+                : ($this->devices)()->visibleResourceIds($viewer, $organizationId, $type, $ids),
+            'storage.file' => $this->storage === null ? []
+                : ($this->storage)()->visibleFileIds($viewer, $organizationId, $ids, includeDeleted: true),
+            default => [],
+        };
+    }
+
+    public function visibleMessageIds(string $organizationId, string $personId, string $roomId, array $ids): array
+    {
+        return $this->chat->visibleMessageIds($organizationId, $personId, $roomId, $ids);
+    }
+
+    public function visibleRoomList(string $accountId, string $personId, string $organizationId): string
+    {
+        return $this->chat->roomList($accountId, $personId, [$organizationId]);
     }
 }

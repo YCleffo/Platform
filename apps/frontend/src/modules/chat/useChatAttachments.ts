@@ -27,30 +27,38 @@ export function useChatAttachments(options: {
   const pendingAttachments: PendingAttachment[] = [];
 
   let drainingAttachments = false;
+  let revision = 0;
   let mediaUploadController: AbortController | null = null;
   const mediaUpload = shallowRef<UploadTrackerHandle | null>(null);
   const uploadMediaProgress = computed(() => mediaUpload.value?.percent ?? null);
 
   function cancelMediaUpload(): void {
+    revision++;
+    drainingAttachments = false;
     pendingAttachments.length = 0;
     uploadFiles.value = [];
     failedAttachment.value = null;
     attachmentError.value = '';
-    if (mediaUpload.value) {
-      void operations.cancelUpload(mediaUpload.value.id);
-    } else {
-      mediaUploadController?.abort();
-    }
+    mediaUpload.value?.cancel();
+    mediaUploadController?.abort();
+    mediaUploadController = null;
+    mediaUpload.value = null;
+    uploadMediaBusy.value = false;
   }
 
   async function uploadAndSendMedia(attachment: PendingAttachment): Promise<boolean> {
     const roomId = options.activeRoomId.value;
     const organizationId = options.organizationId.value;
     const replyToId = options.replyingTo.value?.id;
-    if (!roomId || !organizationId || uploadMediaBusy.value) return false;
+    if (!roomId || !organizationId || !options.canWrite() || uploadMediaBusy.value) return false;
     uploadMediaBusy.value = true;
     const controller = new AbortController();
     mediaUploadController = controller;
+    const current = () =>
+      !controller.signal.aborted &&
+      mediaUploadController === controller &&
+      organizationId === options.organizationId.value &&
+      roomId === options.activeRoomId.value;
     const tracker = operations.registerUpload({
       organizationId,
       label: attachment.filename,
@@ -74,13 +82,7 @@ export function useChatAttachments(options: {
         },
       );
       tracker.markCompleted();
-      if (
-        organizationId !== options.organizationId.value ||
-        roomId !== options.activeRoomId.value ||
-        controller.signal.aborted
-      ) {
-        return false;
-      }
+      if (!current() || !options.canWrite()) return false;
       const kind = attachment.kind === 'document' ? 'file' : attachment.kind;
       const sent = await options.transmit({
         roomId,
@@ -89,15 +91,15 @@ export function useChatAttachments(options: {
         replyToId,
         clientKey: crypto.randomUUID(),
       });
-      if (!sent) return false;
-      options.replyingTo.value = null;
+      if (!sent || !current()) return false;
+      if (options.replyingTo.value?.id === replyToId) options.replyingTo.value = null;
       failedAttachment.value = null;
       attachmentError.value = '';
       options.onSent();
       return true;
     } catch (error) {
       if (
-        controller.signal.aborted ||
+        !current() ||
         error instanceof SupersededOperationError ||
         (error instanceof DOMException && error.name === 'AbortError')
       ) {
@@ -144,15 +146,18 @@ export function useChatAttachments(options: {
     const files = attachments.map(previewFile);
     uploadFiles.value = drainingAttachments ? [...uploadFiles.value, ...files] : files;
     if (drainingAttachments) return;
+    const started = revision;
     drainingAttachments = true;
     try {
       let attachment: PendingAttachment | undefined;
-      while ((attachment = pendingAttachments.shift()) !== undefined) {
+      while (started === revision && (attachment = pendingAttachments.shift()) !== undefined) {
         await uploadAndSendMedia(attachment);
       }
     } finally {
-      drainingAttachments = false;
-      finishPreviews();
+      if (started === revision) {
+        drainingAttachments = false;
+        finishPreviews();
+      }
     }
   }
 
@@ -173,8 +178,7 @@ export function useChatAttachments(options: {
     if (!attachment || uploadMediaBusy.value) return;
     failedAttachment.value = null;
     attachmentError.value = '';
-    uploadFiles.value = [previewFile(attachment)];
-    void uploadAndSendMedia(attachment).finally(finishPreviews);
+    void queueAttachments([attachment]);
   }
 
   function onVoiceRecorded(payload: { blob: Blob; durationSeconds: number }): void {

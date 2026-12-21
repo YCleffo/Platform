@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { shellAction, launchBrowser, openCommercialBilling, stableScreenshot } from './e2e-support.mjs';
+import { createWorkspaceSessionFixture, shellAction, launchBrowser, openCommercialBilling, stableScreenshot } from './e2e-support.mjs';
 
 const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
@@ -27,6 +27,8 @@ const invoice = { id: id(8), subscription_id: subscription.id, billing_profile_i
 const payment = { id: id(9), invoice_id: invoice.id, status: 'pending', currency: 'RUB', amount_minor: 3000, refunded_minor: 0, refundable_minor: 0, created_at: now, succeeded_at: null, cancelled_at: null, attempts: [] };
 let refunds = [];
 let checkoutCalls = 0; let subscriptionCreates = 0; let checkoutRelease; let profilePayload; let refundPayload;
+const releaseCheckout = new Promise((resolve) => { checkoutRelease = resolve; });
+const checkoutKeys = [];
 let change = null;
 let renewalFailure = null;
 let renewalWrites = 0;
@@ -39,9 +41,11 @@ const state = () => ({ billing_profile: profile, subscription_id: subscription.s
     { kind: 'payment', id: payment.id, status: payment.status, created_at: now, currency: 'RUB', amount_minor: 3000 },
   ] } });
 let cabinetAuthenticated = false;
+const workspace = createWorkspaceSessionFixture(id(20));
 await context.route('**/api/**', async route => {
   const request = route.request(); const path = new URL(request.url()).pathname;
   if (!path.startsWith('/api/')) return route.continue();
+  if (cabinetAuthenticated && await workspace(route)) return;
   let data;
   if (path === '/api/control/auth/browser/login') { cabinetAuthenticated = true; data = { status: 'authenticated' }; }
   else if (path === '/api/control/me' && !cabinetAuthenticated) return route.fulfill({ status: 401, json: { error: { code: 'authentication_required', message: 'Not signed in' } } });
@@ -82,8 +86,13 @@ await context.route('**/api/**', async route => {
   else if (change && path.endsWith(`/plan-changes/${change.id}`)) data = change;
   else if (path.endsWith(`/invoices/${invoice.id}`)) data = invoice;
   else if (path.endsWith(`/payments/${payment.id}/checkout`)) {
-    checkoutCalls++; await new Promise(resolve => { checkoutRelease = resolve; });
-    data = { payment_id: payment.id, attempt_id: id(10), provider: 'yookassa', method: 'bank_card', status: 'pending', confirmation: null };
+    checkoutCalls++;
+    checkoutKeys.push(request.headers()['idempotency-key']);
+    await releaseCheckout;
+    data = {
+      payment_id: payment.id, attempt_id: id(10), provider: 'yookassa', method: 'bank_card', status: 'pending',
+      confirmation: checkoutCalls === 1 ? null : { type: 'redirect', url: 'https://provider.example.test/checkout' },
+    };
   } else if (path.endsWith(`/payments/${payment.id}/receipt`)) data = { id: id(12), payment_id: payment.id, type: 'payment', status: 'succeeded', external_receipt_id: 'fixture-only', amount_minor: 3000, currency: 'RUB', created_at: now, completed_at: now, items: [{ description: line.description, quantity: 3, unit_amount_minor: 1000, total_minor: 3000, currency: 'RUB', vat_code: 1, payment_subject: 'service', payment_mode: 'full_payment' }] };
   else if (path.endsWith(`/payments/${payment.id}/refunds`)) {
     if (request.method() === 'POST') {
@@ -154,8 +163,18 @@ try {
   await page.getByRole('button', { name: 'Continue the existing operation', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('[aria-busy=true]'));
   assert.equal(await page.getByRole('button', { name: 'Continue the existing operation', exact: true }).isDisabled(), true);
-  checkoutRelease(); await page.getByText('Payment page is ready.', { exact: true }).waitFor();
+  checkoutRelease();
+  await page.getByText('Payment confirmation is pending. If you have already paid, check again later.', { exact: true }).waitFor();
+  const openPayment = page.getByRole('button', { name: 'Open payment page', exact: true });
+  assert.equal(await openPayment.count(), 0, 'No payment link until the provider returns a URL');
   assert.equal(checkoutCalls, 1); assert.equal(subscriptionCreates, 0);
+  await page.getByRole('button', { name: 'Continue the existing operation', exact: true }).click();
+  await page.getByText('Payment page is ready.', { exact: true }).waitFor();
+  await openPayment.waitFor();
+  assert.equal(checkoutCalls, 2);
+  assert.ok(checkoutKeys[0]);
+  assert.equal(checkoutKeys[1], checkoutKeys[0], 'The same attempt keeps its idempotency key');
+  assert.equal(subscriptionCreates, 0);
   await page.reload();
   assert.equal(new URL(page.url()).pathname, `/accounts/${account.id}/billing`);
   await page.waitForFunction(() => document.querySelector('#billing-legal-name')?.value === 'Edited company');
@@ -176,7 +195,9 @@ try {
   assert.equal(await refundDialog.locator('input[type=number]').inputValue(), '1');
   await refundDialog.getByRole('button', { name: 'Refund payment', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Refund payment', exact: true }).click();
-  await page.getByText('Refund created.', { exact: true }).waitFor(); assert.equal(refundPayload.items[0].quantity, 1);
+  await page.getByText('Refund requested. Check the status in the payment history.', { exact: true }).waitFor();
+  assert.equal(await page.getByText('Refund confirmed.', { exact: true }).count(), 0);
+  assert.equal(refundPayload.items[0].quantity, 1);
   await page.getByRole('button', { name: 'Refund payment', exact: true }).click();
   await refundDialog.waitFor(); assert.equal(await refundDialog.locator('input[type=number]').getAttribute('max'), '2');
   await page.keyboard.press('Escape');

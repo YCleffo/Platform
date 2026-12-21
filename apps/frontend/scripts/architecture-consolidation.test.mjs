@@ -4,8 +4,29 @@ import { join, relative, resolve } from 'node:path';
 import test from 'node:test';
 
 const repo = resolve(import.meta.dirname, '..', '..', '..');
-const skipDirs = new Set(['node_modules', 'vendor', 'runtime', 'bin', 'obj', '.git', 'screenshots']);
-const codeExtensions = new Set(['.php', '.ts', '.vue', '.mjs', '.js', '.json', '.yml', '.yaml', '.cs', '.csproj', '.sln', '.ps1']);
+const skipDirs = new Set([
+  'node_modules',
+  'vendor',
+  'runtime',
+  'bin',
+  'obj',
+  '.git',
+  'screenshots',
+]);
+const codeExtensions = new Set([
+  '.php',
+  '.ts',
+  '.vue',
+  '.mjs',
+  '.js',
+  '.json',
+  '.yml',
+  '.yaml',
+  '.cs',
+  '.csproj',
+  '.sln',
+  '.ps1',
+]);
 
 function walk(directory) {
   if (!existsSync(directory)) return [];
@@ -42,9 +63,10 @@ test('browser upload progress, abort and idle handling have one transport owner'
 
 test('browser file downloads and clipboard writes have one owner each', () => {
   assert.deepEqual(
-    matching('apps/frontend/src', /document\.createElement\(['"]a['"]\)[\s\S]{0,360}(?:\.download\s*=|\.setAttribute\(['"]download['"])/).filter(
-      (path) => !path.endsWith('.spec.ts'),
-    ),
+    matching(
+      'apps/frontend/src',
+      /document\.createElement\(['"]a['"]\)[\s\S]{0,360}(?:\.download\s*=|\.setAttribute\(['"]download['"])/,
+    ).filter((path) => !path.endsWith('.spec.ts')),
     ['apps/frontend/src/shared/browser/download.ts'],
   );
   assert.deepEqual(
@@ -71,17 +93,27 @@ test('Core and Commercial present recovery codes through the shared component', 
 });
 
 test('Vue tooltip consumers import the shared directive in script setup', () => {
-  const consumers = matching('apps/frontend/src', /\bv-tooltip\b/).filter(path => path.endsWith('.vue'));
+  const consumers = matching('apps/frontend/src', /\bv-tooltip\b/).filter((path) =>
+    path.endsWith('.vue'),
+  );
   for (const path of consumers) {
-    assert.match(text(join(repo, path)), /import\s*\{[^}]*\bvTooltip\b[^}]*\}\s*from\s*['"][^'"]*\/tooltip['"]/, path);
+    assert.match(
+      text(join(repo, path)),
+      /import\s*\{[^}]*\bvTooltip\b[^}]*\}\s*from\s*['"][^'"]*\/tooltip['"]/,
+      path,
+    );
   }
 });
 
 test('workspace and authentication share the header and only the workspace owns primary navigation', () => {
   const frontend = 'apps/frontend/src';
   const workspace = `${frontend}/app/layouts/AppWorkspaceShell.vue`;
-  const consumers = pattern => matching(frontend, pattern).filter(path => path.endsWith('.vue'));
-  assert.deepEqual(consumers(/<AppHeader\b/), [workspace, `${frontend}/app/layouts/AuthLayout.vue`]);
+  const consumers = (pattern) =>
+    matching(frontend, pattern).filter((path) => path.endsWith('.vue'));
+  assert.deepEqual(consumers(/<AppHeader\b/), [
+    workspace,
+    `${frontend}/app/layouts/AuthLayout.vue`,
+  ]);
   assert.deepEqual(consumers(/<AppBottomNav\b/), [workspace]);
   assert.deepEqual(consumers(/<AppMobileMenu\b/), [workspace]);
   assert.deepEqual(consumers(/<AppWorkspaceSidebar\b/), [workspace]);
@@ -95,13 +127,10 @@ test('workspace and authentication share the header and only the workspace owns 
 
 test('workspace shells share account controls and device preferences', () => {
   const frontend = 'apps/frontend/src';
-  assert.deepEqual(
-    matching(frontend, /<AppShellPreferences\b/),
-    [
-      `${frontend}/app/layouts/AppWorkspaceShell.vue`,
-      `${frontend}/app/layouts/AuthLayout.vue`,
-    ],
-  );
+  assert.deepEqual(matching(frontend, /<AppShellPreferences\b/), [
+    `${frontend}/app/layouts/AppWorkspaceShell.vue`,
+    `${frontend}/app/layouts/AuthLayout.vue`,
+  ]);
   assert.deepEqual(
     matching(frontend, /setAccountInterfacePolicy\(/).filter((path) => path.endsWith('.vue')),
     [`${frontend}/app/layouts/AppWorkspaceShell.vue`],
@@ -110,11 +139,22 @@ test('workspace shells share account controls and device preferences', () => {
 
 test('Core and Commercial share account security presentation', () => {
   const modules = 'apps/frontend/src/modules';
-  assert.deepEqual(matching(modules, /<AppSessionList\b/), [
+  const shared = 'apps/frontend/src/shared/ui/settings';
+  assert.deepEqual(
+    matching('apps/frontend/src', /<AppSessionList\b/).filter((path) => path.endsWith('.vue')),
+    [`${shared}/AppSessionSettingsSection.vue`],
+  );
+  assert.deepEqual(matching(modules, /<AppSessionSettingsSection\b/), [
     `${modules}/admin/AdminSessionsView.vue`,
     `${modules}/commercial/security/SecuritySettingsView.vue`,
   ]);
-  assert.deepEqual(matching(modules, /<AppAuthenticatorSetup\b/), [
+  assert.deepEqual(
+    matching('apps/frontend/src', /<AppAuthenticatorSetup\b/).filter((path) =>
+      path.endsWith('.vue'),
+    ),
+    [`${shared}/AppMfaCodeForm.vue`],
+  );
+  assert.deepEqual(matching(modules, /<AppMfaCodeForm\b/), [
     `${modules}/admin/AdminMfaView.vue`,
     `${modules}/commercial/operator/OperatorSecurity.vue`,
     `${modules}/commercial/security/MfaSetupDialog.vue`,
@@ -136,7 +176,10 @@ test('Education and admin use the account language and time zone form, and devic
 
 test('notification preference reads stay with the scoped notification store', () => {
   assert.deepEqual(
-    matching('apps/frontend/src/modules', /notificationsApi\.(?:getPreferences|deliverySettings)\s*\(/),
+    matching(
+      'apps/frontend/src/modules',
+      /notificationsApi\.(?:getPreferences|deliverySettings)\s*\(/,
+    ),
     ['apps/frontend/src/modules/notifications/useNotifications.ts'],
   );
 });
@@ -155,6 +198,27 @@ test('homework dates and student file sizes use the shared display formatters', 
       text(join(repo, education, 'student', `${component}.vue`)),
       /from ['"]@\/shared\/formatting\/fileSize['"]/,
     );
+  }
+});
+
+test('file browsing and attachments share the file identity and folder path presentation', () => {
+  const frontend = 'apps/frontend/src';
+  for (const component of [
+    'modules/storage/DriveFileLink.vue',
+    'modules/education/student/StudentDocumentRow.vue',
+    'shared/ui/media/FileAttachment.vue',
+  ]) {
+    const source = text(join(repo, frontend, component));
+    assert.match(source, /<AppFileIdentity\b/);
+    assert.doesNotMatch(source, /<AppFilePreview\b/);
+  }
+  for (const component of [
+    'modules/storage/DriveToolbar.vue',
+    'modules/education/student/StudentDocumentList.vue',
+  ]) {
+    const source = text(join(repo, frontend, component));
+    assert.match(source, /<AppBreadcrumbs\b/);
+    assert.doesNotMatch(source, /<nav\b/);
   }
 });
 
@@ -190,8 +254,20 @@ test('legacy activity identifiers and config adapters do not return', () => {
 });
 
 test('module-specific messenger runtimes stay removed', () => {
-  assert.deepEqual(matching('apps/backend/src', /EducationMessenger|CommercialMessenger|FamilyMessenger|SupportMessenger/), []);
-  assert.deepEqual(matching('apps/backend/config', /EducationMessenger|CommercialMessenger|FamilyMessenger|SupportMessenger/), []);
+  assert.deepEqual(
+    matching(
+      'apps/backend/src',
+      /EducationMessenger|CommercialMessenger|FamilyMessenger|SupportMessenger/,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    matching(
+      'apps/backend/config',
+      /EducationMessenger|CommercialMessenger|FamilyMessenger|SupportMessenger/,
+    ),
+    [],
+  );
 });
 
 test('the retired KiberOne agent is not referenced by the canonical agent tree or CI', () => {
@@ -209,27 +285,23 @@ test('frontend consumers do not reintroduce the removed assessment client', () =
 });
 
 test('notifications keep one store, one realtime client and one Service Worker', () => {
-  assert.deepEqual(
-    matching('apps/frontend/src', /defineStore\(['"]notifications['"]/),
-    ['apps/frontend/src/modules/notifications/useNotifications.ts'],
-  );
-  assert.deepEqual(
-    matching('apps/frontend/src', /new WebSocket\(/),
-    ['apps/frontend/src/shared/realtime/realtimeClient.ts'],
-  );
+  assert.deepEqual(matching('apps/frontend/src', /defineStore\(['"]notifications['"]/), [
+    'apps/frontend/src/modules/notifications/useNotifications.ts',
+  ]);
+  assert.deepEqual(matching('apps/frontend/src', /new WebSocket\(/), [
+    'apps/frontend/src/shared/realtime/realtimeClient.ts',
+  ]);
   const pushWorkers = matching('apps/frontend/public', /addEventListener\(['"]push['"]/);
   assert.deepEqual(pushWorkers, ['apps/frontend/public/platform-web-push.js']);
 });
 
 test('notification creation and Web Push transport stay canonical', () => {
-  assert.deepEqual(
-    matching('apps/backend/src', /INSERT INTO notifications\.items/),
-    ['apps/backend/src/Notifications/Application/NotificationDeliveryService.php'],
-  );
-  assert.deepEqual(
-    matching('apps/backend/src', /new WebPush\(|Minishlink\\WebPush/),
-    ['apps/backend/src/Notifications/Application/WebPushDelivery.php'],
-  );
+  assert.deepEqual(matching('apps/backend/src', /INSERT INTO notifications\.items/), [
+    'apps/backend/src/Notifications/Application/NotificationDeliveryService.php',
+  ]);
+  assert.deepEqual(matching('apps/backend/src', /new WebPush\(|Minishlink\\WebPush/), [
+    'apps/backend/src/Notifications/Application/WebPushDelivery.php',
+  ]);
 });
 
 test('shared UI primitives keep one canonical implementation', () => {
@@ -241,11 +313,15 @@ test('shared UI primitives keep one canonical implementation', () => {
     assert.equal(existsSync(join(repo, path)), false, `${path} must stay removed`);
   }
   assert.deepEqual(
-    matching('apps/frontend/src', /role="tablist"|['"]tablist['"]/).filter((file) => file.endsWith('.vue')),
+    matching('apps/frontend/src', /role="tablist"|['"]tablist['"]/).filter((file) =>
+      file.endsWith('.vue'),
+    ),
     ['apps/frontend/src/shared/ui/navigation/AppTabs.vue'],
   );
   assert.deepEqual(
-    matching('apps/frontend/src', /role="progressbar"|<progress\b/).filter((file) => file.endsWith('.vue')),
+    matching('apps/frontend/src', /role="progressbar"|<progress\b/).filter((file) =>
+      file.endsWith('.vue'),
+    ),
     ['apps/frontend/src/shared/ui/feedback/AppProgress.vue'],
   );
   assert.deepEqual(
@@ -253,14 +329,19 @@ test('shared UI primitives keep one canonical implementation', () => {
     ['apps/frontend/src/shared/ui/data/AppDataTable.vue'],
   );
   assert.deepEqual(
-    matching('apps/frontend/src', /\.account-layout__tabs|\.settings-layout__tabs|\.core-security__tabs/),
+    matching(
+      'apps/frontend/src',
+      /\.account-layout__tabs|\.settings-layout__tabs|\.core-security__tabs/,
+    ),
     [],
   );
 });
 
 test('appearance choices use shared radio fields and Education uses the same theme picker', () => {
   assert.deepEqual(
-    matching('apps/frontend/src/modules/settings', /<input\b[^>]*\btype=["']radio["']/).filter((file) => file.endsWith('.vue')),
+    matching('apps/frontend/src/modules/settings', /<input\b[^>]*\btype=["']radio["']/).filter(
+      (file) => file.endsWith('.vue'),
+    ),
     [],
   );
   for (const path of [
@@ -272,11 +353,15 @@ test('appearance choices use shared radio fields and Education uses the same the
 });
 
 test('Superadmin links to the canonical account and organization workbench', () => {
-  const view = text(join(repo, 'apps/frontend/src/modules/admin/superadmin/PlatformSuperadminView.vue'));
+  const view = text(
+    join(repo, 'apps/frontend/src/modules/admin/superadmin/PlatformSuperadminView.vue'),
+  );
   for (const route of ['admin-accounts', 'admin-organizations']) assert.ok(view.includes(route));
   assert.deepEqual(
-    matching('apps/frontend/src/modules/admin/superadmin', /\/core\/(?:accounts|organizations)\b/)
-      .filter((path) => !path.endsWith('.spec.ts')),
+    matching(
+      'apps/frontend/src/modules/admin/superadmin',
+      /\/core\/(?:accounts|organizations)\b/,
+    ).filter((path) => !path.endsWith('.spec.ts')),
     [],
   );
   assert.doesNotMatch(
@@ -286,7 +371,10 @@ test('Superadmin links to the canonical account and organization workbench', () 
 });
 
 test('forms use Platform dialogs for in-app confirmations', () => {
-  assert.deepEqual(matching('apps/frontend/src/modules', /\b(?:globalThis|window)\.confirm\s*\(/), []);
+  assert.deepEqual(
+    matching('apps/frontend/src/modules', /\b(?:globalThis|window)\.confirm\s*\(/),
+    [],
+  );
 });
 
 test('configuration and workbench use the same structured-data view', () => {
@@ -321,7 +409,12 @@ test('student and family sections use one portal layout, route component and sha
   for (const entry of walk(join(repo, 'apps/frontend/src/shared/ui/calendar'))) {
     assert.doesNotMatch(text(entry), /modules\/education\/|\bedu-/);
   }
-  for (const retired of ['education.css', 'parent/parent.css', 'CalendarMonthView.vue', 'CalendarTimeGrid.vue']) {
+  for (const retired of [
+    'education.css',
+    'parent/parent.css',
+    'CalendarMonthView.vue',
+    'CalendarTimeGrid.vue',
+  ]) {
     assert.equal(existsSync(join(education, retired)), false);
   }
 });

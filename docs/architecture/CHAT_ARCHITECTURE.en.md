@@ -6,7 +6,13 @@ Messenger uses a public application boundary `App\Chat\Application\ChatService`,
 
 ## Contexts and access
 
+When `chat` is disabled, the Chat API returns `404 module_unavailable`. Saved links cannot open a room. The server hides conversations, attachments and message notifications and stops delivering chat events. History is preserved. After the module is enabled again, access depends on current permissions and room membership.
+
 The room has a type `direct`, `group`, `organization`, `support`, or `context`. The domain passes `contextType` and `contextId` and defines allowed participants through `ChatContextPolicyInterface`. The family room passes the identifier of the selected student in all requests for the list, search, and room opening. When canceling guardianship or removing a student from the Education group, membership is canceled through the Chat Engine. Explicitly added participants must have an active membership in the organization and an active profile; this is verified on the server and when creating a room, and when adding a participant.
+
+A person may appear more than once in `/api/chat/contacts`. The selection key for a family conversation consists of `personId`, `contextType=student` and the student’s `contextId`. The `contextName` distinguishes children. A teacher or parent chooses the appropriate row in the common chat. The client sends `roomType=context` with that student’s ID. A `recipient` parameter alone never chooses a child automatically.
+
+Reopening a conversation for the same pair and student reuses the room. A different child has a separate room. Replaying the first message with the same key does not duplicate it. The key cannot be reused for another child. Losing the family link or `education.parent.use`, or a processing restriction on the child, closes access to that family conversation even if the parent retains `chat.use`. This applies to chat, search, attachments, notifications and [Realtime](REALTIME_ARCHITECTURE.en.md) delivery.
 
 Presentation `chat.active_members` combines room membership, active organization membership, and active processing restrictions. Chat, Realtime subscriptions, access to Media, notifications, Activity, and Workspace search rely on this presentation. `chat.visible_messages` applies processing restrictions to messages and their attachments. Changing the room roles and sending messages are serialized on the room line. Self-removal applies to history, search, quotes, and attachment delivery. Media verifies the permission when issuing a ticket and when reading a stream.
 
@@ -30,7 +36,9 @@ A list of rooms and search results for contacts use server-side pagination `limi
 
 ## Interface state
 
-`UniversalMessenger.vue` — screen orchestrator: connects the room state, Realtime, and child boundaries. The logic is encapsulated in composables:
+`UniversalChatPage.vue` checks `chat.use`. For a room link, the client queries `/api/chat/organizations?roomId=…` and selects the room’s organization from the permitted list. Switching organizations manually first closes the previous conversation. If access to the open room is revoked, `useChatSession` discards its send queue, cancels attachment uploads and stops playback.
+
+`UniversalMessenger.vue` connects room state, Realtime and chat components. The following composables own the behavior.
 
 - `useChatSession.ts` — room loading, generation protection, subscriptions, and Realtime event handling;
 - `useChatTimeline.ts` — pagination of history, anchor saving, single timer for markers/reads;

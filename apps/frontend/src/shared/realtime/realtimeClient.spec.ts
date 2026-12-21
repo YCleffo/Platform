@@ -7,6 +7,7 @@ import {
   type RealtimeEventEnvelope,
   type RealtimeTicketResponse,
 } from './realtimeClient';
+import { subscribeUserEvents } from './userChannel';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { coreAdminAuth } from '@/shared/api/core/adminAuth';
 import { ApiError, NetworkError } from '@/shared/api/errors';
@@ -337,7 +338,7 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
   it('ignores an old ticket and socket callbacks after leaving and returning to an organization', async () => {
     const client = new PlatformRealtimeClient();
     const received: RealtimeEventEnvelope[] = [];
-    client.onAnyEvent((event) => received.push(event));
+    client.subscribe('room:r1', (event) => received.push(event));
     let resolveOldTicket!: (result: RealtimeTicketResponse) => void;
     vi.mocked(coreAdminHttp.request).mockImplementationOnce(
       () => new Promise<RealtimeTicketResponse>((resolve) => (resolveOldTicket = resolve)),
@@ -472,6 +473,89 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
     client.disconnect();
     expect(client.getConnectionStatus()).toBe('disconnected');
     expect(client.getScopeKey()).toBe('');
+  });
+
+  it('shares one person channel until the last consumer leaves and reconciles only after reconnect', async () => {
+    vi.useFakeTimers();
+    const scope = { organizationId: 'org-1', personId: 'person-1' };
+    const firstHandler = vi.fn();
+    const secondHandler = vi.fn();
+    const reconcileFirst = vi.fn();
+    const reconcileSecond = vi.fn();
+    realtimeClient.setAuthContext('acc-1', 'sess-1');
+    const stopFirst = subscribeUserEvents(scope, firstHandler, reconcileFirst);
+    const stopSecond = subscribeUserEvents(scope, secondHandler, reconcileSecond);
+    const channel = 'user:person-1';
+    const frames = (ws: FakeWebSocket) =>
+      ws.sent.map((frame) => JSON.parse(frame)).filter((frame) => frame.channel === channel);
+    try {
+      await realtimeClient.connect('org-1');
+      const first = FakeWebSocket.instances[0]!;
+      first.triggerOpen();
+      expect(frames(first)).toEqual([expect.objectContaining({ type: 'subscribe', channel })]);
+      expect(reconcileFirst).not.toHaveBeenCalled();
+      expect(reconcileSecond).not.toHaveBeenCalled();
+      first.triggerMessage({ type: 'event', event: makeEvent({ channel }) });
+      expect(firstHandler).toHaveBeenCalledOnce();
+      expect(secondHandler).toHaveBeenCalledOnce();
+      stopFirst();
+      expect(frames(first)).toHaveLength(1);
+      first.close(1013, 'authorization_unavailable');
+      await vi.advanceTimersByTimeAsync(1_000);
+      const next = FakeWebSocket.instances[1]!;
+      next.triggerOpen();
+      expect(frames(next)).toEqual([{ type: 'subscribe', channel, sinceSeq: 10 }]);
+      expect(reconcileFirst).not.toHaveBeenCalled();
+      expect(reconcileSecond).toHaveBeenCalledOnce();
+      next.triggerMessage({
+        type: 'event',
+        event: makeEvent({ channel, seq: 11, eventId: 'evt-11' }),
+      });
+      expect(firstHandler).toHaveBeenCalledOnce();
+      expect(secondHandler).toHaveBeenCalledTimes(2);
+      stopSecond();
+      expect(frames(next)).toContainEqual({ type: 'unsubscribe', channel });
+    } finally {
+      stopFirst();
+      stopSecond();
+      realtimeClient.disconnect();
+      vi.useRealTimers();
+    }
+  });
+
+  it('renews the ticket and resumes subscriptions after a temporary authorization outage', async () => {
+    vi.useFakeTimers();
+    const client = new PlatformRealtimeClient();
+    const listener = vi.fn();
+    try {
+      client.setAuthContext('acc-1', 'sess-1');
+      client.subscribe('room:r1', listener);
+      await client.connect('org-1');
+      const first = FakeWebSocket.instances[0]!;
+      first.triggerOpen();
+      first.triggerMessage({ type: 'event', event: makeEvent() });
+      first.close(1013, 'authorization_unavailable');
+
+      expect(client.getConnectionStatus()).toBe('disconnected');
+      expect(client.getScopeKey()).toBe('acc-1:sess-1:org-1');
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(coreAdminHttp.request).toHaveBeenCalledTimes(2);
+      expect(FakeWebSocket.instances).toHaveLength(2);
+      const next = FakeWebSocket.instances[1]!;
+      next.triggerOpen();
+      expect(next.sent.map((frame) => JSON.parse(frame))).toContainEqual({
+        type: 'subscribe',
+        channel: 'room:r1',
+        sinceSeq: 10,
+      });
+      next.triggerMessage({ type: 'event', event: makeEvent() });
+      next.triggerMessage({ type: 'event', event: makeEvent({ seq: 11, eventId: 'evt-11' }) });
+      expect(listener).toHaveBeenCalledTimes(2);
+      expect(client.getConnectionStatus()).toBe('connected');
+    } finally {
+      client.disconnect();
+      vi.useRealTimers();
+    }
   });
 
   it('stops reconnecting when server closes WebSocket with code 4001 (revoked session)', async () => {

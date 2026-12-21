@@ -6,16 +6,11 @@ namespace ControlPlane\Tests\Integration;
 
 use ControlPlane\Identity\Application\AuthService;
 use ControlPlane\Identity\Application\AuthSecurityService;
-use ControlPlane\Identity\Security\ControlUserPrincipal;
-use ControlPlane\Identity\Security\DatabaseRateLimiter;
-use ControlPlane\Identity\Security\TokenCodec;
-use ControlPlane\Identity\Security\TotpSecretCipher;
+use ControlPlane\Tests\Support\IdentityServices;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory;
-use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasher;
 use Symfony\Component\Uid\Uuid;
 
 abstract class DatabaseTestCase extends TestCase
@@ -74,29 +69,12 @@ abstract class DatabaseTestCase extends TestCase
 
     protected function authService(): AuthService
     {
-        $tokens = new TokenCodec('test-only-control-token-secret-at-least-32-chars');
-        $factory = new PasswordHasherFactory([
-            ControlUserPrincipal::class => ['algorithm' => 'auto'],
-        ]);
-
-        return new AuthService(
-            $this->connection,
-            new UserPasswordHasher($factory),
-            $tokens,
-            new DatabaseRateLimiter($this->connection, $tokens),
-            3600,
-            900,
-            2592000,
-        );
+        return (new IdentityServices($this->connection))->sessions;
     }
 
     protected function authSecurityService(): AuthSecurityService
     {
-        $tokens = new TokenCodec('test-only-control-token-secret-at-least-32-chars');
-        $factory = new PasswordHasherFactory([ControlUserPrincipal::class => ['algorithm' => 'auto']]);
-        return new AuthSecurityService($this->connection, new UserPasswordHasher($factory), $tokens,
-            new TotpSecretCipher('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='), new DatabaseRateLimiter($this->connection, $tokens),
-            $this->authService(), 3600, 300, 600, 900);
+        return (new IdentityServices($this->connection))->security;
     }
 
     protected function expectDatabaseRejection(callable $operation): void

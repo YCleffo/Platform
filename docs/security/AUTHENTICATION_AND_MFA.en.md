@@ -6,6 +6,8 @@
 
 Password, Google, and Telegram prove the first factor and do not issue Platform tokens directly. `AuthenticationFlowService` checks account rules and the presence of an active verified TOTP. Only `SessionIssuer` creates `auth_sessions` and provides a pair of opaque tokens.
 
+For [personal Platform sign-in](../architecture/AUTHENTICATION_AUTHORIZATION.en.md#personal-platform-sign-in), the server verifies the user through a one-time exchange with the cabinet. Drive, chat, notifications and settings share a profile. Standalone organization accounts retain their own factors and permissions. Creating a personal profile never merges accounts by email.
+
 ```text
 Without MFA: first factor → account policy → session
 With MFA: first factor → account policy → MFA challenge → verification → session
@@ -148,6 +150,7 @@ When Redis is unavailable, actions are prohibited. `passkeyAuthStartLimit` limit
 ## API
 
 - `POST /api/auth/login`, `POST /api/auth/mfa/verify`.
+- Personal sign-in through `POST /api/control/me/workspace-login` and `POST /api/auth/workspace-login`. For [clients without cookies](../architecture/AUTHENTICATION_AUTHORIZATION.en.md) both paths end in `/native`.
 - `GET /api/auth/providers`, `POST /api/auth/external/{provider}/start` and reverse call.
 - `GET /api/auth/me/identities`, start/end of linking and dislinking.
 - `GET /api/auth/mfa`, start/confirmation/off TOTP, updating backup codes.

@@ -12,11 +12,9 @@ import AppMetadataList, { type AppMetadataItem } from '@/shared/ui/surfaces/AppM
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
-import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-import './credentials.css';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 const { t, locale } = useI18n();
 const props = defineProps<{ api: PasskeyApi; epoch: number; showTitle?: boolean }>();
 const emit = defineEmits<{ confirmIdentity: [] }>();
@@ -205,180 +203,167 @@ onBeforeUnmount(() => controller?.abort());
 onMounted(load);
 </script>
 <template>
-  <section class="core-credentials">
-    <AppPageHeader
-      :title="$t('coreCredentials.passkeysTitle')"
-      :heading-level="2"
-      :title-visually-hidden="!showTitle"
-      size="m"
-    >
-      <template #description>{{ $t('coreCredentials.passkeysHint') }}</template>
-      <template #actions>
-        <div class="core-credentials__actions">
-          <AppButton
-            leading-icon="plus"
-            :disabled="busy || items === null || support !== 'available'"
-            @click="open('create')"
-          >
-            {{ $t('coreCredentials.add') }}
-          </AppButton>
-          <AppButton
-            icon="restart"
-            :label="$t('coreCredentials.refresh')"
-            variant="secondary"
-            :loading="loading"
-            :disabled="busy || loading"
-            @click="load"
-          />
-        </div>
-      </template>
-    </AppPageHeader>
-    <p
-      v-if="support !== 'available'"
-      role="status"
-    >
-      {{ $t(`coreCredentials.${support}`) }}
-    </p>
-    <p
-      v-if="success"
-      role="status"
-    >
-      {{ $t(success) }}
-    </p>
-    <p
-      v-if="items && loadMessage"
-      role="alert"
-    >
-      {{ loadMessage }}
-    </p>
-    <p
-      v-if="message && !edit && !revoke"
-      role="alert"
-    >
-      {{ message }}
-    </p>
-    <AppButton
-      v-if="recent"
-      variant="secondary"
-      @click="confirmIdentityAgain"
-    >
-      {{ $t('coreSecurity.confirmIdentityTitle') }}
-    </AppButton>
-    <AppContentState
-      :loading="items === null && loading"
-      :loading-lines="4"
-      :error="items === null ? loadMessage : undefined"
-      :empty="items?.length === 0 ? t('coreCredentials.emptyTitle') : undefined"
-      :empty-description="t('coreCredentials.emptyHint')"
-      retry
-      @retry="load"
-    >
-      <div
-        v-if="items"
-        class="core-credentials__grid"
+  <AppSettingsSection
+    class="core-credentials"
+    :title="$t('coreCredentials.passkeysTitle')"
+    :title-visually-hidden="!showTitle"
+    :surface="false"
+    :loading="items === null && loading"
+    :loading-lines="4"
+    :error="items === null ? loadMessage : undefined"
+    :empty="items?.length === 0 ? t('coreCredentials.emptyTitle') : undefined"
+    :empty-description="t('coreCredentials.emptyHint')"
+    retry
+    @retry="load"
+  >
+    <template #description>{{ $t('coreCredentials.passkeysHint') }}</template>
+    <template #actions>
+      <AppButton
+        leading-icon="plus"
+        :disabled="busy || items === null || support !== 'available'"
+        @click="open('create')"
       >
-        <AppSettingsSection
-          v-for="key in items"
-          :key="key.id"
-          :title="name(key)"
-          :heading-level="3"
-        >
-          <div class="core-credentials__card">
-            <AppBadge>
-              {{ $t(key.backupState ? 'coreCredentials.synced' : 'coreCredentials.device') }}
-            </AppBadge>
-            <AppMetadataList
-              :items="passkeyDates(key)"
-              :columns="1"
-            />
-            <div class="core-credentials__actions">
-              <AppButton
-                icon="pencil"
-                :label="$t('coreCredentials.renameNamed', { name: name(key) })"
-                variant="secondary"
-                :disabled="busy"
-                @click="open('rename', key)"
-              />
-              <AppButton
-                icon="trash"
-                :label="$t('coreCredentials.revokeNamed', { name: name(key) })"
-                variant="danger"
-                :disabled="busy"
-                @click="
-                  revoke = key;
-                  error = null;
-                  success = '';
-                "
-              />
-            </div>
-          </div>
-        </AppSettingsSection>
-      </div>
-    </AppContentState>
-    <AppDialog
-      v-model="editOpen"
-      :title="$t(edit === 'create' ? 'coreCredentials.add' : 'coreCredentials.rename')"
-      :persistent="busy"
-    >
-      <form
-        class="core-credentials"
-        @submit.prevent="save"
-      >
-        <AppInput
-          id="core-passkey-label"
-          v-model="label"
-          :label="$t('coreCredentials.label')"
-          :hint="$t('coreCredentials.labelHint')"
-          :maxlength="160"
-          :disabled="busy"
-          autocomplete="off"
-        />
-        <p
-          v-if="busy && !saving && edit === 'create'"
-          role="status"
-        >
-          {{ $t('coreCredentials.browserPrompt') }}
-        </p>
-        <p
-          v-if="message"
-          role="alert"
-        >
-          {{ message }}
-        </p>
-        <div class="core-credentials__actions">
-          <AppButton
-            leading-icon="check"
-            type="submit"
-            :loading="busy"
-            :disabled="busy"
-          >
-            {{ $t(edit === 'create' ? 'coreCredentials.continue' : 'common.save') }}
-          </AppButton>
-          <AppButton
-            variant="secondary"
-            :disabled="saving"
-            @click="cancel"
-          >
-            {{ $t('common.cancel') }}
-          </AppButton>
-        </div>
-      </form>
-    </AppDialog>
-    <AppConfirmDialog
-      v-model="revokeOpen"
-      :title="$t('coreCredentials.revoke')"
-      :description="$t('coreCredentials.revokeHint', { name: revoke ? name(revoke) : '' })"
-      :confirm-label="$t('coreCredentials.revoke')"
-      :busy="busy"
-      danger
-      @confirm="remove"
-    >
+        {{ $t('coreCredentials.add') }}
+      </AppButton>
+      <AppButton
+        icon="restart"
+        :label="$t('coreCredentials.refresh')"
+        variant="secondary"
+        :loading="loading"
+        :disabled="busy || loading"
+        @click="load"
+      />
+    </template>
+    <template #feedback>
       <p
-        v-if="message"
+        v-if="support !== 'available'"
+        role="status"
+      >
+        {{ $t(`coreCredentials.${support}`) }}
+      </p>
+      <p
+        v-if="success"
+        role="status"
+      >
+        {{ $t(success) }}
+      </p>
+      <p
+        v-if="items && loadMessage"
+        role="alert"
+      >
+        {{ loadMessage }}
+      </p>
+      <p
+        v-if="message && !edit && !revoke"
         role="alert"
       >
         {{ message }}
       </p>
-    </AppConfirmDialog>
-  </section>
+      <AppButton
+        v-if="recent"
+        variant="secondary"
+        @click="confirmIdentityAgain"
+      >
+        {{ $t('coreSecurity.confirmIdentityTitle') }}
+      </AppButton>
+    </template>
+    <div
+      v-if="items"
+      class="app-card-grid"
+    >
+      <AppCard
+        v-for="key in items"
+        :key="key.id"
+        :heading="name(key)"
+      >
+        <template #status>
+          <AppBadge>
+            {{ $t(key.backupState ? 'coreCredentials.synced' : 'coreCredentials.device') }}
+          </AppBadge>
+        </template>
+        <AppMetadataList
+          :items="passkeyDates(key)"
+          :columns="1"
+        />
+        <template #actions>
+          <AppButton
+            icon="pencil"
+            :label="$t('coreCredentials.renameNamed', { name: name(key) })"
+            variant="secondary"
+            :disabled="busy"
+            @click="open('rename', key)"
+          />
+          <AppButton
+            icon="trash"
+            :label="$t('coreCredentials.revokeNamed', { name: name(key) })"
+            variant="danger"
+            :disabled="busy"
+            @click="
+              revoke = key;
+              error = null;
+              success = '';
+            "
+          />
+        </template>
+      </AppCard>
+    </div>
+  </AppSettingsSection>
+  <AppFormDialog
+    v-model="editOpen"
+    :title="$t(edit === 'create' ? 'coreCredentials.add' : 'coreCredentials.rename')"
+    :persistent="busy"
+    :submitting="busy"
+    :action-error="message"
+    @submit="save"
+  >
+    <AppInput
+      id="core-passkey-label"
+      v-model="label"
+      :label="$t('coreCredentials.label')"
+      :hint="$t('coreCredentials.labelHint')"
+      :maxlength="160"
+      :disabled="busy"
+      autocomplete="off"
+    />
+    <p
+      v-if="busy && !saving && edit === 'create'"
+      role="status"
+    >
+      {{ $t('coreCredentials.browserPrompt') }}
+    </p>
+    <template #actions="{ formId }">
+      <AppButton
+        leading-icon="check"
+        type="submit"
+        :form="formId"
+        :loading="busy"
+        :disabled="busy"
+      >
+        {{ $t(edit === 'create' ? 'coreCredentials.continue' : 'common.save') }}
+      </AppButton>
+      <AppButton
+        variant="secondary"
+        :disabled="saving"
+        @click="cancel"
+      >
+        {{ $t('common.cancel') }}
+      </AppButton>
+    </template>
+  </AppFormDialog>
+  <AppConfirmDialog
+    v-model="revokeOpen"
+    :title="$t('coreCredentials.revoke')"
+    :description="$t('coreCredentials.revokeHint', { name: revoke ? name(revoke) : '' })"
+    :confirm-label="$t('coreCredentials.revoke')"
+    :busy="busy"
+    danger
+    @confirm="remove"
+  >
+    <p
+      v-if="message"
+      role="alert"
+    >
+      {{ message }}
+    </p>
+  </AppConfirmDialog>
 </template>

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\DeviceManagement\Infrastructure;
 
+use App\Core\Account\Application\AccountRepository;
+use App\DeviceManagement\Application\DeviceDiagnostics;
 use App\DeviceManagement\Application\DeviceError;
 use App\DeviceManagement\Application\DeviceStore;
 use App\DeviceManagement\Application\Scope;
@@ -11,30 +13,43 @@ use App\DeviceManagement\Application\SessionTransitions;
 use App\DeviceManagement\Application\SessionEvidence;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
+use App\Storage\Application\StorageStore;
 use DateTimeImmutable;
 use DateTimeZone;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class PostgresDeviceStore implements DeviceStore
 {
-    private const DEVICE_STATUS = "CASE WHEN d.status='AVAILABLE' AND (
+    // Use the same typed readiness check when a heartbeat arrives and when
+    // reading an older snapshot. JSON strings and null flags cannot prove readiness.
+    private const AGENT_READY = "(d.agent_state->'machineReady') IS NOT DISTINCT FROM 'true'::jsonb
+        AND coalesce(d.agent_state->'hasUnfinishedDocuments', 'false'::jsonb) = 'false'::jsonb
+        AND d.agent_state->>'sessionId' IS NULL";
+
+    public const DEVICE_STATUS = "CASE WHEN d.status='AVAILABLE' AND (
         d.enrollment_state<>'confirmed' OR d.last_seen_at IS NULL OR d.last_seen_at < now() - interval '90 seconds'
-        OR (d.agent_state->>'machineReady') IS DISTINCT FROM 'true'
-        OR coalesce(d.agent_state->>'hasUnfinishedDocuments','false')='true'
+        OR NOT (" . self::AGENT_READY . ")
     ) THEN 'OFFLINE' ELSE d.status END";
 
     private const DEVICE = 'SELECT d.id::text,d.organization_id::text AS "organizationId",d.owner_account_id::text AS "ownerAccountId",
         d.classroom_id::text AS "classroomId",d.workstation_id::text AS "workstationId",d.name,d.number,' . self::DEVICE_STATUS . ' AS status,
         d.enrollment_state AS "enrollmentState",d.last_seen_at::text AS "lastSeenAt",d.created_at::text AS "createdAt",
         d.state_version AS "stateVersion",c.name AS "classroomName" FROM device_management.devices d
-        LEFT JOIN device_management.classrooms c ON c.id=d.classroom_id';
+        LEFT JOIN device_management.classrooms c ON c.id=d.classroom_id
+            AND c.organization_id=d.organization_id AND c.owner_account_id=d.owner_account_id';
 
     public function __construct(
         private ConnectionInterface $db,
         private bool $allowTestAdapter = false,
         private ?RealtimeService $realtime = null,
         private ?NotificationsService $notifications = null,
-    ) {}
+        private ?StorageStore $storage = null,
+        private ?AccountRepository $accounts = null,
+    ) {
+        if (($realtime !== null || $notifications !== null) && $accounts === null) {
+            throw new \LogicException('Device session delivery requires the account repository.');
+        }
+    }
 
     private static function where(string $alias): string
     {
@@ -203,18 +218,60 @@ final readonly class PostgresDeviceStore implements DeviceStore
         );
     }
 
-    public function deviceSessions(Scope $scope, string $deviceId, int $offset = 0): array
+    public function visibleResourceIds(Scope $scope, string $type, array $ids): array
     {
+        $resource = match ($type) {
+            'device' => 'SELECT d.id::text FROM device_management.devices d WHERE ' . self::where('d') . ' AND d.id',
+            'classroom.session' => 'SELECT s.id::text' . self::ownedSessions() . ' AND s.id',
+            default => null,
+        };
+        if ($resource === null || $ids === []) {
+            return [];
+        }
+        /** @var list<string> $visible */
+        $visible = $this->db->createCommand(
+            $resource . ' IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))::uuid)',
+            [...self::owner($scope), ':ids' => json_encode($ids, JSON_THROW_ON_ERROR)],
+        )->queryColumn();
+        return $visible;
+    }
+
+    private static function ownedSessions(): string
+    {
+        return ' FROM device_management.device_sessions s JOIN device_management.devices d ON d.id=s.device_id
+            AND s.organization_id=d.organization_id AND s.owner_account_id=d.owner_account_id
+            WHERE ' . self::where('d');
+    }
+
+    private static function sessionScope(): string
+    {
+        return self::ownedSessions() . ' AND s.device_id=CAST(:device AS uuid)';
+    }
+
+    public function deviceSessionStudentIds(Scope $scope, string $deviceId): array
+    {
+        /** @var list<string> $ids */
+        $ids = $this->db->createCommand(
+            'SELECT DISTINCT s.student_id::text' . self::sessionScope(),
+            [...self::owner($scope), ':device' => $deviceId],
+        )->queryColumn();
+        return $ids;
+    }
+
+    public function deviceSessions(Scope $scope, string $deviceId, array $allowedStudentIds, int $offset = 0): array
+    {
+        if ($allowedStudentIds === []) {
+            return [];
+        }
         return $this->all(
             'SELECT s.id::text,s.device_id::text AS "deviceId",s.student_id::text AS "studentId",
-            st.person_id::text AS "studentPersonId",coalesce(p.display_name,\'\') AS "studentName",
             s.status,s.desired_status AS "desiredStatus",s.classroom_id::text AS "classroomId",
-            s.started_at::text AS "startedAt",s.ended_at::text AS "endedAt",s.created_at::text AS "createdAt"
-            FROM device_management.device_sessions s JOIN device_management.devices d ON d.id=s.device_id
-            JOIN education.students st ON st.id=s.student_id LEFT JOIN core.persons p ON p.id=st.person_id
-            WHERE ' . self::where('d') . ' AND s.device_id=CAST(:device AS uuid)
+            s.started_at::text AS "startedAt",s.ended_at::text AS "endedAt",s.created_at::text AS "createdAt"'
+            . self::sessionScope() . '
+            AND s.student_id IN (SELECT jsonb_array_elements_text(CAST(:allowed AS jsonb))::uuid)
             ORDER BY s.created_at DESC,s.id DESC LIMIT 51 OFFSET :offset',
-            [...self::owner($scope), ':device' => $deviceId, ':offset' => $offset],
+            [...self::owner($scope), ':device' => $deviceId, ':offset' => $offset,
+                ':allowed' => json_encode($allowedStudentIds, JSON_THROW_ON_ERROR)],
         );
     }
 
@@ -245,6 +302,7 @@ final readonly class PostgresDeviceStore implements DeviceStore
                 [...self::owner($scope), ':person' => $scope->personId, ...($classroomId !== null ? [':classroom' => $classroomId] : []),
                     ':name' => $name, ':number' => $number],
             ) ?? throw new DeviceError(409, 'write_not_confirmed');
+            $this->publishDeviceUpdate((string) $created['id']);
             return $this->device($scope, (string) $created['id']) ?? throw new DeviceError(409, 'write_not_confirmed');
         });
     }
@@ -282,6 +340,7 @@ final readonly class PostgresDeviceStore implements DeviceStore
                 [...self::owner($scope), ':id' => $id, ...($classroomId !== null ? [':classroom' => $classroomId] : []),
                     ':name' => $name, ':number' => $number],
             ) ?? throw new DeviceError(409, 'write_not_confirmed');
+            $this->publishDeviceUpdate($id);
             return $this->device($scope, (string) $updated['id']) ?? throw new DeviceError(409, 'write_not_confirmed');
         });
     }
@@ -352,6 +411,7 @@ final readonly class PostgresDeviceStore implements DeviceStore
                 last_seen_at=NULL,agent_state='{}',state_version=state_version+1 WHERE id=CAST(:device AS uuid)",
                 [':device' => $deviceId],
             )->execute();
+            $this->publishDeviceUpdate($deviceId);
             return ['deviceId' => $deviceId, 'credentialId' => (string) $credential];
         });
     }
@@ -384,6 +444,7 @@ final readonly class PostgresDeviceStore implements DeviceStore
                  WHERE device_id=CAST(:device AS uuid) AND revoked_at IS NULL',
                 [':device' => $deviceId],
             )->execute();
+            $this->publishDeviceUpdate($deviceId);
             $this->notifications?->notify(
                 organizationId: $scope->organizationId,
                 personId: $scope->personId,
@@ -403,18 +464,65 @@ final readonly class PostgresDeviceStore implements DeviceStore
     public function heartbeat(string $deviceId, string $state): void
     {
         $this->db->transaction(function () use ($deviceId, $state): void {
-            $this->db->createCommand(
-                'INSERT INTO device_management.device_heartbeats(device_id,received_at,state) VALUES(CAST(:device AS uuid),clock_timestamp(),CAST(:state AS jsonb))',
+            // Serialize readiness with enrollment and assignment. Compare JSONB, not wire key order.
+            $change = $this->one(
+                "WITH previous AS (
+                    SELECT id, status, last_seen_at, agent_state FROM device_management.devices
+                    WHERE id=CAST(:device AS uuid) AND enrollment_state='confirmed' FOR UPDATE
+                )
+                UPDATE device_management.devices target
+                SET last_seen_at=clock_timestamp(), agent_state=d.agent_state,
+                    status=CASE WHEN previous.status IN ('OFFLINE','AVAILABLE') AND NOT EXISTS (
+                        SELECT 1 FROM device_management.device_sessions s WHERE s.device_id=target.id AND s.status<>'CLOSED'
+                    ) THEN CASE WHEN " . self::AGENT_READY . " THEN 'AVAILABLE' ELSE 'OFFLINE' END ELSE previous.status END
+                FROM previous CROSS JOIN (SELECT CAST(:state AS jsonb) AS agent_state) d
+                WHERE target.id=previous.id
+                RETURNING previous.last_seen_at IS NULL
+                    OR previous.last_seen_at < target.last_seen_at - interval '90 seconds'
+                    OR previous.agent_state IS DISTINCT FROM target.agent_state
+                    OR previous.status IS DISTINCT FROM target.status AS changed",
                 [':device' => $deviceId, ':state' => $state],
-            )->execute();
-            $this->db->createCommand(
-                "UPDATE device_management.devices SET last_seen_at=now(),agent_state=CAST(:state AS jsonb),
-                    status=CASE WHEN status IN ('OFFLINE','AVAILABLE') AND NOT EXISTS (SELECT 1 FROM device_management.device_sessions s WHERE s.device_id=devices.id AND s.status<>'CLOSED')
-                        THEN CASE WHEN (CAST(:state AS jsonb)->>'machineReady')='true' AND coalesce(CAST(:state AS jsonb)->>'hasUnfinishedDocuments','false')<>'true' THEN 'AVAILABLE' ELSE 'OFFLINE' END ELSE status END
-                WHERE id=CAST(:device AS uuid) AND enrollment_state<>'revoked'",
-                [':device' => $deviceId, ':state' => $state],
-            )->execute();
+            );
+            if ($change === null) {
+                throw new DeviceError(409, 'device_revoked');
+            }
+            if ($change['changed']) {
+                $this->db->createCommand(
+                    'INSERT INTO device_management.device_heartbeats(device_id,received_at,state)
+                     SELECT id,last_seen_at,agent_state FROM device_management.devices WHERE id=CAST(:device AS uuid)',
+                    [':device' => $deviceId],
+                )->execute();
+                $this->publishDeviceUpdate($deviceId);
+            }
         });
+    }
+
+    private function publishDeviceUpdate(string $deviceId): void
+    {
+        if ($this->realtime === null) {
+            return;
+        }
+        $device = $this->one(
+            'SELECT organization_id::text AS org, owner_account_id::text AS account, owner_person_id::text AS person
+             FROM device_management.devices WHERE id=CAST(:device AS uuid)',
+            [':device' => $deviceId],
+        );
+        if ($device === null) {
+            return;
+        }
+        $owner = $this->accounts?->findById((string) $device['account']);
+        if ($owner === null || $owner->status !== 'active' || $owner->personId === null || $owner->personId !== $device['person']) {
+            return;
+        }
+        $this->realtime->publish(
+            organizationId: (string) $device['org'],
+            channel: 'user:' . $owner->personId,
+            eventType: 'classroom.device.updated',
+            payload: ['deviceId' => $deviceId],
+            targetPersonIds: [$owner->personId],
+            aggregateType: 'device',
+            aggregateId: $deviceId,
+        );
     }
 
     public function activeSession(string $deviceId): ?array
@@ -467,8 +575,9 @@ final readonly class PostgresDeviceStore implements DeviceStore
             ) ?? throw new DeviceError(409, 'device_busy');
             $this->db->createCommand("UPDATE device_management.devices SET status='RESERVED',state_version=state_version+1 WHERE id=CAST(:device AS uuid)", [':device' => $deviceId])->execute();
             $this->queueCommand($deviceId, 'start_session', [
-                'sessionId' => (string) $session['id'], 'studentId' => $studentId, 'personId' => (string) $student['personId'],
+                'sessionId' => (string) $session['id'], 'studentId' => $studentId,
             ], (new DateTimeImmutable('now', new DateTimeZone('UTC')))->modify('+15 minutes')->format(DateTimeImmutable::ATOM));
+            $this->publishDeviceUpdate($deviceId);
             return [...$session, 'studentPersonId' => $student['personId'], 'studentName' => $student['name']];
         });
     }
@@ -519,6 +628,7 @@ final readonly class PostgresDeviceStore implements DeviceStore
                 ['sessionId' => $sessionId],
                 (new DateTimeImmutable('now', new DateTimeZone('UTC')))->modify('+15 minutes')->format(DateTimeImmutable::ATOM),
             );
+            $this->publishDeviceUpdate($deviceId);
         });
     }
 
@@ -526,8 +636,8 @@ final readonly class PostgresDeviceStore implements DeviceStore
     {
         return $this->db->transaction(function () use ($deviceId, $sessionId, $status, $evidence): array {
             $device = $this->one(
-                'SELECT d.owner_account_id::text AS account, a.person_id::text AS person
-                 FROM device_management.devices d LEFT JOIN core.accounts a ON a.id = d.owner_account_id
+                'SELECT d.owner_account_id::text AS account, d.owner_person_id::text AS person
+                 FROM device_management.devices d
                  WHERE d.id = CAST(:device AS uuid) FOR UPDATE OF d',
                 [':device' => $deviceId],
             ) ?? throw new DeviceError(404, 'not_found');
@@ -580,8 +690,10 @@ final readonly class PostgresDeviceStore implements DeviceStore
                 [':status' => $deviceStatus, ':device' => $deviceId],
             )->execute();
             $this->recordEvent($deviceId, 'session_state', ['sessionId' => $sessionId, 'from' => $current, 'status' => $status]);
-            $person = $device['person'];
-            if (is_string($person)) {
+            $owner = $this->accounts?->findById((string) $device['account']);
+            if ($owner !== null && $owner->status === 'active'
+                && $owner->personId !== null && $owner->personId === $device['person']) {
+                $person = $owner->personId;
                 $org = (string) $session['organizationId'];
                 $this->realtime?->publish(
                     organizationId: $org,
@@ -614,26 +726,12 @@ final readonly class PostgresDeviceStore implements DeviceStore
 
     private function assertStorageConfirmed(string $deviceId, array $session): void
     {
-        // Serialize with Storage operations so a pending manifest is visible before cleanup.
-        $space = $this->one(
-            'SELECT id::text FROM storage.spaces
-            WHERE organization_id=CAST(:org AS uuid) AND student_id=CAST(:student AS uuid) FOR UPDATE',
-            [':org' => $session['organizationId'], ':student' => $session['studentId']],
-        );
-        if ($space === null) {
-            throw new DeviceError(409, 'storage_not_confirmed');
-        }
-
-        $confirmation = $this->one("SELECT m.id::text FROM storage.manifests m
-            WHERE m.space_id=CAST(:space AS uuid) AND m.device_id=CAST(:device AS uuid) AND m.status='confirmed'
-            AND m.confirmed_at >= (SELECT MIN(e.created_at) FROM device_management.device_events e
-                WHERE e.device_id=m.device_id AND e.kind='session_state' AND e.payload->>'sessionId'=:session
-                AND e.payload->>'status'='SYNCING_OUT')
-            AND NOT EXISTS(SELECT 1 FROM storage.manifests pending WHERE pending.space_id=m.space_id AND pending.status='pending')
-            AND NOT EXISTS(SELECT 1 FROM storage.manifests archived WHERE archived.space_id=m.space_id
-                AND archived.status='accepted' AND archived.version>=m.version)
-            LIMIT 1", [':space' => $space['id'], ':device' => $deviceId, ':session' => $session['id']]);
-        if ($confirmation === null) {
+        if ($this->storage?->hasConfirmedDeviceSync(
+            $deviceId,
+            (string) $session['id'],
+            (string) $session['organizationId'],
+            (string) $session['studentId'],
+        ) !== true) {
             throw new DeviceError(409, 'storage_not_confirmed');
         }
     }
@@ -666,9 +764,8 @@ final readonly class PostgresDeviceStore implements DeviceStore
                 [':device' => $deviceId],
             );
             foreach ($commands as $command) {
-                if ($command['state'] === 'delivered') {
-                    continue; // Redeliver unacknowledged commands so a lost acknowledgment is retried.
-                }
+                // Every delivery, including a retry after a lost acknowledgment,
+                // starts a fresh interval before this command may be sent again.
                 $this->db->createCommand(
                     "UPDATE device_management.device_commands SET state='delivered',delivered_at=now() WHERE id=CAST(:id AS uuid)",
                     [':id' => $command['id']],
@@ -706,36 +803,36 @@ final readonly class PostgresDeviceStore implements DeviceStore
                 WHERE id=CAST(:command AS uuid)",
                 [':command' => $commandId],
             )->execute();
+            $this->publishDeviceUpdate($deviceId);
             return ['commandId' => $commandId, 'acknowledged' => true];
         });
     }
 
     public function recordEvent(string $deviceId, string $kind, array $payload): void
     {
-        $this->db->createCommand(
-            'INSERT INTO device_management.device_events(device_id,kind,payload,created_at) VALUES(CAST(:device AS uuid),:kind,CAST(:payload AS jsonb),clock_timestamp())',
-            [':device' => $deviceId, ':kind' => $kind, ':payload' => json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
-        )->execute();
+        $this->db->transaction(function () use ($deviceId, $kind, $payload): void {
+            $this->db->createCommand(
+                'INSERT INTO device_management.device_events(device_id,kind,payload,created_at) VALUES(CAST(:device AS uuid),:kind,CAST(:payload AS jsonb),clock_timestamp())',
+                [':device' => $deviceId, ':kind' => $kind, ':payload' => json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
+            )->execute();
+            if (in_array($kind, ['agent_error', 'session_error', 'assignment_cancelled', 'recovery_requested'], true)) {
+                $this->publishDeviceUpdate($deviceId);
+            }
+        });
     }
 
     public function deviceEvents(Scope $scope, string $deviceId, int $offset): array
     {
-        return $this->all(
+        $rows = $this->all(
             'SELECT e.id::text,e.kind,e.payload,e.created_at::text AS "createdAt" FROM device_management.device_events e
             JOIN device_management.devices d ON d.id=e.device_id
             WHERE ' . self::where('d') . ' AND e.device_id=CAST(:device AS uuid)
             ORDER BY e.id DESC LIMIT 51 OFFSET :offset',
             [...self::owner($scope), ':device' => $deviceId, ':offset' => $offset],
         );
+        return array_map(DeviceDiagnostics::event(...), $rows);
     }
 
-    public function markSeen(string $deviceId): void
-    {
-        $this->db->createCommand(
-            "UPDATE device_management.devices SET last_seen_at=now() WHERE id=CAST(:device AS uuid)",
-            [':device' => $deviceId],
-        )->execute();
-    }
     /** @return array<string,mixed> */
     public function agentInfo(string $deviceId): array
     {
@@ -754,10 +851,7 @@ final readonly class PostgresDeviceStore implements DeviceStore
             WHERE ' . self::where('d') . ' AND d.id=CAST(:device AS uuid) ORDER BY c.created_at DESC,c.id DESC LIMIT 51 OFFSET :offset',
             [...self::owner($scope), ':device' => $deviceId, ':offset' => $offset],
         );
-        return array_map(static function (array $row): array {
-            $row['payload'] = is_string($row['payload']) ? (json_decode($row['payload'], true) ?: []) : $row['payload'];
-            return $row;
-        }, $rows);
+        return array_map(DeviceDiagnostics::command(...), $rows);
     }
 
     /** @return array<string,mixed> */
@@ -781,16 +875,23 @@ final readonly class PostgresDeviceStore implements DeviceStore
         $error = $this->one("SELECT payload,created_at::text AS at FROM device_management.device_events
             WHERE device_id=CAST(:device AS uuid) AND kind IN ('agent_error','session_error') ORDER BY created_at DESC,id DESC LIMIT 1", [':device' => $deviceId]);
         $payload = $decode($error['payload'] ?? null);
-        $lastError = $evidence['error'] ?? ($error === null ? null : ['code' => (string) ($payload['code'] ?? 'agent_error'),
-            'message' => substr((string) ($payload['message'] ?? ''), 0, 500), 'at' => (new DateTimeImmutable((string) $error['at']))->format(DateTimeImmutable::ATOM)]);
+        $lastError = DeviceDiagnostics::error($evidence['error'] ?? ($error === null ? null : [
+            'code' => $payload['code'] ?? $payload['message'] ?? null,
+            'at' => (new DateTimeImmutable((string) $error['at']))->format(DateTimeImmutable::ATOM),
+        ]));
         $online = $device['enrollmentState'] === 'confirmed' && $device['lastSeenAt'] !== null
             && new DateTimeImmutable((string) $device['lastSeenAt']) >= new DateTimeImmutable('-90 seconds');
         $archived = $device['classroomId'] !== null && ($this->classroom($scope, (string) $device['classroomId'])['archivedAt'] ?? null) !== null;
         $recovery = $session !== null && in_array($session['status'], ['SYNC_PENDING','RECOVERY_REQUIRED','FAILED'], true);
-        return ['availableActions' => \App\DeviceManagement\Application\DeviceAvailableActions::forDevice($device, $session, $online, $archived),
-            'commands' => array_slice($this->commands($scope, $deviceId), 0, 50), 'progress' => $evidence['progress'] ?? $state['progress'] ?? null,
+        return ['activeSession' => $session === null ? null : [
+            'id' => $session['id'], 'status' => $session['status'], 'desiredStatus' => $session['desiredStatus'],
+        ],
+            'availableActions' => \App\DeviceManagement\Application\DeviceAvailableActions::forDevice($device, $session, $online, $archived),
+            'commands' => array_slice($this->commands($scope, $deviceId), 0, 50),
+            'progress' => DeviceDiagnostics::progress($evidence['progress'] ?? $state['progress'] ?? null),
             'lastError' => $lastError, 'recovery' => $recovery ? ['required' => true, 'reason' => $session['status'], 'retryAllowed' => $online] : null,
-            'stateVersion' => (int) $device['stateVersion'], 'online' => $online, 'agentVersion' => $state['version'] ?? null,
+            'stateVersion' => (int) $device['stateVersion'], 'online' => $online,
+            'agentVersion' => DeviceDiagnostics::version($state['version'] ?? null),
             'testAdapter' => $this->allowTestAdapter && ($evidence['testAdapter'] ?? false) === true];
     }
 

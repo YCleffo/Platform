@@ -110,6 +110,8 @@ watch(
   open,
   (visible, _, onCleanup) => {
     if (!visible || typeof window === 'undefined') return;
+    // A child may autofocus during mount, before the focus trap is activated.
+    const returnTo = document.activeElement;
     const release = registerOverlay({
       kind: 'modal',
       content: () => dialogEl.value,
@@ -130,7 +132,7 @@ watch(
     });
     void nextTick(() => {
       // Focusing the close icon on entry would cover the first action with its tooltip.
-      if (open.value) activate(anchor.value ? 'panel' : 'control');
+      if (open.value) activate(anchor.value ? 'panel' : 'control', returnTo);
     });
   },
   { immediate: true },

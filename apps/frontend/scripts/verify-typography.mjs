@@ -3,10 +3,19 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { shellAction, launchBrowser, navigateClientSide, revealTableRow, stableScreenshot, verifyChatActions } from './e2e-support.mjs';
+import { educationStyleFixtures } from './education-style-fixtures.mjs';
+import {
+  shellAction,
+  launchBrowser,
+  navigateClientSide,
+  revealTableRow,
+  stableScreenshot,
+  verifyChatActions,
+} from './e2e-support.mjs';
 
 const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const base = process.env.BASE_URL ?? 'http://localhost:5173';
+const educationOnly = process.argv.includes('--education-only');
 const browser = await launchBrowser();
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
 await context.addInitScript(() => {
@@ -31,12 +40,11 @@ page.on('request', (req) => {
 const uuid = (n) => `01900000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const now = '2026-11-04T00:00:00Z';
 const expiry = '2099-01-01T00:00:00Z';
+const personId = uuid(3);
 const organizationId = uuid(30);
 const roomId = uuid(31);
 const activityId = uuid(32);
 const attemptId = uuid(33);
-const educationOrganizationId = uuid(40);
-const educationPersonId = uuid(41);
 const educationLessonId = uuid(42);
 const educationGroupId = uuid(43);
 const educationStudentId = uuid(44);
@@ -44,7 +52,12 @@ const educationStudentPersonId = uuid(45);
 const educationAttentionId = uuid(46);
 const chatMessageId = uuid(47);
 const chatSenderId = uuid(48);
-const educationGroup = { id: educationGroupId, name: 'Style group', studentCount: 3, archivedAt: null };
+const educationGroup = {
+  id: educationGroupId,
+  name: 'Style group',
+  studentCount: 3,
+  archivedAt: null,
+};
 const educationGroupPath = `/groups/${educationGroupId}`;
 const educationGroupApi = `/api/education${educationGroupPath}`;
 const educationGroupRoster = [
@@ -97,6 +110,7 @@ const chatMessage = {
 };
 const activity = {
   id: activityId,
+  authorPersonId: personId,
   pluginCode: 'platform-assessment',
   pluginTitle: 'Assessment',
   category: 'assessment',
@@ -112,6 +126,19 @@ const activity = {
   maxAttempts: 1,
   updatedAt: now,
 };
+const educationFixture = educationStyleFixtures({
+  uuid,
+  now,
+  organizationId,
+  personId,
+  studentId: educationStudentId,
+  studentPersonId: educationStudentPersonId,
+  group: educationGroup,
+  roster: educationGroupRoster,
+  lesson: educationLesson,
+  activity,
+  typingAttemptId: attemptId,
+});
 const room = {
   id: roomId,
   roomType: 'group',
@@ -148,7 +175,7 @@ const account = {
 };
 const requestRow = {
   id: uuid(2),
-  subjectPersonId: uuid(3),
+  subjectPersonId: personId,
   representationId: null,
   intakeChannel: 'paper',
   requestType: 'access',
@@ -183,10 +210,18 @@ let mfa = false;
 let processingRetries = 0;
 let cabinetAuthenticated = false;
 const workspacePreferences = new Map();
-await context.route('**/fixture/drive-thumbnail.png', (route) => route.fulfill({
-  contentType: 'image/png',
-  body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64'),
-}));
+await context.route('**/fixture/drive-thumbnail.png', (route) =>
+  route.fulfill({
+    contentType: 'image/png',
+    body: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  }),
+);
+await context.route('**/fixture/student-code.txt', (route) =>
+  route.fulfill({ contentType: 'text/plain', body: educationFixture.fileText }),
+);
 await context.route('**/api/**', async (route) => {
   const req = route.request();
   const url = new URL(req.url());
@@ -194,19 +229,31 @@ await context.route('**/api/**', async (route) => {
   if (!path.startsWith('/api/')) return route.continue();
   const send = (data) => route.fulfill({ status: 200, json: data });
   const core = (data) => send({ status: 'success', data });
+  const educationData = educationFixture.read(url, req.method(), base);
+  if (educationData !== undefined) return core(educationData);
   if (path === '/api/branding') return core({ name: 'Platform', favicon: null });
   if (path === '/api/chat/organizations')
-    return core({ items: [{ id: organizationId, name: 'Style fixture' }], personId: uuid(3) });
+    return core({ items: [{ id: organizationId, name: 'Style fixture' }], personId });
+  if (path === '/api/chat/rooms' || path.startsWith('/api/chat/rooms/'))
+    assert.equal(req.headers()['x-platform-organization'], organizationId);
   if (path === '/api/chat/rooms') return core({ items: [room], hasMore: false, offset: 0 });
   if (path === `/api/chat/rooms/${roomId}`) return core(room);
   if (path === '/api/workspace/context')
     return core({
       organizations: [{ id: organizationId, name: 'Style fixture' }],
-      availableModules: ['activity', 'chat', 'education', 'notifications', 'storage', 'workspace'],
+      availableModules: [
+        'activity',
+        'chat',
+        'device_management',
+        'education',
+        'notifications',
+        'storage',
+        'workspace',
+      ],
       notificationsAvailable: true,
     });
   if (path === '/api/workspace/preferences') {
-    const orgId = req.headers()['x-organization-id'] ?? null;
+    const orgId = req.headers()['x-platform-organization'] ?? null;
     if (req.method() === 'PUT') {
       const payload = req.postDataJSON() ?? {};
       if (typeof payload.key === 'string') {
@@ -218,8 +265,13 @@ await context.route('**/api/**', async (route) => {
         });
       }
     }
-    const items = Array.from(workspacePreferences.values()).filter((item) => item.organizationId === orgId);
-    return core({ preferences: Object.fromEntries(items.map((item) => [item.key, item.value])), items });
+    const items = Array.from(workspacePreferences.values()).filter(
+      (item) => item.organizationId === orgId,
+    );
+    return core({
+      preferences: Object.fromEntries(items.map((item) => [item.key, item.value])),
+      items,
+    });
   }
   if (path === '/api/workspace/dashboard')
     return core({
@@ -234,31 +286,42 @@ await context.route('**/api/**', async (route) => {
     });
   if (path === '/api/workspace/trash')
     return core({
-      items: [{
-        id: uuid(850), entityId: uuid(851), entityType: 'media.asset', title: 'Trash fixture.png',
-        deletedAt: now, expiresAt: expiry, thumbnailAvailable: false,
-      }], total: 1, hasMore: false, offset: 0,
+      items: [
+        {
+          id: uuid(850),
+          entityId: uuid(851),
+          entityType: 'media.asset',
+          title: 'Trash fixture.png',
+          deletedAt: now,
+          expiresAt: expiry,
+          thumbnailAvailable: false,
+        },
+      ],
+      total: 1,
+      hasMore: false,
+      offset: 0,
     });
-  if (
-    path === '/api/workspace/operations' ||
-    path === '/api/activity/plugins'
-  )
+  if (path === '/api/activity/plugins')
+    return core({
+      items: [{
+        code: activity.pluginCode,
+        version: 1,
+        title: activity.pluginTitle,
+        category: activity.category,
+        capabilities: ['authoring'],
+        configSchema: {},
+        defaultConfig: {},
+      }],
+    });
+  if (path === '/api/workspace/operations')
     return core({ items: [], total: 0, hasMore: false, offset: 0 });
   if (path === `/api/chat/rooms/${roomId}/messages`)
     return core({ items: [chatMessage], total: 1, hasMore: false, offset: 0 });
-  if (path === '/api/education/context')
-    return core({
-      organizations: [{ id: educationOrganizationId, name: 'Style fixture school', teacher: true }],
-      personId: educationPersonId,
-      displayName: 'Style Teacher',
-      locale: 'en',
-      timezone: 'UTC',
-    });
   if (path === '/api/education/today/header')
     return core({
       displayName: 'Style Teacher',
       avatarFileId: null,
-      personId: educationPersonId,
+      personId,
       date: '2026-11-04',
       now: '2026-11-04T10:00:00Z',
       greeting: 'morning',
@@ -312,6 +375,106 @@ await context.route('**/api/**', async (route) => {
       offset: 0,
       nextOffset: null,
     });
+  if (path === `/api/education/students/${educationStudentId}`)
+    return core({
+      id: educationStudentId,
+      personId: educationStudentPersonId,
+      name: 'Style learner',
+      createdAt: now,
+      groups: [educationGroup],
+    });
+  if (path === `/api/education/students/${educationStudentId}/progress`)
+    return core({
+      from: url.searchParams.get('from'),
+      to: url.searchParams.get('to'),
+      attendance: { present: 18, absent: 2 },
+      results: { mastered: 12, developing: 5, needs_support: 3 },
+    });
+  if (path === `/api/education/students/${educationStudentId}/attendance`)
+    return core({
+      items: [],
+      limit: 50,
+      offset: 0,
+      nextOffset: null,
+      from: url.searchParams.get('from'),
+      to: url.searchParams.get('to'),
+    });
+  if (path === `/api/education/students/${educationStudentId}/results`)
+    return core({ items: [], limit: 50, offset: 0, nextOffset: null });
+  if (path === `/api/education/students/${educationStudentId}/curriculum-progress`)
+    return core({ programs: [] });
+  if (path === '/api/education/activities')
+    return core({
+      items: [
+        {
+          id: uuid(942),
+          code: 'platform-typing',
+          name: 'Typing Arena',
+          kind: 'typing',
+          contractVersion: 1,
+          enabled: true,
+          config: {},
+          metrics: [],
+          requiredPermission: 'education.activities.assign',
+        },
+      ],
+    });
+  if (path === `${educationGroupApi}/activity-progress`) {
+    const from = url.searchParams.get('from');
+    const to = url.searchParams.get('to');
+    const history = [
+      {
+        attemptId: uuid(950),
+        createdAt: `${from}T10:00:00Z`,
+        language: 'en',
+        accuracy: 80,
+        errors: 2,
+        wpm: 30,
+      },
+      {
+        attemptId: uuid(951),
+        createdAt: `${to}T10:00:00Z`,
+        language: 'en',
+        accuracy: 95,
+        errors: 1,
+        wpm: 66,
+      },
+    ];
+    return core({
+      from,
+      to,
+      limit: 50,
+      offset: Number(url.searchParams.get('offset')),
+      nextOffset: null,
+      items: [
+        {
+          studentId: educationStudentId,
+          name: 'Style learner',
+          typing: { attempts: 12, bestWpm: 66, averageAccuracy: 90, history },
+          logic: {
+            attempts: 5,
+            bestScore: 4,
+            history: [
+              {
+                attemptId: uuid(952),
+                createdAt: `${to}T10:00:00Z`,
+                language: 'ru',
+                accuracy: 80,
+                errors: 1,
+                score: 4,
+              },
+            ],
+          },
+          completedAssignments: 3,
+          achievements: [],
+          historyLimit: 500,
+          historyTruncated: false,
+        },
+      ],
+    });
+  }
+  if (path === `${educationGroupApi}/activity-results`)
+    return core({ items: [], limit: 50, offset: 0, nextOffset: null });
   if (path === educationGroupApi) return core(educationGroup);
   if (path === `${educationGroupApi}/students`)
     return core({ items: educationGroupRoster, limit: 50, offset: 0, nextOffset: null });
@@ -322,28 +485,36 @@ await context.route('**/api/**', async (route) => {
     return core({ items: [], limit: 50, offset: 0, nextOffset: null });
   if (path === `${educationGroupApi}/attendance`)
     return core({
-      items: [{
-        lesson: { ...educationLesson, status: 'completed' },
-        people: educationGroupRoster.map((person) => ({ ...person, status: 'present' })),
-      }],
-      limit: 50, offset: 0, nextOffset: null,
+      items: [
+        {
+          lesson: { ...educationLesson, status: 'completed' },
+          people: educationGroupRoster.map((person) => ({ ...person, status: 'present' })),
+        },
+      ],
+      limit: 50,
+      offset: 0,
+      nextOffset: null,
     });
   if (path === `${educationGroupApi}/journal`)
     return core({
-      items: [{
-        ...educationLesson,
-        status: 'completed', report: null,
-        results: educationGroupRoster.map((person) => ({
-          studentId: person.id, name: person.name, status: 'mastered', attendance: 'present',
-          comment: 'Worked through a long example independently.',
-        })),
-      }],
-      limit: 50, offset: 0, nextOffset: null,
+      items: [
+        {
+          ...educationLesson,
+          status: 'completed',
+          report: null,
+          results: educationGroupRoster.map((person) => ({
+            studentId: person.id,
+            name: person.name,
+            status: 'mastered',
+            attendance: 'present',
+            comment: 'Worked through a long example independently.',
+          })),
+        },
+      ],
+      limit: 50,
+      offset: 0,
+      nextOffset: null,
     });
-  if (path === '/api/education/homework')
-    return core({ items: [], limit: 50, offset: 0, nextOffset: null, now });
-  if (path === '/api/education/homework/progress')
-    return core({ assigned: 0, completed: 0, pendingReview: 0, returned: 0, overdue: 0 });
   if (path === '/api/education/programs')
     return core({
       items: educationCatalogAvailable
@@ -353,11 +524,121 @@ await context.route('**/api/**', async (route) => {
       offset: 0,
       nextOffset: null,
     });
-  if (path === '/api/activity/items') return core({ items: [activity], offset: 0, limit: 25, nextOffset: null });
-  if (path === `/api/activity/items/${activityId}`) return core(activity);
+  if (path === '/api/activity/items')
+    return core({ items: [activity], offset: 0, limit: 25, nextOffset: null });
+  if (path === `/api/activity/attempts/${attemptId}`)
+    return core({
+      id: attemptId,
+      activityId: uuid(942),
+      versionId: uuid(943),
+      assignmentId: null,
+      participantPersonId: personId,
+      state: 'EVALUATED',
+      revision: 2,
+      seed: 1,
+      pluginCode: 'platform-typing',
+      activityTitle: 'Typing Arena',
+      config: { language: 'en', submode: 'time' },
+      exercise: {
+        promptText: 'hello world',
+        submode: 'time',
+        language: 'en',
+        timeLimitSeconds: 15,
+      },
+      answers: { typedText: 'hello world' },
+      telemetry: {},
+      evaluation: {
+        rawScore: 55,
+        maxScore: 55,
+        percentage: 100,
+        passed: true,
+        telemetryVerified: false,
+        metrics: {
+          wpm: 55,
+          rawWpm: 58,
+          cpm: 275,
+          accuracy: 100,
+          consistency: 94,
+          errorCount: 1,
+          elapsedSeconds: 15,
+          incentiveCurrency: 5,
+          wpmSamples: [
+            { second: 1, wpm: 50, rawWpm: 52, errors: 0 },
+            { second: 5, wpm: 55, rawWpm: 58, errors: 1 },
+            { second: 10, wpm: 53, rawWpm: 60, errors: 0 },
+          ],
+        },
+      },
+      rawScore: 55,
+      maxScore: 55,
+      percentage: 100,
+      passed: true,
+      startedAt: null,
+      expiresAt: null,
+      submittedAt: now,
+      evaluatedAt: now,
+      reviewNotes: null,
+    });
+  if (
+    path === '/api/activity/analytics' &&
+    url.searchParams.get('pluginCode') === 'platform-typing'
+  )
+    return core({
+      summary: {
+        totalAttempts: 42,
+        completedAttempts: 42,
+        passedAttempts: 40,
+        averagePercentage: '96.5',
+        bestPercentage: '100',
+        typingResultCount: 42,
+        typingBestWpm: 93,
+        typingBestAccuracy: 100,
+        typingAverageWpm: 40,
+        typingBestConsistency: 94,
+        currencyBalance: 25,
+      },
+      recentAttempts: [
+        {
+          id: attemptId,
+          state: 'EVALUATED',
+          completedAt: now,
+          currencyTotal: 25,
+          metrics: {
+            wpm: 55,
+            accuracy: 100,
+            cpm: 275,
+            language: 'en',
+            submode: 'time',
+            elapsedSeconds: 15,
+            incentiveCurrency: 5,
+          },
+        },
+        {
+          id: uuid(944),
+          state: 'EVALUATED',
+          completedAt: '2026-11-03T00:00:00Z',
+          currencyTotal: 20,
+          metrics: {
+            wpm: 40,
+            accuracy: 95,
+            cpm: 200,
+            language: 'en',
+            submode: 'time',
+            elapsedSeconds: 15,
+            incentiveCurrency: 2,
+          },
+        },
+      ],
+    });
   if (path === '/api/activity/analytics')
     return core({
-      summary: { totalAttempts: 2, completedAttempts: 1, passedAttempts: 1, averagePercentage: '72.25', bestPercentage: '72.25' },
+      summary: {
+        totalAttempts: 2,
+        completedAttempts: 1,
+        passedAttempts: 1,
+        averagePercentage: '72.25',
+        bestPercentage: '72.25',
+      },
       recentAttempts: [],
     });
   if (path === '/api/notifications') return core({ items: [], unreadCount: 0, total: 0 });
@@ -371,7 +652,9 @@ await context.route('**/api/**', async (route) => {
       displayToasts: true,
       vibrate: false,
     });
-  if (path === '/api/auth/login')
+  if (path === '/api/control/me/workspace-login' && cabinetAuthenticated)
+    return send({ status: 'issued' });
+  if (path === '/api/auth/login' || (path === '/api/auth/workspace-login' && cabinetAuthenticated))
     return core({
       status: 'authenticated',
       accessToken: 'fixture',
@@ -388,7 +671,7 @@ await context.route('**/api/**', async (route) => {
     return route.fulfill({ status: 204 });
   if (path === '/api/auth/me')
     return core({
-      account: { id: uuid(6), personId: uuid(3) },
+      account: { id: uuid(6), personId, ...(cabinetAuthenticated ? { platformUserId: uuid(7) } : {}) },
       roles: ['core.superadmin'],
       permissions: ['notifications.use'],
       sessionId: 'fixture',
@@ -397,8 +680,15 @@ await context.route('**/api/**', async (route) => {
     });
   if (path === '/api/auth/me/profile')
     return core({
-      person: { id: uuid(3), givenName: 'Style', familyName: 'Fixture', middleName: null,
-        displayName: null, birthDate: null, jobTitle: null },
+      person: {
+        id: personId,
+        givenName: 'Style',
+        familyName: 'Fixture',
+        middleName: null,
+        displayName: null,
+        birthDate: null,
+        jobTitle: null,
+      },
       avatarBase64: null,
     });
   if (
@@ -418,7 +708,10 @@ await context.route('**/api/**', async (route) => {
     });
   if (path === '/api/auth/me/consents') return core({ definitions: [], consents: [] });
   if (path === '/api/auth/me/security-confirmation')
-    return core({ passwordRequired: false, confirmedUntil: new Date(Date.now() + 600_000).toISOString() });
+    return core({
+      passwordRequired: false,
+      confirmedUntil: new Date(Date.now() + 600_000).toISOString(),
+    });
   if (path === '/api/auth/mfa')
     return core({ totpEnabled: false, verifiedAt: null, recoveryCodesRemaining: 0 });
   if (path === '/api/auth/sessions') return core([]);
@@ -437,21 +730,34 @@ await context.route('**/api/**', async (route) => {
     const retry = path.endsWith('/reprocess');
     if (retry) {
       assert.equal(req.method(), 'POST');
-      assert.equal(req.headers()['x-education-organization'], organizationId);
+      assert.equal(req.headers()['x-platform-organization'], organizationId);
       processingRetries += 1;
     }
     const assets = [1, 2, 3, 4].map((n) => ({
       id: uuid(200 + n),
       kind: 'image',
       originalName: 'mountains-on-a-clear-day-landscape-3840x2160-' + n + '.png',
-      originalMime: 'image/png', verifiedMime: 'image/png',
-      sizeBytes: 20480 * n, status: 'READY', metadata: {}, createdAt: now, updatedAt: now,
+      originalMime: 'image/png',
+      verifiedMime: 'image/png',
+      sizeBytes: 20480 * n,
+      status: 'READY',
+      metadata: {},
+      createdAt: now,
+      updatedAt: now,
       mediaState: n !== 1 ? 'READY' : processingRetries ? 'PENDING' : 'FAILED',
       thumbnailUrl: '/fixture/drive-thumbnail.png',
     }));
     if (retry) return core(assets[0]);
     if (url.searchParams.get('direction') === 'desc') assets.reverse();
-    return core({ items: assets, fileCount: assets.length, total: assets.length, totalBytes: 204800, folders: [], limit: 25, offset: 0 });
+    return core({
+      items: assets,
+      fileCount: assets.length,
+      total: assets.length,
+      totalBytes: 204800,
+      folders: [],
+      limit: 25,
+      offset: 0,
+    });
   }
   if (path === '/api/core/modules') return core([module]);
   if (path === '/api/core/modules/education') return core(module);
@@ -480,11 +786,96 @@ await context.route('**/api/**', async (route) => {
       created_at: now,
       updated_at: now,
     });
+  if (path === `/api/control/me/payments/${uuid(710)}/return` && cabinetAuthenticated)
+    return send({ payment_id: uuid(710), account_id: account.id, status: 'pending' });
   if (path === '/api/control/accounts')
     return send({ items: [account], total: 1, limit: 20, offset: 0 });
-  if (path === `/api/control/accounts/${account.id}`) return send(account);
+  if (path === `/api/control/accounts/${account.id}`)
+    return send(
+      url.searchParams.get('include') === 'manage_account'
+        ? { ...account, permissions: { ...account.permissions, manage_account: true } }
+        : account,
+    );
+  if (path === `/api/control/accounts/${account.id}/audit-events`)
+    return send({
+      items: [
+        {
+          id: uuid(711),
+          occurred_at: now,
+          actor_type: 'system',
+          actor_id: null,
+          action: 'account.created',
+          resource_type: 'account',
+          resource_id: account.id,
+          correlation_id: null,
+          outcome: 'success',
+          metadata: {},
+        },
+      ],
+      next_cursor: null,
+    });
   if (path === `/api/control/accounts/${account.id}/entitlements`)
     return send({ commercial_account_id: account.id, subscription: null, features: {} });
+  if (
+    [
+      `/api/control/accounts/${account.id}/usage`,
+      `/api/control/accounts/${account.id}/analytics`,
+    ].includes(path)
+  ) {
+    const usage = {
+      commercial_account_id: account.id,
+      subscription: null,
+      period: null,
+      counters: {
+        seats: { mode: 'gauge', used: 2, limit: 4, remaining: 2, exhausted: false },
+        storage_mb: { mode: 'gauge', used: 750, limit: 1000, remaining: 250, exhausted: false },
+        requests: { mode: 'counter', used: 12, limit: 10, remaining: 0, exhausted: true },
+        disabled_feature: { mode: 'counter', used: 0, limit: 0, remaining: 0, exhausted: true },
+      },
+    };
+    if (path.endsWith('/usage')) return send(usage);
+    const days = Number(url.searchParams.get('days'));
+    assert.ok([7, 30, 90].includes(days));
+    assert.equal(url.searchParams.get('currency_breakdown'), '1');
+    const by_day = Array.from({ length: days }, (_, index) => ({
+      date: new Date(Date.parse(now) - (days - index - 1) * 86400000).toISOString().slice(0, 10),
+      count: index % 17,
+    }));
+    const events = by_day.reduce((sum, day) => sum + day.count, 0);
+    return send({
+      account_id: account.id,
+      days,
+      generated_at: now,
+      members: { total: 12345, by_role: { owner: 1, member: 12344 }, pending_invitations: 2 },
+      billing: {
+        subscription_status: null,
+        billing_status: null,
+        current_period_start: null,
+        current_period_end: null,
+        currency: null,
+        mrr_minor: 0,
+        paid_minor: 0,
+        payments_count: 7,
+        outstanding_minor: 0,
+        invoices_count: 3,
+        by_currency: [
+          { currency: 'RUB', mrr_minor: 12345678, paid_minor: 345678901, outstanding_minor: 75000 },
+          { currency: 'USD', mrr_minor: 19900, paid_minor: 22001, outstanding_minor: 0 },
+          { currency: 'EUR', mrr_minor: 0, paid_minor: 0, outstanding_minor: 4222 },
+        ],
+      },
+      audit: {
+        events,
+        by_day,
+        by_outcome: { success: events - 2, failure: 1, denied: 1 },
+        by_action: [
+          { action: 'account.membership.updated', count: events - 1 },
+          { action: 'fixture.long_action_code.for_wrapping', count: 1 },
+        ],
+      },
+      usage,
+    });
+  }
   if (path === `/api/control/accounts/${account.id}/billing-state`)
     return send({
       commercial_account_id: account.id,
@@ -598,6 +989,24 @@ async function inspect(label) {
         selected.add(node.parentElement);
     }
     const invalid = [];
+    const landmarks = document.querySelectorAll('main');
+    const headings = [...document.querySelectorAll('main h1')];
+    if (landmarks.length !== 1 || headings.length !== 1 || !headings[0]?.textContent?.trim()) {
+      invalid.push({
+        role: 'page-structure',
+        mainLandmarks: landmarks.length,
+        pageHeadings: headings.map((heading) => heading.textContent?.trim()),
+      });
+    }
+    const shellHeaders = document.querySelectorAll('.app-layout .app-header');
+    const sidebars = document.querySelectorAll('.app-layout .app-workspace-sidebar');
+    if (shellHeaders.length > 1 || sidebars.length > 1) {
+      invalid.push({
+        role: 'workspace-shell',
+        headers: shellHeaders.length,
+        sidebars: sidebars.length,
+      });
+    }
     const roleChecks = [
       ['body', '--type-body-medium'],
       ['.admin-dashboard__title', '--type-h1'],
@@ -617,7 +1026,7 @@ async function inspect(label) {
       ['.edu-next__body h2', '--type-h3'],
       ['.edu-date,.app-caption,.app-badge--s', '--type-body-caption'],
       ['.app-secondary-text', '--type-body-small'],
-      ['.education-shell .app-button--s', '--type-button-s'],
+      ['#education-main .app-button--s', '--type-button-s'],
       ['.edu-journal-matrix thead th,.edu-attendance-matrix thead th', '--type-table-header'],
       ['.uchat__msg-sender', '--type-body-small-emphasis'],
       ['.app-bottom-nav__badge', '--type-overline-label'],
@@ -741,8 +1150,16 @@ async function verifyDriveNavigation() {
   await sidebar.locator('a[href="/drive"]').click();
   await page.locator('.cloud-drive').waitFor();
   await page.waitForFunction(() => !document.querySelector('.app-layout__page--transitioning'));
-  assert.equal(await originalSidebar.evaluate((node) => node.isConnected), true, 'Drive replaced the sidebar');
-  assert.equal(await originalHeader.evaluate((node) => node.isConnected), true, 'Drive replaced the header');
+  assert.equal(
+    await originalSidebar.evaluate((node) => node.isConnected),
+    true,
+    'Drive replaced the sidebar',
+  );
+  assert.equal(
+    await originalHeader.evaluate((node) => node.isConnected),
+    true,
+    'Drive replaced the header',
+  );
   assert.equal(await sidebar.locator('a[aria-current="page"]').getAttribute('href'), '/drive');
   assert.equal(await page.locator('main h1').count(), 1);
   assert.equal(
@@ -768,13 +1185,20 @@ async function verifyDriveNavigation() {
   await toolbar.getByRole('button', { name: /Размер · По возрастанию/ }).waitFor();
   await verifyDriveControls(768);
   await page.setViewportSize(viewport);
-  await page.evaluate((value) => document.documentElement.style.setProperty('--ui-font-scale', value), scale);
+  await page.evaluate(
+    (value) => document.documentElement.style.setProperty('--ui-font-scale', value),
+    scale,
+  );
   await setAppearance(theme, language);
-  const trigger = page.getByTestId('drive-file-row').filter({ hasText: '2160-1.png' }).locator('[data-context-trigger]');
+  const trigger = page
+    .getByTestId('drive-file-row')
+    .filter({ hasText: '2160-1.png' })
+    .locator('[data-context-trigger]');
   await trigger.click();
   const retry = page.locator('[data-menu-id="reprocess"]');
-  const refreshed = page.waitForResponse((response) =>
-    processingRetries > 0 && new URL(response.url()).pathname === '/api/media');
+  const refreshed = page.waitForResponse(
+    (response) => processingRetries > 0 && new URL(response.url()).pathname === '/api/media',
+  );
   await retry.click();
   await refreshed;
   await trigger.click();
@@ -784,17 +1208,29 @@ async function verifyDriveNavigation() {
   await page.keyboard.press('Escape');
   await page.locator('.cloud-drive a[href="/trash"]').click();
   await page.locator('.ws-trash').waitFor();
-  assert.equal(await originalSidebar.evaluate((node) => node.isConnected), true, 'Trash replaced the sidebar');
+  assert.equal(
+    await originalSidebar.evaluate((node) => node.isConnected),
+    true,
+    'Trash replaced the sidebar',
+  );
   assert.equal(await sidebar.locator('a[aria-current="page"]').getAttribute('href'), '/trash');
   const avatar = header.locator('[data-shell-profile]');
   await avatar.press('Enter');
   await page.locator('[data-menu-id="interface"]').click();
   await page.locator('.settings-layout .appearance-view').waitFor();
-  assert.equal(new URL(page.url()).pathname, '/admin/interface/appearance');
-  assert.equal(await originalSidebar.evaluate((node) => node.isConnected), true, 'Interface settings replaced the sidebar');
-  assert.equal(await originalHeader.evaluate((node) => node.isConnected), true, 'Interface settings replaced the header');
+  assert.equal(new URL(page.url()).pathname, '/settings/appearance');
+  assert.equal(
+    await originalSidebar.evaluate((node) => node.isConnected),
+    true,
+    'Interface settings replaced the sidebar',
+  );
+  assert.equal(
+    await originalHeader.evaluate((node) => node.isConnected),
+    true,
+    'Interface settings replaced the header',
+  );
   await page.locator('[data-settings-section-link="settings-shortcuts"]').click();
-  await page.waitForURL((url) => url.pathname === '/admin/interface/shortcuts');
+  await page.waitForURL((url) => url.pathname === '/settings/shortcuts');
   assert.equal(await originalSidebar.evaluate((node) => node.isConnected), true);
   await originalHeader.dispose();
   await originalSidebar.dispose();
@@ -808,24 +1244,48 @@ async function verifyNotificationPanel() {
   const history = panel.getByRole('link', { name: 'All notifications' });
   const path = new URL(page.url()).pathname;
   const sample = {
-    id: uuid(71), category: 'general', kind: 'fixture',
-    title: 'A notification with a long title that wraps across several lines in the preview panel', body: '',
-    roomId: null, messageId: null, resourceType: null, resourceId: null, resourcePath: null,
-    parentStudentId: null, priority: 'normal', payload: {}, createdAt: '2026-04-01T14:00:00Z',
+    id: uuid(71),
+    category: 'general',
+    kind: 'fixture',
+    title: 'A notification with a long title that wraps across several lines in the preview panel',
+    body: '',
+    roomId: null,
+    messageId: null,
+    resourceType: null,
+    resourceId: null,
+    resourcePath: null,
+    parentStudentId: null,
+    priority: 'normal',
+    payload: {},
+    createdAt: '2026-04-01T14:00:00Z',
     readAt: null,
   };
   const listPath = /\/api\/notifications\?.*/;
   const readPath = '**/api/notifications/' + sample.id + '/read';
   const files = ['lesson-notes.png', 'Урок 2.webm', 'a'.repeat(180) + '.jpg', 'report.pdf'];
-  const recent = [sample, ...files.map((fileName, index) => ({
-    ...sample, id: uuid(72 + index), category: 'media', fileName, resourceAvailable: true,
-    resourceType: 'media.asset', resourceId: uuid(85 + index), readAt: sample.createdAt,
-    kind: index === 1 ? 'media_processing_failed' : 'media_processing_completed',
-  }))];
-  await page.route(listPath, route => route.fulfill({ json: {
-    status: 'success', data: { items: recent, unreadCount: sample.readAt ? 0 : 1, offset: 0, hasMore: false },
-  } }));
-  await page.route(readPath, route => {
+  const recent = [
+    sample,
+    ...files.map((fileName, index) => ({
+      ...sample,
+      id: uuid(72 + index),
+      category: 'media',
+      fileName,
+      resourceAvailable: true,
+      resourceType: 'media.asset',
+      resourceId: uuid(85 + index),
+      readAt: sample.createdAt,
+      kind: index === 1 ? 'media_processing_failed' : 'media_processing_completed',
+    })),
+  ];
+  await page.route(listPath, (route) =>
+    route.fulfill({
+      json: {
+        status: 'success',
+        data: { items: recent, unreadCount: sample.readAt ? 0 : 1, offset: 0, hasMore: false },
+      },
+    }),
+  );
+  await page.route(readPath, (route) => {
     sample.readAt = '2026-04-01T14:05:00Z';
     return route.fulfill({ json: { status: 'success', data: { read: true, unreadCount: 0 } } });
   });
@@ -835,44 +1295,67 @@ async function verifyNotificationPanel() {
     await mark.waitFor();
     assert.deepEqual(await panel.locator('bdi').allTextContents(), files);
     assert.equal(await mark.getAttribute('aria-label'), 'Mark read');
-    assert.ok(await panel.getByTestId('notif-item').filter({ hasText: sample.title }).evaluate(row => {
-      const title = row.querySelector('strong').getBoundingClientRect();
-      const dot = row.querySelector('.unotif__unread-dot').getBoundingClientRect();
-      return dot.top >= title.top && dot.bottom <= title.bottom;
-    }), 'An unread dot stays beside a multiline title');
-    await panel.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+    assert.ok(
+      await panel
+        .getByTestId('notif-item')
+        .filter({ hasText: sample.title })
+        .evaluate((row) => {
+          const title = row.querySelector('strong').getBoundingClientRect();
+          const dot = row.querySelector('.unotif__unread-dot').getBoundingClientRect();
+          return dot.top >= title.top && dot.bottom <= title.bottom;
+        }),
+      'An unread dot stays beside a multiline title',
+    );
+    await panel.evaluate((el) =>
+      Promise.all(el.getAnimations().map((animation) => animation.finished)),
+    );
     const [trigger, box] = await Promise.all([bell.boundingBox(), panel.boundingBox()]);
     assert.ok(Math.abs(box.x + box.width - trigger.x - trigger.width) < 1);
     assert.ok(box.y >= trigger.y + trigger.height && box.y < trigger.y + trigger.height + 16);
     assert.equal(await bell.getAttribute('aria-expanded'), 'true');
-    assert.ok(await panel.evaluate(el => el === document.activeElement),
-      'Opening the preview must not trigger a Close tooltip over the first alert');
+    assert.ok(
+      await panel.evaluate((el) => el === document.activeElement),
+      'Opening the preview must not trigger a Close tooltip over the first alert',
+    );
     await stableScreenshot(page, `${artifacts}/notifications-anchored.png`);
     await page.keyboard.press('Shift+Tab');
-    assert.ok(await markAll.evaluate(el => el === document.activeElement));
+    assert.ok(await markAll.evaluate((el) => el === document.activeElement));
     await page.keyboard.press('Shift+Tab');
-    assert.ok(await history.evaluate(el => el === document.activeElement));
+    assert.ok(await history.evaluate((el) => el === document.activeElement));
     await page.keyboard.press('Tab');
-    assert.ok(await markAll.evaluate(el => el === document.activeElement));
+    assert.ok(await markAll.evaluate((el) => el === document.activeElement));
     await page.keyboard.press('Tab');
-    assert.ok(await panel.getByRole('button', { name: 'Close' }).evaluate(el => el === document.activeElement));
+    assert.ok(
+      await panel
+        .getByRole('button', { name: 'Close' })
+        .evaluate((el) => el === document.activeElement),
+    );
     await page.keyboard.press('Tab');
-    assert.ok(await mark.evaluate(el => el === document.activeElement));
+    assert.ok(await mark.evaluate((el) => el === document.activeElement));
     await mark.click();
     await mark.waitFor({ state: 'detached' });
-    assert.ok(sample.readAt && await history.isVisible());
+    assert.ok(sample.readAt && (await history.isVisible()));
     assert.equal(await history.getAttribute('href'), '/notifications-center');
-    const underlying = await page.locator('.app-workspace-sidebar a[href="/admin/organizations"]').boundingBox();
-    await page.mouse.click(underlying.x + underlying.width / 2, underlying.y + underlying.height / 2);
+    const underlying = await page
+      .locator('.app-workspace-sidebar a[href="/admin/organizations"]')
+      .boundingBox();
+    await page.mouse.click(
+      underlying.x + underlying.width / 2,
+      underlying.y + underlying.height / 2,
+    );
     await panel.waitFor({ state: 'hidden' });
-    assert.equal(new URL(page.url()).pathname, path, 'An outside click must not follow the underlying link');
-    assert.ok(await bell.evaluate(el => document.activeElement === el));
+    assert.equal(
+      new URL(page.url()).pathname,
+      path,
+      'An outside click must not follow the underlying link',
+    );
+    assert.ok(await bell.evaluate((el) => document.activeElement === el));
     await bell.click();
     await panel.getByText(sample.title).waitFor();
     await page.setViewportSize({ width: 320, height: 680 });
     await page.locator('.app-dialog:not(.app-dialog--anchored) .app-dialog__grip').waitFor();
     assert.deepEqual(await panel.locator('bdi').allTextContents(), files);
-    assert.ok(await panel.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+    assert.ok(await panel.evaluate((el) => el.getBoundingClientRect().right <= innerWidth));
     await page.keyboard.press('Escape');
     await panel.waitFor({ state: 'hidden' });
     assert.equal(await bell.getAttribute('aria-expanded'), 'false');
@@ -887,46 +1370,73 @@ async function verifyNotificationHistoryTable() {
   const viewport = page.viewportSize();
   const listPath = /\/api\/notifications\?.*/;
   const notices = Array.from({ length: 54 }, (_, index) => ({
-    id: uuid(400 + index), category: index % 2 ? 'media' : 'general', kind: 'fixture',
-    title: `History notification ${index + 1}`, body: '', roomId: null, messageId: null,
-    resourceType: null, resourceId: null, resourcePath: '/drive', resourceAvailable: false,
-    parentStudentId: null, priority: 'normal', payload: {}, createdAt: now, readAt: now,
+    id: uuid(400 + index),
+    category: index % 2 ? 'media' : 'general',
+    kind: 'fixture',
+    title: `History notification ${index + 1}`,
+    body: '',
+    roomId: null,
+    messageId: null,
+    resourceType: null,
+    resourceId: null,
+    resourcePath: '/drive',
+    resourceAvailable: false,
+    parentStudentId: null,
+    priority: 'normal',
+    payload: {},
+    createdAt: now,
+    readAt: now,
   }));
   await page.route(listPath, (route) => {
     const query = new URL(route.request().url()).searchParams;
     const offset = Number(query.get('offset') ?? 0);
     const limit = Number(query.get('limit') ?? 25);
     const search = query.get('q')?.toLowerCase();
-    const filtered = notices.filter(item => !search || item.title.toLowerCase().includes(search));
-    return route.fulfill({ json: { status: 'success', data: {
-      items: filtered.slice(offset, offset + limit), unreadCount: 0, offset,
-      hasMore: offset + limit < filtered.length, total: filtered.length,
-    } } });
+    const filtered = notices.filter((item) => !search || item.title.toLowerCase().includes(search));
+    return route.fulfill({
+      json: {
+        status: 'success',
+        data: {
+          items: filtered.slice(offset, offset + limit),
+          unreadCount: 0,
+          offset,
+          hasMore: offset + limit < filtered.length,
+          total: filtered.length,
+        },
+      },
+    });
   });
   try {
     await page.setViewportSize({ width: 1265, height: 720 });
     await navigateClientSide(page, '/notifications-center');
     const label = 'Notification history';
     const table = page.getByRole('table', { name: label });
-    const vertical = page.getByRole('scrollbar', { name: label }).and(page.locator('[aria-orientation="vertical"]'));
-    const horizontal = page.getByRole('scrollbar', { name: label }).and(page.locator('[aria-orientation="horizontal"]'));
+    const vertical = page
+      .getByRole('scrollbar', { name: label })
+      .and(page.locator('[aria-orientation="vertical"]'));
+    const horizontal = page
+      .getByRole('scrollbar', { name: label })
+      .and(page.locator('[aria-orientation="horizontal"]'));
     const panels = page.getByTestId('notifications-center');
     const rows = table.getByTestId('notif-item');
     await rows.last().waitFor();
     assert.equal(await rows.count(), 25);
     assert.equal(await table.getByRole('checkbox').count(), 0);
     await vertical.waitFor();
-    const usesGutter = () => vertical.evaluate(rail => {
-      const scroller = document.getElementById(rail.getAttribute('aria-controls'));
-      return Boolean(scroller?.hasAttribute('data-app-scroll-panel') &&
-        getComputedStyle(scroller).scrollbarWidth === 'none' &&
-        rail.getBoundingClientRect().left >= scroller.getBoundingClientRect().right - 1);
-    });
+    const usesGutter = () =>
+      vertical.evaluate((rail) => {
+        const scroller = document.getElementById(rail.getAttribute('aria-controls'));
+        return Boolean(
+          scroller?.hasAttribute('data-app-scroll-panel') &&
+          getComputedStyle(scroller).scrollbarWidth === 'none' &&
+          rail.getBoundingClientRect().left >= scroller.getBoundingClientRect().right - 1,
+        );
+      });
     assert.ok(await usesGutter(), 'History should use the table rail beside the viewport');
     assert.equal(await horizontal.count(), 0);
     await vertical.press('End');
     assert.equal(await vertical.getAttribute('aria-valuenow'), '100');
-    assert.equal(await page.locator('#admin-main').evaluate(el => el.scrollTop), 0);
+    assert.equal(await page.locator('#admin-main').evaluate((el) => el.scrollTop), 0);
     await vertical.press('Home');
     const select = panels.getByRole('button', { name: 'Select', exact: true });
     await select.focus();
@@ -941,30 +1451,48 @@ async function verifyNotificationHistoryTable() {
     await more.click();
     await rows.first().getByRole('checkbox').press('Escape');
     await rows.first().getByRole('checkbox').waitFor({ state: 'hidden' });
-    assert.ok(await select.evaluate(button => button === document.activeElement));
+    assert.ok(await select.evaluate((button) => button === document.activeElement));
     assert.match(await panels.locator('.app-pagination').innerText(), /1\s*\/\s*3/);
     await panels.getByRole('button', { name: 'Next', exact: true }).click();
-    await rows.getByRole('strong').filter({ hasText: /^History notification 26$/ }).waitFor();
+    await rows
+      .getByRole('strong')
+      .filter({ hasText: /^History notification 26$/ })
+      .waitFor();
     assert.equal(await rows.count(), 25);
     const size = panels.getByRole('button', { name: /Records per page/ });
     await size.click();
     await page.getByRole('menuitemradio', { name: '50', exact: true }).click();
-    await rows.getByRole('strong').filter({ hasText: /^History notification 50$/ }).waitFor();
+    await rows
+      .getByRole('strong')
+      .filter({ hasText: /^History notification 50$/ })
+      .waitFor();
     assert.equal(await rows.count(), 50);
     await panels.getByRole('button', { name: 'Next', exact: true }).click();
-    await rows.getByRole('strong').filter({ hasText: /^History notification 54$/ }).waitFor();
+    await rows
+      .getByRole('strong')
+      .filter({ hasText: /^History notification 54$/ })
+      .waitFor();
     assert.equal(await rows.count(), 4);
     await panels.getByRole('button', { name: 'Previous', exact: true }).click();
-    await rows.getByRole('strong').filter({ hasText: /^History notification 1$/ }).waitFor();
+    await rows
+      .getByRole('strong')
+      .filter({ hasText: /^History notification 1$/ })
+      .waitFor();
     const search = panels.getByRole('searchbox', { name: 'Search notifications' });
     await search.fill('History notification 54');
-    await rows.getByRole('strong').filter({ hasText: /^History notification 54$/ }).waitFor();
+    await rows
+      .getByRole('strong')
+      .filter({ hasText: /^History notification 54$/ })
+      .waitFor();
     assert.equal(await rows.count(), 1);
     await search.fill('No matching notification');
     await search.press('Enter');
     await panels.getByText('No records match this search.').waitFor();
     await search.fill('');
-    await rows.getByRole('strong').filter({ hasText: /^History notification 1$/ }).waitFor();
+    await rows
+      .getByRole('strong')
+      .filter({ hasText: /^History notification 1$/ })
+      .waitFor();
     await page.setViewportSize({ width: 320, height: 720 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
@@ -976,7 +1504,10 @@ async function verifyNotificationHistoryTable() {
       await setAppearance(theme, 'en', appearance);
       await vertical.waitFor();
       assert.ok(await usesGutter());
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
+        false,
+      );
       assert.equal(await horizontal.count(), 0);
     }
     await more.click();
@@ -996,9 +1527,9 @@ async function verifyNotificationHistoryTable() {
 
 async function verifyDriveControls(width) {
   const drive = page.locator('.cloud-drive');
-  const sizes = await drive.locator('.app-page-header .app-button').evaluateAll((nodes) =>
-    nodes.map((node) => node.getBoundingClientRect().height),
-  );
+  const sizes = await drive
+    .locator('.app-page-header .app-button')
+    .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
   assert.equal(sizes.length, 4);
   assert.equal(new Set(sizes).size, 1, 'Drive actions must use one control size');
   const search = drive.locator('#drive-search-input');
@@ -1008,17 +1539,28 @@ async function verifyDriveControls(width) {
     return;
   }
   await search.waitFor();
-  assert.equal(await drive.locator('.app-toolbar .app-pagination, .app-toolbar__navigation').count(), 0,
-    'The short Drive list does not reserve a page-size control');
-  const fields = await drive.locator('.app-toolbar__filters .app-input__control, .app-toolbar__filters .app-dropdown__trigger')
-    .evaluateAll((nodes) => nodes.map((node) => {
-      const { y, height } = node.getBoundingClientRect();
-      return { y, height };
-    }));
+  assert.equal(
+    await drive.locator('.app-toolbar .app-pagination, .app-toolbar__navigation').count(),
+    0,
+    'The short Drive list does not reserve a page-size control',
+  );
+  const fields = await drive
+    .locator(
+      '.app-toolbar__filters .app-input__control, .app-toolbar__filters .app-dropdown__trigger',
+    )
+    .evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { y, height } = node.getBoundingClientRect();
+        return { y, height };
+      }),
+    );
   assert.equal(fields.length, 3);
-  assert.ok(fields.every(({ y, height }) =>
-    Math.abs(y - fields[0].y) <= 1 && Math.abs(height - fields[0].height) <= 1),
-    'Drive search, file type and sort must align at the same height');
+  assert.ok(
+    fields.every(
+      ({ y, height }) => Math.abs(y - fields[0].y) <= 1 && Math.abs(height - fields[0].height) <= 1,
+    ),
+    'Drive search, file type and sort must align at the same height',
+  );
 }
 
 async function matrix(label) {
@@ -1028,11 +1570,7 @@ async function matrix(label) {
     const dialogOpen = (await page.getByRole('dialog').count()) > 0;
     const currentLanguage = await page.locator('html').getAttribute('lang');
     const currentTheme = await page.locator('html').getAttribute('data-theme');
-    const language = dialogOpen
-      ? currentLanguage
-      : width === 393
-        ? 'ru'
-        : 'en';
+    const language = dialogOpen ? currentLanguage : width === 393 ? 'ru' : 'en';
     const theme = dialogOpen ? currentTheme : width < 768 ? 'light' : 'dark';
     const search = header.getByRole('search');
     const restoreSearch =
@@ -1140,8 +1678,10 @@ async function assertMessengerFillsViewport() {
       outerOverflow: main.scrollHeight - main.clientHeight,
     };
   });
-  assert.ok(Object.values(layout).every((gap) => Math.abs(gap) <= 1),
-    `Messenger fills the shell with internal scrolling: ${JSON.stringify(layout)}`);
+  assert.ok(
+    Object.values(layout).every((gap) => Math.abs(gap) <= 1),
+    `Messenger fills the shell with internal scrolling: ${JSON.stringify(layout)}`,
+  );
 }
 
 async function assertMessengerFolderDrag(touch) {
@@ -1238,28 +1778,36 @@ async function setAppearance(theme, language, appearance = null) {
 
 async function verifyGlobalSearchLayout() {
   const search = page.getByTestId('global-search-page');
-  const navigation = search.locator('.workspace-navigation nav');
   const categories = search.getByTestId('search-category-tabs');
   const scope = search.getByTestId('search-scope-toggle').getByRole('tablist');
   const header = page.locator('.app-layout__header-search--global .app-layout__search-content');
   await page.getByTestId('global-search-input').waitFor();
 
-  for (const [width, fontScale] of [[1440, 1], [320, 1.4]]) {
+  for (const [width, fontScale] of [
+    [1440, 1],
+    [320, 1.4],
+  ]) {
     await page.setViewportSize({ width, height: 900 });
     await setAppearance('dark', 'en', { fontScale, animations: false });
-    const [bar, nav, tabs, scopeTabs] = await Promise.all(
-      [header, navigation, categories, scope].map((locator) => locator.boundingBox()),
+    const [bar, tabs, scopeTabs] = await Promise.all(
+      [header, categories, scope].map((locator) => locator.boundingBox()),
     );
-    for (const panel of [bar, nav]) {
-      assert.ok(Math.abs(panel.x - tabs.x) < 1 && Math.abs(panel.width - tabs.width) < 1,
-        'Search field group, navigation, and categories share their inline edges');
-    }
-    assert.ok([nav, scopeTabs].every((panel) => Math.abs(panel.height - tabs.height) < 1));
+    assert.ok(
+      Math.abs(bar.x - tabs.x) < 1 && Math.abs(bar.width - tabs.width) < 1,
+      'Search field group and categories share their inline edges',
+    );
+    assert.ok(Math.abs(scopeTabs.height - tabs.height) < 1);
     assert.ok(scopeTabs.x + scopeTabs.width <= tabs.x + tabs.width + 1);
-    assert.ok(tabs.y - nav.y - nav.height >= 7, 'Navigation and categories have a visible gap');
+    assert.equal(
+      await search.locator('a[href="/workspace"]').count(),
+      0,
+      'Global navigation belongs to the shell',
+    );
   }
 
-  await search.locator('[data-testid="search-category-tabs"][data-overflow-right="true"]').waitFor();
+  await search
+    .locator('[data-testid="search-category-tabs"][data-overflow-right="true"]')
+    .waitFor();
   const shadows = [];
   for (const strength of ['none', 'subtle', 'strong']) {
     await setAppearance('dark', 'en', { shadows: strength });
@@ -1349,12 +1897,25 @@ async function educationMatrix(label) {
       if (width < 768) {
         const matching = page.locator(`[data-row-key="${educationGroupRoster[1].id}"]`);
         await matching.waitFor();
-        assert.equal(await page.locator('main [data-row-key]').count(), 1, 'Mobile attendance searches the loaded roster');
+        assert.equal(
+          await page.locator('main [data-row-key]').count(),
+          1,
+          'Mobile attendance searches the loaded roster',
+        );
         await matching.locator('button[data-context-key]').click();
-        assert.equal(await page.locator('[data-menu-id="present"][role="menuitemradio"]').getAttribute('aria-checked'), 'true');
+        assert.equal(
+          await page
+            .locator('[data-menu-id="present"][role="menuitemradio"]')
+            .getAttribute('aria-checked'),
+          'true',
+        );
         await page.keyboard.press('Escape');
       } else {
-        assert.equal(await matrix.locator('tbody tr').count(), 1, 'Desktop attendance searches the loaded roster');
+        assert.equal(
+          await matrix.locator('tbody tr').count(),
+          1,
+          'Desktop attendance searches the loaded roster',
+        );
         assert.match(await matrix.locator('tbody tr').first().innerText(), /Константинова/);
       }
       if (width < 768) {
@@ -1393,20 +1954,27 @@ async function educationMatrix(label) {
           const actions = page.locator('.edu-next__actions a');
           assert.equal(await actions.count(), 3, 'Next lesson should show all three actions');
           const labels = page.locator('.edu-next__actions a, .edu-timeline__status');
-          const splitWords = await labels.evaluateAll((elements) => elements.flatMap((element) => {
-            const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-            const broken = [];
-            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-              for (const word of node.textContent.matchAll(/\S+/gu)) {
-                const range = document.createRange();
-                range.setStart(node, word.index);
-                range.setEnd(node, word.index + word[0].length);
-                if (new Set([...range.getClientRects()].map((rect) => rect.top)).size > 1) broken.push(word[0]);
+          const splitWords = await labels.evaluateAll((elements) =>
+            elements.flatMap((element) => {
+              const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+              const broken = [];
+              for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                for (const word of node.textContent.matchAll(/\S+/gu)) {
+                  const range = document.createRange();
+                  range.setStart(node, word.index);
+                  range.setEnd(node, word.index + word[0].length);
+                  if (new Set([...range.getClientRects()].map((rect) => rect.top)).size > 1)
+                    broken.push(word[0]);
+                }
               }
-            }
-            return broken;
-          }));
-          assert.deepEqual(splitWords, [], 'Today actions and statuses must not break inside words');
+              return broken;
+            }),
+          );
+          assert.deepEqual(
+            splitWords,
+            [],
+            'Today actions and statuses must not break inside words',
+          );
         }
       }
     }
@@ -1418,18 +1986,25 @@ async function educationMatrix(label) {
 async function verifyCompactGroup() {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await setAppearance('light', 'ru', {
-    density: 'comfortable', fontScale: 1, spacingScale: 1, colorMode: 'default',
+    density: 'comfortable',
+    fontScale: 1,
+    spacingScale: 1,
+    colorMode: 'default',
   });
   const roster = page.locator('[data-student-id]');
   const first = roster.first();
   const firstRow = page.locator(`[data-row-key="${educationStudentId}"]`);
   const teacherOptions = page.getByRole('group', { name: 'Преподаватели группы' });
   const rowActions = firstRow.getByRole('button').and(firstRow.locator('[aria-haspopup="dialog"]'));
-  const groupAssignments = page.getByRole('button', { name: 'Программа и преподаватели', exact: true });
+  const groupAssignments = page.getByRole('button', {
+    name: 'Программа и преподаватели',
+    exact: true,
+  });
   for (const width of [393, 320]) {
     await page.setViewportSize({ width, height: 852 });
     await openStyleRoute(educationGroupPath, '[data-student-id]');
-    if (await groupAssignments.getAttribute('aria-expanded') !== 'true') await groupAssignments.click();
+    if ((await groupAssignments.getAttribute('aria-expanded')) !== 'true')
+      await groupAssignments.click();
     await teacherOptions.waitFor();
     const programPicker = page.locator('#group-program');
     await programPicker.waitFor();
@@ -1448,20 +2023,33 @@ async function verifyCompactGroup() {
     assert.equal(actionBoxes.length, 1, 'Secondary row actions share one compact trigger');
     for (const box of actionBoxes) {
       assert.equal(box.height, 44, `Group row menu retains its touch target at ${width}px`);
-      assert.ok(Math.abs(box.centerY - (nameBox.y + nameBox.height / 2)) < 2, `Short roster row stays on one line at ${width}px`);
+      assert.ok(
+        Math.abs(box.centerY - (nameBox.y + nameBox.height / 2)) < 2,
+        `Short roster row stays on one line at ${width}px`,
+      );
     }
-    const teacherBoxes = await teacherOptions.locator('label').evaluateAll((labels) => labels.map((label) => {
-      const { top, bottom, height } = label.getBoundingClientRect();
-      return { top, bottom, height };
-    }));
+    const teacherBoxes = await teacherOptions.locator('label').evaluateAll((labels) =>
+      labels.map((label) => {
+        const { top, bottom, height } = label.getBoundingClientRect();
+        return { top, bottom, height };
+      }),
+    );
     assert.equal(teacherBoxes.length, 2);
-    assert.ok(teacherBoxes.every(({ height }) => height >= 44), `Teacher row touch targets at ${width}px`);
+    assert.ok(
+      teacherBoxes.every(({ height }) => height >= 44),
+      `Teacher row touch targets at ${width}px`,
+    );
     const teacherGap = teacherBoxes[1].top - teacherBoxes[0].bottom;
     assert.ok(teacherGap >= 0 && teacherGap <= 5, `Compact teacher row gap at ${width}px`);
     await inspect(`group card ru light coarse pointer ${width}px 100%`);
     await name.focus();
     await page.keyboard.press('Tab');
-    assert.ok(await rowActions.evaluate((button) => button.matches(':focus-visible') && getComputedStyle(button).outlineStyle !== 'none'));
+    assert.ok(
+      await rowActions.evaluate(
+        (button) =>
+          button.matches(':focus-visible') && getComputedStyle(button).outlineStyle !== 'none',
+      ),
+    );
     await page.keyboard.press('Enter');
     const transfer = page.getByRole('menuitem', { name: 'Перевести', exact: true });
     await transfer.waitFor();
@@ -1483,10 +2071,15 @@ async function verifyCompactGroup() {
   await coreLogin();
   await setAppearance('light', 'ru', { fontScale: 1 });
   await openStyleRoute(educationGroupPath, '[data-student-id]');
-  if (await groupAssignments.getAttribute('aria-expanded') !== 'true') await groupAssignments.click();
+  if ((await groupAssignments.getAttribute('aria-expanded')) !== 'true')
+    await groupAssignments.click();
   await page.getByText('Программа не назначена', { exact: true }).waitFor();
   assert.equal(await page.locator('#group-program').count(), 0);
-  assert.equal(await page.locator('main a[href="/programs"]').count(), 1, 'An empty catalog has one clear entry point');
+  assert.equal(
+    await page.locator('main a[href="/programs"]').count(),
+    1,
+    'An empty catalog has one clear entry point',
+  );
   await stableScreenshot(page, `${artifacts}/typography-education-group-320.png`);
   educationCatalogAvailable = true;
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -1506,12 +2099,19 @@ async function verifyFloatingBottomNav(href) {
     const bar = nav.getBoundingClientRect();
     const link = active.getBoundingClientRect();
     const indicator = pill.getBoundingClientRect();
-    return bar.left > 0 && bar.right < innerWidth && bar.bottom < innerHeight &&
+    return (
+      bar.left > 0 &&
+      bar.right < innerWidth &&
+      bar.bottom < innerHeight &&
       getComputedStyle(pill).opacity === '1' &&
       Math.abs(indicator.left - link.left) < 2 &&
-      Math.abs(indicator.width - link.width) < 2;
+      Math.abs(indicator.width - link.width) < 2
+    );
   }, href);
-  await assertTouchTargets(['.app-bottom-nav__link'], `Education navigation at ${page.viewportSize().width}px`);
+  await assertTouchTargets(
+    ['.app-bottom-nav__link'],
+    `Education navigation at ${page.viewportSize().width}px`,
+  );
   return { nav, active };
 }
 
@@ -1520,7 +2120,10 @@ async function verifyReferenceToday() {
   for (const width of [393, 320]) {
     await page.setViewportSize({ width, height: 852 });
     await openStyleRoute('/today', '.edu-next__actions a');
-    await page.locator('.education-shell .app-header').waitFor({ state: 'visible' });
+    const header = page.locator('.app-workspace-shell .app-header');
+    await header.waitFor({ state: 'visible' });
+    await header.locator('.app-layout__section-title').filter({ hasText: 'Сегодня' }).waitFor();
+    assert.equal(await page.locator('#education-main h1').count(), 1);
     const { nav, active } = await verifyFloatingBottomNav('/today');
     const label = active.locator('.app-bottom-nav__label--visible');
     await label.waitFor();
@@ -1533,14 +2136,20 @@ async function verifyReferenceToday() {
       .include('.app-calendar-grid--week')
       .withRules(['label-content-name-mismatch'])
       .analyze();
-    assert.deepEqual(names.violations.map((violation) => violation.nodes.map((node) => node.target)), [], `Visible calendar and navigation labels must match their accessible names at ${width}px`);
+    assert.deepEqual(
+      names.violations.map((violation) => violation.nodes.map((node) => node.target)),
+      [],
+      `Visible calendar and navigation labels must match their accessible names at ${width}px`,
+    );
     const layout = await page.evaluate(() => {
       const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
       const heading = rect('.edu-greeting h1');
       const week = rect('.edu-week');
       const actions = [...document.querySelectorAll('.edu-next__actions a')];
       return {
-        scale: getComputedStyle(document.documentElement).getPropertyValue('--ui-font-scale').trim(),
+        scale: getComputedStyle(document.documentElement)
+          .getPropertyValue('--ui-font-scale')
+          .trim(),
         headingWidth: heading.width,
         weekTop: week.top - rect('#education-main').top,
         actionRows: new Set(actions.map((action) => action.getBoundingClientRect().top)).size,
@@ -1549,7 +2158,10 @@ async function verifyReferenceToday() {
     });
     assert.equal(layout.scale, '1', 'Reference screen is rendered at 100%');
     assert.equal(layout.overflow, 0);
-    assert.ok(layout.headingWidth > 130 && layout.weekTop < 130, 'The greeting and date must not be squeezed');
+    assert.ok(
+      layout.headingWidth > 130 && layout.weekTop < 130,
+      'The greeting and date must not be squeezed',
+    );
     if (width === 393) {
       assert.equal(layout.actionRows, 1, 'The three lesson actions fit in the same row at 100%');
       await stableScreenshot(page, `${artifacts}/typography-education-reference-393-100.png`);
@@ -1573,9 +2185,9 @@ async function verifyNarrowCalendar() {
     }),
   );
   assert.equal(dates.length, 7);
-  assert.ok(dates.every((date) =>
-    date.top === dates[0].top && date.width >= 24 && date.height >= 44
-  ));
+  assert.ok(
+    dates.every((date) => date.top === dates[0].top && date.width >= 24 && date.height >= 44),
+  );
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await activeDay.press('ArrowLeft');
   const focused = week.locator('[data-day]:focus');
@@ -1586,7 +2198,9 @@ async function verifyNarrowCalendar() {
   await week.locator(`[aria-selected="true"] button[data-day="${day}"]`).waitFor();
   assert.equal(await calendarLink.getAttribute('href'), `/calendar?date=${day}`);
   await calendarLink.click();
-  await page.waitForURL((url) => url.pathname === '/calendar' && url.searchParams.get('date') === day);
+  await page.waitForURL(
+    (url) => url.pathname === '/calendar' && url.searchParams.get('date') === day,
+  );
   const { nav, active: calendarTab } = await verifyFloatingBottomNav('/calendar');
   assert.equal(await calendarTab.getAttribute('aria-label'), 'Calendar');
   await calendarTab.locator('.app-bottom-nav__icon').waitFor();
@@ -1596,17 +2210,28 @@ async function verifyNarrowCalendar() {
   await month.locator(`[data-day="${educationLesson.startsAt.slice(0, 10)}"]`).click();
   const agendaLesson = page.locator(`.app-calendar-agenda a[href="/lessons/${educationLessonId}"]`);
   await agendaLesson.waitFor();
-  assert.equal(await month.count(), 1, 'The compact month keeps the grid and its selected-day agenda');
+  assert.equal(
+    await month.count(),
+    1,
+    'The compact month keeps the grid and its selected-day agenda',
+  );
   assert.equal(await page.locator('.app-calendar-time-grid').count(), 0);
   await page.getByRole('tab', { name: 'Week', exact: true }).click();
   await agendaLesson.waitFor();
-  assert.equal(await page.locator('.app-calendar-time-grid').count(), 0, 'The compact week uses its usable agenda');
+  assert.equal(
+    await page.locator('.app-calendar-time-grid').count(),
+    0,
+    'The compact week uses its usable agenda',
+  );
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1'));
   await page.setViewportSize({ width: 393, height: 900 });
 }
 
-const settingsPaths = (base) => ['', '/appearance', '/navigation', '/shortcuts', '/bottom-nav'].map((path) => base + '/interface' + path);
+const settingsPaths = (base) =>
+  ['', '/appearance', '/navigation', '/shortcuts', '/bottom-nav'].map(
+    (path) => base + '/interface' + path,
+  );
 const coreRoutes = [
   ...settingsPaths('/admin').map((path) => [path, '.settings-layout']),
   ['/admin', '.admin-dashboard'],
@@ -1630,7 +2255,6 @@ const coreRoutes = [
   ['/admin/security/sessions', '.app-collection-page'],
   ['/admin/security/passkeys', '.core-credentials'],
   ['/admin/security/identities', '.core-credentials'],
-  ['/admin/finance', '.admin-finance'],
   ['/admin/superadmin', '.superadmin'],
   ['/workspace', '.ws-dashboard'],
   ['/modules', '[data-testid="workspace-modules"]'],
@@ -1639,22 +2263,23 @@ const coreRoutes = [
   ['/trash', '.ws-trash'],
   ['/chat', '.uchat-page'],
   [`/chat/${roomId}`, '.uchat-page'],
-  ['/notifications-center', '.unotif__title'],
+  ['/notifications-center', '[data-testid="notifications-center"] h1'],
   ['/activities', '.uact-cat'],
-  ['/activities/studio', '.uact-studio'],
-  [`/activities/studio/${activityId}`, '.uact-studio'],
+  ['/activities/studio', '#asm-title'],
+  [`/activities/studio/${activityId}`, '#asm-title'],
   [`/activities/${activityId}/run`, '.uact-runner'],
-  [`/activities/attempts/${attemptId}`, '.uact-runner'],
+  [`/activities/attempts/${attemptId}`, '.uact-arena__results .app-time-series'],
 ];
 const commercialRoutes = [
   ['/cabinet', '.cabinet'],
+  [`/payments/return?paymentId=${uuid(710)}`, 'main p[role="status"]'],
   ['/settings/security', '.security-view'],
   ['/settings/privacy', '.privacy'],
   [`/accounts/${account.id}`, '.overview'],
   [`/accounts/${account.id}/members`, '.members'],
   [`/accounts/${account.id}/billing`, '.billing'],
-  [`/accounts/${account.id}/usage`, '.usage'],
-  [`/accounts/${account.id}/analytics`, '.analytics'],
+  [`/accounts/${account.id}/usage`, '.usage .app-capacity-meter'],
+  [`/accounts/${account.id}/analytics`, '.analytics .app-bar-chart__column'],
   [`/accounts/${account.id}/audit`, '.audit'],
   [`/accounts/${account.id}/invitations`, '.invitations'],
 ];
@@ -1688,12 +2313,16 @@ const publicRoutes = [
   '/admin/mfa-recovery',
 ];
 const educationRoutes = [
-  ...['/education', '/parent', '/student'].flatMap(settingsPaths).map((path) => [path, '.settings-layout']),
+  ...['/education', '/parent', '/student']
+    .flatMap(settingsPaths)
+    .map((path) => [path, '.settings-layout']),
   ['/today', '.edu-next'],
   ['/calendar', '.app-calendar-time-grid,.app-calendar-agenda'],
   ['/people', `main .app-data-table a[href="/students/${educationStudentId}"]`],
   ['/people?tab=groups', `main .app-data-table a[href="${educationGroupPath}"]`],
   [educationGroupPath, '[data-student-id]'],
+  [`/students/${educationStudentId}`, 'main .app-metric-card'],
+  [`${educationGroupPath}/activities`, 'main .app-disclosure__trigger'],
   [`${educationGroupPath}/attendance`, '#attendance-week'],
   [`${educationGroupPath}/journal?view=table`, '#education-journal-student'],
   ['/more', 'main h1'],
@@ -1712,8 +2341,54 @@ const educationRoutes = [
   ['/messages', '.uchat-page'],
   ['/assessments', 'main h1'],
   ['/assessments/new', 'main h1'],
-  ['/devices', 'main h1'],
+  ['/devices', '[data-testid="device-row"]'],
+  ['/education/contexts', 'main .app-field-stack'],
+  ['/education/student-activate', 'main form'],
+  ['/homework/' + educationFixture.homeworkId, 'main .app-entity-page'],
+  ['/homework/submissions/' + educationFixture.submissionId, 'main .app-entity-page'],
+  ['/programs/' + educationFixture.programId, 'main .app-entity-page'],
+  [
+    '/programs/' + educationFixture.programId + '/modules/' + educationFixture.moduleId,
+    'main .app-entity-page',
+  ],
+  ['/messages/new', '.uchat-page'],
+  ['/messages/' + roomId, '.uchat__composer textarea'],
+  ['/lessons/current', 'main .app-entity-page'],
+  ['/lessons/' + educationLessonId, 'main .app-entity-page'],
+  ['/lessons/' + educationLessonId + '/edit', 'main form'],
+  ['/lessons/' + educationLessonId + '/participants', 'main .app-data-table'],
+  ['/lessons/' + educationFixture.completedLessonId + '/results', 'main [data-result-student]'],
+  ['/lessons/' + educationLessonId + '/materials', 'main .app-file-identity'],
+  ['/assessments/' + activityId + '/edit', '#asm-title'],
+  ['/assessments/' + activityId + '/results', '.edu-results-workspace'],
+  [
+    '/assessments/' + activityId + '/results/' + educationFixture.assessmentAttemptId,
+    '.edu-attempt-item--active',
+  ],
+  ['/student/home', 'main .app-page-header'],
+  ['/student/schedule', 'main .app-page-header'],
+  ['/student/diary', 'main .app-page-header'],
+  ['/student/diary/' + educationLessonId, 'main .app-file-identity'],
+  ['/student/homework', 'main .app-collection-page'],
+  ['/student/homework/' + educationFixture.homeworkId, 'main .app-entity-page'],
+  ['/student/messages', '.uchat-page'],
+  ['/student/messages/' + roomId, '.uchat__composer textarea'],
+  ['/student/notifications', 'main h1'],
+  ['/student/activities', 'main .app-card-grid'],
+  [
+    '/student/assessments/' + activityId + '?attemptId=' + educationFixture.assessmentAttemptId,
+    '.uact-runner',
+  ],
+  ['/student/typing/platform-typing?attempt=' + attemptId, '.uact-arena__results'],
+  ['/student/logic/platform-logic?attempt=' + educationFixture.logicAttemptId, '.uact-logic__card'],
+  ['/student/achievements', 'main h1'],
+  ['/student/progress', 'main .app-time-series'],
+  ['/student/documents', 'main .app-item-list'],
+  ...['home', 'schedule', 'diary', 'homework', 'progress', 'messages', 'notifications'].map(
+    (section) => ['/parent/' + section, section === 'messages' ? '.uchat' : 'main h1'],
+  ),
 ];
+const educationGuestRoutes = ['/education/login', '/parent/activate'];
 
 async function openStyleRoute(path, selector) {
   await navigateClientSide(page, path);
@@ -1722,23 +2397,253 @@ async function openStyleRoute(path, selector) {
     // URL changes before lazy route components have loaded.
     await page.waitForFunction((target) => {
       const app = document.querySelector('#app')?.__vue_app__;
-      return app?.config.globalProperties.$router.currentRoute.value.fullPath === target
-        && !document.querySelector('.app-layout__page--transitioning');
+      return (
+        app?.config.globalProperties.$router.currentRoute.value.fullPath === target &&
+        !document.querySelector('.app-layout__page--transitioning')
+      );
     }, expected.pathname + expected.search);
     if (
       expected.pathname === '/people' &&
-      await page.evaluate(() => matchMedia('(max-width: 767px)').matches)
+      (await page.evaluate(() => matchMedia('(max-width: 767px)').matches))
     ) {
-      await revealTableRow(page.locator(selector).first().locator('xpath=ancestor::*[@data-row-key][1]'));
+      await revealTableRow(
+        page.locator(selector).first().locator('xpath=ancestor::*[@data-row-key][1]'),
+      );
     }
     await page.locator(selector).first().waitFor();
     await page.waitForFunction(
       () => !document.querySelector('main .app-skeleton,main [aria-busy=true]'),
     );
   } catch (cause) {
-    throw new Error(`Style route ${path} did not render ${selector} at ${new URL(page.url()).pathname}`, { cause });
+    throw new Error(
+      `Style route ${path} did not render ${selector} at ${new URL(page.url()).pathname}`,
+      { cause },
+    );
   }
 }
+async function verifyEducationRoutes() {
+  for (const [path, selector] of educationRoutes) {
+    if (path.startsWith('/assessments/') && path.endsWith(educationFixture.assessmentAttemptId)) {
+      educationFixture.enableResults();
+      await openStyleRoute('/assessments', 'main h1');
+    }
+    await openStyleRoute(path, selector);
+    assert.equal(
+      await page.locator('main .app-error').count(),
+      0,
+      `Unexpected error state in populated Education fixture: ${path}`,
+    );
+    if (path === `${educationGroupPath}/activities`) {
+      await page.getByRole('button', { name: 'Style learner', exact: true }).click();
+      await page.locator('.edu-activity-progress .app-time-series').first().waitFor();
+      assert.equal(await page.locator('.edu-activity-progress .app-time-series').count(), 3);
+    }
+    if (path === '/education/profile')
+      await page.locator('main .app-radio-group--cards input[value="system"]').waitFor();
+    await educationMatrix(path);
+    if (path === '/today')
+      await stableScreenshot(page, `${artifacts}/typography-education-desktop.png`);
+  }
+}
+
+async function verifyRoleShell(start, destination, selector) {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await setAppearance('light', 'en');
+  await openStyleRoute(start, 'main h1');
+  const header = await page.locator('.app-layout .app-header').elementHandle();
+  const sidebar = await page.locator('.app-workspace-sidebar').elementHandle();
+  assert.ok(header && sidebar, `${start}: shared workspace shell must be mounted`);
+  await openStyleRoute(destination, selector);
+  assert.ok(
+    await header.evaluate((node) => node.isConnected),
+    `${destination}: header was replaced`,
+  );
+  assert.ok(
+    await sidebar.evaluate((node) => node.isConnected),
+    `${destination}: sidebar was replaced`,
+  );
+  assert.equal(await page.locator('main h1').count(), 1, destination);
+}
+
+async function verifyWorkspaceNames(label) {
+  const report = await new AxeBuilder({ page })
+    .include('main')
+    .withRules([
+      'button-name',
+      'link-name',
+      'label',
+      'aria-valid-attr-value',
+      'aria-required-children',
+      'aria-required-parent',
+      'duplicate-id-aria',
+    ])
+    .analyze();
+  assert.deepEqual(
+    report.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) })),
+    [],
+    label,
+  );
+}
+
+async function verifyEducationWorkspaces() {
+  await verifyRoleShell('/today', '/calendar', '.app-calendar-time-grid,.app-calendar-agenda');
+  await verifyRoleShell('/student/home', '/student/documents', 'main .app-item-list');
+  await page.getByRole('button', { name: 'Folder: projects' }).click();
+  await page.getByRole('button', { name: 'Folder: week-one' }).click();
+  const file = page.getByRole('button', { name: 'Preview code.txt', exact: true });
+  await file.waitFor();
+  await verifyWorkspaceNames('Student documents accessible actions');
+  await file.focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog').getByText(educationFixture.fileText, { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  assert.ok(await file.evaluate((node) => node === document.activeElement));
+  await educationMatrix('student nested documents');
+  await setAppearance('light', 'en');
+  await page.setViewportSize({ width: 320, height: 820 });
+  await page
+    .locator('main .app-breadcrumbs')
+    .getByRole('button', { name: /hidden/i })
+    .click();
+  await page.getByRole('menuitem', { name: 'projects', exact: true }).click();
+  await page.getByRole('button', { name: 'Folder: week-one' }).click();
+  await file.waitFor();
+  const deniedSpace = '**/api/storage/space';
+  await page.route(deniedSpace, (route) =>
+    route.fulfill({
+      status: 403,
+      json: { error: { code: 'forbidden', message: 'Fixture access denied' } },
+    }),
+  );
+  try {
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    const denied = page.locator('main .app-error');
+    await denied.waitFor();
+    assert.match(await denied.innerText(), /Access denied/i);
+    assert.equal(await file.count(), 0);
+    assert.equal(await page.locator('main input[type=file]').count(), 0);
+    await educationMatrix('student documents access denied');
+  } finally {
+    await page.unroute(deniedSpace);
+  }
+
+  await verifyRoleShell('/parent/home', '/parent/schedule', 'main h1');
+  await page.getByRole('tab', { name: 'Calendar', exact: true }).click();
+  await page
+    .locator('.app-calendar-month')
+    .getByText('Style fixture lesson', { exact: true })
+    .first()
+    .waitFor();
+  await verifyWorkspaceNames('Parent calendar accessible controls');
+  await educationMatrix('parent calendar');
+  await openStyleRoute('/student/schedule', 'main h1');
+  await page.getByRole('tab', { name: 'Calendar', exact: true }).click();
+  await page
+    .locator('.app-calendar-month')
+    .getByText('Style fixture lesson', { exact: true })
+    .first()
+    .waitFor();
+  await educationMatrix('student calendar');
+
+  await openStyleRoute(
+    '/student/typing/platform-typing?attempt=' + attemptId,
+    '.uact-arena__results',
+  );
+  await page.locator('[data-tab-value="records"]').click();
+  await page.locator('[data-typing-stat="best"] strong').waitFor();
+  assert.equal(await page.locator('[data-typing-stat="best"] strong').innerText(), '93');
+  assert.equal(await page.locator('[data-typing-stat="total"] strong').innerText(), '42');
+  assert.equal(await page.locator('[data-typing-stat="currency"] strong').innerText(), '25');
+  await educationMatrix('student typing records');
+
+  await openStyleRoute('/devices', '[data-testid="device-row"]');
+  await setAppearance('light', 'en');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole('button', { name: 'Details', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('[data-action=retry_recovery]').waitFor();
+  assert.equal(await dialog.locator('[data-action=assign]').count(), 0);
+  assert.equal(await dialog.getByRole('progressbar').getAttribute('aria-valuenow'), '2');
+  assert.equal(await dialog.getByRole('progressbar').getAttribute('aria-valuemax'), '3');
+  await educationMatrix('classroom details');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  await setAppearance('light', 'en');
+  await page.getByRole('button', { name: 'Manage classrooms' }).click();
+  await dialog.getByText('Fixture classroom', { exact: true }).waitFor();
+  await educationMatrix('classroom manager');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+}
+
+async function verifyEducationGuestRoutes() {
+  for (const path of educationGuestRoutes) {
+    await page.goto(base + path, { waitUntil: 'networkidle' });
+    await page.waitForURL((url) => url.pathname === path);
+    await page.locator('main h1').waitFor({ state: 'attached' });
+    await educationMatrix(path);
+  }
+  await setAppearance('light', 'en');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+}
+
+async function verifyEducationInteractions() {
+  await verifyReferenceToday();
+  await navigateClientSide(page, '/today');
+  await page.locator('.edu-next').waitFor();
+  await assertTouchTargets(
+    ['.edu-next__actions a', '.edu-attention__item', '.app-bottom-nav__link'],
+    '/today',
+  );
+  await verifyNarrowCalendar();
+  await verifyCompactGroup();
+  await page.setViewportSize({ width: 320, height: 852 });
+  assert.equal(await page.locator('.app-header .edu-topbar__organization').count(), 0);
+  const menuButton = page.locator('.app-layout__menu-button');
+  await menuButton.click();
+  const organization = page
+    .locator('.mobile-menu')
+    .getByText('Style fixture school', { exact: true });
+  await organization.waitFor();
+  assert.ok(
+    await organization.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    'The mobile menu must show the organization name without clipping',
+  );
+  await menuButton.click();
+  await page.locator('.app-layout--menu-open').waitFor({ state: 'detached' });
+  await page.setViewportSize({ width: 393, height: 900 });
+  await setAppearance('dark', 'en');
+  await openStyleRoute('/assessments/new', '#asm-title');
+  const assessmentTitle = page.locator('#asm-title');
+  const back = page.getByRole('button', { name: 'Back to assessments', exact: true });
+  const discard = page.getByRole('dialog', { name: 'Unsaved changes' });
+  await assessmentTitle.fill('Unsaved assessment draft');
+  await page.getByRole('button', { name: '+ Short text answer', exact: true }).click();
+  await page.locator('[id^=asm-prompt-]').fill('Enter the word Platform');
+  await page.locator('[id^=asm-answer-]').fill('Platform');
+  await educationMatrix('assessment question editor');
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await page
+    .locator('.uact-assess__prompt')
+    .getByText('Enter the word Platform', { exact: true })
+    .waitFor();
+  await page.getByRole('textbox', { name: 'Enter the word Platform' }).waitFor();
+  assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1);
+  await educationMatrix('assessment preview');
+  await page.getByRole('button', { name: 'Exit preview', exact: true }).click();
+  assert.equal(await page.locator('[id^=asm-answer-]').inputValue(), 'Platform');
+  await page.setViewportSize({ width: 393, height: 900 });
+  await back.click();
+  await discard.waitFor({ timeout: 5000 });
+  await page.keyboard.press('Escape');
+  await discard.waitFor({ state: 'hidden' });
+  assert.equal(await assessmentTitle.inputValue(), 'Unsaved assessment draft');
+  await back.click();
+  await discard.getByRole('button', { name: 'Discard changes' }).click();
+  await page.waitForURL((url) => url.pathname === '/assessments');
+}
+
 mkdirSync(artifacts, { recursive: true });
 try {
   await page.goto(base + '/', { waitUntil: 'networkidle' });
@@ -1748,7 +2653,7 @@ try {
       const router = document.querySelector('#app').__vue_app__.config.globalProperties.$router;
       return router
         .getRoutes()
-        .filter((route) => typeof route.name === 'string' && !route.name.startsWith('education-'))
+        .filter((route) => typeof route.name === 'string')
         .map((route) => [route.name, route.path.replace(/\/$/, '') || '/']);
     }),
   );
@@ -1760,6 +2665,7 @@ try {
     .map(([path]) => path)
     .concat(
       publicRoutes.map((path) => path.split('?')[0]),
+      ...(educationEnabled ? educationGuestRoutes : []),
       '/settings/developer',
       '/mfa',
     );
@@ -1773,11 +2679,7 @@ try {
       };
     });
   }, tested);
-  const covered = new Set(
-    resolved
-      .filter((route) => !String(route.name).startsWith('education-'))
-      .map((route) => route.name),
-  );
+  const covered = new Set(resolved.map((route) => route.name));
   assert.deepEqual(
     resolved.filter((route) => route.name === null).map((route) => route.path),
     [],
@@ -1788,151 +2690,192 @@ try {
     [...named.keys()].sort(),
     'Every named route needs a style matrix entry',
   );
-  await coreLogin();
-  await navigateClientSide(page, '/chat');
-  await assertMessengerFillsViewport();
-  await assertMessengerFolderDrag(false);
-  await page.setViewportSize({ width: 1440, height: 1200 });
-  await assertMessengerFillsViewport();
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await navigateClientSide(page, '/settings/developer');
-  await page.waitForURL((url) => url.pathname === '/admin/accounts');
-  await page.locator('.admin-resource').waitFor();
-  await verifyNotificationPanel();
-  await verifyNotificationHistoryTable();
-  await verifyDriveNavigation();
-  for (const [path, selector] of coreRoutes) {
-    await openStyleRoute(path, selector);
-    if (path === '/admin' || path === '/admin/superadmin') {
-      const capacity = page.getByTestId('platform-disk');
-      await capacity.getByText('6 GB free of 10 GB', { exact: true }).waitFor();
-      assert.equal(await capacity.getByRole('meter').getAttribute('aria-valuenow'), '40');
-    }
-    if (['/workspace', '/modules', '/search', '/trash', '/notifications-center'].includes(path)) {
-      const shell = page.locator('.app-layout__controls');
-      const tabs = page.locator('.workspace-navigation');
-      assert.equal(await tabs.count(), 1);
-      assert.equal(await tabs.locator('a[aria-current="page"]').getAttribute('href'), path);
-      assert.equal(await shell.getByTestId('header-search-trigger').count(), 1, `${path}: one search button`);
-      assert.equal(await shell.getByTestId('command-palette-trigger').count(), 0, `${path}: no redundant Spotlight button`);
-      for (const id of [
-        'shell-workspace-link',
-        'shell-modules-link',
-        'shell-trash-link',
-        'shell-notifications-link',
-      ])
-        assert.equal(await shell.getByTestId(id).count(), 0, `Workspace tabs already provide ${id}`);
-    }
-    if (path === '/search') await verifyGlobalSearchLayout();
-    if (path === '/trash') await verifyTrashConfirmationLayout();
-    await matrix(path);
-    if (path === '/admin')
-      await stableScreenshot(page, `${artifacts}/typography-dashboard-desktop.png`);
-  }
-  for (const [path, selector] of (educationEnabled ? educationRoutes : [])) {
-    await openStyleRoute(path, selector);
-    if (path === '/education/profile') await page.locator('main .app-radio-group--cards input[value="system"]').waitFor();
-    await educationMatrix(path);
-    if (path === '/today')
-      await stableScreenshot(page, `${artifacts}/typography-education-desktop.png`);
-  }
-  await page.setViewportSize({ width: 393, height: 900 });
-  await setTouchEmulation(true);
-  await navigateClientSide(page, '/chat');
-  await page.locator('.app-tabs__tab').first().waitFor();
-  await assertTouchTargets(['.app-tabs__tab'], '/chat');
-  await assertMessengerFolderDrag(true);
-  await navigateClientSide(page, `/chat/${roomId}`);
-  await page.locator('.uchat__composer textarea').waitFor();
-  await assertMessengerFillsViewport();
-  await assertTouchTargets(['.uchat__composer textarea'], `/chat/${roomId}`);
-  await page.setViewportSize({ width: 320, height: 680 });
-  await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
-  await assertMessengerFillsViewport();
-  await verifyChatActions(page);
-  await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1'));
-  await page.setViewportSize({ width: 393, height: 900 });
-  if (educationEnabled) {
-    await verifyReferenceToday();
-    await navigateClientSide(page, '/today');
-    await page.locator('.edu-next').waitFor();
-    await assertTouchTargets(
-      ['.edu-next__actions a', '.edu-attention__item', '.app-bottom-nav__link'],
-      '/today',
-    );
-    await verifyNarrowCalendar();
-    await verifyCompactGroup();
-    await page.setViewportSize({ width: 320, height: 852 });
-    assert.equal(await page.locator('.app-header .edu-topbar__organization').count(), 0);
-    const menuButton = page.locator('.app-layout__menu-button');
-    await menuButton.click();
-    const organization = page.locator('.mobile-menu').getByText('Style fixture school', { exact: true });
-    await organization.waitFor();
-    assert.ok(await organization.evaluate(el => el.scrollWidth <= el.clientWidth + 1),
-      'The mobile menu must show the organization name without clipping');
-    await menuButton.click();
-    await page.locator('.app-layout--menu-open').waitFor({ state: 'detached' });
-    await page.setViewportSize({ width: 393, height: 900 });
-    await setAppearance('dark', 'en');
-    await openStyleRoute('/assessments/new', '#asm-title');
-    const assessmentTitle = page.locator('#asm-title');
-    const back = page.getByRole('button', { name: 'Back to assessments', exact: true });
-    const discard = page.getByRole('dialog', { name: 'Unsaved changes' });
-    await assessmentTitle.fill('Unsaved assessment draft');
-    await back.click();
-    await discard.waitFor({ timeout: 5000 });
-    await page.keyboard.press('Escape');
-    await discard.waitFor({ state: 'hidden' });
-    assert.equal(await assessmentTitle.inputValue(), 'Unsaved assessment draft');
-    await back.click();
-    await discard.getByRole('button', { name: 'Discard changes' }).click();
-    await page.waitForURL((url) => url.pathname === '/assessments');
-  }
-  await setTouchEmulation(false);
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await navigateClientSide(page, '/admin/settings');
-  await page.locator('#config-setting-search').waitFor();
-  await stableScreenshot(page, `${artifacts}/typography-settings-desktop.png`);
-  await page.getByRole('button', { name: 'Add setting', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Add setting', exact: true }).waitFor();
-  await matrix('configuration dialog');
-  await page.setViewportSize({ width: 393, height: 1000 });
-  await stableScreenshot(page, `${artifacts}/typography-settings-mobile.png`);
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
-  await commercialLogin();
-  for (const [path, selector] of commercialRoutes) {
-    await openStyleRoute(path, selector);
-    await matrix(path);
-  }
-  await shellAction(page, 'logout', 'Sign out');
-  await page.waitForURL((u) => u.pathname === '/login');
-  for (const path of publicRoutes) {
-    await page.goto(base + path, { waitUntil: 'networkidle' });
-    await page.locator('main').waitFor();
-    await matrix(path);
-    if (path === '/settings/appearance')
-      await stableScreenshot(page, `${artifacts}/typography-public-settings.png`);
-  }
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto(base + '/plans', { waitUntil: 'networkidle' });
-  await page.locator('.plans__table').waitFor();
-  const planOverflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  assert.ok(
+    !educationOnly || educationEnabled,
+    'Education-only matrix requires the Education routes to be enabled',
   );
-  assert.ok(planOverflow <= 1, `plans mobile overflow: ${planOverflow}px`);
-  const planFont = await page
-    .locator('.plans__table tbody th[scope="rowgroup"]')
-    .first()
-    .evaluate((element) => getComputedStyle(element).fontFamily);
-  assert.match(planFont, /Inter/);
-  assert.match(planFont, /system-ui/);
-  await stableScreenshot(page, `${artifacts}/typography-plans-mobile.png`);
-  await page.setViewportSize({ width: 1440, height: 1000 });
+  if (educationEnabled) await verifyEducationGuestRoutes();
+  if (educationOnly) {
+    await coreLogin();
+    await verifyEducationRoutes();
+    await verifyEducationWorkspaces();
+    await setTouchEmulation(true);
+    await page.setViewportSize({ width: 393, height: 900 });
+    await verifyEducationInteractions();
+    await setTouchEmulation(false);
+  } else {
+    await coreLogin();
+    await navigateClientSide(page, '/chat');
+    await assertMessengerFillsViewport();
+    await assertMessengerFolderDrag(false);
+    await page.setViewportSize({ width: 1440, height: 1200 });
+    await assertMessengerFillsViewport();
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await navigateClientSide(page, '/settings/developer');
+    await page.waitForURL((url) => url.pathname === '/admin/accounts');
+    await page.locator('.admin-resource').waitFor();
+    await verifyNotificationPanel();
+    await verifyNotificationHistoryTable();
+    await verifyDriveNavigation();
+    for (const [path, selector] of coreRoutes) {
+      await openStyleRoute(path, selector);
+      if (path === '/admin' || path === '/admin/superadmin') {
+        const capacity = page.getByTestId('platform-disk');
+        await capacity.getByText('6 GB free of 10 GB', { exact: true }).waitFor();
+        assert.equal(await capacity.getByRole('meter').getAttribute('aria-valuenow'), '40');
+      }
+      if (['/workspace', '/modules', '/search', '/trash', '/notifications-center'].includes(path)) {
+        const shell = page.locator('.app-layout__controls');
+        await page.setViewportSize({ width: 1440, height: 1000 });
+        const sidebar = page.locator('.app-workspace-sidebar__nav');
+        const activeLink = sidebar.locator(`a[aria-current="page"][href="${path}"]`);
+        await activeLink.waitFor();
+        assert.equal(await activeLink.count(), 1, `${path}: exactly one active sidebar link`);
+        assert.equal(await page.locator(`main a[href="${path}"][aria-current="page"]`).count(), 0);
+        assert.equal(
+          await shell.getByTestId('header-search-trigger').count(),
+          1,
+          `${path}: one search button`,
+        );
+        assert.equal(
+          await shell.getByTestId('command-palette-trigger').count(),
+          0,
+          `${path}: no redundant Spotlight button`,
+        );
+        for (const id of ['shell-workspace-link', 'shell-modules-link', 'shell-trash-link'])
+          assert.equal(
+            await shell.getByTestId(id).count(),
+            0,
+            `Workspace sidebar already provides ${id}`,
+          );
+      }
+      if (path === '/search') await verifyGlobalSearchLayout();
+      if (path === '/trash') await verifyTrashConfirmationLayout();
+      await matrix(path);
+      if (path === '/admin')
+        await stableScreenshot(page, `${artifacts}/typography-dashboard-desktop.png`);
+      if (path === `/activities/attempts/${attemptId}`) {
+        assert.equal(
+          await page.locator('.uact-arena__results .app-time-series polyline').count(),
+          2,
+        );
+        assert.equal(
+          await page
+            .locator('.uact-arena__results .app-time-series circle[fill="var(--danger)"]')
+            .count(),
+          1,
+        );
+        await page.locator('[data-tab-value="records"]').click();
+        await page.locator('[data-typing-stat="best"] strong').waitFor();
+        assert.equal(await page.locator('[data-typing-stat="best"] strong').innerText(), '93');
+        assert.equal(await page.locator('[data-typing-stat="total"] strong').innerText(), '42');
+        assert.equal(await page.locator('[data-typing-stat="currency"] strong').innerText(), '25');
+        await educationMatrix('typing records');
+        await setAppearance('light', 'en', {
+          colorMode: 'default',
+          density: 'comfortable',
+          spacingScale: 1,
+          radiusScale: 1,
+        });
+      }
+    }
+    if (educationEnabled) {
+      await verifyEducationRoutes();
+      await verifyEducationWorkspaces();
+    }
+    await page.setViewportSize({ width: 393, height: 900 });
+    await setTouchEmulation(true);
+    await navigateClientSide(page, '/chat');
+    await page.locator('.app-tabs__tab').first().waitFor();
+    await assertTouchTargets(['.app-tabs__tab'], '/chat');
+    await assertMessengerFolderDrag(true);
+    await navigateClientSide(page, `/chat/${roomId}`);
+    await page.locator('.uchat__composer textarea').waitFor();
+    await assertMessengerFillsViewport();
+    await assertTouchTargets(['.uchat__composer textarea'], `/chat/${roomId}`);
+    await page.setViewportSize({ width: 320, height: 680 });
+    await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
+    await assertMessengerFillsViewport();
+    await verifyChatActions(page);
+    await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1'));
+    await page.setViewportSize({ width: 393, height: 900 });
+    if (educationEnabled) await verifyEducationInteractions();
+    await setTouchEmulation(false);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await navigateClientSide(page, '/admin/settings');
+    await page.locator('#config-setting-search').waitFor();
+    await stableScreenshot(page, `${artifacts}/typography-settings-desktop.png`);
+    await page.getByRole('button', { name: 'Add setting', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Add setting', exact: true }).waitFor();
+    await matrix('configuration dialog');
+    await page.setViewportSize({ width: 393, height: 1000 });
+    await stableScreenshot(page, `${artifacts}/typography-settings-mobile.png`);
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+    await commercialLogin();
+    await verifyRoleShell(`/accounts/${account.id}`, `/accounts/${account.id}/billing`, '.billing');
+    for (const [path, selector] of commercialRoutes) {
+      await openStyleRoute(path, selector);
+      await matrix(path);
+      if (path.endsWith('/analytics') || path.endsWith('/usage')) {
+        assert.deepEqual(
+          await page
+            .getByRole('meter')
+            .evaluateAll((nodes) =>
+              nodes.map((node) => Number(node.getAttribute('aria-valuenow'))),
+            ),
+          [50, 75, 100, 0],
+        );
+      }
+    }
+    await openStyleRoute(`/accounts/${account.id}/analytics`, '.app-bar-chart__column');
+    await setAppearance('light', 'en');
+    await page.locator('#analytics-days').click();
+    await page.getByRole('menuitemradio', { name: 'Last 90 days', exact: true }).click();
+    await page.locator('.app-bar-chart__column').nth(89).waitFor();
+    assert.equal(await page.locator('.app-bar-chart__column').count(), 90);
+    const chartData = page.locator('.app-bar-chart details');
+    await chartData.locator('summary').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await chartData.locator('li').count(), 90);
+    assert.equal(await chartData.evaluate((node) => node.open), true);
+    await chartData.locator('summary').press('Enter');
+    await educationMatrix('commercial analytics 90 days');
+    await setAppearance('light', 'en', {
+      colorMode: 'default',
+      density: 'comfortable',
+      spacingScale: 1,
+      radiusScale: 1,
+    });
+    await shellAction(page, 'logout', 'Sign out');
+    await page.waitForURL((u) => u.pathname === '/login');
+    for (const path of publicRoutes) {
+      await page.goto(base + path, { waitUntil: 'networkidle' });
+      await page.locator('main').waitFor();
+      await matrix(path);
+      if (path === '/settings/appearance')
+        await stableScreenshot(page, `${artifacts}/typography-public-settings.png`);
+    }
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(base + '/plans', { waitUntil: 'networkidle' });
+    await page.locator('.plans__table').waitFor();
+    const planOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    assert.ok(planOverflow <= 1, `plans mobile overflow: ${planOverflow}px`);
+    const planFont = await page
+      .locator('.plans__table tbody th[scope="rowgroup"]')
+      .first()
+      .evaluate((element) => getComputedStyle(element).fontFamily);
+    assert.match(planFont, /Inter/);
+    assert.match(planFont, /system-ui/);
+    await stableScreenshot(page, `${artifacts}/typography-plans-mobile.png`);
+    await page.setViewportSize({ width: 1440, height: 1000 });
 
-  mfa = true;
-  await commercialLogin();
-  await page.locator('form').waitFor();
-  await matrix('/mfa');
+    mfa = true;
+    await commercialLogin();
+    await page.locator('form').waitFor();
+    await matrix('/mfa');
+  }
   assert.deepEqual(errors, []);
   assert.ok(fonts.size > 0);
   assert.ok([...fonts].every((url) => new URL(url).origin === new URL(base).origin));
@@ -1942,7 +2885,9 @@ try {
       {
         fixtureOnly: true,
         passed: problems.length === 0,
-        routes: tested.length,
+        routes: educationOnly
+          ? educationRoutes.length + educationGuestRoutes.length
+          : tested.length,
         states,
         problems,
         localFonts: fonts.size,
@@ -1956,7 +2901,7 @@ try {
     JSON.stringify({
       passed: true,
       fixtureOnly: true,
-      routes: tested.length,
+      routes: educationOnly ? educationRoutes.length + educationGuestRoutes.length : tested.length,
       states: states.length,
       textChecks: states.reduce((sum, s) => sum + s.checked, 0),
       localFonts: fonts.size,

@@ -9,5 +9,9 @@ namespace App\Media\Application;
  */
 interface MediaAccessAuthorizer
 {
-    public function canRead(string $organizationId, string $personId, string $assetId): bool;
+    /**
+     * @param array<string,string> $assets Storage key by media asset ID in the requested organization.
+     * @return array<string,true> Readable media asset IDs.
+     */
+    public function readableAssets(MediaScope $scope, array $assets): array;
 }

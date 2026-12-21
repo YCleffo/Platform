@@ -40,6 +40,22 @@ final readonly class ConsentCest
         $data = json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data'];
         assertSame('test.processing', $data['definitions'][0]['code']);
 
+        $unpublished = array_values(array_filter(
+            $data['definitions'],
+            static fn(array $definition): bool => $definition['code'] === 'test.required',
+        ))[0];
+        assertSame(null, $unpublished['document']);
+        foreach ([[], [
+            'document_version' => $unpublished['current_document_version'],
+            'document_sha256' => $unpublished['current_document_sha256'],
+        ]] as $review) {
+            $I->sendPOST('/api/auth/me/consents/test.required', $review);
+            $I->seeResponseCodeIs(HttpCode::CONFLICT);
+        }
+        $I->sendGET('/api/auth/me/consents');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        assertSame([], json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data']['consents']);
+
         $I->sendPOST('/api/auth/me/consents/unknown.type', []);
         $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
         $I->sendPOST('/api/auth/me/consents/test.processing', ['account_id' => '00000000-0000-4000-8000-000000000000']);

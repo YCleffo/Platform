@@ -15,6 +15,20 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class ProcessingBlockService implements ProcessingBlockPolicy
 {
+    private const ACTIVE_BLOCKS = <<<'SQL'
+        WITH purposes AS (SELECT jsonb_array_elements_text(CAST(:purposes AS jsonb)) AS code),
+        active_blocks AS (
+            SELECT b.subject_person_id, b.resource_id
+            FROM core.privacy_processing_blocks b
+            WHERE b.released_at IS NULL AND b.started_at <= CAST(:now AS timestamptz)
+              AND (b.expires_at IS NULL OR b.expires_at > CAST(:now AS timestamptz))
+              AND (b.scope_type = 'subject'
+                OR (b.scope_type = 'purpose' AND b.purpose_code IN (SELECT code FROM purposes))
+                OR (b.scope_type = 'resource' AND b.resource_type = :resource_type
+                    AND (b.purpose_code IS NULL OR b.purpose_code IN (SELECT code FROM purposes))))
+        )
+        SQL;
+
     public function __construct(
         private ConnectionInterface $db,
         private ClockInterface $clock,
@@ -164,21 +178,66 @@ final readonly class ProcessingBlockService implements ProcessingBlockPolicy
 
     public function isBlocked(string $subjectPersonId, ?string $purposeCode = null, ?string $resourceType = null, ?string $resourceId = null): bool
     {
-        $found = $this->db->createCommand(<<<'SQL'
-            SELECT 1 FROM core.privacy_processing_blocks
-            WHERE subject_person_id = CAST(:subject AS uuid) AND released_at IS NULL
-              AND started_at <= CAST(:now AS timestamptz)
-              AND (expires_at IS NULL OR expires_at > CAST(:now AS timestamptz))
-              AND (scope_type = 'subject'
-                OR (scope_type = 'purpose' AND purpose_code = :purpose)
-                OR (scope_type = 'resource' AND resource_type = :resource_type
-                    AND resource_id = CAST(:resource_id AS uuid)
-                    AND (purpose_code IS NULL OR purpose_code = :purpose)))
-            LIMIT 1
-            SQL, [':subject' => $subjectPersonId, ':purpose' => $purposeCode,
-            ':resource_type' => $resourceType, ':resource_id' => $resourceId,
-            ':now' => $this->clock->now()->format(DATE_ATOM)])->queryScalar();
-        return $found !== false && $found !== null;
+        return $this->blockedResources(
+            [['subject' => $subjectPersonId, 'resource' => $resourceId]],
+            $resourceType,
+            $purposeCode === null ? [] : [$purposeCode],
+        ) !== [];
+    }
+
+    public function blockedResources(array $requests, ?string $resourceType, array $purposeCodes): array
+    {
+        return array_column($this->blockedPairs($requests, $resourceType, $purposeCodes), 'resource');
+    }
+
+    public function blockedPairs(array $requests, ?string $resourceType, array $purposeCodes): array
+    {
+        if ($requests === []) {
+            return [];
+        }
+        /** @var list<array{subject:string,resource:?string}> $blocked */
+        $blocked = $this->db->createCommand(self::ACTIVE_BLOCKS . <<<'SQL'
+
+            SELECT requested.subject::text, requested.resource
+            FROM jsonb_to_recordset(CAST(:requests AS jsonb)) AS requested(subject uuid, resource text)
+            WHERE EXISTS (
+                SELECT 1 FROM active_blocks b
+                WHERE b.subject_person_id = requested.subject
+                  AND (b.resource_id IS NULL OR b.resource_id = CAST(requested.resource AS uuid))
+            )
+            SQL, [
+            ':requests' => json_encode($requests, JSON_THROW_ON_ERROR),
+            ':purposes' => json_encode($purposeCodes, JSON_THROW_ON_ERROR),
+            ':resource_type' => $resourceType,
+            ':now' => $this->clock->now()->format(DATE_ATOM),
+        ])->queryAll();
+        return $blocked;
+    }
+
+    public function excludedResources(array $subjects, string $resourceType, array $purposeCodes): ?array
+    {
+        if ($subjects === []) {
+            return [];
+        }
+        /** @var list<string|null> $resources */
+        $resources = $this->db->createCommand(self::ACTIVE_BLOCKS . <<<'SQL'
+
+            SELECT DISTINCT resource_id::text FROM active_blocks
+            WHERE subject_person_id IN (SELECT jsonb_array_elements_text(CAST(:subjects AS jsonb))::uuid)
+            SQL, [
+            ':subjects' => json_encode($subjects, JSON_THROW_ON_ERROR),
+            ':purposes' => json_encode($purposeCodes, JSON_THROW_ON_ERROR),
+            ':resource_type' => $resourceType,
+            ':now' => $this->clock->now()->format(DATE_ATOM),
+        ])->queryColumn();
+        $ids = [];
+        foreach ($resources as $id) {
+            if ($id === null) {
+                return null;
+            }
+            $ids[] = $id;
+        }
+        return $ids;
     }
 
     /** @param array<string, mixed> $metadata */

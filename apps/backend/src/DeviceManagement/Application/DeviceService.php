@@ -6,6 +6,7 @@ namespace App\DeviceManagement\Application;
 
 use App\Education\Application\EducationAccess;
 use App\Education\Application\EducationStore;
+use App\Education\Application\Scope as EducationScope;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -26,18 +27,18 @@ final readonly class DeviceService
             'classrooms' => $this->pageOf(fn(): array => $this->store->classrooms(
                 $scope,
                 $offset,
-                empty($query['search']) ? null : self::text($query['search'], 80),
+                self::search($query['search'] ?? null),
                 ($query['archived'] ?? '') === '1',
             ), $offset),
             'devices' => $this->pageOf(fn(): array => $this->store->devices(
                 $scope,
                 $offset,
-                empty($query['classroomId']) ? null : self::uuid($query['classroomId']),
-                empty($query['status']) ? null : self::text($query['status'], 24),
-                empty($query['search']) ? null : self::text($query['search'], 80, false),
+                self::optionalUuid($query['classroomId'] ?? null),
+                ($query['status'] ?? '') === '' ? null : self::text($query['status'], 24),
+                self::search($query['search'] ?? null),
             ), $offset),
             'device' => $this->deviceDetail($scope, self::uuid($id)),
-            'device_sessions' => $this->pageOf(fn(): array => $this->store->deviceSessions($scope, self::uuid($id), $offset), $offset),
+            'device_sessions' => $this->pageOf(fn(): array => $this->sessions($scope, self::uuid($id), $offset), $offset),
             'device_commands' => $this->pageOf(fn(): array => $this->store->commands($scope, self::uuid($id), $offset), $offset),
             'device_events' => $this->pageOf(fn(): array => $this->store->deviceEvents($scope, self::uuid($id), $offset), $offset),
             default => throw new DeviceError(404, 'not_found'),
@@ -97,7 +98,7 @@ final readonly class DeviceService
                 'create_device',
                 fn(): array => $this->store->createDevice(
                     $scope,
-                    empty($body['classroomId']) ? null : self::uuid($body['classroomId']),
+                    self::optionalUuid($body['classroomId'] ?? null),
                     self::text($body['name'] ?? '', 160, false),
                     self::text($body['number'] ?? '', 40, false),
                 ),
@@ -108,7 +109,7 @@ final readonly class DeviceService
                 fn(): array => $this->store->updateDevice(
                     $scope,
                     self::uuid($id),
-                    empty($body['classroomId']) ? null : self::uuid($body['classroomId']),
+                    self::optionalUuid($body['classroomId'] ?? null),
                     self::text($body['name'] ?? '', 160, false),
                     self::text($body['number'] ?? '', 40, false),
                 ),
@@ -132,8 +133,47 @@ final readonly class DeviceService
     private function deviceDetail(Scope $scope, string $id): array
     {
         $device = $this->store->device($scope, $id) ?? throw new DeviceError(404, 'not_found');
-        return [...$device, 'sessions' => array_slice($this->store->deviceSessions($scope, $id), 0, 50),
-            ...$this->store->lifecycleDetails($scope, $id)];
+        $sessions = array_slice($this->sessions($scope, $id, 0), 0, 50);
+        $details = $this->store->lifecycleDetails($scope, $id);
+        if (!in_array($details['activeSession']['id'] ?? null, array_column($sessions, 'id'), true)) {
+            $details['progress'] = null;
+        }
+        return [...$device, 'sessions' => $sessions, ...$details];
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function sessions(Scope $scope, string $deviceId, int $offset): array
+    {
+        $ids = $this->store->deviceSessionStudentIds($scope, $deviceId);
+        $students = $this->visibleStudents($scope, $ids);
+        // Filter before LIMIT/OFFSET so pagination never counts hidden students.
+        $sessions = $this->store->deviceSessions($scope, $deviceId, array_keys($students), $offset);
+        $visible = [];
+        foreach ($sessions as $session) {
+            $student = $students[(string) $session['studentId']] ?? throw new DeviceError(403, 'access_denied');
+            $visible[] = [...$session, 'studentPersonId' => $student['personId'], 'studentName' => $student['name']];
+        }
+        return $visible;
+    }
+
+    /**
+     * @param list<string> $ids
+     * @return array<string,array{personId:string,name:string}>
+     */
+    private function visibleStudents(Scope $scope, array $ids, bool $requireStudent = false): array
+    {
+        $educationScope = new EducationScope(
+            $scope->organizationId,
+            $scope->accountId,
+            $scope->personId,
+            $scope->locale,
+            $scope->timezone,
+        );
+        $students = $this->educationStore->studentPersonIds($educationScope, $ids);
+        if ($requireStudent && $students === []) {
+            throw new DeviceError(404, 'not_found');
+        }
+        return $this->educationAccess->visibleStudents($students, $scope->organizationId);
     }
 
     /** @return array<string,mixed> */
@@ -156,25 +196,13 @@ final readonly class DeviceService
      */
     private function startSession(Scope $scope, string $deviceId, array $body): array
     {
-        $studentId = self::uuid($body['studentId'] ?? null);
-        $educationScope = new \App\Education\Application\Scope(
-            $scope->organizationId,
-            $scope->accountId,
-            $scope->personId,
-            $scope->locale,
-            $scope->timezone,
-        );
-        $student = $this->educationStore->student($educationScope, $studentId) ?? throw new DeviceError(404, 'not_found');
-        $personId = (string) $student['personId'];
-        if (!$this->educationAccess->member($personId, $scope->organizationId)
-            || !$this->educationAccess->resourceAllowed($personId, 'student', $studentId)) {
-            throw new DeviceError(403, 'access_denied');
-        }
-        $name = $this->educationAccess->personName($personId) ?? '';
+        $studentId = strtolower(self::uuid($body['studentId'] ?? null));
+        $student = $this->visibleStudents($scope, [$studentId], requireStudent: true)[$studentId]
+            ?? throw new DeviceError(403, 'access_denied');
         return $this->mutations->run(
             $scope,
             'start_session',
-            fn(): array => $this->store->startSession($scope, $deviceId, $studentId, ['personId' => $personId, 'name' => $name], self::stateVersion($body)),
+            fn(): array => $this->store->startSession($scope, $deviceId, $studentId, $student, self::stateVersion($body)),
         );
     }
 
@@ -281,7 +309,14 @@ final readonly class DeviceService
     private static function decodeCommand(array $command): array
     {
         $payload = is_string($command['payload'] ?? null) ? json_decode((string) $command['payload'], true) : ($command['payload'] ?? null);
-        return [...$command, 'payload' => is_array($payload) ? $payload : []];
+        $payload = is_array($payload) ? $payload : [];
+        // Commands queued before this projection may still carry a redundant person ID.
+        $fields = match ($command['kind']) {
+            'start_session' => ['sessionId', 'studentId'],
+            'end_session' => ['sessionId'],
+            default => null,
+        };
+        return [...$command, 'payload' => $fields === null ? $payload : array_intersect_key($payload, array_flip($fields))];
     }
 
     public function agentSessionEnd(string $deviceId, string $sessionId, array $body): array
@@ -304,10 +339,22 @@ final readonly class DeviceService
     private static function text(mixed $value, int $maximum, bool $required = true): string
     {
         if (!is_string($value) || trim($value) === '' && $required
-            || strlen($value) > $maximum || preg_match('/[\x00-\x1F\x7F]/', $value) === 1) {
+            || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value, 'UTF-8') > $maximum
+            || preg_match('/[\x00-\x1F\x7F]/', $value) === 1) {
             throw new DeviceError(422, 'invalid_input');
         }
         return trim($value);
+    }
+
+    private static function optionalUuid(mixed $value): ?string
+    {
+        return $value === null || $value === '' ? null : self::uuid($value);
+    }
+
+    private static function search(mixed $value): ?string
+    {
+        $text = self::text($value ?? '', 80, false);
+        return $text === '' ? null : $text;
     }
 
     private static function uuid(mixed $value): string

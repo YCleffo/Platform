@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Platform Education Parent and Family",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Core authentication with a distinct parent scope. Family evidence and login identity are separate. Existing guardian relationships migrate to pending. Revocation is effective on next request. 72-hour one-time 256-bit invitations store only SHA-256 digests. All mutations audit and preserve educational history."
   },
   "servers": [
@@ -405,6 +405,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result, current Core identity and persisted authorization checked.",
             "headers": {
@@ -524,6 +527,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result, current Core identity and persisted authorization checked.",
             "headers": {
@@ -661,6 +667,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result, current Core identity and persisted authorization checked.",
             "headers": {
@@ -806,6 +815,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result, current Core identity and persisted authorization checked.",
             "headers": {
@@ -933,6 +945,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result, current Core identity and persisted authorization checked.",
             "headers": {
@@ -1044,6 +1059,9 @@
           { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "File bytes with the stored content type.",
             "headers": {
@@ -1098,6 +1116,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result, current Core identity and persisted authorization checked.",
             "headers": {
@@ -1216,6 +1237,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result, current Core identity and persisted authorization checked.",
             "headers": {
@@ -1335,6 +1359,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result, current Core identity and persisted authorization checked.",
             "headers": {
@@ -1451,6 +1478,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "201": {
             "description": "Private result, current Core identity and persisted authorization checked.",
             "headers": {
@@ -1607,6 +1637,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result, current Core identity and persisted authorization checked.",
             "headers": {
@@ -1734,6 +1767,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result, current Core identity and persisted authorization checked.",
             "headers": {
@@ -1886,6 +1922,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result, current Core identity and persisted authorization checked.",
             "headers": {
@@ -2027,6 +2066,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result, current Core identity and persisted authorization checked.",
             "headers": {
@@ -2168,6 +2210,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result, current Core identity and persisted authorization checked.",
             "headers": {
@@ -2309,6 +2354,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
           "200": {
             "description": "Private result, current Core identity and persisted authorization checked.",
             "headers": {
@@ -2424,6 +2472,11 @@
     }
   },
   "components": {
+    "responses": {
+      "InvalidOrganization": {
+        "description": "The validation.failed error includes conflicting_organization_context or invalid_organization_context under error.meta (educationCode, parentCode)."
+      }
+    },
     "securitySchemes": {
       "CoreBearer": {
         "type": "http",
@@ -2432,9 +2485,10 @@
     },
     "parameters": {
       "Organization": {
+        "name": "X-Platform-Organization",
         "in": "header",
-        "name": "X-Education-Organization",
         "required": true,
+        "description": "Current organization UUID. X-Education-Organization is accepted for compatibility. All supplied organization values must agree. Access requires an active session and the appropriate membership.",
         "schema": {
           "type": "string",
           "format": "uuid"

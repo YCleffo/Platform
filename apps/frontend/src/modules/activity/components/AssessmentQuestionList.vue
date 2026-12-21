@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { actT } from '@/modules/activity/activityI18n';
 import { QUESTION_TYPES, type AssessmentQuestion } from '../assessmentTypes';
@@ -21,30 +23,36 @@ const emit = defineEmits<{
 
 <template>
   <div class="edu-question-list">
-    <div class="edu-questions-toolbar">
-      <div class="edu-questions-toolbar__summary">
-        <strong>{{ questions.length }}</strong>
-        {{ actT('questionsCount') }} ·
-        <strong>{{ totalPoints }}</strong>
-        {{ actT('score') }}
-      </div>
-      <AppButton
+    <AppToolbar>
+      <template #start>
+        <p>
+          <strong>{{ questions.length }}</strong>
+          {{ actT('questionsCount') }} ·
+          <strong>{{ totalPoints }}</strong>
+          {{ actT('score') }}
+        </p>
+      </template>
+      <template
         v-if="!isReadOnly"
-        type="button"
-        @click="emit('openBank')"
-        variant="secondary"
-        size="s"
+        #actions
       >
-        + {{ actT('importFromBank') }}
-      </AppButton>
-    </div>
+        <AppButton
+          type="button"
+          @click="emit('openBank')"
+          variant="secondary"
+          size="s"
+          leading-icon="plus"
+        >
+          {{ actT('importFromBank') }}
+        </AppButton>
+      </template>
+    </AppToolbar>
 
-    <AppCard
+    <AppContentState
       v-if="questions.length === 0"
-      stacked
-    >
-      <p>{{ actT('noQuestionsYet') }}</p>
-    </AppCard>
+      :empty="actT('noQuestionsYet')"
+      compact
+    />
 
     <AssessmentQuestionCard
       v-for="(q, idx) in questions"
@@ -84,15 +92,6 @@ const emit = defineEmits<{
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
-}
-
-.edu-questions-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-4) 0;
 }
 
 .edu-add-palette__title {

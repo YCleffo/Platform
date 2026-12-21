@@ -1,4 +1,3 @@
-import { createSHA256 } from 'hash-wasm';
 import { NetworkError } from './errors';
 
 interface BinaryRequest {
@@ -76,16 +75,24 @@ export function sendBinary(
   });
 }
 
+/** Load the streaming implementation only when a transfer actually needs it. */
+export async function createTransferHash(signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const { createSHA256 } = await import('hash-wasm');
+  signal?.throwIfAborted();
+  const hash = await createSHA256();
+  signal?.throwIfAborted();
+  return hash.init();
+}
+
 /** Hash chunks incrementally to avoid a second, whole-file allocation. */
 export async function hashBlobSha256(
   blob: Blob,
   signal?: AbortSignal,
   onProgress?: (loaded: number) => void,
 ): Promise<string> {
-  signal?.throwIfAborted();
-  const hash = await createSHA256();
+  const hash = await createTransferHash(signal);
   const chunkSize = 4 * 1024 * 1024;
-  hash.init();
   for (let offset = 0; offset < blob.size; offset += chunkSize) {
     signal?.throwIfAborted();
     const chunk = await blob.slice(offset, offset + chunkSize).arrayBuffer();

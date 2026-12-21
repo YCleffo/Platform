@@ -5,6 +5,7 @@ import { useAdminResourceConfigs } from './adminConfigs';
 import ResourceTable from './workbench/ResourceTable.vue';
 import RbacMatrixView from './rbac/RbacMatrixView.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 
 const { t } = useI18n();
@@ -29,6 +30,9 @@ function selectTab(value: string): void {
     class="admin-tabs"
     width="full"
   >
+    <template #header>
+      <AppPageHeader :title="t('admin.rbac')" />
+    </template>
     <AppTabs
       :model-value="tab"
       :items="tabs"
@@ -40,6 +44,7 @@ function selectTab(value: string): void {
         <ResourceTable
           v-else
           :config="value === 'roles' ? rolesConfig : permissionsConfig"
+          :heading-level="2"
         />
       </template>
     </AppTabs>

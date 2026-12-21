@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { educationStatusVariant } from './status';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
@@ -15,6 +16,7 @@ import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppMetadataList from '@/shared/ui/surfaces/AppMetadataList.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppTableToolbar from '@/shared/ui/data/AppTableToolbar.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
@@ -87,7 +89,12 @@ const sortedLessons = computed(() => {
 });
 
 const resultColumns = computed<AppDataTableColumn<JournalStudentResult>[]>(() => [
-  { key: 'name', label: t('education.students'), mobile: 'primary' },
+  {
+    key: 'name',
+    label: t('education.students'),
+    mobile: 'primary',
+    value: (row) => personLabel(row.name),
+  },
   { key: 'status', label: t('education.results') },
   { key: 'attendance', label: t('education.attendance') },
 ]);
@@ -222,477 +229,485 @@ function exportGradebookCsv(): void {
 }
 </script>
 <template>
-  <AppToolbar
-    v-if="showFilters"
-    :label="t('education.journal')"
-  >
-    <template #filters>
-      <EducationStudentPicker
-        id="education-journal-student"
-        v-model="studentId"
-        :label="t('education.students')"
-        :group-id="id"
-        :all-label="t('education.allStudents')"
-        :historical="historicalRoster"
-      />
-    </template>
-    <template
-      v-if="data?.items.length"
-      #actions
-    >
-      <AppButton
-        icon="download"
-        :label="t('education.exportCsv')"
-        variant="secondary"
-        @click="exportGradebookCsv"
-      />
-    </template>
-  </AppToolbar>
-  <AppDisclosure
-    v-if="showFilters"
-    :label="t('education.journalFilters')"
-  >
-    <AppFormPage
-      width="full"
-      :show-actions="false"
-      :submit-disabled="periodInvalid"
-      @submit="refresh"
-    >
-      <AppDropdown
-        v-if="compact"
-        id="education-journal-preset"
-        :model-value="activeQuarter"
-        :options="quarterTabs.map(({ value, label }) => ({ value, label }))"
-        :label="t('education.date')"
-        show-label
-        @update:model-value="(value) => onQuarter(String(value))"
-      />
-      <AppTabs
-        v-else
-        :model-value="activeQuarter"
-        :items="quarterTabs"
-        :label="t('education.date')"
-        size="s"
-        @update:model-value="onQuarter"
-      />
-      <AppToolbar :label="t('education.journalFilters')">
-        <template #filters>
-          <AppDateRangeField
-            id="education-journal"
-            v-model:from="from"
-            v-model:to="to"
-            :from-label="t('education.periodFrom')"
-            :to-label="t('education.periodTo')"
-            :invalid="periodInvalid"
-          />
-          <AppDropdown
-            v-model="programId"
-            :label="t('education.program')"
-            :options="[{ value: '', label: t('education.filterAll') }, ...programChoices]"
-            show-label
-          />
-          <AppDropdown
-            v-model="resultStatus"
-            :label="t('education.results')"
-            :options="[
-              { value: '', label: t('education.filterAll') },
-              ...['pending', 'mastered', 'developing', 'needs_support'].map((value) => ({
-                value,
-                label: statusLabel(value),
-              })),
-            ]"
-            show-label
-          />
-        </template>
-        <template #actions>
-          <AppButton
-            leading-icon="restart"
-            type="submit"
-            :disabled="periodInvalid"
-            variant="secondary"
-          >
-            {{ t('education.refresh') }}
-          </AppButton>
-          <AppButton
-            v-if="hasFilters"
-            type="button"
-            variant="ghost"
-            @click="resetFilters"
-          >
-            {{ t('education.resetFilters') }}
-          </AppButton>
-        </template>
-      </AppToolbar>
-    </AppFormPage>
-  </AppDisclosure>
-  <AppContentState
-    :loading="loading && !data"
-    v-bind="stateError(error)"
-    :loading-variant="showMatrix ? 'table' : 'list'"
-    retry
-    @retry="refresh"
-  />
-  <AppContentState
-    v-if="programs.error.value"
-    v-bind="stateError(programs.error.value)"
-    retry
-    @retry="programs.refresh"
-  />
-  <template v-if="data">
+  <AppPage embedded>
     <AppToolbar
-      v-if="!compact && data.items.length"
+      v-if="showFilters"
       :label="t('education.journal')"
     >
-      <template #start>
-        <AppTabs
-          :model-value="viewMode"
-          :items="viewTabs"
-          :label="t('education.journal')"
-          size="s"
-          @update:model-value="onViewMode"
+      <template #filters>
+        <EducationStudentPicker
+          id="education-journal-student"
+          v-model="studentId"
+          :label="t('education.students')"
+          :group-id="id"
+          :all-label="t('education.allStudents')"
+          :historical="historicalRoster"
         />
       </template>
       <template
-        v-if="showMatrix"
+        v-if="data?.items.length"
         #actions
       >
-        <AppTabs
-          :model-value="studentFilterMode"
-          :items="studentFilterTabs"
-          :label="t('education.students')"
-          size="s"
-          @update:model-value="onStudentFilter"
+        <AppButton
+          icon="download"
+          :label="t('education.exportCsv')"
+          variant="secondary"
+          @click="exportGradebookCsv"
         />
       </template>
     </AppToolbar>
-
-    <AppTableToolbar
-      :pagination="{ offset, limit: 50, total: null, nextOffset: data.nextOffset, loading }"
-      @update:offset="goToPage"
+    <AppDisclosure
+      v-if="showFilters"
+      :label="t('education.journalFilters')"
+    >
+      <AppFormPage
+        width="full"
+        :show-actions="false"
+        :submit-disabled="periodInvalid"
+        @submit="refresh"
+      >
+        <AppDropdown
+          v-if="compact"
+          id="education-journal-preset"
+          :model-value="activeQuarter"
+          :options="quarterTabs.map(({ value, label }) => ({ value, label }))"
+          :label="t('education.date')"
+          show-label
+          @update:model-value="(value) => onQuarter(String(value))"
+        />
+        <AppTabs
+          v-else
+          :model-value="activeQuarter"
+          :items="quarterTabs"
+          :label="t('education.date')"
+          size="s"
+          @update:model-value="onQuarter"
+        />
+        <AppToolbar :label="t('education.journalFilters')">
+          <template #filters>
+            <AppDateRangeField
+              id="education-journal"
+              v-model:from="from"
+              v-model:to="to"
+              :from-label="t('education.periodFrom')"
+              :to-label="t('education.periodTo')"
+              :invalid="periodInvalid"
+            />
+            <AppDropdown
+              v-model="programId"
+              :label="t('education.program')"
+              :options="[{ value: '', label: t('education.filterAll') }, ...programChoices]"
+              show-label
+            />
+            <AppDropdown
+              v-model="resultStatus"
+              :label="t('education.results')"
+              :options="[
+                { value: '', label: t('education.filterAll') },
+                ...['pending', 'mastered', 'developing', 'needs_support'].map((value) => ({
+                  value,
+                  label: statusLabel(value),
+                })),
+              ]"
+              show-label
+            />
+          </template>
+          <template #actions>
+            <AppButton
+              leading-icon="restart"
+              type="submit"
+              :disabled="periodInvalid"
+              variant="secondary"
+            >
+              {{ t('education.refresh') }}
+            </AppButton>
+            <AppButton
+              v-if="hasFilters"
+              type="button"
+              variant="ghost"
+              @click="resetFilters"
+            >
+              {{ t('education.resetFilters') }}
+            </AppButton>
+          </template>
+        </AppToolbar>
+      </AppFormPage>
+    </AppDisclosure>
+    <AppContentState
+      :loading="loading && !data"
+      v-bind="stateError(error)"
+      :loading-variant="showMatrix ? 'table' : 'list'"
+      retry
+      @retry="refresh"
     />
     <AppContentState
-      v-if="!data.items.length"
-      :empty="t('education.noJournal')"
-      :search-empty="
-        hasFilters
-          ? t(from || to ? 'education.noJournalPeriod' : 'education.noSearchResults')
-          : null
-      "
-      :allow-global-search="false"
-      @clear-search="resetFilters"
-    >
-      <template #empty-action>
-        <AppButton
-          icon="restart"
-          :label="t('education.refresh')"
-          :loading="loading"
-          show-label
-          variant="secondary"
-          @click="refresh"
-        />
-      </template>
-    </AppContentState>
+      v-if="programs.error.value"
+      v-bind="stateError(programs.error.value)"
+      retry
+      @retry="programs.refresh"
+    />
+    <template v-if="data">
+      <AppToolbar
+        v-if="!compact && data.items.length"
+        :label="t('education.journal')"
+      >
+        <template #start>
+          <AppTabs
+            :model-value="viewMode"
+            :items="viewTabs"
+            :label="t('education.journal')"
+            size="s"
+            @update:model-value="onViewMode"
+          />
+        </template>
+        <template
+          v-if="showMatrix"
+          #actions
+        >
+          <AppTabs
+            :model-value="studentFilterMode"
+            :items="studentFilterTabs"
+            :label="t('education.students')"
+            size="s"
+            @update:model-value="onStudentFilter"
+          />
+        </template>
+      </AppToolbar>
 
-    <AppDataTable
-      v-else-if="showMatrix"
-      table-class="edu-journal-matrix"
-      :label="t('education.journalTable')"
-      sticky-first-column
-    >
-      <template #structure>
-        <caption class="visually-hidden">
-          {{ t('education.journalDescription') }}
-        </caption>
-        <thead>
-          <tr>
-            <th
-              scope="col"
-              class="edu-journal-matrix__person"
-            >
-              {{ t('education.students') }}
-            </th>
-            <th
-              v-for="entry in sortedLessons"
-              :key="entry.id"
-              scope="col"
-            >
-              <RouterLink
-                :to="`/lessons/${entry.id}/results`"
-                class="edu-journal__col-header"
+      <AppTableToolbar
+        :pagination="{ offset, limit: 50, total: null, nextOffset: data.nextOffset, loading }"
+        @update:offset="goToPage"
+      />
+      <AppContentState
+        v-if="!data.items.length"
+        :empty="t('education.noJournal')"
+        :search-empty="
+          hasFilters
+            ? t(from || to ? 'education.noJournalPeriod' : 'education.noSearchResults')
+            : null
+        "
+        :allow-global-search="false"
+        @clear-search="resetFilters"
+      >
+        <template #empty-action>
+          <AppButton
+            icon="restart"
+            :label="t('education.refresh')"
+            :loading="loading"
+            show-label
+            variant="secondary"
+            @click="refresh"
+          />
+        </template>
+      </AppContentState>
+
+      <AppDataTable
+        v-else-if="showMatrix"
+        table-class="edu-journal-matrix"
+        :label="t('education.journalTable')"
+        sticky-first-column
+      >
+        <template #structure>
+          <caption class="visually-hidden">
+            {{ t('education.journalDescription') }}
+          </caption>
+          <thead>
+            <tr>
+              <th
+                scope="col"
+                class="edu-journal-matrix__person"
               >
-                <span class="edu-journal__col-date">{{ date(entry.startsAt) }}</span>
-                <span
-                  class="edu-journal__col-topic"
-                  :title="entry.report?.topic || entry.title"
+                {{ t('education.students') }}
+              </th>
+              <th
+                v-for="entry in sortedLessons"
+                :key="entry.id"
+                scope="col"
+              >
+                <RouterLink
+                  :to="`/lessons/${entry.id}/results`"
+                  class="edu-journal__col-header"
                 >
-                  {{ entry.report?.topic || entry.title }}
-                </span>
-              </RouterLink>
-            </th>
-            <th
-              scope="col"
-              class="edu-journal-matrix__number"
+                  <span class="edu-journal__col-date">{{ date(entry.startsAt) }}</span>
+                  <span
+                    class="edu-journal__col-topic"
+                    :title="entry.report?.topic || entry.title"
+                  >
+                    {{ entry.report?.topic || entry.title }}
+                  </span>
+                </RouterLink>
+              </th>
+              <th
+                scope="col"
+                class="edu-journal-matrix__number"
+              >
+                {{ t('education.mastered') }}
+              </th>
+              <th
+                scope="col"
+                class="edu-journal-matrix__number"
+              >
+                {{ t('education.attendanceRate') }}
+              </th>
+              <th
+                scope="col"
+                class="edu-journal-matrix__number"
+              >
+                {{ t('education.absences') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="student in filteredRoster"
+              :key="student.id"
             >
-              {{ t('education.mastered') }}
-            </th>
-            <th
-              scope="col"
-              class="edu-journal-matrix__number"
-            >
-              {{ t('education.attendanceRate') }}
-            </th>
-            <th
-              scope="col"
-              class="edu-journal-matrix__number"
-            >
-              {{ t('education.absences') }}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="student in filteredRoster"
-            :key="student.id"
-          >
-            <th
-              scope="row"
-              class="edu-journal-matrix__person"
-            >
-              <strong>{{ student.name ?? student.id }}</strong>
-            </th>
-            <td
-              v-for="entry in sortedLessons"
-              :key="entry.id"
-              class="edu-journal-matrix__number"
-            >
-              <template v-if="studentLessonResult(entry.results, student.id)">
-                <AppButton
-                  size="s"
-                  variant="ghost"
-                  :aria-label="t('education.journalResultDetails', { student: student.name })"
-                  @click="openResult(entry, student.id)"
-                >
-                  <AppBadge
+              <th
+                scope="row"
+                class="edu-journal-matrix__person"
+              >
+                <strong>{{ personLabel(student.name) }}</strong>
+              </th>
+              <td
+                v-for="entry in sortedLessons"
+                :key="entry.id"
+                class="edu-journal-matrix__number"
+              >
+                <template v-if="studentLessonResult(entry.results, student.id)">
+                  <AppButton
                     size="s"
-                    :variant="
-                      educationStatusVariant(
-                        resultStatusTone(studentLessonResult(entry.results, student.id)!.status),
-                      )
+                    variant="ghost"
+                    :aria-label="
+                      t('education.journalResultDetails', { student: personLabel(student.name) })
                     "
+                    @click="openResult(entry, student.id)"
                   >
-                    {{ statusLabel(studentLessonResult(entry.results, student.id)!.status) }}
-                  </AppBadge>
-                </AppButton>
-                <p class="app-secondary-text">
-                  {{ attendanceLabel(studentLessonResult(entry.results, student.id)!.attendance) }}
-                </p>
-              </template>
-              <span
-                v-else
-                class="app-secondary-text"
-              >
-                {{ t('education.noParticipation') }}
-              </span>
-              <template
-                v-for="homework in entry.homeworkResults"
-                :key="homework.submissionId"
-              >
-                <div v-if="homework.studentId === student.id">
-                  <RouterLink
-                    :to="`/homework/submissions/${homework.submissionId}`"
-                    class="app-compact-link"
-                  >
-                    {{ homework.title }}
-                  </RouterLink>
-                </div>
-              </template>
-            </td>
-            <td class="edu-journal-matrix__number">
-              {{ studentStats(student.id).mastered }}
-            </td>
-            <td class="edu-journal-matrix__number">
-              <span class="app-secondary-text">
-                {{ percent(studentStats(student.id).percent) }}
-              </span>
-            </td>
-            <td class="edu-journal-matrix__number">
-              <span
-                class="app-secondary-text edu-journal__absences"
-                :class="{
-                  'edu-journal__absences--alert': studentStats(student.id).absences > 0,
-                }"
-              >
-                {{ studentStats(student.id).absences }}
-              </span>
-            </td>
-          </tr>
-        </tbody>
-        <tfoot>
-          <tr>
-            <th
-              scope="row"
-              class="edu-journal-matrix__person"
-            >
-              {{ t('education.journalPageSummary') }}
-            </th>
-            <td
-              v-for="entry in sortedLessons"
-              :key="entry.id"
-              class="edu-journal-matrix__number"
-            >
-              <div class="edu-journal__summary-cell">
-                <span class="app-secondary-text">
-                  {{ percent(lessonSummary.get(entry.id)?.percent ?? null) }}
+                    <AppBadge
+                      size="s"
+                      :variant="
+                        educationStatusVariant(
+                          resultStatusTone(studentLessonResult(entry.results, student.id)!.status),
+                        )
+                      "
+                    >
+                      {{ statusLabel(studentLessonResult(entry.results, student.id)!.status) }}
+                    </AppBadge>
+                  </AppButton>
+                  <p class="app-secondary-text">
+                    {{
+                      attendanceLabel(studentLessonResult(entry.results, student.id)!.attendance)
+                    }}
+                  </p>
+                </template>
+                <span
+                  v-else
+                  class="app-secondary-text"
+                >
+                  {{ t('education.noParticipation') }}
                 </span>
-              </div>
-            </td>
-            <td class="edu-journal-matrix__number">
-              {{ visibleStats.mastered }}
-            </td>
-            <td class="edu-journal-matrix__number">
-              <span class="app-secondary-text">{{ percent(visibleStats.percent) }}</span>
-            </td>
-            <td class="edu-journal-matrix__number">
-              <span class="app-secondary-text">
-                {{ visibleStats.absences }}
-              </span>
-            </td>
-          </tr>
-        </tfoot>
-      </template>
-    </AppDataTable>
+                <template
+                  v-for="homework in entry.homeworkResults"
+                  :key="homework.submissionId"
+                >
+                  <div v-if="homework.studentId === student.id">
+                    <RouterLink
+                      :to="`/homework/submissions/${homework.submissionId}`"
+                      class="app-compact-link"
+                    >
+                      {{ homework.title }}
+                    </RouterLink>
+                  </div>
+                </template>
+              </td>
+              <td class="edu-journal-matrix__number">
+                {{ studentStats(student.id).mastered }}
+              </td>
+              <td class="edu-journal-matrix__number">
+                <span class="app-secondary-text">
+                  {{ percent(studentStats(student.id).percent) }}
+                </span>
+              </td>
+              <td class="edu-journal-matrix__number">
+                <span
+                  class="app-secondary-text edu-journal__absences"
+                  :class="{
+                    'edu-journal__absences--alert': studentStats(student.id).absences > 0,
+                  }"
+                >
+                  {{ studentStats(student.id).absences }}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <th
+                scope="row"
+                class="edu-journal-matrix__person"
+              >
+                {{ t('education.journalPageSummary') }}
+              </th>
+              <td
+                v-for="entry in sortedLessons"
+                :key="entry.id"
+                class="edu-journal-matrix__number"
+              >
+                <div class="edu-journal__summary-cell">
+                  <span class="app-secondary-text">
+                    {{ percent(lessonSummary.get(entry.id)?.percent ?? null) }}
+                  </span>
+                </div>
+              </td>
+              <td class="edu-journal-matrix__number">
+                {{ visibleStats.mastered }}
+              </td>
+              <td class="edu-journal-matrix__number">
+                <span class="app-secondary-text">{{ percent(visibleStats.percent) }}</span>
+              </td>
+              <td class="edu-journal-matrix__number">
+                <span class="app-secondary-text">
+                  {{ visibleStats.absences }}
+                </span>
+              </td>
+            </tr>
+          </tfoot>
+        </template>
+      </AppDataTable>
 
-    <AppPageSection
-      v-for="entry in showMatrix ? [] : data.items"
-      :key="entry.id"
-      :title="entry.title"
-      padding="compact"
+      <AppPageSection
+        v-for="entry in showMatrix ? [] : data.items"
+        :key="entry.id"
+        :title="entry.title"
+        padding="compact"
+      >
+        <template #actions>
+          <AppButton
+            :to="`/lessons/${entry.id}/results`"
+            variant="secondary"
+          >
+            {{ t('education.openLesson') }}
+          </AppButton>
+        </template>
+        <p class="app-secondary-text">
+          {{ date(entry.startsAt) }} · {{ time(entry.startsAt) }} – {{ time(entry.endsAt) }}
+        </p>
+        <AppDataTable
+          :columns="resultColumns"
+          :rows="entry.results"
+          row-key="studentId"
+          :label="t('education.results')"
+          :empty="t('education.noLessonResults')"
+          mobile-layout="list"
+        >
+          <template #cell-status="{ row }">
+            <AppBadge
+              size="s"
+              :variant="educationStatusVariant(resultStatusTone(row.status))"
+            >
+              {{ statusLabel(row.status) }}
+            </AppBadge>
+          </template>
+          <template #cell-attendance="{ row }">
+            {{ attendanceLabel(row.attendance) }}
+          </template>
+          <template #actions="{ row }">
+            <AppButton
+              icon="eye"
+              :label="t('education.journalResultDetails', { student: personLabel(row.name) })"
+              variant="ghost"
+              size="s"
+              @click="openResult(entry, row.studentId)"
+            />
+          </template>
+        </AppDataTable>
+        <AppDisclosure
+          v-if="entry.report"
+          :label="t('education.lessonReport')"
+        >
+          <AppMetadataList
+            :items="[
+              { label: t('education.reportTopic'), value: entry.report.topic },
+              { label: t('education.reportSummary'), value: entry.report.summary, full: true },
+              ...(entry.report.teacherComment
+                ? [
+                    {
+                      label: t('education.teacherComment'),
+                      value: entry.report.teacherComment,
+                      full: true,
+                    },
+                  ]
+                : []),
+            ]"
+          />
+        </AppDisclosure>
+        <AppDisclosure
+          v-if="entry.homeworkResults?.length"
+          :label="t('education.homeworkJournalResults')"
+        >
+          <AppItemList flush>
+            <li
+              v-for="homework in entry.homeworkResults"
+              :key="homework.submissionId"
+              class="app-item-list__row"
+            >
+              <div class="app-item-list__main">
+                <RouterLink
+                  :to="`/homework/submissions/${homework.submissionId}`"
+                  class="app-compact-link"
+                >
+                  {{ homework.title }}
+                </RouterLink>
+                <p class="app-secondary-text">{{ personLabel(homework.name) }}</p>
+                <p v-if="homework.comment">{{ homework.comment }}</p>
+              </div>
+              <AppBadge
+                size="s"
+                :variant="
+                  educationStatusVariant(
+                    homework.resultStatus ? resultStatusTone(homework.resultStatus) : undefined,
+                  )
+                "
+              >
+                {{
+                  homework.resultStatus
+                    ? statusLabel(homework.resultStatus)
+                    : t('education.homeworkAccepted')
+                }}
+              </AppBadge>
+            </li>
+          </AppItemList>
+        </AppDisclosure>
+      </AppPageSection>
+    </template>
+    <HomeworkSummary
+      :group-id="id"
+      :student-id="studentId || undefined"
+      compact
+    />
+    <AppDialog
+      v-model="resultOpen"
+      :title="
+        t('education.journalResultDetails', { student: personLabel(selectedResult?.result.name) })
+      "
+      :description="selectedResult ? selectedResult.lesson.title : undefined"
+      size="s"
     >
-      <template #actions>
+      <AppMetadataList :items="selectedResultInfo" />
+      <p v-if="selectedResult?.result.comment">{{ selectedResult.result.comment }}</p>
+      <template #footer>
         <AppButton
-          :to="`/lessons/${entry.id}/results`"
+          v-if="selectedResult"
+          :to="{
+            path: `/lessons/${selectedResult.lesson.id}/results`,
+            hash: `#result-student-${selectedResult.result.studentId}`,
+          }"
           variant="secondary"
         >
           {{ t('education.openLesson') }}
         </AppButton>
       </template>
-      <p class="app-secondary-text">
-        {{ date(entry.startsAt) }} · {{ time(entry.startsAt) }} – {{ time(entry.endsAt) }}
-      </p>
-      <AppDataTable
-        :columns="resultColumns"
-        :rows="entry.results"
-        row-key="studentId"
-        :label="t('education.results')"
-        :empty="t('education.noLessonResults')"
-        mobile-layout="list"
-      >
-        <template #cell-status="{ row }">
-          <AppBadge
-            size="s"
-            :variant="educationStatusVariant(resultStatusTone(row.status))"
-          >
-            {{ statusLabel(row.status) }}
-          </AppBadge>
-        </template>
-        <template #cell-attendance="{ row }">
-          {{ attendanceLabel(row.attendance) }}
-        </template>
-        <template #actions="{ row }">
-          <AppButton
-            icon="eye"
-            :label="t('education.journalResultDetails', { student: row.name })"
-            variant="ghost"
-            size="s"
-            @click="openResult(entry, row.studentId)"
-          />
-        </template>
-      </AppDataTable>
-      <AppDisclosure
-        v-if="entry.report"
-        :label="t('education.lessonReport')"
-      >
-        <AppMetadataList
-          :items="[
-            { label: t('education.reportTopic'), value: entry.report.topic },
-            { label: t('education.reportSummary'), value: entry.report.summary, full: true },
-            ...(entry.report.teacherComment
-              ? [
-                  {
-                    label: t('education.teacherComment'),
-                    value: entry.report.teacherComment,
-                    full: true,
-                  },
-                ]
-              : []),
-          ]"
-        />
-      </AppDisclosure>
-      <AppDisclosure
-        v-if="entry.homeworkResults?.length"
-        :label="t('education.homeworkJournalResults')"
-      >
-        <AppItemList flush>
-          <li
-            v-for="homework in entry.homeworkResults"
-            :key="homework.submissionId"
-            class="app-item-list__row"
-          >
-            <div class="app-item-list__main">
-              <RouterLink
-                :to="`/homework/submissions/${homework.submissionId}`"
-                class="app-compact-link"
-              >
-                {{ homework.title }}
-              </RouterLink>
-              <p class="app-secondary-text">{{ homework.name }}</p>
-              <p v-if="homework.comment">{{ homework.comment }}</p>
-            </div>
-            <AppBadge
-              size="s"
-              :variant="
-                educationStatusVariant(
-                  homework.resultStatus ? resultStatusTone(homework.resultStatus) : undefined,
-                )
-              "
-            >
-              {{
-                homework.resultStatus
-                  ? statusLabel(homework.resultStatus)
-                  : t('education.homeworkAccepted')
-              }}
-            </AppBadge>
-          </li>
-        </AppItemList>
-      </AppDisclosure>
-    </AppPageSection>
-  </template>
-  <HomeworkSummary
-    :group-id="id"
-    :student-id="studentId || undefined"
-    compact
-  />
-  <AppDialog
-    v-model="resultOpen"
-    :title="t('education.journalResultDetails', { student: selectedResult?.result.name ?? '' })"
-    :description="selectedResult ? selectedResult.lesson.title : undefined"
-    size="s"
-  >
-    <AppMetadataList :items="selectedResultInfo" />
-    <p v-if="selectedResult?.result.comment">{{ selectedResult.result.comment }}</p>
-    <template #footer>
-      <AppButton
-        v-if="selectedResult"
-        :to="{
-          path: `/lessons/${selectedResult.lesson.id}/results`,
-          hash: `#result-student-${selectedResult.result.studentId}`,
-        }"
-        variant="secondary"
-      >
-        {{ t('education.openLesson') }}
-      </AppButton>
-    </template>
-  </AppDialog>
+    </AppDialog>
+  </AppPage>
 </template>
 <style scoped>
 .edu-journal-matrix th {

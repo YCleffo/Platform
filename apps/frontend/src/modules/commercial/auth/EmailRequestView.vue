@@ -54,11 +54,13 @@ async function submit(): Promise<void> {
     v-else
     :title="$t(flow.title)"
     :error="message"
+    :submitting="submitting"
     @submit="submit"
   >
     <template #form>
       <AppInput
         :id="flow.fieldId"
+        autofocus
         v-model="form.values.email"
         :label="$t('auth.email')"
         :error="form.errors.email ? $t(form.errors.email) : undefined"

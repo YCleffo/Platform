@@ -77,7 +77,7 @@ describe('Homework HTTP contract', () => {
       expect.objectContaining({
         method: 'POST',
         body: input,
-        headers: { 'X-Education-Organization': org, 'Cache-Control': 'no-store' },
+        headers: { 'X-Platform-Organization': org, 'Cache-Control': 'no-store' },
       }),
     );
     await homeworkApi.lifecycle(org, id, 'publish', 1);

@@ -57,6 +57,7 @@ Start with the project map if this is your first time here. For an existing inst
 - [Chats](architecture/CHAT_ARCHITECTURE.en.md).
 - [Media](architecture/MEDIA_ARCHITECTURE.en.md).
 - [Realtime](architecture/REALTIME_ARCHITECTURE.en.md).
+- [Workspace, search, operations and trash](architecture/WORKSPACE_ARCHITECTURE.en.md).
 - [Email delivery](architecture/COMMUNICATION.en.md).
 - [Notifications](architecture/NOTIFICATIONS.en.md).
 - [Presence](architecture/PRESENCE.en.md).

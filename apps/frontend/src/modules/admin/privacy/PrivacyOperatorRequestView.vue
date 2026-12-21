@@ -17,7 +17,7 @@ import {
   type PrivacyResponse,
   type PrivacyDeadline,
 } from '@/shared/api/core/privacy';
-import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
 import { ApiError } from '@/shared/api/errors';
 import { formatDateTime } from '@/shared/formatting/date';
 import { useAdminOperation } from '../useAdminOperation';
@@ -27,7 +27,9 @@ import { usePrivacyRequestLabel } from './usePrivacyRequestLabel';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import PrivacyRequestResponse from './PrivacyRequestResponse.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import PrivacyRequestStatus from './PrivacyRequestStatus.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import '../profile/privacy.css';
 const route = useRoute();
@@ -58,12 +60,19 @@ const blockId = ref('');
 const response = ref<PrivacyResponse | null>(null);
 const preview = ref(false);
 let responseController: AbortController | null = null;
+const canRead = computed(() => auth.can('core.privacy.requests.read'));
 const canManage = computed(() => auth.can('core.privacy.requests.manage'));
 const terminal = computed(() =>
   ['completed', 'partially_completed', 'cancelled', 'rejected'].includes(row.value?.status ?? ''),
 );
 const canAct = computed(
-  () => canManage.value && !busy.value && !loading.value && !uncertain.value && !error.value,
+  () =>
+    canRead.value &&
+    canManage.value &&
+    !busy.value &&
+    !loading.value &&
+    !uncertain.value &&
+    !error.value,
 );
 const correctionConfirmed = computed(() =>
   row.value?.deadlines.some((d) => d.code === 'confirmed_correction'),
@@ -75,7 +84,7 @@ function clear() {
   preview.value = false;
 }
 async function load(preserve = false, explicit = false) {
-  if (!auth.can('core.privacy.requests.read')) return;
+  if (!canRead.value) return;
   const request = reads.begin();
   const id = String(route.params.id ?? '');
   loading.value = true;
@@ -216,54 +225,74 @@ watch(
   },
   { immediate: true },
 );
+function clearContext(): void {
+  reads.begin();
+  actions.begin();
+  clear();
+  row.value = null;
+  blocks.value = [];
+  purposes.value = [];
+  operation.value = null;
+  notice.value = null;
+  executionId.value = null;
+  actionError.value = null;
+  error.value = null;
+  busy.value = false;
+  loading.value = false;
+  uncertain.value = false;
+}
+watch(coreAdminSessionEpoch, clearContext, { flush: 'sync' });
 watch(
-  coreAdminSessionEpoch,
-  () => {
-    reads.begin();
-    actions.begin();
-    clear();
-    row.value = null;
-    blocks.value = [];
-    purposes.value = [];
-    operation.value = null;
-    notice.value = null;
-    executionId.value = null;
-    actionError.value = null;
-    error.value = null;
+  canRead,
+  (allowed) => {
+    if (allowed) void load();
+    else clearContext();
   },
   { flush: 'sync' },
 );
 onBeforeUnmount(clear);
 </script>
 <template>
-  <section class="core-privacy">
-    <AppPageHeader
-      :title="row ? label('type', row.requestType) : $t('corePrivacy.details')"
-      :back-to="{ name: 'admin-privacy' }"
-      :back-label="$t('privacyOperator.back')"
-      size="m"
+  <AppEntityPage
+    class="core-privacy"
+    :title="canRead && row ? label('type', row.requestType) : $t('corePrivacy.details')"
+    :back-to="{ name: 'admin-privacy' }"
+    :back-label="$t('privacyOperator.back')"
+    header-size="m"
+    :access-denied="!canRead"
+    :loading="loading && !row"
+    :error="!row && error ? resolveErrorMessage(error) : null"
+    :error-kind="!row ? resolvePageErrorKind(error) : undefined"
+    @retry="load(true, true)"
+  >
+    <template
+      v-if="row"
+      #status
     >
-      <template #actions>
-        <AppButton
-          icon="restart"
-          :label="$t('corePrivacy.refresh')"
-          variant="secondary"
-          :loading="loading"
-          :disabled="loading || busy"
-          @click="load(true, true)"
-        />
-      </template>
-    </AppPageHeader>
-    <p
-      v-if="!auth.can('core.privacy.requests.read')"
-      role="alert"
-    >
-      {{ $t('errors.accessDenied') }}
-    </p>
+      <PrivacyRequestStatus :status="row.status" />
+    </template>
+    <template #actions>
+      <AppButton
+        v-if="row && canManage && allowedTransitions(row.status).length"
+        variant="secondary"
+        :disabled="!canAct"
+        @click="open('transition')"
+      >
+        {{ $t('privacyOperator.action_transition') }}
+      </AppButton>
+      <AppButton
+        icon="restart"
+        :label="$t('corePrivacy.refresh')"
+        variant="secondary"
+        :loading="loading"
+        :disabled="loading || busy"
+        @click="load(true, true)"
+      />
+    </template>
     <AppContentState
-      :loading="loading && !row"
-      :loading-lines="5"
-      :error="error ? resolveErrorMessage(error) : undefined"
+      v-if="row && error"
+      :error="resolveErrorMessage(error)"
+      compact
     />
     <AppCard
       v-if="notice"
@@ -291,16 +320,6 @@ onBeforeUnmount(clear);
           { label: $t('privacyOperator.subjectReference'), value: row.subjectPersonId },
         ]"
       >
-        <template #status-actions>
-          <AppButton
-            v-if="canManage && allowedTransitions(row.status).length"
-            variant="secondary"
-            :disabled="!canAct"
-            @click="open('transition')"
-          >
-            {{ $t('privacyOperator.action_transition') }}
-          </AppButton>
-        </template>
         <template #summary-footer>
           <p v-if="terminal">{{ $t('privacyOperator.terminalHint') }}</p>
         </template>
@@ -315,11 +334,10 @@ onBeforeUnmount(clear);
           </AppButton>
         </template>
       </PrivacyRequestDetails>
-      <AppCard
+      <AppPageSection
         v-if="row.requestType === 'correction' && !terminal"
-        class="core-privacy__card"
+        :title="$t('privacyOperator.correction')"
       >
-        <h3>{{ $t('privacyOperator.correction') }}</h3>
         <p>{{ $t('privacyOperator.correctionHint') }}</p>
         <div class="core-privacy__actions">
           <AppButton
@@ -339,12 +357,11 @@ onBeforeUnmount(clear);
             {{ $t('privacyOperator.action_correct') }}
           </AppButton>
         </div>
-      </AppCard>
-      <AppCard
+      </AppPageSection>
+      <AppPageSection
         v-if="row.requestType === 'processing_termination' && !terminal"
-        class="core-privacy__card"
+        :title="$t('privacyOperator.action_terminate')"
       >
-        <h3>{{ $t('privacyOperator.action_terminate') }}</h3>
         <p>{{ $t('privacyOperator.hint_terminate') }}</p>
         <AppButton
           v-if="canManage"
@@ -354,7 +371,7 @@ onBeforeUnmount(clear);
         >
           {{ $t('privacyOperator.action_terminate') }}
         </AppButton>
-      </AppCard>
+      </AppPageSection>
       <PrivacyRequestResponse
         v-if="responseKind(row)"
         v-model="preview"
@@ -362,8 +379,7 @@ onBeforeUnmount(clear);
         :response="response"
         :filename="`platform-privacy-${row.id}.json`"
       >
-        <AppCard class="core-privacy__card">
-          <h3>{{ $t('privacyOperator.response') }}</h3>
+        <AppPageSection :title="$t('privacyOperator.response')">
           <p>
             {{
               $t(
@@ -394,20 +410,21 @@ onBeforeUnmount(clear);
             {{ $t('privacyOperator.action_response') }}
           </AppButton>
           <p v-else-if="!row.intakeChannel">{{ $t('privacyOperator.onlineDelivery') }}</p>
-        </AppCard>
+        </AppPageSection>
       </PrivacyRequestResponse>
-      <AppCard class="core-privacy__card">
-        <div class="core-privacy__head">
-          <h3>{{ $t('privacyOperator.blocks') }}</h3>
+      <AppPageSection :title="$t('privacyOperator.blocks')">
+        <template
+          v-if="canManage && !terminal"
+          #actions
+        >
           <AppButton
-            v-if="canManage && !terminal"
             variant="secondary"
             :disabled="!canAct"
             @click="open('block')"
           >
             {{ $t('privacyOperator.action_block') }}
           </AppButton>
-        </div>
+        </template>
         <p>{{ $t('privacyOperator.blocksHint') }}</p>
         <p v-if="blocks.length === 0">{{ $t('privacyOperator.noBlocks') }}</p>
         <div
@@ -415,7 +432,9 @@ onBeforeUnmount(clear);
           :key="block.id"
           class="privacy-operator__block"
         >
-          <h3>{{ $t('privacyOperator.scope_' + block.scope_type) }}</h3>
+          <h3 class="privacy-operator__block-title">
+            {{ $t('privacyOperator.scope_' + block.scope_type) }}
+          </h3>
           <p>
             {{ block.reason_code }}
             <span v-if="block.purpose_code">· {{ block.purpose_code }}</span>
@@ -436,9 +455,11 @@ onBeforeUnmount(clear);
             {{ $t('privacyOperator.action_release') }}
           </AppButton>
         </div>
-      </AppCard>
+      </AppPageSection>
+    </template>
+    <template #overlays>
       <PrivacyOperationDialog
-        v-if="operation"
+        v-if="row && operation"
         :key="row.id + operation"
         v-model="dialogOpen"
         :kind="operation"
@@ -452,7 +473,7 @@ onBeforeUnmount(clear);
         @submit="execute"
       />
     </template>
-  </section>
+  </AppEntityPage>
 </template>
 <style scoped>
 .privacy-operator__block {
@@ -460,5 +481,13 @@ onBeforeUnmount(clear);
   gap: var(--space-8);
   padding-top: var(--space-16);
   border-top: var(--control-stroke) solid var(--border);
+}
+.privacy-operator__block-title {
+  font-size: var(--type-h3-size);
+  font-weight: var(--type-h3-weight);
+  letter-spacing: var(--type-h3-tracking);
+  line-height: var(--type-h3-line);
+  color: var(--text-1);
+  overflow-wrap: anywhere;
 }
 </style>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+import AppBreadcrumbs from '@/shared/ui/navigation/AppBreadcrumbs.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -7,7 +9,7 @@ import { useEducationI18n } from '../i18n';
 import type { StorageFile } from './storage';
 import StudentDocumentRow from './StudentDocumentRow.vue';
 
-defineProps<{
+const props = defineProps<{
   folder: string;
   childFolders: string[];
   visibleFiles: StorageFile[];
@@ -29,9 +31,23 @@ const emit = defineEmits<{
   'update:offset': [offset: number];
 }>();
 const { t } = useEducationI18n();
+const breadcrumbs = computed(() => {
+  const parts = props.folder ? props.folder.split('/') : [];
+  return [
+    { label: t('education.rootFolder'), action: () => emit('navigate', '') },
+    ...parts.map((part, index) => ({
+      label: part,
+      action: () => emit('navigate', parts.slice(0, index + 1).join('/')),
+    })),
+  ];
+});
 </script>
 
 <template>
+  <AppBreadcrumbs
+    :items="breadcrumbs"
+    location
+  />
   <AppButton
     v-if="folder"
     type="button"

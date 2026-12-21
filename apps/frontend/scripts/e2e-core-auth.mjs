@@ -211,8 +211,12 @@ try {
 
   // A real denied identity must not observe the preceding operator's warmed rows.
   await loginBrowser(accounts.operator);
+  await page.locator('#admin-totp:focus').waitFor();
+  await page.keyboard.insertText('123');
+  assert.equal(await page.locator('#admin-totp').inputValue(), '123');
   await page.locator('#admin-mfa-toggle-recovery').click();
-  await page.locator('#admin-recovery').fill(accounts.operator.recoveryCodes[1]); await submit();
+  await page.locator('#admin-recovery:focus').waitFor();
+  await page.keyboard.insertText(accounts.operator.recoveryCodes[1]); await submit();
   await page.waitForURL(url => url.pathname === '/admin');
   await page.locator('a[href="/admin/persons"]').first().click();
   await page.locator('table tbody tr').first().waitFor();

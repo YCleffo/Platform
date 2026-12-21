@@ -9,9 +9,13 @@ The typing trainer uses the `platform-typing` plugin in the [Activity Engine](AC
 - [typingEngine.ts](../../apps/frontend/src/modules/activity/typing/typingEngine.ts) splits text into graphemes with `Intl.Segmenter`, compares input against the exercise, and prepares chart data.
 - WPM is correct characters divided by five and then by elapsed minutes. Raw WPM uses all typed characters. Accuracy is the share of correct characters. Consistency is calculated from variation in WPM samples.
 - Speed and error samples are stored in `wpmSamples`. After completion, the UI reads the saved attempt result. `Tab` and `Shift+Tab` move focus without restarting the exercise.
+- The on-screen keyboard indicates physical RU/EN keys, Shift and Caps Lock, and reflects key presses. The server generates `keys`, `python` and `js` exercises alongside existing exercises. Programming exercises use the English keyboard layout.
+- In open practice, `repeatAttemptId` starts a fresh attempt with the server-stored exercise and configuration of the participant's own attempt from the active version. Assigned exercises retain their assignment restrictions.
 
 ## Server grading and rewards
 
 [TypingActivityPlugin](../../apps/backend/src/Activity/Infrastructure/Plugins/TypingActivityPlugin.php) recalculates metrics from the submitted text, saved exercise, and bounded duration. The chart and consistency value come from client telemetry. They do not prove authentic input, so the plugin returns `telemetryVerified: false`.
 
 The `typing.incentive` module setting controls the reward for a passing attempt in an eligible mode with at least 20 correct characters. The default award is 1 and the maximum positive value is 100. These are non-transferable practice points, not money. The result stores `incentiveCurrency` once, even if the submission is retried. [Reward rule](../../apps/backend/src/Activity/Application/TypingIncentive.php)
+
+The Records and statistics tab displays the personal best WPM, average speed, accuracy, consistency, number of published completed sessions and practice-point balance in the current organization. `GET /api/activity/analytics?pluginCode=platform-typing` computes all-time statistics from authorized results. The table and charts display the 30 latest results. Expired partial attempts appear in recent history under the existing Activity rules.

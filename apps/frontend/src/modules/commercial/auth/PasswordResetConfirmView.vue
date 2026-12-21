@@ -73,11 +73,13 @@ async function onSubmit(): Promise<void> {
     v-else
     :title="$t('auth.resetTitle')"
     :error="message"
+    :submitting="submitting"
     @submit="onSubmit"
   >
     <template #form>
       <AppPasswordInput
         id="reset-password"
+        autofocus
         v-model="form.values.password"
         :label="$t('auth.newPassword')"
         :error="form.errors.password ? $t(form.errors.password) : undefined"

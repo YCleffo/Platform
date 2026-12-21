@@ -14,7 +14,18 @@ export function activityLabelKey(code: string | null): string {
 }
 
 export type TypingMode =
-  'words' | 'sentences' | 'numbers' | 'code' | 'accuracy' | 'zen' | 'quote' | 'custom' | 'time';
+  | 'words'
+  | 'sentences'
+  | 'numbers'
+  | 'code'
+  | 'accuracy'
+  | 'zen'
+  | 'quote'
+  | 'custom'
+  | 'time'
+  | 'keys'
+  | 'python'
+  | 'js';
 
 export interface ActivityConfig {
   language?: ActivityLanguage;

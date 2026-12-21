@@ -7,6 +7,7 @@ namespace App\Tests\Classroom;
 use App\DeviceManagement\Application\DeviceError;
 use App\DeviceManagement\Application\Scope;
 use App\DeviceManagement\Infrastructure\PostgresDeviceStore;
+use App\DeviceManagement\Infrastructure\PostgresDeviceSyncAccess;
 use App\PlatformRuntime\RuntimeMigrationArtifact;
 use App\Storage\Application\Mutation;
 use App\Storage\Application\StorageError;
@@ -17,10 +18,7 @@ use App\Tests\Storage02\ObservedS3Objects;
 require_once dirname(__DIR__) . '/Storage02/ObservedS3Objects.php';
 use App\Storage\Infrastructure\PostgresStorageStore;
 use PHPUnit\Framework\TestCase;
-use Yiisoft\Cache\ArrayCache;
-use Yiisoft\Db\Cache\SchemaCache;
 use Yiisoft\Db\Pgsql\Connection;
-use Yiisoft\Db\Pgsql\Driver;
 use Yiisoft\Db\Transaction\TransactionInterface;
 
 /** Run explicitly against the separately created classroom02_test database only. */
@@ -38,19 +36,15 @@ final class ClassroomPostgresRegressionTest extends TestCase
 
     public static function setUpBeforeClass(): void
     {
-        self::assertSame('classroom02_test', getenv('CLASSROOM_TEST_DATABASE'), 'Explicit isolated database opt-in required.');
-        $host = getenv('DB_HOST') ?: '127.0.0.1';
-        $port = getenv('DB_PORT') ?: '5432';
-        self::$db = new Connection(new Driver("pgsql:host=$host;port=$port;dbname=classroom02_test", getenv('DB_USER') ?: '', getenv('DB_PASSWORD') ?: ''), new SchemaCache(new ArrayCache()));
-        self::assertSame('classroom02_test', self::$db->createCommand('SELECT current_database()')->queryScalar());
+        self::$db = require __DIR__ . '/isolated-connection.php';
         (new RuntimeMigrationArtifact(self::$db))->apply(true);
     }
 
     protected function setUp(): void
     {
         $this->transaction = self::$db->beginTransaction();
-        $this->devices = new PostgresDeviceStore(self::$db, allowTestAdapter: true);
-        $this->storage = new PostgresStorageStore(self::$db);
+        $this->storage = new PostgresStorageStore(self::$db, deviceSync: new PostgresDeviceSyncAccess(self::$db));
+        $this->devices = new PostgresDeviceStore(self::$db, allowTestAdapter: true, storage: $this->storage);
         $this->scope = new Scope($this->id(), $this->id(), $this->id(), 'en-US', 'UTC');
         $this->student = $this->id();
         self::$db->createCommand('INSERT INTO core.persons(id,given_name,family_name) VALUES(CAST(:id AS uuid),\'Student\',\'Regression\')', [':id' => $this->scope->personId])->execute();
@@ -92,6 +86,47 @@ final class ClassroomPostgresRegressionTest extends TestCase
             self::assertSame(409, $error->status);
         }
         self::assertSame(1, (int) self::$db->createCommand('SELECT count(*) FROM device_management.device_sessions WHERE device_id=CAST(:id AS uuid)', [':id' => $device])->queryScalar());
+    }
+
+    public function testMalformedOrContradictoryHeartbeatCannotOfferAnAssignment(): void
+    {
+        [$device, $classroom] = $this->enrolledDevice();
+        foreach ([
+            ['machineReady' => 'true'],
+            ['machineReady' => true, 'hasUnfinishedDocuments' => 'false'],
+            ['machineReady' => true, 'hasUnfinishedDocuments' => null],
+            ['machineReady' => true, 'sessionId' => $this->id()],
+        ] as $invalid) {
+            $this->devices->heartbeat($device, json_encode($invalid, JSON_THROW_ON_ERROR));
+            self::assertSame('OFFLINE', $this->devices->device($this->scope, $device)['status']);
+            self::assertSame([], $this->devices->devices($this->scope, 0, $classroom, 'AVAILABLE'));
+            self::assertNotContains('assign', $this->devices->lifecycleDetails($this->scope, $device)['availableActions']);
+            $this->deviceRejects('device_not_ready', fn() => $this->start($device));
+        }
+        // Older agents may omit optional fields. A current idle heartbeat reports a null session ID.
+        $this->devices->heartbeat($device, '{"machineReady":true}');
+        self::assertSame('AVAILABLE', $this->devices->device($this->scope, $device)['status']);
+        $this->devices->heartbeat($device, '{"machineReady":true,"sessionId":null,"hasUnfinishedDocuments":false}');
+        self::assertSame('AUTHORIZED', $this->start($device)['status']);
+    }
+
+    public function testUnacknowledgedCommandIsDeliveredOncePerRetryWindow(): void
+    {
+        [$device] = $this->enrolledDevice();
+        $this->ready($device);
+        $this->start($device);
+        [$command] = $this->devices->pendingCommands($device);
+        self::assertSame([], $this->devices->pendingCommands($device));
+        for ($round = 0; $round < 2; $round++) {
+            self::$db->createCommand(
+                "UPDATE device_management.device_commands SET delivered_at=now()-interval '31 seconds' WHERE id=CAST(:id AS uuid)",
+                [':id' => $command['id']],
+            )->execute();
+            self::assertSame([$command['id']], array_column($this->devices->pendingCommands($device), 'id'));
+            self::assertSame([], $this->devices->pendingCommands($device), 'Retry must start another delivery window.');
+        }
+        self::assertTrue($this->devices->acknowledgeCommand($device, $command['id'])['acknowledged']);
+        self::assertSame([], $this->devices->pendingCommands($device));
     }
 
     public function testIdleDeviceWithExpiredHeartbeatAppearsOfflineInListAndDetail(): void
@@ -200,6 +235,14 @@ final class ClassroomPostgresRegressionTest extends TestCase
         self::assertTrue($confirmation['confirmed']);
         self::assertSame($confirmation, $this->service->agentSync($device, ['version' => $confirmation['version'], 'entries' => []]));
         $finished = ['sessionEnded' => true, 'storageConfirmed' => true];
+        $withoutStorage = new PostgresDeviceStore(self::$db, allowTestAdapter: true);
+        $this->deviceRejects('storage_not_confirmed', fn() => $withoutStorage->transitionSession(
+            $device,
+            $session['id'],
+            'STORAGE_CONFIRMED',
+            $finished,
+        ));
+        self::assertSame('SYNCING_OUT', $this->devices->activeSession($device)['status']);
         foreach (['STORAGE_CONFIRMED', 'CLEANUP', 'CLOSED'] as $status) {
             $evidence = $finished + ['cleanupDone' => $status === 'CLOSED'];
             $result = $this->devices->transitionSession($device, $session['id'], $status, $evidence);
@@ -323,7 +366,9 @@ final class ClassroomPostgresRegressionTest extends TestCase
         self::assertSame(3, $restored['version']);
         $this->storageRejects('version_conflict', fn() => $this->service->uploadWithTicket($staleTicket['token'], $this->stream('stale device work'), hash('sha256', 'stale device work')));
         self::assertSame(hash('sha256', 'first version'), $this->storage->confirmedManifest($this->storageScope)['entries'][0]['sha256']);
-        $device = $this->id();
+        [$device] = $this->enrolledDevice();
+        $this->ready($device);
+        $this->start($device);
         $manifest = $this->storage->mergeManifest($this->storageScope, 1, [[
             'path' => 'work.txt', 'op' => 'update', 'sha256' => hash('sha256', 'stale device work'), 'size' => strlen('stale device work'), 'baseSha256' => $second['sha256'],
         ]], $device);
@@ -433,6 +478,86 @@ final class ClassroomPostgresRegressionTest extends TestCase
             self::assertSame('Storage export content failed checksum verification.', $error->getMessage());
             self::assertSame($before, count(get_resources('stream')));
         }
+    }
+
+    public function testManifestWritersWaitForDeviceBeforeAcquiringStorageLocks(): void
+    {
+        [$device] = $this->enrolledDevice();
+        $this->ready($device);
+        $this->start($device);
+        // A table lock also blocks the row-locking SELECT from writers that cannot
+        // see this uncommitted assignment. No fixture rows have to survive the test.
+        self::$db->createCommand('LOCK TABLE device_management.devices IN EXCLUSIVE MODE NOWAIT')->execute();
+        $workers = [];
+        try {
+            foreach (['confirm', 'rebase'] as $operation) {
+                $process = proc_open([
+                    PHP_BINARY, __DIR__ . '/manifest-lock-worker.php', $operation,
+                    $device, $this->scope->organizationId, $this->student,
+                ], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+                self::assertIsResource($process);
+                $workers[] = [$process, $pipes];
+                $read = [$pipes[1]];
+                $write = $except = null;
+                self::assertSame(1, stream_select($read, $write, $except, 10), 'Manifest writer did not connect.');
+                $pid = (int) fgets($pipes[1]);
+                self::assertGreaterThan(0, $pid);
+                $deadline = microtime(true) + 10;
+                do {
+                    $blocked = (int) self::$db->createCommand(
+                        'SELECT 1 WHERE pg_backend_pid() = ANY(pg_blocking_pids(CAST(:pid AS integer)))',
+                        [':pid' => $pid],
+                    )->queryScalar();
+                    if ($blocked === 1 || feof($pipes[1])) {
+                        break;
+                    }
+                    usleep(10000);
+                } while (microtime(true) < $deadline);
+                self::assertSame(1, $blocked, "$operation must wait for the device transition.");
+                self::assertSame(0, (int) self::$db->createCommand(
+                    "SELECT COUNT(*) FROM pg_locks WHERE pid=:pid AND relation='storage.spaces'::regclass",
+                    [':pid' => $pid],
+                )->queryScalar(), "$operation locked storage before the device.");
+            }
+            $this->transaction->rollBack();
+            foreach ($workers as [$process, $pipes]) {
+                $result = stream_get_contents($pipes[1]);
+                $errors = stream_get_contents($pipes[2]);
+                self::assertSame(0, proc_close($process), (string) $errors);
+                self::assertSame('not_found', $result);
+            }
+        } finally {
+            if ($this->transaction->isActive()) {
+                $this->transaction->rollBack();
+            }
+            foreach ($workers as [$process]) {
+                if (is_resource($process)) {
+                    proc_terminate($process);
+                    proc_close($process);
+                }
+            }
+        }
+    }
+
+    public function testDeviceConfirmationRequiresMatchingScopeAndSessionUnderLock(): void
+    {
+        [$device] = $this->enrolledDevice();
+        $this->ready($device);
+        $session = $this->start($device)['id'];
+        $this->activateAndEndForSync($device, $session);
+        $withoutAccess = new PostgresStorageStore(self::$db);
+        $this->storageRejects('not_found', fn() => $withoutAccess->confirmManifest($this->storageScope, 0, [], $device));
+        $this->storageRejects('not_found', fn() => $withoutAccess->rebaseManifest($this->storageScope, 1, $device));
+        $foreign = new StorageScope($this->id(), '', '', 'en-US', 'UTC', $this->student);
+        $this->storageRejects('not_found', fn() => $this->storage->confirmManifest($foreign, 0, [], $device));
+        $this->storageRejects('not_found', fn() => $this->storage->rebaseManifest($foreign, 1, $device));
+        self::assertTrue($this->service->agentSync($device, ['version' => 0, 'entries' => []])['confirmed']);
+        $org = $this->scope->organizationId;
+        self::assertFalse($withoutAccess->hasConfirmedDeviceSync($device, $session, $org, $this->student));
+        self::assertFalse($this->storage->hasConfirmedDeviceSync($device, $this->id(), $org, $this->student));
+        self::assertFalse($this->storage->hasConfirmedDeviceSync($device, $session, $this->id(), $this->student));
+        self::assertFalse($this->storage->hasConfirmedDeviceSync($device, $session, $org, $this->id()));
+        self::assertTrue($this->storage->hasConfirmedDeviceSync($device, $session, $org, $this->student));
     }
 
     public function testConflictRebaseRejectsUnresolvedChoicesAndAnotherDevice(): void
@@ -587,7 +712,13 @@ final class ClassroomPostgresRegressionTest extends TestCase
         self::assertSame('deleted', $handler->execute($this->scope->personId, $space['id'], 'delete', $item));
         self::assertSame('deleted', $handler->execute($this->scope->personId, $space['id'], 'delete', $item));
         self::assertCount(1, $this->files->keys() ?: [], 'Binary deletion must wait for committed erasure metadata.');
-        $cleanup = new \App\Storage\Infrastructure\BinaryCleanup(self::$db, $this->files);
+        $cleanup = new \App\Storage\Infrastructure\BinaryCleanup(
+            self::$db,
+            $this->files,
+            new \App\Media\Infrastructure\MediaStorageReferences(self::$db),
+            new \App\Education\Infrastructure\EducationStorageReferences(self::$db),
+            new \App\Core\Settings\Infrastructure\PostgresSystemSettingsRepository(self::$db),
+        );
         try {
             $cleanup->drain();
             self::fail('Uncommitted erasure binaries were deleted.');

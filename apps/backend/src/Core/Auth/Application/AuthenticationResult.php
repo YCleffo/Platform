@@ -12,6 +12,7 @@ final readonly class AuthenticationResult
         public string $accessExpiresAt,
         public string $sessionExpiresAt,
         public string $sessionId,
+        public ?AuthenticatedIdentity $identity = null,
     ) {}
 
     /** @return array<string, string> */

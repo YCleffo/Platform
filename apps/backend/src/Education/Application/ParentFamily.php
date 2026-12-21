@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Education\Application;
 
+use App\Core\Account\Application\AccountRepository;
 use App\Core\Account\Application\CreateAccount;
 use App\Core\Account\Application\CreateAccountCommand;
 use App\Core\Auth\Application\AuthenticatedIdentity;
@@ -12,6 +13,7 @@ use App\Core\Auth\Application\AuthIdentifierNormalizer;
 use App\Core\Auth\Application\CompleteAccountActivation;
 use App\Core\Auth\Application\CreateAuthChallengeCommand;
 use App\Core\Auth\Application\CredentialLifecycleRepository;
+use App\Core\Auth\Application\IdentifierRepository;
 use App\Core\Auth\Application\OpaqueTokenService;
 use App\Core\Client\Domain\ClientContext;
 use App\Core\Module\Application\ModuleRepository;
@@ -42,6 +44,8 @@ final readonly class ParentFamily
         private ClockInterface $clock,
         private RoleRepository $roles,
         private CreateAccount $accounts,
+        private AccountRepository $accountStore,
+        private IdentifierRepository $authIdentifiers,
         private CredentialLifecycleRepository $credentials,
         private AuthIdentifierNormalizer $identifiers,
         private OpaqueTokenService $tokens,
@@ -56,7 +60,7 @@ final readonly class ParentFamily
 
     public function list(Scope $scope, string $studentId): array
     {
-        $this->student($scope, $studentId);
+        $child = $this->student($scope, $studentId);
         $rows = $this->db->createCommand('SELECT sg.guardian_person_id::text AS "personId",sg.relationship,sg.status,
             sg.confirmed_at::text AS "confirmedAt",sg.revoked_at::text AS "revokedAt",
             pa.account_id::text AS "accountId",pa.activated_at::text AS "activatedAt",
@@ -70,6 +74,9 @@ final readonly class ParentFamily
             ORDER BY sg.created_at,sg.guardian_person_id', [':student' => $studentId,':org' => $scope->organizationId])->queryAll();
         $items = [];
         foreach (EducationPage::namedPeople($this->access, $scope, EducationPage::familyRows($rows)) as $row) {
+            if (!$this->access->familyPairAllowed($scope->organizationId, $studentId, (string) $row['personId'], $child)) {
+                continue;
+            }
             $items[] = ['personId' => $row['personId'],'name' => $row['name'],'relationship' => $row['relationship'],'status' => $row['status'],
                 'confirmedAt' => $row['confirmedAt'],'revokedAt' => $row['revokedAt'],
                 'account' => $row['accountId'] === null ? null : ['accountId' => $row['accountId'],'activatedAt' => $row['activatedAt']],
@@ -82,7 +89,7 @@ final readonly class ParentFamily
 
     public function history(Scope $scope, string $studentId, array $query = []): array
     {
-        $this->student($scope, $studentId);
+        $child = $this->student($scope, $studentId);
         $offset = Input::page($query['offset'] ?? null);
         $rows = $this->db->createCommand(
             'SELECT id::text,guardian_person_id::text AS "personId",actor_account_id::text AS "actorAccountId",
@@ -91,11 +98,17 @@ final readonly class ParentFamily
             ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET :offset',
             [':student' => $studentId,':org' => $scope->organizationId,':offset' => $offset],
         )->queryAll();
-        return EducationPage::page(EducationPage::familyRows($rows), $offset);
+        $history = EducationPage::page(EducationPage::familyRows($rows), $offset);
+        $history['items'] = array_values(array_filter(
+            $history['items'],
+            fn(array $row): bool => $this->access->familyPairAllowed($scope->organizationId, $studentId, (string) $row['personId'], $child),
+        ));
+        return $history;
     }
 
     public function candidates(Scope $scope, array $query = []): array
     {
+        $scope = $this->teacher($scope);
         if (!$this->permissions->hasPermission($scope->actor(), 'education.family.manage')) {
             throw new EducationError(403, 'access_denied');
         }
@@ -123,8 +136,7 @@ final readonly class ParentFamily
             'add' => ['personId','relationship'],'update' => ['relationship'],default => [],
         });
         $personId = Input::uuid($operation === 'add' ? ($input['personId'] ?? null) : $personId);
-        if (!$this->access->member($personId, $scope->organizationId) || $this->access->personName($personId) === null
-            || !$this->access->resourceAllowed($personId, 'family', $studentId)) {
+        if (!$this->access->familyPairAllowed($scope->organizationId, $studentId, $personId, $studentPerson)) {
             throw new EducationError(404, 'not_found');
         }
         if ($studentPerson === $personId) {
@@ -198,8 +210,8 @@ final readonly class ParentFamily
                     if (!is_string($inviteId)) {
                         throw new EducationError(409, 'invitation_invalid');
                     }
-                    $historyId = $this->record($params, $scope->actor(), 'invited');
-                    $this->notifications->family($scope, $studentId, $personId, 'invited', $historyId);
+                    $this->record($params, $scope->actor(), 'invited');
+                    $this->notifications->family($scope, $studentId, $personId, 'invited', $inviteId);
                     return ['id' => $inviteId,'code' => $code,'expiresAt' => $expires,'studentId' => $studentId,'personId' => $personId];
                 } elseif ($operation === 'revoke_invite') {
                     $this->revokeInvites($params, $now);
@@ -229,14 +241,7 @@ final readonly class ParentFamily
             if ($invite['guardian_person_id'] !== $person) {
                 throw new EducationError(404, 'not_found');
             }
-            $account = $this->db->createCommand(
-                "SELECT id FROM core.accounts WHERE id=CAST(:id AS uuid) AND person_id=CAST(:person AS uuid)
-                AND account_type='human' AND status='active' AND disabled_at IS NULL AND archived_at IS NULL",
-                [':id' => $identity->accountId,':person' => $person],
-            )->queryOne();
-            if (!is_array($account)) {
-                throw new EducationError(403, 'access_denied');
-            }
+            $this->access->assertActiveAccount($identity);
             return $this->accept($invite, $identity->accountId);
         });
     }
@@ -264,12 +269,11 @@ final readonly class ParentFamily
         return $this->db->transaction(function () use ($input, $email, $normalized, $password, $context): array {
             $invite = $this->invite($input['code'] ?? null);
             $person = $invite['guardian_person_id'];
-            $this->db->createCommand('SELECT id FROM core.persons WHERE id=CAST(:person AS uuid) FOR UPDATE', [':person' => $person])->queryOne();
-            // An invitation can never reset/take over an existing Core identity.
-            if (is_array($this->db->createCommand('SELECT id FROM core.accounts WHERE person_id=CAST(:person AS uuid) LIMIT 1', [':person' => $person])->queryOne())) {
+            // An invitation can never reset or take over an existing Core identity.
+            if (!$this->accountStore->lockForFirstAccount($person)) {
                 throw new EducationError(409, 'core_login_required');
             }
-            if (is_array($this->db->createCommand("SELECT id FROM core.auth_identifiers WHERE identifier_type='email' AND normalized_value=:email LIMIT 1", [':email' => $normalized])->queryOne())) {
+            if ($this->authIdentifiers->findByNormalized('email', $normalized) !== null) {
                 throw new EducationError(409, 'identity_conflict');
             }
             $account = $this->accounts->execute(new CreateAccountCommand('human', $person, $this->access->personName($person)))
@@ -343,10 +347,7 @@ final readonly class ParentFamily
         $guardian = Input::uuid($row['guardian_person_id']);
         $organization = Input::uuid($row['organization_id']);
         $studentId = Input::uuid($row['student_id']);
-        if (!$this->access->member($guardian, $organization)
-            || !$this->access->member($student, $organization)
-            || !$this->access->resourceAllowed($student, 'student', $studentId)
-            || !$this->access->resourceAllowed($guardian, 'family', $studentId)) {
+        if (!$this->access->familyPairAllowed($organization, $studentId, $guardian, $student)) {
             throw new EducationError(404, 'invitation_invalid');
         }
         return [
@@ -363,7 +364,19 @@ final readonly class ParentFamily
     private function accept(array $invite, string $account): array
     {
         $scope = new Scope($invite['organization_id'], $account, $invite['guardian_person_id'], 'ru-RU', 'UTC');
-        return $this->mutations->run($scope, 'parent_activate', function () use ($invite, $account): array {
+        return $this->mutations->run($scope, 'parent_activate', function () use ($invite, $account, $scope): array {
+            $role = $this->roles->findByCode('education.parent');
+            if ($role === null) {
+                throw new EducationError(409, 'parent_role_missing');
+            }
+            $this->roles->assign($account, $role->id, $invite['created_by_account_id']);
+            // A conflicting grant can be expired. Do not consume the invitation or extend that grant.
+            if (!$this->roles->accountHasRoleCode($account, 'education.parent')
+                || !$this->permissions->hasPermission($account, 'education.access')
+                || !$this->permissions->hasPermission($account, 'education.parent.use')) {
+                throw new EducationError(403, 'access_denied');
+            }
+
             $now = $this->clock->now()->format(DATE_ATOM);
             $this->db->createCommand(
                 'UPDATE education.parent_invites SET used_at=CAST(:now AS timestamptz),used_account_id=CAST(:account AS uuid)
@@ -376,32 +389,25 @@ final readonly class ParentFamily
                 ON CONFLICT(organization_id,guardian_person_id) DO UPDATE SET account_id=EXCLUDED.account_id,activated_at=EXCLUDED.activated_at,revoked_at=NULL',
                 [':org' => $invite['organization_id'],':person' => $invite['guardian_person_id'],':account' => $account,':now' => $now],
             )->execute();
-            $role = $this->db->createCommand("SELECT id::text FROM core.roles WHERE code='education.parent'")->queryScalar();
-            if (!is_string($role)) {
-                throw new EducationError(409, 'parent_role_missing');
-            }
-            $this->roles->assign($account, $role, $invite['created_by_account_id']);
             $this->record([':org' => $invite['organization_id'],':student' => $invite['student_id'],':person' => $invite['guardian_person_id']], $account, 'activated');
+            $this->notifications->activated($scope, $invite['student_id'], $invite['id']);
             return ['activated' => true,'studentId' => $invite['student_id'],'organizationId' => $invite['organization_id']];
         });
+    }
+
+    private function teacher(Scope $scope): Scope
+    {
+        return $this->access->scope(
+            new AuthenticatedIdentity($scope->actor(), $scope->personId, '', [], [], $scope->locale, $scope->timezone),
+            $scope->organizationId,
+            'education.people.manage',
+        );
     }
 
     private function student(Scope $scope, string $student): string
     {
         Input::uuid($student);
-        $this->access->scope(
-            new AuthenticatedIdentity($scope->actor(), $scope->personId, '', [], [], $scope->locale, $scope->timezone),
-            $scope->organizationId,
-            'education.people.manage',
-        );
-        $active = $this->db->createCommand("SELECT id FROM core.accounts WHERE id=CAST(:actor AS uuid) AND person_id=CAST(:person AS uuid)
-            AND status='active' AND disabled_at IS NULL AND archived_at IS NULL", [':actor' => $scope->actor(),':person' => $scope->personId])->queryOne();
-        if (!is_array($active)) {
-            throw new EducationError(403, 'access_denied');
-        }
-        if (!$this->permissions->hasPermission($scope->actor(), 'education.people.manage')) {
-            throw new EducationError(403, 'access_denied');
-        }
+        $scope = $this->teacher($scope);
         $row = $this->education->student($scope, $student);
         $personId = $row['personId'] ?? null;
         if (!is_string($personId) || !$this->access->member($personId, $scope->organizationId)

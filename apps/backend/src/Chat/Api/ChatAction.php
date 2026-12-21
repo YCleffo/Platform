@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Chat\Api;
 
+use App\Api\Shared\OrganizationInput;
 use App\Api\Shared\ResponseFactory;
 use App\Chat\Application\ChatService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
@@ -51,10 +52,7 @@ final readonly class ChatAction
             /** @var array<string, mixed> $query */
             $query = $request->getQueryParams();
 
-            $orgId = $request->getHeaderLine('X-Platform-Organization');
-            if ($orgId === '') {
-                throw new HttpError(400, 'missing_organization_header');
-            }
+            $orgId = OrganizationInput::PlatformHeader->resolve($request);
 
             $result = match ($operation) {
                 'rooms' => $chat->listRooms($identity, $orgId, $query),

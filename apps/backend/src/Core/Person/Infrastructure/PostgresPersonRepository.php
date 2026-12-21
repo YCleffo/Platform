@@ -69,6 +69,7 @@ final readonly class PostgresPersonRepository implements PersonRepository
                 INSERT INTO core.persons (
                     given_name,
                     family_name,
+                    personal_name_pending,
                     middle_name,
                     display_name,
                     birth_date
@@ -76,26 +77,17 @@ final readonly class PostgresPersonRepository implements PersonRepository
                 VALUES (
                     :given_name,
                     :family_name,
+                    CAST(:personal_name_pending AS boolean),
                     :middle_name,
                     :display_name,
                     CAST(:birth_date AS date)
                 )
                 RETURNING
-                    id::text AS id,
-                    status::text AS status,
-                    given_name,
-                    family_name,
-                    middle_name,
-                    display_name,
-                    birth_date::text AS birth_date,
-                    job_title,
-                    to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at,
-                    to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS updated_at,
-                    to_char(archived_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS archived_at
-                SQL,
+                SQL . ' ' . self::RETURNING_COLUMNS,
                 [
                     ':given_name' => $command->givenName,
                     ':family_name' => $command->familyName,
+                    ':personal_name_pending' => $command->personalNamePending ? 'true' : 'false',
                     ':middle_name' => $command->middleName,
                     ':display_name' => $command->displayName,
                     ':birth_date' => $command->birthDate,
@@ -117,6 +109,15 @@ final readonly class PostgresPersonRepository implements PersonRepository
 
         self::addUpdate($assignments, $params, 'given_name', $command->givenNameProvided, $command->givenName);
         self::addUpdate($assignments, $params, 'family_name', $command->familyNameProvided, $command->familyName);
+        // A supplied component must be nonempty. Resolve the other component
+        // against the row being updated, including concurrent partial edits.
+        if ($command->givenNameProvided || $command->familyNameProvided) {
+            $assignments[] = 'personal_name_pending = ' . match (true) {
+                $command->givenNameProvided && $command->familyNameProvided => 'false',
+                $command->givenNameProvided => "(family_name = '')",
+                default => "(given_name = '')",
+            };
+        }
         self::addUpdate($assignments, $params, 'middle_name', $command->middleNameProvided, $command->middleName);
         self::addUpdate($assignments, $params, 'display_name', $command->displayNameProvided, $command->displayName);
         self::addUpdate($assignments, $params, 'job_title', $command->jobTitleProvided, $command->jobTitle);
@@ -171,20 +172,7 @@ final readonly class PostgresPersonRepository implements PersonRepository
         return is_array($row) ? self::map($row) : null;
     }
 
-    private const string SELECT_COLUMNS = <<<'SQL'
-        SELECT
-            id::text AS id,
-            status::text AS status,
-            given_name,
-            family_name,
-            middle_name,
-            display_name,
-            birth_date::text AS birth_date,
-            job_title,
-            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at,
-            to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS updated_at,
-            to_char(archived_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS archived_at
-        SQL;
+    private const string SELECT_COLUMNS = 'SELECT ' . self::RETURNING_COLUMNS;
 
     private const string RETURNING_COLUMNS = <<<'SQL'
         id::text AS id,
@@ -193,6 +181,7 @@ final readonly class PostgresPersonRepository implements PersonRepository
         family_name,
         middle_name,
         display_name,
+        public_name,
         birth_date::text AS birth_date,
         job_title,
         to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at,
@@ -212,6 +201,7 @@ final readonly class PostgresPersonRepository implements PersonRepository
             familyName: (string) $row['family_name'],
             middleName: self::nullableString($row['middle_name']),
             displayName: self::nullableString($row['display_name']),
+            publicName: (string) $row['public_name'],
             birthDate: self::nullableString($row['birth_date']),
             createdAt: (string) $row['created_at'],
             updatedAt: (string) $row['updated_at'],

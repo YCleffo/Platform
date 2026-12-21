@@ -7,7 +7,7 @@ namespace App\Core\Auth\Api;
 use App\Api\Shared\ApiMessage;
 use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\RefreshSession;
-use App\Core\Auth\Application\AuthenticationService;
+use App\Core\Auth\Application\ExternalSessionUnavailableException;
 use App\Core\Client\Domain\ClientContext;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -20,7 +20,6 @@ final readonly class RefreshAction
         ServerRequestInterface $request,
         RefreshSession $refresh,
         ResponseFactory $responses,
-        AuthenticationService $authentication,
         ResponseFactoryInterface $httpResponses,
     ): ResponseInterface {
         $body = $request->getParsedBody();
@@ -29,11 +28,15 @@ final readonly class RefreshAction
             ? BrowserRefreshCookie::read($request)
             : AuthInput::refreshToken($body);
         $context = ClientContext::fromRequest($request);
-        $result = $token === null ? null : $refresh->execute($token, $context);
-        $data = $result?->toArray();
-        if ($cookieRequest && $result !== null) {
-            $identity = $authentication->authenticate($result->accessToken, $context);
-            $data = $identity === null ? null : ['identity' => MeAction::data($identity)] + $result->toArray();
+        try {
+            $result = $token === null ? null : $refresh->execute($token, $context);
+            $data = $result?->toArray();
+            $identity = $result?->identity;
+            if ($cookieRequest && $data !== null && $identity !== null) {
+                $data['identity'] = MeAction::data($identity);
+            }
+        } catch (ExternalSessionUnavailableException) {
+            return $responses->error(ApiMessage::AUTH_LOGIN_UNAVAILABLE, httpCode: Status::SERVICE_UNAVAILABLE);
         }
 
         if ($data !== null) {

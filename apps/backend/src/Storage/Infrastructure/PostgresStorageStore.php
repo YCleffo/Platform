@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Storage\Infrastructure;
 
+use App\DeviceManagement\Application\DeviceSyncAccess;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Storage\Application\StorageError;
@@ -24,6 +25,7 @@ final readonly class PostgresStorageStore implements StorageStore
         private ?RealtimeService $realtime = null,
         private ?NotificationsService $notifications = null,
         private ?WorkspaceStorageTrash $trash = null,
+        private ?DeviceSyncAccess $deviceSync = null,
     ) {}
 
     /**
@@ -74,6 +76,60 @@ final readonly class PostgresStorageStore implements StorageStore
         )->queryScalar();
     }
 
+    /** @param array<string,mixed> $space */
+    private function assertSpaceAccess(StorageScope $scope, array $space): void
+    {
+        $subject = $space['subjectPersonId'] ?? null;
+        if ($scope->personId !== '' && $subject !== $scope->personId) {
+            throw new StorageError(403, 'access_denied');
+        }
+        if ($this->privacy !== null && (!is_string($subject)
+            || !$this->privacy->allowed($subject, 'storage.space', (string) $space['id'], 'storage'))) {
+            throw new StorageError(403, 'processing_restricted');
+        }
+    }
+
+    public function existingSpaceId(StorageScope $scope): ?string
+    {
+        $space = $this->spaceByStudent($scope->organizationId, $scope->studentId);
+        if ($space === null) {
+            return null;
+        }
+        $this->assertSpaceAccess($scope, $space);
+        return (string) $space['id'];
+    }
+
+    public function visibleFileIds(StorageScope $scope, array $ids, bool $includeDeleted): array
+    {
+        $space = $this->existingSpaceId($scope);
+        if ($space === null || $ids === []) {
+            return [];
+        }
+        /** @var list<string> $visible */
+        $visible = $this->db->createCommand(
+            'SELECT f.id::text FROM storage.files f
+             WHERE f.space_id=CAST(:space AS uuid)
+               AND f.id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))::uuid)'
+                . ($includeDeleted ? '' : ' AND f.deleted_at IS NULL'),
+            [':space' => $space, ':ids' => json_encode($ids, JSON_THROW_ON_ERROR)],
+        )->queryColumn();
+        return $visible;
+    }
+
+    public function fileById(StorageScope $scope, string $fileId): ?array
+    {
+        $space = $this->existingSpaceId($scope);
+        if ($space === null) {
+            return null;
+        }
+        return $this->one(
+            'SELECT f.id::text, f.path, v.version, v.size_bytes AS "sizeBytes", v.sha256, v.created_at::text AS "createdAt"
+             FROM storage.files f JOIN storage.versions v ON v.id = f.current_version_id
+             WHERE f.space_id = CAST(:space AS uuid) AND f.id = CAST(:id AS uuid) AND f.deleted_at IS NULL',
+            [':space' => $space, ':id' => $fileId],
+        );
+    }
+
     public function space(StorageScope $scope): array
     {
         return $this->db->transaction(function () use ($scope): array {
@@ -94,10 +150,7 @@ final readonly class PostgresStorageStore implements StorageStore
                     [':org' => $scope->organizationId, ':student' => $scope->studentId, ':account' => $scope->accountId],
                 ) ?? throw new StorageError(409, 'write_not_confirmed');
             }
-            if ($this->privacy !== null && (!is_string($space['subjectPersonId'] ?? null)
-                || !$this->privacy->allowed((string) $space['subjectPersonId'], 'storage.space', (string) $space['id'], 'storage'))) {
-                throw new StorageError(403, 'processing_restricted');
-            }
+            $this->assertSpaceAccess($scope, $space);
             $usage = $this->one(
                 'SELECT count(*) AS "fileCount",coalesce(sum(v.size_bytes),0) AS "totalBytes"
                 FROM storage.files f JOIN storage.versions v ON v.id=f.current_version_id
@@ -667,28 +720,13 @@ final readonly class PostgresStorageStore implements StorageStore
             throw new StorageError(422, 'invalid_input');
         }
         return $this->db->transaction(function () use ($scope, $version, $deviceId): array {
+            $session = $this->lockDeviceSession($scope, $deviceId);
+            if (!$session['rebaseAllowed']) {
+                throw new StorageError(409, 'recovery_not_authorized');
+            }
             $space = $this->space($scope);
             $spaceId = (string) $space['id'];
             $this->lockSpace($spaceId);
-            $session = $this->one(
-                "SELECT s.id::text,s.desired_status AS \"desiredStatus\",s.status,s.evidence
-                FROM device_management.device_sessions s JOIN device_management.devices d ON d.id=s.device_id
-                WHERE s.device_id=CAST(:device AS uuid) AND s.student_id=CAST(:student AS uuid)
-                    AND s.organization_id=CAST(:org AS uuid) AND s.status<>'CLOSED' AND d.enrollment_state='confirmed'
-                ORDER BY s.created_at DESC LIMIT 1 FOR SHARE OF s",
-                [':device' => $deviceId, ':student' => $scope->studentId, ':org' => $scope->organizationId],
-            )
-                ?? throw new StorageError(404, 'not_found');
-            $evidence = is_string($session['evidence']) ? json_decode($session['evidence'], true) : $session['evidence'];
-            $authorizedRetry = $this->one(
-                "SELECT id::text FROM device_management.device_commands WHERE device_id=CAST(:device AS uuid)
-                AND kind='end_session' AND payload->>'sessionId'=:session AND authorized_by_account_id IS NOT NULL LIMIT 1",
-                [':device' => $deviceId, ':session' => $session['id']],
-            );
-            if ($authorizedRetry === null || $session['desiredStatus'] !== 'ENDING' || !is_array($evidence) || ($evidence['sessionEnded'] ?? false) !== true
-                || !in_array($session['status'], ['ENDING','SYNCING_OUT','SYNC_PENDING','RECOVERY_REQUIRED'], true)) {
-                throw new StorageError(409, 'recovery_not_authorized');
-            }
             $manifest = $this->one(
                 'SELECT id::text,status,device_id::text AS "deviceId"
                 FROM storage.manifests WHERE space_id=CAST(:space AS uuid) AND version=:version FOR UPDATE',
@@ -750,11 +788,47 @@ final readonly class PostgresStorageStore implements StorageStore
         });
     }
 
+    /** @return array{sessionId:string,startedAt:string,syncOutStartedAt:?string,rebaseAllowed:bool} */
+    private function lockDeviceSession(StorageScope $scope, string $deviceId): array
+    {
+        return $this->deviceSync?->lockSession($deviceId, $scope->organizationId, $scope->studentId)
+            ?? throw new StorageError(404, 'not_found');
+    }
+
+    public function hasConfirmedDeviceSync(string $deviceId, string $sessionId, string $organizationId, string $studentId): bool
+    {
+        if ($this->db->getTransaction() === null) {
+            return false;
+        }
+        $session = $this->deviceSync?->lockSession($deviceId, $organizationId, $studentId);
+        if ($session === null || $session['sessionId'] !== $sessionId || $session['syncOutStartedAt'] === null) {
+            return false;
+        }
+        // Keep the space locked until the device transition commits. A second query observes
+        // any manifest submitted while this transaction was waiting for the lock.
+        $space = $this->one(
+            'SELECT id::text FROM storage.spaces
+            WHERE organization_id=CAST(:org AS uuid) AND student_id=CAST(:student AS uuid) FOR UPDATE',
+            [':org' => $organizationId, ':student' => $studentId],
+        );
+        if ($space === null) {
+            return false;
+        }
+        return $this->one("SELECT m.id::text FROM storage.manifests m
+            WHERE m.space_id=CAST(:space AS uuid) AND m.device_id=CAST(:device AS uuid) AND m.status='confirmed'
+            AND m.confirmed_at >= CAST(:sync_started AS timestamptz)
+            AND NOT EXISTS(SELECT 1 FROM storage.manifests pending WHERE pending.space_id=m.space_id AND pending.status='pending')
+            AND NOT EXISTS(SELECT 1 FROM storage.manifests archived WHERE archived.space_id=m.space_id
+                AND archived.status='accepted' AND archived.version>=m.version)
+            LIMIT 1", [':space' => $space['id'], ':device' => $deviceId, ':sync_started' => $session['syncOutStartedAt']]) !== null;
+    }
+
     public function confirmManifest(StorageScope $scope, int $version, array $snapshot, ?string $deviceId = null): array
     {
         $canonical = self::canonicalSnapshot($snapshot);
         $snapshotHash = self::snapshotHash($canonical);
         return $this->db->transaction(function () use ($scope, $version, $canonical, $snapshotHash, $deviceId): array {
+            $active = $deviceId === null ? null : $this->lockDeviceSession($scope, $deviceId);
             $space = $this->space($scope);
             $spaceId = (string) $space['id'];
             $this->lockSpace($spaceId);
@@ -771,18 +845,10 @@ final readonly class PostgresStorageStore implements StorageStore
                 ORDER BY version DESC LIMIT 1",
                 [':space' => $spaceId],
             );
-            $active = $deviceId === null ? null : $this->one("SELECT COALESCE(
-                    (SELECT MIN(e.created_at) FROM device_management.device_events e
-                    WHERE e.device_id=s.device_id AND e.kind='session_state'
-                    AND e.payload->>'sessionId'=s.id::text AND e.payload->>'status'='SYNCING_OUT'),
-                    s.started_at)::text AS started
-                FROM device_management.device_sessions s
-                WHERE s.device_id=CAST(:device AS uuid) AND s.status<>'CLOSED'
-                ORDER BY s.created_at DESC LIMIT 1", [':device' => $deviceId]);
             $pendingReuse = $this->one("SELECT id::text FROM storage.manifests WHERE space_id=CAST(:space AS uuid) AND status='pending' LIMIT 1", [':space' => $spaceId]);
             if ($latest !== null && $version === (int) $latest['version']
                 && ($latest['deviceId'] ?? null) === $deviceId && $active !== null
-                && new DateTimeImmutable((string) ($latest['confirmedAt'] ?? '1970-01-01')) >= new DateTimeImmutable((string) $active['started'])
+                && new DateTimeImmutable((string) ($latest['confirmedAt'] ?? '1970-01-01')) >= new DateTimeImmutable($active['syncOutStartedAt'] ?? $active['startedAt'])
                 && $pendingReuse === null && $latest['snapshotSha256'] === $snapshotHash
                 && self::snapshotHash(self::canonicalSnapshot($this->liveManifest($spaceId, true))) === $snapshotHash) {
                 return ['manifestId' => $latest['id'], 'version' => (int) $latest['version'],

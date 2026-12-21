@@ -2,7 +2,7 @@
 
 [Русский](ADMIN_CONSOLE.md) · English
 
-The console opens at `/admin` and shares the Core session with Drive and Education. A Commercial session does not replace it. Reloading the same tab resumes a valid session. Sign in again in an independent tab or after session expiry or revocation.
+The shared Platform menu includes `/admin` when Core permissions allow it. Drive, chat, notifications and settings are available without administrator privileges. Personal sign-in stays bound to its issuing browser session. Standalone organization sign-in resumes an active Core session on reload in the same tab. Revoked or expired sessions require sign-in again.
 
 ## Local sign-in
 
@@ -24,7 +24,7 @@ Enter a password of at least 12 characters at the hidden prompt. With Vite runni
 | Modules and settings | Manage module lifecycle, system settings, and feature flags |
 | Personal data and privacy registry | Handle data subject requests, restrictions, erasure, incidents, representation, and consent |
 | Audit | Read the Core log as a superadmin |
-| Financial compensation | Go to `/operator` and sign in with a separate Commercial operator account |
+| Financial compensation | Open `/operator` with a Commercial operator assignment. Core administrator privileges alone do not authorize compensation |
 
 Core superadmins can see System health on the overview and at `/admin/superadmin`. It shows Core availability and readiness, storage status, response times, and Core disk usage. Refresh diagnostics runs the checks again. The timestamp under the results shows when the last check finished.
 

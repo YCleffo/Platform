@@ -118,9 +118,47 @@ export function indexConsumers(sources, importedFile, expand) {
     edges.set(target, calls);
   }
 
+  // TypeScript does not infer a Promise or Pinia store here (noLib, no dependencies).
+  // Resolve only direct local module bindings and the actions the setup store returns.
+  function importedBinding(binding) {
+    if (!ts.isBindingElement(binding) || !ts.isObjectBindingPattern(binding.parent) || binding.dotDotDotToken) return;
+    const declaration = binding.parent.parent;
+    if (!ts.isVariableDeclaration(declaration) || !declaration.initializer ||
+        !ts.isAwaitExpression(declaration.initializer)) return;
+    const call = declaration.initializer.expression;
+    if (!ts.isCallExpression(call) || call.expression.kind !== ts.SyntaxKind.ImportKeyword ||
+        !call.arguments[0] || !ts.isStringLiteral(call.arguments[0])) return;
+    const file = importedFile(fileOf(call), call.arguments[0].text);
+    const module = file && files.get(file);
+    const exported = (binding.propertyName ?? binding.name).getText();
+    if (!module || !symbol(module)) return;
+    const member = checker.getExportsOfModule(symbol(module)).find(item => item.name === exported);
+    return member?.valueDeclaration;
+  }
+  function setupStore(factory) {
+    return factory && ts.isVariableDeclaration(factory) && factory.initializer &&
+      ts.isCallExpression(factory.initializer) && factory.initializer.expression.getText() === 'defineStore'
+      ? factory.initializer : undefined;
+  }
+  function storeAction(expr) {
+    if (!ts.isPropertyAccessExpression(expr)) return;
+    const binding = symbolDeclaration(expr.expression);
+    if (!binding || !ts.isVariableDeclaration(binding) || !binding.initializer ||
+        !ts.isCallExpression(binding.initializer)) return;
+    const setup = setupStore(symbolDeclaration(binding.initializer.expression))?.arguments[1];
+    if (!setup || !ts.isArrowFunction(setup)) return;
+    const signature = checker.getSignatureFromDeclaration(setup);
+    if (!signature) return;
+    const api = checker.getReturnTypeOfSignature(signature);
+    const field = checker.getPropertyOfType(api, expr.name.text)?.valueDeclaration;
+    if (field && ts.isShorthandPropertyAssignment(field)) {
+      return checker.getShorthandAssignmentValueSymbol(field)?.valueDeclaration;
+    }
+  }
+
   const callbacks = new Map();
   function invokedArgumentIndexes(call) {
-    const fn = symbolDeclaration(call.expression);
+    const fn = symbolDeclaration(call.expression) ?? storeAction(call.expression);
     if (!fn || !ts.isFunctionDeclaration(fn) || !fn.body) return [];
     if (!callbacks.has(fn)) {
       const params = fn.parameters.map(parameter => symbol(parameter.name));
@@ -142,7 +180,8 @@ export function indexConsumers(sources, importedFile, expand) {
       if (owner) add(key(fileOf(node), owner, action), node);
       return;
     }
-    const binding = symbolDeclaration(expr);
+    const reference = symbolDeclaration(expr);
+    const binding = reference && ts.isBindingElement(reference) ? importedBinding(reference) : reference;
     if (!binding || seen.has(binding) || !ts.isVariableDeclaration(binding)) return;
     seen.add(binding);
     const init = binding.initializer;
@@ -158,8 +197,7 @@ export function indexConsumers(sources, importedFile, expand) {
           config && ts.isObjectLiteralExpression(config) && property(config, 'refreshTokens') && property(config, 'getAccessToken')) {
         add(key(fileOf(binding), binding.name.getText(), 'refreshTokens'), node);
       }
-      if (factory && ts.isVariableDeclaration(factory) && factory.initializer &&
-          ts.isCallExpression(factory.initializer) && factory.initializer.expression.getText() === 'defineStore') {
+      if (setupStore(factory)) {
         add(key(fileOf(factory), factory.name.getText(), action), node);
       }
     } else if (ts.isObjectLiteralExpression(init)) {
@@ -221,7 +259,7 @@ export function indexConsumers(sources, importedFile, expand) {
   for (const { ast } of sources) walk(ast, node => {
     if (ts.isCallExpression(node)) {
       called(node.expression, node);
-      if (ts.isIdentifier(node.expression) && node.arguments.length) {
+      if (node.arguments.length && (ts.isIdentifier(node.expression) || ts.isPropertyAccessExpression(node.expression))) {
         for (const index of invokedArgumentIndexes(node)) called(node.arguments[index], node);
       }
     }
@@ -278,7 +316,7 @@ export function routedConsumers({ sources, frontend, root, sourcePath, expand })
 
   const vueRoutes = new Map();
   for (const { file, ast } of routeSources) {
-    // Shells such as AppLayout use a static default import. Their actions are
+    // Shells such as AuthLayout use a static default import. Their actions are
     // reachable from the layout route even when no child imports them directly.
     const staticViews = new Map();
     for (const statement of ast.statements) {
@@ -359,8 +397,11 @@ export function routedConsumers({ sources, frontend, root, sourcePath, expand })
       const initializer = declaration(byFile.get(binding.imported).ast.statements[0], binding.name);
       if (!initializer) continue;
       // Follow the factory import in the scope that created this client.
-      const factory = ts.isCallExpression(initializer)
-        ? importsByFile.get(binding.imported).get(initializer.expression.getText()) : null;
+      // A standalone session can create the same client when no parent provided it.
+      const creation = ts.isBinaryExpression(initializer) &&
+        initializer.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ? initializer.right : initializer;
+      const factory = ts.isCallExpression(creation)
+        ? importsByFile.get(binding.imported).get(creation.expression.getText()) : null;
       const owner = factory ? factory.imported + '#' : binding.imported + '#' + binding.name;
       walk(panel.ast, node => {
         if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression) ||

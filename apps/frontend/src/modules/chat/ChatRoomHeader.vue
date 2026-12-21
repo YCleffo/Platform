@@ -114,6 +114,7 @@ const pinnedText = computed(() =>
     <AppPageHeader
       class="uchat__header-copy"
       :title="roomLabel(room)"
+      keep-title-in-page
       title-class="uchat__room-heading"
       :heading-level="headingLevel"
       size="m"

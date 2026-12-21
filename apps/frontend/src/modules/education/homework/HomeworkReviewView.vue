@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personLabel } from '@/shared/formatting/person';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { educationStatusVariant } from '../status';
@@ -91,6 +92,7 @@ async function review(): Promise<void> {
     async () => {
       confirm.value = false;
       comment.value = '';
+      resultStatus.value = '';
       await refresh();
       void workspace.refreshHeader();
     },
@@ -129,7 +131,7 @@ async function reconcile(): Promise<void> {
       v-if="data"
       #meta
     >
-      {{ data.recipient.name }}
+      {{ personLabel(data.recipient.name) }}
     </template>
     <template v-if="data">
       <AppPageSection :title="data.assignment.title">
@@ -161,6 +163,8 @@ async function reconcile(): Promise<void> {
       </AppPageSection>
       <AppPageSection v-if="reviewable">
         <AppFormPage
+          :unsaved="!!(comment || resultStatus)"
+          guard-unsaved
           width="full"
           :submitting="busy"
           :submit-disabled="uncertain"

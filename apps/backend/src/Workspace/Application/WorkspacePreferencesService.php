@@ -18,7 +18,6 @@ final readonly class WorkspacePreferencesService
         private WorkspaceAudit $audit,
     ) {}
 
-    /** @return array<string, mixed> */
     /** @return array{preferences: array<string, mixed>, items: list<array<string, mixed>>} */
     public function getAll(AuthenticatedIdentity $identity, ?string $organizationId): array
     {
@@ -56,6 +55,16 @@ final readonly class WorkspacePreferencesService
     /** @param array<string, mixed> $input @return array<string, mixed> */
     public function set(AuthenticatedIdentity $identity, ?string $organizationId, array $input): array
     {
+        $this->apply($identity, $organizationId, $input);
+        return $this->getAll($identity, $organizationId);
+    }
+
+    /**
+     * @param array<string,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function apply(AuthenticatedIdentity $identity, ?string $organizationId, array $input): array
+    {
         $orgId = $this->authorizedOrganization($identity, $organizationId);
         if ($orgId === null && ($input['scope'] ?? null) !== 'global') {
             throw new HttpError(400, 'missing_organization_header');
@@ -68,9 +77,76 @@ final readonly class WorkspacePreferencesService
         }
         $scopeOrg = ($input['scope'] ?? 'organization') === 'global' ? null : $orgId;
         $value = $input['value'] ?? null;
+        return $this->db->transaction(function () use ($identity, $scopeOrg, $key, $value): array {
+            // PostgreSQL returns the exact row displaced by this write, including
+            // an insert racing another tab. JSON null differs from no prior row.
+            $row = $this->db->createCommand(
+                "INSERT INTO workspace.preferences AS preference (account_id, organization_id, key, value, updated_at)
+                 VALUES (CAST(:account AS uuid), CAST(:org AS uuid), :key, CAST(:value AS jsonb), clock_timestamp())
+                 ON CONFLICT (account_id, organization_id, key) DO UPDATE SET
+                    value = EXCLUDED.value,
+                    updated_at = GREATEST(clock_timestamp(), preference.updated_at + interval '1 microsecond')
+                 RETURNING old.value::text AS \"previousJson\", new.id::text AS \"preferenceId\",
+                           new.updated_at::text AS \"updatedAt\"",
+                [
+                    ':account' => $identity->accountId, ':org' => $scopeOrg, ':key' => $key,
+                    ':value' => json_encode($value, JSON_THROW_ON_ERROR),
+                ],
+            )->queryOne();
+            if (!is_array($row)) {
+                throw new HttpError(500, 'preference_write_failed');
+            }
+            $this->recordChange($identity, $scopeOrg);
+            return [
+                'key' => $key,
+                'scopeOrg' => $scopeOrg,
+                'value' => $value,
+                'previousExisted' => $row['previousJson'] !== null,
+                'previousValue' => json_decode((string) ($row['previousJson'] ?? 'null'), true, flags: JSON_THROW_ON_ERROR),
+                'preferenceId' => (string) $row['preferenceId'],
+                'updatedAt' => (string) $row['updatedAt'],
+            ];
+        });
+    }
 
-        $this->upsert($identity->accountId, $scopeOrg, $key, $value);
+    /** @param array<string,mixed> $result */
+    public function undo(AuthenticatedIdentity $identity, string $organizationId, array $result): void
+    {
+        $orgId = $this->authorizedOrganization($identity, $organizationId);
+        $scopeOrg = $result['scopeOrg'] ?? null;
+        if (!array_key_exists('scopeOrg', $result) || ($scopeOrg !== null && (!is_string($scopeOrg) || $orgId === null || strcasecmp($scopeOrg, $orgId) !== 0))
+            || !is_string($result['key'] ?? null) || !is_string($result['preferenceId'] ?? null)
+            || !is_string($result['updatedAt'] ?? null) || !is_bool($result['previousExisted'] ?? null)
+            || !array_key_exists('value', $result) || !array_key_exists('previousValue', $result)) {
+            throw new HttpError(409, 'operation_conflict');
+        }
 
+        $params = [
+            ':account' => $identity->accountId, ':org' => $scopeOrg, ':key' => $result['key'],
+            ':id' => $result['preferenceId'], ':updated' => $result['updatedAt'],
+            ':expected' => json_encode($result['value'], JSON_THROW_ON_ERROR),
+        ];
+        $sql = 'DELETE FROM workspace.preferences';
+        if ($result['previousExisted']) {
+            $sql = "UPDATE workspace.preferences SET value=CAST(:previous AS jsonb),
+                       updated_at=GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')";
+            $params[':previous'] = json_encode($result['previousValue'], JSON_THROW_ON_ERROR);
+        }
+        // The row id protects deletion and recreation. The timestamp also
+        // distinguishes a newer write that restored the same value.
+        $sql .= ' WHERE id=CAST(:id AS uuid) AND account_id=CAST(:account AS uuid)
+                   AND organization_id IS NOT DISTINCT FROM CAST(:org AS uuid) AND key=:key
+                   AND updated_at=CAST(:updated AS timestamptz) AND value=CAST(:expected AS jsonb)';
+        $this->db->transaction(function () use ($sql, $params, $identity, $scopeOrg): void {
+            if ($this->db->createCommand($sql, $params)->execute() !== 1) {
+                throw new HttpError(409, 'operation_conflict');
+            }
+            $this->recordChange($identity, $scopeOrg);
+        });
+    }
+
+    private function recordChange(AuthenticatedIdentity $identity, ?string $orgId): void
+    {
         $this->audit->record(
             action: 'workspace.preference.updated',
             actorAccountId: $identity->accountId,
@@ -78,8 +154,6 @@ final readonly class WorkspacePreferencesService
             resourceId: $identity->accountId,
             metadata: $orgId === null ? [] : ['organizationId' => $orgId],
         );
-
-        return $this->getAll($identity, $orgId);
     }
 
     private function authorizedOrganization(AuthenticatedIdentity $identity, ?string $organizationId): ?string
@@ -92,53 +166,5 @@ final readonly class WorkspacePreferencesService
         }
         $this->access->assertAccess($identity, $organizationId);
         return RealtimeService::assertUuid($organizationId, 'organizationId');
-    }
-
-    /** @return array{existed: bool, value: mixed} */
-    public function snapshot(string $accountId, ?string $organizationId, string $key): array
-    {
-        $sql = 'SELECT value::text AS "valueJson" FROM workspace.preferences WHERE account_id = CAST(:account AS uuid) AND key = :key';
-        $params = [':account' => $accountId, ':key' => $key];
-        if ($organizationId === null) {
-            $sql .= ' AND organization_id IS NULL';
-        } else {
-            $sql .= ' AND organization_id = CAST(:org AS uuid)';
-            $params[':org'] = $organizationId;
-        }
-        $row = $this->db->createCommand($sql, $params)->queryOne();
-        if (!is_array($row)) {
-            return ['existed' => false, 'value' => null];
-        }
-        return ['existed' => true, 'value' => json_decode((string) $row['valueJson'], true)];
-    }
-
-    public function upsert(string $accountId, ?string $organizationId, string $key, mixed $value): void
-    {
-        $this->db->createCommand(
-            'INSERT INTO workspace.preferences (account_id, organization_id, key, value, updated_at)
-             VALUES (CAST(:account AS uuid), CAST(:org AS uuid), :key, CAST(:val AS jsonb), now())
-             ON CONFLICT (account_id, organization_id, key) DO UPDATE SET
-                value = EXCLUDED.value,
-                updated_at = now()',
-            [
-                ':account' => $accountId,
-                ':org' => $organizationId,
-                ':key' => $key,
-                ':val' => json_encode($value, JSON_THROW_ON_ERROR),
-            ],
-        )->execute();
-    }
-
-    public function deleteKey(string $accountId, ?string $organizationId, string $key): void
-    {
-        $sql = 'DELETE FROM workspace.preferences WHERE account_id = CAST(:account AS uuid) AND key = :key';
-        $params = [':account' => $accountId, ':key' => $key];
-        if ($organizationId === null) {
-            $sql .= ' AND organization_id IS NULL';
-        } else {
-            $sql .= ' AND organization_id = CAST(:org AS uuid)';
-            $params[':org'] = $organizationId;
-        }
-        $this->db->createCommand($sql, $params)->execute();
     }
 }

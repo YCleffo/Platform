@@ -5,7 +5,8 @@ export function categoryLabel(category: string): string {
 }
 
 export function operationStatusLabel(status: string): string {
-  return codeLabel(`workspace.operationStatus.${status}`, status);
+  const value = status === 'committed' ? 'completed' : status;
+  return codeLabel(`workspace.operationStatus.${value}`, value);
 }
 
 export function operationTitle(code: string, title?: string): string {

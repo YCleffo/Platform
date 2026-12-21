@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { platformRedirect } from '@/app/router/redirect';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAsyncAction } from '@/shared/composables/useAsyncAction';
 import AppSignInForm from '@/shared/ui/surfaces/AppSignInForm.vue';
@@ -10,9 +11,7 @@ import AppMfaFields from '@/shared/ui/fields/AppMfaFields.vue';
 const auth = useAuthStore();
 const router = useRouter();
 const route = useRoute();
-const redirectTarget = computed(() =>
-  typeof route.query.redirect === 'string' ? route.query.redirect : null,
-);
+const redirectTarget = computed(() => platformRedirect(route.query.redirect, router));
 const { t } = useI18n();
 const controller = new AbortController();
 const fields = ref<InstanceType<typeof AppMfaFields> | null>(null);

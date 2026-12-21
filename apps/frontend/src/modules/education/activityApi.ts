@@ -6,6 +6,7 @@ import {
 } from '@/shared/api/guards';
 import { type Guard, integer as count, instant, pageGuard } from './educationGuards';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 import { ApiResponseError } from '@/shared/api/errors';
 import type {
   Achievement,
@@ -92,7 +93,7 @@ async function request<T>(
 ): Promise<T> {
   const value = await coreAdminHttp.request<unknown>(`/education${path}`, {
     method,
-    headers: { 'X-Education-Organization': org },
+    headers: organizationHeaders(org),
     ...(body === undefined ? {} : { body }),
     signal,
   });

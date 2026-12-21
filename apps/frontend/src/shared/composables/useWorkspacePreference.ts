@@ -210,7 +210,7 @@ export function useAccountPreference<T>(
     get: () => {
       const name = key();
       const current = scope.value;
-      if (!current) return local.value === undefined ? decode(undefined) : local.value;
+      if (!current || !name) return local.value === undefined ? decode(undefined) : local.value;
       const pending = name && current?.pending.get(name);
       return decode(pending ? pending.value : name ? current?.values.get(name) : undefined);
     },

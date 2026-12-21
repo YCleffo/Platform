@@ -1,4 +1,5 @@
 import type { RouteLocationRaw } from 'vue-router';
+import { canOpenWorkspacePage, type WorkspaceAccess } from './workspaceAccess';
 
 export type CommandCategory = 'navigation' | 'action' | 'preferences' | 'entity';
 
@@ -19,12 +20,7 @@ export interface CommandEntry {
   run?: () => void | Promise<void>;
 }
 
-export interface CommandRegistryContext {
-  isAdminAuthenticated: boolean;
-  isCommercialAuthenticated?: boolean;
-  can?: (permission: string) => boolean;
-  availableModules?: string[];
-  educationEnabled?: boolean;
+export interface CommandRegistryContext extends WorkspaceAccess {
   t: (key: string) => string;
   toggleTheme: () => void;
   toggleLocale: () => void;
@@ -32,16 +28,6 @@ export interface CommandRegistryContext {
 }
 
 export function buildStaticCommands(ctx: CommandRegistryContext): CommandEntry[] {
-  const can = ctx.can ?? (() => false);
-  const modules =
-    ctx.availableModules && ctx.availableModules.length > 0 ? ctx.availableModules : null;
-  const hasModule = (mod?: string): boolean => {
-    if (!mod) return true;
-    if (mod === 'education' && ctx.educationEnabled === false) return false;
-    if (!modules) return true;
-    return modules.includes(mod);
-  };
-
   const candidates: CommandEntry[] = [
     ...(ctx.isAdminAuthenticated
       ? [
@@ -78,7 +64,6 @@ export function buildStaticCommands(ctx: CommandRegistryContext): CommandEntry[]
             title: ctx.t('workspace.cmdDrive'),
             category: 'navigation' as const,
             route: { name: 'drive' },
-            module: 'storage',
             keywords: ['drive', 'files', 'storage', 'диск', 'файлы'],
           },
           {
@@ -100,15 +85,13 @@ export function buildStaticCommands(ctx: CommandRegistryContext): CommandEntry[]
             title: ctx.t('workspace.cmdAdmin'),
             category: 'navigation' as const,
             route: { name: 'admin-dashboard' },
-            permission: 'core.organizations.read',
             keywords: ['admin', 'core', 'админ'],
           },
           {
             id: 'nav-education',
             title: ctx.t('workspace.cmdEducation'),
             category: 'navigation' as const,
-            route: '/today',
-            module: 'education',
+            route: { name: 'education-contexts' },
             keywords: ['education', 'lessons', 'school', 'обучение', 'уроки'],
           },
           {
@@ -131,6 +114,20 @@ export function buildStaticCommands(ctx: CommandRegistryContext): CommandEntry[]
           },
         ]
       : []),
+    {
+      id: 'nav-operator',
+      title: ctx.t('operator.title'),
+      category: 'navigation',
+      route: { name: 'operator-console' },
+      keywords: ['operator', 'оператор'],
+    },
+    {
+      id: 'nav-cabinet',
+      title: ctx.t('nav.cabinet'),
+      category: 'navigation',
+      route: { name: 'cabinet' },
+      keywords: ['cabinet', 'subscription', 'кабинет', 'подписка'],
+    },
     {
       id: 'nav-settings',
       title: ctx.t('workspace.cmdSettings'),
@@ -169,9 +166,13 @@ export function buildStaticCommands(ctx: CommandRegistryContext): CommandEntry[]
   ];
 
   return candidates.filter((entry) => {
-    if (entry.permission && !can(entry.permission)) return false;
-    if (!hasModule(entry.module)) return false;
-    return true;
+    if (entry.actionCode === 'trash.empty') return canOpenWorkspacePage('trash', ctx);
+    if (!entry.route || typeof entry.route === 'string' || !('name' in entry.route)) return true;
+    const name = String(entry.route.name);
+    return (
+      ['catalog', 'settings', 'settings-shortcuts'].includes(name) ||
+      canOpenWorkspacePage(name, ctx)
+    );
   });
 }
 

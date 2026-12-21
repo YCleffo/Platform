@@ -8,6 +8,7 @@ import { useForm } from '@/shared/composables/useForm';
 import { email } from '@/shared/validation/rules';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppFormShell from '@/shared/ui/surfaces/AppFormShell.vue';
+import AppForm from '@/shared/ui/surfaces/AppForm.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import './core-auth.css';
 
@@ -55,14 +56,17 @@ async function onSubmit(): Promise<void> {
     :title="$t(accepted ? 'coreAuth.requestAcceptedTitle' : `coreAuth.${kind}RequestTitle`)"
     :error="message"
   >
-    <form
+    <AppForm
       v-if="!accepted"
-      class="core-auth-form"
-      novalidate
-      @submit.prevent="onSubmit"
+      :native-validation="false"
+      :submitting="submitting"
+      :show-actions="false"
+      compact
+      @submit="onSubmit"
     >
       <AppInput
         id="core-recovery-email"
+        autofocus
         v-model="form.values.email"
         :label="$t('admin.email')"
         type="email"
@@ -79,7 +83,7 @@ async function onSubmit(): Promise<void> {
       >
         {{ $t('coreAuth.sendLink') }}
       </AppButton>
-    </form>
+    </AppForm>
     <p
       v-else
       class="core-auth-notice"

@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Education\Api;
 
-use App\Api\Shared\{ApiMessage, ResponseFactory};
+use App\Api\Shared\{ApiMessage, OrganizationInput, ResponseFactory};
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Education\Application\{EducationAccess, EducationError, EducationFileTransfers, Input, Scope};
+use App\Shared\Application\HttpError;
 use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
 use Yiisoft\Router\CurrentRoute;
 
@@ -22,7 +23,7 @@ final readonly class EducationTransferAction
         try {
             $operation = (string) $route->getArgument('operation');
             $identity = AuthenticatedIdentity::fromRequest($request);
-            $organization = Input::uuid($request->getHeaderLine('X-Education-Organization'));
+            $organization = Input::uuid(OrganizationInput::Header->resolve($request, required: false));
             $id = $route->getArgument('id');
             if (in_array($operation, ['read', 'complete', 'abort'], true)) {
                 $kind = $transfers->accessKind(Input::uuid($id), $identity->accountId, $organization);
@@ -38,14 +39,7 @@ final readonly class EducationTransferAction
                     $scope = $access->studentScope($identity, $organization, 'education.student.use');
                 }
             } elseif ($operation === 'homework_download') {
-                try {
-                    $scope = $access->studentScope($identity, $organization, 'education.student.use');
-                } catch (EducationError $error) {
-                    if ($error->status !== 403) {
-                        throw $error;
-                    }
-                    $scope = $access->scope($identity, $organization, 'education.people.manage');
-                }
+                $scope = $access->homeworkFileScope($identity, $organization);
             } else {
                 $scope = $this->scope(
                     $access,
@@ -73,7 +67,7 @@ final readonly class EducationTransferAction
                 default => throw new EducationError(404, 'not_found'),
             };
             return $responses->success($result)->withStatus(str_ends_with($operation, 'start') ? 201 : 200);
-        } catch (EducationError $error) {
+        } catch (EducationError|HttpError $error) {
             return $responses->error(match ($error->status) {
                 403 => ApiMessage::AUTH_PERMISSION_DENIED, 404 => ApiMessage::HTTP_NOT_FOUND,
                 503 => ApiMessage::HTTP_SERVICE_UNAVAILABLE, default => ApiMessage::VALIDATION_FAILED,

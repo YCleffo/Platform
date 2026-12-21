@@ -11,8 +11,10 @@ SELECT jsonb_build_object(
    'rls',c.relrowsecurity,'force_rls',c.relforcerowsecurity,
    'columns',(SELECT jsonb_agg(jsonb_build_object('name',a.attname,'type',format_type(a.atttypid,a.atttypmod),
       'type_schema',tn.nspname,'type_name',t.typname,'is_enum',t.typtype='e',
-      'nullable',NOT a.attnotnull,'default',pg_get_expr(d.adbin,d.adrelid),
-      'identity',a.attidentity,'generated',a.attgenerated,'comment',col_description(c.oid,a.attnum)) ORDER BY a.attnum)
+      'nullable',NOT a.attnotnull,'default',CASE WHEN a.attgenerated='' THEN pg_get_expr(d.adbin,d.adrelid) END,
+      'identity',a.attidentity,'generated',a.attgenerated,'comment',col_description(c.oid,a.attnum))
+      || CASE WHEN a.attgenerated<>'' THEN jsonb_build_object('generated_expression',pg_get_expr(d.adbin,d.adrelid))
+              ELSE '{}'::jsonb END ORDER BY a.attnum)
       FROM pg_attribute a JOIN pg_type t ON t.oid=a.atttypid JOIN pg_namespace tn ON tn.oid=t.typnamespace
       LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
       WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped),
