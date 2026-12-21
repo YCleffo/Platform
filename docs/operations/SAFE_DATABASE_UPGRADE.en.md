@@ -40,6 +40,24 @@ The Core plan is transactional. Unknown history entries and unverified checksums
 
 When migrating Education messaging, reconciliation preserves the earlier creation time of mirrored rooms with matching organization, title and context and no recorded Chat creator. For deleted organizations, it removes a legacy homework notice only when Notifications already retains the complete record with the same UUID and preserves its read state. Other discrepancies still stop the migration.
 
+When first moving from PostgreSQL 18.0–18.6 to [18.7 or later](https://www.postgresql.org/docs/18/release-18-7.html), check the actual server version with `SHOW server_version` separately in Core and Commercial. After the server upgrade, run this query in each affected database while the applications are stopped.
+
+```sql
+SELECT DISTINCT format('REINDEX INDEX %I.%I;', n.nspname, c.relname) AS command
+FROM pg_index AS i
+JOIN pg_class AS c ON c.oid = i.indexrelid
+JOIN pg_namespace AS n ON n.oid = c.relnamespace
+JOIN pg_am AS a ON a.oid = c.relam
+JOIN pg_opclass AS o ON o.oid = ANY (i.indclass)
+WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+  AND c.relkind = 'i'
+  AND ((a.amname = 'btree' AND o.opcintype = 'bpchar'::regtype)
+       OR o.opcname = 'gist_trgm_ops')
+ORDER BY command;
+```
+
+The query lists commands for B-tree indexes on `character(n)` and GiST indexes using `gist_trgm_ops`. Review the list and run the commands as the index owner. If GIN searches appear to miss or return incorrect rows, check the affected GIN indexes as described in the release notes. If you use incremental backups, take a new full backup before restarting the chain.
+
 ## Checks
 
 Start applications after role provisioning succeeds and the repeated migration plan is empty. The commands below apply to combined Core and Commercial installations. Skip the Core connection check for a separate Commercial upgrade.

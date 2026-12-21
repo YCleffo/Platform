@@ -40,6 +40,24 @@ python scripts/database/migrate.py all
 
 При переносе переписки Education сверка сохраняет более раннюю дату создания зеркальной комнаты, если совпадают организация, заголовок и контекст и у комнаты Chat нет записанного автора. Для удалённой организации миграция убирает старую копию уведомления о домашней работе, только когда полная запись с тем же UUID и состоянием прочтения уже сохранена в Notifications. Другие расхождения продолжают блокировать перенос.
 
+При первом переходе с PostgreSQL 18.0–18.6 на [18.7 или новее](https://www.postgresql.org/docs/18/release-18-7.html) проверьте фактическую версию сервера командой `SHOW server_version` отдельно в Core и Commercial. После обновления сервера, пока приложения остановлены, выполните запрос ниже в каждой обновляемой базе.
+
+```sql
+SELECT DISTINCT format('REINDEX INDEX %I.%I;', n.nspname, c.relname) AS command
+FROM pg_index AS i
+JOIN pg_class AS c ON c.oid = i.indexrelid
+JOIN pg_namespace AS n ON n.oid = c.relnamespace
+JOIN pg_am AS a ON a.oid = c.relam
+JOIN pg_opclass AS o ON o.oid = ANY (i.indclass)
+WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+  AND c.relkind = 'i'
+  AND ((a.amname = 'btree' AND o.opcintype = 'bpchar'::regtype)
+       OR o.opcname = 'gist_trgm_ops')
+ORDER BY command;
+```
+
+Запрос выводит команды для B-tree по `character(n)` и GiST с `gist_trgm_ops`. Проверьте список и выполните команды от владельца индексов. Если есть признаки пропущенных или ошибочных результатов поиска по GIN, проверьте и затронутые GIN-индексы по инструкции к выпуску. При использовании инкрементальных копий создайте новую полную копию перед возобновлением цепочки.
+
 ## Проверка
 
 После успешной выдачи ролей и пустого повторного плана запустите приложения. Команды для совместной установки Core и Commercial приведены ниже. При отдельном обновлении Commercial пропустите проверку подключения Core.
