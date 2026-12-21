@@ -58,6 +58,8 @@ A new member who provided no name receives a profile with `personal_name_pending
 
 `core.auth_sessions.external_session_ref` holds a reference for verifying the parent session. Core checks it on API access, before token rotation, when completing a suspended sign-in and during Realtime reauthorization. Revoking the parent session cuts off linked tabs. If the issuer is unavailable, the check fails closed, the API returns `503` and the UI offers a retry.
 
+When Commercial is offline and the browser has no personal sign-in hint, a direct link to a shared tool opens `/login` and retains the destination. Organization sign-in remains accessible there. A prior sign-in hint or failed Core restoration keeps the retry screen available. The hint cannot authorize access or replace session verification.
+
 ### Personal sign-in from a client without cookies
 
 An Android client uses the same personal profile as the browser. Each installation signs in separately. Platform Agent credentials belong exclusively to an enrolled computer. Build the menu from the profile and permissions in [GET /api/auth/me](../../contracts/openapi/core-auth-session.yaml) and the organizations and `availableModules` in [GET /api/workspace/context](../../contracts/openapi/workspace.yaml). The server checks each operation in the selected organization. The [session list](../../contracts/openapi/auth-passkeys.yaml) marks the current session with `current`. Signing out on the phone leaves a separately signed-in browser session active.

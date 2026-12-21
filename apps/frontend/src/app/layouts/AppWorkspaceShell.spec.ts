@@ -54,6 +54,17 @@ afterEach(() => {
 });
 
 describe('AppWorkspaceShell page identity', () => {
+  it('leaves the current page marker to navigation when the logo links to this page', async () => {
+    const wrapper = await render(false);
+    try {
+      const brand = wrapper.get('.app-brand-link');
+      expect(brand.attributes('href')).toBe('/');
+      expect(brand.attributes('aria-current')).toBe('false');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it.each([true, false])('keeps one live heading, summary and action (desktop %s)', async (desktop) => {
     const title = ref('Inbox');
     const count = ref(2);

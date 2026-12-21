@@ -8,6 +8,7 @@ defineProps<{ to?: RouteLocationRaw; compact?: boolean }>();
 <template>
   <RouterLink
     class="app-brand-link"
+    aria-current-value="false"
     :to="to ?? { name: 'catalog' }"
     :aria-label="$t('app.name')"
   >

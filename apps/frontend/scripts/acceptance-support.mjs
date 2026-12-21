@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { evaluateMutationGate } from './e2e-guard.mjs';
+import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
 import { registerAndVerify, totp } from './e2e-support.mjs';
 
 export const env = process.env;
@@ -38,10 +39,14 @@ function assertLoopbackBinding(container, internalPort, url) {
   ), `${container.Config.Labels['com.docker.compose.service']} URL does not match its isolated port binding.`);
 }
 
-export async function guard() {
+export async function guard({ billingClock = false } = {}) {
   if (process.argv.includes('--check-guard')) {
     const gate = await evaluateMutationGate(env, { verifyRuntime: false });
     assert.equal(gate.allowed, false, 'Guard check requires an unconfigured runtime');
+    if (!billingClock) {
+      const core = await evaluateCoreMutationGate(env);
+      assert.equal(core.allowed, false, 'Core must refuse an unconfigured runtime');
+    }
     console.log('ACCEPTANCE GUARD PASSED: refuses without explicit isolation and nonce proof.');
     process.exit(0);
   }
@@ -57,6 +62,15 @@ export async function guard() {
   }
   const gate = await evaluateMutationGate(env);
   assert.ok(gate.allowed, gate.reasons.join('; '));
+  if (billingClock) {
+    // Only the dedicated scheduler fixture runs with its Core proxy disabled.
+    assert.equal(env.COMPOSE_PROJECT_NAME, 'platform-billing-ci');
+    assert.ok(env.BILLING_TEST_CLOCK_DIRECTORY && !env.CORE_API_URL);
+  } else {
+    // The shared browser login creates a Core session, even in a Commercial flow.
+    const core = await evaluateCoreMutationGate(env);
+    assert.ok(core.allowed, core.reasons.join('; '));
+  }
   assert.ok(env.COMPOSE_PROJECT_NAME && env.COMPOSE_PROJECT_NAME !== 'platform', 'A dedicated COMPOSE_PROJECT_NAME is required');
   const database = inspectService('control-postgres-test');
   const application = inspectService('control-plane-test');

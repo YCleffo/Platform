@@ -24,9 +24,7 @@ const restoreFailed = computed(
   () =>
     (session.restoreBlocked && route.meta.workspaceShell === true) ||
     (route.meta.requiresAuth === true && !session.hasPersonalAccount && auth.restoreUnavailable) ||
-    (needsWorkspace.value &&
-      !core.isAuthenticated &&
-      (session.workspaceUnavailable || auth.restoreUnavailable || core.restoreUnavailable)) ||
+    (needsWorkspace.value && !core.isAuthenticated && session.workspaceRestoreUnavailable) ||
     retrying.value,
 );
 
@@ -43,9 +41,7 @@ async function retrySession(): Promise<void> {
       await nextTick();
       document.querySelector<HTMLElement>('main[data-route-focus]')?.focus({ preventScroll: true });
     } else if (
-      !auth.restoreUnavailable &&
-      !session.workspaceUnavailable &&
-      !core.restoreUnavailable
+      needsWorkspace.value ? !session.workspaceRestoreUnavailable : !auth.restoreUnavailable
     ) {
       const name = session.hasChallenge ? 'admin-login' : 'login';
       await router.replace({ name, query: { redirect: destination } });

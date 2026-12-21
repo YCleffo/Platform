@@ -13,6 +13,10 @@ export async function mockDefaultBranding(context) {
 }
 
 export async function mockCommercialGuest(context) {
+  await mockDefaultBranding(context);
+  await context.route('**/api/control/catalog/plans', (route) =>
+    route.fulfill({ json: { plans: [] } }),
+  );
   await context.route('**/api/control/me', (route) =>
     route.fulfill({
       status: 401,
@@ -429,7 +433,7 @@ export async function openCommercialBilling(page, account) {
   await page.waitForFunction(() => !document.querySelector('.app-skeleton, .billing[aria-busy=true]'));
 }
 
-export async function assertPrimaryNavigation(page, path) {
+export async function assertPrimaryNavigation(page, path, { guest = false, locale = 'en' } = {}) {
   const expected = path.startsWith('/settings')
     ? '/settings'
     : path.startsWith('/accounts/')
@@ -447,12 +451,20 @@ export async function assertPrimaryNavigation(page, path) {
     assert.equal(await current.count(), 1);
     return;
   }
-  assert.deepEqual(await bar.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
-    ['/cabinet', '/drive', '/chat', '/notifications-center', '/settings']);
-  assert.equal(await current.count(), 0, 'Catalog must not highlight a different pinned destination');
-  assert.equal(await bar.locator('a[aria-current="page"]').count(), 0);
-  await page.getByRole('button', { name: 'Open menu' }).click();
-  const menu = page.getByRole('dialog', { name: 'Menu' });
+  const catalogLinks = await bar.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+  if (guest) {
+    assert.deepEqual(catalogLinks, ['/', '/settings']);
+    assert.equal(await current.count(), 1);
+    assert.equal(await current.getAttribute('href'), '/');
+    assert.equal(await current.getAttribute('aria-current'), 'page');
+    assert.equal(await bar.locator('a[aria-current="page"]').count(), 1);
+  } else {
+    assert.deepEqual(catalogLinks, ['/cabinet', '/drive', '/chat', '/notifications-center', '/settings']);
+    assert.equal(await current.count(), 0, 'Catalog must not highlight a different pinned destination');
+    assert.equal(await bar.locator('a[aria-current="page"]').count(), 0);
+  }
+  await page.getByRole('button', { name: locale === 'ru' ? 'Открыть меню' : 'Open menu' }).click();
+  const menu = page.getByRole('dialog', { name: locale === 'ru' ? 'Меню' : 'Menu' });
   await menu.locator('a[href="/"][aria-current="page"]').waitFor();
   assert.equal(await menu.locator('a[aria-current="page"]').count(), 1);
   await page.keyboard.press('Escape');

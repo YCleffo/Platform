@@ -787,6 +787,8 @@ jobs:
       - name: Verify mutating E2E refuses without an isolated runtime
         run: |
           node scripts/e2e-account-workspace.mjs --check-guard
+          node scripts/e2e-platform-session.mjs --check-guard
+          node scripts/e2e-periodic-billing.mjs --check-guard
           node scripts/e2e-invitation-lifecycle.mjs --check-guard
           node scripts/e2e-auth-recovery.mjs --check-guard
           node scripts/e2e-billing-recovery.mjs --check-guard
@@ -917,13 +919,15 @@ jobs:
                   print('::add-mask::' + value)
                   output.write(key + '=' + value + '\n')
           PY
-      - name: Set up Core Composer dependencies
+      - &core-php
+        name: Set up Core Composer dependencies
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
           extensions: mbstring, intl, pdo, pdo_pgsql, sodium, curl
           tools: composer:v2
-      - name: Cache Composer downloads
+      - &core-composer-cache
+        name: Cache Composer downloads
         uses: actions/cache@v5
         with:
           path: |
@@ -931,7 +935,8 @@ jobs:
             ~/.composer/cache
           key: composer-${{ runner.os }}-${{ hashFiles('apps/backend/composer.lock', 'apps/control-plane/composer.lock') }}
           restore-keys: composer-${{ runner.os }}-
-      - name: Install Core dependencies
+      - &core-install
+        name: Install Core dependencies
         working-directory: apps/backend
         run: composer install --no-interaction --prefer-dist
       - name: Start isolated Core and SMTP runtime
@@ -1048,9 +1053,6 @@ jobs:
     env:
       FRONTEND09_PROFILE: education
       COMPOSE_PROJECT_NAME: platform-edu-roles-ci
-      CONTROL_VERIFICATION_URL: https://e2e.platform.test:4175/verify-email
-      CONTROL_INVITATION_URL: https://e2e.platform.test:4175/invitation
-      CONTROL_PASSWORD_RESET_URL: https://e2e.platform.test:4175/reset-password
       EDUCATION_ENABLED: "1"
       POSTGRES_DB: platform_test
       POSTGRES_TEST_DB: platform_test
@@ -1087,36 +1089,24 @@ jobs:
                   print('::add-mask::' + value)
                   output.write(key + '=' + value + '\n')
           PY
-      - name: Set up Core Composer dependencies
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: "8.3"
-          extensions: mbstring, intl, pdo, pdo_pgsql, sodium, curl
-          tools: composer:v2
-      - name: Cache Composer downloads
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cache/composer
-            ~/.composer/cache
-          key: composer-${{ runner.os }}-${{ hashFiles('apps/backend/composer.lock', 'apps/control-plane/composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-
-      - name: Install Core dependencies
-        working-directory: apps/backend
-        run: composer install --no-interaction --prefer-dist
-      - name: Prepare isolated Education object storage
+      - *core-php
+      - *core-composer-cache
+      - *core-install
+      - &browser-storage
+        name: Prepare isolated browser object storage
         run: |
           python3 scripts/dev/storage02/s3-config.py --test-suite ci --port 18339 \
-            --directory runtime/ci-s3 --cors-origin https://e2e.platform.test:4175
+            --directory runtime/ci-s3 --cors-origin "$APP_URL"
           while IFS='=' read -r key value; do
             case "$key" in S3_*ACCESS_KEY*) printf '::add-mask::%s\n' "$value" ;; esac
             printf '%s=%s\n' "$key" "$value" >> "$GITHUB_ENV"
           done < runtime/ci-s3/s3.env
-          compose_file=compose.yaml:compose.ci.yaml:compose.ci.s3.yaml:compose.browser.yaml
+          compose_file="${COMPOSE_FILE}:compose.ci.s3.yaml"
           compose_env_files=runtime/ci-s3/s3.env
           COMPOSE_FILE="$compose_file" COMPOSE_ENV_FILES="$compose_env_files" docker compose --profile test config --quiet
           printf 'COMPOSE_FILE=%s\nCOMPOSE_ENV_FILES=%s\n' "$compose_file" "$compose_env_files" >> "$GITHUB_ENV"
-      - name: Start isolated Core and SMTP runtime
+      - &browser-core
+        name: Start isolated Core and SMTP runtime
         run: |
           echo '127.0.0.1 e2e.platform.test' | sudo tee -a /etc/hosts
           docker compose --profile test up -d --wait mailpit-core-test
@@ -1160,7 +1150,7 @@ jobs:
         env:
           VITE_EDUCATION_ENABLED: "1"
           VITE_CORE_PROXY_TARGET: http://127.0.0.1:8081
-          VITE_COMMERCIAL_PROXY_TARGET: http://127.0.0.1:8091
+          VITE_COMMERCIAL_PROXY_TARGET: http://127.0.0.1:1
           VITE_HTTPS_KEY: /tmp/e2e-core-cert/key.pem
           VITE_HTTPS_CERT: /tmp/e2e-core-cert/cert.pem
         run: |
@@ -1177,7 +1167,8 @@ jobs:
             sleep 1
           done
           curl -kfsS https://127.0.0.1:4175/ >/dev/null
-      - name: Start isolated Realtime server
+      - &browser-realtime
+        name: Start isolated Realtime server
         run: |
           docker exec -d "$CORE_TEST_CONTAINER" php yii realtime:serve --host=127.0.0.1 --port=8084
           for _attempt in $(seq 1 20); do
@@ -1203,18 +1194,6 @@ jobs:
       - name: Verify and seal required Education evidence
         working-directory: apps/frontend
         run: node ../../scripts/ci/frontend09-artifacts.mjs seal education
-      - name: Start isolated Commercial for the shared session
-        run: |
-          bash scripts/ci/control-test-start.sh
-          docker compose --profile control-test up -d --wait control-plane-test mailpit-test
-          bash scripts/ci/control-email-worker-start.sh
-      - name: Verify the shared profile, Drive, MFA and independent browser and native sessions
-        working-directory: apps/frontend
-        env:
-          CONTROL_API_URL: http://e2e.platform.test:8091
-          MAILPIT_URL: http://e2e.platform.test:8026
-          NODE_EXTRA_CA_CERTS: /tmp/e2e-core-cert/cert.pem
-        run: npm run test:e2e:platform-session
       - name: Upload Education browser evidence
         if: always()
         uses: actions/upload-artifact@v6
@@ -1240,9 +1219,6 @@ jobs:
           rm -f /tmp/vite-education.pid
           rm -f /tmp/e2e-core-cert/key.pem /tmp/e2e-core-cert/cert.pem
           bash scripts/ci/test-stop.sh
-      - name: Remove disposable Commercial runtime
-        if: always()
-        run: bash scripts/ci/control-test-stop.sh
 
   education-frontend07-browser:
     name: Education · FRONTEND_07 scenarios
@@ -1286,43 +1262,11 @@ jobs:
                   print('::add-mask::' + value)
                   output.write(key + '=' + value + '\n')
           PY
-      - name: Set up Core Composer dependencies
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: "8.3"
-          extensions: mbstring, intl, pdo, pdo_pgsql, sodium, curl
-          tools: composer:v2
-      - name: Cache Composer downloads
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cache/composer
-            ~/.composer/cache
-          key: composer-${{ runner.os }}-${{ hashFiles('apps/backend/composer.lock', 'apps/control-plane/composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-
-      - name: Install Core dependencies
-        working-directory: apps/backend
-        run: composer install --no-interaction --prefer-dist
-      - name: Prepare isolated Education object storage
-        run: |
-          python3 scripts/dev/storage02/s3-config.py --test-suite ci --port 18339 \
-            --directory runtime/ci-s3 --cors-origin https://e2e.platform.test:4175
-          while IFS='=' read -r key value; do
-            case "$key" in S3_*ACCESS_KEY*) printf '::add-mask::%s\n' "$value" ;; esac
-            printf '%s=%s\n' "$key" "$value" >> "$GITHUB_ENV"
-          done < runtime/ci-s3/s3.env
-          compose_file=compose.yaml:compose.ci.yaml:compose.ci.s3.yaml
-          compose_env_files=runtime/ci-s3/s3.env
-          COMPOSE_FILE="$compose_file" COMPOSE_ENV_FILES="$compose_env_files" docker compose --profile test config --quiet
-          printf 'COMPOSE_FILE=%s\nCOMPOSE_ENV_FILES=%s\n' "$compose_file" "$compose_env_files" >> "$GITHUB_ENV"
-      - name: Start isolated Core and SMTP runtime
-        run: |
-          echo '127.0.0.1 e2e.platform.test' | sudo tee -a /etc/hosts
-          docker compose --profile test up -d --wait mailpit-core-test
-          bash scripts/ci/test-start.sh
-          docker compose --profile test exec -d -e CORE_AUTH_BROWSER_SMTP=1 backend-test php yii communication:process-email --loop
-          echo "CORE_TEST_CONTAINER=$(docker compose --profile test ps -q backend-test)" >> "$GITHUB_ENV"
-          echo "E2E_STORAGE_TEST_CONTAINER=$(docker compose --profile test ps -q seaweedfs-test)" >> "$GITHUB_ENV"
+      - *core-php
+      - *core-composer-cache
+      - *core-install
+      - *browser-storage
+      - *browser-core
       - name: Enable Education in the isolated runtime
         run: docker compose --profile test exec -T backend-test php tests/e2e/education-fixture.php enable "$E2E_ISOLATION_PROOF"
       - uses: actions/setup-node@v6
@@ -1364,6 +1308,7 @@ jobs:
             sleep 1
           done
           curl -kfsS https://127.0.0.1:4175/ >/dev/null
+      - *browser-realtime
       - name: Verify FRONTEND_07 browser release scenarios and evidence
         working-directory: apps/frontend
         run: |
@@ -1526,6 +1471,11 @@ jobs:
       FRONTEND09_PROFILE: commercial-account
       COMPOSE_FILE: compose.yaml:compose.ci.yaml:compose.browser.yaml
       COMPOSE_PROJECT_NAME: platform-comm-account-ci
+      CORE_API_URL: http://e2e.platform.test:8081
+      SMTP_HOST: mailpit-core-test
+      AUTH_PUBLIC_BASE_URL: https://e2e.platform.test:4173
+      AUTH_WEBAUTHN_RP_ID: e2e.platform.test
+      AUTH_WEBAUTHN_ORIGINS: https://e2e.platform.test:4173
       POSTGRES_DB: platform_test
       POSTGRES_TEST_DB: platform_test
       POSTGRES_USER: platform_app
@@ -1565,8 +1515,12 @@ jobs:
                   print('::add-mask::' + value)
                   output.write(key + '=' + value + '\n')
           PY
-      - name: Map disposable browser host alias
-        run: echo "127.0.0.1 e2e.platform.test" | sudo tee -a /etc/hosts
+      - *core-php
+      - *core-composer-cache
+      - *core-install
+      - *browser-storage
+      - *browser-core
+      - *browser-realtime
       - name: Validate Compose profiles
         run: docker compose --profile control --profile test --profile control-test --profile backup --profile provisioner config --quiet
       - name: Start isolated Commercial database and migrate from empty
@@ -1603,11 +1557,12 @@ jobs:
           mkdir -p /tmp/e2e-cert
           openssl req -x509 -newkey rsa:2048 -sha256 -days 1 -nodes \
             -keyout /tmp/e2e-cert/key.pem -out /tmp/e2e-cert/cert.pem \
-            -subj "/CN=e2e.platform.test"
+            -subj "/CN=e2e.platform.test" -addext "subjectAltName=DNS:e2e.platform.test"
+          echo "NODE_EXTRA_CA_CERTS=/tmp/e2e-cert/cert.pem" >> "$GITHUB_ENV"
       - name: Start disposable frontend preview
         working-directory: apps/frontend
         env:
-          VITE_CORE_BRANDING_ENABLED: '0'
+          VITE_CORE_PROXY_TARGET: http://127.0.0.1:8081
           VITE_COMMERCIAL_PROXY_TARGET: http://127.0.0.1:8091
           VITE_HTTPS_KEY: /tmp/e2e-cert/key.pem
           VITE_HTTPS_CERT: /tmp/e2e-cert/cert.pem
@@ -1631,7 +1586,7 @@ jobs:
           FRONTEND09_AUTH_EVIDENCE: '1'
         run: node scripts/e2e-account-workspace.mjs
       - name: Reset disposable Commercial fixtures before invitation flow
-        run: |
+        run: &reset-browser-accounts |
           docker compose --profile control-test stop control-plane-test
           env APP_ENV=test bash ./scripts/ci/control-test-reset.sh
           docker compose --profile control-test up -d --wait control-plane-test
@@ -1640,23 +1595,20 @@ jobs:
         working-directory: apps/frontend
         run: node scripts/e2e-invitation-lifecycle.mjs
       - name: Reset disposable Commercial fixtures before recovery flow
-        run: |
-          docker compose --profile control-test stop control-plane-test
-          env APP_ENV=test bash ./scripts/ci/control-test-reset.sh
-          docker compose --profile control-test up -d --wait control-plane-test
-          bash ./scripts/ci/control-email-worker-start.sh
+        run: *reset-browser-accounts
       - name: Run browser account recovery flow
         working-directory: apps/frontend
         run: node scripts/e2e-auth-recovery.mjs
       - name: Reset disposable Commercial fixtures before passkey sign-in
-        run: |
-          docker compose --profile control-test stop control-plane-test
-          env APP_ENV=test bash ./scripts/ci/control-test-reset.sh
-          docker compose --profile control-test up -d --wait control-plane-test
-          bash ./scripts/ci/control-email-worker-start.sh
+        run: *reset-browser-accounts
       - name: Verify Commercial passkeys and second factor with Chromium
         working-directory: apps/frontend
         run: npm run test:e2e:commercial-passkeys
+      - name: Reset disposable Commercial fixtures before shared sign-in
+        run: *reset-browser-accounts
+      - name: Verify the shared profile, Drive, MFA and independent browser and native sessions
+        working-directory: apps/frontend
+        run: npm run test:e2e:platform-session
       - name: Collect browser runtime logs
         if: always()
         run: cp /tmp/vite-e2e.log apps/frontend/vite-e2e.log 2>/dev/null || true
@@ -1683,7 +1635,10 @@ jobs:
         run: |
           if [[ -s /tmp/vite-e2e.pid ]]; then kill "$(cat /tmp/vite-e2e.pid)" 2>/dev/null || true; fi
           rm -f /tmp/vite-e2e.pid /tmp/e2e-cert/key.pem /tmp/e2e-cert/cert.pem
-          bash ./scripts/ci/control-test-stop.sh
+          bash ./scripts/ci/test-stop.sh
+      - name: Remove disposable Commercial runtime
+        if: always()
+        run: bash ./scripts/ci/control-test-stop.sh
 
   commercial-billing-browser:
     name: Commercial · billing and operators E2E
@@ -1693,6 +1648,11 @@ jobs:
       FRONTEND09_PROFILE: commercial-billing
       COMPOSE_FILE: compose.yaml:compose.ci.yaml:compose.browser.yaml
       COMPOSE_PROJECT_NAME: platform-comm-billing-ci
+      CORE_API_URL: http://e2e.platform.test:8081
+      SMTP_HOST: mailpit-core-test
+      AUTH_PUBLIC_BASE_URL: https://e2e.platform.test:4173
+      AUTH_WEBAUTHN_RP_ID: e2e.platform.test
+      AUTH_WEBAUTHN_ORIGINS: https://e2e.platform.test:4173
       POSTGRES_DB: platform_test
       POSTGRES_TEST_DB: platform_test
       POSTGRES_USER: platform_app
@@ -1732,8 +1692,12 @@ jobs:
                   print('::add-mask::' + value)
                   output.write(key + '=' + value + '\n')
           PY
-      - name: Map disposable browser host alias
-        run: echo "127.0.0.1 e2e.platform.test" | sudo tee -a /etc/hosts
+      - *core-php
+      - *core-composer-cache
+      - *core-install
+      - *browser-storage
+      - *browser-core
+      - *browser-realtime
       - name: Validate Compose profiles
         run: docker compose --profile control --profile test --profile control-test --profile backup --profile provisioner config --quiet
       - name: Start isolated Commercial database and migrate from empty
@@ -1772,11 +1736,12 @@ jobs:
           mkdir -p /tmp/e2e-cert
           openssl req -x509 -newkey rsa:2048 -sha256 -days 1 -nodes \
             -keyout /tmp/e2e-cert/key.pem -out /tmp/e2e-cert/cert.pem \
-            -subj "/CN=e2e.platform.test"
+            -subj "/CN=e2e.platform.test" -addext "subjectAltName=DNS:e2e.platform.test"
+          echo "NODE_EXTRA_CA_CERTS=/tmp/e2e-cert/cert.pem" >> "$GITHUB_ENV"
       - name: Start disposable frontend preview
         working-directory: apps/frontend
         env:
-          VITE_CORE_BRANDING_ENABLED: '0'
+          VITE_CORE_PROXY_TARGET: http://127.0.0.1:8081
           VITE_COMMERCIAL_PROXY_TARGET: http://127.0.0.1:8091
           VITE_HTTPS_KEY: /tmp/e2e-cert/key.pem
           VITE_HTTPS_CERT: /tmp/e2e-cert/cert.pem
@@ -1798,31 +1763,19 @@ jobs:
         working-directory: apps/frontend
         run: npm run test:e2e:billing
       - name: Reset disposable fixtures before paid billing
-        run: |
-          docker compose --profile control-test stop control-plane-test
-          env APP_ENV=test bash ./scripts/ci/control-test-reset.sh
-          docker compose --profile control-test up -d --wait control-plane-test
-          bash ./scripts/ci/control-email-worker-start.sh
+        run: *reset-browser-accounts
       - name: Verify paid billing through real gateways with synthetic provider wire
         working-directory: apps/frontend
         run: npm run test:e2e:paid-billing
       - name: Reset disposable fixtures before independent operator workflows
-        run: |
-          docker compose --profile control-test stop control-plane-test
-          env APP_ENV=test bash ./scripts/ci/control-test-reset.sh
-          docker compose --profile control-test up -d --wait control-plane-test
-          bash ./scripts/ci/control-email-worker-start.sh
+        run: *reset-browser-accounts
       - name: Verify two real operators, MFA, finance and privacy evidence
         working-directory: apps/frontend
         env:
           FRONTEND09_AUTH_EVIDENCE: '1'
         run: npm run test:e2e:operators
       - name: Reset isolated fixtures before load without disabling registration limits
-        run: |
-          docker compose --profile control-test stop control-plane-test
-          env APP_ENV=test bash ./scripts/ci/control-test-reset.sh
-          docker compose --profile control-test up -d --wait control-plane-test
-          bash ./scripts/ci/control-email-worker-start.sh
+        run: *reset-browser-accounts
       - name: Prepare synthetic load catalog in the isolated test database
         run: |
           if docker compose --profile control-test exec -T control-postgres-test psql -U "$CONTROL_TEST_USER" -d postgres -v ON_ERROR_STOP=1 < scripts/ci/seed-load-catalog.sql; then
@@ -1861,4 +1814,7 @@ jobs:
         run: |
           if [[ -s /tmp/vite-e2e.pid ]]; then kill "$(cat /tmp/vite-e2e.pid)" 2>/dev/null || true; fi
           rm -f /tmp/vite-e2e.pid /tmp/e2e-cert/key.pem /tmp/e2e-cert/cert.pem
-          bash ./scripts/ci/control-test-stop.sh
+          bash ./scripts/ci/test-stop.sh
+      - name: Remove disposable Commercial runtime
+        if: always()
+        run: bash ./scripts/ci/control-test-stop.sh

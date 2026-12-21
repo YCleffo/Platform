@@ -50,6 +50,14 @@ export const usePlatformSession = defineStore('platformSession', () => {
   const restoreBlocked = computed(
     () => !!subject.value && !linked.value && personal.restoreUnavailable,
   );
+  // A guest may open a shared tool on a standalone Core installation.
+  // An unavailable personal API is only a restoration failure for a known session.
+  const workspaceRestoreUnavailable = computed(
+    () =>
+      workspaceUnavailable.value ||
+      core.restoreUnavailable ||
+      (personal.restoreUnavailable && (!!subject.value || hasPlatformSessionHint())),
+  );
   const hasChallenge = computed(
     () => core.status === 'mfa_required' || core.status === 'password_change_required',
   );
@@ -170,6 +178,7 @@ export const usePlatformSession = defineStore('platformSession', () => {
     signingOut,
     workspaceFailure,
     workspaceUnavailable,
+    workspaceRestoreUnavailable,
     restoreBlocked,
     restore,
     logout,

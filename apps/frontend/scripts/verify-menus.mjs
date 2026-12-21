@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { launchBrowser, mockCommercialGuest, mockDefaultBranding, selectDropdown } from './e2e-support.mjs';
+import { launchBrowser, mockCommercialGuest, selectDropdown } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
 const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
@@ -47,7 +47,6 @@ async function bounds(page) {
 }
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-  await mockDefaultBranding(context);
   await mockCommercialGuest(context);
   await context.addInitScript(() => {
     localStorage.setItem('platform.locale', 'en');
@@ -60,7 +59,8 @@ try {
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
     if (message.location().url === base + '/api/control/me' && message.text().includes('401')) return;
-    errors.push(message.text());
+    const pathname = message.location().url ? new URL(message.location().url, base).pathname : '';
+    errors.push([pathname, message.text()].filter(Boolean).join(' '));
   });
   await page.goto(`${base}/__dev/components`, { waitUntil: 'networkidle' });
   await selectDropdown(page, 'demo-single', 'en');
@@ -563,6 +563,7 @@ try {
   // Keep enough real scroll travel to move the font field behind the sticky header
   // even when the settings open with all sliders collapsed.
   const appearance = await browser.newPage({ viewport: { width: 1440, height: 740 }, reducedMotion: 'reduce' });
+  await mockCommercialGuest(appearance.context());
   await appearance.addInitScript(() => localStorage.setItem('platform.locale', 'en'));
   await appearance.goto(base + '/settings/appearance');
   for (const id of ['appearance-language', 'appearance-font-family', 'appearance-shadows']) {
@@ -636,6 +637,7 @@ try {
 
   for (const theme of ['light', 'dark']) {
     const neutral = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    await mockCommercialGuest(neutral.context());
     await neutral.addInitScript((theme) => {
       localStorage.setItem('platform.locale', 'en');
       localStorage.setItem('platform.theme', theme);

@@ -186,6 +186,33 @@ describe('router account guard', () => {
     }
   });
 
+  it.each(['/chat', '/drive?folder=one', '/notifications-center'])(
+    'keeps sign-in reachable for guests opening %s when Commercial is offline',
+    async (path) => {
+      vi.mocked(commercialAccount.me).mockRejectedValue(new ApiError(503, 'unavailable', ''));
+      const router = createAppRouter(createMemoryHistory(), []);
+      await router.push(path);
+      expect(useAuthStore().restoreUnavailable).toBe(true);
+      expect(usePlatformSession().workspaceRestoreUnavailable).toBe(false);
+      expect(useAdminAuthStore().isAuthenticated).toBe(false);
+      expect(router.currentRoute.value.name).toBe('login');
+      expect(router.currentRoute.value.query.redirect).toBe(path);
+      expect(commercialAccount.me).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('preserves the recovery screen for a previously signed-in browser during an outage', async () => {
+    localStorage.setItem(platformSessionHint, '1');
+    vi.mocked(commercialAccount.me).mockRejectedValue(new ApiError(503, 'unavailable', ''));
+    const router = createAppRouter(createMemoryHistory(), []);
+    await router.push('/chat');
+    expect(router.currentRoute.value.fullPath).toBe('/chat');
+    expect(useAdminAuthStore().isAuthenticated).toBe(false);
+    expect(useAuthStore().restoreUnavailable).toBe(true);
+    expect(usePlatformSession().workspaceRestoreUnavailable).toBe(true);
+    expect(localStorage.getItem(platformSessionHint)).toBe('1');
+  });
+
   it('uses a single verified session for the cabinet and common tools without prompting again', async () => {
     const core = useAdminAuthStore();
     const commercial = useAuthStore();

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { actor, api, guard, APP, API, env, sql, suffix } from './acceptance-support.mjs';
-import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
 import {
   launchBrowser,
   navigateClientSide,
@@ -132,11 +131,7 @@ async function verifyNativeSession(member, browserIdentity, recoveryCode, client
   });
 }
 
-// This scenario mutates two disposable databases. Require both isolation proofs
-// and verify that the frontend proxy reaches the isolated Core.
 await guard();
-const core = await evaluateCoreMutationGate(env);
-assert.ok(core.allowed, core.reasons.join('; '));
 const email = 'workspace-' + suffix + '@example.test';
 await registerAndVerify({ api: API, mailpit: env.MAILPIT_URL, email, password: env.E2E_PASSWORD });
 

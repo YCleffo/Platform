@@ -666,10 +666,7 @@ export function createAppRouter(
       await session.restore(personal || commonTool);
     }
     if (requiresCore && !adminAuth.isAuthenticated) {
-      if (
-        session.workspaceUnavailable ||
-        (commonTool && (auth.restoreUnavailable || adminAuth.restoreUnavailable))
-      )
+      if (session.workspaceUnavailable || (commonTool && session.workspaceRestoreUnavailable))
         return true;
       const name =
         commonTool && !session.hasChallenge && !adminAuth.restoreUnavailable

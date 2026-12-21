@@ -24,7 +24,7 @@ import {
   shellAction,
   stableScreenshot,
 } from './e2e-support.mjs';
-await guard();
+await guard({ billingClock: true });
 assert.ok(env.BILLING_TEST_CLOCK_DIRECTORY, 'Dedicated clock project required');
 const catalog = fixture('catalog');
 let probe = fixture('clock');

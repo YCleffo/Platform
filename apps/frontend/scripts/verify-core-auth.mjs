@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { assertPrimaryNavigation, launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
+import { assertPrimaryNavigation, launchBrowser, mockCommercialGuest, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
 const browser = await launchBrowser();
@@ -24,9 +24,10 @@ try {
     let changeRejected = false;
     let mfaRequests = 0;
     let linkResult = { status: 'completed' };
+    await mockCommercialGuest(context);
     await context.route('**/api/**', async route => {
       const path = new URL(route.request().url()).pathname;
-      if (!path.startsWith('/api/')) return route.continue();
+      if (!path.startsWith('/api/') || path.startsWith('/api/control/') || path === '/api/branding') return route.fallback();
       let data = { items: [], pagination: { total: 0, limit: 25, offset: 0 } };
       if (path === '/api/auth/login') {
         if (hold) await new Promise(resolve => { pending = resolve; });
@@ -91,7 +92,7 @@ try {
     await page.locator('#admin-identifier').fill('fixture@example.test'); await page.locator('#admin-password').fill('fixture-only-password');
     await page.locator('form button[type=submit]').click();
     await page.waitForFunction(() => document.querySelector('form button[type=submit]')?.getAttribute('aria-busy') === 'true');
-    await navigateClientSide(page, '/'); await assertPrimaryNavigation(page, '/');
+    await navigateClientSide(page, '/'); await assertPrimaryNavigation(page, '/', { guest: true, locale });
     assert.ok(pending, 'The delayed login request did not start'); pending(); hold = false;
     await page.waitForTimeout(150); assert.equal(new URL(page.url()).pathname, '/');
     await navigateClientSide(page, '/admin'); await page.waitForURL(url => url.pathname === '/admin/login');

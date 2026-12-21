@@ -9093,7 +9093,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/platformSession.ts",
-          "line": 108,
+          "line": 116,
           "routes": [
             "/",
             "/admin",
