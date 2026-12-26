@@ -1,4 +1,5 @@
 # Consent to processing for website statistics
+<!-- [Русский](../ru/consent.md) -->
 
 ## Scope and purpose
 

@@ -1,4 +1,5 @@
 # Cancellation and refunds
+<!-- [Русский](../ru/refunds.md) -->
 
 ## Requests
 

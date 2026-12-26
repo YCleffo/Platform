@@ -1,5 +1,6 @@
 """Check reciprocal language links, local Markdown destinations and health URLs."""
 
+import os
 import re
 import subprocess
 from collections import Counter
@@ -72,6 +73,11 @@ def anchors(content: str) -> set[str]:
 
 
 def translations(file: Path) -> tuple[Path, str]:
+    if file.parent.parent == ROOT / "apps/control-plane/src/Legal/Documents":
+        if file.parent.name == "ru":
+            return file.parent.parent / "en" / file.name, "English"
+        if file.parent.name == "en":
+            return file.parent.parent / "ru" / file.name, "Русский"
     if file.name == "OFL-1.1.ru.md":
         return file.with_name("OFL-1.1.en.md"), "English"
     if file.name == "OFL-1.1.en.md":
@@ -105,9 +111,10 @@ def main() -> None:
     for file, content in sources.items():
         relative = file.relative_to(ROOT).as_posix()
         other, label = translations(file)
+        target = Path(os.path.relpath(other, file.parent)).as_posix()
         if other not in sources:
             errors.append(f"{relative}: missing language version {other.name}")
-        elif f"[{label}]({other.name})" not in "\n".join(content.splitlines()[:8]):
+        elif f"[{label}]({target})" not in "\n".join(content.splitlines()[:8]):
             errors.append(f"{relative}: missing language switch to {other.name}")
 
         # Operational examples include commands in fenced code blocks as well as inline URLs.

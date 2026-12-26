@@ -1,4 +1,5 @@
 # Personal data processing policy
+<!-- [Русский](../ru/privacy.md) -->
 
 ## Controller and enquiries
 

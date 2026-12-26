@@ -24,11 +24,16 @@ const devtoolsStorage = `
   };
 `;
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const platformRoot = fileURLToPath(new URL('../../', import.meta.url));
-  const ports = loadEnv(mode, platformRoot, ['BACKEND_PORT', 'CONTROL_PORT', 'LIVEKIT_SIGNAL_PORT']);
-  const coreTarget = env.VITE_CORE_PROXY_TARGET || `http://127.0.0.1:${ports.BACKEND_PORT || '8080'}`;
+  const ports = loadEnv(mode, platformRoot, [
+    'BACKEND_PORT',
+    'CONTROL_PORT',
+    'LIVEKIT_SIGNAL_PORT',
+  ]);
+  const coreTarget =
+    env.VITE_CORE_PROXY_TARGET || `http://127.0.0.1:${ports.BACKEND_PORT || '8080'}`;
   const commercialTarget =
     env.VITE_COMMERCIAL_PROXY_TARGET || `http://127.0.0.1:${ports.CONTROL_PORT || '8090'}`;
   const httpsKey = process.env.VITE_HTTPS_KEY;
@@ -40,10 +45,24 @@ export default defineConfig(({ mode }) => {
   const proxyAgent = new http.Agent({ keepAlive: false });
   const configureProxy: NonNullable<ProxyOptions['configure']> = (proxy): void => {
     proxy.on('error', (_error, _request, response) => {
-      const res = response as { headersSent?: boolean; writableEnded?: boolean; writeHead?: (status: number, headers: Record<string, string>) => void; end?: (body?: string) => void };
-      if (res.writeHead !== undefined && res.end !== undefined && res.headersSent !== true && res.writableEnded !== true) {
+      const res = response as {
+        headersSent?: boolean;
+        writableEnded?: boolean;
+        writeHead?: (status: number, headers: Record<string, string>) => void;
+        end?: (body?: string) => void;
+      };
+      if (
+        res.writeHead !== undefined &&
+        res.end !== undefined &&
+        res.headersSent !== true &&
+        res.writableEnded !== true
+      ) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: { code: 'proxy_unavailable', message: 'Proxy connection failed.' } }));
+        res.end(
+          JSON.stringify({
+            error: { code: 'proxy_unavailable', message: 'Proxy connection failed.' },
+          }),
+        );
       }
     });
   };
@@ -58,15 +77,17 @@ export default defineConfig(({ mode }) => {
     plugins: [vue()],
     optimizeDeps: {
       esbuildOptions: {
-        plugins: [{
-          name: 'vue-devtools-storage',
-          setup(build) {
-            const filter = /[\\/]@vue[\\/]devtools-kit[\\/]dist[\\/]index\.js$/;
-            build.onLoad({ filter }, ({ path }) => ({
-              contents: devtoolsStorage + readFileSync(path, 'utf8'),
-            }));
+        plugins: [
+          {
+            name: 'vue-devtools-storage',
+            setup(build) {
+              const filter = /[\\/]@vue[\\/]devtools-kit[\\/]dist[\\/]index\.js$/;
+              build.onLoad({ filter }, ({ path }) => ({
+                contents: devtoolsStorage + readFileSync(path, 'utf8'),
+              }));
+            },
           },
-        }],
+        ],
       },
     },
     build: {
@@ -74,6 +95,8 @@ export default defineConfig(({ mode }) => {
         output: {
           onlyExplicitManualChunks: true,
           manualChunks(id) {
+            if (id.includes('/node_modules/@livekit/protocol/')) return 'livekit-protocol';
+            if (id.includes('/node_modules/livekit-client/src/')) return 'livekit-client';
             if (/\/node_modules\/(?:@intlify\/|@vue\/|pinia\/|vue(?:-i18n|-router)?\/)/.test(id))
               return 'framework';
             if (/\/src\/shared\/i18n\/(?:messages\/|operator\.ts$|workbench\.ts$)/.test(id))
@@ -85,6 +108,12 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
+        // The prebundled SDK is a single module. Use its pinned sources to split the lazy call graph.
+        ...(command === 'build' && {
+          'livekit-client': fileURLToPath(
+            new URL('./node_modules/livekit-client/src/index.ts', import.meta.url),
+          ),
+        }),
       },
     },
     server: {
@@ -115,7 +144,9 @@ export default defineConfig(({ mode }) => {
         },
         '/api': { ...coreProxy },
         '^/livekit/rtc(?:/|\\?|$)': {
-          target: env.VITE_LIVEKIT_PROXY_TARGET || `http://127.0.0.1:${ports.LIVEKIT_SIGNAL_PORT || '7880'}`,
+          target:
+            env.VITE_LIVEKIT_PROXY_TARGET ||
+            `http://127.0.0.1:${ports.LIVEKIT_SIGNAL_PORT || '7880'}`,
           ws: true,
           changeOrigin: true,
           rewrite: (path) => path.slice('/livekit'.length),

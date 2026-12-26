@@ -232,6 +232,7 @@ watch([schedule, () => route.hash], async ([value, hash]) => {
       <template #filters>
         <AppDropdown
           v-if="counts.all"
+          id="education-calendar-filter"
           :model-value="filter"
           :options="options"
           :label="t('education.calendarFilters')"

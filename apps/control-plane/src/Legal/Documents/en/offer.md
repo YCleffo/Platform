@@ -1,4 +1,5 @@
 # Public offer for access to Platform
+<!-- [Русский](../ru/offer.md) -->
 
 ## Parties
 

@@ -19,7 +19,8 @@ test_project="$COMPOSE_PROJECT_NAME"
 echo "=== Stopping Isolated Test Infrastructure ==="
 docker compose --profile test rm --stop --force backend-production-smoke backend-test db-migrate-test postgres-test redis-test mailpit-core-test
 
-if docker compose --profile test config --services | grep -Fxq seaweedfs-test; then
+test_services=$(docker compose --profile test config --services)
+if grep -Fxq seaweedfs-test <<< "$test_services"; then
   docker compose --profile test rm --stop --force seaweedfs-test s3-init-test
   s3_volume="${test_project}_ci_s3_data"
   if docker volume inspect "$s3_volume" >/dev/null 2>&1; then

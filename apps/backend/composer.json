@@ -42,7 +42,7 @@
         "httpsoft/http-message": "^1.1.6",
         "matomo/device-detector": "^6.5",
         "minishlink/web-push": "^10",
-        "predis/predis": "^3.8.1",
+        "predis/predis": "^3.8.2",
         "psr/container": "^2.0.2",
         "psr/http-factory": "^1.1",
         "psr/http-message": "^2.0",

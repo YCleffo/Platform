@@ -92,7 +92,7 @@ SQL);
                 throw new \LogicException('Merchant template is unavailable.');
             }
             $parts = explode("\n## ", str_replace("\r\n", "\n", trim($source)));
-            $title = substr(array_shift($parts), 2);
+            $title = substr(explode("\n", array_shift($parts), 2)[0], 2);
             $sections = [];
             foreach ($parts as $section) {
                 $paragraphs = explode("\n\n", $section);

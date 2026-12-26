@@ -1,4 +1,5 @@
 # Cookies and website statistics
+<!-- [Русский](../ru/cookies.md) -->
 
 ## Website operation
 

@@ -236,11 +236,11 @@ async function selectCalendarTab(page, name) {
   await page.getByRole('tab', { ...tab, selected: true }).waitFor();
 }
 
-async function selectCalendarFilter(page, name) {
-  const filter = page.locator('.app-calendar [data-dropdown-trigger]');
-  await filter.click();
-  await page.getByRole('menuitemradio', { name }).click();
-  await filter.getByText(name).waitFor();
+async function selectCalendarFilter(page, value, name) {
+  const filter = page.locator('#education-calendar-filter');
+  await selectDropdown(page, 'education-calendar-filter', value);
+  await filter.filter({ hasText: name }).waitFor();
+  assert.match((await filter.innerText()).trim(), name);
 }
 
 async function applyCalendarPeriod(page, from, to = null) {
@@ -763,13 +763,13 @@ try {
   await page.setViewportSize(calendarViewport);
   await selectCalendarTab(page, 'Список');
   await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
-  await selectCalendarFilter(page, /^События/);
+  await selectCalendarFilter(page, 'event', /^События/);
   await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
   assert.equal(
     await page.locator('.app-calendar-agenda__title', { hasText: 'Python + Ai помощник' }).count(),
     0,
   );
-  await selectCalendarFilter(page, /^Занятия/);
+  await selectCalendarFilter(page, 'lesson', /^Занятия/);
   await page
     .locator('.app-calendar-agenda__title', { hasText: 'Python + Ai помощник' })
     .first()
@@ -778,7 +778,7 @@ try {
     await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).count(),
     0,
   );
-  await selectCalendarFilter(page, /^Все/);
+  await selectCalendarFilter(page, 'all', /^Все/);
   await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
   await page
     .locator('.app-calendar-agenda__title', { hasText: 'Python + Ai помощник' })
@@ -806,7 +806,7 @@ try {
   await note.locator('textarea').fill('Подготовить материалы');
   await note.locator('button[type="submit"]').click();
   await note.waitFor({ state: 'hidden' });
-  await selectCalendarFilter(page, /^Заметки/);
+  await selectCalendarFilter(page, 'note', /^Заметки/);
   const title = page.locator('.app-calendar-agenda__title', { hasText: 'План занятия' });
   await title.click();
   const detail = page.getByRole('dialog', { name: 'План занятия' });

@@ -14,6 +14,9 @@ export async function mockDefaultBranding(context) {
 
 export async function mockCommercialGuest(context) {
   await mockDefaultBranding(context);
+  await context.route('**/api/control/site-analytics', (route) =>
+    route.fulfill({ json: { items: [] } }),
+  );
   await context.route('**/api/control/catalog/plans', (route) =>
     route.fulfill({ json: { plans: [] } }),
   );

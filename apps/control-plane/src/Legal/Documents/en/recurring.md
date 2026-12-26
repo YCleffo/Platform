@@ -1,4 +1,5 @@
 # Recurring payment instruction
+<!-- [Русский](../ru/recurring.md) -->
 
 ## Authorisation
 

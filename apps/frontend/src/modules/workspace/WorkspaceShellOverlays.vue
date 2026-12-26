@@ -11,7 +11,6 @@ import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { useOperationsCenter } from './useOperationsCenter';
 import { canOpenWorkspacePage, workspaceNotificationAccess } from './workspaceAccess';
 import { useCalls } from '@/modules/chat/calls/useCalls';
-import CallOverlay from '@/modules/chat/calls/CallOverlay.vue';
 import { useWorkspaceAccess } from './workspaceNavigation';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -26,6 +25,7 @@ const access = useWorkspaceAccess();
 const notifications = useNotifications();
 const calls = useCalls();
 const { t } = useI18n();
+const CallOverlay = defineAsyncComponent(() => import('@/modules/chat/calls/CallOverlay.vue'));
 const NotificationsCenterView = defineAsyncComponent({
   loader: () => import('@/modules/notifications/NotificationsCenterView.vue'),
   loadingComponent: () =>
