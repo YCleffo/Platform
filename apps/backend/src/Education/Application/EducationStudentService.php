@@ -120,7 +120,7 @@ final readonly class EducationStudentService
             'recentResults' => array_slice($results, 0, 3),
             'activities' => $canUseActivities ? array_map(
                 static fn(array $row): array => EducationPage::jsonFields($row, ['config', 'metrics']),
-                $this->store->activityCatalog(),
+                $this->store->activityCatalog($scope->organizationId),
             ) : [],
             'pendingAttempts' => $canUseActivities ? array_slice($this->store->studentAttempts($scope, 0, runningOnly: true), 0, 5) : [],
             'bestTyping' => $canUseActivities ? $this->store->bestTyping($scope) : null,

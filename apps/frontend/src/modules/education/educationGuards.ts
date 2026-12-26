@@ -204,7 +204,8 @@ export const eventGuard: Guard<CalendarEvent> = (v): v is CalendarEvent =>
   record(v) &&
   uuid(v.id) &&
   text(v.title) &&
-  ['meeting', 'birthday', 'other'].includes(String(v.kind)) &&
+  ['meeting', 'birthday', 'other', 'note'].includes(String(v.kind)) &&
+  (v.kind === 'note' ? text(v.noteText) : v.noteText === undefined || v.noteText === '') &&
   instant(v.startsAt) &&
   instant(v.endsAt) &&
   text(v.location);

@@ -171,7 +171,7 @@ final class CrossPlaneBootstrapTest extends RefundTestCase
             self::assertSame(['cross-plane.plan.old' => true], $runtimeFeatures->forInstallation($installationId));
             $change = (new RequestSubscriptionPlanChange($this->connection,
                 new AccountAuthorization($this->connection), new ProrationCalculator(),
-                new ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator())))
+                new ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator(), new \ControlPlane\Tests\Support\FakePaymentProviderGateway())))
                 ->request($owner, $account, $source, $newPrice, 1, 'cross-plane-upgrade', $this->uuid());
             self::assertSame('payment_required', $change['status']);
             self::assertSame(2, $sync->sync());
@@ -232,7 +232,7 @@ final class CrossPlaneBootstrapTest extends RefundTestCase
             $this->connection->executeStatement("UPDATE commercial.plans SET status = 'published', published_at = now() WHERE id = ?", [$freePlan]);
             $freeChange = (new RequestSubscriptionPlanChange($this->connection,
                 new AccountAuthorization($this->connection), new ProrationCalculator(),
-                new ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator())))
+                new ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator(), new \ControlPlane\Tests\Support\FakePaymentProviderGateway())))
                 ->request($owner, $account, $target, $freePrice, 1, 'cross-plane-free-downgrade', $this->uuid());
             self::assertSame('scheduled', $freeChange['status']);
             self::assertSame(3, $sync->sync());
@@ -250,7 +250,7 @@ final class CrossPlaneBootstrapTest extends RefundTestCase
             $this->connection->executeStatement("UPDATE commercial.plans SET status='published', published_at=now() WHERE id=?", [$latePlan]);
             $lateChange = (new RequestSubscriptionPlanChange($this->connection,
                 new AccountAuthorization($this->connection), new ProrationCalculator(),
-                new ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator())))
+                new ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator(), new \ControlPlane\Tests\Support\FakePaymentProviderGateway())))
                 ->request($owner, $account, $target, $latePrice, 1, 'cross-plane-late-upgrade', $this->uuid());
             $lateInvoiceId = $lateChange['invoice_id'];
             self::assertIsString($lateInvoiceId);

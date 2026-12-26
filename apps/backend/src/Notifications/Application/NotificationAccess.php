@@ -170,7 +170,7 @@ final readonly class NotificationAccess
                       AND visible.person_id=items.person_id AND visible.message_id=items.message_id
                 ))';
             }
-            return [$where, $params, null];
+            return $this->filterActivityNotices($identity, $orgId, $where, $params, null);
         }
         $education = $this->educationAccess?->__invoke();
         if (!$education instanceof EducationAccess) {
@@ -208,7 +208,36 @@ final readonly class NotificationAccess
             $where .= " AND (kind || ':' || COALESCE(resource_id::text, '')) <> ALL(CAST(:blocked AS text[]))";
             $params[':blocked'] = '{' . implode(',', $blocked) . '}';
         }
-        return [$where, $params, $scope];
+        return $this->filterActivityNotices($identity, $orgId, $where, $params, $scope);
+    }
+
+    /**
+     * Resolve activity targets before pagination, unread counts and bulk actions, including the family inbox.
+     * @param array<non-empty-string,string> $params
+     * @return array{string,array<non-empty-string,string>,?ParentScope}
+     */
+    private function filterActivityNotices(
+        AuthenticatedIdentity $identity,
+        string $orgId,
+        string $where,
+        array $params,
+        ?ParentScope $parent,
+    ): array {
+        /** @var list<array<string,mixed>> $rows */
+        $rows = $this->db->createCommand(
+            'SELECT ' . self::RESOURCE_COLUMNS . ' FROM notifications.items WHERE ' . $where
+            . " AND resource_type IN ('activity_attempt', 'activity.attempt', 'achievement')",
+            $params,
+        )->queryAll();
+        if ($rows !== []) {
+            $available = $this->resolveResources($identity, $orgId, $rows, $parent)['available'];
+            $hidden = array_keys($available, false, true);
+            if ($hidden !== []) {
+                $where .= ' AND id <> ALL(CAST(:hiddenActivityNotices AS uuid[]))';
+                $params[':hiddenActivityNotices'] = '{' . implode(',', $hidden) . '}';
+            }
+        }
+        return [$where, $params, $parent];
     }
 
     /** Re-check a non-billing item immediately before handing it to an external transport. */

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import {
   useOrganizationMutation,
@@ -15,20 +16,36 @@ import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppMetricCard from '@/shared/ui/data/AppMetricCard.vue';
 import AppMetricGrid from '@/shared/ui/data/AppMetricGrid.vue';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import { activityApi, type ActivityAnalytics } from './activityApi';
-import { useActivityWorkspace } from './activityAccess';
-import { actT } from './activityI18n';
+import { useActivityModuleChanges, useActivityWorkspace } from './activityAccess';
+import { actT, activityModuleLabel } from './activityI18n';
 
+const route = useRoute();
+const router = useRouter();
 const { locale } = i18n.global;
 const { organizationId, canUse, canCreate, canEdit, context } = useActivityWorkspace();
 const organization = computed(() => (canUse.value ? organizationId.value : ''));
+const modules = useOrganizationResource(() => organization.value, activityApi.listModules);
+const enabled = computed(
+  () => new Set(modules.data.value?.items.filter((item) => item.enabled).map((item) => item.code)),
+);
+const quizzes = computed(() => route.query.plugin === 'platform-quiz');
+const unavailable = computed(() => quizzes.value && !enabled.value.has('platform-quiz'));
+const canAuthor = computed(
+  () =>
+    canCreate.value &&
+    !unavailable.value &&
+    [...enabled.value].some((code) => code !== 'platform-mafia'),
+);
+const practices = ['platform-typing', 'platform-cps'];
 const search = ref('');
 const submitted = ref('');
 const offset = ref(0);
 const limit = 24;
 const analytics = shallowRef<ActivityAnalytics | null>(null);
 watch(
-  [organization, coreAdminSessionEpoch],
+  [organization, coreAdminSessionEpoch, quizzes],
   () => {
     analytics.value = null;
     search.value = '';
@@ -39,25 +56,28 @@ watch(
 );
 
 const collection = useOrganizationResource(
-  () => organization.value,
+  () => (unavailable.value ? '' : organization.value),
   async (org, signal) => {
+    const filter = quizzes.value ? { pluginCode: 'platform-quiz' } : {};
     const params = {
       offset: offset.value,
       limit,
+      ...filter,
       ...(submitted.value ? { q: submitted.value } : {}),
     };
     const [page, stats] = await Promise.all([
       activityApi.listActivities(org, params, signal),
-      analytics.value ?? activityApi.analytics(org, undefined, signal),
+      analytics.value ?? activityApi.analytics(org, quizzes.value ? filter : undefined, signal),
     ]);
     return { page, stats };
   },
+  [quizzes],
 );
 const mutation = useOrganizationMutation(
   () => organization.value,
-  () => canCreate.value,
+  () => quizzes.value,
 );
-const { busy: duplicating } = mutation;
+const { busy } = mutation;
 watch(collection.data, (result) => {
   if (!result) return;
   analytics.value = result.stats;
@@ -66,9 +86,12 @@ watch(collection.data, (result) => {
   mutation.error.value = null;
 });
 const items = computed(() => collection.data.value?.page.items ?? []);
-const loading = computed(() => context.loading.value || collection.loading.value);
+const loading = computed(
+  () => context.loading.value || modules.loading.value || collection.loading.value,
+);
 const failure = computed(
-  () => context.error.value ?? collection.error.value ?? mutation.error.value,
+  () =>
+    context.error.value ?? modules.error.value ?? collection.error.value ?? mutation.error.value,
 );
 const loadError = computed(() =>
   mutation.uncertain.value
@@ -88,6 +111,21 @@ const errorKind = computed(() =>
 function loadPage(next = offset.value) {
   offset.value = next;
   return organization.value ? collection.refresh() : context.refresh();
+}
+function refreshCatalog() {
+  analytics.value = null;
+  void modules.refresh();
+  offset.value = 0;
+  if (!quizzes.value) void loadPage(0);
+}
+useActivityModuleChanges(organization, refreshCatalog);
+
+async function practice(code: string) {
+  if (!organization.value || !enabled.value.has(code) || busy.value) return;
+  await mutation.run(
+    () => activityApi.bootstrapPlugin(organization.value, code),
+    (item) => router.push({ name: 'universal-activity-run', params: { activityId: item.id } }),
+  );
 }
 function submitSearch() {
   submitted.value = search.value.trim();
@@ -109,16 +147,18 @@ async function duplicate(id: string): Promise<void> {
 <template>
   <AppCollectionPage
     class="uact-cat"
-    :title="actT('catalogTitle')"
+    :title="actT(quizzes ? 'quizzes' : 'catalogTitle')"
     :loading="loading"
     :error="loadError"
     :error-kind="errorKind"
     :empty="
       !organization
         ? $t('workspace.noOrganization')
-        : offset === 0 && !items.length
-          ? actT('catalogEmpty')
-          : null
+        : unavailable
+          ? actT('activityUnavailable')
+          : offset === 0 && !items.length
+            ? actT('catalogEmpty')
+            : null
     "
     :search-active="!!submitted"
     :search-empty="!items.length ? actT('catalogSearchEmpty') : null"
@@ -126,23 +166,74 @@ async function duplicate(id: string): Promise<void> {
     :limit="limit"
     :next-offset="collection.data.value?.page.nextOffset ?? null"
     width="wide"
-    @retry="loadPage()"
+    @retry="refreshCatalog"
     @update:offset="loadPage"
     @clear-search="clearSearch"
   >
     <template
-      v-if="canCreate && organization"
+      v-if="organization && (canAuthor || modules.data.value?.canManage)"
       #header-actions
     >
       <AppButton
-        variant="primary"
-        to="/activities/studio"
+        v-if="modules.data.value?.canManage"
+        variant="secondary"
+        to="/activities/modules"
       >
-        {{ actT('newActivity') }}
+        {{ actT('activityModules') }}
+      </AppButton>
+      <AppButton
+        v-if="canAuthor"
+        variant="primary"
+        :to="quizzes ? '/activities/studio?plugin=platform-quiz' : '/activities/studio'"
+      >
+        {{ actT(quizzes ? 'newQuiz' : 'newActivity') }}
       </AppButton>
     </template>
     <template
-      v-if="organization"
+      v-if="organization && modules.data.value"
+      #navigation
+    >
+      <AppToolbar align="start">
+        <template #start>
+          <AppButton
+            v-if="quizzes"
+            variant="secondary"
+            to="/activities"
+          >
+            {{ actT('allActivities') }}
+          </AppButton>
+          <AppButton
+            v-else-if="enabled.has('platform-quiz')"
+            variant="secondary"
+            to="/activities?plugin=platform-quiz"
+          >
+            {{ actT('quizzes') }}
+          </AppButton>
+          <template
+            v-for="code in practices"
+            :key="code"
+          >
+            <AppButton
+              v-if="enabled.has(code)"
+              variant="secondary"
+              :disabled="busy"
+              @click="practice(code)"
+            >
+              {{ activityModuleLabel(code) }}
+            </AppButton>
+          </template>
+          <AppButton
+            v-if="enabled.has('platform-mafia')"
+            variant="secondary"
+            to="/activities/mafia"
+          >
+            {{ actT('mafiaGame') }}
+          </AppButton>
+        </template>
+      </AppToolbar>
+    </template>
+    <template
+      v-if="organization && !unavailable"
       #toolbar
     >
       <AppSearchField
@@ -186,7 +277,7 @@ async function duplicate(id: string): Promise<void> {
         heading-as="h2"
       >
         <template #status>
-          <AppBadge variant="primary">{{ item.pluginTitle }}</AppBadge>
+          <AppBadge variant="primary">{{ activityModuleLabel(item.pluginCode) }}</AppBadge>
         </template>
         <p>{{ item.description }}</p>
         <template #actions>
@@ -210,7 +301,7 @@ async function duplicate(id: string): Promise<void> {
             v-if="canCreate"
             size="s"
             variant="ghost"
-            :disabled="duplicating"
+            :disabled="busy"
             @click="duplicate(item.id)"
           >
             {{ actT('duplicate') }}

@@ -44,6 +44,9 @@ services:
     ControlPlane\Infrastructure\Http\PrivacyController:
         tags: ['controller.service_arguments']
 
+    ControlPlane\Infrastructure\Http\LegalController:
+        tags: ['controller.service_arguments']
+
     ControlPlane\Infrastructure\Http\YooKassaWebhookController:
         arguments:
             $allowedIps: '%control_yookassa_webhook_ips%'
@@ -146,29 +149,33 @@ services:
         tags: ['monolog.processor']
 
     ControlPlane\Payment\Provider\PaymentProviderSecretResolver:
-        alias: ControlPlane\Payment\Provider\YooKassa\EnvPaymentProviderSecretResolver
+        alias: ControlPlane\Payment\Provider\StoredPaymentProviderSecretResolver
+
+    ControlPlane\Shared\Security\IntegrationVault:
+        arguments:
+            $appSecret: '%env(CONTROL_APP_SECRET)%'
 
     ControlPlane\Payment\Provider\PaymentProviderGateway:
-        alias: ControlPlane\Payment\Provider\YooKassa\YooKassaGateway
+        alias: ControlPlane\Payment\Provider\PaymentProviderRegistry
 
     ControlPlane\Payment\Provider\FiscalReceiptProviderGateway:
-        alias: ControlPlane\Payment\Provider\YooKassa\YooKassaReceiptGateway
+        alias: ControlPlane\Payment\Provider\PaymentProviderRegistry
 
     ControlPlane\Payment\Provider\RefundProviderGateway:
-        alias: ControlPlane\Payment\Provider\YooKassa\YooKassaRefundGateway
+        alias: ControlPlane\Payment\Provider\PaymentProviderRegistry
+
+    ControlPlane\Payment\Provider\YooKassa\YooKassaProvider:
+        tags: ['control.payment_provider']
+
+    ControlPlane\Analytics\Site\YandexMetrica:
+        tags: ['control.site_metric']
+
+    ControlPlane\Analytics\Site\GoogleAnalytics:
+        tags: ['control.site_metric']
 
     ControlPlane\Payment\Provider\YooKassa\YooKassaGateway:
         arguments:
             $returnUrl: '%env(CONTROL_YOOKASSA_RETURN_URL)%'
-            $egress: '@ControlPlane\Privacy\ControlProviderEgressPolicy'
-
-    ControlPlane\Payment\Provider\YooKassa\YooKassaReceiptGateway:
-        arguments:
-            $egress: '@ControlPlane\Privacy\ControlProviderEgressPolicy'
-
-    ControlPlane\Payment\Provider\YooKassa\YooKassaRefundGateway:
-        arguments:
-            $egress: '@ControlPlane\Privacy\ControlProviderEgressPolicy'
 
     ControlPlane\Subscription\Application\ExpireSubscription:
         arguments:

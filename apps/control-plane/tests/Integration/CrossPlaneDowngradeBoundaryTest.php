@@ -276,7 +276,7 @@ final class CrossPlaneDowngradeBoundaryTest extends RefundTestCase
 
             $requests = new RequestSubscriptionPlanChange($this->connection,
                 new AccountAuthorization($this->connection), new ProrationCalculator(),
-                new ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator()));
+                new ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator(), new \ControlPlane\Tests\Support\FakePaymentProviderGateway()));
             $change = $requests->request($owner, $account, $source,
                 $case === 'paid-downgrade' ? $paidPrice : $freePrice, 1,
                 'boundary-change-' . $suffix, $this->uuid());
@@ -285,7 +285,7 @@ final class CrossPlaneDowngradeBoundaryTest extends RefundTestCase
             self::assertSame(['boundary.' . $suffix . '.old' => true], $runtime->forInstallation($installationId));
             $this->crossBoundary($source);
             $worker = new ProcessScheduledPlanChanges($this->connection, new PlanChangeInvoiceIssuer(),
-                new PaymentCreator($this->settlement()), new ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator()));
+                new PaymentCreator($this->settlement()), new ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator(), new \ControlPlane\Tests\Support\FakePaymentProviderGateway()));
             self::assertGreaterThanOrEqual(1, $worker->runBatch(new \DateTimeImmutable('now'), 100, $this->uuid()));
             if ($case === 'paid-downgrade') {
                 self::assertSame('payment_required', $this->connection->fetchOne(

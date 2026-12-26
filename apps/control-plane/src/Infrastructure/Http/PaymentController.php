@@ -10,7 +10,7 @@ use ControlPlane\Fiscalization\Application\GetReceipt;
 use ControlPlane\Payment\Application\CreatePayment;
 use ControlPlane\Payment\Application\GetPayment;
 use ControlPlane\Payment\Application\ManageSavedPaymentMethods;
-use ControlPlane\Payment\Application\StartYooKassaPayment;
+use ControlPlane\Payment\Application\StartPayment;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -23,7 +23,7 @@ final class PaymentController extends AbstractController
         private readonly CreatePayment $creator,
         private readonly GetPayment $reader,
         private readonly ManageSavedPaymentMethods $savedMethods,
-        private readonly StartYooKassaPayment $checkout,
+        private readonly StartPayment $checkout,
         private readonly GetReceipt $receipts,
         private readonly AuthSecurityService $authSecurity,
     )
@@ -93,8 +93,8 @@ final class PaymentController extends AbstractController
         $body = ApiRequest::json($request);
         $keys = array_keys($body);
         sort($keys);
-        if ($keys !== ['method', 'provider'] && $keys !== ['method', 'provider', 'save_payment_method']) {
-            throw new \InvalidArgumentException('Only provider, method and save_payment_method fields are accepted.');
+        if (array_diff($keys, ['method', 'provider', 'save_payment_method', 'offer_version', 'recurring_version']) !== []) {
+            throw new \InvalidArgumentException('Unexpected checkout field.');
         }
         $save = $body['save_payment_method'] ?? false;
         if (!is_bool($save)) throw new \InvalidArgumentException('save_payment_method must be boolean.');
@@ -108,6 +108,8 @@ final class PaymentController extends AbstractController
             $save,
             $key,
             ApiRequest::correlationId($request),
+            ApiRequest::nullableString($body, 'offer_version'),
+            ApiRequest::nullableString($body, 'recurring_version'),
         ));
     }
 
@@ -115,6 +117,12 @@ final class PaymentController extends AbstractController
     public function receipt(string $accountId, string $paymentId): JsonResponse
     {
         return new JsonResponse($this->receipts->get($this->user()->id(), $accountId, $paymentId));
+    }
+
+    #[Route('/api/control/accounts/{accountId}/refunds/{refundId}/receipt', name: 'control_refund_receipt_get', methods: ['GET'])]
+    public function refundReceipt(string $accountId, string $refundId): JsonResponse
+    {
+        return new JsonResponse($this->receipts->forRefund($this->user()->id(), $accountId, $refundId));
     }
 
     private function user(): ControlUserPrincipal

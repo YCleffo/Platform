@@ -74,6 +74,8 @@ interface EducationStore
      * @return array<string,mixed>
      */
     public function createEvent(Scope $scope, array $values): array;
+    /** @return array<string,mixed> */
+    public function moveNote(Scope $scope, string $id, string $previousStart, string $start): array;
     /** @return list<array<string,mixed>> */
     public function files(Scope $scope, ?string $lessonId, int $offset): array;
     /** @return array{id:string,lessonId:?string,name:string,mime:string,purpose:string,sizeBytes:int|string,sha256:string,storageKey:string}|null */
@@ -167,9 +169,9 @@ interface EducationStore
     /** @return array<string,mixed>|null */
     public function studentLesson(Scope $scope, string $lessonId): ?array;
     /** @return list<array<string,mixed>> */
-    public function activityCatalog(): array;
+    public function activityCatalog(string $organizationId): array;
     /** @return array<string,mixed>|null */
-    public function activityDefinition(string $code): ?array;
+    public function activityDefinition(string $organizationId, string $code): ?array;
     /** @return list<array<string,mixed>> */
     public function studentAssignments(Scope $scope): array;
     /** @return list<array<string,mixed>> */

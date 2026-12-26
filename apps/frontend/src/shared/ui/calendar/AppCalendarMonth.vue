@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppCalendarGrid from '@/shared/ui/fields/AppCalendarGrid.vue';
 import {
@@ -19,6 +19,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   select: [day: string];
+  open: [item: AppCalendarItem];
+  move: [item: AppCalendarItem, day: string];
   'update:month': [month: string];
 }>();
 const { t, locale: applicationLocale } = useI18n();
@@ -28,6 +30,22 @@ const days = computed(() =>
 );
 const byDay = computed(() => calendarItemsByDay(props.items, props.timezone, days.value));
 const label = computed(() => formatCalendarMonth(props.month, locale.value));
+const dragging = ref<AppCalendarItem | null>(null);
+function startDrag(event: DragEvent, item: AppCalendarItem) {
+  if (!item.movable || !event.dataTransfer) return;
+  dragging.value = item;
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('text/plain', item.id);
+}
+function drop(event: DragEvent) {
+  const day = (event.target as Element)
+    .closest('[role="gridcell"]')
+    ?.querySelector<HTMLElement>('[data-day]')?.dataset.day;
+  if (!day || !dragging.value) return;
+  event.preventDefault();
+  emit('move', dragging.value, day);
+  dragging.value = null;
+}
 const entries = (day: string) => byDay.value.get(day) ?? [];
 </script>
 <template>
@@ -43,6 +61,8 @@ const entries = (day: string) => byDay.value.get(day) ?? [];
       :today="today"
       :locale="locale"
       :label="label"
+      @dragover="dragging && $event.preventDefault()"
+      @drop="drop"
       @select="emit('select', $event)"
       @update:month="emit('update:month', $event)"
     >
@@ -57,7 +77,12 @@ const entries = (day: string) => byDay.value.get(day) ?? [];
             class="app-calendar-month__item"
           >
             <component
-              :is="entry.to ? 'RouterLink' : 'span'"
+              :is="entry.to ? 'RouterLink' : 'button'"
+              :type="entry.to ? undefined : 'button'"
+              :draggable="Boolean(entry.movable)"
+              @dragstart="startDrag($event, entry)"
+              @dragend="dragging = null"
+              @click="!entry.to && emit('open', entry)"
               :to="entry.to"
               class="app-calendar-month__chip"
               :data-calendar-tone="entry.tone"
@@ -125,6 +150,14 @@ const entries = (day: string) => byDay.value.get(day) ?? [];
   font-weight: var(--type-body-caption-weight);
   letter-spacing: var(--type-body-caption-tracking);
   text-decoration: none;
+}
+button.app-calendar-month__chip {
+  cursor: pointer;
+  text-align: start;
+  inline-size: 100%;
+}
+.app-calendar-month__chip[draggable='true'] {
+  cursor: grab;
 }
 .app-calendar-month__chip:hover {
   background: var(--surface-hover);

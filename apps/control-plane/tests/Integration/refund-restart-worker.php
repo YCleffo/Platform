@@ -7,7 +7,7 @@ require dirname(__DIR__, 2) . '/vendor/autoload.php';
 use ControlPlane\Fiscalization\Application\ApplyAuthoritativeReceipt;
 use ControlPlane\Fiscalization\Application\CreateRefundReceiptObligation;
 use ControlPlane\Fiscalization\Application\ReceiptSnapshot;
-use ControlPlane\Fiscalization\Application\SubmitYooKassaReceipt;
+use ControlPlane\Fiscalization\Application\SubmitReceipt;
 use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\ProviderAccount;
 use ControlPlane\Payment\Provider\ProviderRefund;
@@ -15,7 +15,7 @@ use ControlPlane\Payment\Provider\RefundProviderGateway;
 use ControlPlane\Payment\Provider\RefundProviderRequest;
 use ControlPlane\Refund\Application\ApplyAuthoritativeRefund;
 use ControlPlane\Refund\Application\RefundSnapshot;
-use ControlPlane\Refund\Application\SubmitYooKassaRefund;
+use ControlPlane\Refund\Application\SubmitRefund;
 use ControlPlane\Tests\Support\FakeFiscalReceiptProviderGateway;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -90,9 +90,9 @@ $gateway = new class($statePath, $mode) implements RefundProviderGateway {
             new DateTimeImmutable('now'), (string) $state['local_refund_id']);
     }
 };
-$submission = new SubmitYooKassaRefund($connection, new RefundSnapshot(), $gateway,
+$submission = new SubmitRefund($connection, new RefundSnapshot(), $gateway,
     new ApplyAuthoritativeRefund($connection, new CreateRefundReceiptObligation()),
-    new SubmitYooKassaReceipt($connection, new ReceiptSnapshot(), new FakeFiscalReceiptProviderGateway(),
+    new SubmitReceipt($connection, new ReceiptSnapshot(), new FakeFiscalReceiptProviderGateway(),
         new ApplyAuthoritativeReceipt($connection)));
 try {
     $submission->submit($refundId, $correlationId);

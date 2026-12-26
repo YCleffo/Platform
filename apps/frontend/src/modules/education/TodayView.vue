@@ -19,6 +19,7 @@ import type { Lesson } from './educationTypes';
 import { educationApi } from './api';
 import { useEducationI18n } from './i18n';
 import { useEducationNavigation } from './secondaryNavigation';
+import { useTeacherActivityCatalog } from './activityCatalog';
 import { useEducationFeedback, useEducationResource } from './resources';
 import { educationStatusVariant, lessonDisplayStatus } from './status';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
@@ -69,7 +70,8 @@ interface DashboardUpcomingLesson {
 
 const workspace = useEducationWorkspace();
 const { t, locale, students } = useEducationI18n();
-const { canOpen } = useEducationNavigation();
+const catalog = useTeacherActivityCatalog();
+const { canOpen } = useEducationNavigation(catalog);
 const selected = ref(workspace.header!.date);
 watch(
   () => workspace.header?.date,
@@ -89,9 +91,15 @@ const resource = useEducationResource(
   [selected, () => workspace.header?.now.slice(0, 16)],
 );
 const { data, loading, error, refresh } = resource;
-const { data: dashboard } = useEducationResource((org, signal) =>
+const dashboardResource = useEducationResource((org, signal) =>
   workspaceApi.getDashboard(org, signal),
 );
+const { data: dashboard } = dashboardResource;
+watch(catalog.changes, (change) => {
+  if (change && (!change.code || change.code === 'platform-assessment')) {
+    void dashboardResource.refresh();
+  }
+});
 
 const educationWidgetData = computed(() => {
   const widget = dashboard.value?.widgets.find((w) => w.id === 'education.overview') as
@@ -660,6 +668,7 @@ const dateLine = computed(() =>
 }
 .edu-timeline__item--meeting,
 .edu-timeline__item--other,
+.edu-timeline__item--note,
 .edu-timeline__item--cancelled {
   --edu-point: var(--text-3);
   --edu-row: var(--surface-2);

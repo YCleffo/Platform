@@ -2,13 +2,21 @@
 
 [Русский](ACTIVITY_ENGINE_V3.md) · English
 
-The Activity Engine runs typing trainers, math sprints, logic games, memory exercises, and assessments.
+Activity runs typing practice, CPS, quizzes, Mafia, math sprints, logic games, memory exercises and assessments.
 `/api/activity` serves these workflows. The Education and Homework server adapters call
 `ActivityEngineService` in the learning context.
 
+## Organization settings
+
+Open Activity modules in `/activities`. An active member with `activity.use` and `core.organizations.manage` can change the switches for the selected organization. `GET /api/activity/modules` returns `canManage` and the module list. The `available` flag reflects installation status and `enabled` reflects effective access. `PUT /api/activity/modules/{id}` accepts only `enabled`. The ID is the module code.
+
+[Migration 006](../../apps/backend/migrations/activity/006_organization_plugins.sql) adds `activity.organization_plugins`. Installed modules default to enabled when there is no override. `ActivityPluginAvailability` checks the setting on reads and under a shared lock on writes. A switch takes an exclusive lock for that organization and module code. The `activity.modules.changed` event updates open pages and navigation.
+
+Disabling a module hides its activities, assignments, attempts, results and related notifications. Direct requests return `404 module_unavailable`. Re-enabling restores saved records. The shared question bank requires at least one of `platform-quiz` and `platform-assessment`. Disabling Mafia ends open games with the `cancelled` result. The next game gets a new ID.
+
 ## Plugin contract
 
-Every activity type implements `App\Activity\Application\ActivityPluginInterface`:
+Each exercise implements `App\Activity\Application\ActivityPluginInterface` with these methods.
 
 - `code()`, `version()`, `title()`, `category()`, `capabilities()`.
 - `configSchema()` - canonical config keys, types, ranges and defaults.
@@ -22,6 +30,8 @@ Every activity type implements `App\Activity\Application\ActivityPluginInterface
 | Code | Plugin | Category |
 | --- | --- | --- |
 | `platform-typing` | `TypingActivityPlugin` | typing |
+| `platform-cps` | `CpsActivityPlugin` | clicks per second |
+| `platform-quiz` | `QuizActivityPlugin` | topic quiz |
 | `platform-math-sprint` | `MathSprintActivityPlugin` | math |
 | `platform-logic` | `LogicActivityPlugin` | logic |
 | `platform-memory` | `MemoryActivityPlugin` | memory |
@@ -36,6 +46,18 @@ Configuration uses the plugin schema only. For example, typing uses `timeLimitSe
 `activity/005_activity_config_canonical.sql` and `education/030_activity_config_canonical.sql`.
 The Education adapter rejects outdated settings with `422 invalid_input`. Activity's open practice
 applies participant settings allowed by the plugin schema.
+
+The catalog calls `POST /api/activity/plugins/{id}/bootstrap` on demand for typing and CPS. CPS measures clicks over a fixed interval or time to a fixed click count. The client sends `clicks` and `elapsedMs`. The server validates the goal and calculates the rate. Results carry `telemetryVerified=false`. Analytics for `platform-cps` returns personal bests by goal over the entire authorized history. A quiz requires a published board. See [quiz authoring and play](ASSESSMENT_ARCHITECTURE.en.md).
+
+## Mafia
+
+The `platform-mafia` module uses the [room API](../../contracts/openapi/activity.yaml) with the required `X-Platform-Organization` header. A host with `activity.create` opens a room at `/activities/mafia`. Online play requires 6 to 25 players. The host and all players need `activity.use` and `realtime.connect`. Players mark themselves ready on their own devices. At the table the host enters 4 to 25 names, chooses the roles and records moves.
+
+The server deals roles and determines turn order. The mafia, doctor and detective act at night. Dawn leads to discussion and voting. A tie or a winning abstention leaves everyone in the game. Citizens win when the last mafia member is eliminated. The mafia wins when it has at least as many players as the rest of the town.
+
+[Migration 007](../../apps/backend/migrations/activity/007_mafia.sql) stores games, seats, ballots and command IDs in `activity`. `MafiaService` locks the game, checks current memberships and grants, then commits the command and its event together. The `step` changes on phase transitions. Players can vote concurrently in one step. The `revision` advances on each accepted change. Retrying the same `commandId` with the original input returns the current snapshot. The `scheduler:run` worker advances expired online phases by server time. The host can advance manually.
+
+The current host and participants receive personalized snapshots. Players see their own role and vote and the roles of eliminated players. Mafia members see their teammates. The host sees all roles and ballots. A resolved investigation is visible to the detective and host. `MafiaPrivacy` handles participant export and erasure. See [live updates](REALTIME_ARCHITECTURE.en.md).
 
 ## Runtime model
 
@@ -95,7 +117,7 @@ Review of saved attempts uses `UnifiedAttemptResultPanel`.
 
 `/api/activity` serves plugins, items, versions, assignments, attempts, results, analytics and the question bank. The catalog, editor and runner use the shared organization context from `/api/workspace/context` without requiring `chat.use`. The client ignores late responses after an organization switch.
 
-The client sends `X-Platform-Organization`. The server also accepts `X-Education-Organization` and `organizationId` in the query or JSON body. Conflicting identifiers return `400 conflicting_organization_context`.
+The client sends `X-Platform-Organization`. Exercise endpoints also accept `X-Education-Organization` and `organizationId` in the query or JSON body. Conflicting identifiers return `400 conflicting_organization_context`.
 
 [Activity permissions](../../apps/backend/migrations/activity/001_activity_engine.sql) govern browsing and running activities (`activity.use`), creation (`activity.create`), assignment (`activity.assign`) and review (`activity.review`). Only the author or an organization administrator with `activity.create` can edit an activity.
 

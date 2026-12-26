@@ -21,9 +21,9 @@ final readonly class BeginPaymentAttempt
     }
 
     /** @return array{attempt_id: string, payment_id: string, provider_account_id: string, provider_request_key: string, status: 'pending'} */
-    public function beginOrReuse(string $paymentId, string $providerAccountId, string $methodType, string $correlationId): array
+    public function beginOrReuse(string $paymentId, string $providerAccountId, string $methodType, string $correlationId, bool $savePaymentMethod = false, ?string $renewalMethodId = null): array
     {
-        return $this->beginInternal($paymentId, $providerAccountId, $methodType, $correlationId, true);
+        return $this->beginInternal($paymentId, $providerAccountId, $methodType, $correlationId, true, null, $savePaymentMethod, $renewalMethodId);
     }
 
     /**
@@ -36,14 +36,14 @@ final readonly class BeginPaymentAttempt
     }
 
     /** @return array{attempt_id: string, payment_id: string, provider_account_id: string, provider_request_key: string, status: 'pending'} */
-    private function beginInternal(string $paymentId, string $providerAccountId, string $methodType, string $correlationId, bool $reuse, ?string $providerRequestKey = null): array
+    private function beginInternal(string $paymentId, string $providerAccountId, string $methodType, string $correlationId, bool $reuse, ?string $providerRequestKey = null, bool $savePaymentMethod = false, ?string $renewalMethodId = null): array
     {
         if (!Uuid::isValid($paymentId) || !Uuid::isValid($providerAccountId) || !Uuid::isValid($correlationId)) {
             throw new \InvalidArgumentException('Invalid public identifier.');
         }
         $methodType = IdentifierPolicy::machineCode($methodType);
 
-        return $this->connection->transactional(function (Connection $connection) use ($paymentId, $providerAccountId, $methodType, $reuse, $providerRequestKey): array {
+        return $this->connection->transactional(function (Connection $connection) use ($paymentId, $providerAccountId, $methodType, $reuse, $providerRequestKey, $savePaymentMethod, $renewalMethodId): array {
             $identity = $connection->fetchAssociative('SELECT i.subscription_id, p.invoice_id FROM commercial.payments p JOIN commercial.invoices i ON i.id = p.invoice_id WHERE p.id = ?', [$paymentId]);
             if ($identity === false || !is_string($identity['subscription_id']) || !is_string($identity['invoice_id'])) {
                 throw new \DomainException('Payment was not found.');
@@ -58,9 +58,12 @@ final readonly class BeginPaymentAttempt
             if ($providerStatus !== 'active') {
                 throw new \DomainException('An active provider account is required.');
             }
-            $existing = $connection->fetchAssociative("SELECT id, payment_id, provider_account_id, method_type, provider_request_key, status FROM commercial.payment_attempts WHERE payment_id = ? AND status = 'pending'", [$paymentId]);
+            $existing = $connection->fetchAssociative("SELECT id, payment_id, provider_account_id, method_type, provider_request_key, status, save_payment_method, renewal_method_id FROM commercial.payment_attempts WHERE payment_id = ? AND status = 'pending'", [$paymentId]);
             if ($existing !== false) {
                 if ($reuse && $existing['provider_account_id'] === $providerAccountId && $existing['method_type'] === $methodType
+                    && ($existing['save_payment_method'] === null || (bool) $existing['save_payment_method'] === $savePaymentMethod)
+                    && $existing['renewal_method_id'] === $renewalMethodId
+                    && ($providerRequestKey === null || $existing['provider_request_key'] === $providerRequestKey)
                     && is_string($existing['id']) && is_string($existing['payment_id']) && is_string($existing['provider_request_key'])) {
                     return [
                         'attempt_id' => $existing['id'],
@@ -74,7 +77,7 @@ final readonly class BeginPaymentAttempt
             }
             $attemptId = Uuid::v7()->toRfc4122();
             $providerRequestKey ??= Uuid::v7()->toRfc4122();
-            $connection->executeStatement("INSERT INTO commercial.payment_attempts (id, payment_id, provider_account_id, method_type, provider_request_key, status) VALUES (?, ?, ?, ?, ?, 'pending')", [$attemptId, $paymentId, $providerAccountId, $methodType, $providerRequestKey]);
+            $connection->executeStatement("INSERT INTO commercial.payment_attempts (id, payment_id, provider_account_id, method_type, provider_request_key, save_payment_method, renewal_method_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')", [$attemptId, $paymentId, $providerAccountId, $methodType, $providerRequestKey, $savePaymentMethod, $renewalMethodId], [5 => \Doctrine\DBAL\ParameterType::BOOLEAN]);
 
             return ['attempt_id' => $attemptId, 'payment_id' => $paymentId, 'provider_account_id' => $providerAccountId, 'provider_request_key' => $providerRequestKey, 'status' => 'pending'];
         });

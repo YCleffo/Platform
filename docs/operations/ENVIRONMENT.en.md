@@ -15,10 +15,11 @@ For staging and production, use template [.env.prod.example](../../.env.prod.exa
 | `POSTGRES_*`, `CONTROL_POSTGRES_*` | Two independent databases; PASSWORD values are passwords for existing PostgreSQL roles |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | The obvious configuration of Core connection outside of Compose |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DATABASE` | Redis runtime; in production, a password is required, and the service is not published online |
-| `CONTROL_APP_SECRET`, `CONTROL_TOKEN_SECRET` | Independent secrets of Symfony and tokens Commercial |
+| `CONTROL_APP_SECRET`, `CONTROL_TOKEN_SECRET` | Independent Symfony and Commercial token secrets. The first also protects integration credentials |
 | `AUTH_IDENTIFIER_HMAC_KEY`, `DEVICE_FINGERPRINT_KEY` | Hashing of identifiers and fingerprints |
 | `AUTH_TOTP_ENCRYPTION_KEY`, `CONTROL_TOTP_ENCRYPTION_KEY` | Individual keys XChaCha20-Poly1305, base64 encoded from 32 random bytes |
-| OAuth, SMTP, YooKassa | The actual values are provided by the corresponding provider; the generator does not replace them. |
+| OAuth, SMTP, YooKassa | The provider issues the credentials. Enter a new shop key at `/operator/payments` |
+| `CONTROL_PRIVACY_PROVIDER_DECISIONS` | Commercial transfer approvals for individual recipients |
 | `CONTROL_YOOKASSA_WEBHOOK_IPS` | An optional CIDR range for YooKassa notification sources; an empty value leaves only a frequency limit. |
 | `S3_*` | Internal endpoint, bucket, and keys of SeaweedFS; keys are provided only to the backend containers and do not reach the frontend or agents. |
 | `MEDIA_*` | The API and worker share timeouts, file size and duration limits, and processing settings. The scheduler receives `MEDIA_CLEANUP_*`. The Core image includes FFmpeg and FFprobe |
@@ -33,6 +34,66 @@ Compose transmits Core address `postgres:5432`, Commercial — `control-postgres
 When `APP_ENV=prod`, the backend checks mandatory secrets before processing requests: `AUTH_TOTP_ENCRYPTION_KEY`, `AUTH_IDENTIFIER_HMAC_KEY`, `DEVICE_FINGERPRINT_KEY`, `REDIS_PASSWORD`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `REALTIME_ALLOWED_ORIGINS`, `TRUSTED_PROXIES`, `AUTH_PUBLIC_BASE_URL` and `DB_PASSWORD` or `DB_PASSWORD_FILE`. `APP_DEBUG=1` and values with markers `CHANGE_ME`, `REPLACE_ME`, `TODO`, `EXAMPLE_ONLY` are rejected; the error message mentions only the variable. For a public S3 origin set `S3_PUBLIC_ORIGIN` in Caddy environment, and `MAX_UPLOAD_SIZE` align with the actual limit Storage/Media.
 
 Local email is sent to Mailpit: SMTP `mailpit:1025`, email viewing — `http://localhost:8025`. `LOCAL_MAIL_ENABLED=true` and `LOCAL_MAIL_COUNTRY=RU` register this receiver only in Core `dev` configuration; another SMTP host, port, or TLS with this flag is rejected. Commercial uses local write `smtp` from `CONTROL_PRIVACY_PROVIDER_DECISIONS` to `.env.example`. SMTP passwords for Mailpit are not required. When switching to an external SMTP, disable the local flag and set the configuration of the real provider; the production Core configuration does not load the local profile.
+
+## Payments and website statistics
+
+Commercial settings apply to the entire installation. Access to `/operator` requires an active assignment. Payment providers require a financial operator. Website statistics require a privacy operator. Confirm sign-in and MFA to read or change settings. Renew the confirmation in session security when it expires. [Platform owner permissions](../architecture/COMMERCIAL_SECURITY.en.md)
+
+### Installation
+
+1. Apply Commercial migrations, configure HTTPS and trusted proxies, and start the Commercial scheduler. Check that `CONTROL_YOOKASSA_RETURN_URL` points to `/payments/return`. Use the dedicated `/metrics-frame.html` rule for counters in the [Caddy example](../../infra/proxy/Caddyfile.example).
+2. Set `CONTROL_PRIVACY_PROVIDER_DECISIONS` for each recipient. Preserve existing entries, including SMTP. The initial `{}` blocks transfers. Use the verified country and the reference to the actual approval. [Recipients and cross-border transfers](../privacy/PROCESSORS_AND_TRANSFERS.en.md)
+3. Back up `CONTROL_APP_SECRET` separately from the database. Commercial derives an encryption key for integration secrets from this value. Recovery requires the original secret. Changing it requires transferring encrypted entries or re-entering credentials for all shops and reports. Rotate a single shop key in the operator form.
+
+| Recipient | Purposes | Categories |
+| --- | --- | --- |
+| `yookassa` | `payment`, `refund`, `fiscal_receipt` | `payment_reference`, `billing_contact`, `fiscal_details` |
+| `yandex_metrica`, `google_analytics` | `site_analytics` for collection, `analytics_report` for reports | `public_page`, `browser_identifier`, `network_metadata` for collection, `counter_reference` for reports |
+
+Example for a shop in Russia. Replace the reference with the actual approval for your organization.
+
+```json
+{
+  "yookassa": {
+    "status": "allowed",
+    "country": "RU",
+    "evidence_reference": "vault://privacy/merchant-contract",
+    "purposes": ["payment", "refund", "fiscal_receipt"],
+    "data_categories": ["payment_reference", "billing_contact", "fiscal_details"]
+  }
+}
+```
+
+For transfers outside Russia, supply `adequacy_status` (`adequate` or `non_adequate`), a timestamp in `notification_submitted_at`, `notification_evidence_reference` and `regulator_decision` (`pending` or `no_restriction`). For a country without adequate protection, also supply `regulator_review_until`. Verify actual routing, notification requirements and applicable restrictions before enabling the service. [Article 12 of Federal Law 152-FZ](https://www.consultant.ru/document/cons_doc_LAW_61801/e4ebbe1780de623c7cf32a59ca82a7bb523a25dd/)
+
+### YooKassa shop
+
+1. Before getting a key, open `/operator/payments`, enter the merchant details and confirm publication. Choose **Publish documents before connecting the shop**. Check the plans and six documents at `/legal` against the merchant, agreement and cash register. [YooKassa website requirements](https://yookassa.ru/docs/support/payments/onboarding/arrangement)
+2. In YooKassa, enable card payments or SBP, separate receipts after settlement and recurring payments as needed. Check the place of payment and the online settlement indicator. Configure HTTP notifications at `https://<domain>/api/control/webhooks/yookassa` for `payment.succeeded`, `payment.canceled` and `refund.succeeded`. [Webhooks](https://yookassa.ru/developers/using-api/webhooks) [Separate receipts](https://yookassa.ru/developers/payment-acceptance/receipts/54fz/other-services/basics)
+3. In `/operator/payments` select YooKassa. Enter the shop ID and secret key, choose test or live mode, tax regime, VAT rate and payment subject. Supply the registered name, INN, OGRN or OGRNIP, address, phone with country code, email and HTTPS website origin. A single previously published merchant profile is prefilled. Confirm publication.
+4. Choose **Verify and enable**. The server checks `GET /v3/me`, the mode, status, available methods, fiscalization and INN when supplied. Commercial encrypts the key. After saving, the page displays the available methods and publication link. Leave the key blank to recheck the same shop. [YooKassa API](https://yookassa.ru/developers/api)
+5. In an isolated installation, make a test payment, inspect the status and separate receipt in the cabinet, then issue a refund. Use a separate live shop for real sales. Keep access to prior shops for reconciliation and refunds. **Disable payments** stops new transactions. [Test payments](https://yookassa.ru/developers/payment-acceptance/testing-and-going-live/testing)
+
+The `full_payment` mode applies to full settlement on delivery of the service. Prepayments, advances or separate offsets need the appropriate fiscal flow. Confirm the settlement type for each plan and renewal with the accountant. The 22% and 22/122 VAT rates correspond to codes `11` and `12`. [Fiscal data](https://yookassa.ru/docs/support/payments/tax-sync/ffd-updates) [VAT from 2026](https://www.nalog.gov.ru/rn77/promo/new2026/)
+
+For an existing `secret_ref=env:YOOKASSA_SECRET_KEY` shop, keep the variable until the operator enters the key in the form. Fiscal parameters become fixed once the shop has payment attempts. Use a separate shop for a different fiscal policy.
+
+### Website statistics
+
+In `/operator/analytics`, select the service and enter a Yandex Metrica counter ID or a GA4 measurement ID starting with `G-`. Check the merchant details and confirm publication. The HTTPS origin must match the website. Without a reporting credential, the server validates the identifier format and collection approval. Enable or disable each counter independently.
+
+For operator reports, supply an OAuth token with `metrika:read`. GA4 additionally needs the numeric property ID and a read-only service account JSON key or a valid OAuth token. Grant access to the property in Google Analytics and enable the Analytics Data API. Saving a credential runs a test query. Replace expired OAuth tokens in the form. [Metrica authorization](https://yandex.ru/dev/metrika/ru/intro/authorization) [Google Analytics Data API](https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/runReport) [Service accounts](https://developers.google.com/identity/protocols/oauth2/service-account)
+
+The report includes visits, visitors, page views, trends, sources and public pages over 7, 30, 90 or 365 days including today in UTC. Changing an identifier or removing the credential disables access to prior reports. Visitors choose counters independently in cookie settings. [Yandex Metrica](https://yandex.ru/support/metrica/ru/objects/hit.html) [GA4 page views](https://developers.google.com/analytics/devguides/collection/ga4/views)
+
+### Legal basis and publication
+
+The six documents appear at `/legal`. Checkout links to the version the customer accepts. Before publication, verify the terms against the actual services and merchant details, and confirm the installation's retention periods, recipients and request handling.
+
+- Offers and acceptance are governed by [Article 437 of the Civil Code](https://www.consultant.ru/document/cons_doc_LAW_5142/1a77b2ec302d6a384a228dff59e53680ccffaaca/) and [Article 438](https://www.consultant.ru/document/cons_doc_LAW_5142/912ecd30f8655752c373ce4bde835b3832154b11/).
+- Provide a channel for refund requests and electronic withdrawal of authorization to use saved payment details. Stop new charges under the authorization once withdrawn. [Article 32 of the Consumer Protection Law](https://www.consultant.ru/document/cons_doc_LAW_305/758e2cfdf136a621c8f66dcb3372b772c7b5e6e8/) [Rospotrebnadzor guidance on subscriptions](https://86.rospotrebnadzor.ru/news/kak-upravlyat-onlajn-podpiskami.html)
+- The connected cash register issues and transmits the fiscal document. Cabinet HTML displays the received details. [Article 4.7 of Federal Law 54-FZ](https://www.consultant.ru/document/cons_doc_LAW_42359/7a607e9ee7058b0c3bcb22e564e88190964aee72/)
+- Publish the privacy policy, obtain separate consent for optional statistics and verify initial data collection locality. [Article 9 of Federal Law 152-FZ](https://www.consultant.ru/document/Cons_doc_LAW_61801/6c94959bc017ac80140621762d2ac59f6006b08c/) [Article 18](https://www.consultant.ru/document/cons_doc_LAW_61801/cbf4e15b7c330f9372e876cdf2bc928bad7950ef/) [Article 18.1](https://www.consultant.ru/document/cons_doc_LAW_61801/eeeebe22bf738fd65bb66b95cc278911ae2525ee/)
 
 ## Change
 

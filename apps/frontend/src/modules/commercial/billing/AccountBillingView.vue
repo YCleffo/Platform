@@ -145,9 +145,14 @@ const {
 } = command;
 const {
   selectedPriceId,
+  selectedPrice,
   quantity,
   checkoutMethod,
+  checkoutProvider,
+  availableProviders,
+  canCheckout,
   savePaymentMethod,
+  acceptOffer,
   checkoutMessage,
   hasPendingAttempt,
   retryAfterDecline,
@@ -187,6 +192,7 @@ const {
   viewInvoice,
   viewPayment,
   viewReceipt,
+  closeReceipt,
   viewRefunds,
   viewRefund,
   openRefundDialog,
@@ -348,8 +354,11 @@ watch(
         </p>
         <BillingCheckoutMethod
           v-if="hasUnfinished && !hasPendingAttempt"
+          v-model:checkout-provider="checkoutProvider"
+          :providers="availableProviders"
           v-model:checkout-method="checkoutMethod"
           v-model:save-payment-method="savePaymentMethod"
+          v-model:accept-offer="acceptOffer"
           :disabled="!canAct || actionBusy"
         />
         <div class="billing__actions">
@@ -362,7 +371,7 @@ watch(
           </AppButton>
           <AppButton
             v-else-if="hasUnfinished"
-            :disabled="!canAct || actionBusy"
+            :disabled="!canAct || actionBusy || !canCheckout"
             :loading="actionBusy"
             @click="resumeBilling"
           >
@@ -391,6 +400,7 @@ watch(
         v-if="subscription"
         :subscription="subscription"
         :can-manage="canAct"
+        :checkout-available="canCheckout"
         :action-busy="actionBusy"
         @view-invoice="viewInvoice"
         @view-payment="viewPayment"
@@ -404,6 +414,7 @@ watch(
         v-if="planChangeRequested && planChange"
         :plan-change="planChange"
         :can-pay="canPayPlanChange && canAct"
+        :checkout-available="canCheckout"
         :can-manage="canAct"
         :action-busy="actionBusy"
         @pay="payPlanChange"
@@ -418,6 +429,7 @@ watch(
         :action-busy="actionBusy"
         :price-options="priceOptions"
         :selected-price-id="selectedPriceId"
+        :checkout-available="selectedPrice?.amount_minor === 0 || canCheckout"
         :quantity="quantity"
         :change-target-price-id="changeTargetPriceId"
         :change-quantity="changeQuantity"
@@ -429,9 +441,12 @@ watch(
         @start-subscription="startSubscription"
       >
         <BillingCheckoutMethod
-          v-if="!hasUnfinished"
+          v-if="!hasUnfinished && selectedPrice?.amount_minor !== 0"
+          v-model:checkout-provider="checkoutProvider"
+          :providers="availableProviders"
           v-model:checkout-method="checkoutMethod"
           v-model:save-payment-method="savePaymentMethod"
+          v-model:accept-offer="acceptOffer"
           :disabled="!canAct || actionBusy"
         />
       </PlanPickerCard>
@@ -499,6 +514,7 @@ watch(
         :can-manage="canAct"
         :action-busy="actionBusy"
         @view-receipt="viewReceipt"
+        @close-receipt="closeReceipt"
         @view-refunds="viewRefunds"
         @view-refund="viewRefund"
         @continue-payment="continuePayment"

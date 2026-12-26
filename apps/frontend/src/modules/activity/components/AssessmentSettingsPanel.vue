@@ -10,6 +10,7 @@ import AssessmentPolicyFields from './AssessmentPolicyFields.vue';
 import type { GradingPolicy, RevealAnswersPolicy } from '../composables/useAssessmentEditorModel';
 
 defineProps<{
+  quiz?: boolean;
   isReadOnly: boolean;
 }>();
 
@@ -34,7 +35,7 @@ const gradingOptions = computed(() => [
 </script>
 
 <template>
-  <AppSettingsSection :title="actT('exerciseSettings')">
+  <AppSettingsSection :title="quiz ? undefined : actT('exerciseSettings')">
     <AssessmentPolicyFields
       id-prefix="asm"
       v-model:passing-score-percent="passingScorePercent"
@@ -42,6 +43,7 @@ const gradingOptions = computed(() => [
       v-model:shuffle-questions="shuffleQuestions"
       v-model:shuffle-options="shuffleOptions"
       :disabled="isReadOnly"
+      :show-shuffle-questions="!quiz"
       allow-reveal-at-deadline
     >
       <AppSettingsRow

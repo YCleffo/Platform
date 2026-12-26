@@ -8,13 +8,13 @@ Application tests may call a repository without containing a SQL reference thems
 
 | Schema | Tables | Columns | Foreign keys | CHECK constraints | Indexes | User-defined triggers |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `education` | 55 | 499 | 84 | 124 | 149 | 11 |
+| `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 
 | Physical table | Direct source references (up to 3) | Direct test references (up to 3) |
 | --- | --- | --- |
 | `education.achievement_definitions` | [AchievementService](../apps/backend/src/Education/Application/AchievementService.php), [PersonalDataContributor](../apps/backend/src/Education/Infrastructure/PersonalDataContributor.php) | [AchievementTest](../apps/backend/tests/Foundation/AchievementTest.php) |
 | `education.achievement_events` | [AchievementService](../apps/backend/src/Education/Application/AchievementService.php), [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php), [HomeworkPrivacy](../apps/backend/src/Education/Infrastructure/HomeworkPrivacy.php) | [AchievementTest](../apps/backend/tests/Foundation/AchievementTest.php) |
-| `education.achievement_unlocks` | [AchievementService](../apps/backend/src/Education/Application/AchievementService.php), [ActivityAwardNotifications](../apps/backend/src/Education/Infrastructure/ActivityAwardNotifications.php), [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php) | [AchievementTest](../apps/backend/tests/Foundation/AchievementTest.php) |
+| `education.achievement_unlocks` | [AchievementService](../apps/backend/src/Education/Application/AchievementService.php), [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php), [HomeworkPrivacy](../apps/backend/src/Education/Infrastructure/HomeworkPrivacy.php) | [AchievementTest](../apps/backend/tests/Foundation/AchievementTest.php) |
 | `education.activity_assignments` | [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php) | No direct SQL reference; see application scenario tests |
 | `education.activity_attempts` | [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php) | [ActivityPrivacyTest](../apps/backend/tests/Foundation/ActivityPrivacyTest.php) |
 | `education.activity_definitions` | [PostgresEducationStore](../apps/backend/src/Education/Infrastructure/PostgresEducationStore.php) | [ActivityPrivacyTest](../apps/backend/tests/Foundation/ActivityPrivacyTest.php) |
@@ -23,7 +23,7 @@ Application tests may call a repository without containing a SQL reference thems
 | `education.activity_results` | [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php) | [ActivityPrivacyTest](../apps/backend/tests/Foundation/ActivityPrivacyTest.php) |
 | `education.assessment_attempts` | [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php) | [ActivityPrivacyTest](../apps/backend/tests/Foundation/ActivityPrivacyTest.php) |
 | `education.assessment_versions` | No direct SQL reference; see application scenario tests | [ActivityPrivacyTest](../apps/backend/tests/Foundation/ActivityPrivacyTest.php) |
-| `education.assessments` | [EducationDashboardProvider](../apps/backend/src/Education/Infrastructure/EducationDashboardProvider.php) | [ActivityPrivacyTest](../apps/backend/tests/Foundation/ActivityPrivacyTest.php) |
+| `education.assessments` | [EducationDashboardProvider](../apps/backend/src/Education/Infrastructure/EducationDashboardProvider.php) | [ActivityEngineTest](../apps/backend/tests/Foundation/ActivityEngineTest.php), [ActivityPrivacyTest](../apps/backend/tests/Foundation/ActivityPrivacyTest.php) |
 | `education.attendance` | [ParentReadService](../apps/backend/src/Education/Application/ParentReadService.php), [ParentNotifications](../apps/backend/src/Education/Infrastructure/ParentNotifications.php), [PersonalDataContributor](../apps/backend/src/Education/Infrastructure/PersonalDataContributor.php) | [WorkspaceTest](../apps/backend/tests/Education/WorkspaceTest.php) |
 | `education.curriculum_lessons` | [PostgresCurriculumStore](../apps/backend/src/Education/Infrastructure/PostgresCurriculumStore.php) | No direct SQL reference; see application scenario tests |
 | `education.curriculum_modules` | [PostgresCurriculumStore](../apps/backend/src/Education/Infrastructure/PostgresCurriculumStore.php) | No direct SQL reference; see application scenario tests |

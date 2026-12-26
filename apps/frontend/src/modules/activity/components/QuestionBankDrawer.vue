@@ -26,6 +26,7 @@ import { cloneAssessmentQuestion } from '../composables/useAssessmentQuestions';
 const props = defineProps<{
   open: boolean;
   organizationId: string;
+  questionType?: 'single_choice';
 }>();
 
 const emit = defineEmits<{
@@ -102,13 +103,18 @@ watch(
           q: q || undefined,
           difficulty: difficulty ?? undefined,
           archived: showArchived || undefined,
+          ...(props.questionType ? { type: props.questionType } : {}),
         },
         signal,
       );
       if (signal.aborted) return;
       archive.uncertain.value = false;
       items.value = result.items.flatMap((item): QuestionBankItem[] => {
-        if (!isAssessmentQuestionType(item.questionType)) return [];
+        if (
+          !isAssessmentQuestionType(item.questionType) ||
+          (props.questionType && item.questionType !== props.questionType)
+        )
+          return [];
         return [
           {
             id: item.id,

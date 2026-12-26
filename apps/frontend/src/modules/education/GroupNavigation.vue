@@ -3,12 +3,14 @@ import { computed } from 'vue';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import { useEducationI18n } from './i18n';
+import { useActivityCatalog } from './activityCatalog';
 
 const props = defineProps<{
   groupId: string;
   active: 'roster' | 'attendance' | 'journal' | 'activities' | 'homework';
 }>();
 const auth = useAdminAuthStore();
+const catalog = useActivityCatalog();
 const { t } = useEducationI18n();
 const tabs = computed<AppTabItem[]>(() => {
   if (!props.groupId) return [];
@@ -34,7 +36,7 @@ const tabs = computed<AppTabItem[]>(() => {
           },
         ]
       : []),
-    ...(auth.can('education.activities.manage')
+    ...(auth.can('education.activities.manage') && (!catalog || catalog.practice.value.length)
       ? [
           {
             value: 'activities',

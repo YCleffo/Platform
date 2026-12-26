@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Platform Realtime API
-  version: 1.1.0
+  version: 1.2.0
 security:
   - bearerAuth: []
 paths:
@@ -18,6 +18,9 @@ paths:
         Workspace updates (workspace.operation.updated and workspace.trash.updated)
         require current workspace.use on both live delivery and replay. Match
         the organization and operation ID and ignore duplicate or older revisions.
+        For a current Mafia room subscribe to game:<gameId>. A subscribed reply
+        confirms access. After reconnect, load the caller's private HTTP snapshot.
+        A channel_forbidden error or access_revoked unsubscribe ends the subscription.
       responses:
         '400': { $ref: '#/components/responses/OrganizationError' }
         '200': { description: 'Data contains a short-lived ticket, wsPath, expiresAt, latestSeq and heartbeatMs.' }
@@ -37,6 +40,13 @@ paths:
         On notification.created, payload.present=false refreshes the inbox silently.
         A non-family media processing failure may carry payload.kind=media_processing_failed.
         File names, paths and notification text are not included in that envelope.
+        On org:<organizationId>, activity.modules.changed carries code and enabled
+        for Activity members. On game:<gameId>, game.updated carries only gameId
+        and revision. Live delivery and replay require the same current seat or
+        host permission. Ballot changes are visible only to the voter and host.
+        Clients read roles, votes and investigations from the private snapshot.
+        activity.mafia.lobbies.changed on the organization channel invalidates the
+        online lobby list with an empty payload. Table games remain private.
       parameters:
         - { in: query, name: channel, required: true, schema: { type: string } }
         - { in: query, name: sinceSeq, schema: { type: integer, minimum: 0, default: 0 } }

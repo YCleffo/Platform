@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Application;
 
 use App\Activity\Application\ActivityPluginRegistry;
+use App\Activity\Application\ActivityPluginAvailability;
 use App\Core\Rbac\Application\PermissionService;
 use App\Core\Time\Application\ClockInterface;
 use DateTimeImmutable;
@@ -27,6 +28,7 @@ final readonly class HomeworkService
         private ClockInterface $clock,
         private HomeworkExtensions $extensions,
         private ActivityPluginRegistry $activityPlugins,
+        private ActivityPluginAvailability $availability,
     ) {}
 
     /**
@@ -436,6 +438,10 @@ final readonly class HomeworkService
         $config = [];
         if (in_array($type, ['typing', 'activity'], true)) {
             $activityCode = $type === 'typing' ? 'platform-typing' : Input::text($input['activityCode'] ?? null, 60);
+            if ($this->education->activityDefinition($scope->organizationId, $activityCode) === null) {
+                throw new EducationError(422, 'activity_unavailable');
+            }
+            $this->availability->lockEnabled($scope->organizationId, $activityCode);
             $config = $input['activityConfig'] ?? ($activityCode === 'platform-logic'
                 ? ['language' => 'ru', 'difficulty' => 1, 'rounds' => 5]
                 : ['timeLimitSeconds' => 30, 'language' => 'ru']);

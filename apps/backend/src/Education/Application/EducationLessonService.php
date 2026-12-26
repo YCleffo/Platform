@@ -395,13 +395,31 @@ final readonly class EducationLessonService
      */
     public function createEvent(Scope $scope, array $input): array
     {
-        Input::only($input, ['title', 'kind', 'startsAt', 'endsAt', 'location']);
+        Input::only($input, ['title', 'kind', 'startsAt', 'endsAt', 'location', 'noteText']);
         $values = self::eventValues($input);
         $kind = Input::text($input['kind'] ?? null, 20);
-        if (!in_array($kind, ['meeting', 'birthday', 'other'], true)) {
+        if (!in_array($kind, ['meeting', 'birthday', 'other', 'note'], true)
+            || ($kind !== 'note' && array_key_exists('noteText', $input))) {
             throw new EducationError(422, 'invalid_input');
         }
-        return $this->store->createEvent($scope, [...$values, 'kind' => $kind]);
+        return $this->store->createEvent($scope, [
+            ...$values, 'kind' => $kind, 'noteText' => Input::text($input['noteText'] ?? '', 4000, false),
+        ]);
+    }
+
+    /**
+     * @param array<array-key,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function moveNote(Scope $scope, string $id, array $input): array
+    {
+        Input::only($input, ['previousStartsAt', 'startsAt']);
+        if (!$this->access->resourceAllowed($scope->personId, 'event', $id)) {
+            throw new EducationError(404, 'not_found');
+        }
+        return $this->store->moveNote(
+            $scope, $id, Input::instant($input['previousStartsAt'] ?? null), Input::instant($input['startsAt'] ?? null),
+        );
     }
 
     /**

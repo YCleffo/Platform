@@ -6,6 +6,8 @@ namespace ControlPlane\Tests\Integration;
 
 use ControlPlane\Account\Authorization\AccountAuthorization;
 use ControlPlane\Billing\Application\GetBillingState;
+use ControlPlane\Payment\Provider\PaymentProviderRegistry;
+use ControlPlane\Payment\Provider\ProviderAccountLocator;
 use ControlPlane\Billing\Application\IssueInvoice;
 use ControlPlane\Payment\Application\CreatePayment;
 use ControlPlane\Payment\Application\SettlePayment;
@@ -21,7 +23,7 @@ final class BillingStateTest extends SubscriptionTestCase
         $auth = new AccountAuthorization($this->connection);
         $invoice = (new IssueInvoice($this->connection, $auth))->issue($owner, $account, $sub, 'state-invoice', $this->uuid());
         $payment = (new CreatePayment($this->connection, $auth, new SettlePayment($this->activator())))->create($owner, $account, $invoice['id'], 'state-payment', $this->uuid());
-        $reader = new GetBillingState($this->connection, $auth);
+        $reader = new GetBillingState($this->connection, $auth, new ProviderAccountLocator($this->connection), new PaymentProviderRegistry([]));
         $state = $reader->get($owner, $account, 1);
         self::assertSame($sub, $state['subscription_id']);
         self::assertSame($invoice['id'], $state['pending_invoice_id']); self::assertSame($payment['id'], $state['pending_payment_id']);
@@ -37,7 +39,7 @@ final class BillingStateTest extends SubscriptionTestCase
     public function testRejectsUnboundedOrMalformedHistoryQuery(): void
     {
         [$owner, $account] = $this->readyAccount('billing-state-invalid');
-        $reader = new GetBillingState($this->connection, new AccountAuthorization($this->connection));
+        $reader = new GetBillingState($this->connection, new AccountAuthorization($this->connection), new ProviderAccountLocator($this->connection), new PaymentProviderRegistry([]));
         foreach ([[101, 0, ''], [25, -1, ''], [25, 0, '%'], [25, 0, 'DROP TABLE']] as [$limit, $offset, $query]) {
             try { $reader->get($owner, $account, $limit, $offset, $query); self::fail('Invalid query must be rejected.'); }
             catch (\InvalidArgumentException) { self::addToAssertionCount(1); }

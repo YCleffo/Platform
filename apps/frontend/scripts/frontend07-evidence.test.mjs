@@ -10,13 +10,19 @@ const inventory = JSON.parse(readFileSync(new URL('./fixtures/frontend07-coverag
 
 test('indirect clients retain a concrete UI source and application services stay outside route counts', () => {
   const row = endpoint => inventory.operations.find(item => item.endpoint === endpoint);
-  for (const [endpoint, view] of [
+  for (const [endpoint, view, route] of [
     ['GET /api/control/operator/me', 'OperatorConsole.vue'],
     ['POST /api/control/auth/refresh', 'OperatorCatalogView.vue'],
     ['POST /api/auth/password-reset/request', 'CoreRecoveryRequestView.vue'],
     ['POST /api/auth/me/presence/heartbeat', 'usePresenceHeartbeat.ts'],
     ['GET /api/education/student/achievements', 'StudentAchievementsView.vue'],
-    ['GET /api/education/student/activities', 'StudentActivitiesView.vue'],
+    ['GET /api/education/student/activities', 'activityCatalog.ts', 'education-student-activities'],
+    ['GET /api/education/activities', 'activityCatalog.ts', 'education-group-activities'],
+    ['PUT /api/activity/modules/{id}', 'ActivityModulesView.vue', 'activity-modules'],
+    ['GET /api/activity/mafia/games', 'useMafiaSession.ts', 'activity-mafia'],
+    ['POST /api/activity/mafia/games', 'useMafiaSession.ts', 'activity-mafia'],
+    ['GET /api/activity/mafia/games/{id}', 'useMafiaSession.ts', 'activity-mafia-game'],
+    ['POST /api/activity/mafia/games/{id}/commands', 'useMafiaSession.ts', 'activity-mafia-game'],
     ['GET /api/education/student/home', 'StudentActivityView.vue'],
     ['GET /api/education/student/curriculum-progress', 'StudentCurriculumProgress.vue'],
     ['POST /api/storage/transfers/{id}/abort', 'useStudentDocuments.ts'],
@@ -25,7 +31,8 @@ test('indirect clients retain a concrete UI source and application services stay
     ['POST /api/workspace/operations', 'useOperationsCenter.ts'],
   ]) {
     const operation = row(endpoint);
-    assert.ok(operation?.ui.some(site => site.file.endsWith('/' + view) && site.routes.length), endpoint);
+    assert.ok(operation?.ui.some(site => site.file.endsWith('/' + view)
+      && (route ? site.routes.includes(route) : site.routes.length)), endpoint);
     assert.equal(operation.evidenceStages.realBrowserE2ePassed, 'NOT_VERIFIED');
   }
   for (const endpoint of ['GET /api/realtime/events', 'POST /api/realtime/ticket']) {

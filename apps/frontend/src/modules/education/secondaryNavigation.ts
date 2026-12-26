@@ -8,12 +8,21 @@ import {
 } from '@/modules/workspace/workspaceAccess';
 import { i18n } from '@/shared/i18n';
 import { useWorkspaceAccess } from '@/modules/workspace/workspaceNavigation';
-import { Bell, Book, ClipboardList, FileText } from '@/shared/ui/icons';
+import { Bell, Book, Checklist, ClipboardList, FileText } from '@/shared/ui/icons';
+import { actT } from '@/modules/activity/activityI18n';
+import { useActivityCatalog, type EducationActivityCatalog } from './activityCatalog';
 
 export const teacherCourseLinks = [
   { route: 'education-homework', label: 'education.homework', icon: Book, path: '/homework' },
   { route: 'education-programs', label: 'education.programs', icon: Book, path: '/programs' },
 ] as const;
+
+export const activityCatalogLink = {
+  route: 'universal-activities',
+  label: 'activity.allActivities',
+  icon: Checklist,
+  path: '/activities',
+} as const;
 
 export const teacherResourceLinks = [
   {
@@ -28,6 +37,7 @@ export const teacherResourceLinks = [
     icon: ClipboardList,
     path: '/assessments',
   },
+  activityCatalogLink,
   {
     route: 'education-notifications',
     label: 'education.notifications',
@@ -50,18 +60,38 @@ const workspaceTools = new Map([
   ['education-student-notifications', 'universal-notifications'],
   ['education-parent-notifications', 'universal-notifications'],
   ['education-devices', 'education-devices'],
+  [activityCatalogLink.route, activityCatalogLink.route],
   ['education-assessments', 'universal-activities'],
   ['education-assessment-create', 'universal-activity-studio'],
   ['education-assessment-edit', 'universal-activity-studio-edit'],
   ['education-assessment-results', 'universal-activities'],
   ['education-assessment-attempt-result', 'universal-activities'],
+  ['education-student-assessment-runner', 'universal-activities'],
+  ['education-student-typing', 'universal-activities'],
+  ['education-student-logic', 'universal-activities'],
+  ['education-student-activities', 'universal-activities'],
+  ['education-group-activities', 'universal-activities'],
 ]);
 
-export function useEducationNavigation() {
+const activityRoutes = new Map([
+  ['education-assessments', 'platform-assessment'],
+  ['education-assessment-create', 'platform-assessment'],
+  ['education-assessment-edit', 'platform-assessment'],
+  ['education-assessment-results', 'platform-assessment'],
+  ['education-assessment-attempt-result', 'platform-assessment'],
+  ['education-student-assessment-runner', 'platform-assessment'],
+  ['education-student-typing', 'platform-typing'],
+  ['education-student-logic', 'platform-logic'],
+]);
+const practiceRoutes = new Set(['education-student-activities', 'education-group-activities']);
+
+export function useEducationNavigation(
+  catalog: EducationActivityCatalog | null = useActivityCatalog(),
+) {
   const access = useWorkspaceAccess();
   const current = useRoute();
   const operations = useOperationsCenter();
-  function canOpen(route: string): boolean {
+  function hasAccess(route: string): boolean {
     const tool = workspaceTools.get(route);
     if (tool && !canOpenWorkspacePage(tool, access.value)) return false;
     const can = (permission: string) =>
@@ -97,6 +127,7 @@ export function useEducationNavigation() {
         return can('activity.review');
       case 'education-student-typing':
       case 'education-student-logic':
+      case 'education-student-assessment-runner':
       case 'education-student-activities':
       case 'education-student-achievements':
       case 'education-student-progress':
@@ -104,6 +135,11 @@ export function useEducationNavigation() {
       default:
         return true;
     }
+  }
+  function canOpen(route: string): boolean {
+    if (practiceRoutes.has(route)) return hasAccess(route) && !!catalog?.practice.value.length;
+    const code = activityRoutes.get(route);
+    return hasAccess(route) && (!code || catalog?.has(code) === true);
   }
   const secondaryLinks = computed(() =>
     teacherSecondaryLinks.filter((link) => canOpen(link.route)),
@@ -118,6 +154,15 @@ export function useEducationNavigation() {
         : { loading: true };
     }
     if (canOpen(name)) return null;
+    if ((activityRoutes.has(name) || practiceRoutes.has(name)) && hasAccess(name)) {
+      if (catalog?.error.value) {
+        return {
+          errorKind: resolvePageErrorKind(catalog.error.value),
+          error: resolveErrorMessage(catalog.error.value),
+        };
+      }
+      return catalog?.loading.value ? { loading: true } : { empty: actT('activityUnavailable') };
+    }
     if (
       tool === 'universal-notifications' &&
       workspaceNotificationAccess(access.value) === 'unavailable'
@@ -126,6 +171,11 @@ export function useEducationNavigation() {
     return { errorKind: 'access-denied' as const };
   });
   async function retryContext() {
+    const name = String(current.name ?? '');
+    if (catalog?.error.value && (activityRoutes.has(name) || practiceRoutes.has(name))) {
+      await catalog.refresh();
+      return;
+    }
     await operations.ensureOrganization(true).catch(() => undefined);
   }
   return { canOpen, secondaryLinks, blockedPage, retryContext };

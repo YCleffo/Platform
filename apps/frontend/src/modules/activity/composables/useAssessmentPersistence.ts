@@ -36,6 +36,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
   const showBankDrawer = ref(false);
   const toastMessage = ref<string | null>(null);
   const validation = ref<string | null>(null);
+  const invalidQuestionId = ref<string>();
   const errorMessage = computed(
     () =>
       validation.value ||
@@ -61,10 +62,13 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
   function mapServerError(err: unknown, fallback = actT('errorSaveFailed')): string {
     const raw = err instanceof ApiError ? err.code : err instanceof Error ? err.message : '';
     if (raw.includes('activity_changed')) return actT('errorActivityChanged');
+    if (raw.includes('module_unavailable')) return actT('activityUnavailable');
     if (raw.includes('published_version_immutable')) return actT('errorPublishedImmutable');
     if (raw.includes('access_denied') || raw.includes('forbidden'))
       return actT('errorAccessDenied');
     if (raw.includes('title_required')) return actT('validationTitleRequired');
+    if (raw.includes('invalid_quiz_board')) return actT('quizBoardError');
+    if (raw.includes('invalid_quiz_options')) return actT('quizOptionsError', { num: '?' });
     if (raw.includes('empty_assessment_questions')) return actT('validationQuestionsRequired');
     if (raw.includes('insufficient_matching_pairs') || raw.includes('invalid_matching_pair')) {
       return actT('validationPairsRequired', { num: '?' });
@@ -76,8 +80,9 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
   }
 
   function validateBeforeSave(forPublish: boolean): string | null {
+    invalidQuestionId.value = undefined;
     if (!model.title.value.trim()) {
-      return actT('validationTitleRequired');
+      return actT(model.quiz ? 'titleRequired' : 'validationTitleRequired');
     }
     if (model.questions.value.some((q) => q.media?.url.trim() && !assessmentMedia(q.media))) {
       return i18n.global.t('media.invalidLink');
@@ -88,14 +93,44 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
     if (model.questions.value.length === 0) {
       return actT('validationQuestionsRequired');
     }
+    if (model.quiz) {
+      const regular = model.questions.value.filter((q) => !q.final);
+      if (
+        !regular.length ||
+        model.questions.value.length - regular.length > 1 ||
+        model.questions.value.length > 100 ||
+        new Set(regular.map((q) => q.topic?.trim() ?? '')).size > 12
+      ) {
+        return actT('quizBoardError');
+      }
+    }
     for (let i = 0; i < model.questions.value.length; i += 1) {
       const q = model.questions.value[i]!;
       const num = i + 1;
+      invalidQuestionId.value = q.id;
+      if (
+        model.quiz &&
+        (q.type !== 'single_choice' ||
+          !Number.isInteger(q.points) ||
+          q.points < 1 ||
+          q.points > 1000 ||
+          (q.topic?.length ?? 0) > 60)
+      ) {
+        return actT('quizQuestionError', { num });
+      }
       if (!q.prompt.trim()) {
         return actT('validationPromptRequired', { num });
       }
       if (q.type === 'single_choice' || q.type === 'multi_choice') {
         const opts = q.options ?? [];
+        if (
+          model.quiz &&
+          (opts.length > 8 ||
+            opts.some((o) => o.label.length > 300) ||
+            new Set(opts.map((o) => o.label.trim().toLowerCase())).size !== opts.length)
+        ) {
+          return actT('quizOptionsError', { num });
+        }
         if (opts.length < 2 || opts.some((o) => !o.label.trim())) {
           return actT('validationOptionsRequired', { num });
         }
@@ -139,6 +174,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
         options.questionActions.syncOrderingAnswerKey(q);
       }
     }
+    invalidQuestionId.value = undefined;
     return null;
   }
 
@@ -147,6 +183,22 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
       if (q.type === 'matching') options.questionActions.syncMatchingAnswerKey(q);
       if (q.type === 'ordering') options.questionActions.syncOrderingAnswerKey(q);
       const media = assessmentMedia(q.media);
+      if (model.quiz) {
+        return {
+          id: q.id,
+          questionType: 'single_choice',
+          points: Number(q.points),
+          topic: q.topic?.trim() ?? '',
+          final: q.final === true,
+          content: {
+            prompt: q.prompt.trim(),
+            options: q.options?.map((opt) => ({ id: opt.id, label: opt.label.trim() })),
+            ...(media ? { media } : {}),
+          },
+          answerKey: q.answerKey,
+          explanation: q.explanation ?? '',
+        };
+      }
       return {
         id: q.id,
         type: q.type,
@@ -191,7 +243,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
     const practiceChanged = !original || practiceEnabled(original) !== model.openPractice.value;
     const questionsChanged = !original || loadedQuestions !== JSON.stringify(model.questions.value);
     return {
-      pluginCode: 'platform-assessment',
+      pluginCode: model.pluginCode,
       title: model.title.value.trim(),
       description: model.description.value.trim(),
       instructions: model.instructions.value.trim(),
@@ -242,6 +294,9 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
         model.normalizeLoadedQuestion(q as Record<string, unknown>),
       );
     }
+    if (model.quiz && !model.questions.value.length && !model.isReadOnly.value) {
+      options.questionActions.addQuestion('single_choice');
+    }
     loadedQuestions = JSON.stringify(model.questions.value);
     model.markClean();
   }
@@ -273,7 +328,17 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
         model.versionNumber.value = saved.versionNumber ?? model.versionNumber.value;
         model.editingNewVersion.value = false;
         model.markClean();
-        showToast(actT(publish ? 'publishedNotice' : 'draftNotice'));
+        showToast(
+          actT(
+            model.quiz
+              ? publish
+                ? 'quizPublished'
+                : 'quizDraftSaved'
+              : publish
+                ? 'publishedNotice'
+                : 'draftNotice',
+          ),
+        );
         if (publish) emit('published', saved);
         else emit('saved', saved);
       },
@@ -293,6 +358,16 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
 
   const previewExercise = computed<Record<string, unknown>>(() => ({
     timeLimitSeconds: duration(),
+    ...(model.quiz
+      ? {
+          board: Object.fromEntries(
+            model.questions.value.map((q) => [
+              q.id,
+              { topic: q.topic?.trim() ?? '', final: q.final === true },
+            ]),
+          ),
+        }
+      : {}),
     questions: model.questions.value.map((q) => ({
       id: q.id,
       questionType: q.type,
@@ -309,6 +384,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
 
   function importFromBank(q: AssessmentQuestion): void {
     if (model.isReadOnly.value || busy.value) return;
+    if (model.quiz && (q.type !== 'single_choice' || model.questions.value.length >= 100)) return;
     model.questions.value.push(q);
     showBankDrawer.value = false;
     showToast(actT('importedFromBankNotice'));
@@ -331,7 +407,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
       content,
       answerKey: question.answerKey ?? (question.type === 'long_text' ? '' : null),
       explanation: question.explanation ?? '',
-      defaultPoints: Math.max(1, Number(question.points) || 1),
+      defaultPoints: Math.min(100, Math.max(1, Number(question.points) || 1)),
       difficulty: 1,
       category: 'general',
     };
@@ -350,6 +426,7 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
     showBankDrawer,
     toastMessage,
     errorMessage,
+    invalidQuestionId,
     saveDraft: () => save(false),
     publishTest: () => save(true),
     duplicateAsDraft,

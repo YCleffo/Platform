@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Activity\Application\ActivityAccess;
+use App\Activity\Application\Mafia\MafiaAccess;
 use App\Core\Account\Application\GetAccount;
 use App\Core\Auth\Application\AccountSecurityNotifier;
 use App\Core\Auth\Application\AuthenticationService;
@@ -115,6 +116,8 @@ return [
             $container->get(NotificationsAvailability::class),
             $deviceAccess($container),
             $storageAccess($container),
+            class_exists(MafiaAccess::class)
+                ? static fn(): MafiaAccess => $container->get(MafiaAccess::class) : null,
         );
     },
     WebSocketServer::class => [

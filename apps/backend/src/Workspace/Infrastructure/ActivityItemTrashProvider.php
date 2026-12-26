@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Workspace\Infrastructure;
 
+use App\Activity\Application\ActivityPluginAvailability;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Shared\Application\HttpError;
 use App\Workspace\Application\TrashProviderInterface;
@@ -15,6 +16,7 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
     public function __construct(
         private ConnectionInterface $db,
         private WorkspaceAccess $access,
+        private ActivityPluginAvailability $availability,
     ) {}
 
     public function entityType(): string
@@ -43,6 +45,7 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
         if (!is_array($row)) {
             throw new HttpError(404, 'not_found');
         }
+        $this->availability->lockEnabled($organizationId, (string) $row['pluginCode']);
         if (!$this->access->isOrgAdmin($identity)
             && strcasecmp((string) $row['authorPersonId'], $personId) !== 0
             && strcasecmp((string) ($row['authorAccountId'] ?? ''), $identity->accountId) !== 0) {
@@ -90,7 +93,7 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
         $payload = is_array($trashItem['payload'] ?? null) ? $trashItem['payload'] : [];
 
         $row = $this->db->createCommand(
-            'SELECT id::text, title FROM activity.items
+            'SELECT id::text, title, plugin_code AS "pluginCode" FROM activity.items
              WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid) AND deleted_at IS NOT NULL
              FOR UPDATE',
             [':id' => $entityId, ':org' => $organizationId],
@@ -99,6 +102,7 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
         if (!is_array($row)) {
             throw new HttpError(404, 'source_entity_missing');
         }
+        $this->availability->lockEnabled($organizationId, (string) $row['pluginCode']);
 
         $originalTitle = (string) ($payload['title'] ?? $row['title']);
         $conflictId = $this->db->createCommand(

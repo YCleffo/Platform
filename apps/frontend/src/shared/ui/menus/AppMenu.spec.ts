@@ -1088,6 +1088,28 @@ describe('shared menus', () => {
     }
   });
 
+  it('opens above and to the left of the pointer near the lower right edge', async () => {
+    const wrapper = mount(AppContextMenu, {
+      attachTo: document.body,
+      props: { label: 'Actions', items: [{ id: 'one', label: 'Open', icon: Pencil }] },
+      slots: { default: '<button>Target</button>' },
+      global,
+    });
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(160);
+    try {
+      const x = window.innerWidth - 24;
+      const y = window.innerHeight - 24;
+      await wrapper.get('button').trigger('contextmenu', { clientX: x, clientY: y });
+      await flush();
+      const panel = document.querySelector<HTMLElement>('.app-menu__panel')!;
+      expect(parseFloat(panel.style.top) + 160).toBeLessThan(y);
+      expect(parseFloat(panel.style.left) + parseFloat(panel.style.width)).toBe(x);
+    } finally {
+      wrapper.unmount();
+      height.mockRestore();
+    }
+  });
+
   it('keeps a single menu across rapid close and reopen', async () => {
     const wrapper = mount(AppDropdown, {
       attachTo: document.body,

@@ -431,6 +431,71 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
     clientA.disconnect();
   });
 
+  it('shares subscription acknowledgements with late tabs and stops a revoked replay', async () => {
+    const leader = new PlatformRealtimeClient();
+    const follower = new PlatformRealtimeClient();
+    const channel = 'game:game-1';
+    const status = vi.fn();
+    const receive = vi.fn();
+    let finishReplay!: (value: { items: RealtimeEventEnvelope[] }) => void;
+    const locks = vi
+      .fn()
+      .mockImplementationOnce((_name, _options, callback) => callback())
+      .mockReturnValue(new Promise(() => {}));
+    const oldLocks = Object.getOwnPropertyDescriptor(navigator, 'locks');
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: locks } });
+    vi.useFakeTimers();
+    try {
+      leader.setAuthContext('acc-1', 'sess-1');
+      leader.subscribe(channel, receive);
+      await leader.connect('org-1');
+      await vi.advanceTimersByTimeAsync(0);
+      const ws = FakeWebSocket.instances[0]!;
+      ws.triggerOpen();
+      ws.triggerMessage({ type: 'subscribed', channel, latestSeq: 5 });
+      follower.setAuthContext('acc-1', 'sess-1');
+      await follower.connect('org-1');
+      follower.subscribe(channel, vi.fn(), status);
+      expect(status).toHaveBeenCalledWith('subscribed');
+      expect(FakeWebSocket.instances).toHaveLength(1);
+      vi.mocked(coreAdminHttp.request).mockImplementationOnce(
+        () => new Promise((resolve) => (finishReplay = resolve)),
+      );
+      ws.triggerMessage({ type: 'replay_required', channel, sinceSeq: 5 });
+      ws.triggerMessage({ type: 'unsubscribed', channel, reason: 'access_revoked' });
+      finishReplay({ items: [makeEvent({ channel })] });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(receive).not.toHaveBeenCalled();
+      expect(status.mock.calls).toEqual([['subscribed'], ['revoked']]);
+      expect(ws.sent.map((frame) => JSON.parse(frame))).toEqual([{ type: 'subscribe', channel }]);
+    } finally {
+      follower.disconnect();
+      leader.disconnect();
+      if (oldLocks) Object.defineProperty(navigator, 'locks', oldLocks);
+      else Reflect.deleteProperty(navigator, 'locks');
+      vi.useRealTimers();
+    }
+  });
+
+  it('notifies only the rejected channel and ignores late acknowledgements', async () => {
+    const client = new PlatformRealtimeClient();
+    const status = vi.fn();
+    const otherStatus = vi.fn();
+    client.subscribe('game:one', vi.fn(), status);
+    client.subscribe('game:two', vi.fn(), otherStatus);
+    await client.connect('org-1');
+    const ws = FakeWebSocket.instances[0]!;
+    ws.triggerOpen();
+    ws.triggerMessage({ type: 'error', channel: 'game:one', code: 'channel_forbidden' });
+    ws.triggerMessage({ type: 'subscribed', channel: 'game:one', latestSeq: 9 });
+    ws.triggerMessage({ type: 'subscribed', channel: 'game:two', latestSeq: 9 });
+    expect(status.mock.calls).toEqual([['revoked']]);
+    expect(otherStatus.mock.calls).toEqual([['subscribed']]);
+    ws.close(4001, 'session_revoked');
+    expect(otherStatus.mock.calls).toEqual([['subscribed'], ['revoked']]);
+    client.disconnect();
+  });
+
   it('clears caches, subscribers, backoff, and closes BroadcastChannel on logout and account/org switch', async () => {
     const client = new PlatformRealtimeClient();
     const handler = vi.fn();

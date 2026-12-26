@@ -32,8 +32,16 @@ const availableActivities = computed(
   () =>
     student.value?.activities.filter(
       (activity) =>
-        activity.enabled && ['platform-typing', 'platform-logic'].includes(activity.code),
+        activity.enabled &&
+        ((activity.code === 'platform-typing' && canOpen('education-student-typing')) ||
+          (activity.code === 'platform-logic' && canOpen('education-student-logic'))),
     ) ?? [],
+);
+const pendingAttempts = computed(() =>
+  (student.value?.pendingAttempts ?? []).filter((attempt) => {
+    const route = attemptRoute(attempt);
+    return route.name === 'universal-activity-attempt' || canOpen(route.name);
+  }),
 );
 const laterLessons = computed(
   () =>
@@ -131,7 +139,10 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
     />
   </AppPageSection>
   <div class="app-card-grid">
-    <AppPageSection :title="t('education.assessments')">
+    <AppPageSection
+      v-if="!student || canOpen('education-student-assessment-runner')"
+      :title="t('education.assessments')"
+    >
       <AppContentState
         v-if="!home.assessments.length"
         :empty="t('education.parentNoUpcomingAssessments')"
@@ -221,12 +232,12 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
       </AppItemList>
     </AppPageSection>
     <AppPageSection
-      v-if="canOpen('education-student-activities') && student.pendingAttempts.length"
+      v-if="pendingAttempts.length"
       :title="t('education.studentPendingAttempts')"
     >
       <AppItemList>
         <li
-          v-for="attempt in student.pendingAttempts"
+          v-for="attempt in pendingAttempts"
           :key="attempt.id"
           class="app-item-list__row"
         >
@@ -270,7 +281,7 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
       </AppItemList>
     </AppPageSection>
     <AppPageSection
-      v-if="student.bestTyping"
+      v-if="student.bestTyping && canOpen('education-student-typing')"
       :title="t('education.bestTyping')"
     >
       <p>

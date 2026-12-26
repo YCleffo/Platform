@@ -6,7 +6,6 @@ namespace App\Activity\Application;
 
 use App\Core\Account\Application\GetAccount;
 use App\Core\Auth\Application\AuthenticatedIdentity;
-use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
 use App\Realtime\Application\RealtimeService;
@@ -25,12 +24,17 @@ final readonly class ActivityAccess
         private ActivityDomainPolicyInterface $domainPolicy,
         private ActivityAssignmentLookup $assignments,
         private GetAccount $accounts,
-        private ModuleRepository $modules,
+        public ActivityPluginAvailability $availability,
     ) {}
 
     private function enabled(): bool
     {
-        return $this->modules->findByCode('activity')?->enabled === true;
+        return $this->availability->activityEnabled();
+    }
+
+    public function canManageModules(string $accountId): bool
+    {
+        return $this->permissions->hasPermission($accountId, 'core.organizations.manage');
     }
 
     public function assertAccess(AuthenticatedIdentity $identity, string $organizationId, string $permission): string
@@ -156,7 +160,11 @@ final readonly class ActivityAccess
             [':id' => $aid, ':org' => $orgId],
         )->queryOne();
 
-        return is_array($row) ? $row : null;
+        if (!is_array($row)) {
+            return null;
+        }
+        $this->availability->assertEnabled($orgId, (string) $row['pluginCode']);
+        return $row;
     }
 
     /** Read the active version after acquiring the item lock, in a separate statement. */
@@ -164,7 +172,7 @@ final readonly class ActivityAccess
     {
         $lock = $exclusive ? 'FOR UPDATE' : 'FOR SHARE';
         $found = $this->db->createCommand(
-            "SELECT 1 FROM activity.items
+            "SELECT plugin_code FROM activity.items
              WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid) AND deleted_at IS NULL
              {$lock}",
             [':id' => $aid, ':org' => $orgId],
@@ -172,6 +180,7 @@ final readonly class ActivityAccess
         if ($found === false) {
             throw new HttpError(404, 'activity_not_found');
         }
+        $this->availability->lockEnabled($orgId, (string) $found);
     }
 
     public function assertAttemptAssignmentAccess(AuthenticatedIdentity $identity, string $orgId, mixed $assignmentId): void
@@ -210,6 +219,8 @@ final readonly class ActivityAccess
             return [];
         }
         $rows = $this->assignments->activeByIds($organizationId, $ids);
+        $allowedCodes = $this->availability->enabledCodes($organizationId);
+        $rows = array_values(array_filter($rows, static fn(array $row): bool => in_array($row['pluginCode'], $allowedCodes, true)));
         $identity = new AuthenticatedIdentity($accountId, $personId, '', [], [], null, null);
         $allowed = $this->domainPolicy->assignmentAccess($identity, $organizationId, $rows);
         return array_column(array_intersect_key($rows, $allowed), 'id');
@@ -246,9 +257,10 @@ final readonly class ActivityAccess
             && ($this->isOrgAdmin($identity->accountId) || $this->permissions->hasPermission($identity->accountId, 'activity.review'));
         $submitted = $review ? array_fill_keys($submissions, true) : [];
         $rows = $this->assignments->attemptsByIds($organization, array_keys($released + $submitted));
+        $allowedCodes = $this->availability->enabledCodes($organization);
         $members = $this->organizations->activeMemberNames(array_values(array_unique(array_column($rows, 'participant'))), $organization);
         foreach ($rows as $row) {
-            if (!isset($members[$row['participant']])) {
+            if (!isset($members[$row['participant']]) || !in_array($row['pluginCode'], $allowedCodes, true)) {
                 continue;
             }
             if (isset($released[$row['id']]) && $row['participant'] === ($child ?? $viewer) && $row['published'] !== null) {
@@ -261,12 +273,49 @@ final readonly class ActivityAccess
         return $visible;
     }
 
+    /**
+     * @param list<string> $ids
+     * @return list<string>
+     */
+    public function visibleAttemptEvents(string $accountId, string $personId, string $organizationId, array $ids): array
+    {
+        if ($ids === [] || !$this->enabled()) {
+            return [];
+        }
+        $members = $this->organizations->grantedMembers($organizationId, ['activity.use'], [$personId]);
+        if (!in_array($accountId, $members[$personId]['accountIds'] ?? [], true)) {
+            return [];
+        }
+        $codes = $this->availability->enabledCodes($organizationId);
+        $rows = array_filter($this->assignments->attemptsByIds($organizationId, $ids), static fn(array $row): bool =>
+            $row['participant'] === $personId && in_array($row['pluginCode'], $codes, true)
+        );
+        $assignments = [];
+        foreach ($rows as $row) {
+            if ($row['state'] === 'IN_PROGRESS' && $row['assignmentId'] !== null) {
+                $assignments[] = $row['assignmentId'];
+            }
+        }
+        $visible = $this->visibleAssignments($accountId, $personId, $organizationId, $assignments);
+        return array_column(array_filter($rows, static fn(array $row): bool =>
+            $row['state'] !== 'IN_PROGRESS' || $row['assignmentId'] === null || in_array($row['assignmentId'], $visible, true)
+        ), 'id');
+    }
+
     public function canSubscribe(string $accountId, string $organizationId, string $personId, string $activityId): bool
     {
-        if (!$this->enabled() || $this->accounts->activePersonId($accountId) !== $personId) {
+        if (!$this->enabled() || $this->accounts->activePersonId($accountId) !== $personId
+            || !$this->organizations->activeMember($personId, $organizationId)) {
             return false;
         }
-        $activity = $this->loadActivityRow($organizationId, $activityId);
+        try {
+            $activity = $this->loadActivityRow($organizationId, $activityId);
+        } catch (HttpError $error) {
+            if ($error->reason !== 'module_unavailable') {
+                throw $error;
+            }
+            return false;
+        }
         if ($activity === null) {
             return false;
         }

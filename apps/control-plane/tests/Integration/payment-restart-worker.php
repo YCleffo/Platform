@@ -8,19 +8,19 @@ use ControlPlane\Account\Authorization\AccountAuthorization;
 use ControlPlane\Fiscalization\Application\ApplyAuthoritativeReceipt;
 use ControlPlane\Fiscalization\Application\CreatePaymentReceiptObligation;
 use ControlPlane\Fiscalization\Application\ReceiptSnapshot;
-use ControlPlane\Fiscalization\Application\SubmitYooKassaReceipt;
+use ControlPlane\Fiscalization\Application\SubmitReceipt;
 use ControlPlane\Payment\Application\BeginPaymentAttempt;
 use ControlPlane\Payment\Application\BindPaymentAttemptProviderReference;
 use ControlPlane\Payment\Application\CompletePaymentAttempt;
 use ControlPlane\Payment\Application\ProcessAuthoritativeProviderPayment;
 use ControlPlane\Payment\Application\RecordSavedPaymentMethod;
 use ControlPlane\Payment\Application\SettlePayment;
-use ControlPlane\Payment\Application\StartYooKassaPayment;
+use ControlPlane\Payment\Application\StartPayment;
 use ControlPlane\Payment\Provider\PaymentProviderGateway;
 use ControlPlane\Payment\Provider\ProviderAccount;
 use ControlPlane\Payment\Provider\ProviderPayment;
 use ControlPlane\Payment\Provider\ProviderPaymentRequest;
-use ControlPlane\Payment\Provider\YooKassa\YooKassaProviderAccountLocator;
+use ControlPlane\Payment\Provider\ProviderAccountLocator;
 use ControlPlane\Subscription\Application\ActivateSubscription;
 use ControlPlane\Subscription\Application\SubscriptionPeriodCalculator;
 use ControlPlane\Tests\Support\FakeFiscalReceiptProviderGateway;
@@ -42,6 +42,16 @@ if (!is_file($statePath)) {
 $connection = DriverManager::getConnection((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse($url));
 $gateway = new class($statePath, $mode) implements PaymentProviderGateway {
     public function __construct(private string $path, private string $mode) {}
+
+    public function codes(): array
+    {
+        return ['yookassa'];
+    }
+
+    public function checkoutMethods(ProviderAccount $account, string $currency): array
+    {
+        return ['sbp' => false, 'bank_card' => true];
+    }
 
     public function createPayment(ProviderAccount $account, ProviderPaymentRequest $request): ProviderPayment
     {
@@ -97,14 +107,15 @@ $gateway = new class($statePath, $mode) implements PaymentProviderGateway {
 };
 $binder = new BindPaymentAttemptProviderReference($connection);
 $completer = new CompletePaymentAttempt($connection,
-    new SettlePayment(new ActivateSubscription($connection, new SubscriptionPeriodCalculator())),
+    new SettlePayment(new ActivateSubscription($connection, new SubscriptionPeriodCalculator()),
+        planChanges: new \ControlPlane\Subscription\Application\ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator(), $gateway)),
     new CreatePaymentReceiptObligation(),
     new \ControlPlane\Billing\Application\RenewalCollectionLifecycle($connection,
         new \ControlPlane\Billing\Application\RenewalDunningPolicy(3, '60,300', 3600, 30)));
 $processor = new ProcessAuthoritativeProviderPayment($connection, $binder, $completer,
-    new SubmitYooKassaReceipt($connection, new ReceiptSnapshot(), new FakeFiscalReceiptProviderGateway(),
+    new SubmitReceipt($connection, new ReceiptSnapshot(), new FakeFiscalReceiptProviderGateway(),
         new ApplyAuthoritativeReceipt($connection)), new RecordSavedPaymentMethod($connection));
-(new StartYooKassaPayment($connection, new AccountAuthorization($connection),
-    new YooKassaProviderAccountLocator($connection), new BeginPaymentAttempt($connection),
+(new StartPayment($connection, new AccountAuthorization($connection),
+    new ProviderAccountLocator($connection), new BeginPaymentAttempt($connection),
     $binder, $completer, $processor, $gateway))->start($userId, $accountId, $paymentId,
         'yookassa', 'sbp', false, $idempotencyKey, $correlationId);

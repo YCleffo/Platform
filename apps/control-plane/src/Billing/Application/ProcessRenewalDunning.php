@@ -33,7 +33,7 @@ WHERE i.status='issued' AND s.status='active' AND s.auto_renew_enabled AND (
  (r.state='payment_method_required' AND EXISTS (
    SELECT 1 FROM commercial.saved_payment_methods m JOIN commercial.payment_provider_accounts pa ON pa.id=m.provider_account_id
    WHERE m.commercial_account_id=r.commercial_account_id AND m.status='active' AND m.is_default
-     AND m.method_type='bank_card' AND pa.status='active' AND pa.provider_code='yookassa')))
+     AND pa.status='active')))
 ORDER BY r.next_attempt_at NULLS FIRST, r.invoice_id
 LIMIT ? FOR UPDATE OF r SKIP LOCKED
 SQL, [$this->policy->maximumAttempts(), $this->timestamp($now), $limit], [ParameterType::INTEGER, ParameterType::STRING, ParameterType::INTEGER]);

@@ -6,7 +6,7 @@ namespace ControlPlane\Tests\Integration;
 
 use ControlPlane\Payment\Application\ReceiveYooKassaWebhook;
 use ControlPlane\Payment\Provider\ProviderRefund;
-use ControlPlane\Payment\Provider\YooKassa\YooKassaProviderAccountLocator;
+use ControlPlane\Payment\Provider\ProviderAccountLocator;
 use ControlPlane\Tests\Support\FakePaymentProviderGateway;
 use ControlPlane\Tests\Support\FakeRefundProviderGateway;
 
@@ -21,7 +21,7 @@ final class YooKassaRefundWebhookTest extends RefundTestCase
         self::assertFalse($submission->submit($refund['id'], $this->uuid()));
         $providerRefund = (string) $this->connection->fetchOne('SELECT provider_refund_id FROM commercial.refunds WHERE id = ?', [$refund['id']]);
         $gateway->refunds[$providerRefund] = new ProviderRefund($providerRefund, $providerPayment, 'succeeded', 1000, 'RUB', new \DateTimeImmutable('2026-09-27T10:00:00Z'), $refund['id']);
-        $webhook = new ReceiveYooKassaWebhook($this->connection, new YooKassaProviderAccountLocator($this->connection), new FakePaymentProviderGateway(), $this->authoritativeProcessor(), $gateway, $submission);
+        $webhook = new ReceiveYooKassaWebhook($this->connection, new ProviderAccountLocator($this->connection), new FakePaymentProviderGateway(), $this->authoritativeProcessor(), $gateway, $submission);
         $body = json_encode(['type' => 'notification', 'event' => 'refund.succeeded', 'object' => ['id' => $providerRefund]], JSON_THROW_ON_ERROR);
 
         $webhook->receive($body, 'application/json', $this->uuid());

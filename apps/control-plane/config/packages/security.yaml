@@ -22,6 +22,9 @@ security:
         - { path: '^/api/control/auth/workspace-login/v1/(exchange|status)$', methods: [POST], roles: PUBLIC_ACCESS }
         - { path: '^/api/control/auth/(?:browser/)?passkeys/authentication/(start|complete)$', methods: [POST], roles: PUBLIC_ACCESS }
         - { path: '^/api/control/catalog/plans$', roles: PUBLIC_ACCESS }
+        - { path: '^/api/control/legal(?:/[0-9a-f-]{36})?$', methods: [GET], roles: PUBLIC_ACCESS }
+        - { path: '^/api/control/site-analytics$', methods: [GET], roles: PUBLIC_ACCESS }
+        - { path: '^/api/control/site-analytics/consents$', methods: [POST, DELETE], roles: PUBLIC_ACCESS }
         - { path: '^/api/control/invitations/preview$', roles: PUBLIC_ACCESS }
         - { path: '^/api/control/webhooks/yookassa$', roles: PUBLIC_ACCESS }
         - { path: '^/api/control/', roles: ROLE_CONTROL_USER }

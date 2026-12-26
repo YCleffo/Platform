@@ -61,7 +61,7 @@ final class PaymentConcurrencyTest extends TestCase
         [$owner, $account, , $invoice] = $this->issuedFixture('saved-card-lock-order');
         $payment = $this->creator()->create($owner, $account, $invoice, 'saved-lock-' . $account, Uuid::v7()->toRfc4122());
         $provider = $this->provider('saved-lock');
-        $attempt = (new BeginPaymentAttempt($this->connection))->begin($payment['id'], $provider, 'bank_card', Uuid::v7()->toRfc4122());
+        $attempt = (new BeginPaymentAttempt($this->connection))->beginOrReuse($payment['id'], $provider, 'bank_card', Uuid::v7()->toRfc4122(), true);
         $reference = 'provider-' . $attempt['attempt_id'];
         (new BindPaymentAttemptProviderReference($this->connection))->bind($attempt['attempt_id'], $reference);
         $reader = DriverManager::getConnection($this->connection->getParams());

@@ -86,7 +86,7 @@ final readonly class PersonalDataContributor implements Contributor
             'lesson' => 'SELECT id::text,title,starts_at::text AS "startsAt",ends_at::text AS "endsAt",location,status,
                 completed_at::text AS "completedAt",cancelled_at::text AS "cancelledAt"
                 FROM education.lessons WHERE owner_person_id=CAST(:subject AS uuid)',
-            'event' => 'SELECT id::text,title,kind,starts_at::text AS "startsAt",ends_at::text AS "endsAt",location
+            'event' => 'SELECT id::text,title,kind,note_text AS "noteText",starts_at::text AS "startsAt",ends_at::text AS "endsAt",location
                 FROM education.events WHERE owner_person_id=CAST(:subject AS uuid)',
             'file' => 'SELECT id::text,name,mime,purpose,size_bytes AS "sizeBytes",sha256 FROM education.files WHERE owner_person_id=CAST(:subject AS uuid)',
             'report' => 'SELECT id::text,lesson_id::text AS "lessonId",topic,summary,teacher_comment AS "teacherComment",updated_at::text AS "updatedAt"

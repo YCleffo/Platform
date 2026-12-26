@@ -14,13 +14,17 @@ export function isLearningAssignmentOpen(assignment: StudentAssignment): boolean
 
 export type StudentActivityCode = 'platform-typing' | 'platform-logic';
 
-export function useLearningAssignments(code: () => StudentActivityCode, homeworkId: () => string) {
+export function useLearningAssignments(
+  code: () => StudentActivityCode,
+  homeworkId: () => string,
+  enabled: () => boolean,
+) {
   const route = useRoute();
   const id = computed(() =>
     typeof route.query.assignment === 'string' ? route.query.assignment : '',
   );
   const resource = useOrganizationResource(
-    () => (homeworkId() ? '' : studentSession.organizationId),
+    () => (homeworkId() || !enabled() ? '' : studentSession.organizationId),
     (org, signal) => studentPortalApi.activityConfig(org, code(), signal),
     [code],
   );

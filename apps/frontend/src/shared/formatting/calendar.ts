@@ -125,6 +125,13 @@ export function formatCalendarMonth(month: string, locale: string): string {
   return formatCalendarDate(`${month}-01`, locale, { month: 'long', year: 'numeric' });
 }
 
+export function formatUtcOffset(instant: string, timezone: string): string {
+  const offset = new Intl.DateTimeFormat('en', { timeZone: timezone, timeZoneName: 'shortOffset' })
+    .formatToParts(new Date(instant))
+    .find(({ type }) => type === 'timeZoneName')?.value;
+  return offset?.replace('GMT', 'UTC') ?? timezone;
+}
+
 export function createZonedTimeFormatter(locale: string, timezone?: string): Intl.DateTimeFormat {
   return new Intl.DateTimeFormat(locale, {
     timeZone: timezone,

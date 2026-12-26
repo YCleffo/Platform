@@ -53,7 +53,7 @@ final readonly class ActivityPrivacyService
             unset($row['version'], $row['metrics'], $row['passed'], $row['createdAt'], $row['publishedAt']);
             $records[] = ['type' => 'activity_attempt', ...$row];
             if (in_array($row['status'], ['EVALUATED', 'COMPLETED', 'EXPIRED'], true)
-                && ($row['activityCode'] !== 'platform-assessment' || $published)) {
+                && (!in_array($row['activityCode'], ['platform-assessment', 'platform-quiz'], true) || $published)) {
                 $records[] = $result;
             }
         }

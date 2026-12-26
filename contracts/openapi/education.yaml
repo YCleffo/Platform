@@ -154,7 +154,14 @@
             "name": "includeUnread",
             "in": "query",
             "description": "При значении 0 поле unreadCount не возвращается. Интерфейс с общим центром уведомлений запрашивает счётчик отдельно.",
-            "schema": { "type": "string", "enum": ["0", "1"], "default": "1" }
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ],
+              "default": "1"
+            }
           },
           {
             "$ref": "#/components/parameters/Organization"
@@ -1916,6 +1923,95 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/EventCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/events/{id}/time": {
+      "put": {
+        "operationId": "education_move_note",
+        "summary": "Перенести личную заметку с сохранением длительности",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/InvalidOrganization"
+          },
+          "200": {
+            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Event"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveNote"
               }
             }
           }
@@ -4433,7 +4529,10 @@
             "name": "groupId",
             "in": "query",
             "description": "Filter before paging to assignments for a group taught by the caller and personal assignments of its current students.",
-            "schema": { "type": "string", "format": "uuid" }
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           },
           {
             "$ref": "#/components/parameters/Organization"
@@ -5345,8 +5444,12 @@
                     },
                     "data": {
                       "oneOf": [
-                        { "$ref": "#/components/schemas/TypingResult" },
-                        { "$ref": "#/components/schemas/PendingActivityResult" }
+                        {
+                          "$ref": "#/components/schemas/TypingResult"
+                        },
+                        {
+                          "$ref": "#/components/schemas/PendingActivityResult"
+                        }
                       ]
                     }
                   },
@@ -7846,7 +7949,8 @@
             "enum": [
               "meeting",
               "birthday",
-              "other"
+              "other",
+              "note"
             ]
           },
           "location": {
@@ -7859,6 +7963,11 @@
           "endsAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "noteText": {
+            "type": "string",
+            "maxLength": 4000,
+            "description": "Текст личной заметки. При создании доступен только для kind=note."
           }
         },
         "required": [
@@ -8535,8 +8644,14 @@
             "enum": [
               "meeting",
               "birthday",
-              "other"
+              "other",
+              "note"
             ]
+          },
+          "noteText": {
+            "type": "string",
+            "maxLength": 4000,
+            "description": "Текст личной заметки. При создании доступен только для kind=note."
           }
         },
         "required": [
@@ -9018,16 +9133,53 @@
       "JournalHomeworkResult": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["assignmentId", "submissionId", "studentId", "title", "name", "resultStatus", "comment", "reviewedAt"],
+        "required": [
+          "assignmentId",
+          "submissionId",
+          "studentId",
+          "title",
+          "name",
+          "resultStatus",
+          "comment",
+          "reviewedAt"
+        ],
         "properties": {
-          "assignmentId": {"type": "string", "format": "uuid"},
-          "submissionId": {"type": "string", "format": "uuid"},
-          "studentId": {"type": "string", "format": "uuid"},
-          "title": {"type": "string"},
-          "name": {"type": "string"},
-          "resultStatus": {"type": "string", "nullable": true, "enum": ["mastered", "developing", "needs_support", null]},
-          "comment": {"type": "string", "nullable": true},
-          "reviewedAt": {"type": "string", "format": "date-time"}
+          "assignmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "submissionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resultStatus": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "mastered",
+              "developing",
+              "needs_support",
+              null
+            ]
+          },
+          "comment": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "JournalPage": {
@@ -10361,7 +10513,11 @@
           },
           "state": {
             "type": "string",
-            "enum": ["EVALUATED", "COMPLETED", "EXPIRED"]
+            "enum": [
+              "EVALUATED",
+              "COMPLETED",
+              "EXPIRED"
+            ]
           },
           "resultsPublished": {
             "type": "boolean",
@@ -11258,6 +11414,24 @@
             "$ref": "#/components/schemas/SignedObjectRequest"
           }
         }
+      },
+      "MoveNote": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "previousStartsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "previousStartsAt",
+          "startsAt"
+        ]
       }
     },
     "responses": {

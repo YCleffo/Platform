@@ -25,10 +25,20 @@ export interface AppCalendarItem {
   startsAt: string;
   endsAt: string;
   to?: RouteLocationRaw;
+  movable?: boolean;
   label?: string;
   detail?: string;
   location?: string;
   tone?: 'accent' | 'neutral' | 'success' | 'muted';
+}
+
+export function calendarIncludesToday(period: AppCalendarPeriod, today: string): boolean {
+  if (period.end) return period.date <= today && today <= period.end;
+  if (period.mode === 'week') return calendarDays(period).includes(today);
+  if (period.mode === 'year') return period.date.slice(0, 4) === today.slice(0, 4);
+  if (period.mode === 'month' || period.mode === 'agenda')
+    return monthKey(period.date) === monthKey(today);
+  return period.date === today;
 }
 
 export function calendarMaxEnd(date: string, maxRangeDays?: number): string {

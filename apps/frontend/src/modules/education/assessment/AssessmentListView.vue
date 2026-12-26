@@ -18,6 +18,7 @@ import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useEducationI18n } from '../i18n';
 import { useEducationWorkspace } from '../workspace';
+import { useTeacherActivityCatalog } from '../activityCatalog';
 import { useEducationFeedback, useEducationMutation, useEducationResource } from '../resources';
 import type { Group } from '../educationTypes';
 import EducationGroupPicker from '../EducationGroupPicker.vue';
@@ -35,12 +36,15 @@ const emit = defineEmits<{
 const router = useRouter();
 const workspace = useEducationWorkspace();
 const access = useActivityAccess();
+const catalog = useTeacherActivityCatalog();
+const available = computed(() => access.canUse.value && catalog.has('platform-assessment'));
 const { t } = useEducationI18n();
 const { n, locale } = useI18n();
 const { issue, stateError, actionFailure } = useEducationFeedback();
 const toast = useToast();
 
 function handleCreate(): void {
+  if (!available.value || !access.canCreate.value) return;
   emit('create');
   if (router) {
     void router.push({ name: 'education-assessment-create' });
@@ -48,6 +52,7 @@ function handleCreate(): void {
 }
 
 function handleEdit(id: string): void {
+  if (!available.value) return;
   emit('edit', id);
   if (router) {
     void router.push({ name: 'education-assessment-edit', params: { id } });
@@ -57,7 +62,7 @@ function handleEdit(id: string): void {
 const search = ref('');
 const submittedSearch = ref('');
 const statusFilter = ref<string>('');
-const publication = useEducationMutation(access.canCreate);
+const publication = useEducationMutation(() => available.value && access.canCreate.value);
 const { busy: publishing } = publication;
 const offset = ref(0);
 const limit = 25;
@@ -75,21 +80,25 @@ const assessments = useEducationResource(
       signal,
     ),
   [submittedSearch, statusFilter, offset],
-  () => access.canUse.value,
+  () => available.value,
 );
 const items = computed(() => assessments.data.value?.items ?? []);
 const { loading } = assessments;
 const error = computed(() =>
-  assessments.error.value
-    ? issue(assessments.error.value)
-    : publication.uncertain.value
-      ? actT('activityUncertain')
-      : publication.error.value
-        ? issue(publication.error.value)
-        : '',
+  catalog.error.value
+    ? issue(catalog.error.value)
+    : assessments.error.value
+      ? issue(assessments.error.value)
+      : publication.uncertain.value
+        ? actT('activityUncertain')
+        : publication.error.value
+          ? issue(publication.error.value)
+          : '',
 );
 const errorKind = computed(() =>
-  access.canUse.value ? resolvePageErrorKind(assessments.error.value) : 'access-denied',
+  access.canUse.value
+    ? resolvePageErrorKind(catalog.error.value ?? assessments.error.value)
+    : 'access-denied',
 );
 const pagination = computed(() => ({
   offset: offset.value,
@@ -172,7 +181,7 @@ const assignment = useEducationMutation(() => [
 const { busy: assigning, uncertain, error: assignmentError } = assignment;
 
 function openAssignModal(item: ActivityItem): void {
-  if (!access.canAssign.value || item.status !== 'PUBLISHED') return;
+  if (!available.value || !access.canAssign.value || item.status !== 'PUBLISHED') return;
   assignAssessment.value = item;
   assignTargetType.value = 'group';
   assignTargetId.value = '';
@@ -184,6 +193,7 @@ function openAssignModal(item: ActivityItem): void {
 }
 const assignReady = computed(
   () =>
+    available.value &&
     access.canAssign.value &&
     showAssignModal.value &&
     !!assignTargetId.value &&
@@ -212,7 +222,7 @@ const canAssign = computed(
     !assigning.value &&
     !uncertain.value,
 );
-watch([() => workspace.revision, access.canAssign], () => {
+watch([() => workspace.revision, access.canAssign, available], () => {
   assignAssessment.value = null;
   showAssignModal.value = false;
   assignTargetId.value = '';
@@ -252,6 +262,10 @@ function viewAttempts(assessment: ActivityItem): void {
 }
 
 async function refreshAssessments(): Promise<void> {
+  if (!available.value) {
+    await catalog.refresh();
+    return;
+  }
   await assessments.refresh();
   if (assessments.data.value && !assessments.error.value) {
     publication.error.value = null;
@@ -261,7 +275,7 @@ async function refreshAssessments(): Promise<void> {
 
 async function quickPublish(item: ActivityItem): Promise<void> {
   const org = workspace.organizationId;
-  if (!org || item.status !== 'DRAFT' || !access.canEdit(item)) return;
+  if (!org || !available.value || item.status !== 'DRAFT' || !access.canEdit(item)) return;
   await publication.run(
     () =>
       activityApi.updateActivity(org, item.id, {
@@ -277,12 +291,19 @@ async function quickPublish(item: ActivityItem): Promise<void> {
   <AppCollectionPage
     class="edu-page-title"
     :title="t('education.assessments')"
-    :error="isTerminalPageError(errorKind) ? error : null"
+    :loading="!available && catalog.loading.value"
+    :error="catalog.error.value || isTerminalPageError(errorKind) ? error : null"
     :error-kind="errorKind"
+    :empty="
+      access.canUse.value && !available && !catalog.loading.value && !catalog.error.value
+        ? actT('activityUnavailable')
+        : null
+    "
     :show-pagination="false"
     @retry="refreshAssessments"
   >
     <AppDataTable
+      v-if="available"
       refreshable
       :columns="columns"
       :rows="items"

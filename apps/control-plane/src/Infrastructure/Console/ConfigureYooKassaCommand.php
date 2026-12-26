@@ -65,6 +65,10 @@ final class ConfigureYooKassaCommand extends Command
         $shopId = IdentifierPolicy::opaqueKey($shopId);
         $secretRef = EnvPaymentProviderSecretResolver::validateReference($secretRef);
         $id = $this->connection->transactional(function (Connection $connection) use ($shopId, $secretRef, $receiptMode, $vat, $subject, $mode): string {
+            $connection->executeQuery('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['integration.payment.yookassa']);
+            if ($connection->fetchOne("SELECT 1 FROM commercial.payment_provider_accounts WHERE provider_code = 'yookassa' AND verified_at IS NOT NULL LIMIT 1") !== false) {
+                throw new \DomainException('Use the operator workspace to manage a verified payment shop.');
+            }
             $connection->executeQuery("SELECT id FROM commercial.payment_provider_accounts WHERE provider_code = 'yookassa' FOR UPDATE");
             $connection->executeStatement("UPDATE commercial.payment_provider_accounts SET status = 'disabled', updated_at = now() WHERE provider_code = 'yookassa' AND status = 'active' AND external_account_id IS DISTINCT FROM ?", [$shopId]);
             $matches = $connection->fetchFirstColumn("SELECT id FROM commercial.payment_provider_accounts WHERE provider_code = 'yookassa' AND external_account_id = ? ORDER BY id", [$shopId]);

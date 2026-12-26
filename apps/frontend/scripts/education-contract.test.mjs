@@ -58,11 +58,21 @@ test('group activity history documents optional student and date filters and rev
 });
 
 test('Education OpenAPI covers precisely the registered optional HTTP operations', () => {
-  const routesSrc = readFileSync(path.join(root, 'apps', 'backend', 'config', 'common', 'education-routes.php'), 'utf8');
-  const transferSrc = readFileSync(path.join(root, 'apps', 'backend', 'config', 'common', 'education-transfer-routes.php'), 'utf8');
+  const routesSrc = readFileSync(
+    path.join(root, 'apps', 'backend', 'config', 'common', 'education-routes.php'),
+    'utf8',
+  );
+  const transferSrc = readFileSync(
+    path.join(root, 'apps', 'backend', 'config', 'common', 'education-transfer-routes.php'),
+    'utf8',
+  );
 
-  const actualEdu = [...routesSrc.matchAll(/\['(GET|POST|PUT|DELETE)',\s*'([^']+)',\s*'[^']+'\]/g)].map(([, m, p]) => `${m} ${p}`);
-  const actualTrans = [...transferSrc.matchAll(/\['(GET|POST|PUT|DELETE)',\s*'([^']+)',\s*'[^']+'\]/g)].map(([, m, p]) => `${m} ${p}`);
+  const actualEdu = [
+    ...routesSrc.matchAll(/\['(GET|POST|PUT|DELETE)',\s*'([^']+)',\s*'[^']+'\]/g),
+  ].map(([, m, p]) => `${m} ${p}`);
+  const actualTrans = [
+    ...transferSrc.matchAll(/\['(GET|POST|PUT|DELETE)',\s*'([^']+)',\s*'[^']+'\]/g),
+  ].map(([, m, p]) => `${m} ${p}`);
   const actual = [...actualEdu, ...actualTrans].sort();
 
   const documented = [];
@@ -101,9 +111,10 @@ test('Education OpenAPI covers precisely the registered optional HTTP operations
 
   documented.sort();
 
-  assert.equal(actual.length, 95);
-  assert.equal(documented.length, 95);
-  for (const route of Object.keys(contract.paths)) assert.ok(!route.includes('/notifications'), route);
+  assert.equal(actual.length, 96);
+  assert.equal(documented.length, 96);
+  for (const route of Object.keys(contract.paths))
+    assert.ok(!route.includes('/notifications'), route);
   assert.deepEqual(documented, actual);
 });
 
@@ -114,7 +125,7 @@ test('Education OpenAPI references resolve and every operation requires Core aut
       const target = resolveRef(value.$ref, currentDoc);
       assert.ok(target, `Unresolved schema: ${value.$ref}`);
     }
-    Object.values(value).forEach(v => visit(v, currentDoc));
+    Object.values(value).forEach((v) => visit(v, currentDoc));
   }
   visit(contract);
 
@@ -126,7 +137,10 @@ test('Education OpenAPI references resolve and every operation requires Core aut
     for (const [method, operation] of Object.entries(resolvedItem)) {
       if (!['get', 'post', 'put', 'delete'].includes(method)) continue;
       const sec = operation.security ?? contract.security;
-      assert.ok(sec?.some(value => 'CoreBearer' in value), `Missing CoreBearer on ${method.toUpperCase()} ${pathKey}`);
+      assert.ok(
+        sec?.some((value) => 'CoreBearer' in value),
+        `Missing CoreBearer on ${method.toUpperCase()} ${pathKey}`,
+      );
     }
   }
 });

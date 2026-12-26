@@ -6,18 +6,18 @@ namespace App\Activity\Application;
 
 interface ActivityAssignmentLookup
 {
-    /** @return list<array{id:string,targetType:string,targetId:string}> */
+    /** @return list<array{id:string,targetType:string,targetId:string,pluginCode:string}> */
     public function activeForActivity(string $organization, string $activity): array;
 
     /**
      * @param list<string> $ids
-     * @return list<array{id:string,targetType:string,targetId:string}>
+     * @return list<array{id:string,targetType:string,targetId:string,pluginCode:string}>
      */
     public function activeByIds(string $organization, array $ids): array;
 
     /**
      * @param list<string> $ids
-     * @return list<array{id:string,participant:string,author:?string,published:?string}>
+     * @return list<array{id:string,participant:string,author:?string,published:?string,pluginCode:string,assignmentId:?string,state:string}>
      */
     public function attemptsByIds(string $organization, array $ids): array;
 

@@ -21,6 +21,7 @@ import { calendarWeek } from '@/shared/formatting/calendar';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import { linkedOrganization, switchLinkedOrganization } from '@/modules/workspace/workspaceLinks';
 import { useEducationNavigation } from './secondaryNavigation';
+import { provideTeacherActivityCatalog } from './activityCatalog';
 const { stateError } = useEducationFeedback();
 
 const workspace = useEducationWorkspace();
@@ -34,7 +35,11 @@ function selectOrganization(id: string) {
 }
 const { t } = useEducationI18n();
 const { t: translate } = useI18n();
-const { canOpen, secondaryLinks, blockedPage, retryContext } = useEducationNavigation();
+const studentPortal = computed(
+  () => route.path === '/student' || route.path.startsWith('/student/'),
+);
+const catalog = provideTeacherActivityCatalog(computed(() => !studentPortal.value));
+const { canOpen, secondaryLinks, blockedPage, retryContext } = useEducationNavigation(catalog);
 const navigation = computed(() =>
   [
     { path: '/today', key: 'today', icon: Home, routeName: 'education-today' },
@@ -49,9 +54,6 @@ const currentOrganization = computed(() =>
 );
 const workspaceOrganizations = computed(
   () => workspace.context?.organizations.filter((item) => item.teacher || item.student) ?? [],
-);
-const studentPortal = computed(
-  () => route.path === '/student' || route.path.startsWith('/student/'),
 );
 watch(
   () => workspace.context,

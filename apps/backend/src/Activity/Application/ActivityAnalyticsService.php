@@ -42,22 +42,32 @@ final readonly class ActivityAnalyticsService
             $whereJoin .= ' AND a.id <> ALL(CAST(:blocked AS uuid[]))';
             $params[':blocked'] = '{' . implode(',', $excluded) . '}';
         }
+        $allowed = $this->access->availability->enabledCodes($orgId);
         if ($rawPlugin !== null) {
+            if (!in_array($rawPlugin, $allowed, true)) {
+                throw new HttpError(404, 'module_unavailable');
+            }
             $where .= ' AND activity_id IN (SELECT id FROM activity.items WHERE organization_id = CAST(:org AS uuid) AND plugin_code = :pcode)';
             $whereJoin .= ' AND i.plugin_code = :pcode';
             $params[':pcode'] = $rawPlugin;
+        } else {
+            $where .= ' AND activity_id IN (SELECT id FROM activity.items WHERE organization_id = CAST(:org AS uuid)
+                       AND plugin_code IN (SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb))))';
+            $whereJoin .= ' AND i.plugin_code IN (SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb)))';
+            $params[':plugins'] = json_encode($allowed, JSON_THROW_ON_ERROR);
         }
         $typing = $rawPlugin === 'platform-typing';
+        $cps = $rawPlugin === 'platform-cps';
         $completed = "COALESCE(CASE WHEN a.state = 'EXPIRED' THEN a.expires_at END, a.submitted_at, a.evaluated_at, a.created_at)";
         $completedState = "state IN ('EVALUATED', 'COMPLETED')";
         if ($typing) {
             $completedState = "($completedState OR
                 (state = 'EXPIRED' AND (evaluation #>> '{metrics,totalTypedChars}') ~ '^[1-9][0-9]*$'))";
         }
-        $recentScope = $typing
+        $recentScope = $typing || $cps
             ? $whereJoin . " AND a.results_published_at IS NOT NULL AND $completedState"
             : $whereJoin;
-        $recentOrder = $typing ? "$completed DESC, a.id DESC" : 'a.created_at DESC, a.id DESC';
+        $recentOrder = $typing || $cps ? "$completed DESC, a.id DESC" : 'a.created_at DESC, a.id DESC';
         $reward = $typing
             ? ", SUM(CASE WHEN (a.evaluation #>> '{metrics,incentiveCurrency}') ~ '^([1-9][0-9]?|100)$'
                         THEN CAST(a.evaluation #>> '{metrics,incentiveCurrency}' AS integer) ELSE 0 END)
@@ -120,6 +130,26 @@ final readonly class ActivityAnalyticsService
         $summary = $summary ?: [];
         if ($typing) {
             $summary['currencyBalance'] = $recent[0]['currencyTotal'] ?? 0;
+        }
+        if ($cps) {
+            // Within one goal the exact ranking uses click count or elapsed milliseconds,
+            // avoiding ties introduced by rounding the displayed CPS to two decimals.
+            $records = $this->db->createCommand(
+                "SELECT DISTINCT ON (mode, target) metrics::text AS metrics
+                 FROM (
+                    SELECT evaluation->'metrics' AS metrics, evaluation #>> '{metrics,mode}' AS mode,
+                           (evaluation #>> '{metrics,target}')::int AS target, id
+                    FROM activity.attempts
+                    WHERE {$where} AND {$published}
+                 ) results
+                 ORDER BY mode, target, CASE WHEN mode = 'time' THEN -(metrics->>'clicks')::int
+                                           ELSE (metrics->>'elapsedMs')::int END, id",
+                $params,
+            )->queryAll();
+            $summary['cpsRecords'] = array_map(
+                static fn(array $row): array => ActivityPayload::decodeObject((string) $row['metrics']),
+                $records,
+            );
         }
         return ['summary' => $summary, 'recentAttempts' => $recent];
     }

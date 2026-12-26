@@ -77,7 +77,8 @@ export interface Lesson extends LessonInfo {
 export interface CalendarEvent {
   id: string;
   title: string;
-  kind: 'meeting' | 'birthday' | 'other';
+  kind: 'meeting' | 'birthday' | 'other' | 'note';
+  noteText?: string;
   startsAt: string;
   endsAt: string;
   location: string;

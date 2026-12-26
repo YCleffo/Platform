@@ -66,9 +66,15 @@ final readonly class ActivitySearchProvider implements SearchProviderInterface
         $policy = $this->access->policy();
         $items = [];
         $total = 0;
+        $allowed = [];
 
         /** @var array<string, mixed> $r */
         foreach ($rows as $r) {
+            $organization = (string) $r['organizationId'];
+            $allowed[$organization] ??= $this->access->availability->enabledCodes($organization);
+            if (!in_array($r['pluginCode'], $allowed[$organization], true)) {
+                continue;
+            }
             $r['config'] = ActivityPayload::decodeObject((string) ($r['configJson'] ?? '{}'));
             if (!$policy->canAccessActivity($query->identity, (string) $r['organizationId'], $r)) {
                 continue;
@@ -90,7 +96,7 @@ final readonly class ActivitySearchProvider implements SearchProviderInterface
                 entityId: (string) $r['id'],
                 category: 'activities',
                 title: (string) $r['title'],
-                subtitle: sprintf('%s · %s', (string) $r['pluginCode'], (string) $r['status']),
+                subtitle: sprintf('%s · %s', $r['pluginCode'], (string) $r['status']),
                 snippet: SearchSqlHelper::snippet($desc !== '' ? $desc : (string) $r['title'], $query->query),
                 route: $route,
                 module: 'activity',

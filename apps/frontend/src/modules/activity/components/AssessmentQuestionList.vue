@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
@@ -8,7 +10,9 @@ import { QUESTION_TYPES, type AssessmentQuestion } from '../assessmentTypes';
 import type { AssessmentQuestionActions } from '../composables/useAssessmentQuestions';
 import AssessmentQuestionCard from './AssessmentQuestionCard.vue';
 
-defineProps<{
+const props = defineProps<{
+  quiz?: boolean;
+  invalidQuestionId?: string;
   questions: AssessmentQuestion[];
   isReadOnly: boolean;
   totalPoints: number;
@@ -19,6 +23,41 @@ defineProps<{
 const emit = defineEmits<{
   openBank: [];
 }>();
+
+const activeId = ref('');
+const activeIndex = computed(() => props.questions.findIndex((q) => q.id === activeId.value));
+const full = computed(() => props.quiz && props.questions.length >= 100);
+const questionOptions = computed(() =>
+  props.questions.map((q, idx) => ({
+    value: q.id,
+    label: `${idx + 1} · ${q.final ? actT('quizFinal') : q.prompt.trim() || actT('quizQuestionNumber', { num: idx + 1 })}`,
+  })),
+);
+watch(
+  () => props.questions.map((q) => q.id),
+  (ids, old = []) => {
+    if (!props.quiz) return;
+    const added = ids.find((id) => !old.includes(id));
+    if (added && old.length) activeId.value = added;
+    else if (!ids.includes(activeId.value)) {
+      activeId.value =
+        ids[Math.min(ids.length - 1, Math.max(0, old.indexOf(activeId.value)))] ?? '';
+    }
+  },
+  { immediate: true },
+);
+watch(
+  () => props.invalidQuestionId,
+  (id) => {
+    if (props.quiz && id) activeId.value = id;
+  },
+);
+
+async function addQuizQuestion() {
+  props.actions.addQuestion('single_choice');
+  await nextTick();
+  document.getElementById(`asm-prompt-${activeId.value}`)?.focus();
+}
 </script>
 
 <template>
@@ -37,7 +76,17 @@ const emit = defineEmits<{
         #actions
       >
         <AppButton
+          v-if="quiz"
+          :disabled="full"
+          leading-icon="plus"
+          size="s"
+          @click="addQuizQuestion"
+        >
+          {{ actT('addQuestion') }}
+        </AppButton>
+        <AppButton
           type="button"
+          :disabled="full"
           @click="emit('openBank')"
           variant="secondary"
           size="s"
@@ -48,25 +97,42 @@ const emit = defineEmits<{
       </template>
     </AppToolbar>
 
+    <AppDropdown
+      v-if="quiz && questions.length > 1"
+      :model-value="activeId"
+      :label="actT('quizQuestionPicker')"
+      :options="questionOptions"
+      @update:model-value="activeId = String($event)"
+    />
+
     <AppContentState
       v-if="questions.length === 0"
       :empty="actT('noQuestionsYet')"
       compact
     />
 
-    <AssessmentQuestionCard
+    <template
       v-for="(q, idx) in questions"
       :key="q.id"
-      :question="q"
-      :index="idx"
-      :total="questions.length"
-      :is-read-only="isReadOnly"
-      :actions="actions"
-      :on-save-to-bank="onSaveToBank"
-    />
+    >
+      <AssessmentQuestionCard
+        v-if="!quiz || idx === activeIndex"
+        :question="q"
+        :quiz="quiz"
+        :quiz-full="full"
+        :can-set-final="
+          questions.length > 1 && !questions.some((other) => other !== q && other.final)
+        "
+        :index="idx"
+        :total="questions.length"
+        :is-read-only="isReadOnly"
+        :actions="actions"
+        :on-save-to-bank="onSaveToBank"
+      />
+    </template>
 
     <AppCard
-      v-if="!isReadOnly"
+      v-if="!isReadOnly && !quiz"
       as="section"
       stacked
     >

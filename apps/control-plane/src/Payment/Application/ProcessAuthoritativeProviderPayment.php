@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ControlPlane\Payment\Application;
 
 use ControlPlane\Billing\Domain\Money;
-use ControlPlane\Fiscalization\Application\SubmitYooKassaReceipt;
+use ControlPlane\Fiscalization\Application\SubmitReceipt;
 use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\ProviderAccount;
 use ControlPlane\Payment\Provider\ProviderPayment;
@@ -19,7 +19,7 @@ final readonly class ProcessAuthoritativeProviderPayment
         private Connection $connection,
         private BindPaymentAttemptProviderReference $binder,
         private CompletePaymentAttempt $completer,
-        private SubmitYooKassaReceipt $receipts,
+        private SubmitReceipt $receipts,
         private RecordSavedPaymentMethod $savedMethods,
     ) {
     }

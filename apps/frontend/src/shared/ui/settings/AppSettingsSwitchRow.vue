@@ -5,6 +5,8 @@ import AppSettingsRow from './AppSettingsRow.vue';
 defineProps<{
   id: string;
   label: string;
+  description?: string;
+  saving?: boolean;
   help?: string;
   disabled?: boolean;
 }>();
@@ -14,6 +16,8 @@ const model = defineModel<boolean>({ required: true });
 <template>
   <AppSettingsRow
     :label="label"
+    :description="description"
+    :saving="saving"
     :label-for="id"
     :help="help"
     :disabled="disabled"

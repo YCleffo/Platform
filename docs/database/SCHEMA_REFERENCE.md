@@ -12,12 +12,12 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 50 | 566 | 86 | 199 | 164 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 64 | 638 | 103 | 276 | 186 | 53 |
-| `education` | 55 | 499 | 84 | 124 | 149 | 11 |
+| `commercial` | 70 | 688 | 113 | 302 | 202 | 60 |
+| `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 33 | 0 |
-| `activity` | 8 | 116 | 9 | 33 | 25 | 0 |
+| `activity` | 14 | 170 | 16 | 58 | 44 | 0 |
 | `chat` | 8 | 79 | 7 | 7 | 32 | 0 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
@@ -1512,6 +1512,26 @@
 
 Проверки CHECK: 1, индексы: 1, пользовательские триггеры: 0.
 
+## commercial.checkout_acceptances
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `payment_attempt_id` | `uuid` | нет | — | — |
+| `control_user_id` | `uuid` | нет | — | — |
+| `publication_id` | `uuid` | нет | — | — |
+| `accepted_at` | `timestamp with time zone` | нет | now() | — |
+| `recurring_accepted_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (payment_attempt_id)`.
+
+**Внешние ключи:**
+
+- `checkout_acceptances_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
+- `checkout_acceptances_payment_attempt_id_fkey`: `FOREIGN KEY (payment_attempt_id) REFERENCES commercial.payment_attempts(id) ON DELETE RESTRICT`.
+- `checkout_acceptances_publication_id_fkey`: `FOREIGN KEY (publication_id) REFERENCES commercial.legal_publications(id) ON DELETE RESTRICT`.
+
+Проверки CHECK: 1, индексы: 3, пользовательские триггеры: 2.
+
 ## commercial.commercial_account_invitations
 
 | Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
@@ -1970,6 +1990,23 @@
 
 Проверки CHECK: 5, индексы: 2, пользовательские триггеры: 1.
 
+## commercial.integration_secrets
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | — | — |
+| `scope` | `character varying(64)` | нет | — | — |
+| `subject` | `character varying(200)` | нет | — | — |
+| `ciphertext` | `text` | нет | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+У этой таблицы нет внешних ключей.
+
+Проверки CHECK: 3, индексы: 2, пользовательские триггеры: 0.
+
 ## commercial.invoice_lines
 
 | Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
@@ -2060,6 +2097,25 @@
 - `issued_entitlement_documents_signing_key_id_fkey`: `FOREIGN KEY (signing_key_id) REFERENCES commercial.signing_keys(key_id) ON DELETE RESTRICT`.
 
 Проверки CHECK: 4, индексы: 2, пользовательские триггеры: 1.
+
+## commercial.legal_publications
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `seller` | `jsonb` | нет | — | — |
+| `documents` | `jsonb` | нет | — | — |
+| `sha256` | `character(64)` | нет | — | — |
+| `published_by` | `uuid` | нет | — | — |
+| `published_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Внешние ключи:**
+
+- `legal_publications_published_by_fkey`: `FOREIGN KEY (published_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
+
+Проверки CHECK: 3, индексы: 2, пользовательские триггеры: 1.
 
 ## commercial.license_installations
 
@@ -2159,6 +2215,8 @@
 | `failure_code` | `character varying(120)` | да | — | — |
 | `created_at` | `timestamp with time zone` | нет | now() | — |
 | `completed_at` | `timestamp with time zone` | да | — | — |
+| `save_payment_method` | `boolean` | да | — | — |
+| `renewal_method_id` | `uuid` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -2166,8 +2224,9 @@
 
 - `payment_attempts_payment_id_fkey`: `FOREIGN KEY (payment_id) REFERENCES commercial.payments(id) ON DELETE RESTRICT`.
 - `payment_attempts_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
+- `payment_attempts_renewal_method_id_fkey`: `FOREIGN KEY (renewal_method_id) REFERENCES commercial.saved_payment_methods(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 6, индексы: 5, пользовательские триггеры: 1.
+Проверки CHECK: 6, индексы: 6, пользовательские триггеры: 3.
 
 ## commercial.payment_provider_accounts
 
@@ -2184,12 +2243,21 @@
 | `receipt_vat_code` | `smallint` | да | — | — |
 | `receipt_payment_subject` | `character varying(40)` | да | — | — |
 | `receipt_payment_mode` | `character varying(40)` | да | — | — |
+| `enabled_methods` | `jsonb` | да | — | — |
+| `tax_system_code` | `smallint` | да | — | — |
+| `verified_at` | `timestamp with time zone` | да | — | — |
+| `test_mode` | `boolean` | да | — | — |
+| `fiscal_provider` | `character varying(100)` | да | — | — |
+| `revision` | `integer` | нет | 1 | — |
+| `legal_publication_id` | `uuid` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-У этой таблицы нет внешних ключей.
+**Внешние ключи:**
 
-Проверки CHECK: 5, индексы: 1, пользовательские триггеры: 1.
+- `payment_provider_accounts_legal_publication_id_fkey`: `FOREIGN KEY (legal_publication_id) REFERENCES commercial.legal_publications(id) ON DELETE RESTRICT`.
+
+Проверки CHECK: 9, индексы: 2, пользовательские триггеры: 1.
 
 ## commercial.payment_provider_events
 
@@ -2497,6 +2565,27 @@
 
 Проверки CHECK: 4, индексы: 2, пользовательские триггеры: 0.
 
+## commercial.receipt_fiscal_data
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `receipt_id` | `uuid` | нет | — | — |
+| `registered_at` | `timestamp with time zone` | да | — | — |
+| `offset_minutes` | `smallint` | да | — | — |
+| `storage_number` | `character varying(16)` | да | — | — |
+| `document_number` | `character varying(10)` | да | — | — |
+| `attribute` | `character varying(10)` | да | — | — |
+| `cashbox_receipt_id` | `character varying(200)` | да | — | — |
+| `tax_system_code` | `smallint` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (receipt_id)`.
+
+**Внешние ключи:**
+
+- `receipt_fiscal_data_receipt_id_fkey`: `FOREIGN KEY (receipt_id) REFERENCES commercial.receipts(id) ON DELETE RESTRICT`.
+
+Проверки CHECK: 7, индексы: 2, пользовательские триггеры: 1.
+
 ## commercial.receipt_items
 
 | Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
@@ -2770,6 +2859,49 @@
 У этой таблицы нет внешних ключей.
 
 Проверки CHECK: 8, индексы: 1, пользовательские триггеры: 2.
+
+## commercial.site_analytics_consents
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `consent_hash` | `character(64)` | нет | — | — |
+| `provider_code` | `character varying(24)` | нет | — | — |
+| `counter_id` | `character varying(64)` | нет | — | — |
+| `revision` | `integer` | нет | — | — |
+| `publication_id` | `uuid` | нет | — | — |
+| `granted_at` | `timestamp with time zone` | нет | now() | — |
+| `expires_at` | `timestamp with time zone` | нет | (now() + '1 year'::interval) | — |
+| `withdrawn_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (consent_hash)`.
+
+**Внешние ключи:**
+
+- `site_analytics_consents_provider_code_fkey`: `FOREIGN KEY (provider_code) REFERENCES commercial.site_analytics_providers(provider_code) ON DELETE RESTRICT`.
+- `site_analytics_consents_publication_id_fkey`: `FOREIGN KEY (publication_id) REFERENCES commercial.legal_publications(id) ON DELETE RESTRICT`.
+
+Проверки CHECK: 3, индексы: 3, пользовательские триггеры: 1.
+
+## commercial.site_analytics_providers
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `provider_code` | `character varying(24)` | нет | — | — |
+| `counter_id` | `character varying(64)` | нет | — | — |
+| `property_id` | `character varying(64)` | да | — | — |
+| `report_secret_ref` | `character varying(60)` | да | — | — |
+| `publication_id` | `uuid` | нет | — | — |
+| `revision` | `integer` | нет | — | — |
+| `enabled` | `boolean` | нет | — | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (provider_code)`.
+
+**Внешние ключи:**
+
+- `site_analytics_providers_publication_id_fkey`: `FOREIGN KEY (publication_id) REFERENCES commercial.legal_publications(id) ON DELETE RESTRICT`.
+
+Проверки CHECK: 5, индексы: 2, пользовательские триггеры: 0.
 
 ## commercial.subscription_items
 
@@ -3298,12 +3430,13 @@
 | `starts_at` | `timestamp with time zone` | нет | — | — |
 | `ends_at` | `timestamp with time zone` | нет | — | — |
 | `location` | `character varying(240)` | нет | ''::character varying | — |
+| `note_text` | `character varying(4000)` | нет | ''::character varying | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
 У этой таблицы нет внешних ключей.
 
-Проверки CHECK: 3, индексы: 2, пользовательские триггеры: 0.
+Проверки CHECK: 4, индексы: 2, пользовательские триггеры: 0.
 
 ## education.family_history
 
@@ -4926,6 +5059,106 @@
 
 Проверки CHECK: 4, индексы: 6, пользовательские триггеры: 0.
 
+## activity.mafia_commands
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | нет | — | — |
+| `game_id` | `uuid` | нет | — | — |
+| `person_id` | `uuid` | нет | — | — |
+| `command_id` | `uuid` | нет | — | — |
+| `request_hash` | `character(64)` | нет | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (organization_id, game_id, person_id, command_id)`.
+
+**Внешние ключи:**
+
+- `mafia_commands_organization_id_game_id_fkey`: `FOREIGN KEY (organization_id, game_id) REFERENCES activity.mafia_games(organization_id, id) ON DELETE CASCADE`.
+
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 0.
+
+## activity.mafia_games
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `host_person_id` | `uuid` | нет | — | — |
+| `host_account_id` | `uuid` | нет | — | — |
+| `activation` | `timestamp with time zone` | нет | — | — |
+| `create_command_id` | `uuid` | нет | — | — |
+| `create_hash` | `character(64)` | нет | — | — |
+| `title` | `character varying(120)` | нет | — | — |
+| `mode` | `character varying(8)` | нет | — | — |
+| `mafia_count` | `smallint` | нет | — | — |
+| `doctor` | `boolean` | нет | — | — |
+| `detective` | `boolean` | нет | — | — |
+| `night_seconds` | `smallint` | нет | — | — |
+| `discussion_seconds` | `smallint` | нет | — | — |
+| `vote_seconds` | `smallint` | нет | — | — |
+| `phase` | `character varying(12)` | нет | 'lobby'::character varying | — |
+| `step` | `integer` | нет | 0 | — |
+| `revision` | `integer` | нет | 1 | — |
+| `round` | `integer` | нет | 0 | — |
+| `deadline` | `timestamp with time zone` | да | — | — |
+| `winner` | `character varying(12)` | да | — | — |
+| `eliminated_id` | `uuid` | да | — | — |
+| `new_game_id` | `uuid` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | clock_timestamp() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Внешние ключи:**
+
+- `mafia_games_eliminated_fkey`: `FOREIGN KEY (organization_id, id, eliminated_id) REFERENCES activity.mafia_players(organization_id, game_id, id) ON DELETE SET NULL (eliminated_id)`.
+- `mafia_games_organization_id_new_game_id_fkey`: `FOREIGN KEY (organization_id, new_game_id) REFERENCES activity.mafia_games(organization_id, id) ON DELETE SET NULL (new_game_id)`.
+
+Проверки CHECK: 17, индексы: 6, пользовательские триггеры: 0.
+
+## activity.mafia_players
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `game_id` | `uuid` | нет | — | — |
+| `seat` | `smallint` | нет | — | — |
+| `person_id` | `uuid` | да | — | — |
+| `account_id` | `uuid` | да | — | — |
+| `name` | `character varying(60)` | да | — | — |
+| `role` | `character varying(12)` | да | — | — |
+| `ready` | `boolean` | нет | — | — |
+| `alive` | `boolean` | нет | true | — |
+| `withdrawn` | `boolean` | нет | false | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Внешние ключи:**
+
+- `mafia_players_organization_id_game_id_fkey`: `FOREIGN KEY (organization_id, game_id) REFERENCES activity.mafia_games(organization_id, id) ON DELETE CASCADE`.
+
+Проверки CHECK: 4, индексы: 7, пользовательские триггеры: 0.
+
+## activity.mafia_votes
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | нет | — | — |
+| `game_id` | `uuid` | нет | — | — |
+| `round` | `integer` | нет | — | — |
+| `phase` | `character varying(12)` | нет | — | — |
+| `voter_id` | `uuid` | нет | — | — |
+| `target_id` | `uuid` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (organization_id, game_id, round, phase, voter_id)`.
+
+**Внешние ключи:**
+
+- `mafia_votes_organization_id_game_id_target_id_fkey`: `FOREIGN KEY (organization_id, game_id, target_id) REFERENCES activity.mafia_players(organization_id, game_id, id) ON DELETE CASCADE`.
+- `mafia_votes_organization_id_game_id_voter_id_fkey`: `FOREIGN KEY (organization_id, game_id, voter_id) REFERENCES activity.mafia_players(organization_id, game_id, id) ON DELETE CASCADE`.
+
+Проверки CHECK: 3, индексы: 2, пользовательские триггеры: 0.
+
 ## activity.module_migrations
 
 | Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
@@ -4937,6 +5170,24 @@
 **Первичный ключ:** `PRIMARY KEY (name)`.
 
 У этой таблицы нет внешних ключей.
+
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
+
+## activity.organization_plugins
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | нет | — | — |
+| `plugin_code` | `character varying(80)` | нет | — | — |
+| `enabled` | `boolean` | нет | — | — |
+| `updated_at` | `timestamp with time zone` | нет | clock_timestamp() | — |
+| `updated_by_account_id` | `uuid` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (organization_id, plugin_code)`.
+
+**Внешние ключи:**
+
+- `organization_plugins_plugin_code_fkey`: `FOREIGN KEY (plugin_code) REFERENCES activity.plugins(code)`.
 
 Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
@@ -4961,6 +5212,20 @@
 У этой таблицы нет внешних ключей.
 
 Проверки CHECK: 5, индексы: 1, пользовательские триггеры: 0.
+
+## activity.privacy_receipts
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `item_id` | `uuid` | нет | — | — |
+| `result` | `character varying(30)` | нет | — | — |
+| `created_at` | `timestamp with time zone` | нет | clock_timestamp() | — |
+
+**Первичный ключ:** `PRIMARY KEY (item_id)`.
+
+У этой таблицы нет внешних ключей.
+
+Проверки CHECK: 1, индексы: 1, пользовательские триггеры: 0.
 
 ## activity.question_bank
 

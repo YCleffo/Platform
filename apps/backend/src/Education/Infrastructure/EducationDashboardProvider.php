@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Infrastructure;
 
 use App\Activity\Application\ActivityOverview;
+use App\Activity\Application\ActivityPluginAvailability;
 use App\Education\Application\EducationAccess;
 use App\Education\Application\EducationError;
 use App\Education\Application\EducationService;
@@ -26,6 +27,7 @@ final readonly class EducationDashboardProvider implements DashboardProviderInte
         private WorkspaceEducationRows $rows,
         private ParentReadService $family,
         private ActivityOverview $activities,
+        private ActivityPluginAvailability $activityPlugins,
     ) {}
 
     public function code(): string
@@ -97,7 +99,9 @@ final readonly class EducationDashboardProvider implements DashboardProviderInte
                 }
             }
             if ($context->isModuleEnabled('activity') && $context->hasPermission('activity.use')) {
-                $quickActions[] = ['key' => 'education.assessments', 'label' => 'Assessments', 'route' => '/assessments', 'module' => 'education'];
+                if ($this->activityPlugins->isEnabled($context->organizationId, 'platform-assessment')) {
+                    $quickActions[] = ['key' => 'education.assessments', 'label' => 'Assessments', 'route' => '/assessments', 'module' => 'education'];
+                }
                 if ($context->hasPermission('activity.review') && $context->hasPermission('education.activities.manage')) {
                     foreach ($this->activities->pending($context->identity, $context->organizationId) as $attempt) {
                         $participant = (string) $attempt['participantPersonId'];

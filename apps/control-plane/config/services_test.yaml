@@ -29,18 +29,6 @@ services:
         class: Symfony\Contracts\HttpClient\HttpClientInterface
         factory: ['@ControlPlane\Tests\Support\BrowserProviderTransport', 'client']
 
-    ControlPlane\Payment\Provider\YooKassa\YooKassaGateway:
+    ControlPlane\Payment\Provider\YooKassa\YooKassaApi:
         arguments:
             $httpClient: '@test.browser_provider_transport'
-            $returnUrl: '%env(CONTROL_YOOKASSA_RETURN_URL)%'
-            $egress: '@ControlPlane\Privacy\ControlProviderEgressPolicy'
-
-    ControlPlane\Payment\Provider\YooKassa\YooKassaRefundGateway:
-        arguments:
-            $httpClient: '@test.browser_provider_transport'
-            $egress: '@ControlPlane\Privacy\ControlProviderEgressPolicy'
-
-    ControlPlane\Payment\Provider\YooKassa\YooKassaReceiptGateway:
-        arguments:
-            $httpClient: '@test.browser_provider_transport'
-            $egress: '@ControlPlane\Privacy\ControlProviderEgressPolicy'

@@ -28,7 +28,7 @@
   "totals": {
     "Commercial": {
       "FULL": 30,
-      "PARTIAL": 70,
+      "PARTIAL": 81,
       "MISSING": 1,
       "INTERNAL": 16,
       "DEPRECATED": 0,
@@ -36,7 +36,7 @@
     },
     "Core": {
       "FULL": 41,
-      "PARTIAL": 208,
+      "PARTIAL": 214,
       "MISSING": 6,
       "INTERNAL": 8,
       "DEPRECATED": 0,
@@ -52,7 +52,7 @@
     },
     "Education": {
       "FULL": 59,
-      "PARTIAL": 66,
+      "PARTIAL": 67,
       "MISSING": 13,
       "INTERNAL": 0,
       "DEPRECATED": 0,
@@ -123,7 +123,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 216,
+          "line": 219,
           "action": "revokeRecipient"
         }
       ],
@@ -365,14 +365,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 293,
+          "line": 310,
           "action": "disablePaymentMethod"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 246,
+          "line": 252,
           "routes": [
             "account-billing"
           ]
@@ -437,7 +437,9 @@
           "file": "apps/frontend/src/modules/commercial/operator/OperatorSecurity.vue",
           "line": 160,
           "routes": [
-            "operator-console"
+            "operator-analytics",
+            "operator-console",
+            "operator-payments"
           ]
         },
         {
@@ -521,6 +523,16 @@
             "/student",
             "admin-login",
             "catalog",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -531,10 +543,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "invitation",
             "login",
@@ -563,6 +580,59 @@
         }
       ],
       "priority": "P0"
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "DELETE /api/control/site-analytics/consents",
+      "backend": {
+        "name": "withdraw",
+        "action": "SiteAnalyticsController::withdraw",
+        "source": "apps/control-plane/src/Infrastructure/Http/SiteAnalyticsController.php",
+        "line": 64
+      },
+      "permission": {
+        "context": "PUBLIC_ACCESS",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/SiteAnalyticsController.php",
+        "authorizationLines": [],
+        "authorization": [],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Public / Commercial account user",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/site-analytics/consents",
+          "operationId": "withdrawAnalyticsConsent",
+          "security": [],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/commercial/siteAnalytics.ts",
+          "line": 144,
+          "action": "withdraw"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/analytics/SiteAnalyticsConsent.vue",
+          "line": 163,
+          "routes": [],
+          "appRoot": "apps/frontend/src/App.vue"
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Application shell consumer outside the router. Access depends on the current session and organization.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": "P1"
     },
     {
       "plane": "Commercial",
@@ -956,7 +1026,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 202,
+          "line": 205,
           "action": "recipients"
         }
       ],
@@ -999,7 +1069,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Billing/Application/GetBillingState.php",
-            "line": 23,
+            "line": 30,
             "permissions": [
               "account.read"
             ]
@@ -1029,7 +1099,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 221,
+          "line": 224,
           "action": "state"
         }
       ],
@@ -1109,7 +1179,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 230,
+          "line": 233,
           "action": "entitlements"
         },
         {
@@ -1267,7 +1337,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 263,
+          "line": 266,
           "action": "invoice"
         }
       ],
@@ -1426,14 +1496,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 283,
+          "line": 300,
           "action": "paymentMethods"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 233,
+          "line": 239,
           "routes": [
             "account-billing"
           ]
@@ -1506,14 +1576,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 273,
+          "line": 276,
           "action": "payment"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 251,
+          "line": 314,
           "routes": [
             "account-billing"
           ]
@@ -1551,7 +1621,7 @@
         "name": "control_payment_receipt_get",
         "action": "PaymentController::receipt",
         "source": "apps/control-plane/src/Infrastructure/Http/PaymentController.php",
-        "line": 115
+        "line": 117
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -1563,7 +1633,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Fiscalization/Application/GetReceipt.php",
-            "line": 24,
+            "line": 36,
             "permissions": [
               "account.read"
             ]
@@ -1593,14 +1663,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 302,
+          "line": 319,
           "action": "receipt"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingDocuments.ts",
-          "line": 197,
+          "line": 199,
           "routes": [
             "account-billing"
           ]
@@ -1666,7 +1736,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 307,
+          "line": 329,
           "action": "refunds"
         }
       ],
@@ -1739,14 +1809,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 328,
+          "line": 350,
           "action": "planChange"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 354,
+          "line": 417,
           "routes": [
             "account-billing"
           ]
@@ -1826,7 +1896,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 318,
+          "line": 340,
           "action": "refund"
         }
       ],
@@ -1851,6 +1921,79 @@
           "type": "Browser simulation",
           "file": "apps/frontend/scripts/verify-billing.mjs",
           "scope": "Fixture-backed refund details, receipt and responsive accessibility"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "GET /api/control/accounts/{accountId}/refunds/{refundId}/receipt",
+      "backend": {
+        "name": "control_refund_receipt_get",
+        "action": "PaymentController::refundReceipt",
+        "source": "apps/control-plane/src/Infrastructure/Http/PaymentController.php",
+        "line": 123
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [
+          "account.read"
+        ],
+        "source": "apps/control-plane/src/Infrastructure/Http/PaymentController.php",
+        "authorizationLines": [],
+        "authorization": [
+          {
+            "file": "apps/control-plane/src/Fiscalization/Application/GetReceipt.php",
+            "line": 36,
+            "permissions": [
+              "account.read"
+            ]
+          }
+        ],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Commercial account user",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/accounts/{accountId}/refunds/{refundId}/receipt",
+          "operationId": "getRefundReceipt",
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "commercialBrowserSession": [],
+              "commercialBrowserTransport": [],
+              "expectedControlUser": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/commercial/billing.ts",
+          "line": 324,
+          "action": "refundReceipt"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingDocuments.ts",
+          "line": 200,
+          "routes": [
+            "account-billing"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
         }
       ],
       "priority": "P1"
@@ -1904,7 +2047,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 240,
+          "line": 243,
           "action": "subscription"
         }
       ],
@@ -2125,7 +2268,9 @@
           "file": "apps/frontend/src/modules/commercial/operator/OperatorSecurity.vue",
           "line": 160,
           "routes": [
-            "operator-console"
+            "operator-analytics",
+            "operator-console",
+            "operator-payments"
           ]
         },
         {
@@ -2339,6 +2484,114 @@
     },
     {
       "plane": "Commercial",
+      "endpoint": "GET /api/control/legal",
+      "backend": {
+        "name": "current",
+        "action": "LegalController::current",
+        "source": "apps/control-plane/src/Infrastructure/Http/LegalController.php",
+        "line": 20
+      },
+      "permission": {
+        "context": "PUBLIC_ACCESS",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/LegalController.php",
+        "authorizationLines": [],
+        "authorization": [],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Public / Commercial account user",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/legal",
+          "operationId": "listPublications",
+          "security": [],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/commercial/legal.ts",
+          "line": 63,
+          "action": "list"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/legal/LegalView.vue",
+          "line": 47,
+          "routes": [
+            "legal"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "GET /api/control/legal/{id}",
+      "backend": {
+        "name": "publication",
+        "action": "LegalController::publication",
+        "source": "apps/control-plane/src/Infrastructure/Http/LegalController.php",
+        "line": 26
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/LegalController.php",
+        "authorizationLines": [],
+        "authorization": [],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Commercial account user",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/legal/{id}",
+          "operationId": "getPublication",
+          "security": [],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/commercial/legal.ts",
+          "line": 70,
+          "action": "publication"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/legal/LegalView.vue",
+          "line": 44,
+          "routes": [
+            "legal"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Commercial",
       "endpoint": "GET /api/control/me",
       "backend": {
         "name": "control_me",
@@ -2394,6 +2647,16 @@
             "/student",
             "admin-login",
             "catalog",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -2404,10 +2667,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "invitation",
             "login",
@@ -2492,8 +2760,10 @@
           "line": 17,
           "routes": [
             "/operator",
+            "operator-analytics",
             "operator-catalog",
-            "operator-console"
+            "operator-console",
+            "operator-payments"
           ]
         }
       ],
@@ -2547,7 +2817,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 190,
+          "line": 193,
           "action": "paymentReturnStatus"
         }
       ],
@@ -2789,6 +3059,70 @@
     },
     {
       "plane": "Commercial",
+      "endpoint": "GET /api/control/operator/payment-providers",
+      "backend": {
+        "name": "list",
+        "action": "PaymentProviderSettingsController::list",
+        "source": "apps/control-plane/src/Infrastructure/Http/PaymentProviderSettingsController.php",
+        "line": 22
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/PaymentProviderSettingsController.php",
+        "authorizationLines": [],
+        "authorization": [
+          {
+            "file": "apps/control-plane/src/Shared/Application/IntegrationSettings.php",
+            "line": 34,
+            "requirement": "Recent MFA"
+          }
+        ],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Operator",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/operator/payment-providers",
+          "operationId": "listPaymentProviders",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/commercial/paymentProviders.ts",
+          "line": 75,
+          "action": "list"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/OperatorPaymentsView.vue",
+          "line": 39,
+          "routes": [
+            "operator-payments"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Commercial",
       "endpoint": "GET /api/control/operator/privacy/incidents",
       "backend": {
         "name": "incidents",
@@ -2933,6 +3267,134 @@
     },
     {
       "plane": "Commercial",
+      "endpoint": "GET /api/control/operator/site-analytics",
+      "backend": {
+        "name": "list",
+        "action": "SiteAnalyticsController::list",
+        "source": "apps/control-plane/src/Infrastructure/Http/SiteAnalyticsController.php",
+        "line": 24
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/SiteAnalyticsController.php",
+        "authorizationLines": [],
+        "authorization": [
+          {
+            "file": "apps/control-plane/src/Shared/Application/IntegrationSettings.php",
+            "line": 34,
+            "requirement": "Recent MFA"
+          }
+        ],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Operator",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/operator/site-analytics",
+          "operationId": "listSiteAnalytics",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/commercial/siteAnalytics.ts",
+          "line": 155,
+          "action": "list"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/OperatorAnalyticsView.vue",
+          "line": 37,
+          "routes": [
+            "operator-analytics"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "GET /api/control/operator/site-analytics/{provider}/report",
+      "backend": {
+        "name": "report",
+        "action": "SiteAnalyticsController::report",
+        "source": "apps/control-plane/src/Infrastructure/Http/SiteAnalyticsController.php",
+        "line": 40
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/SiteAnalyticsController.php",
+        "authorizationLines": [],
+        "authorization": [
+          {
+            "file": "apps/control-plane/src/Shared/Application/IntegrationSettings.php",
+            "line": 34,
+            "requirement": "Recent MFA"
+          }
+        ],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Operator",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/operator/site-analytics/{provider}/report",
+          "operationId": "siteTrafficReport",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/commercial/siteAnalytics.ts",
+          "line": 167,
+          "action": "report"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/SiteTrafficReport.vue",
+          "line": 58,
+          "routes": [
+            "operator-analytics"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Commercial",
       "endpoint": "GET /api/control/privacy/me/export",
       "backend": {
         "name": "self_export",
@@ -2998,6 +3460,59 @@
           "file": "apps/frontend/scripts/e2e-account-workspace.mjs",
           "scope": "Commercial workspace login, account creation and switching, members, analytics, audit and personal-data export on disposable PostgreSQL",
           "result": "PASS"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "GET /api/control/site-analytics",
+      "backend": {
+        "name": "counters",
+        "action": "SiteAnalyticsController::publicCounters",
+        "source": "apps/control-plane/src/Infrastructure/Http/SiteAnalyticsController.php",
+        "line": 48
+      },
+      "permission": {
+        "context": "PUBLIC_ACCESS",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/SiteAnalyticsController.php",
+        "authorizationLines": [],
+        "authorization": [],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Public / Commercial account user",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/site-analytics",
+          "operationId": "publicCounters",
+          "security": [],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/commercial/siteAnalytics.ts",
+          "line": 119,
+          "action": "counters"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/analytics/SiteAnalyticsConsent.vue",
+          "line": 123,
+          "routes": [],
+          "appRoot": "apps/frontend/src/App.vue"
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Application shell consumer outside the router. Access depends on the current session and organization.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
         }
       ],
       "priority": "P1"
@@ -3468,7 +3983,9 @@
           "file": "apps/frontend/src/modules/commercial/operator/OperatorSecurity.vue",
           "line": 160,
           "routes": [
-            "operator-console"
+            "operator-analytics",
+            "operator-console",
+            "operator-payments"
           ]
         },
         {
@@ -3858,14 +4375,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 267,
+          "line": 270,
           "action": "createPayment"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 245,
+          "line": 308,
           "routes": [
             "account-billing"
           ]
@@ -4102,14 +4619,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 287,
+          "line": 304,
           "action": "setDefaultPaymentMethod"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 232,
+          "line": 238,
           "routes": [
             "account-billing"
           ]
@@ -4151,8 +4668,8 @@
             "requirement": "Recent MFA"
           },
           {
-            "file": "apps/control-plane/src/Payment/Application/StartYooKassaPayment.php",
-            "line": 112,
+            "file": "apps/control-plane/src/Payment/Application/StartPayment.php",
+            "line": 116,
             "permissions": [
               "billing.manage"
             ]
@@ -4182,14 +4699,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 277,
+          "line": 288,
           "action": "checkout"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 194,
+          "line": 254,
           "routes": [
             "account-billing"
           ]
@@ -4276,7 +4793,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 312,
+          "line": 334,
           "action": "createRefund"
         }
       ],
@@ -4356,14 +4873,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 333,
+          "line": 355,
           "action": "cancelPlanChange"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 366,
+          "line": 429,
           "routes": [
             "account-billing"
           ]
@@ -4436,14 +4953,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 234,
+          "line": 237,
           "action": "createSubscription"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 228,
+          "line": 291,
           "routes": [
             "account-billing"
           ]
@@ -4522,14 +5039,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 251,
+          "line": 254,
           "action": "disableAutoRenewal"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 377,
+          "line": 440,
           "routes": [
             "account-billing"
           ]
@@ -4602,14 +5119,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 245,
+          "line": 248,
           "action": "cancelSubscription"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 378,
+          "line": 441,
           "routes": [
             "account-billing"
           ]
@@ -4690,14 +5207,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 257,
+          "line": 260,
           "action": "issueInvoice"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 237,
+          "line": 300,
           "routes": [
             "account-billing"
           ]
@@ -4770,14 +5287,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 322,
+          "line": 344,
           "action": "requestPlanChange"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 353,
+          "line": 416,
           "routes": [
             "account-billing"
           ]
@@ -4848,6 +5365,16 @@
             "/student",
             "admin-login",
             "catalog",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -4858,10 +5385,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "invitation",
             "login",
@@ -4950,6 +5482,16 @@
             "/student",
             "admin-login",
             "catalog",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -4960,10 +5502,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "invitation",
             "login",
@@ -5054,6 +5601,16 @@
             "/student",
             "admin-login",
             "catalog",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -5064,10 +5621,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "invitation",
             "login",
@@ -5157,6 +5719,16 @@
             "/student",
             "admin-login",
             "catalog",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -5167,10 +5739,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "invitation",
             "login",
@@ -5251,6 +5828,16 @@
             "/student",
             "admin-login",
             "catalog",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -5261,10 +5848,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "invitation",
             "login",
@@ -5483,6 +6075,16 @@
             "/student",
             "admin-login",
             "catalog",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -5493,10 +6095,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "invitation",
             "login",
@@ -5652,6 +6259,16 @@
             "/student",
             "admin-login",
             "catalog",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -5662,10 +6279,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "invitation",
             "login",
@@ -5983,7 +6605,9 @@
           "file": "apps/frontend/src/modules/commercial/operator/OperatorSecurity.vue",
           "line": 160,
           "routes": [
-            "operator-console"
+            "operator-analytics",
+            "operator-console",
+            "operator-payments"
           ]
         },
         {
@@ -6053,7 +6677,9 @@
           "file": "apps/frontend/src/modules/commercial/operator/OperatorSecurity.vue",
           "line": 160,
           "routes": [
-            "operator-console"
+            "operator-analytics",
+            "operator-console",
+            "operator-payments"
           ]
         },
         {
@@ -6137,6 +6763,16 @@
             "/student",
             "admin-login",
             "catalog",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -6147,10 +6783,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "invitation",
             "login",
@@ -6229,6 +6870,16 @@
             "/student",
             "admin-login",
             "catalog",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -6239,10 +6890,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "invitation",
             "login",
@@ -6319,6 +6975,16 @@
             "/student",
             "admin-login",
             "catalog",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -6329,10 +6995,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "invitation",
             "login",
@@ -6486,8 +7157,10 @@
           "line": 9,
           "routes": [
             "/operator",
+            "operator-analytics",
             "operator-catalog",
-            "operator-console"
+            "operator-console",
+            "operator-payments"
           ]
         },
         {
@@ -6556,6 +7229,16 @@
             "/student",
             "admin-login",
             "catalog",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -6566,10 +7249,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "invitation",
             "login",
@@ -6661,6 +7349,16 @@
             "/student",
             "admin-login",
             "catalog",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -6671,10 +7369,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "invitation",
             "login",
@@ -6751,6 +7454,16 @@
             "/student",
             "admin-login",
             "catalog",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -6761,10 +7474,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "invitation",
             "login",
@@ -6843,6 +7561,16 @@
             "/student",
             "admin-login",
             "catalog",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -6853,10 +7581,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "invitation",
             "login",
@@ -7479,6 +8212,16 @@
             "/operator",
             "/parent",
             "/student",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
             "education-more",
             "education-parent-diary",
             "education-parent-home",
@@ -7489,10 +8232,15 @@
             "education-parent-schedule",
             "education-people",
             "education-student",
+            "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-typing",
             "education-today",
             "profile",
             "search",
@@ -8120,6 +8868,59 @@
     },
     {
       "plane": "Commercial",
+      "endpoint": "POST /api/control/site-analytics/consents",
+      "backend": {
+        "name": "consent",
+        "action": "SiteAnalyticsController::consent",
+        "source": "apps/control-plane/src/Infrastructure/Http/SiteAnalyticsController.php",
+        "line": 54
+      },
+      "permission": {
+        "context": "PUBLIC_ACCESS",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/SiteAnalyticsController.php",
+        "authorizationLines": [],
+        "authorization": [],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Public / Commercial account user",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/site-analytics/consents",
+          "operationId": "grantAnalyticsConsent",
+          "security": [],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/commercial/siteAnalytics.ts",
+          "line": 126,
+          "action": "grant"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/analytics/SiteAnalyticsConsent.vue",
+          "line": 170,
+          "routes": [],
+          "appRoot": "apps/frontend/src/App.vue"
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Application shell consumer outside the router. Access depends on the current session and organization.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Commercial",
       "endpoint": "POST /api/control/webhooks/yookassa",
       "backend": {
         "name": "control_webhook_yookassa",
@@ -8440,7 +9241,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 226,
+          "line": 229,
           "action": "saveBillingProfile"
         }
       ],
@@ -8524,7 +9325,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 208,
+          "line": 211,
           "action": "grantRecipient"
         }
       ],
@@ -8597,8 +9398,126 @@
           "line": 20,
           "routes": [
             "/operator",
+            "operator-analytics",
             "operator-catalog",
-            "operator-console"
+            "operator-console",
+            "operator-payments"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "PUT /api/control/operator/payment-providers/{provider}",
+      "backend": {
+        "name": "update",
+        "action": "PaymentProviderSettingsController::update",
+        "source": "apps/control-plane/src/Infrastructure/Http/PaymentProviderSettingsController.php",
+        "line": 28
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/PaymentProviderSettingsController.php",
+        "authorizationLines": [],
+        "authorization": [],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Operator",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/operator/payment-providers/{provider}",
+          "operationId": "updatePaymentProvider",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/commercial/paymentProviders.ts",
+          "line": 86,
+          "action": "update"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/OperatorPaymentsView.vue",
+          "line": 39,
+          "routes": [
+            "operator-payments"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "PUT /api/control/operator/site-analytics/{provider}",
+      "backend": {
+        "name": "update",
+        "action": "SiteAnalyticsController::update",
+        "source": "apps/control-plane/src/Infrastructure/Http/SiteAnalyticsController.php",
+        "line": 30
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/SiteAnalyticsController.php",
+        "authorizationLines": [],
+        "authorization": [],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Operator",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/operator/site-analytics/{provider}",
+          "operationId": "updateSiteAnalytics",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/commercial/siteAnalytics.ts",
+          "line": 161,
+          "action": "update"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/OperatorAnalyticsView.vue",
+          "line": 37,
+          "routes": [
+            "operator-analytics"
           ]
         }
       ],
@@ -9609,6 +10528,9 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -9628,8 +10550,10 @@
             "admin-superadmin",
             "core-recovery-callback",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-event",
             "education-create-group",
@@ -9638,8 +10562,10 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
+            "education-group-activities",
             "education-group-attendance",
             "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-lesson",
@@ -9661,15 +10587,18 @@
             "education-profile",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
             "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "education-upload-material",
@@ -9818,13 +10747,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 497,
+          "line": 554,
           "action": "analytics",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 497,
+          "line": 554,
           "action": "analytics",
           "owner": "activityApi"
         }
@@ -9832,14 +10761,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 51,
+          "line": 70,
           "routes": [
             "universal-activities"
           ]
         },
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 586,
+          "line": 665,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -9885,13 +10814,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 532,
+          "line": 589,
           "action": "listAssignments",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 532,
+          "line": 589,
           "action": "listAssignments",
           "owner": "activityApi"
         }
@@ -9899,7 +10828,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 194,
+          "line": 204,
           "routes": [
             "education-assessments"
           ]
@@ -9943,7 +10872,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 316,
+          "line": 372,
           "action": "getAttempt",
           "owner": "activityApi"
         }
@@ -9951,7 +10880,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 170,
+          "line": 191,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -9960,7 +10889,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentResultsWorkspaceView.vue",
-          "line": 64,
+          "line": 70,
           "routes": [
             "education-assessment-attempt-result",
             "education-assessment-results"
@@ -10012,13 +10941,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 203,
+          "line": 259,
           "action": "listActivities",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 203,
+          "line": 259,
           "action": "listActivities",
           "owner": "activityApi"
         }
@@ -10026,7 +10955,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 50,
+          "line": 69,
           "routes": [
             "universal-activities"
           ]
@@ -10042,7 +10971,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 66,
+          "line": 71,
           "routes": [
             "education-assessments"
           ]
@@ -10086,7 +11015,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 215,
+          "line": 271,
           "action": "getActivity",
           "owner": "activityApi"
         }
@@ -10094,7 +11023,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/activityAccess.ts",
-          "line": 55,
+          "line": 89,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -10113,7 +11042,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentResultsWorkspaceView.vue",
-          "line": 47,
+          "line": 50,
           "routes": [
             "education-assessment-attempt-result",
             "education-assessment-results"
@@ -10158,13 +11087,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 370,
+          "line": 427,
           "action": "listActivityAttempts",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 370,
+          "line": 427,
           "action": "listActivityAttempts",
           "owner": "activityApi"
         }
@@ -10172,7 +11101,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentResultsWorkspaceView.vue",
-          "line": 48,
+          "line": 51,
           "routes": [
             "education-assessment-attempt-result",
             "education-assessment-results"
@@ -10217,7 +11146,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 273,
+          "line": 329,
           "action": "listVersions",
           "owner": "activityApi"
         }
@@ -10231,6 +11160,187 @@
             "education-assessment-edit",
             "universal-activity-studio",
             "universal-activity-studio-edit"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
+      "endpoint": "GET /api/activity/mafia/games",
+      "backend": {
+        "name": "activity/mafia_games",
+        "action": "App\\Activity\\Api\\MafiaAction",
+        "operation": "mafia_games",
+        "source": "apps/backend/src/Activity/Api/MafiaAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Activity/Api/MafiaAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "activity.yaml",
+          "path": "/api/activity/mafia/games",
+          "operationId": "listMafiaGames",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/activity/mafia/mafiaApi.ts",
+          "line": 184,
+          "action": "list",
+          "owner": "mafiaApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/activity/mafia/useMafiaSession.ts",
+          "line": 116,
+          "routes": [
+            "activity-mafia",
+            "activity-mafia-game"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
+      "endpoint": "GET /api/activity/mafia/games/{id}",
+      "backend": {
+        "name": "activity/mafia_game",
+        "action": "App\\Activity\\Api\\MafiaAction",
+        "operation": "mafia_game",
+        "source": "apps/backend/src/Activity/Api/MafiaAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Activity/Api/MafiaAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "activity.yaml",
+          "path": "/api/activity/mafia/games/{id}",
+          "operationId": "getMafiaGame",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/activity/mafia/mafiaApi.ts",
+          "line": 201,
+          "action": "game",
+          "owner": "mafiaApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/activity/mafia/useMafiaSession.ts",
+          "line": 117,
+          "routes": [
+            "activity-mafia",
+            "activity-mafia-game"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
+      "endpoint": "GET /api/activity/modules",
+      "backend": {
+        "name": "activity/modules",
+        "action": "App\\Activity\\Api\\ActivityAction",
+        "operation": "modules",
+        "source": "apps/backend/src/Activity/Api/ActivityAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Activity/Api/ActivityAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "activity.yaml",
+          "path": "/api/activity/modules",
+          "operationId": "listActivityModules",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/activity/activityApi.ts",
+          "line": 217,
+          "action": "listModules",
+          "owner": "activityApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
+          "line": 29,
+          "routes": [
+            "universal-activities"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/activity/ActivityModulesView.vue",
+          "line": 20,
+          "routes": [
+            "activity-modules"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/education/activityCatalog.ts",
+          "line": 107,
+          "routes": [
+            "/education",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group-activities",
+            "education-homework-create",
+            "education-homework-detail",
+            "education-today"
           ]
         }
       ],
@@ -10272,7 +11382,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 184,
+          "line": 240,
           "action": "listPlugins",
           "owner": "activityApi"
         }
@@ -10280,7 +11390,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/activityAccess.ts",
-          "line": 58,
+          "line": 92,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -10327,13 +11437,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 445,
+          "line": 502,
           "action": "listQuestionBank",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 445,
+          "line": 502,
           "action": "listQuestionBank",
           "owner": "activityApi"
         }
@@ -10341,7 +11451,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/components/QuestionBankDrawer.vue",
-          "line": 99,
+          "line": 100,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -10397,6 +11507,9 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -10416,8 +11529,10 @@
             "admin-superadmin",
             "core-recovery-callback",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-event",
             "education-create-group",
@@ -10426,8 +11541,10 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
+            "education-group-activities",
             "education-group-attendance",
             "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-lesson",
@@ -10449,15 +11566,18 @@
             "education-profile",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
             "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "education-upload-material",
@@ -10533,6 +11653,9 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -10552,8 +11675,10 @@
             "admin-superadmin",
             "core-recovery-callback",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-event",
             "education-create-group",
@@ -10562,8 +11687,10 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
+            "education-group-activities",
             "education-group-attendance",
             "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-lesson",
@@ -10585,15 +11712,18 @@
             "education-profile",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
             "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "education-upload-material",
@@ -11313,6 +12443,9 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -11332,8 +12465,10 @@
             "admin-superadmin",
             "core-recovery-callback",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-event",
             "education-create-group",
@@ -11342,8 +12477,10 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
+            "education-group-activities",
             "education-group-attendance",
             "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-lesson",
@@ -11365,15 +12502,18 @@
             "education-profile",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
             "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "education-upload-material",
@@ -15712,7 +16852,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 286,
+          "line": 327,
           "action": "replayChannel",
           "owner": "PlatformRealtimeClient"
         }
@@ -15763,7 +16903,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 330,
+          "line": 381,
           "action": "fetchPresences",
           "owner": "PlatformRealtimeClient"
         }
@@ -15854,11 +16994,20 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-message",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-messages",
@@ -15874,14 +17023,18 @@
             "education-people",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "profile",
@@ -15953,7 +17106,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 93,
+          "line": 95,
           "routes": [
             "education-today"
           ]
@@ -15979,6 +17132,20 @@
           "file": "apps/frontend/src/modules/education/student/api.ts",
           "line": 252,
           "routes": [
+            "/education",
+            "/parent",
+            "/student",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
+            "education-more",
             "education-parent-diary",
             "education-parent-home",
             "education-parent-homework",
@@ -15986,14 +17153,19 @@
             "education-parent-notifications",
             "education-parent-progress",
             "education-parent-schedule",
+            "education-people",
+            "education-student",
             "education-student-activities",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
             "education-student-lesson",
             "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
-            "education-student-typing"
+            "education-student-typing",
+            "education-today"
           ]
         },
         {
@@ -16064,11 +17236,20 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-message",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-messages",
@@ -16084,14 +17265,18 @@
             "education-people",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "profile",
@@ -16185,8 +17370,10 @@
             "education-group-journal",
             "education-homework",
             "education-student-homework",
+            "operator-analytics",
             "operator-catalog",
             "operator-console",
+            "operator-payments",
             "trash",
             "workspace"
           ]
@@ -16686,6 +17873,9 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -16705,8 +17895,10 @@
             "admin-superadmin",
             "core-recovery-callback",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-event",
             "education-create-group",
@@ -16715,8 +17907,10 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
+            "education-group-activities",
             "education-group-attendance",
             "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-lesson",
@@ -16738,15 +17932,18 @@
             "education-profile",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
             "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "education-upload-material",
@@ -17076,7 +18273,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 420,
+          "line": 477,
           "action": "publishAttemptResults",
           "owner": "activityApi"
         }
@@ -17129,7 +18326,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 408,
+          "line": 465,
           "action": "regradeAttempt",
           "owner": "activityApi"
         }
@@ -17182,7 +18379,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 396,
+          "line": 453,
           "action": "reviewAttempt",
           "owner": "activityApi"
         }
@@ -17235,7 +18432,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 354,
+          "line": 411,
           "action": "submitAttempt",
           "owner": "activityApi"
         }
@@ -17243,7 +18440,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 522,
+          "line": 592,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -17296,7 +18493,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 226,
+          "line": 282,
           "action": "createActivity",
           "owner": "activityApi"
         }
@@ -17304,7 +18501,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityStudioView.vue",
-          "line": 126,
+          "line": 176,
           "routes": [
             "universal-activity-studio",
             "universal-activity-studio-edit"
@@ -17312,7 +18509,7 @@
         },
         {
           "file": "apps/frontend/src/modules/activity/composables/useAssessmentPersistence.ts",
-          "line": 267,
+          "line": 322,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -17359,7 +18556,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 515,
+          "line": 572,
           "action": "assignActivity",
           "owner": "activityApi"
         }
@@ -17367,7 +18564,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 234,
+          "line": 244,
           "routes": [
             "education-assessments"
           ]
@@ -17411,7 +18608,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 291,
+          "line": 347,
           "action": "startAttempt",
           "owner": "activityApi"
         }
@@ -17419,7 +18616,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 277,
+          "line": 308,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -17472,7 +18669,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 246,
+          "line": 302,
           "action": "duplicateActivity",
           "owner": "activityApi"
         }
@@ -17480,19 +18677,125 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 103,
+          "line": 141,
           "routes": [
             "universal-activities"
           ]
         },
         {
           "file": "apps/frontend/src/modules/activity/composables/useAssessmentPersistence.ts",
-          "line": 289,
+          "line": 354,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
             "universal-activity-studio",
             "universal-activity-studio-edit"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
+      "endpoint": "POST /api/activity/mafia/games",
+      "backend": {
+        "name": "activity/mafia_create",
+        "action": "App\\Activity\\Api\\MafiaAction",
+        "operation": "mafia_create",
+        "source": "apps/backend/src/Activity/Api/MafiaAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Activity/Api/MafiaAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "activity.yaml",
+          "path": "/api/activity/mafia/games",
+          "operationId": "createMafiaGame",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/activity/mafia/mafiaApi.ts",
+          "line": 214,
+          "action": "create",
+          "owner": "mafiaApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/activity/mafia/useMafiaSession.ts",
+          "line": 258,
+          "routes": [
+            "activity-mafia",
+            "activity-mafia-game"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
+      "endpoint": "POST /api/activity/mafia/games/{id}/commands",
+      "backend": {
+        "name": "activity/mafia_command",
+        "action": "App\\Activity\\Api\\MafiaAction",
+        "operation": "mafia_command",
+        "source": "apps/backend/src/Activity/Api/MafiaAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Activity/Api/MafiaAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "activity.yaml",
+          "path": "/api/activity/mafia/games/{id}/commands",
+          "operationId": "sendMafiaCommand",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/activity/mafia/mafiaApi.ts",
+          "line": 230,
+          "action": "command",
+          "owner": "mafiaApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/activity/mafia/useMafiaSession.ts",
+          "line": 259,
+          "routes": [
+            "activity-mafia",
+            "activity-mafia-game"
           ]
         }
       ],
@@ -17534,15 +18837,22 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 303,
+          "line": 359,
           "action": "bootstrapPlugin",
           "owner": "activityApi"
         }
       ],
       "ui": [
         {
+          "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
+          "line": 126,
+          "routes": [
+            "universal-activities"
+          ]
+        },
+        {
           "file": "apps/frontend/src/modules/education/student/StudentActivityView.vue",
-          "line": 94,
+          "line": 102,
           "routes": [
             "education-student-logic",
             "education-student-typing"
@@ -17587,7 +18897,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 456,
+          "line": 513,
           "action": "createQuestionBankItem",
           "owner": "activityApi"
         }
@@ -17595,7 +18905,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/composables/useAssessmentPersistence.ts",
-          "line": 340,
+          "line": 416,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -17642,7 +18952,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 481,
+          "line": 538,
           "action": "archiveQuestionBankItem",
           "owner": "activityApi"
         }
@@ -17650,7 +18960,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/components/QuestionBankDrawer.vue",
-          "line": 69,
+          "line": 70,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -17697,7 +19007,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 468,
+          "line": 525,
           "action": "importQuestionBank",
           "owner": "activityApi"
         }
@@ -17896,6 +19206,9 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -17915,8 +19228,10 @@
             "admin-superadmin",
             "core-recovery-callback",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-event",
             "education-create-group",
@@ -17925,8 +19240,10 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
+            "education-group-activities",
             "education-group-attendance",
             "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-lesson",
@@ -17948,15 +19265,18 @@
             "education-profile",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
             "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "education-upload-material",
@@ -18044,6 +19364,9 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -18063,8 +19386,10 @@
             "admin-superadmin",
             "core-recovery-callback",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-event",
             "education-create-group",
@@ -18073,8 +19398,10 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
+            "education-group-activities",
             "education-group-attendance",
             "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-lesson",
@@ -18096,15 +19423,18 @@
             "education-profile",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
             "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "education-upload-material",
@@ -18868,6 +20198,9 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -18887,8 +20220,10 @@
             "admin-superadmin",
             "core-recovery-callback",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-event",
             "education-create-group",
@@ -18897,8 +20232,10 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
+            "education-group-activities",
             "education-group-attendance",
             "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-lesson",
@@ -18920,15 +20257,18 @@
             "education-profile",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
             "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "education-upload-material",
@@ -19005,6 +20345,9 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -19024,8 +20367,10 @@
             "admin-superadmin",
             "core-recovery-callback",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-event",
             "education-create-group",
@@ -19034,8 +20379,10 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
+            "education-group-activities",
             "education-group-attendance",
             "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-lesson",
@@ -19057,15 +20404,18 @@
             "education-profile",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
             "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "education-upload-material",
@@ -19135,6 +20485,9 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -19154,8 +20507,10 @@
             "admin-superadmin",
             "core-recovery-callback",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-event",
             "education-create-group",
@@ -19164,8 +20519,10 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
+            "education-group-activities",
             "education-group-attendance",
             "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-lesson",
@@ -19187,15 +20544,18 @@
             "education-profile",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
             "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "education-upload-material",
@@ -19469,6 +20829,9 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -19488,8 +20851,10 @@
             "admin-superadmin",
             "core-recovery-callback",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-event",
             "education-create-group",
@@ -19498,8 +20863,10 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
+            "education-group-activities",
             "education-group-attendance",
             "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-lesson",
@@ -19521,15 +20888,18 @@
             "education-profile",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
             "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "education-upload-material",
@@ -19611,6 +20981,9 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -19704,8 +21077,10 @@
             "education-today",
             "education-upload-material",
             "login",
+            "operator-analytics",
             "operator-catalog",
             "operator-console",
+            "operator-payments",
             "profile",
             "search",
             "security",
@@ -19732,6 +21107,9 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -19751,8 +21129,10 @@
             "admin-superadmin",
             "core-recovery-callback",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-event",
             "education-create-group",
@@ -19761,8 +21141,10 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
+            "education-group-activities",
             "education-group-attendance",
             "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-lesson",
@@ -19784,15 +21166,18 @@
             "education-profile",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
             "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "education-upload-material",
@@ -19930,6 +21315,9 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "admin-accounts",
             "admin-audit",
             "admin-dashboard",
@@ -19949,8 +21337,10 @@
             "admin-superadmin",
             "core-recovery-callback",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-event",
             "education-create-group",
@@ -19959,8 +21349,10 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
+            "education-group-activities",
             "education-group-attendance",
             "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-lesson",
@@ -19982,15 +21374,18 @@
             "education-profile",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
             "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "education-upload-material",
@@ -24434,7 +25829,7 @@
         "protocol": "WebSocket",
         "client": {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 571,
+          "line": 648,
           "action": "Send heartbeat"
         },
         "server": {
@@ -24482,7 +25877,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 530,
+          "line": 607,
           "action": "establishSocket",
           "owner": "PlatformRealtimeClient"
         }
@@ -24533,7 +25928,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 266,
+          "line": 307,
           "action": "sendTyping",
           "owner": "PlatformRealtimeClient"
         }
@@ -24618,11 +26013,20 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-message",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-messages",
@@ -24638,14 +26042,18 @@
             "education-people",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "profile",
@@ -24724,11 +26132,20 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-message",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-messages",
@@ -24744,14 +26161,18 @@
             "education-people",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "profile",
@@ -24830,11 +26251,20 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-message",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-messages",
@@ -24850,14 +26280,18 @@
             "education-people",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "profile",
@@ -24936,11 +26370,20 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-message",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-messages",
@@ -24956,14 +26399,18 @@
             "education-people",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "profile",
@@ -25042,11 +26489,20 @@
             "/operator",
             "/parent",
             "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
             "drive",
+            "education-assessment-attempt-result",
             "education-assessment-create",
             "education-assessment-edit",
+            "education-assessment-results",
             "education-assessments",
             "education-create-message",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
             "education-messages",
@@ -25062,14 +26518,18 @@
             "education-people",
             "education-student",
             "education-student-activate",
+            "education-student-activities",
             "education-student-assessment-runner",
             "education-student-diary",
             "education-student-home",
+            "education-student-homework",
             "education-student-homework-detail",
+            "education-student-logic",
             "education-student-messages",
             "education-student-progress",
             "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "profile",
@@ -25307,7 +26767,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 337,
+          "line": 394,
           "action": "saveDraft",
           "owner": "activityApi"
         }
@@ -25315,7 +26775,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 434,
+          "line": 494,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -25368,7 +26828,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 238,
+          "line": 294,
           "action": "updateActivity",
           "owner": "activityApi"
         }
@@ -25376,7 +26836,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityStudioView.vue",
-          "line": 122,
+          "line": 172,
           "routes": [
             "universal-activity-studio",
             "universal-activity-studio-edit"
@@ -25384,7 +26844,7 @@
         },
         {
           "file": "apps/frontend/src/modules/activity/composables/useAssessmentPersistence.ts",
-          "line": 263,
+          "line": 318,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -25394,9 +26854,61 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 267,
+          "line": 281,
           "routes": [
             "education-assessments"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
+      "endpoint": "PUT /api/activity/modules/{id}",
+      "backend": {
+        "name": "activity/set_module",
+        "action": "App\\Activity\\Api\\ActivityAction",
+        "operation": "set_module",
+        "source": "apps/backend/src/Activity/Api/ActivityAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Activity/Api/ActivityAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "activity.yaml",
+          "path": "/api/activity/modules/{id}",
+          "operationId": "setActivityModule",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/activity/activityApi.ts",
+          "line": 229,
+          "action": "setModule",
+          "owner": "activityApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/activity/ActivityModulesView.vue",
+          "line": 83,
+          "routes": [
+            "activity-modules"
           ]
         }
       ],
@@ -26359,8 +27871,10 @@
             "education-group-journal",
             "education-homework",
             "education-student-homework",
+            "operator-analytics",
             "operator-catalog",
             "operator-console",
+            "operator-payments",
             "trash",
             "workspace"
           ]
@@ -28005,7 +29519,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 584,
+          "line": 593,
           "action": "deleteFile",
           "owner": "educationApi"
         }
@@ -28278,10 +29792,19 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 86,
+          "file": "apps/frontend/src/modules/education/activityCatalog.ts",
+          "line": 107,
           "routes": [
-            "education-group-activities"
+            "/education",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group-activities",
+            "education-homework-create",
+            "education-homework-detail",
+            "education-today"
           ]
         }
       ],
@@ -28346,7 +29869,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 92,
+          "line": 104,
           "routes": [
             "education-group-activities"
           ]
@@ -28427,7 +29950,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 85,
+          "line": 87,
           "routes": [
             "education-today"
           ]
@@ -28493,7 +30016,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/student/StudentLayout.vue",
-          "line": 105,
+          "line": 111,
           "routes": [
             "/student"
           ]
@@ -28702,7 +30225,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 573,
+          "line": 582,
           "routes": [
             "/education",
             "/student",
@@ -28762,11 +30285,22 @@
           "file": "apps/frontend/src/modules/education/homework/api.ts",
           "line": 388,
           "routes": [
+            "/education",
+            "/parent",
+            "/student",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
             "education-group-journal",
             "education-homework",
             "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
+            "education-more",
             "education-parent-diary",
             "education-parent-home",
             "education-parent-homework",
@@ -28774,6 +30308,7 @@
             "education-parent-notifications",
             "education-parent-progress",
             "education-parent-schedule",
+            "education-people",
             "education-student",
             "education-student-activities",
             "education-student-diary",
@@ -28784,7 +30319,8 @@
             "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
-            "education-student-typing"
+            "education-student-typing",
+            "education-today"
           ]
         }
       ],
@@ -28959,7 +30495,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 586,
+          "line": 595,
           "action": "download",
           "owner": "educationApi"
         }
@@ -29070,7 +30606,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 149,
+          "line": 151,
           "routes": [
             "/education"
           ]
@@ -29221,7 +30757,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 119,
+          "line": 131,
           "routes": [
             "education-group-activities"
           ]
@@ -29282,7 +30818,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 104,
+          "line": 116,
           "routes": [
             "education-group-activities"
           ]
@@ -30016,7 +31552,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkDetailView.vue",
-          "line": 68,
+          "line": 72,
           "routes": [
             "education-homework-detail"
           ]
@@ -30089,7 +31625,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkDetailView.vue",
-          "line": 70,
+          "line": 74,
           "routes": [
             "education-homework-detail"
           ]
@@ -30155,7 +31691,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkDetailView.vue",
-          "line": 69,
+          "line": 73,
           "routes": [
             "education-homework-detail"
           ]
@@ -30512,7 +32048,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkForm.vue",
-          "line": 158,
+          "line": 182,
           "routes": [
             "education-homework-create",
             "education-homework-detail"
@@ -30881,7 +32417,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 84,
+          "line": 86,
           "routes": [
             "education-today"
           ]
@@ -30989,7 +32525,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/portal/PortalSectionView.vue",
-          "line": 143,
+          "line": 145,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -31152,7 +32688,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/portal/PortalSectionView.vue",
-          "line": 151,
+          "line": 153,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -31314,7 +32850,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/portal/PortalSectionView.vue",
-          "line": 147,
+          "line": 149,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -31404,7 +32940,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/portal/PortalSectionView.vue",
-          "line": 141,
+          "line": 143,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -31645,6 +33181,7 @@
             "education-lesson-materials",
             "education-lesson-results",
             "education-materials",
+            "education-more",
             "education-notifications",
             "education-parent-activate",
             "education-parent-diary",
@@ -31734,7 +33271,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 150,
+          "line": 152,
           "routes": [
             "/education"
           ]
@@ -31888,21 +33425,21 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CalendarView.vue",
-          "line": 61,
+          "line": 68,
           "routes": [
             "education-calendar"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 147,
+          "line": 149,
           "routes": [
             "/education"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkForm.vue",
-          "line": 198,
+          "line": 222,
           "routes": [
             "education-homework-create",
             "education-homework-detail"
@@ -32046,10 +33583,25 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/student/StudentActivitiesView.vue",
-          "line": 20,
+          "file": "apps/frontend/src/modules/education/activityCatalog.ts",
+          "line": 121,
           "routes": [
-            "education-student-activities"
+            "/student",
+            "education-parent-diary",
+            "education-parent-home",
+            "education-parent-homework",
+            "education-parent-messages",
+            "education-parent-notifications",
+            "education-parent-progress",
+            "education-parent-schedule",
+            "education-student-activities",
+            "education-student-diary",
+            "education-student-home",
+            "education-student-homework-detail",
+            "education-student-logic",
+            "education-student-progress",
+            "education-student-schedule",
+            "education-student-typing"
           ]
         }
       ],
@@ -32108,7 +33660,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/learningAssignments.ts",
-          "line": 24,
+          "line": 28,
           "routes": [
             "education-student-logic",
             "education-student-typing"
@@ -32199,7 +33751,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/portal/PortalSectionView.vue",
-          "line": 179,
+          "line": 181,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -32216,7 +33768,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/student/StudentActivitiesView.vue",
-          "line": 24,
+          "line": 27,
           "routes": [
             "education-student-activities"
           ]
@@ -32283,7 +33835,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/portal/PortalSectionView.vue",
-          "line": 201,
+          "line": 203,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -32478,7 +34030,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/StudentActivityView.vue",
-          "line": 79,
+          "line": 87,
           "routes": [
             "education-student-logic",
             "education-student-typing"
@@ -32667,14 +34219,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/StudentHomeworkView.vue",
-          "line": 35,
+          "line": 39,
           "routes": [
             "education-student-homework-detail"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/student/StudentActivityView.vue",
-          "line": 63,
+          "line": 70,
           "routes": [
             "education-student-logic",
             "education-student-typing"
@@ -32820,7 +34372,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/portal/PortalSectionView.vue",
-          "line": 175,
+          "line": 177,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -32975,7 +34527,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/portal/PortalSectionView.vue",
-          "line": 171,
+          "line": 173,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -33046,7 +34598,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/portal/PortalSectionView.vue",
-          "line": 200,
+          "line": 202,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -33123,7 +34675,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 149,
+          "line": 151,
           "routes": [
             "/education"
           ]
@@ -33674,7 +35226,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 83,
+          "line": 85,
           "routes": [
             "education-today"
           ]
@@ -33771,6 +35323,7 @@
             "education-lesson-materials",
             "education-lesson-results",
             "education-materials",
+            "education-more",
             "education-notifications",
             "education-parent-activate",
             "education-parent-diary",
@@ -33876,7 +35429,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 220,
+          "line": 233,
           "routes": [
             "education-group-activities"
           ]
@@ -34003,12 +35556,19 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 560,
+          "line": 567,
           "action": "createEvent",
           "owner": "educationApi"
         }
       ],
       "ui": [
+        {
+          "file": "apps/frontend/src/modules/education/CalendarView.vue",
+          "line": 138,
+          "routes": [
+            "education-calendar"
+          ]
+        },
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
           "line": 259,
@@ -34034,6 +35594,11 @@
           "file": "apps/frontend/scripts/e2e-education.mjs",
           "scope": "Teacher uses forms and reads persistent data over the real Core API",
           "result": "PASS"
+        },
+        {
+          "type": "Unit",
+          "file": "apps/frontend/src/modules/education/api.spec.ts",
+          "scope": "createEvent"
         }
       ],
       "priority": "P0"
@@ -34074,7 +35639,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 573,
+          "line": 582,
           "action": "upload",
           "owner": "educationApi"
         }
@@ -34166,7 +35731,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 573,
+          "line": 582,
           "routes": [
             "/education",
             "/student",
@@ -34226,11 +35791,22 @@
           "file": "apps/frontend/src/modules/education/homework/api.ts",
           "line": 388,
           "routes": [
+            "/education",
+            "/parent",
+            "/student",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
             "education-group-journal",
             "education-homework",
             "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
+            "education-more",
             "education-parent-diary",
             "education-parent-home",
             "education-parent-homework",
@@ -34238,6 +35814,7 @@
             "education-parent-notifications",
             "education-parent-progress",
             "education-parent-schedule",
+            "education-people",
             "education-student",
             "education-student-activities",
             "education-student-diary",
@@ -34248,7 +35825,8 @@
             "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
-            "education-student-typing"
+            "education-student-typing",
+            "education-today"
           ]
         }
       ],
@@ -34313,7 +35891,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 573,
+          "line": 582,
           "routes": [
             "/education",
             "/student",
@@ -34373,11 +35951,22 @@
           "file": "apps/frontend/src/modules/education/homework/api.ts",
           "line": 388,
           "routes": [
+            "/education",
+            "/parent",
+            "/student",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-group",
+            "education-group-activities",
             "education-group-journal",
             "education-homework",
             "education-homework-create",
             "education-homework-detail",
             "education-homework-review",
+            "education-more",
             "education-parent-diary",
             "education-parent-home",
             "education-parent-homework",
@@ -34385,6 +35974,7 @@
             "education-parent-notifications",
             "education-parent-progress",
             "education-parent-schedule",
+            "education-people",
             "education-student",
             "education-student-activities",
             "education-student-diary",
@@ -34395,7 +35985,8 @@
             "education-student-logic",
             "education-student-progress",
             "education-student-schedule",
-            "education-student-typing"
+            "education-student-typing",
+            "education-today"
           ]
         }
       ],
@@ -34799,7 +36390,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkForm.vue",
-          "line": 286,
+          "line": 306,
           "routes": [
             "education-homework-create",
             "education-homework-detail"
@@ -34878,7 +36469,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkDetailView.vue",
-          "line": 101,
+          "line": 117,
           "routes": [
             "education-homework-detail"
           ]
@@ -34950,7 +36541,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkDetailView.vue",
-          "line": 101,
+          "line": 117,
           "routes": [
             "education-homework-detail"
           ]
@@ -35141,7 +36732,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkDetailView.vue",
-          "line": 101,
+          "line": 117,
           "routes": [
             "education-homework-detail"
           ]
@@ -35219,7 +36810,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkDetailView.vue",
-          "line": 113,
+          "line": 129,
           "routes": [
             "education-homework-detail"
           ]
@@ -35955,14 +37546,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/StudentHomeworkView.vue",
-          "line": 100,
+          "line": 119,
           "routes": [
             "education-student-homework-detail"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/student/StudentActivityView.vue",
-          "line": 144,
+          "line": 153,
           "routes": [
             "education-student-logic",
             "education-student-typing"
@@ -36205,7 +37796,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/StudentHomeworkView.vue",
-          "line": 124,
+          "line": 143,
           "routes": [
             "education-student-homework-detail"
           ]
@@ -36850,7 +38441,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 199,
+          "line": 211,
           "routes": [
             "education-group-activities"
           ]
@@ -36987,6 +38578,72 @@
           "type": "Contract",
           "file": "apps/frontend/scripts/education-contract.test.mjs",
           "scope": "Route parity for Education and transfer route definitions"
+        }
+      ],
+      "priority": "P0"
+    },
+    {
+      "plane": "Education",
+      "endpoint": "PUT /api/education/events/{id}/time",
+      "backend": {
+        "name": "education/move_note",
+        "action": "App\\Education\\Api\\EducationAction",
+        "operation": "move_note",
+        "source": "apps/backend/src/Education/Api/EducationAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication",
+          "Operation-specific Education policy and organization/relationship scope"
+        ],
+        "permissions": [
+          "education.schedule.manage"
+        ],
+        "source": "apps/backend/src/Education/Api/EducationAction.php"
+      },
+      "audience": "Teacher",
+      "contracts": [
+        {
+          "file": "education.yaml",
+          "path": "/events/{id}/time",
+          "operationId": "education_move_note",
+          "security": [
+            {
+              "CoreBearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/education/api.ts",
+          "line": 569,
+          "action": "moveNote",
+          "owner": "educationApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/education/CalendarView.vue",
+          "line": 151,
+          "routes": [
+            "education-calendar"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/frontend/scripts/education-contract.test.mjs",
+          "scope": "Route parity for Education and transfer route definitions"
+        },
+        {
+          "type": "Unit",
+          "file": "apps/frontend/src/modules/education/api.spec.ts",
+          "scope": "moveNote"
         }
       ],
       "priority": "P0"
@@ -37246,7 +38903,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkForm.vue",
-          "line": 282,
+          "line": 302,
           "routes": [
             "education-homework-create",
             "education-homework-detail"
@@ -37367,7 +39024,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 562,
+          "line": 571,
           "action": "attendance",
           "owner": "educationApi"
         }
@@ -37579,7 +39236,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 570,
+          "line": 579,
           "action": "saveProfile",
           "owner": "educationApi"
         }
@@ -37830,7 +39487,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/StudentHomeworkView.vue",
-          "line": 111,
+          "line": 130,
           "routes": [
             "education-student-homework-detail"
           ]

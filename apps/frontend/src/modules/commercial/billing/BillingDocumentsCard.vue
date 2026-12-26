@@ -10,6 +10,7 @@ import { formatMoney } from '@/shared/formatting/money';
 import type { Invoice, Payment, PlanChange, Receipt, Refund, RefundList } from '@/shared/types';
 import { billingStatusLabel } from './billingPresentation';
 import { refundableAmount } from './refundItems';
+import ReceiptDialog from './ReceiptDialog.vue';
 
 defineProps<{
   invoiceDoc: Invoice | null;
@@ -25,7 +26,8 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{
-  'view-receipt': [id: string];
+  'view-receipt': [id: string, type: Receipt['type']];
+  'close-receipt': [];
   'view-refunds': [id: string];
   'view-refund': [id: string];
   'continue-payment': [id: string];
@@ -111,7 +113,7 @@ function statusLabel(status: string): string {
         <AppButton
           size="s"
           variant="secondary"
-          @click="emit('view-receipt', paymentDoc.id)"
+          @click="emit('view-receipt', paymentDoc.id, 'payment')"
         >
           {{ $t('billing.receipt') }}
         </AppButton>
@@ -141,27 +143,11 @@ function statusLabel(status: string): string {
         </AppButton>
       </template>
     </AppEntityPage>
-    <AppEntityPage
+    <ReceiptDialog
       v-if="receiptDoc"
-      :title="`${$t('billing.receipt')} ${receiptDoc.id}`"
-      :heading-level="3"
-      header-size="m"
-    >
-      <template #status>
-        <AppBadge>{{ statusLabel(receiptDoc.status) }}</AppBadge>
-      </template>
-      <template #meta>
-        {{ formatMoney(receiptDoc.amount_minor, receiptDoc.currency, locale) }}
-      </template>
-      <div
-        v-for="item in receiptDoc.items"
-        :key="`${item.description}-${item.total_minor}`"
-        class="billing__line"
-      >
-        <span>{{ item.description }}</span>
-        <span>{{ formatMoney(item.total_minor, item.currency, locale) }}</span>
-      </div>
-    </AppEntityPage>
+      :receipt="receiptDoc"
+      @close="emit('close-receipt')"
+    />
     <AppPageSection
       v-if="refundsDoc"
       :title="$t('billing.refunds')"
@@ -220,6 +206,14 @@ function statusLabel(status: string): string {
         {{ $t('billing.receipt') }} {{ refundDoc.receipt.id }} ·
         {{ statusLabel(refundDoc.receipt.status) }}
       </p>
+      <AppButton
+        v-if="refundDoc.receipt"
+        size="s"
+        variant="secondary"
+        @click="emit('view-receipt', refundDoc.id, 'refund')"
+      >
+        {{ $t('billing.receiptDocument.refund') }}
+      </AppButton>
     </AppEntityPage>
   </AppPageSection>
 </template>

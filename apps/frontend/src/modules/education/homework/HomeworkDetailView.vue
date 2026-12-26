@@ -14,6 +14,9 @@ import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { useEducationWorkspace } from '../workspace';
 import { useEducationI18n } from '../i18n';
 import { useEducationFeedback } from '../resources';
+import { actT } from '@/modules/activity/activityI18n';
+import { useTeacherActivityCatalog } from '../activityCatalog';
+import { homeworkActivityCode } from '../activityTypes';
 import HomeworkForm from './HomeworkForm.vue';
 import HomeworkFiles from './HomeworkFiles.vue';
 import HomeworkAssignmentDetails from './HomeworkAssignmentDetails.vue';
@@ -55,6 +58,7 @@ const workspace = useEducationWorkspace(),
   { t, locale } = useEducationI18n(),
   { issue } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? ''));
+const catalog = useTeacherActivityCatalog();
 const offset = ref(0),
   historyOffset = ref(0),
   editing = ref(false);
@@ -73,6 +77,17 @@ const { data, loading, error, refresh } = useOrganizationResource(
   },
   [id, offset, historyOffset],
 );
+const activityAvailable = computed(() => {
+  const assignment = data.value?.assignment;
+  return (
+    !assignment ||
+    !['typing', 'activity'].includes(assignment.type) ||
+    catalog.has(homeworkActivityCode(assignment) ?? '')
+  );
+});
+watch(activityAvailable, (available) => {
+  if (!available && action.value === 'publish') confirm.value = false;
+});
 const {
   busy,
   error: actionError,
@@ -91,11 +106,12 @@ watch(id, () => {
 });
 const timezone = computed(() => workspace.header?.timezone ?? 'UTC');
 function propose(value: 'publish' | 'close' | 'archive'): void {
+  if (value === 'publish' && !activityAvailable.value) return;
   action.value = value;
   confirm.value = true;
 }
 async function lifecycle(): Promise<void> {
-  if (!data.value) return;
+  if (!data.value || (action.value === 'publish' && !activityAvailable.value)) return;
   const version = data.value.assignment.version;
   await run(
     () => homeworkApi.lifecycle(workspace.organizationId, id.value, action.value, version),
@@ -107,7 +123,7 @@ async function lifecycle(): Promise<void> {
   );
 }
 async function addRecipients(): Promise<void> {
-  if (!data.value || !selected.value.length) return;
+  if (!data.value || !selected.value.length || !activityAvailable.value) return;
   await run(
     () =>
       homeworkApi.recipients(
@@ -166,14 +182,16 @@ async function reconcile(): Promise<void> {
         leading-icon="pencil"
         v-if="['DRAFT', 'PUBLISHED'].includes(data.assignment.status)"
         variant="secondary"
-        :disabled="busy || uncertain"
+        :disabled="
+          busy || uncertain || (data.assignment.status === 'PUBLISHED' && !activityAvailable)
+        "
         @click="editing = true"
       >
         {{ t('education.edit') }}
       </AppButton>
       <AppButton
         v-if="data.assignment.status === 'DRAFT'"
-        :disabled="busy || uncertain"
+        :disabled="busy || uncertain || !activityAvailable"
         @click="propose('publish')"
       >
         {{ t('education.homeworkPublish') }}
@@ -215,6 +233,15 @@ async function reconcile(): Promise<void> {
       />
     </p>
     <template v-if="data">
+      <AppContentState
+        v-if="!activityAvailable && !editing"
+        :loading="catalog.loading.value"
+        :error="catalog.error.value ? issue(catalog.error.value) : null"
+        :empty="!catalog.loading.value && !catalog.error.value ? actT('activityUnavailable') : null"
+        compact
+        retry
+        @retry="catalog.refresh"
+      />
       <HomeworkForm
         v-if="editing"
         :assignment="data.assignment"
@@ -247,7 +274,7 @@ async function reconcile(): Promise<void> {
         </HomeworkAssignmentDetails>
         <AppPageSection :title="t('education.homeworkRecipients')">
           <div
-            v-if="data.assignment.status === 'PUBLISHED'"
+            v-if="data.assignment.status === 'PUBLISHED' && activityAvailable"
             class="app-field-stack"
           >
             <EducationStudentPicker

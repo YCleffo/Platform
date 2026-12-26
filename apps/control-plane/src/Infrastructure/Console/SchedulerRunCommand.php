@@ -7,16 +7,16 @@ namespace ControlPlane\Infrastructure\Console;
 use ControlPlane\Billing\Application\IssueRenewalInvoice;
 use ControlPlane\Billing\Application\CollectRenewalInvoice;
 use ControlPlane\Billing\Application\ProcessRenewalDunning;
-use ControlPlane\Fiscalization\Application\ReconcileYooKassaReceipts;
+use ControlPlane\Fiscalization\Application\ReconcileReceipts;
 use ControlPlane\Infrastructure\Scheduler\JobSkipped;
 use ControlPlane\Infrastructure\Scheduler\ScheduledJob;
 use ControlPlane\Infrastructure\Scheduler\SchedulerConfig as Config;
 use ControlPlane\Infrastructure\Scheduler\SchedulerLoop;
 use ControlPlane\Infrastructure\Scheduler\BackgroundJobStatusRecorder;
-use ControlPlane\Payment\Application\ReconcileYooKassaPayments;
+use ControlPlane\Payment\Application\ReconcilePayments;
 use ControlPlane\Privacy\ControlPrivacyCleanup;
 use ControlPlane\Privacy\ControlPrivacyRetentionPolicy;
-use ControlPlane\Refund\Application\ReconcileYooKassaRefunds;
+use ControlPlane\Refund\Application\ReconcileRefunds;
 use ControlPlane\Subscription\Application\AdvanceSubscriptionPeriod;
 use ControlPlane\Subscription\Application\ExpireSubscription;
 use ControlPlane\Subscription\Application\FinalizeRefundedPlanChanges;
@@ -40,8 +40,8 @@ final class SchedulerRunCommand extends Command implements SignalableCommandInte
         private readonly ProcessScheduledPlanChanges $planChanges,
         private readonly FinalizeRefundedPlanChanges $refundedPlanChanges,
         private readonly MarkFailedPlanChangeCompensations $failedPlanChangeCompensations,
-        private readonly ReconcileYooKassaPayments $payments, private readonly ReconcileYooKassaRefunds $refunds,
-        private readonly ReconcileYooKassaReceipts $receipts, private readonly ControlPrivacyCleanup $cleanup,
+        private readonly ReconcilePayments $payments, private readonly ReconcileRefunds $refunds,
+        private readonly ReconcileReceipts $receipts, private readonly ControlPrivacyCleanup $cleanup,
         private readonly ControlPrivacyRetentionPolicy $cleanupPolicy,
         private readonly BackgroundJobStatusRecorder $status, private readonly int $leadDays = 7)
     { parent::__construct(); }

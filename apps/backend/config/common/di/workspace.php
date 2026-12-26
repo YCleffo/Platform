@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Activity\Application\ActivityPluginAvailability;
 use App\Activity\Infrastructure\ActivityDashboardProvider;
 use App\Activity\Infrastructure\ActivitySearchProvider;
 use App\Chat\Infrastructure\ChatDashboardProvider;
@@ -75,11 +76,12 @@ return [
         ConnectionInterface $db,
         WorkspaceAccess $access,
         RealtimeService $realtime,
+        ActivityPluginAvailability $activityPlugins,
     ): TrashProviderRegistry {
         return new TrashProviderRegistry([
             new StorageFileTrashProvider($db, $access, $realtime),
             new MediaAssetTrashProvider($db, $access),
-            new ActivityItemTrashProvider($db, $access),
+            new ActivityItemTrashProvider($db, $access, $activityPlugins),
             new EducationHomeworkTrashProvider($db, $access),
         ]);
     },

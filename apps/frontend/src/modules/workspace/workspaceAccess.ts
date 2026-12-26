@@ -61,6 +61,12 @@ export function canOpenWorkspacePage(name: string, context: WorkspaceAccess): bo
     case 'universal-activity-studio':
     case 'universal-activity-studio-edit':
       return canOpenWorkspacePage('universal-activities', context) && can('activity.create');
+    case 'activity-modules':
+      return (
+        canOpenWorkspacePage('universal-activities', context) && can('core.organizations.manage')
+      );
+    case 'activity-mafia':
+    case 'activity-mafia-game':
     case 'universal-activity-run':
     case 'universal-activity-attempt':
     case 'universal-activities':

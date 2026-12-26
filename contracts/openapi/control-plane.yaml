@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API Commercial Control Plane платформы Platform
-  version: 3.15.0
+  version: 3.16.0
   description: >-
     Пользовательский API Commercial. Секреты провайдеров, ключи запросов, исходные уведомления и фискальные ПД клиента
     не возвращаются. Неизвестный маршрут даёт 404 с error.code resource_not_found; неподдерживаемый метод — 405 с
@@ -15,6 +15,223 @@ security:
     commercialBrowserTransport: []
     expectedControlUser: []
 paths:
+  /api/control/operator/payment-providers:
+    get:
+      operationId: listPaymentProviders
+      description: Требуются полномочия финансового оператора и актуальная MFA.
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Магазины и состояние подключения без ключей
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/PaymentProviderSettings" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/control/operator/payment-providers/{provider}:
+    put:
+      operationId: updatePaymentProvider
+      description: >-
+        Требуются полномочия финансового оператора и актуальная MFA. При включении проверяются магазин,
+        режим, касса и доступные методы. Публикуется версия документов продавца. При смене магазина нужен новый
+        ключ. Повтор с тем же ключом операции возвращает текущее состояние без повторного подключения.
+        До подключения магазина можно опубликовать только документы по действующим реквизитам.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/IntegrationProvider"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/DisableIntegration"
+                - $ref: "#/components/schemas/EnablePaymentProvider"
+                - $ref: "#/components/schemas/PublishMerchantDocuments"
+      responses:
+        "200":
+          description: Проверенное состояние подключения
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentProviderSettings" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /api/control/operator/site-analytics:
+    get:
+      operationId: listSiteAnalytics
+      description: Требуются полномочия оператора персональных данных и актуальная MFA.
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Подключённые и доступные счётчики
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/AnalyticsSettings" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/control/operator/site-analytics/{provider}:
+    put:
+      operationId: updateSiteAnalytics
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/IntegrationProvider"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/DisableIntegration"
+                - $ref: "#/components/schemas/EnableSiteAnalytics"
+      responses:
+        "200":
+          description: Обновлённое состояние счётчика
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnalyticsSettings" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /api/control/operator/site-analytics/{provider}/report:
+    get:
+      operationId: siteTrafficReport
+      description: Отчёт по посещаемости за период, включая текущий день по UTC.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/IntegrationProvider"
+        - name: days
+          in: query
+          schema: { type: integer, enum: [7, 30, 90, 365], default: 7 }
+      responses:
+        "200":
+          description: Сводка, динамика, источники и публичные страницы
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrafficReport" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /api/control/legal:
+    get:
+      operationId: listPublications
+      security: []
+      responses:
+        "200":
+          description: Действующие редакции документов
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/LegalSummary" }
+  /api/control/legal/{id}:
+    get:
+      operationId: getPublication
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: locale
+          in: query
+          schema: { type: string, enum: [ru, en], default: ru }
+      responses:
+        "200":
+          description: Опубликованная версия с реквизитами продавца и текстами
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LegalPublication" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /api/control/site-analytics:
+    get:
+      operationId: publicCounters
+      security: []
+      responses:
+        "200":
+          description: Разрешённые счётчики текущего сайта
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/PublicCounter" }
+  /api/control/site-analytics/consents:
+    post:
+      operationId: grantAnalyticsConsent
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, provider, publication_id, revision]
+              properties:
+                id: { type: string, format: uuid }
+                provider: { type: string }
+                publication_id: { type: string, format: uuid }
+                revision: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Согласие на статистику для выбранного счётчика
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [expires_at]
+                properties:
+                  expires_at: { type: string, format: date-time }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: withdrawAnalyticsConsent
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id]
+              properties:
+                id: { type: string, format: uuid }
+      responses:
+        "204": { description: Согласие отозвано }
+        "422": { $ref: "#/components/responses/Error" }
   /api/control/operator/me:
     get:
       summary: Текущие полномочия авторизованного оператора
@@ -1664,6 +1881,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Receipt"
+        "403":
+          $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
   /api/control/accounts/{accountId}/payments/{paymentId}/refunds:
@@ -1724,6 +1943,19 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Refund"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/control/accounts/{accountId}/refunds/{refundId}/receipt:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+      - $ref: "#/components/parameters/RefundId"
+    get:
+      operationId: getRefundReceipt
+      responses:
+        "200":
+          $ref: "#/components/responses/Receipt"
+        "403":
+          $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
   /api/control/accounts/{accountId}/entitlements:
@@ -2234,6 +2466,11 @@ components:
       name: Authorization
       description: Сервисные учётные данные вида Service credentialId.credentialSecret.
   parameters:
+    IntegrationProvider:
+      name: provider
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[a-z][a-z0-9_]{0,23}$' }
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -2674,24 +2911,26 @@ components:
             required:
               - provider
               - method
-            not:
-              required: [method, save_payment_method]
-              properties:
-                method: { const: sbp }
-                save_payment_method: { const: true }
             properties:
               provider:
-                const: yookassa
+                type: string
+                pattern: '^[a-z][a-z0-9_]{0,23}$'
               method:
                 type: string
-                enum:
-                  - sbp
-                  - bank_card
+                maxLength: 32
+              offer_version:
+                type: string
+                format: uuid
+                description: Принятая редакция оферты для магазина с опубликованными документами.
+              recurring_version:
+                type: string
+                format: uuid
+                description: Отдельно принятое поручение на автоплатежи при сохранении способа оплаты.
               save_payment_method:
                 type: boolean
                 default: false
                 description: >-
-                  Сохранение доступно только для bank_card. Для sbp поле должно отсутствовать или быть false.
+                  Сохранение доступно при can_save в настройках способа оплаты.
                   Данные карты вводятся на странице провайдера.
     PrivacyRequestIntake:
       required: true
@@ -3047,6 +3286,160 @@ components:
           schema:
             $ref: "#/components/schemas/CommercialMembershipList"
   schemas:
+    Seller:
+      type: object
+      additionalProperties: false
+      required: [name, inn, ogrn, address, email, phone, website]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+        inn: { type: string, pattern: '^([0-9]{10}|[0-9]{12})$' }
+        ogrn: { type: string, pattern: '^([0-9]{13}|[0-9]{15})$' }
+        address: { type: string, minLength: 1, maxLength: 500 }
+        email: { type: string, format: email, maxLength: 320 }
+        phone: { type: string, pattern: '^\+[0-9]{7,15}$' }
+        website: { type: string, format: uri, pattern: '^https://[a-z0-9.-]+$' }
+    DisableIntegration:
+      type: object
+      additionalProperties: false
+      required: [enabled, revision]
+      properties:
+        enabled: { const: false }
+        revision: { type: integer, minimum: 1 }
+    PublishMerchantDocuments:
+      type: object
+      additionalProperties: false
+      required: [action, revision, publication_id, seller]
+      properties:
+        action: { const: publish_documents }
+        revision: { const: 0 }
+        publication_id: { type: [string, "null"], format: uuid }
+        seller: { $ref: "#/components/schemas/Seller" }
+    EnablePaymentProvider:
+      type: object
+      additionalProperties: false
+      required: [enabled, revision, shop_id, test, vat_code, tax_system_code, payment_subject, seller]
+      properties:
+        enabled: { const: true }
+        revision: { type: integer, minimum: 0 }
+        shop_id: { type: string, pattern: '^[a-zA-Z0-9._-]{1,100}$' }
+        secret_key: { type: string, minLength: 12, maxLength: 512, writeOnly: true }
+        test: { type: boolean }
+        vat_code: { type: integer, enum: [1, 2, 3, 5, 7, 8, 9, 10, 11, 12] }
+        tax_system_code: { type: integer, enum: [1, 2, 3, 5, 6] }
+        payment_subject: { type: string, enum: [service, property_right, intellectual_activity] }
+        seller: { $ref: "#/components/schemas/Seller" }
+    PaymentProviderSettings:
+      type: object
+      required: [provider, revision, enabled, shop_id, test, has_key, verified_at, methods, vat_code, tax_system_code, payment_subject, fiscal_provider, publication_id, seller]
+      properties:
+        provider: { type: string }
+        revision: { type: integer, minimum: 0 }
+        enabled: { type: boolean }
+        shop_id: { type: [string, "null"] }
+        test: { type: [boolean, "null"] }
+        has_key: { type: boolean }
+        verified_at: { type: [string, "null"], format: date-time }
+        methods: { type: array, items: { type: string } }
+        vat_code: { type: [integer, "null"], minimum: 1, maximum: 12 }
+        tax_system_code: { type: [integer, "null"], minimum: 1, maximum: 6 }
+        payment_subject: { type: [string, "null"] }
+        fiscal_provider: { type: [string, "null"] }
+        publication_id: { type: [string, "null"], format: uuid }
+        seller:
+          oneOf:
+            - $ref: "#/components/schemas/Seller"
+            - type: "null"
+    LegalSummary:
+      type: object
+      required: [id, seller, published_at]
+      properties:
+        id: { type: string, format: uuid }
+        seller: { $ref: "#/components/schemas/Seller" }
+        published_at: { type: string, format: date-time }
+    LegalPublication:
+      allOf:
+        - $ref: "#/components/schemas/LegalSummary"
+        - type: object
+          required: [documents]
+          properties:
+            documents:
+              type: object
+              required: [offer, refunds, recurring, privacy, cookies, consent]
+              additionalProperties: { $ref: "#/components/schemas/LegalDocument" }
+    LegalDocument:
+      type: object
+      required: [title, sections]
+      properties:
+        title: { type: string }
+        sections:
+          type: array
+          items:
+            type: object
+            required: [title, paragraphs]
+            properties:
+              title: { type: string }
+              paragraphs: { type: array, items: { type: string } }
+    EnableSiteAnalytics:
+      type: object
+      additionalProperties: false
+      required: [enabled, revision, counter_id, seller]
+      properties:
+        enabled: { const: true }
+        revision: { type: integer, minimum: 0 }
+        counter_id: { type: string, maxLength: 64 }
+        property_id: { type: [string, "null"], maxLength: 64 }
+        report_key: { type: string, minLength: 1, maxLength: 8192, writeOnly: true }
+        clear_report_key: { type: boolean }
+        seller: { $ref: "#/components/schemas/Seller" }
+    AnalyticsSettings:
+      type: object
+      required: [provider, revision, enabled, counter_id, property_id, report_enabled, publication_id, seller]
+      properties:
+        provider: { type: string }
+        revision: { type: integer, minimum: 0 }
+        enabled: { type: boolean }
+        counter_id: { type: [string, "null"] }
+        property_id: { type: [string, "null"] }
+        report_enabled: { type: boolean }
+        publication_id: { type: [string, "null"], format: uuid }
+        seller:
+          oneOf:
+            - $ref: "#/components/schemas/Seller"
+            - type: "null"
+    PublicCounter:
+      type: object
+      required: [provider, counter_id, revision, publication_id, website]
+      properties:
+        provider: { type: string }
+        counter_id: { type: string }
+        revision: { type: integer, minimum: 1 }
+        publication_id: { type: string, format: uuid }
+        website: { type: string, format: uri }
+    TrafficCounts:
+      type: object
+      required: [visits, users, pageviews]
+      properties:
+        visits: { type: integer, minimum: 0 }
+        users: { type: integer, minimum: 0 }
+        pageviews: { type: integer, minimum: 0 }
+    TrafficRow:
+      allOf:
+        - $ref: "#/components/schemas/TrafficCounts"
+        - type: object
+          required: [label]
+          properties:
+            label: { type: string }
+    TrafficReport:
+      type: object
+      required: [provider, from, until, totals, timeline, sources, pages]
+      properties:
+        provider: { type: string }
+        from: { type: string, format: date }
+        until: { type: string, format: date }
+        totals: { $ref: "#/components/schemas/TrafficCounts" }
+        timeline: { type: array, items: { $ref: "#/components/schemas/TrafficRow" } }
+        sources: { type: array, items: { $ref: "#/components/schemas/TrafficRow" } }
+        pages: { type: array, items: { $ref: "#/components/schemas/TrafficRow" } }
     DeploymentBillingRecipient:
       type: object
       nullable: true
@@ -3690,8 +4083,28 @@ components:
         - latest_payment_id
         - plan_change_id
         - billing_profile
+        - payment_providers
         - history
       properties:
+        payment_providers:
+          type: array
+          items:
+            type: object
+            required: [provider, currency, methods, publication_id, test]
+            properties:
+              provider: { type: string }
+              currency: { type: string, pattern: '^[A-Z]{3}$' }
+              publication_id: { type: [string, "null"], format: uuid }
+              test: { type: boolean }
+              methods:
+                type: array
+                minItems: 1
+                items:
+                  type: object
+                  required: [code, can_save]
+                  properties:
+                    code: { type: string }
+                    can_save: { type: boolean }
         subscription_id:
           type:
             - string
@@ -4549,10 +4962,13 @@ components:
             $ref: "#/components/schemas/PaymentAttempt"
     PaymentAttempt:
       type: object
-      required: [id, provider_account_id, method_type, provider_payment_id, status, failure_code, created_at, completed_at]
+      required: [id, provider_account_id, provider, method_type, save_payment_method, publication_id, provider_payment_id, status, failure_code, created_at, completed_at]
       properties:
         id: { type: string, format: uuid }
         provider_account_id: { type: string, format: uuid }
+        provider: { type: string }
+        save_payment_method: { type: boolean }
+        publication_id: { type: [string, "null"], format: uuid }
         method_type: { type: string }
         provider_payment_id: { type: [string, "null"] }
         status: { type: string, enum: [pending, succeeded, failed, cancelled] }
@@ -4577,12 +4993,9 @@ components:
           type: string
           format: uuid
         provider:
-          const: yookassa
+          type: string
         method:
           type: string
-          enum:
-            - sbp
-            - bank_card
         status:
           type: string
           enum:
@@ -4715,35 +5128,54 @@ components:
         vat_code: { type: integer }
         payment_subject: { type: string }
         payment_mode: { type: string }
+    FiscalRegistration:
+      type: object
+      required: [registered_at, storage_number, document_number, attribute, cashbox_receipt_id, tax_system_code, qr]
+      properties:
+        registered_at: { type: [string, "null"], format: date-time }
+        storage_number: { type: [string, "null"], pattern: "^[0-9]{16}$" }
+        document_number: { type: [string, "null"], pattern: "^[0-9]{1,10}$" }
+        attribute: { type: [string, "null"], pattern: "^[0-9]{1,10}$" }
+        cashbox_receipt_id: { type: [string, "null"] }
+        tax_system_code: { type: [integer, "null"], minimum: 1, maximum: 6 }
+        qr: { type: [string, "null"], description: Строка для проверки чека по данным ФН и ФД при наличии всех реквизитов }
+    ReceiptItem:
+      type: object
+      required: [description, quantity, unit_amount_minor, total_minor, currency, vat_code, payment_subject, payment_mode]
+      properties:
+        description: { type: string }
+        quantity: { type: integer, minimum: 1 }
+        unit_amount_minor: { type: integer, minimum: 0 }
+        total_minor: { type: integer, minimum: 0 }
+        currency: { type: string }
+        vat_code: { type: integer, minimum: 1, maximum: 12 }
+        payment_subject: { type: string }
+        payment_mode: { type: string }
     Receipt:
       type: object
-      required:
-        - id
-        - type
-        - status
-        - amount_minor
-        - currency
+      required: [id, payment_id, refund_id, type, status, external_receipt_id, amount_minor, currency, created_at, completed_at, items, fiscal, seller, test]
       properties:
-        id:
-          type: string
-          format: uuid
-        type:
-          type: string
-          enum:
-            - payment
-            - refund
-        status:
-          type: string
-          enum:
-            - pending
-            - succeeded
-            - canceled
-        external_receipt_id:
-          type:
-            - string
-            - "null"
-        amount_minor:
-          type: integer
-          minimum: 1
-        currency:
-          type: string
+        id: { type: string, format: uuid }
+        payment_id: { type: string, format: uuid }
+        refund_id: { type: [string, "null"], format: uuid }
+        type: { type: string, enum: [payment, refund] }
+        test: { type: [boolean, "null"], description: "Test shop flag of the settled attempt. Null for historical payments without a verified shop configuration." }
+        status: { type: string, enum: [pending, succeeded, canceled] }
+        external_receipt_id: { type: [string, "null"] }
+        amount_minor: { type: integer, minimum: 1 }
+        currency: { type: string }
+        created_at: { type: string, format: date-time }
+        completed_at: { type: [string, "null"], format: date-time }
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ReceiptItem"
+        fiscal:
+          oneOf:
+            - $ref: "#/components/schemas/FiscalRegistration"
+            - type: "null"
+        seller:
+          oneOf:
+            - $ref: "#/components/schemas/Seller"
+            - type: "null"

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { educationStatusVariant } from '../status';
 import { actT } from '@/modules/activity/activityI18n';
 import { resolvePageErrorKind } from '@/shared/errors/humanize';
@@ -14,6 +15,8 @@ import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import type { ActivityFinishedResult } from '@/modules/activity/activityApi';
 import { useEducationI18n } from '../i18n';
 import { useEducationFeedback } from '../resources';
+import { useStudentActivityCatalog } from '../activityCatalog';
+import { homeworkActivityCode } from '../activityTypes';
 import { studentRunnerContext, studentSession } from '../student/session';
 import HomeworkFiles from './HomeworkFiles.vue';
 import HomeworkAssignmentDetails from './HomeworkAssignmentDetails.vue';
@@ -30,6 +33,7 @@ const route = useRoute(),
   { issue } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? '')),
   org = () => studentSession.organizationId;
+const catalog = useStudentActivityCatalog();
 const { data, loading, error, refresh } = useOrganizationResource(
   org,
   (organization, signal) => homeworkApi.studentDetail(organization, id.value, signal),
@@ -58,10 +62,24 @@ watch(
 const activity = computed(
   () => data.value && ['typing', 'activity'].includes(data.value.assignment.type),
 );
+const activityCode = computed(() =>
+  data.value ? homeworkActivityCode(data.value.assignment) : null,
+);
+const activityAvailable = computed(() => !activity.value || catalog.has(activityCode.value ?? ''));
+watch(activityAvailable, (available) => {
+  if (!available) {
+    runningActivity.value = false;
+    confirm.value = false;
+  }
+});
+watch(catalog.changes, (change) => {
+  if (activity.value && change && (!change.code || change.code === activityCode.value)) {
+    void refresh();
+  }
+});
 const trainerPath = computed(() => {
-  const assignment = data.value?.assignment;
-  if (assignment?.activityCode === 'platform-logic') return '/student/logic/platform-logic';
-  if (assignment?.type === 'typing' || assignment?.activityCode === 'platform-typing') {
+  if (activityCode.value === 'platform-logic') return '/student/logic/platform-logic';
+  if (activityCode.value === 'platform-typing') {
     return '/student/typing/platform-typing';
   }
   return null;
@@ -81,6 +99,7 @@ const overdue = computed(
 const canSubmit = computed(
   () =>
     editable.value &&
+    activityAvailable.value &&
     !dirty.value &&
     !!data.value?.submission.id &&
     (!overdue.value || data.value.assignment.allowLate) &&
@@ -93,7 +112,7 @@ const canSubmit = computed(
 );
 
 async function onActivityComplete(result: ActivityFinishedResult): Promise<void> {
-  if (result.state === 'PENDING_REVIEW') return;
+  if (!activityAvailable.value || result.state === 'PENDING_REVIEW') return;
   const organization = org();
   const homework = id.value;
   await run(
@@ -184,8 +203,19 @@ async function reconcile(): Promise<void> {
       <AppPageSection :title="t('education.homeworkAnswer')">
         <template v-if="activity">
           <HomeworkActivitySummary :assignment="data.assignment" />
+          <AppContentState
+            v-if="!activityAvailable"
+            :loading="catalog.loading.value"
+            :error="catalog.error.value ? issue(catalog.error.value) : null"
+            :empty="
+              !catalog.loading.value && !catalog.error.value ? actT('activityUnavailable') : null
+            "
+            compact
+            retry
+            @retry="catalog.refresh"
+          />
           <AppButton
-            v-if="editable && trainerPath"
+            v-else-if="editable && trainerPath"
             :to="{ path: trainerPath, query: { homework: id } }"
             variant="primary"
           >
@@ -222,7 +252,7 @@ async function reconcile(): Promise<void> {
           >
             {{ t('education.learningAssignmentUnavailable') }}
           </p>
-          <p v-if="data.submission.activityResult">
+          <p v-if="activityAvailable && data.submission.activityResult">
             <strong>
               {{ t('education.homeworkActivityResult') }}:
               {{
@@ -235,14 +265,14 @@ async function reconcile(): Promise<void> {
             {{ data.submission.activityResult.errors }} {{ t('education.errors') }}
           </p>
           <p
-            v-if="data.submission.activityResult?.passed === false"
+            v-if="activityAvailable && data.submission.activityResult?.passed === false"
             class="app-feedback-error"
             role="status"
           >
             {{ t('education.activityTargetNotReached') }}
           </p>
           <p
-            v-else-if="!data.submission.activityResult"
+            v-else-if="activityAvailable && !data.submission.activityResult"
             class="app-secondary-text"
           >
             {{ t('education.homeworkActivityMissing') }}
@@ -290,13 +320,13 @@ async function reconcile(): Promise<void> {
           {{ t('education.homeworkLocked') }}
         </p>
         <p
-          v-if="editable"
+          v-if="editable && activityAvailable"
           class="app-secondary-text"
         >
           {{ t('education.homeworkSubmitHint') }}
         </p>
         <div
-          v-if="editable"
+          v-if="editable && activityAvailable"
           class="app-inline-actions"
         >
           <AppButton

@@ -4,6 +4,7 @@ import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiResponseError } from '@/shared/api/errors';
 import { activityApi } from './activityApi';
 import { educationApi } from './api';
+import { droppedNoteStart, scheduleItems } from './educationCalendar';
 import { studentPortalApi } from './student/api';
 import { useEducationWorkspace } from './workspace';
 
@@ -200,6 +201,42 @@ describe('Education response boundary', () => {
       );
     },
   );
+
+  it('creates and moves a private note in the account time zone and rejects malformed notes', async () => {
+    const note = {
+      kind: 'note' as const,
+      title: 'Plan',
+      noteText: 'Text',
+      startsAt: '2026-11-06T09:00:00Z',
+      endsAt: '2026-11-06T10:00:00Z',
+    };
+    const request = vi.mocked(coreAdminHttp.request);
+    request.mockResolvedValueOnce({ ...note, id, location: '' });
+    const saved = await educationApi.createEvent(id, note);
+    const [item] = scheduleItems(
+      {
+        from: header.date,
+        to: header.date,
+        timezone: header.timezone,
+        lessons: [],
+        events: [saved],
+      },
+      { lesson: () => '', event: () => 'Note' },
+    );
+    expect(item).toMatchObject({ category: 'note', detail: 'Text', movable: true });
+    const startsAt = droppedNoteStart(item!, header.timezone, '2026-11-07', 615);
+    expect(startsAt).toBe('2026-11-07T05:15:00.000Z');
+    expect(droppedNoteStart(item!, header.timezone, '2026-11-07')).toBe('2026-11-07T09:00:00.000Z');
+    request.mockResolvedValueOnce({ ...saved, startsAt, endsAt: '2026-11-07T06:15:00.000Z' });
+    await educationApi.moveNote(id, id, saved.startsAt, startsAt);
+    expect(request).toHaveBeenLastCalledWith(`/education/events/${id}/time`, {
+      method: 'PUT',
+      headers: { 'X-Platform-Organization': id },
+      body: { previousStartsAt: saved.startsAt, startsAt },
+    });
+    request.mockResolvedValueOnce({ ...saved, noteText: 123 });
+    await expect(educationApi.createEvent(id, note)).rejects.toBeInstanceOf(ApiResponseError);
+  });
 
   it('sends both civil dates for calendar activity progress and retains the default read', async () => {
     const progress = {

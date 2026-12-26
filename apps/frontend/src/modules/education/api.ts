@@ -556,8 +556,17 @@ export const educationApi = {
     write(`/lessons/${pathId(id)}/cancel`, org, {}, lessonGuard),
   createEvent: (
     org: string,
-    values: { title: string; kind: string; startsAt: string; endsAt: string; location: string },
+    values: {
+      title: string;
+      kind: string;
+      startsAt: string;
+      endsAt: string;
+      location?: string;
+      noteText?: string;
+    },
   ) => write('/events', org, values, eventGuard),
+  moveNote: (org: string, id: string, previousStartsAt: string, startsAt: string) =>
+    write(`/events/${pathId(id)}/time`, org, { previousStartsAt, startsAt }, eventGuard, 'PUT'),
   attendance: (org: string, lessonId: string, studentId: string, status: string) =>
     write(
       `/lessons/${pathId(lessonId)}/participants/${pathId(studentId)}`,

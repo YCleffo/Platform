@@ -34,6 +34,7 @@ let renewalFailure = null;
 let renewalWrites = 0;
 const renewalKeys = [];
 const state = () => ({ billing_profile: profile, subscription_id: subscription.status === 'cancelled' ? null : subscription.id,
+  payment_providers: [{ provider: 'yookassa', currency: 'RUB', publication_id: null, test: true, methods: [{ code: 'bank_card', can_save: true }, { code: 'sbp', can_save: false }] }],
   pending_invoice_id: invoice.status === 'issued' ? invoice.id : null, pending_payment_id: payment.status === 'pending' ? payment.id : null,
   latest_invoice_id: invoice.id, latest_payment_id: payment.id, plan_change_id: change?.status === 'scheduled' ? change.id : null,
   history: { total: 2, limit: 25, offset: 0, items: [
@@ -93,7 +94,7 @@ await context.route('**/api/**', async route => {
       payment_id: payment.id, attempt_id: id(10), provider: 'yookassa', method: 'bank_card', status: 'pending',
       confirmation: checkoutCalls === 1 ? null : { type: 'redirect', url: 'https://provider.example.test/checkout' },
     };
-  } else if (path.endsWith(`/payments/${payment.id}/receipt`)) data = { id: id(12), payment_id: payment.id, type: 'payment', status: 'succeeded', external_receipt_id: 'fixture-only', amount_minor: 3000, currency: 'RUB', created_at: now, completed_at: now, items: [{ description: line.description, quantity: 3, unit_amount_minor: 1000, total_minor: 3000, currency: 'RUB', vat_code: 1, payment_subject: 'service', payment_mode: 'full_payment' }] };
+  } else if (path.endsWith(`/payments/${payment.id}/receipt`)) data = { id: id(12), payment_id: payment.id, refund_id: null, type: 'payment', status: 'succeeded', test: true, seller: null, fiscal: { registered_at: '2026-11-03T03:00:00+03:00', storage_number: '9288000100115785', document_number: '123', attribute: '1234567890', tax_system_code: 1, cashbox_receipt_id: null, qr: 't=20261103T0300&s=30.00&fn=9288000100115785&i=123&fp=1234567890&n=1' }, external_receipt_id: 'fixture-only', amount_minor: 3000, currency: 'RUB', created_at: now, completed_at: now, items: [{ description: line.description, quantity: 3, unit_amount_minor: 1000, total_minor: 3000, currency: 'RUB', vat_code: 1, payment_subject: 'service', payment_mode: 'full_payment' }] };
   else if (path.endsWith(`/payments/${payment.id}/refunds`)) {
     if (request.method() === 'POST') {
       refundPayload = request.postDataJSON(); const item = refundPayload.items[0];
@@ -211,7 +212,22 @@ try {
   await refundDetails.getByText('Fixture seats × 1', { exact: true }).waitFor();
   await refundDetails.getByText(`Receipt ${id(13)} · Pending`, { exact: true }).waitFor();
   states.push('refund detail shows the selected quantity and linked receipt status');
-  await page.getByRole('button', { name: 'Receipt', exact: true }).click(); await page.getByRole('heading', { name: `Receipt ${id(12)}`, exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Receipt', exact: true }).click(); const receipt = page.getByRole('dialog', { name: 'Payment receipt' });
+  await receipt.getByText('Fixture seats').waitFor();
+  await receipt.getByRole('img', { name: /QR code for receipt/ }).waitFor();
+  assert.match(await receipt.innerText(), /9288000100115785/);
+  const exportTask = page.waitForEvent('download');
+  await receipt.getByRole('button', { name: 'Download HTML' }).click();
+  const exported = await exportTask;
+  assert.equal(exported.suggestedFilename(), 'receipt-' + id(12) + '.html');
+  const html = await (await import('node:fs/promises')).readFile(await exported.path(), 'utf8');
+  assert.match(html, /data:font\/woff2;base64,/);
+  assert.match(html, /<h1>Payment receipt<\/h1>/);
+  assert.match(html, /Charges are simulated/);
+  assert.match(html, /@media print/);
+  assert.doesNotMatch(html, /<script|<iframe/);
+  await page.keyboard.press('Escape');
+  await receipt.waitFor({ state: 'hidden' });
   await page.locator('#billing-history-query').fill('zz'); await page.getByRole('button', { name: 'Find', exact: true }).click();
   await page.getByText(/Enter the document number shown/).waitFor();
   await page.locator('#billing-history-query').fill(payment.id.slice(-8)); await page.getByRole('button', { name: 'Find', exact: true }).click();

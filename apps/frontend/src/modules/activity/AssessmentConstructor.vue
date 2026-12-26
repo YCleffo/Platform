@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
-import { ref } from 'vue';
+import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
+import { ref, watch } from 'vue';
 import QuestionBankDrawer from './components/QuestionBankDrawer.vue';
 import type { ActivityItem } from './activityApi';
+import type { AssessmentPluginCode } from './assessmentTypes';
+import { actT } from './activityI18n';
 import { useAssessmentEditorModel } from './composables/useAssessmentEditorModel';
 import { useAssessmentQuestions } from './composables/useAssessmentQuestions';
 import { useAssessmentPersistence } from './composables/useAssessmentPersistence';
@@ -23,11 +26,14 @@ const props = withDefaults(
     organizationId: string;
     showBackButton?: boolean;
     headingLevel?: 1 | 2;
+    pluginCode?: AssessmentPluginCode;
+    suspended?: boolean;
   }>(),
   {
     initialActivity: undefined,
     showBackButton: true,
     headingLevel: 1,
+    pluginCode: 'platform-assessment',
   },
 );
 
@@ -40,8 +46,12 @@ const emit = defineEmits<{
 
 const showVersions = ref(false);
 
-const model = useAssessmentEditorModel({ assessmentId: props.initialActivity?.id });
-const questionActions = useAssessmentQuestions(model.questions, model.isReadOnly);
+const model = useAssessmentEditorModel({
+  assessmentId: props.initialActivity?.id,
+  pluginCode: props.pluginCode,
+});
+const questionActions = useAssessmentQuestions(model.questions, model.isReadOnly, model.quiz);
+const { quiz } = model;
 const persistence = useAssessmentPersistence({
   organizationId: props.organizationId,
   initialActivity: props.initialActivity,
@@ -82,6 +92,7 @@ const {
   showBankDrawer,
   toastMessage,
   errorMessage,
+  invalidQuestionId,
   saveDraft,
   publishTest,
   duplicateAsDraft,
@@ -89,15 +100,25 @@ const {
   importFromBank,
   saveToBank,
 } = persistence;
+watch(
+  () => props.suspended,
+  (suspended) => {
+    if (!suspended) return;
+    showVersions.value = false;
+    showBankDrawer.value = false;
+  },
+);
 </script>
 
 <template>
   <AppPage
+    v-if="!props.suspended"
     width="full"
     :embedded="props.headingLevel === 2"
   >
     <template #header>
       <AssessmentEditorHeader
+        :quiz="quiz"
         :heading-level="props.headingLevel"
         :current-id="currentId"
         :status="status"
@@ -148,6 +169,7 @@ const {
 
     <AssessmentPreviewPane
       v-if="previewMode"
+      :quiz="quiz"
       :title="title"
       :description="description"
       :instructions="instructions"
@@ -157,9 +179,11 @@ const {
     <div
       v-else
       class="edu-editor-layout"
+      :class="{ 'edu-editor-layout--quiz': quiz }"
     >
       <div class="edu-editor-main">
         <AssessmentMetadataForm
+          :quiz="quiz"
           v-model:title="title"
           v-model:description="description"
           v-model:instructions="instructions"
@@ -167,6 +191,8 @@ const {
         />
 
         <AssessmentQuestionList
+          :quiz="quiz"
+          :invalid-question-id="invalidQuestionId"
           :questions="questions"
           :is-read-only="isReadOnly || busy"
           :total-points="totalPoints"
@@ -176,8 +202,13 @@ const {
         />
       </div>
 
-      <aside class="edu-editor-sidebar">
+      <component
+        :is="quiz ? AppDisclosure : 'aside'"
+        class="edu-editor-sidebar"
+        v-bind="quiz ? { label: actT('quizSettings') } : {}"
+      >
         <AssessmentSettingsPanel
+          :quiz="quiz"
           v-model:passing-score-percent="passingScorePercent"
           v-model:time-limit-minutes="timeLimitMinutes"
           v-model:max-attempts="maxAttempts"
@@ -188,10 +219,11 @@ const {
           v-model:open-practice="openPractice"
           :is-read-only="isReadOnly || busy"
         />
-      </aside>
+      </component>
     </div>
 
     <QuestionBankDrawer
+      :question-type="quiz ? 'single_choice' : undefined"
       :open="showBankDrawer"
       :organization-id="props.organizationId"
       @close="showBankDrawer = false"
@@ -216,6 +248,10 @@ const {
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
+}
+
+.edu-editor-layout--quiz {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 @media (max-width: 900px) {

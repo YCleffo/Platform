@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Activity\Application;
 
 use App\Activity\Infrastructure\Plugins\AssessmentActivityPlugin;
+use App\Activity\Infrastructure\Plugins\CpsActivityPlugin;
 use App\Activity\Infrastructure\Plugins\LogicActivityPlugin;
 use App\Activity\Infrastructure\Plugins\MathSprintActivityPlugin;
 use App\Activity\Infrastructure\Plugins\MemoryActivityPlugin;
+use App\Activity\Infrastructure\Plugins\QuizActivityPlugin;
 use App\Activity\Infrastructure\Plugins\TypingActivityPlugin;
 use App\Shared\Application\HttpError;
 
@@ -18,8 +20,11 @@ final class ActivityPluginRegistry
 
     public function __construct()
     {
-        $this->register(new AssessmentActivityPlugin());
+        $assessment = new AssessmentActivityPlugin();
+        $this->register($assessment);
+        $this->register(new QuizActivityPlugin($assessment));
         $this->register(new TypingActivityPlugin());
+        $this->register(new CpsActivityPlugin());
         $this->register(new MathSprintActivityPlugin());
         $this->register(new LogicActivityPlugin());
         $this->register(new MemoryActivityPlugin());

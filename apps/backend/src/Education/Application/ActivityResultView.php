@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Education\Application;
 
 use App\Activity\Application\ActivityPayload;
+use App\Activity\Application\ActivityPluginAvailability;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Safe projection. Callers authorize the student/assignment before reading it. */
 final readonly class ActivityResultView
 {
-    public function __construct(private ConnectionInterface $db) {}
+    public function __construct(private ConnectionInterface $db, private ActivityPluginAvailability $activityPlugins) {}
 
     /** @return array<string, mixed>|null */
     public function forAttempt(string $organizationId, string $attemptId, bool $publishedOnly = false): ?array
@@ -26,7 +27,8 @@ final readonly class ActivityResultView
                AND a.state IN (\'EVALUATED\', \'COMPLETED\', \'EXPIRED\')',
             [':id' => $attemptId, ':org' => $organizationId],
         )->queryOne();
-        if (!is_array($engine) || ($publishedOnly && $engine['resultsPublishedAt'] === null)) {
+        if (!is_array($engine) || ($publishedOnly && $engine['resultsPublishedAt'] === null)
+            || !$this->activityPlugins->isEnabled($organizationId, (string) $engine['pluginCode'])) {
             return null;
         }
         $eval = Input::json($engine['evJson'] ?? []);

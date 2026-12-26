@@ -354,11 +354,12 @@ Table education.events {
   starts_at "timestamp with time zone" [not null]
   ends_at "timestamp with time zone" [not null]
   location "character varying(240)" [not null, default: `''::character varying`]
+  note_text "character varying(4000)" [not null, default: `''::character varying`]
   indexes {
     (organization_id, owner_account_id, starts_at, id) [name: 'events_owner_time', type: btree]
   }
 
-  Note: 'events_check: CHECK (ends_at > starts_at AND ends_at <= (starts_at + \'24:00:00\'::interval))\nevents_ends_at_not_null: NOT NULL ends_at\nevents_id_not_null: NOT NULL id\nevents_kind_check: CHECK (kind::text = ANY (ARRAY[\'meeting\'::character varying, \'birthday\'::character varying, \'other\'::character varying]::text[]))\nevents_kind_not_null: NOT NULL kind\nevents_location_not_null: NOT NULL location\nevents_organization_id_not_null: NOT NULL organization_id\nevents_owner_account_id_not_null: NOT NULL owner_account_id\nevents_owner_person_id_not_null: NOT NULL owner_person_id\nevents_starts_at_not_null: NOT NULL starts_at\nevents_title_check: CHECK (btrim(title::text) <> \'\'::text)\nevents_title_not_null: NOT NULL title\nCREATE INDEX events_owner_time ON education.events USING btree (organization_id, owner_account_id, starts_at, id)'
+  Note: 'events_check: CHECK (ends_at > starts_at AND ends_at <= (starts_at + \'24:00:00\'::interval))\nevents_ends_at_not_null: NOT NULL ends_at\nevents_id_not_null: NOT NULL id\nevents_kind_check: CHECK (kind::text = ANY (ARRAY[\'meeting\'::character varying, \'birthday\'::character varying, \'other\'::character varying, \'note\'::character varying]::text[]))\nevents_kind_not_null: NOT NULL kind\nevents_location_not_null: NOT NULL location\nevents_note_text_check: CHECK (kind::text = \'note\'::text OR note_text::text = \'\'::text)\nevents_note_text_not_null: NOT NULL note_text\nevents_organization_id_not_null: NOT NULL organization_id\nevents_owner_account_id_not_null: NOT NULL owner_account_id\nevents_owner_person_id_not_null: NOT NULL owner_person_id\nevents_starts_at_not_null: NOT NULL starts_at\nevents_title_check: CHECK (btrim(title::text) <> \'\'::text)\nevents_title_not_null: NOT NULL title\nCREATE INDEX events_owner_time ON education.events USING btree (organization_id, owner_account_id, starts_at, id)'
 }
 
 Table education.family_history {

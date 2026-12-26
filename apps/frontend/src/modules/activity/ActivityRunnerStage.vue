@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ActivityAnalytics, ActivityAttempt } from './activityApi';
-import { activityRunnerPlugin } from './activityRunnerPlugins';
+import { activityRunnerPlugin, hasPracticeHistory } from './activityRunnerPlugins';
 
 const props = defineProps<{
   attempt: ActivityAttempt;
@@ -10,10 +10,10 @@ const props = defineProps<{
   saveState: 'idle' | 'saving' | 'saved' | 'offline' | 'conflict' | 'error';
   isOnline: boolean;
   submitting: boolean;
-  typingHistory: Array<Record<string, unknown>>;
-  typingSummary?: ActivityAnalytics['summary'] | null;
-  typingHistoryLoading?: boolean;
-  typingHistoryError?: boolean;
+  practiceHistory: Array<Record<string, unknown>>;
+  practiceSummary?: ActivityAnalytics['summary'] | null;
+  practiceHistoryLoading?: boolean;
+  practiceHistoryError?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -32,22 +32,40 @@ const pluginProps = computed(() => {
     initialAnswers: props.initialAnswers,
     readonly: props.readonly,
   };
-  if (props.attempt.pluginCode === 'platform-typing') {
+  if (hasPracticeHistory(props.attempt.pluginCode)) {
+    const practice = {
+      attempt: props.attempt,
+      readonly: props.readonly,
+      history: props.practiceHistory,
+      summary: props.practiceSummary,
+      historyLoading: props.practiceHistoryLoading,
+      historyError: props.practiceHistoryError,
+      submitting: props.submitting,
+    };
+    if (props.attempt.pluginCode === 'platform-cps') {
+      return { ...practice, isOnline: props.isOnline };
+    }
     return {
+      ...practice,
       ...shared,
       config: props.attempt.config,
-      attempt: props.attempt,
       assigned: Boolean(props.attempt.assignmentId),
-      history: props.typingHistory,
-      summary: props.typingSummary,
-      historyLoading: props.typingHistoryLoading,
-      historyError: props.typingHistoryError,
-      submitting: props.submitting,
     };
   }
   if (props.attempt.pluginCode === 'platform-assessment') {
     return {
       ...shared,
+      saveState: props.saveState,
+      isOnline: props.isOnline,
+      submitting: props.submitting,
+      evaluation: props.attempt.evaluation,
+    };
+  }
+  if (props.attempt.pluginCode === 'platform-quiz') {
+    return {
+      exercise: props.attempt.exercise,
+      progress: props.attempt.quiz,
+      readonly: props.readonly,
       saveState: props.saveState,
       isOnline: props.isOnline,
       submitting: props.submitting,

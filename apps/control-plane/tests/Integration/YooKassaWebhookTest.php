@@ -86,7 +86,7 @@ final class YooKassaWebhookTest extends PaymentTestCase
         [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-saved-card');
         $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'yk-saved-card-create', $this->uuid());
         $provider = $this->yooKassaProviderAccount();
-        $attempt = $this->attemptBeginner()->begin($payment['id'], $provider, 'bank_card', $this->uuid());
+        $attempt = $this->attemptBeginner()->beginOrReuse($payment['id'], $provider, 'bank_card', $this->uuid(), true);
         $providerId = 'yk-saved-card-payment';
         $this->attemptBinder()->bind($attempt['attempt_id'], $providerId);
         $gateway = new FakePaymentProviderGateway();
@@ -113,7 +113,7 @@ final class YooKassaWebhookTest extends PaymentTestCase
         // A subsequent authoritative saved-method snapshot must persist false as a real
         // PostgreSQL boolean and preserve the customer's existing default.
         $recorder = new \ControlPlane\Payment\Application\RecordSavedPaymentMethod($this->connection);
-        $providerAccount = (new \ControlPlane\Payment\Provider\YooKassa\YooKassaProviderAccountLocator($this->connection))->active();
+        $providerAccount = (new \ControlPlane\Payment\Provider\ProviderAccountLocator($this->connection))->active('yookassa');
         $another = new ProviderPayment($providerId, 'succeeded', true, 1000, 'RUB', [], null,
             new \DateTimeImmutable('2026-09-26T12:00:00Z'), new ProviderPaymentMethod('saved-card-2', 'bank_card', true));
         $recorder->record($providerAccount, $another, $attempt['attempt_id']);

@@ -13,7 +13,7 @@ const props = defineProps<{
   date?: string;
   selectable?: boolean;
 }>();
-const emit = defineEmits<{ select: [day: string] }>();
+const emit = defineEmits<{ select: [day: string]; open: [item: AppCalendarItem] }>();
 const { locale: applicationLocale } = useI18n();
 const locale = computed(() => props.locale ?? applicationLocale.value);
 const groups = computed(() =>
@@ -63,7 +63,9 @@ const dayLabel = (day: string) =>
           </time>
           <div class="app-calendar-agenda__body">
             <component
-              :is="item.to ? 'RouterLink' : 'span'"
+              :is="item.to ? 'RouterLink' : 'button'"
+              :type="item.to ? undefined : 'button'"
+              @click="!item.to && emit('open', item)"
               :id="`event-${item.id}`"
               :to="item.to"
               class="app-calendar-agenda__title"
@@ -75,7 +77,7 @@ const dayLabel = (day: string) =>
               class="app-calendar-agenda__meta"
             >
               <span v-if="item.label">{{ item.label }}</span>
-              <span v-if="item.detail">{{ item.detail }}</span>
+              <span v-if="item.detail && !item.movable">{{ item.detail }}</span>
               <span v-if="item.location">{{ item.location }}</span>
             </p>
           </div>
@@ -149,7 +151,15 @@ const dayLabel = (day: string) =>
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-a.app-calendar-agenda__title:hover {
+button.app-calendar-agenda__title {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: start;
+  justify-self: start;
+}
+.app-calendar-agenda__title:hover {
   text-decoration: underline;
 }
 .app-calendar-agenda__item[data-calendar-tone='neutral'] {

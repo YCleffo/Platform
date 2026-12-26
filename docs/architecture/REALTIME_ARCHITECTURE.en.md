@@ -27,6 +27,13 @@ Live delivery and history replay on a `user:` channel check module availability 
 | `storage.file.changed` | Storage | Student documents |
 | `classroom.device.updated`, `classroom.session.updated` | Device Management | Computer list and details |
 | `activity.*` | Activity | Assignments and execution |
+| `activity.modules.changed` | Activity | Catalog and learning views of the current organization |
+| `activity.mafia.lobbies.changed` | Activity | Open online lobbies |
+| `game.updated` | Activity | The host and participants of a Mafia game |
+
+The `org:<organizationId>` channel carries `activity.modules.changed` with `code` and `enabled`. Delivery and replay require `activity.use`. The client reloads the catalog for the current user.
+
+The `game:<gameId>` channel requires an authorized host or seat in the current game. `game.updated` carries only `gameId` and `revision`. A vote notifies its author and the host. The client calls `GET /api/activity/mafia/games/{id}` for a private snapshot after subscription acknowledgement, on a newer revision and after reconnect. Revocation clears the snapshot and stops replay. Tabs of the same session and organization share subscription acknowledgements and revocations.
 
 Before live delivery or replay on `user:`, the resource owner checks current access to the assignment, student file, computer or session. Moving a file to trash still invalidates its owner's list. Events do not carry the file content. For a room channel, Chat checks the message belongs to that room and remains visible to the reader. Hidden events neither consume a page slot nor interrupt other deliveries.
 

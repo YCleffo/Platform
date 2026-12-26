@@ -187,6 +187,16 @@ export function createAppRouter(
                 name: 'operator-catalog',
                 component: () => import('@/modules/commercial/operator/OperatorCatalogView.vue'),
               },
+              {
+                path: 'payments',
+                name: 'operator-payments',
+                component: () => import('@/modules/commercial/operator/OperatorPaymentsView.vue'),
+              },
+              {
+                path: 'analytics',
+                name: 'operator-analytics',
+                component: () => import('@/modules/commercial/operator/OperatorAnalyticsView.vue'),
+              },
             ],
           },
           {
@@ -258,6 +268,29 @@ export function createAppRouter(
                 name: 'universal-activities',
                 meta: { workspaceTool: true },
                 component: () => import('@/modules/activity/ActivityCatalogView.vue'),
+              },
+              {
+                path: '/activities/modules',
+                name: 'activity-modules',
+                component: () => import('@/modules/activity/ActivityModulesView.vue'),
+                meta: { workspaceTool: true, primaryNavigation: 'universal-activities' },
+              },
+              {
+                path: '/activities/mafia',
+                name: 'activity-mafia',
+                component: () => import('@/modules/activity/mafia/MafiaLobbyView.vue'),
+                meta: { workspaceTool: true, primaryNavigation: 'universal-activities' },
+              },
+              {
+                path: '/activities/mafia/:gameId',
+                name: 'activity-mafia-game',
+                component: () => import('@/modules/activity/mafia/MafiaGameView.vue'),
+                props: true,
+                meta: {
+                  hideMobileBottomNavigation: true,
+                  workspaceTool: true,
+                  primaryNavigation: 'universal-activities',
+                },
               },
               {
                 path: '/activities/studio',
@@ -441,6 +474,12 @@ export function createAppRouter(
               ]
             : []),
           { path: '', name: 'catalog', component: CatalogView },
+          {
+            path: 'legal/:id?/:document?',
+            name: 'legal',
+            component: () => import('@/modules/commercial/legal/LegalView.vue'),
+            meta: { primaryNavigation: 'catalog' },
+          },
           {
             path: 'plans',
             name: 'plans',

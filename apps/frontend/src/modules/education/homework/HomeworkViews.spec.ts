@@ -2,13 +2,16 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, reactive, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
+import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { ApiError, NetworkError } from '@/shared/api/errors';
 import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
+import { actT } from '@/modules/activity/activityI18n';
 import ActivityRunnerView from '@/modules/activity/ActivityRunnerView.vue';
 import { i18n } from '@/shared/i18n';
 import type { Group, Page } from '../educationTypes';
 import { educationApi } from '../api';
 import { studentSession } from '../student/session';
+import { studentPortalApi } from '../student/api';
 import { homeworkApi, type HomeworkAnswer, type SubmissionState } from './api';
 import StudentHomeworkView from './StudentHomeworkView.vue';
 import HomeworkReviewView from './HomeworkReviewView.vue';
@@ -31,6 +34,7 @@ vi.mock('./api', () => ({
     answer: vi.fn(),
     review: vi.fn(),
     create: vi.fn(),
+    update: vi.fn(),
     attachActivity: vi.fn(),
   },
 }));
@@ -130,6 +134,35 @@ function answer(status: SubmissionState = 'IN_PROGRESS'): HomeworkAnswer {
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(realtimeClient, 'subscribe').mockReturnValue(() => {});
+  const codes = [
+    'platform-typing',
+    'platform-logic',
+    'platform-assessment',
+    'platform-math-sprint',
+  ];
+  vi.spyOn(activityApi, 'listModules').mockResolvedValue({
+    items: codes.map((code) => ({ code, enabled: true, available: true })),
+    canManage: false,
+  });
+  vi.spyOn(studentPortalApi, 'activities').mockResolvedValue({
+    items: codes.map((code, index) => ({
+      id: id.slice(0, -1) + (index + 1),
+      code,
+      enabled: true,
+      name: code,
+      kind:
+        code === 'platform-typing'
+          ? 'typing'
+          : code === 'platform-assessment'
+            ? 'test'
+            : 'web-game',
+      contractVersion: 1,
+      config: {},
+      metrics: [],
+      requiredPermission: 'education.activities.use',
+    })),
+  });
   state.route = reactive({ params: { id }, query: {} });
   state.workspace = reactive({
     organizationId: org,
@@ -155,6 +188,32 @@ afterEach(() => {
 });
 
 describe('Homework learner view', () => {
+  it('preserves a disabled trainer assignment without offering a runner or a submission', async () => {
+    const result = answer();
+    result.assignment.type = 'typing';
+    result.assignment.activityCode = 'platform-typing';
+    result.recipient.activityId = 'assigned-material';
+    result.recipient.activityAssignmentId = 'task';
+    result.submission.activityResult = {
+      attemptId: 'old-attempt',
+      wpm: 56,
+      accuracy: 98,
+      errors: 2,
+      passed: true,
+    };
+    vi.mocked(homeworkApi.studentDetail).mockResolvedValue(result);
+    vi.mocked(studentPortalApi.activities).mockResolvedValueOnce({ items: [] });
+    const wrapper = open(StudentHomeworkView);
+    await flushPromises();
+    expect(wrapper.text()).toContain(result.assignment.title);
+    expect(wrapper.text()).toContain('education.platformTyping');
+    expect(wrapper.text()).toContain(actT('activityUnavailable'));
+    expect(wrapper.text()).not.toContain('education.homeworkRunActivity');
+    expect(wrapper.text()).not.toContain('education.homeworkSubmit');
+    expect(wrapper.findComponent(ActivityRunnerView).exists()).toBe(false);
+    expect(homeworkApi.attachActivity).not.toHaveBeenCalled();
+  });
+
   it('uses the entity page and shared assignment information for the learner', async () => {
     const wrapper = open(StudentHomeworkView);
     await flushPromises();
@@ -286,6 +345,52 @@ describe('Homework learner view', () => {
 });
 
 describe('Homework teacher form', () => {
+  it('keeps the original assessment selection in a saved draft when that module is disabled', async () => {
+    const assignment = answer().assignment;
+    assignment.status = 'DRAFT';
+    assignment.type = 'activity';
+    assignment.activityCode = 'platform-assessment';
+    assignment.activityConfig = { assessmentId: 'existing-test', timeLimitSeconds: 1200 };
+    const original = structuredClone(assignment);
+    const page = { items: [], limit: 50, offset: 0, nextOffset: null };
+    vi.spyOn(educationApi, 'groups').mockResolvedValue({
+      ...page,
+      items: [{ id, name: 'Group', archivedAt: null }],
+    });
+    vi.spyOn(educationApi, 'groupStudents').mockResolvedValue(page);
+    vi.spyOn(educationApi, 'schedule').mockImplementation(async (_, from, to) => ({
+      from,
+      to,
+      timezone: 'UTC',
+      lessons: [],
+      events: [],
+    }));
+    vi.mocked(activityApi.listModules).mockResolvedValueOnce({
+      items: [
+        { code: 'platform-assessment', enabled: false, available: true },
+        { code: 'platform-logic', enabled: true, available: true },
+      ],
+      canManage: false,
+    });
+    const list = vi.spyOn(activityApi, 'listActivities');
+    const wrapper = mount(HomeworkForm, {
+      props: { assignment },
+      global: { plugins: [i18n], stubs },
+    });
+    wrappers.push(wrapper);
+    await flushPromises();
+    expect(
+      wrapper.get<HTMLSelectElement>('select:has(option[value="platform-assessment"])').element
+        .value,
+    ).toBe('platform-assessment');
+    expect(wrapper.find('option[value="platform-typing"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain(actT('activityUnavailable'));
+    await wrapper.get('form').trigger('submit');
+    expect(list).not.toHaveBeenCalled();
+    expect(homeworkApi.update).not.toHaveBeenCalled();
+    expect(assignment).toEqual(original);
+  });
+
   it('drops individual recipients from the prior roster when switching to a group', async () => {
     const previousStudent = '01900000-0000-7000-8000-000000000003';
     (state.route as { query: object }).query = { studentId: previousStudent };

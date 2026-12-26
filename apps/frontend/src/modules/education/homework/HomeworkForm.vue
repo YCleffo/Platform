@@ -23,7 +23,8 @@ import { useEducationWorkspace } from '../workspace';
 import { useEducationI18n } from '../i18n';
 import { useEducationFeedback } from '../resources';
 import ActivityConfigFields from '../ActivityConfigFields.vue';
-import { defaultActivityConfig, homeworkActivities } from '../activityTypes';
+import { defaultActivityConfig, homeworkActivities, homeworkActivityCode } from '../activityTypes';
+import { useTeacherActivityCatalog } from '../activityCatalog';
 import {
   homeworkApi,
   type HomeworkAssignment,
@@ -40,6 +41,7 @@ const workspace = useEducationWorkspace(),
   route = useRoute();
 const { t, locale } = useEducationI18n(),
   { issue, stateError } = useEducationFeedback();
+const catalog = useTeacherActivityCatalog();
 const pickedGroup = ref<Group | null>(null);
 const timezone = computed(() => workspace.header?.timezone ?? workspace.context?.timezone ?? 'UTC');
 const lessonDate = ref(
@@ -123,26 +125,48 @@ const lessonChoice = computed({
     form.lessonId = String(value) || null;
   },
 });
-const gameChoice = computed({
-  get: () => form.activityCode ?? 'platform-typing',
-  set: (value: string | string[]) => {
-    form.activityCode = String(value);
-    form.activityConfig = defaultActivityConfig(String(value));
-  },
-});
-const gameOptions = computed(() =>
-  homeworkActivities.map(({ code, label }) => ({ value: code, label: t(label) })),
+const activity = computed(() => form.type === 'typing' || form.type === 'activity');
+const activityCode = computed(() => homeworkActivityCode(form));
+const activityAvailable = computed(() => !activity.value || catalog.has(activityCode.value ?? ''));
+const games = computed(() => homeworkActivities.filter(({ code }) => catalog.has(code)));
+const typeOptions = computed(() =>
+  (['text', 'files', 'typing', 'activity'] as const)
+    .map((value) => ({
+      value,
+      label: t(`education.homework${value[0]!.toUpperCase()}${value.slice(1)}`),
+      disabled:
+        (value === 'typing' && !catalog.has('platform-typing')) ||
+        (value === 'activity' && !games.value.length),
+    }))
+    .filter((option) => !option.disabled || option.value === form.type),
 );
-watch(
-  () => form.type,
-  (value) => {
-    if (value === 'typing') {
-      form.activityCode = 'platform-typing';
-      form.activityConfig = defaultActivityConfig('platform-typing');
+const gameOptions = computed(() =>
+  homeworkActivities
+    .filter(({ code }) => catalog.has(code) || code === form.activityCode)
+    .map(({ code, label }) => ({ value: code, label: t(label), disabled: !catalog.has(code) })),
+);
+function chooseGame(code: string): void {
+  if (!catalog.has(code)) return;
+  form.activityCode = code;
+  form.activityConfig = defaultActivityConfig(code);
+}
+const gameChoice = computed({
+  get: () => form.activityCode ?? '',
+  set: (value: string | string[]) => chooseGame(String(value)),
+});
+const typeChoice = computed({
+  get: () => form.type,
+  set: (value: string | string[]) => {
+    const option = typeOptions.value.find((item) => item.value === value);
+    if (!option || option.disabled || option.value === form.type) return;
+    form.type = option.value;
+    if (option.value === 'typing') chooseGame('platform-typing');
+    else if (option.value === 'activity' && !catalog.has(form.activityCode ?? '')) {
+      const code = games.value[0]?.code;
+      if (code) chooseGame(code);
     }
   },
-  { flush: 'sync' },
-);
+});
 const editable = computed(() => !props.assignment || props.assignment.status === 'DRAFT');
 const linkedLessonId = computed(() => {
   const id = props.assignment ? props.assignment.lessonId : queryLessonId;
@@ -227,9 +251,9 @@ const {
   () => workspace.organizationId,
   () => props.assignment?.id ?? 'new',
 );
-const activity = computed(() => form.type === 'typing' || form.type === 'activity');
 async function save(): Promise<void> {
   localError.value = '';
+  if (!activityAvailable.value) return;
   let deadline: string | null = null;
   try {
     deadline = dueLocal.value ? zonedDateTimeToIso(dueLocal.value, timezone.value) : null;
@@ -258,11 +282,7 @@ async function save(): Promise<void> {
     title: form.title.trim(),
     dueAt: deadline,
     maxAttempts: Number(form.maxAttempts),
-    activityCode: activity.value
-      ? form.type === 'typing'
-        ? 'platform-typing'
-        : (form.activityCode ?? 'platform-typing')
-      : null,
+    activityCode: activityCode.value,
     activityConfig: {
       ...form.activityConfig,
       maxAttempts: Number(form.maxAttempts),
@@ -304,7 +324,7 @@ async function save(): Promise<void> {
         : localError || (actionError ? issue(actionError) : null)
     "
     :submitting="busy"
-    :submit-disabled="uncertain || groupUnresolved || lessonUnresolved"
+    :submit-disabled="uncertain || groupUnresolved || lessonUnresolved || !activityAvailable"
     :submit-label="t('education.save')"
     :cancel-label="t('education.back')"
     @submit="save"
@@ -339,16 +359,19 @@ async function save(): Promise<void> {
       :disabled="busy"
     />
     <AppDropdown
-      v-model="form.type"
+      v-model="typeChoice"
       :label="t('education.homeworkType')"
       show-label
       :disabled="busy || (!!assignment && assignment.status !== 'DRAFT')"
-      :options="
-        (['text', 'files', 'typing', 'activity'] as const).map((value) => ({
-          value,
-          label: t(`education.homework${value[0]!.toUpperCase()}${value.slice(1)}`),
-        }))
-      "
+      :options="typeOptions"
+    />
+    <AppContentState
+      v-if="catalog.error.value || (!catalog.items.value && catalog.loading.value)"
+      :loading="catalog.loading.value"
+      v-bind="stateError(catalog.error.value)"
+      compact
+      retry
+      @retry="catalog.refresh"
     />
     <p class="app-secondary-text">{{ t('education.homeworkRecipientHint') }}</p>
     <EducationGroupPicker
@@ -452,12 +475,19 @@ async function save(): Promise<void> {
         :disabled="busy || (!!assignment && assignment.status !== 'DRAFT')"
       />
       <ActivityConfigFields
+        v-if="activityAvailable"
         v-model="form.activityConfig"
         assignment
         external-attempt-limit
-        :activity-code="form.activityCode ?? 'platform-typing'"
+        :activity-code="activityCode ?? undefined"
         :disabled="busy || (!!assignment && assignment.status !== 'DRAFT')"
       />
+      <p
+        v-else-if="catalog.items.value"
+        role="status"
+      >
+        {{ actT('activityUnavailable') }}
+      </p>
       <AppInput
         id="homework-attempts"
         v-model="form.maxAttempts"

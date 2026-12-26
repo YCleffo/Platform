@@ -1,5 +1,9 @@
 import { computed, ref } from 'vue';
-import type { AssessmentQuestion, QuestionType } from '@/modules/activity/assessmentTypes';
+import type {
+  AssessmentPluginCode,
+  AssessmentQuestion,
+  QuestionType,
+} from '@/modules/activity/assessmentTypes';
 import { assessmentMedia } from '../assessmentMedia';
 import { nextId } from './useAssessmentQuestions';
 
@@ -9,22 +13,25 @@ export type GradingPolicy = 'highest' | 'latest' | 'average';
 
 export interface AssessmentEditorModelOptions {
   assessmentId?: string;
+  pluginCode?: AssessmentPluginCode;
 }
 
 export function useAssessmentEditorModel(options: AssessmentEditorModelOptions) {
+  const pluginCode = options.pluginCode ?? 'platform-assessment';
+  const quiz = pluginCode === 'platform-quiz';
   const currentId = ref<string | undefined>(options.assessmentId);
   const title = ref('');
   const description = ref('');
   const instructions = ref('');
   const status = ref<AssessmentStatus>('DRAFT');
   const versionNumber = ref<number>(1);
-  const openPractice = ref(false);
+  const openPractice = ref(quiz);
   const passingScorePercent = ref(60);
-  const timeLimitMinutes = ref<number | null>(30);
-  const maxAttempts = ref(1);
+  const timeLimitMinutes = ref<number | null>(quiz ? null : 30);
+  const maxAttempts = ref(quiz ? 0 : 1);
   const shuffleQuestions = ref(false);
-  const shuffleOptions = ref(false);
-  const revealAnswersPolicy = ref<RevealAnswersPolicy>('after_grading');
+  const shuffleOptions = ref(quiz);
+  const revealAnswersPolicy = ref<RevealAnswersPolicy>(quiz ? 'immediate' : 'after_grading');
   const gradingPolicy = ref<GradingPolicy>('highest');
   const questions = ref<AssessmentQuestion[]>([]);
   const initialSnapshot = ref('');
@@ -94,6 +101,9 @@ export function useAssessmentEditorModel(options: AssessmentEditorModelOptions) 
       id: String(raw.id ?? nextId('q')),
       type,
       prompt,
+      ...(quiz
+        ? { topic: typeof raw.topic === 'string' ? raw.topic : '', final: raw.final === true }
+        : {}),
       media: assessmentMedia(content.media ?? raw.media),
       points,
       options,
@@ -132,6 +142,8 @@ export function useAssessmentEditorModel(options: AssessmentEditorModelOptions) 
   }
 
   return {
+    pluginCode,
+    quiz,
     currentId,
     title,
     description,

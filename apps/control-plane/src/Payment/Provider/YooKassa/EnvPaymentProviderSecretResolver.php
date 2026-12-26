@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace ControlPlane\Payment\Provider\YooKassa;
 
 use ControlPlane\Payment\Provider\PaymentProviderSecretResolver;
+use ControlPlane\Payment\Provider\ProviderAccount;
 
 final class EnvPaymentProviderSecretResolver implements PaymentProviderSecretResolver
 {
-    public function resolve(string $secretRef): string
+    public function resolve(ProviderAccount $account): string
     {
-        $name = self::environmentName($secretRef);
+        $name = self::environmentName($account->secretRef);
         $secret = $_SERVER[$name] ?? $_ENV[$name] ?? getenv($name);
         if (!is_string($secret) || $secret === '') {
             throw new \DomainException('Payment provider credentials are not configured.');

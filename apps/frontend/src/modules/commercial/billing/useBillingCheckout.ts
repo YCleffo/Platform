@@ -73,8 +73,10 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
   const selectedPriceId = ref('');
   let appliedPrice: string | null = null;
   const quantity = ref(1);
-  const checkoutMethod = ref<'bank_card' | 'sbp'>('bank_card');
+  const checkoutProvider = ref('');
+  const checkoutMethod = ref('');
   const savePaymentMethod = ref(false);
+  const acceptOffer = ref(false);
   const checkoutResult = ref<CheckoutNotice | null>(null);
   const changeTargetPriceId = ref('');
   const changeQuantity = ref(1);
@@ -138,6 +140,56 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
     return null;
   });
 
+  const availableProviders = computed(() => {
+    const currency =
+      pendingPayment.value?.currency ??
+      (billingState.value?.pending_invoice_id
+        ? lastInvoice.value?.currency
+        : selectedPrice.value?.currency);
+    return (billingState.value?.payment_providers ?? []).filter(
+      (item) => item.currency === currency,
+    );
+  });
+  const chosenProvider = computed(() =>
+    availableProviders.value.find((item) => item.provider === checkoutProvider.value),
+  );
+  const availableMethods = computed(() => chosenProvider.value?.methods ?? []);
+  const currentMethod = computed(() =>
+    availableMethods.value.find((item) => item.code === checkoutMethod.value),
+  );
+  const canCheckout = computed(
+    () =>
+      hasPendingAttempt.value ||
+      (currentMethod.value !== undefined &&
+        (!chosenProvider.value?.publication_id || acceptOffer.value)),
+  );
+  watch(
+    availableProviders,
+    (providers) => {
+      if (!providers.some((item) => item.provider === checkoutProvider.value)) {
+        checkoutProvider.value = providers[0]?.provider ?? '';
+      }
+    },
+    { immediate: true, flush: 'sync' },
+  );
+  watch(
+    availableMethods,
+    (methods) => {
+      if (!methods.some((item) => item.code === checkoutMethod.value)) {
+        checkoutMethod.value = methods[0]?.code ?? '';
+      }
+    },
+    { immediate: true, flush: 'sync' },
+  );
+  watch(
+    [checkoutProvider, checkoutMethod, () => chosenProvider.value?.publication_id],
+    () => {
+      savePaymentMethod.value = false;
+      acceptOffer.value = false;
+    },
+    { flush: 'sync' },
+  );
+
   const planChangeRequested = computed(
     () => planChange.value !== null && planChange.value.status !== 'cancelled',
   );
@@ -176,27 +228,37 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
   // attempt must keep its method and key across retries of any entry point.
   async function checkoutPayment(account: string, payment: Payment): Promise<void> {
     const active = payment.attempts.find((attempt) => attempt.status === 'pending');
+    const provider = active?.provider ?? checkoutProvider.value;
     const method = active?.method_type ?? checkoutMethod.value;
-    if (payment.status !== 'pending' || (method !== 'bank_card' && method !== 'sbp')) {
+    if (payment.status !== 'pending') {
       checkoutResult.value = { payment_id: payment.id, status: payment.status, confirmation: null };
       return;
     }
     const terminal = payment.attempts
       .filter((attempt) => attempt.status === 'cancelled' || attempt.status === 'failed')
       .map((attempt) => attempt.id);
-    const target = JSON.stringify([account, payment.id, method, terminal]);
+    const providerOptions = billingState.value?.payment_providers.find(
+      (item) => item.provider === provider && item.currency === payment.currency,
+    );
+    const selected = providerOptions?.methods.find((item) => item.code === method);
+    if (!active && !selected) throw new Error(translate('billing.noCheckoutMethods'));
+    const publication = active ? active.publication_id : providerOptions?.publication_id;
+    if (!active && publication && !acceptOffer.value)
+      throw new Error(translate('billing.offerRequired'));
+    const target = JSON.stringify([account, payment.id, provider, method, terminal, publication]);
     const save =
-      method === 'bank_card' &&
-      (active ? request?.target === target && request.save : savePaymentMethod.value);
+      active?.save_payment_method ?? (selected?.can_save === true && savePaymentMethod.value);
     if (request?.target !== target || request.save !== save) {
       request = { target, key: createIdempotencyKey(), save };
     }
     checkoutResult.value = await billingApi.checkout(
       account,
       payment.id,
+      provider,
       method,
       save,
       request.key,
+      publication,
     );
     if (checkoutResult.value.status === 'cancelled') request = null;
   }
@@ -204,6 +266,7 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
   async function startSubscription(): Promise<void> {
     if (
       !canManage.value ||
+      (selectedPrice.value?.amount_minor !== 0 && !canCheckout.value) ||
       (subscription.value?.status !== 'draft' && selectedPrice.value === null) ||
       quantity.value < 1
     ) {
@@ -403,8 +466,10 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
     checkoutFlow.value = null;
     invoiceFlow.value = null;
     request = null;
-    checkoutMethod.value = 'bank_card';
+    checkoutProvider.value = '';
+    checkoutMethod.value = '';
     savePaymentMethod.value = false;
+    acceptOffer.value = false;
     planChangeKey.value = null;
     checkoutResult.value = null;
     appliedPrice = null;
@@ -417,8 +482,12 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
   return {
     selectedPriceId,
     quantity,
+    availableProviders,
+    canCheckout,
+    checkoutProvider,
     checkoutMethod,
     savePaymentMethod,
+    acceptOffer,
     checkoutMessage,
     hasPendingAttempt,
     retryAfterDecline,

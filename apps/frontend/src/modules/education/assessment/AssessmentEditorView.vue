@@ -10,6 +10,7 @@ import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { useI18n } from 'vue-i18n';
 import type { ActivityItem } from '@/modules/activity/activityApi';
 import { useEducationWorkspace } from '../workspace';
+import { useTeacherActivityCatalog } from '../activityCatalog';
 
 const props = defineProps<{
   assessmentId?: string;
@@ -24,6 +25,8 @@ const emit = defineEmits<{
 const route = useRoute();
 const router = useRouter();
 const workspace = useEducationWorkspace();
+const catalog = useTeacherActivityCatalog();
+const available = computed(() => catalog.has('platform-assessment'));
 const { t } = useI18n();
 
 const resolvedId = computed<string | undefined>(() => {
@@ -32,10 +35,11 @@ const resolvedId = computed<string | undefined>(() => {
   return typeof param === 'string' && param !== '' ? param : undefined;
 });
 const { organization, source, denied } = useActivityEditorSource(
-  () => workspace.organizationId,
+  () => (available.value ? workspace.organizationId : ''),
   () => resolvedId.value,
   'platform-assessment',
 );
+const error = computed(() => catalog.error.value ?? source.error.value);
 
 function handleSaved(item: ActivityItem): void {
   emit('saved', item);
@@ -67,16 +71,18 @@ function handleCancel(): void {
 
 <template>
   <AppPage
-    v-if="denied || !source.data.value"
-    :loading="source.loading.value"
-    :error-kind="denied ? 'access-denied' : resolvePageErrorKind(source.error.value)"
-    :error="
-      source.error.value && !denied
-        ? resolveErrorMessage(source.error.value, actT('loadError'))
-        : null
+    v-if="denied || !available || !source.data.value"
+    :loading="source.loading.value || (!available && catalog.loading.value)"
+    :error-kind="denied ? 'access-denied' : resolvePageErrorKind(error)"
+    :error="error && !denied ? resolveErrorMessage(error, actT('loadError')) : null"
+    :empty="
+      !workspace.organizationId
+        ? t('workspace.noOrganization')
+        : !available && !catalog.loading.value && !error
+          ? actT('activityUnavailable')
+          : null
     "
-    :empty="!organization ? t('workspace.noOrganization') : null"
-    @retry="source.refresh"
+    @retry="catalog.error.value ? catalog.refresh() : source.refresh()"
   >
     <template #header>
       <AppPageHeader :title="resolvedId ? actT('editAssessment') : actT('createAssessment')" />

@@ -7,6 +7,7 @@ import PlanCard from './PlanCard.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 
 const { plans, loading, errorMessage, load } = usePlanCatalog();
 const planTarget = usePlanTarget();
@@ -49,5 +50,11 @@ const offers = computed(() => latestPlans(plans.value));
         :comparable="offers.length > 1"
       />
     </div>
+    <AppButton
+      variant="text"
+      :to="{ name: 'legal' }"
+    >
+      {{ $t('billing.legal') }}
+    </AppButton>
   </AppCollectionPage>
 </template>

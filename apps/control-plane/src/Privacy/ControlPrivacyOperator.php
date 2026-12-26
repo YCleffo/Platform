@@ -11,12 +11,13 @@ final readonly class ControlPrivacyOperator
 {
     public function __construct(private Connection $connection) {}
 
-    public function isAuthorized(string $userId): bool
+    public function isAuthorized(string $userId, bool $lock = false): bool
     {
-        return $this->connection->fetchOne(<<<'SQL'
+        $sql = <<<'SQL'
 SELECT 1 FROM commercial.privacy_operators o JOIN commercial.control_users u ON u.id = o.control_user_id
 WHERE o.control_user_id = ? AND o.authorization_reference <> '' AND u.status = 'active' AND u.archived_at IS NULL LIMIT 1
-SQL, [$userId]) !== false;
+SQL;
+        return $this->connection->fetchOne($sql . ($lock ? ' FOR SHARE OF o, u' : ''), [$userId]) !== false;
     }
 
     public function assertAuthorized(string $userId): void

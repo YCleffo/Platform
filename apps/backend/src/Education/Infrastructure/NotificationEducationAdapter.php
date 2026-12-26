@@ -6,6 +6,7 @@ namespace App\Education\Infrastructure;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Time\Application\ClockInterface;
+use App\Education\Application\AchievementService;
 use App\Education\Application\EducationAccess;
 use App\Education\Application\EducationError;
 use App\Education\Application\ParentScope;
@@ -20,6 +21,7 @@ final readonly class NotificationEducationAdapter implements NotificationEducati
         private WorkspaceEducationRows $rows,
         private ConnectionInterface $db,
         private ClockInterface $clock,
+        private AchievementService $achievements,
     ) {}
 
     public function pendingInvitation(ParentScope $parent, string $eventKey): bool
@@ -66,14 +68,10 @@ final readonly class NotificationEducationAdapter implements NotificationEducati
         if (isset($resources['achievement'])) {
             $excluded = $this->access->resourceExclusions($student, 'achievement');
             if ($excluded !== null) {
-                /** @var list<string> $awards */
-                $awards = $this->db->createCommand(
-                    'SELECT id::text FROM education.achievement_unlocks
-                     WHERE organization_id=CAST(:org AS uuid) AND student_id=CAST(:student AS uuid) AND revoked_at IS NULL
-                       AND id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))::uuid)',
-                    [':org' => $organization, ':student' => $student->studentId,
-                        ':ids' => json_encode($resources['achievement'], JSON_THROW_ON_ERROR)],
-                )->queryColumn();
+                $awards = array_column(
+                    $this->achievements->availableUnlocks($organization, $student->studentId, $resources['achievement']),
+                    'id',
+                );
                 $visible['achievement'] = array_values(array_diff($awards, $excluded));
             }
         }

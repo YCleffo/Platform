@@ -8,6 +8,8 @@ use App\Activity\Application\ActivityPluginInterface;
 use App\Activity\Application\ActivityPluginRegistry;
 use App\Education\Application\ActivityCode;
 use App\Education\Application\EducationError;
+use App\Shared\Application\HttpError;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /** Tests canonical Universal Activity Engine plugins & Education config adapter validation. */
@@ -23,7 +25,7 @@ final class ActivityPluginTest extends TestCase
     public function testCanonicalPluginsAreRegistered(): void
     {
         $codes = array_column($this->registry->describeAll(), 'code');
-        foreach (['platform-typing', 'platform-logic', 'platform-math-sprint', 'platform-memory', 'platform-assessment'] as $code) {
+        foreach (['platform-typing', 'platform-cps', 'platform-logic', 'platform-math-sprint', 'platform-memory', 'platform-assessment'] as $code) {
             $this->assertTrue($this->registry->has($code));
             $this->assertInstanceOf(ActivityPluginInterface::class, $this->registry->get($code));
             $this->assertContains($code, $codes);
@@ -104,6 +106,70 @@ final class ActivityPluginTest extends TestCase
             $this->assertSame($mode, $result['metrics']['mode']);
             $this->assertSame(0, \App\Activity\Application\TypingIncentive::award(1, $result));
         }
+    }
+
+    public function testCpsUsesServerGoalsAndScoresOnlyTheSubmittedMeasurement(): void
+    {
+        $plugin = $this->registry->get('platform-cps');
+        self::assertSame(['mode' => 'time', 'target' => 5], $plugin->defaultConfig());
+        $exercise = $plugin->generateExercise([], 1);
+        self::assertSame($exercise, $plugin->generateExercise([], 2));
+        $time = $plugin->evaluate([], $exercise, [
+            'answers' => ['clicks' => 36, 'elapsedMs' => 5000],
+        ], ['cps' => 100, 'telemetryVerified' => true, 'clicks' => 1000]);
+        self::assertFalse($time['telemetryVerified']);
+        self::assertSame(7.2, $time['metrics']['cps']);
+        self::assertSame(72.0, $time['percentage']);
+        self::assertTrue($time['passed']);
+        $clicks = $plugin->generateExercise(['mode' => 'clicks', 'target' => 25], 2);
+        $fast = $plugin->evaluate([], $clicks, ['answers' => ['clicks' => 25, 'elapsedMs' => 1800]]);
+        self::assertSame(13.89, $fast['metrics']['cps']);
+        self::assertSame(10.0, $fast['rawScore']);
+        self::assertSame(100.0, $fast['percentage']);
+        $slow = $plugin->evaluate([], $clicks, ['answers' => ['clicks' => 25, 'elapsedMs' => 5000]]);
+        self::assertSame(5.0, $slow['metrics']['cps']);
+        self::assertFalse($slow['passed']);
+    }
+
+    public static function invalidCpsGoals(): iterable
+    {
+        yield 'time count' => [['mode' => 'time', 'target' => 200]];
+        yield 'clicks seconds' => [['mode' => 'clicks', 'target' => 5]];
+        yield 'unknown mode' => [['mode' => 'custom', 'target' => 10]];
+        yield 'fractional seconds' => [['mode' => 'time', 'target' => 1.5]];
+        yield 'numeric string' => [['mode' => 'time', 'target' => '5']];
+    }
+
+    #[DataProvider('invalidCpsGoals')]
+    public function testCpsRejectsInvalidGoals(array $config): void
+    {
+        $this->expectException(HttpError::class);
+        $this->expectExceptionMessage('invalid_input');
+        $this->registry->get('platform-cps')->generateExercise($config, 1);
+    }
+
+    public static function invalidCpsAnswers(): iterable
+    {
+        yield 'empty' => ['time', []];
+        yield 'wrong elapsed time' => ['time', ['clicks' => 17, 'elapsedMs' => 4999]];
+        yield 'too many clicks' => ['time', ['clicks' => 501, 'elapsedMs' => 5000]];
+        yield 'zero clicks' => ['time', ['clicks' => 0, 'elapsedMs' => 5000]];
+        yield 'wrong click count' => ['clicks', ['clicks' => 11, 'elapsedMs' => 1500]];
+        yield 'too fast' => ['clicks', ['clicks' => 10, 'elapsedMs' => 99]];
+        yield 'zero duration' => ['clicks', ['clicks' => 10, 'elapsedMs' => 0]];
+        yield 'too slow' => ['clicks', ['clicks' => 10, 'elapsedMs' => 86400001]];
+        yield 'invalid count' => ['clicks', ['clicks' => '10', 'elapsedMs' => 1500]];
+        yield 'injected score' => ['clicks', ['clicks' => 10, 'elapsedMs' => 1500, 'cps' => 999]];
+    }
+
+    #[DataProvider('invalidCpsAnswers')]
+    public function testCpsRejectsUnusableMeasurements(string $mode, array $answers): void
+    {
+        $plugin = $this->registry->get('platform-cps');
+        $exercise = $plugin->generateExercise(['mode' => $mode, 'target' => $mode === 'time' ? 5 : 10], 1);
+        $this->expectException(HttpError::class);
+        $this->expectExceptionMessage('invalid_input');
+        $plugin->evaluate([], $exercise, ['answers' => $answers]);
     }
 
     public function testMemoryPluginGenerationAndEvaluation(): void

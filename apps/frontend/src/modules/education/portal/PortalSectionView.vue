@@ -35,6 +35,7 @@ import { studentPortalApi, type ActivityAttemptSummary, type TypingHistory } fro
 import { studentSession } from '../student/session';
 import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
 import { activityApi } from '../activityApi';
+import { useStudentActivityCatalog } from '../activityCatalog';
 import type { ActivityProgress } from '../activityTypes';
 import EducationLessonList from '../EducationLessonList.vue';
 import ActivityProgressPanel from '../ActivityProgressPanel.vue';
@@ -62,6 +63,7 @@ const route = useRoute();
 const router = useRouter();
 // The active layout supplies the authorized family or student context.
 const family = route.meta.parentSection ? useParentWorkspace() : null;
+const catalog = family ? null : useStudentActivityCatalog();
 const familyThread = computed(() => {
   const child = family?.child;
   if (!child || (route.query.child && route.query.child !== child.id)) return '';
@@ -204,6 +206,15 @@ const attempts = useOrganizationResource<Page<ActivityAttemptSummary> | TypingHi
 function refreshSection() {
   void refresh();
   if (!family && section.value === 'progress') void attempts.refresh();
+}
+if (catalog) {
+  watch(catalog.changes, (change) => {
+    if (!change || calendar.value || !['home', 'progress'].includes(section.value)) return;
+    if (attemptQuery.value.typingOnly && !catalog.has('platform-typing')) {
+      attemptQuery.value = { typingOnly: false, offset: 0 };
+      void refresh();
+    } else refreshSection();
+  });
 }
 const bestTyping = computed(() => {
   const page = attempts.data.value;
@@ -467,7 +478,10 @@ const lessonLink = family
           :title="t(family ? 'education.parentActivityResults' : 'education.trainingHistory')"
         >
           <template
-            v-if="!family && (history.length || attemptQuery.typingOnly || attemptQuery.offset)"
+            v-if="
+              catalog?.has('platform-typing') &&
+              (history.length || attemptQuery.typingOnly || attemptQuery.offset)
+            "
             #actions
           >
             <AppSwitch

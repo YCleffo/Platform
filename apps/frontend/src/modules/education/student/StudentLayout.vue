@@ -6,7 +6,8 @@ import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { linkedOrganization, switchLinkedOrganization } from '@/modules/workspace/workspaceLinks';
 import { useEducationI18n } from '../i18n';
-import { useEducationNavigation } from '../secondaryNavigation';
+import { activityCatalogLink, useEducationNavigation } from '../secondaryNavigation';
+import { provideStudentActivityCatalog } from '../activityCatalog';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { usePlatformSession } from '@/core/auth/platformSession';
 import { applyContextLocale } from '@/shared/i18n';
@@ -33,7 +34,7 @@ import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 
 const { t } = useEducationI18n();
-const { canOpen } = useEducationNavigation();
+const { canOpen } = useEducationNavigation(provideStudentActivityCatalog());
 const route = useRoute();
 const router = useRouter();
 const requestedOrganization = computed(() => linkedOrganization(route));
@@ -61,6 +62,11 @@ const shortcuts = computed(() =>
       icon: ClipboardList,
     },
     { label: t('education.activities'), routeName: 'education-student-activities', icon: Play },
+    {
+      label: t(activityCatalogLink.label),
+      routeName: activityCatalogLink.route,
+      icon: activityCatalogLink.icon,
+    },
     { label: t('education.achievements'), routeName: 'education-student-achievements', icon: Star },
     { label: t('education.documents'), routeName: 'education-student-documents', icon: FileText },
     {

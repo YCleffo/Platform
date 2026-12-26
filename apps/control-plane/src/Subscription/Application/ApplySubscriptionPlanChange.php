@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace ControlPlane\Subscription\Application;
 
 use ControlPlane\Refund\Application\ReserveUnappliedPlanChangeRefund;
+use ControlPlane\Payment\Provider\PaymentProviderGateway;
 use Doctrine\DBAL\Connection;
 
 /** Applies a replacement only inside the same transaction as a paid invoice. */
 final readonly class ApplySubscriptionPlanChange
 {
     public function __construct(private SubscriptionPeriodCalculator $periods,
+        private PaymentProviderGateway $paymentProviders,
         private ?ReserveUnappliedPlanChangeRefund $refunds = null) {}
 
     /** @return 'applied'|'paid_unapplied' */
@@ -118,7 +120,7 @@ JOIN commercial.payment_attempts a ON a.payment_id=p.id AND a.status='succeeded'
 JOIN commercial.payment_provider_accounts ppa ON ppa.id=a.provider_account_id
 WHERE p.invoice_id=?
 SQL, [$change['invoice_id']]);
-            $reason = $provider === 'yookassa' ? 'unsupported_fiscal_configuration' : 'unsupported_provider';
+            $reason = in_array($provider, $this->paymentProviders->codes(), true) ? 'unsupported_fiscal_configuration' : 'unsupported_provider';
         }
         $db->executeStatement("UPDATE commercial.subscription_plan_changes SET status = 'paid_unapplied', compensation_status = ?, compensation_reason = ?, updated_at = now() WHERE id = ?",
             [$refundId === null ? 'recovery_required' : 'pending', $reason, $change['id']]);

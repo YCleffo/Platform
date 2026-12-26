@@ -16,7 +16,7 @@ use ControlPlane\Payment\Provider\PaymentProviderGateway;
 use ControlPlane\Payment\Provider\ProviderAccount;
 use ControlPlane\Payment\Provider\ProviderPaymentRequest;
 use ControlPlane\Payment\Provider\ProviderPaymentFailure;
-use ControlPlane\Payment\Provider\YooKassa\YooKassaFiscalPolicy;
+use ControlPlane\Payment\Provider\ProviderAccountLocator;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Symfony\Component\Uid\Uuid;
@@ -43,7 +43,7 @@ final readonly class CollectRenewalInvoice
         $instant ??= new \DateTimeImmutable('now');
         $prepared = $this->prepare($invoiceId, $correlationId);
         if ($prepared['state'] !== 'ready') return $prepared;
-        if (!isset($prepared['payment_id'], $prepared['subscription_id'], $prepared['amount_minor'], $prepared['currency'], $prepared['provider_method_reference'], $prepared['saved_method_id'], $prepared['account'])) {
+        if (!isset($prepared['payment_id'], $prepared['subscription_id'], $prepared['amount_minor'], $prepared['currency'], $prepared['provider_method_reference'], $prepared['saved_method_id'], $prepared['method_type'], $prepared['account'])) {
             throw new \LogicException('Renewal collection preparation is incomplete.');
         }
 
@@ -51,7 +51,7 @@ final readonly class CollectRenewalInvoice
         // pending attempt therefore reuses its key, while a terminal attempt creates a
         // different durable key for the next charge.
         try {
-            $attempt = $this->attempts->beginOrReuse($prepared['payment_id'], $prepared['account']->id, 'bank_card', $correlationId);
+            $attempt = $this->attempts->beginOrReuse($prepared['payment_id'], $prepared['account']->id, $prepared['method_type'], $correlationId, false, $prepared['saved_method_id']);
         } catch (\DomainException) {
             return ['state' => 'ineligible', 'invoice_id' => $invoiceId];
         }
@@ -62,7 +62,7 @@ final readonly class CollectRenewalInvoice
             $current = $this->revalidateExecution($invoiceId, $prepared['payment_id'], $attempt['attempt_id'], $prepared['saved_method_id'], $prepared['provider_method_reference'], $prepared['account']->id);
             if ($current === false) return ['state' => 'ineligible', 'invoice_id' => $invoiceId, 'payment_id' => $prepared['payment_id'], 'attempt_id' => $attempt['attempt_id']];
             $request = new ProviderPaymentRequest($prepared['amount_minor'], $prepared['currency'], $attempt['provider_request_key'],
-                'Renewal invoice ' . $invoiceId, $prepared['payment_id'], $attempt['attempt_id'], $invoiceId, 'bank_card', false, $prepared['provider_method_reference']);
+                'Renewal invoice ' . $invoiceId, $prepared['payment_id'], $attempt['attempt_id'], $invoiceId, $prepared['method_type'], false, $prepared['provider_method_reference']);
             $providerPayment = is_string($current['provider_payment_id'])
                 ? $this->gateway->getPayment($prepared['account'], $current['provider_payment_id'])
                 : $this->gateway->createPayment($prepared['account'], $request);
@@ -113,7 +113,7 @@ SQL, [$until, $until, $limit], [ParameterType::STRING, ParameterType::STRING, Pa
         return count($ids);
     }
 
-    /** @return array{state:string,invoice_id:string,payment_id?:string,subscription_id?:string,amount_minor?:int,currency?:string,provider_method_reference?:string,saved_method_id?:string,account?:ProviderAccount} */
+    /** @return array{state:string,invoice_id:string,payment_id?:string,subscription_id?:string,amount_minor?:int,currency?:string,provider_method_reference?:string,saved_method_id?:string,method_type?:string,account?:ProviderAccount} */
     private function prepare(string $invoiceId, string $correlationId): array
     {
         return $this->connection->transactional(function (Connection $db) use ($invoiceId, $correlationId): array {
@@ -128,11 +128,15 @@ SQL, [$until, $until, $limit], [ParameterType::STRING, ParameterType::STRING, Pa
             if ($invoice['status'] !== 'issued' || $invoice['subscription_status'] !== 'active' || !in_array($subscription['auto_renew_enabled'], [true, 't', '1', 1], true)) return ['state' => 'ineligible', 'invoice_id' => $invoiceId];
             if (in_array($invoice['collection_state'], ['succeeded','exhausted'], true)) return ['state' => 'ineligible', 'invoice_id' => $invoiceId];
             $amount = Money::nonNegativeBigInt($invoice['total_minor']);
-            if ($amount <= 0 || $invoice['currency'] !== 'RUB' || !is_string($invoice['commercial_account_id']) || !is_string($invoice['subscription_id'])) return ['state' => 'ineligible', 'invoice_id' => $invoiceId];
+            if ($amount <= 0 || !is_string($invoice['commercial_account_id']) || !is_string($invoice['subscription_id'])) return ['state' => 'ineligible', 'invoice_id' => $invoiceId];
             $method = $db->fetchAssociative(<<<'SQL'
-SELECT m.id, m.provider_method_reference, pa.id AS provider_account_id, pa.provider_code, pa.external_account_id, pa.secret_ref, pa.receipt_mode, pa.receipt_vat_code, pa.receipt_payment_subject, pa.receipt_payment_mode
+SELECT m.id, m.provider_method_reference, m.method_type, pa.id AS provider_account_id, pa.provider_code, pa.external_account_id, pa.secret_ref, pa.receipt_mode, pa.receipt_vat_code, pa.receipt_payment_subject, pa.receipt_payment_mode, pa.enabled_methods, pa.tax_system_code, pa.test_mode
 FROM commercial.saved_payment_methods m JOIN commercial.payment_provider_accounts pa ON pa.id=m.provider_account_id
-WHERE m.commercial_account_id=? AND m.status='active' AND m.is_default AND m.method_type='bank_card' AND pa.status='active' AND pa.provider_code='yookassa'
+WHERE m.commercial_account_id=? AND m.status='active' AND m.is_default AND pa.status='active'
+  AND (pa.legal_publication_id IS NULL OR EXISTS (
+    SELECT 1 FROM commercial.checkout_acceptances c WHERE c.payment_attempt_id=m.created_from_payment_attempt_id
+      AND c.publication_id=pa.legal_publication_id AND c.recurring_accepted_at IS NOT NULL
+  ))
 ORDER BY m.id LIMIT 1 FOR UPDATE OF m,pa
 SQL, [$invoice['commercial_account_id']]);
             if ($method === false) {
@@ -154,13 +158,15 @@ SQL, [$invoice['commercial_account_id']]);
             $payment = $this->paymentCreator->createInTransaction($db, $invoice, $correlationId, 'system');
             if (!is_string($payment['id'] ?? null) || ($payment['status'] ?? null) !== 'pending') return ['state' => 'ineligible', 'invoice_id' => $invoiceId];
             $started = $db->executeStatement("UPDATE commercial.renewal_collection_states SET state='collecting', next_attempt_at=now(), updated_at=now() WHERE invoice_id=? AND state IN ('ready','retry_wait')", [$invoiceId]);
-            $account = new ProviderAccount($method['provider_account_id'], $method['provider_code'], $method['external_account_id'], $method['secret_ref'], $method['receipt_mode'], $method['receipt_vat_code'] === null ? null : (int) $method['receipt_vat_code'], $method['receipt_payment_subject'], $method['receipt_payment_mode']);
-            YooKassaFiscalPolicy::validate($account);
+            $account = ProviderAccountLocator::fromRow($method);
+            if (!($this->gateway->checkoutMethods($account, $invoice['currency'])[$method['method_type']] ?? false)) {
+                throw new \DomainException('Saved payment method is not supported by this provider.');
+            }
             if ($started > 0) {
                 $db->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('system', ?, 'renewal.collection.started', 'payment', ?, ?, 'success')", [$invoice['commercial_account_id'], $payment['id'], $correlationId]);
                 $db->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES ('subscription.renewal_collection_started', 'subscription', ?, jsonb_build_object('subscription_id', ?::text, 'invoice_id', ?::text, 'payment_id', ?::text, 'commercial_account_id', ?::text))", [$invoice['subscription_id'], $invoice['subscription_id'], $invoiceId, $payment['id'], $invoice['commercial_account_id']]);
             }
-            return ['state' => 'ready', 'invoice_id' => $invoiceId, 'payment_id' => $payment['id'], 'subscription_id' => $invoice['subscription_id'], 'amount_minor' => $amount, 'currency' => $invoice['currency'], 'provider_method_reference' => $method['provider_method_reference'], 'saved_method_id' => $method['id'], 'account' => $account];
+            return ['state' => 'ready', 'invoice_id' => $invoiceId, 'payment_id' => $payment['id'], 'subscription_id' => $invoice['subscription_id'], 'amount_minor' => $amount, 'currency' => $invoice['currency'], 'provider_method_reference' => $method['provider_method_reference'], 'saved_method_id' => $method['id'], 'method_type' => $method['method_type'], 'account' => $account];
         });
     }
 

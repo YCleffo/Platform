@@ -13,6 +13,7 @@ const props = defineProps<{
   date: string;
   end?: string;
   today: string;
+  showToday: boolean;
   label: string;
   maxRangeDays?: number;
 }>();
@@ -22,6 +23,7 @@ const open = ref(false);
 const month = ref('');
 const first = ref<string | null>(null);
 const second = ref<string | null>(null);
+const trigger = ref<HTMLElement | null>(null);
 const anchor = computed(() => (first.value && !second.value ? first.value : null));
 const min = computed(() => anchor.value ?? undefined);
 const max = computed(() =>
@@ -40,7 +42,9 @@ const to = computed(() =>
   first.value && second.value && second.value < first.value ? first.value : second.value,
 );
 
-function show(): void {
+function show(event: MouseEvent): void {
+  if (!(event.currentTarget instanceof HTMLElement)) return;
+  trigger.value = event.currentTarget;
   first.value = props.end ? props.date : null;
   second.value = props.end ?? null;
   month.value = monthKey(props.date);
@@ -68,6 +72,11 @@ function select(date: string): void {
   }
 }
 
+function applyToday(): void {
+  emit('apply', props.today, props.today);
+  open.value = false;
+}
+
 function apply(): void {
   if (!from.value) return;
   emit('apply', from.value, to.value ?? from.value);
@@ -91,6 +100,9 @@ function apply(): void {
   <AppDialog
     v-model="open"
     :title="t('calendar.pickPeriod')"
+    :anchor="trigger"
+    anchor-on-mobile
+    centered
     size="s"
   >
     <div
@@ -147,19 +159,28 @@ function apply(): void {
           {{ t(first ? 'calendar.pickEnd' : 'calendar.pickStart') }}
         </template>
       </p>
-      <AppButton
-        type="button"
-        block
-        :disabled="!first"
-        @click="apply"
-      >
-        <AppIcon
-          name="check"
-          size="var(--icon-s)"
-          aria-hidden="true"
-        />
-        {{ t('picker.apply') }}
-      </AppButton>
+      <div class="app-calendar-period__actions">
+        <AppButton
+          v-if="showToday"
+          variant="secondary"
+          @click="applyToday"
+        >
+          {{ t('picker.today') }}
+        </AppButton>
+        <AppButton
+          type="button"
+          block
+          :disabled="!first"
+          @click="apply"
+        >
+          <AppIcon
+            name="check"
+            size="var(--icon-s)"
+            aria-hidden="true"
+          />
+          {{ t('picker.apply') }}
+        </AppButton>
+      </div>
     </div>
   </AppDialog>
 </template>
@@ -167,10 +188,18 @@ function apply(): void {
 <style scoped>
 .app-calendar-period {
   display: grid;
-  gap: var(--gap-m);
+  gap: var(--gap-s);
   min-inline-size: 0;
 }
 
+.app-calendar-period__actions {
+  display: flex;
+  gap: var(--gap-s);
+  flex-wrap: wrap;
+}
+.app-calendar-period__actions > * {
+  flex: 1 1 7rem;
+}
 .app-calendar-period__month {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -180,6 +209,7 @@ function apply(): void {
 }
 
 .app-calendar-period__hint {
+  margin: 0;
   color: var(--text-2);
   overflow-wrap: anywhere;
 }

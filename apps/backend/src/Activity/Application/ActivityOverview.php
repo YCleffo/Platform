@@ -15,6 +15,7 @@ final readonly class ActivityOverview
     public function pending(AuthenticatedIdentity $identity, string $organizationId): \Generator
     {
         $this->access->assertAccess($identity, $organizationId, 'activity.review');
+        $allowed = $this->access->availability->enabledCodes($organizationId);
         $rows = $this->db->createCommand(<<<'SQL'
             SELECT a.id::text AS "attemptId", a.activity_id::text AS "activityId", i.title AS "activityTitle",
                    i.plugin_code AS "pluginCode", a.participant_person_id::text AS "participantPersonId",
@@ -29,6 +30,9 @@ final readonly class ActivityOverview
         $policy = $this->access->policy();
         /** @var iterable<array<string, mixed>> $rows */
         foreach ($this->access->reviewableAttempts($identity, $organizationId, $rows) as $row) {
+            if (!in_array($row['pluginCode'], $allowed, true)) {
+                continue;
+            }
             if (!$policy->canAccessActivity($identity, $organizationId, [
                 'id' => $row['activityId'],
                 'authorPersonId' => $row['authorPersonId'],
@@ -57,6 +61,7 @@ final readonly class ActivityOverview
             FROM activity.assignments a
             JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id
             WHERE a.organization_id=CAST(:org AS uuid)
+              AND i.plugin_code IN (SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb)))
               AND i.deleted_at IS NULL AND i.status='PUBLISHED' AND a.status='ACTIVE' AND a.revoked_at IS NULL
               AND (a.due_at IS NULL OR a.due_at>=now())
               AND ((a.target_type='student' AND a.target_id=CAST(:student AS uuid))
@@ -66,6 +71,7 @@ final readonly class ActivityOverview
             SQL, [
             ':org' => $organizationId, ':student' => $studentId, ':person' => $personId,
             ':groups' => json_encode($groups, JSON_THROW_ON_ERROR),
+            ':plugins' => json_encode($this->access->availability->enabledCodes($organizationId), JSON_THROW_ON_ERROR),
         ])->queryAll();
         return $rows;
     }
@@ -81,9 +87,13 @@ final readonly class ActivityOverview
             FROM activity.attempts a
             JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id
             WHERE a.organization_id=CAST(:org AS uuid) AND a.participant_person_id=CAST(:person AS uuid)
+              AND i.plugin_code IN (SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb)))
               AND a.state IN ('EVALUATED','COMPLETED') AND a.results_published_at IS NOT NULL AND i.deleted_at IS NULL
             ORDER BY COALESCE(a.evaluated_at,a.submitted_at) DESC NULLS LAST, a.id DESC
-            SQL, [':org' => $organizationId, ':person' => $personId])->query();
+            SQL, [
+            ':org' => $organizationId, ':person' => $personId,
+            ':plugins' => json_encode($this->access->availability->enabledCodes($organizationId), JSON_THROW_ON_ERROR),
+        ])->query();
         /** @var array<string, mixed> $row */
         foreach ($rows as $row) {
             yield $row;

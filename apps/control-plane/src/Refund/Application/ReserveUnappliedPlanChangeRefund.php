@@ -15,16 +15,15 @@ final readonly class ReserveUnappliedPlanChangeRefund
         string $accountId, string $correlationId): ?string
     {
         $payment = $db->fetchAssociative(<<<'SQL'
-SELECT p.id, p.amount_minor, p.currency, pa.provider_account_id, ppa.receipt_mode,
+SELECT p.id, p.amount_minor, p.currency, pa.provider_account_id, ppa.receipt_mode, ppa.provider_code,
        ppa.receipt_vat_code, ppa.receipt_payment_subject, ppa.receipt_payment_mode
 FROM commercial.payments p
 JOIN commercial.payment_attempts pa ON pa.payment_id = p.id AND pa.status = 'succeeded'
 JOIN commercial.payment_provider_accounts ppa ON ppa.id = pa.provider_account_id
 WHERE p.invoice_id = ? AND p.commercial_account_id = ? AND p.status = 'succeeded'
-  AND ppa.provider_code = 'yookassa'
 FOR UPDATE OF p, pa, ppa
 SQL, [$invoiceId, $accountId]);
-        if ($payment === false || $payment['receipt_mode'] !== 'yookassa'
+        if ($payment === false || $payment['receipt_mode'] === 'disabled' || $payment['receipt_mode'] !== $payment['provider_code']
             || $payment['receipt_vat_code'] === null
             || !is_string($payment['receipt_payment_subject'])
             || !is_string($payment['receipt_payment_mode'])) {

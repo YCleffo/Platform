@@ -47,7 +47,7 @@ final class YooKassaCheckoutTest extends PaymentTestCase
             $checkout->start($owner, $account, $payment['id'], 'yookassa', 'sbp', true, 'sbp-invalid', $this->uuid());
             self::fail('SBP cannot be saved.');
         } catch (\InvalidArgumentException $exception) {
-            self::assertSame('SBP cannot be saved as a payment method.', $exception->getMessage());
+            self::assertSame('The selected payment method cannot be saved.', $exception->getMessage());
         }
         self::assertSame([], $this->paymentReader()->get($owner, $account, $payment['id'])['attempts']);
         self::assertCount(0, $gateway->createCalls);
@@ -159,7 +159,7 @@ final class YooKassaCheckoutTest extends PaymentTestCase
             $this->yooKassaCheckout($gateway)->start($owner, $account, $payment['id'], 'yookassa', 'sbp', false, 'usd-key', $this->uuid());
             self::fail('USD checkout must be rejected.');
         } catch (\DomainException $exception) {
-            self::assertSame('YooKassa checkout supports RUB only.', $exception->getMessage());
+            self::assertSame('Checkout method is unavailable for this currency or shop.', $exception->getMessage());
         }
         self::assertCount(0, $gateway->createCalls);
 
@@ -170,7 +170,7 @@ final class YooKassaCheckoutTest extends PaymentTestCase
             $this->yooKassaCheckout($gateway)->start($rubOwner, $rubAccount, $rubPayment['id'], 'yookassa', 'sbp', false, 'ambiguous-key', $this->uuid());
             self::fail('Ambiguous configuration must fail closed.');
         } catch (\DomainException $exception) {
-            self::assertSame('YooKassa provider configuration is ambiguous.', $exception->getMessage());
+            self::assertSame('Payment provider configuration is ambiguous.', $exception->getMessage());
         }
         self::assertCount(0, $gateway->createCalls);
     }

@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils';
 import { computed, defineComponent, h, ref } from 'vue';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { commercialBilling } from '@/core/api';
 import { beginSession, endSession } from '@/core/auth/session';
@@ -41,6 +42,9 @@ function attempt(status: string, method = 'sbp'): PaymentAttempt {
   return {
     id: 'attempt',
     provider_account_id: 'merchant',
+    provider: 'yookassa',
+    save_payment_method: method === 'bank_card',
+    publication_id: null,
     provider_payment_id: 'provider-id',
     method_type: method,
     status,
@@ -63,11 +67,18 @@ function response(status: CheckoutResult['status'], redirect = false): Response 
   );
 }
 
-function fixture() {
+function fixture(publication: string | null = null) {
   const available = ref(payment());
   const lastPayment = ref<Payment | null>(null);
   const perform = vi.fn(async (action: () => Promise<void>, _success?: string) => action());
   const canManage = ref(true);
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: { template: '<div />' } },
+      { path: '/legal/:id/:document', name: 'legal', component: { template: '<div />' } },
+    ],
+  });
   let checkout!: ReturnType<typeof useBillingCheckout>;
   const wrapper = mount(
     defineComponent({
@@ -85,7 +96,21 @@ function fixture() {
           perform,
           actionBusy: ref(false),
           catalogPlans: ref([plan]),
-          billingState: ref({ pending_payment_id: 'payment' } as BillingState),
+          billingState: ref({
+            pending_payment_id: 'payment',
+            payment_providers: [
+              {
+                provider: 'yookassa',
+                currency: 'RUB',
+                publication_id: publication,
+                test: publication !== null,
+                methods: [
+                  { code: 'bank_card', can_save: true },
+                  { code: 'sbp', can_save: false },
+                ],
+              },
+            ],
+          } as BillingState),
           subscription: ref(null),
           lastInvoice: ref(null),
           lastPayment,
@@ -99,9 +124,18 @@ function fixture() {
         return () =>
           h(BillingCheckoutMethod, {
             disabled: !canManage.value,
+            providers: checkout.availableProviders.value,
+            checkoutProvider: checkout.checkoutProvider.value,
+            'onUpdate:checkoutProvider': (name: string) => {
+              checkout.checkoutProvider.value = name;
+            },
             checkoutMethod: checkout.checkoutMethod.value,
+            acceptOffer: checkout.acceptOffer.value,
+            'onUpdate:acceptOffer': (value: boolean) => {
+              checkout.acceptOffer.value = value;
+            },
             savePaymentMethod: checkout.savePaymentMethod.value,
-            'onUpdate:checkoutMethod': (method: 'sbp' | 'bank_card') => {
+            'onUpdate:checkoutMethod': (method: string) => {
               checkout.checkoutMethod.value = method;
             },
             'onUpdate:savePaymentMethod': (value: boolean) => {
@@ -110,7 +144,7 @@ function fixture() {
           });
       },
     }),
-    { global: { plugins: [i18n] } },
+    { global: { plugins: [i18n, router] } },
   );
   onTestFinished(() => wrapper.unmount());
   return { wrapper, checkout, available, lastPayment, perform, canManage };
@@ -153,6 +187,72 @@ describe('Commercial checkout', () => {
     checkout.reset();
     checkout.applyCatalogSelection('');
     expect(checkout.selectedPriceId.value).toBe('price');
+  });
+
+  it('requires the current offer and leaves recurring consent optional for a one-time card payment', async () => {
+    const version = '019c0000-0000-7000-8000-000000000001';
+    const { checkout, wrapper, perform } = fixture(version);
+    expect(wrapper.get('a[href="/legal/' + version + '/offer"]').attributes('target')).toBe(
+      '_blank',
+    );
+    expect(wrapper.get('a[href="/legal/' + version + '/recurring"]').attributes('rel')).toBe(
+      'noopener noreferrer',
+    );
+    expect(wrapper.text()).toContain(i18n.global.t('billing.testShop'));
+    expect(checkout.canCheckout.value).toBe(false);
+    await checkout.startSubscription();
+    expect(perform).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    await wrapper.get('#billing-accept-offer').setValue(true);
+    expect(checkout.canCheckout.value).toBe(true);
+    expect(checkout.savePaymentMethod.value).toBe(false);
+    request.mockResolvedValueOnce(response('pending', true));
+    await checkout.startSubscription();
+    expect(submitted().body).toEqual({
+      method: 'bank_card',
+      provider: 'yookassa',
+      save_payment_method: false,
+      offer_version: version,
+    });
+  });
+
+  it('pins both acceptances to the card payment and clears them on a method change', async () => {
+    const version = '019c0000-0000-7000-8000-000000000001';
+    const { checkout, wrapper } = fixture(version);
+    await wrapper.get('#billing-save-method').setValue(true);
+    expect(checkout.canCheckout.value).toBe(false);
+    await wrapper.get('#billing-accept-offer').setValue(true);
+    request.mockResolvedValueOnce(response('pending', true));
+    await checkout.startSubscription();
+    expect(submitted().body).toMatchObject({
+      save_payment_method: true,
+      offer_version: version,
+      recurring_version: version,
+    });
+    await wrapper.get('input[value="sbp"]').setValue();
+    expect(checkout.canCheckout.value).toBe(false);
+    expect(checkout.savePaymentMethod.value).toBe(false);
+    expect(wrapper.find('#billing-save-method').exists()).toBe(false);
+    expect(wrapper.find('a[href="/legal/' + version + '/recurring"]').exists()).toBe(false);
+    await wrapper.get('#billing-accept-offer').setValue(true);
+    checkout.reset();
+    expect(checkout.acceptOffer.value).toBe(false);
+  });
+
+  it('resumes a pending payment with its original legal version after the merchant publishes a new one', async () => {
+    const original = '019c0000-0000-7000-8000-000000000001';
+    const { checkout, available } = fixture('019c0000-0000-7000-8000-000000000002');
+    available.value = payment('pending', [
+      { ...attempt('pending', 'bank_card'), publication_id: original },
+    ]);
+    request.mockResolvedValueOnce(response('pending', true));
+    await checkout.continuePayment('payment');
+    expect(submitted().body).toMatchObject({
+      method: 'bank_card',
+      save_payment_method: true,
+      offer_version: original,
+      recurring_version: original,
+    });
   });
 
   it('switches from a saved card selection to an SBP request without saving it', async () => {
@@ -204,6 +304,39 @@ describe('Commercial checkout', () => {
     await checkout.continuePayment('payment');
     expect(submitted(2).key).not.toBe(submitted().key);
     expect(submitted(2).body).toMatchObject({ method: 'sbp', save_payment_method: false });
+  });
+
+  it('resumes the original provider and saved choice independently of the current selection', async () => {
+    const { checkout, available } = fixture();
+    available.value = payment('pending', [
+      { ...attempt('pending', 'bank_card'), provider: 'other_shop' },
+    ]);
+    request.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          payment_id: 'payment',
+          attempt_id: 'attempt',
+          provider: 'other_shop',
+          method: 'bank_card',
+          status: 'pending',
+          confirmation: null,
+        }),
+      ),
+    );
+    await checkout.continuePayment('payment');
+    expect(submitted().body).toMatchObject({
+      provider: 'other_shop',
+      method: 'bank_card',
+      save_payment_method: true,
+    });
+  });
+
+  it('refuses to create a subscription when there are no methods for its currency', async () => {
+    const { checkout, available, perform } = fixture();
+    available.value = { ...payment(), currency: 'USD' };
+    await expect(checkout.payInvoiceById('invoice')).rejects.toThrow('billing.noCheckoutMethods');
+    expect(perform).toHaveBeenCalledOnce();
+    expect(request).not.toHaveBeenCalled();
   });
 
   it('reuses the same key and card choice when an interrupted request left an open attempt', async () => {

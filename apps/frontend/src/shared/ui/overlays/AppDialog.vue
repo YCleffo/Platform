@@ -31,6 +31,7 @@ const props = withDefaults(defineProps<Props>(), {
   centered: false,
   anchor: null,
   anchorAlign: 'center',
+  anchorOnMobile: false,
   previewSource: null,
   closeOnBackdrop: true,
   closeOnEscape: true,

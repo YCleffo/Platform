@@ -39,7 +39,8 @@ const answerOptions = computed(() =>
       <AppInput
         :id="`asm-option-${question.id}-${opt.id}`"
         v-model="opt.label"
-        :label="actT('quizOptionPlaceholder')"
+        :label="`${actT('quizOptionPlaceholder')} ${oi + 1}`"
+        :maxlength="quiz ? 300 : undefined"
         hide-label
         :disabled="isReadOnly"
         :placeholder="`${actT('quizOptionPlaceholder')} ${oi + 1}`"
@@ -55,7 +56,7 @@ const answerOptions = computed(() =>
       />
     </div>
     <AppButton
-      v-if="!isReadOnly"
+      v-if="!isReadOnly && (!quiz || (question.options?.length ?? 0) < 8)"
       type="button"
       @click="actions.addOption(question)"
       variant="secondary"
@@ -67,6 +68,8 @@ const answerOptions = computed(() =>
       v-if="question.type === 'single_choice'"
       :id="`asm-correct-${question.id}`"
       :label="actT('correctAnswerLabel')"
+      :show-label="quiz"
+      :placeholder="quiz ? actT('correctAnswerLabel') : undefined"
       :model-value="typeof question.answerKey === 'string' ? question.answerKey : ''"
       :options="answerOptions"
       :disabled="isReadOnly"
@@ -86,5 +89,6 @@ const answerOptions = computed(() =>
   display: flex;
   align-items: center;
   gap: var(--space-8);
+  min-width: 0;
 }
 </style>

@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace App\Education\Application;
 
 use App\Activity\Application\ActivityPayload;
+use App\Activity\Application\ActivityPluginAvailability;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Confirmed source records are the only inputs. No client score or award command exists. */
 final readonly class AchievementService
 {
-    public function __construct(private ConnectionInterface $db, private ActivityResultView $results) {}
+    public function __construct(
+        private ConnectionInterface $db,
+        private ActivityResultView $results,
+        private ActivityPluginAvailability $activityPlugins,
+    ) {}
 
     public function recordAttempt(Scope $scope, string $attemptId): void
     {
@@ -176,36 +181,58 @@ final readonly class AchievementService
         return array_map(static fn(array $r): array => [...$r, 'payload' => Input::json($r['payload'])], $rows);
     }
 
-    /** @return list<array<string, mixed>> */
-    public function recentForStudent(Scope $scope, callable $allowed): array
+    /**
+     * The student feed and both notification paths use the same live source visibility.
+     * @param list<string>|null $ids
+     * @return list<array{id:string,personId:string,definitionId:string,name:string,unlockedAt:string,sourceType:string,sourceId:string,eventId:string}>
+     */
+    public function availableUnlocks(string $organizationId, string $studentId, ?array $ids = null, ?int $limit = null): array
     {
+        /** @var list<array{id:string,personId:string,definitionId:string,name:string,unlockedAt:string,sourceType:string,sourceId:string,eventId:string}> $rows */
         $rows = $this->db->createCommand(
-            "SELECT d.id::text, d.name, u.unlocked_at::text AS \"unlockedAt\",
+            "SELECT u.id::text, s.person_id::text AS \"personId\", d.id::text AS \"definitionId\", d.name,
+                    u.unlocked_at::text AS \"unlockedAt\", e.id::text AS \"eventId\",
                     e.source_type AS \"sourceType\", e.source_id::text AS \"sourceId\"
              FROM education.achievement_unlocks u
+             JOIN education.students s ON s.id = u.student_id AND s.organization_id = u.organization_id
              JOIN education.achievement_definitions d ON d.id = u.definition_id AND d.enabled
              JOIN education.achievement_events e ON e.id = u.source_event_id AND e.organization_id = u.organization_id
                  AND e.student_id = u.student_id AND e.revoked_at IS NULL
              WHERE u.organization_id = CAST(:org AS uuid) AND u.student_id = CAST(:student AS uuid)
                AND u.revoked_at IS NULL
+               AND (CAST(:ids AS jsonb) IS NULL OR u.id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))::uuid))
+               AND (e.source_type <> 'attempt' OR e.payload->>'activityCode' IN (
+                   SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb))
+               ))
                AND NOT EXISTS (
                    SELECT 1 FROM activity.attempts a
                    WHERE e.source_type = 'attempt' AND a.id = e.source_id AND a.organization_id = e.organization_id
                      AND (a.results_published_at IS NULL OR a.state NOT IN ('EVALUATED', 'COMPLETED'))
                )
              ORDER BY u.unlocked_at DESC, u.definition_id DESC
-             LIMIT 5",
-            [':org' => $scope->organizationId, ':student' => $scope->studentId],
+             LIMIT CAST(:limit AS integer)",
+            [
+                ':org' => $organizationId, ':student' => $studentId,
+                ':ids' => $ids === null ? null : json_encode($ids, JSON_THROW_ON_ERROR),
+                ':limit' => $limit,
+                ':plugins' => json_encode($this->activityPlugins->enabledCodes($organizationId), JSON_THROW_ON_ERROR),
+            ],
         )->queryAll();
+        return $rows;
+    }
 
+    /** @return list<array<string, mixed>> */
+    public function recentForStudent(Scope $scope, callable $allowed): array
+    {
+        $rows = $this->availableUnlocks($scope->organizationId, (string) $scope->studentId, limit: 5);
         $recent = [];
         foreach ($rows as $row) {
             $type = $row['sourceType'] === 'homework' ? 'homework' : 'attempt';
-            if ($allowed($type, (string) $row['sourceId'])) {
+            if ($allowed($type, $row['sourceId'])) {
                 $recent[] = [
-                    'id' => (string) $row['id'],
-                    'name' => (string) $row['name'],
-                    'unlockedAt' => (new \DateTimeImmutable((string) $row['unlockedAt']))->format(DATE_ATOM),
+                    'id' => $row['definitionId'],
+                    'name' => $row['name'],
+                    'unlockedAt' => (new \DateTimeImmutable($row['unlockedAt']))->format(DATE_ATOM),
                 ];
             }
         }
@@ -298,6 +325,10 @@ final readonly class AchievementService
     public function readForStudent(string $organizationId, string $studentId, ?callable $allowed = null): array
     {
         $events = $this->events($organizationId, $studentId);
+        $codes = $this->activityPlugins->enabledCodes($organizationId);
+        $events = array_values(array_filter($events, static fn(array $event): bool =>
+            $event['sourceType'] !== 'attempt' || in_array($event['payload']['activityCode'] ?? null, $codes, true)
+        ));
         if ($allowed !== null) {
             $events = array_values(array_filter(
                 $events,
@@ -305,14 +336,7 @@ final readonly class AchievementService
             ));
         }
         $visibleEvents = array_column($events, null, 'id');
-        $unlocks = [];
-        foreach ($this->db->createCommand(
-            'SELECT definition_id::text AS id,source_event_id::text AS event,unlocked_at::text AS at
-            FROM education.achievement_unlocks WHERE organization_id=CAST(:org AS uuid) AND student_id=CAST(:student AS uuid) AND revoked_at IS NULL',
-            [':org' => $organizationId, ':student' => $studentId],
-        )->queryAll() as $unlock) {
-            $unlocks[(string) $unlock['id']] = $unlock;
-        }
+        $unlocks = array_column($this->availableUnlocks($organizationId, $studentId), null, 'definitionId');
         $out = [];
         foreach ($this->definitions() as $definition) {
             $progress = $this->proof($definition, $events);
@@ -320,25 +344,14 @@ final readonly class AchievementService
             if ($unlock !== null && $progress['event'] === null) {
                 $unlock = null;
             }
-            if ($unlock === null && $progress['event'] !== null) {
-                $row = $this->db->createCommand('SELECT unlocked_at::text AS at,payload FROM education.achievement_unlocks u
-                    JOIN education.achievement_events e ON e.id=u.source_event_id WHERE u.organization_id=CAST(:org AS uuid)
-                    AND u.student_id=CAST(:student AS uuid) AND u.definition_id=CAST(:def AS uuid) AND u.revoked_at IS NULL AND e.revoked_at IS NULL', [':org' => $organizationId, ':student' => $studentId, ':def' => $definition['id']])->queryOne();
-                if (is_array($row)) {
-                    $payload = Input::json($row['payload']);
-                    if ($allowed === null || ($payload['activityCode'] ?? null) !== null) {
-                        $unlock = ['at' => $row['at']];
-                    }
-                }
-            }
-            $eventId = $unlock['event'] ?? null;
+            $eventId = $unlock['eventId'] ?? null;
             $source = ActivityPayload::assoc(is_string($eventId) ? ($visibleEvents[$eventId] ?? null) : null);
             $out[] = [
                 'id' => (string) $definition['id'],
                 'code' => $definition['code'], 'ruleVersion' => (int) $definition['ruleVersion'],
                 'name' => $definition['name'], 'description' => $definition['description'],
                 'unlocked' => $unlock !== null,
-                'unlockedAt' => $unlock === null ? null : (new \DateTimeImmutable((string) $unlock['at']))->format(DATE_ATOM),
+                'unlockedAt' => $unlock === null ? null : (new \DateTimeImmutable($unlock['unlockedAt']))->format(DATE_ATOM),
                 'sourceType' => $source['sourceType'] ?? null,
                 'sourceId' => $source['sourceId'] ?? null,
                 'progress' => ['current' => $progress['current'], 'target' => $progress['target']],
@@ -360,7 +373,9 @@ final readonly class AchievementService
     public function progressForStudent(string $organizationId, string $studentId, ?string $from = null, ?string $to = null, ?string $activity = null, ?callable $allowed = null): array
     {
         $params = [':org' => $organizationId, ':student' => $studentId];
+        $params[':plugins'] = json_encode($this->activityPlugins->enabledCodes($organizationId), JSON_THROW_ON_ERROR);
         $where = 'a.organization_id=CAST(:org AS uuid) AND s.id=CAST(:student AS uuid)
+            AND i.plugin_code IN (SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb)))
             AND a.state IN (\'EVALUATED\',\'COMPLETED\') AND a.results_published_at IS NOT NULL';
         if ($from !== null) {
             $where .= ' AND COALESCE(a.evaluated_at,a.submitted_at,a.updated_at)>=CAST(:from AS timestamptz)';

@@ -43,6 +43,10 @@ vi.mock('@/modules/activity/activityApi', async (importOriginal) => ({
     listAssignments: (await importOriginal<typeof import('@/modules/activity/activityApi')>())
       .activityApi.listAssignments,
     listActivities: vi.fn(),
+    listModules: vi.fn().mockResolvedValue({
+      items: [{ code: 'platform-assessment', enabled: true, available: true }],
+      canManage: false,
+    }),
     getActivity: vi.fn(),
     createActivity: vi.fn(),
     updateActivity: vi.fn(),
@@ -205,6 +209,26 @@ describe('Assessment Studio Components', () => {
     await flushPromises();
     expect(router.currentRoute.value.name).toBe('education-assessment-create');
   });
+
+  it.each(['/assessments', '/assessments/new', '/assessments/asm-1/edit'])(
+    'does not initialize the assessment workspace at %s while the module is disabled',
+    async (path) => {
+      vi.mocked(activityApi.listModules).mockResolvedValueOnce({
+        items: [
+          { code: 'platform-assessment', enabled: false, available: true },
+          { code: 'platform-quiz', enabled: true, available: true },
+        ],
+        canManage: false,
+      });
+      const { shell } = await openRoute(path);
+      await flushPromises();
+      expect(shell.text()).toContain(actT('activityUnavailable'));
+      expect(shell.find('form').exists()).toBe(false);
+      expect(activityApi.listActivities).not.toHaveBeenCalled();
+      expect(activityApi.getActivity).not.toHaveBeenCalled();
+      expect(activityApi.listQuestionBank).not.toHaveBeenCalled();
+    },
+  );
 
   it('removes authoring, review and assignment actions as soon as the role changes', async () => {
     const { wrapper } = await openAssessmentList();

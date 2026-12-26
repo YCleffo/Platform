@@ -10,7 +10,7 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 final readonly class PostgresActivityAssignmentLookup implements ActivityAssignmentLookup
 {
     private const ACTIVE = <<<'SQL'
-        SELECT a.id::text, a.target_type AS "targetType", a.target_id::text AS "targetId"
+        SELECT a.id::text, a.target_type AS "targetType", a.target_id::text AS "targetId", i.plugin_code AS "pluginCode"
         FROM activity.assignments a
         JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
         WHERE a.organization_id = CAST(:org AS uuid)
@@ -22,7 +22,7 @@ final readonly class PostgresActivityAssignmentLookup implements ActivityAssignm
 
     public function activeForActivity(string $organization, string $activity): array
     {
-        /** @var list<array{id:string,targetType:string,targetId:string}> $rows */
+        /** @var list<array{id:string,targetType:string,targetId:string,pluginCode:string}> $rows */
         $rows = $this->db->createCommand(
             self::ACTIVE . ' AND a.activity_id = CAST(:activity AS uuid)',
             [':org' => $organization, ':activity' => $activity],
@@ -35,7 +35,7 @@ final readonly class PostgresActivityAssignmentLookup implements ActivityAssignm
         if ($ids === []) {
             return [];
         }
-        /** @var list<array{id:string,targetType:string,targetId:string}> $rows */
+        /** @var list<array{id:string,targetType:string,targetId:string,pluginCode:string}> $rows */
         $rows = $this->db->createCommand(
             self::ACTIVE . " AND a.id IN (
                 SELECT CASE WHEN pg_input_is_valid(value, 'uuid') THEN value::uuid END
@@ -51,10 +51,10 @@ final readonly class PostgresActivityAssignmentLookup implements ActivityAssignm
         if ($ids === []) {
             return [];
         }
-        /** @var list<array{id:string,participant:string,author:?string,published:?string}> $rows */
+        /** @var list<array{id:string,participant:string,author:?string,published:?string,pluginCode:string,assignmentId:?string,state:string}> $rows */
         $rows = $this->db->createCommand(
-            'SELECT a.id::text, a.participant_person_id::text AS participant,
-                    i.author_person_id::text AS author, a.results_published_at::text AS published
+            'SELECT a.id::text, a.participant_person_id::text AS participant, a.assignment_id::text AS "assignmentId", a.state,
+                    i.author_person_id::text AS author, a.results_published_at::text AS published, i.plugin_code AS "pluginCode"
              FROM activity.attempts a
              JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id AND i.deleted_at IS NULL
              WHERE a.organization_id=CAST(:org AS uuid)

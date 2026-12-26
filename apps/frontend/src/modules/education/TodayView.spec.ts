@@ -1,13 +1,17 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { coreAdminSession } from '@/core/admin/session';
+import { activityApi } from '@/modules/activity/activityApi';
+import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import { educationRoutes } from './routes';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { i18n } from '@/shared/i18n';
 import AppLinkSection from '@/shared/ui/surfaces/AppLinkSection.vue';
 import TodayView from './TodayView.vue';
+import { actT } from '@/modules/activity/activityI18n';
 
 const dashboard = vi.hoisted(() => vi.fn());
 vi.mock('@/shared/api/workspaceApi', () => ({ workspaceApi: { getDashboard: dashboard } }));
@@ -30,6 +34,22 @@ vi.mock('./api', () => ({
     next: async () => null,
   },
 }));
+
+beforeEach(() => {
+  coreAdminSession.set({
+    accessToken: 'access',
+    refreshToken: 'refresh',
+    sessionId: 'session',
+    accessExpiresAt: '',
+    sessionExpiresAt: '',
+  });
+  vi.spyOn(realtimeClient, 'subscribe').mockReturnValue(() => {});
+  vi.spyOn(activityApi, 'listModules').mockResolvedValue({
+    items: [{ code: 'platform-assessment', enabled: true, available: true }],
+    canManage: false,
+  });
+});
+afterEach(() => coreAdminSession.clear());
 
 async function open(permissions: string[] = []) {
   const router = createRouter({ history: createMemoryHistory(), routes: educationRoutes });
@@ -125,6 +145,56 @@ it('omits dashboard sections without data', async () => {
   try {
     expect(wrapper.find('.app-item-list').exists()).toBe(false);
     expect(wrapper.find('.edu-today-secondary').exists()).toBe(false);
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('removes a review link immediately on an organization module change, even with a stale dashboard', async () => {
+  const view = {
+    widgets: [
+      {
+        id: 'education.overview',
+        data: {
+          pendingManualGrading: [
+            { activityId: 'a', attemptId: 't', activityTitle: 'Speaking', studentName: 'Ada' },
+          ],
+        },
+      },
+    ],
+  };
+  dashboard.mockResolvedValue(view);
+  const wrapper = await open(['activity.use', 'activity.review']);
+  try {
+    expect(wrapper.find('a[href="/assessments/a/results/t"]').exists()).toBe(true);
+    vi.mocked(activityApi.listModules).mockResolvedValueOnce({
+      items: [{ code: 'platform-assessment', enabled: false, available: true }],
+      canManage: false,
+    });
+    const subscription = vi
+      .mocked(realtimeClient.subscribe)
+      .mock.calls.find(([channel]) => channel === 'org:school');
+    expect(subscription).toBeDefined();
+    subscription![1]({
+      seq: 1,
+      eventId: 'change',
+      organizationId: 'school',
+      channel: 'org:school',
+      eventType: 'activity.modules.changed',
+      aggregateType: 'activity_module',
+      aggregateId: 'platform-assessment',
+      actorAccountId: null,
+      actorPersonId: null,
+      payload: { code: 'platform-assessment', enabled: false },
+      targetPersonIds: null,
+      createdAt: '2026-12-11T10:00:00Z',
+    });
+    await flushPromises();
+    expect(wrapper.find('a[href="/assessments/a/results/t"]').exists()).toBe(false);
+    expect(wrapper.find('a[href="/assessments"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Ada');
+    expect(wrapper.text()).not.toContain(actT('activityUnavailable'));
+    expect(activityApi.listModules).toHaveBeenCalledTimes(2);
   } finally {
     wrapper.unmount();
   }

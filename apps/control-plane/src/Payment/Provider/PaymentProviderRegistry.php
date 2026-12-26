@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ControlPlane\Payment\Provider;
+
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
+
+final class PaymentProviderRegistry implements PaymentProviderGateway, RefundProviderGateway, FiscalReceiptProviderGateway
+{
+    /** @var array<string, PaymentProvider> */
+    private array $providers = [];
+
+    /** @param iterable<PaymentProvider> $providers */
+    public function __construct(#[AutowireIterator('control.payment_provider')] iterable $providers)
+    {
+        foreach ($providers as $provider) {
+            $code = $provider->code();
+            if (isset($this->providers[$code]) || !preg_match('/\A[a-z][a-z0-9_]{0,23}\z/D', $code)) {
+                throw new \LogicException('Invalid or duplicate payment provider code.');
+            }
+            $this->providers[$code] = $provider;
+        }
+    }
+
+    /** @return list<string> */
+    public function codes(): array
+    {
+        return array_keys($this->providers);
+    }
+
+    public function provider(string $code): PaymentProvider
+    {
+        return $this->providers[$code] ?? throw new \DomainException('Payment provider is unavailable.');
+    }
+
+    public function checkoutMethods(ProviderAccount $account, string $currency): array
+    {
+        return $this->provider($account->providerCode)->payments()->checkoutMethods($account, $currency);
+    }
+
+    public function createPayment(ProviderAccount $account, ProviderPaymentRequest $request): ProviderPayment
+    {
+        return $this->provider($account->providerCode)->payments()->createPayment($account, $request);
+    }
+
+    public function getPayment(ProviderAccount $account, string $providerPaymentId): ProviderPayment
+    {
+        return $this->provider($account->providerCode)->payments()->getPayment($account, $providerPaymentId);
+    }
+
+    public function createRefund(ProviderAccount $account, RefundProviderRequest $request): ProviderRefund
+    {
+        return $this->provider($account->providerCode)->refunds()->createRefund($account, $request);
+    }
+
+    public function getRefund(ProviderAccount $account, string $providerRefundId): ProviderRefund
+    {
+        return $this->provider($account->providerCode)->refunds()->getRefund($account, $providerRefundId);
+    }
+
+    public function createReceipt(ProviderAccount $account, FiscalReceiptRequest $request): ProviderReceipt
+    {
+        return $this->provider($account->providerCode)->receipts()->createReceipt($account, $request);
+    }
+
+    public function getReceipt(ProviderAccount $account, string $providerReceiptId): ProviderReceipt
+    {
+        return $this->provider($account->providerCode)->receipts()->getReceipt($account, $providerReceiptId);
+    }
+}

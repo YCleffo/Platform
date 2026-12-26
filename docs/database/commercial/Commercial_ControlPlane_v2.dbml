@@ -87,6 +87,20 @@ Table commercial.catalog_operators {
     Note: 'catalog_operators_authorization_reference_not_null: NOT NULL authorization_reference\ncatalog_operators_control_user_id_fkey: FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE CASCADE\ncatalog_operators_control_user_id_not_null: NOT NULL control_user_id\ncatalog_operators_created_at_not_null: NOT NULL created_at\ncatalog_operators_reference_check: CHECK (btrim(authorization_reference) <> \'\'::text AND length(authorization_reference) <= 500 AND authorization_reference !~ \'[[:cntrl:]]\'::text)'
 }
 
+Table commercial.checkout_acceptances {
+    payment_attempt_id uuid [pk, not null]
+    control_user_id uuid [not null]
+    publication_id uuid [not null]
+    accepted_at "timestamp with time zone" [not null, default: `now()`]
+    recurring_accepted_at "timestamp with time zone" [null]
+    indexes {
+        publication_id [name: 'checkout_acceptance_publication_idx', type: btree]
+        (control_user_id, accepted_at) [name: 'checkout_acceptance_user_idx', type: btree]
+    }
+
+    Note: 'acceptance_recurring_time_check: CHECK (recurring_accepted_at IS NULL OR recurring_accepted_at = accepted_at)\ncheckout_acceptances_accepted_at_not_null: NOT NULL accepted_at\ncheckout_acceptances_control_user_id_fkey: FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT\ncheckout_acceptances_control_user_id_not_null: NOT NULL control_user_id\ncheckout_acceptances_payment_attempt_id_fkey: FOREIGN KEY (payment_attempt_id) REFERENCES commercial.payment_attempts(id) ON DELETE RESTRICT\ncheckout_acceptances_payment_attempt_id_not_null: NOT NULL payment_attempt_id\ncheckout_acceptances_publication_id_fkey: FOREIGN KEY (publication_id) REFERENCES commercial.legal_publications(id) ON DELETE RESTRICT\ncheckout_acceptances_publication_id_not_null: NOT NULL publication_id\nCREATE INDEX checkout_acceptance_publication_idx ON commercial.checkout_acceptances USING btree (publication_id)\nCREATE INDEX checkout_acceptance_user_idx ON commercial.checkout_acceptances USING btree (control_user_id, accepted_at)\nCREATE TRIGGER checkout_acceptance_guard BEFORE DELETE OR UPDATE ON commercial.checkout_acceptances FOR EACH ROW EXECUTE FUNCTION commercial.protect_legal_evidence()\nCREATE TRIGGER checkout_acceptance_insert BEFORE INSERT ON commercial.checkout_acceptances FOR EACH ROW EXECUTE FUNCTION commercial.validate_checkout_acceptance()'
+}
+
 Table commercial.commercial_account_invitations {
     id uuid [pk, not null]
     commercial_account_id uuid [not null]
@@ -439,6 +453,20 @@ Table commercial.idempotency_keys {
     Note: 'idempotency_expiry_check: CHECK (expires_at IS NULL OR expires_at > created_at)\nidempotency_hash_check: CHECK (octet_length(request_sha256) = 32)\nidempotency_key_check: CHECK (idempotency_key::text ~ \'^[!-~]+$\'::text)\nidempotency_keys_created_at_not_null: NOT NULL created_at\nidempotency_keys_id_not_null: NOT NULL id\nidempotency_keys_idempotency_key_not_null: NOT NULL idempotency_key\nidempotency_keys_request_sha256_not_null: NOT NULL request_sha256\nidempotency_keys_scope_idempotency_key_key: UNIQUE (scope, idempotency_key)\nidempotency_keys_scope_not_null: NOT NULL scope\nidempotency_keys_status_not_null: NOT NULL status\nidempotency_scope_check: CHECK (scope::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text)\nidempotency_status_check: CHECK (status::text = ANY (ARRAY[\'pending\'::character varying, \'completed\'::character varying, \'failed\'::character varying]::text[]))\nCREATE UNIQUE INDEX idempotency_keys_scope_idempotency_key_key ON commercial.idempotency_keys USING btree (scope, idempotency_key)\nCREATE TRIGGER idempotency_plan_change_key_guard BEFORE INSERT ON commercial.idempotency_keys FOR EACH ROW EXECUTE FUNCTION commercial.guard_plan_change_idempotency_key()'
 }
 
+Table commercial.integration_secrets {
+    id uuid [pk, not null]
+    scope "character varying(64)" [not null]
+    subject "character varying(200)" [not null]
+    ciphertext text [not null]
+    created_at "timestamp with time zone" [not null, default: `now()`]
+    updated_at "timestamp with time zone" [not null, default: `now()`]
+    indexes {
+        (scope, subject) [name: 'integration_secrets_scope_subject_key', type: btree, unique]
+    }
+
+    Note: 'integration_secrets_ciphertext_check: CHECK (length(ciphertext) >= 56 AND length(ciphertext) <= 11000 AND ciphertext ~ \'^[A-Za-z0-9+/]+={0,2}$\'::text)\nintegration_secrets_ciphertext_not_null: NOT NULL ciphertext\nintegration_secrets_created_at_not_null: NOT NULL created_at\nintegration_secrets_id_not_null: NOT NULL id\nintegration_secrets_scope_check: CHECK (scope::text ~ \'^[a-z][a-z0-9._-]+$\'::text)\nintegration_secrets_scope_not_null: NOT NULL scope\nintegration_secrets_scope_subject_key: UNIQUE (scope, subject)\nintegration_secrets_subject_check: CHECK (subject::text <> \'\'::text AND subject::text !~ \'[[:cntrl:]]\'::text)\nintegration_secrets_subject_not_null: NOT NULL subject\nintegration_secrets_updated_at_not_null: NOT NULL updated_at\nCREATE UNIQUE INDEX integration_secrets_scope_subject_key ON commercial.integration_secrets USING btree (scope, subject)'
+}
+
 Table commercial.invoice_lines {
     id uuid [pk, not null, default: `uuidv7()`]
     invoice_id uuid [not null]
@@ -512,6 +540,20 @@ Table commercial.issued_entitlement_documents {
     }
 
     Note: 'issued_doc_envelope_check: CHECK (octet_length(envelope) > 0 AND octet_length(envelope_sha256) = 32 AND octet_length(signature) = 64)\nissued_doc_interval_check: CHECK (valid_until IS NULL OR valid_until > valid_from)\nissued_doc_sequence_check: CHECK (sequence > 0)\nissued_doc_version_check: CHECK (document_version > 0)\nissued_entitlement_documents_created_at_not_null: NOT NULL created_at\nissued_entitlement_documents_document_version_not_null: NOT NULL document_version\nissued_entitlement_documents_envelope_not_null: NOT NULL envelope\nissued_entitlement_documents_envelope_sha256_not_null: NOT NULL envelope_sha256\nissued_entitlement_documents_id_not_null: NOT NULL id\nissued_entitlement_documents_installation_id_not_null: NOT NULL installation_id\nissued_entitlement_documents_installation_id_sequence_key: UNIQUE (installation_id, sequence)\nissued_entitlement_documents_issued_at_not_null: NOT NULL issued_at\nissued_entitlement_documents_license_id_fkey: FOREIGN KEY (license_id) REFERENCES commercial.licenses(id) ON DELETE RESTRICT\nissued_entitlement_documents_license_id_not_null: NOT NULL license_id\nissued_entitlement_documents_sequence_not_null: NOT NULL sequence\nissued_entitlement_documents_signature_not_null: NOT NULL signature\nissued_entitlement_documents_signing_key_id_fkey: FOREIGN KEY (signing_key_id) REFERENCES commercial.signing_keys(key_id) ON DELETE RESTRICT\nissued_entitlement_documents_signing_key_id_not_null: NOT NULL signing_key_id\nissued_entitlement_documents_valid_from_not_null: NOT NULL valid_from\nCREATE UNIQUE INDEX issued_entitlement_documents_installation_id_sequence_key ON commercial.issued_entitlement_documents USING btree (installation_id, sequence)\nCREATE TRIGGER issued_doc_immutable BEFORE DELETE OR UPDATE ON commercial.issued_entitlement_documents FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()'
+}
+
+Table commercial.legal_publications {
+    id uuid [pk, not null, default: `uuidv7()`]
+    seller jsonb [not null]
+    documents jsonb [not null]
+    sha256 character(64) [not null]
+    published_by uuid [not null]
+    published_at "timestamp with time zone" [not null, default: `now()`]
+    indexes {
+        sha256 [name: 'legal_publications_sha256_key', type: btree, unique]
+    }
+
+    Note: 'legal_publications_documents_check: CHECK (jsonb_typeof(documents) = \'object\'::text AND jsonb_exists_all(documents, ARRAY[\'ru\'::text, \'en\'::text]))\nlegal_publications_documents_not_null: NOT NULL documents\nlegal_publications_id_not_null: NOT NULL id\nlegal_publications_published_at_not_null: NOT NULL published_at\nlegal_publications_published_by_fkey: FOREIGN KEY (published_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT\nlegal_publications_published_by_not_null: NOT NULL published_by\nlegal_publications_seller_check: CHECK (jsonb_typeof(seller) = \'object\'::text AND jsonb_exists_all(seller, ARRAY[\'name\'::text, \'inn\'::text, \'ogrn\'::text, \'address\'::text, \'email\'::text, \'phone\'::text, \'website\'::text]))\nlegal_publications_seller_not_null: NOT NULL seller\nlegal_publications_sha256_check: CHECK (sha256 ~ \'^[a-f0-9]{64}$\'::text)\nlegal_publications_sha256_key: UNIQUE (sha256)\nlegal_publications_sha256_not_null: NOT NULL sha256\nCREATE UNIQUE INDEX legal_publications_sha256_key ON commercial.legal_publications USING btree (sha256)\nCREATE TRIGGER legal_publication_guard BEFORE DELETE OR UPDATE ON commercial.legal_publications FOR EACH ROW EXECUTE FUNCTION commercial.protect_legal_evidence()'
 }
 
 Table commercial.license_installations {
@@ -592,12 +634,14 @@ Table commercial.payment_attempts {
     failure_code "character varying(120)" [null]
     created_at "timestamp with time zone" [not null, default: `now()`]
     completed_at "timestamp with time zone" [null]
+    save_payment_method boolean [null]
+    renewal_method_id uuid [null]
     indexes {
         (payment_id, created_at, id) [name: 'payment_attempts_payment_history_idx', type: btree]
         (provider_account_id, provider_request_key) [name: 'payment_attempts_provider_account_id_provider_request_key_key', type: btree, unique]
     }
 
-    Note: 'payment_attempts_created_at_not_null: NOT NULL created_at\npayment_attempts_failure_check: CHECK (failure_code IS NULL OR status::text = \'failed\'::text AND failure_code::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text)\npayment_attempts_id_not_null: NOT NULL id\npayment_attempts_method_check: CHECK (method_type::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text)\npayment_attempts_method_type_not_null: NOT NULL method_type\npayment_attempts_payment_id_fkey: FOREIGN KEY (payment_id) REFERENCES commercial.payments(id) ON DELETE RESTRICT\npayment_attempts_payment_id_not_null: NOT NULL payment_id\npayment_attempts_provider_account_id_fkey: FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT\npayment_attempts_provider_account_id_not_null: NOT NULL provider_account_id\npayment_attempts_provider_account_id_provider_request_key_key: UNIQUE (provider_account_id, provider_request_key)\npayment_attempts_provider_id_check: CHECK (provider_payment_id IS NULL OR btrim(provider_payment_id::text) <> \'\'::text AND provider_payment_id::text !~ \'[[:cntrl:]]\'::text)\npayment_attempts_provider_request_key_not_null: NOT NULL provider_request_key\npayment_attempts_request_key_check: CHECK (btrim(provider_request_key::text) <> \'\'::text AND provider_request_key::text !~ \'[[:cntrl:]]\'::text)\npayment_attempts_status_check: CHECK (status::text = ANY (ARRAY[\'pending\'::character varying, \'succeeded\'::character varying, \'failed\'::character varying, \'cancelled\'::character varying]::text[]))\npayment_attempts_status_not_null: NOT NULL status\npayment_attempts_timestamp_check: CHECK (status::text = \'pending\'::text AND completed_at IS NULL OR status::text <> \'pending\'::text AND completed_at IS NOT NULL)\nCREATE UNIQUE INDEX payment_attempts_one_pending_uidx ON commercial.payment_attempts USING btree (payment_id) WHERE ((status)::text = \'pending\'::text)\nCREATE INDEX payment_attempts_payment_history_idx ON commercial.payment_attempts USING btree (payment_id, created_at, id)\nCREATE UNIQUE INDEX payment_attempts_provider_account_id_provider_request_key_key ON commercial.payment_attempts USING btree (provider_account_id, provider_request_key)\nCREATE UNIQUE INDEX payment_attempts_provider_payment_uidx ON commercial.payment_attempts USING btree (provider_account_id, provider_payment_id) WHERE (provider_payment_id IS NOT NULL)\nCREATE TRIGGER payment_attempt_contract_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.payment_attempts FOR EACH ROW EXECUTE FUNCTION commercial.enforce_payment_attempt_contract()'
+    Note: 'payment_attempts_created_at_not_null: NOT NULL created_at\npayment_attempts_failure_check: CHECK (failure_code IS NULL OR status::text = \'failed\'::text AND failure_code::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text)\npayment_attempts_id_not_null: NOT NULL id\npayment_attempts_method_check: CHECK (method_type::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text)\npayment_attempts_method_type_not_null: NOT NULL method_type\npayment_attempts_payment_id_fkey: FOREIGN KEY (payment_id) REFERENCES commercial.payments(id) ON DELETE RESTRICT\npayment_attempts_payment_id_not_null: NOT NULL payment_id\npayment_attempts_provider_account_id_fkey: FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT\npayment_attempts_provider_account_id_not_null: NOT NULL provider_account_id\npayment_attempts_provider_account_id_provider_request_key_key: UNIQUE (provider_account_id, provider_request_key)\npayment_attempts_provider_id_check: CHECK (provider_payment_id IS NULL OR btrim(provider_payment_id::text) <> \'\'::text AND provider_payment_id::text !~ \'[[:cntrl:]]\'::text)\npayment_attempts_provider_request_key_not_null: NOT NULL provider_request_key\npayment_attempts_renewal_method_id_fkey: FOREIGN KEY (renewal_method_id) REFERENCES commercial.saved_payment_methods(id) ON DELETE RESTRICT\npayment_attempts_request_key_check: CHECK (btrim(provider_request_key::text) <> \'\'::text AND provider_request_key::text !~ \'[[:cntrl:]]\'::text)\npayment_attempts_status_check: CHECK (status::text = ANY (ARRAY[\'pending\'::character varying, \'succeeded\'::character varying, \'failed\'::character varying, \'cancelled\'::character varying]::text[]))\npayment_attempts_status_not_null: NOT NULL status\npayment_attempts_timestamp_check: CHECK (status::text = \'pending\'::text AND completed_at IS NULL OR status::text <> \'pending\'::text AND completed_at IS NOT NULL)\nCREATE INDEX attempt_renewal_method_idx ON commercial.payment_attempts USING btree (renewal_method_id) WHERE (renewal_method_id IS NOT NULL)\nCREATE UNIQUE INDEX payment_attempts_one_pending_uidx ON commercial.payment_attempts USING btree (payment_id) WHERE ((status)::text = \'pending\'::text)\nCREATE INDEX payment_attempts_payment_history_idx ON commercial.payment_attempts USING btree (payment_id, created_at, id)\nCREATE UNIQUE INDEX payment_attempts_provider_account_id_provider_request_key_key ON commercial.payment_attempts USING btree (provider_account_id, provider_request_key)\nCREATE UNIQUE INDEX payment_attempts_provider_payment_uidx ON commercial.payment_attempts USING btree (provider_account_id, provider_payment_id) WHERE (provider_payment_id IS NOT NULL)\nCREATE TRIGGER checkout_choice_guard BEFORE UPDATE OF save_payment_method ON commercial.payment_attempts FOR EACH ROW EXECUTE FUNCTION commercial.protect_checkout_choice()\nCREATE TRIGGER payment_attempt_contract_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.payment_attempts FOR EACH ROW EXECUTE FUNCTION commercial.enforce_payment_attempt_contract()\nCREATE TRIGGER renewal_method_guard BEFORE INSERT OR UPDATE OF renewal_method_id ON commercial.payment_attempts FOR EACH ROW EXECUTE FUNCTION commercial.protect_renewal_method()'
 }
 
 Table commercial.payment_provider_accounts {
@@ -612,7 +656,14 @@ Table commercial.payment_provider_accounts {
     receipt_vat_code smallint [null]
     receipt_payment_subject "character varying(40)" [null]
     receipt_payment_mode "character varying(40)" [null]
-    Note: 'payment_provider_accounts_code_check: CHECK (provider_code::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text)\npayment_provider_accounts_created_at_not_null: NOT NULL created_at\npayment_provider_accounts_external_id_check: CHECK (external_account_id IS NULL OR btrim(external_account_id::text) <> \'\'::text AND external_account_id::text !~ \'[[:cntrl:]]\'::text)\npayment_provider_accounts_id_not_null: NOT NULL id\npayment_provider_accounts_provider_code_not_null: NOT NULL provider_code\npayment_provider_accounts_receipt_check: CHECK (receipt_mode::text = \'disabled\'::text AND receipt_vat_code IS NULL AND receipt_payment_subject IS NULL AND receipt_payment_mode IS NULL OR receipt_mode::text = \'yookassa\'::text AND receipt_vat_code IS NOT NULL AND receipt_vat_code >= 1 AND receipt_vat_code <= 12 AND receipt_payment_subject::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text AND receipt_payment_mode::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text)\npayment_provider_accounts_receipt_mode_not_null: NOT NULL receipt_mode\npayment_provider_accounts_secret_ref_check: CHECK (btrim(secret_ref::text) <> \'\'::text AND secret_ref::text !~ \'[[:cntrl:]]\'::text)\npayment_provider_accounts_secret_ref_not_null: NOT NULL secret_ref\npayment_provider_accounts_status_check: CHECK (status::text = ANY (ARRAY[\'active\'::character varying, \'disabled\'::character varying]::text[]))\npayment_provider_accounts_status_not_null: NOT NULL status\npayment_provider_accounts_updated_at_not_null: NOT NULL updated_at\nCREATE TRIGGER payment_provider_account_guard BEFORE DELETE OR UPDATE ON commercial.payment_provider_accounts FOR EACH ROW EXECUTE FUNCTION commercial.protect_payment_provider_account()'
+    enabled_methods jsonb [null]
+    tax_system_code smallint [null]
+    verified_at "timestamp with time zone" [null]
+    test_mode boolean [null]
+    fiscal_provider "character varying(100)" [null]
+    revision integer [not null, default: `1`]
+    legal_publication_id uuid [null]
+    Note: 'payment_provider_accounts_code_check: CHECK (provider_code::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text)\npayment_provider_accounts_created_at_not_null: NOT NULL created_at\npayment_provider_accounts_external_id_check: CHECK (external_account_id IS NULL OR btrim(external_account_id::text) <> \'\'::text AND external_account_id::text !~ \'[[:cntrl:]]\'::text)\npayment_provider_accounts_id_not_null: NOT NULL id\npayment_provider_accounts_legal_publication_id_fkey: FOREIGN KEY (legal_publication_id) REFERENCES commercial.legal_publications(id) ON DELETE RESTRICT\npayment_provider_accounts_provider_code_not_null: NOT NULL provider_code\npayment_provider_accounts_receipt_check: CHECK (receipt_mode::text = \'disabled\'::text AND receipt_vat_code IS NULL AND receipt_payment_subject IS NULL AND receipt_payment_mode IS NULL AND tax_system_code IS NULL OR receipt_mode::text = provider_code::text AND receipt_mode::text <> \'disabled\'::text AND receipt_vat_code IS NOT NULL AND receipt_vat_code >= 1 AND receipt_vat_code <= 12 AND receipt_payment_subject IS NOT NULL AND receipt_payment_subject::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text AND receipt_payment_mode IS NOT NULL AND receipt_payment_mode::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text)\npayment_provider_accounts_receipt_mode_not_null: NOT NULL receipt_mode\npayment_provider_accounts_revision_not_null: NOT NULL revision\npayment_provider_accounts_secret_ref_check: CHECK (btrim(secret_ref::text) <> \'\'::text AND secret_ref::text !~ \'[[:cntrl:]]\'::text)\npayment_provider_accounts_secret_ref_not_null: NOT NULL secret_ref\npayment_provider_accounts_status_check: CHECK (status::text = ANY (ARRAY[\'active\'::character varying, \'disabled\'::character varying]::text[]))\npayment_provider_accounts_status_not_null: NOT NULL status\npayment_provider_accounts_updated_at_not_null: NOT NULL updated_at\nprovider_methods_check: CHECK (enabled_methods IS NULL OR jsonb_typeof(enabled_methods) = \'array\'::text AND enabled_methods <> \'[]\'::jsonb AND NOT jsonb_path_exists(enabled_methods, \'$[*]?(@.type() != "string")\'::jsonpath))\nprovider_revision_check: CHECK (revision > 0)\nprovider_tax_system_check: CHECK (tax_system_code >= 1 AND tax_system_code <= 6)\nprovider_verification_check: CHECK (verified_at IS NULL AND test_mode IS NULL AND fiscal_provider IS NULL OR verified_at IS NOT NULL AND test_mode IS NOT NULL AND fiscal_provider IS NOT NULL AND enabled_methods IS NOT NULL AND external_account_id IS NOT NULL AND receipt_mode::text <> \'disabled\'::text)\nCREATE INDEX provider_publication_idx ON commercial.payment_provider_accounts USING btree (legal_publication_id) WHERE (legal_publication_id IS NOT NULL)\nCREATE TRIGGER payment_provider_account_guard BEFORE DELETE OR UPDATE ON commercial.payment_provider_accounts FOR EACH ROW EXECUTE FUNCTION commercial.protect_payment_provider_account()'
 }
 
 Table commercial.payment_provider_events {
@@ -819,6 +870,22 @@ Table commercial.rate_limit_counters {
     }
 
     Note: 'rate_limit_counters_expires_at_not_null: NOT NULL expires_at\nrate_limit_counters_hits_not_null: NOT NULL hits\nrate_limit_counters_key_hash_not_null: NOT NULL key_hash\nrate_limit_counters_scope_not_null: NOT NULL scope\nrate_limit_counters_window_started_at_not_null: NOT NULL window_started_at\nrate_limit_expiry_check: CHECK (expires_at > window_started_at)\nrate_limit_hash_check: CHECK (octet_length(key_hash) = 32)\nrate_limit_hits_check: CHECK (hits > 0)\nrate_limit_scope_check: CHECK (scope::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text)\nCREATE INDEX rate_limit_cleanup_idx ON commercial.rate_limit_counters USING btree (expires_at)'
+}
+
+Table commercial.receipt_fiscal_data {
+    receipt_id uuid [pk, not null]
+    registered_at "timestamp with time zone" [null]
+    offset_minutes smallint [null]
+    storage_number "character varying(16)" [null]
+    document_number "character varying(10)" [null]
+    attribute "character varying(10)" [null]
+    cashbox_receipt_id "character varying(200)" [null]
+    tax_system_code smallint [null]
+    indexes {
+        (storage_number, document_number) [name: 'receipt_fiscal_data_storage_number_document_number_key', type: btree, unique]
+    }
+
+    Note: 'fiscal_attribute_check: CHECK (attribute::text ~ \'^[0-9]{1,10}$\'::text)\nfiscal_cashbox_check: CHECK (cashbox_receipt_id::text <> \'\'::text AND cashbox_receipt_id::text !~ \'[[:cntrl:]]\'::text)\nfiscal_data_present: CHECK (num_nonnulls(registered_at, storage_number, document_number, attribute, cashbox_receipt_id, tax_system_code) > 0)\nfiscal_document_check: CHECK (document_number::text ~ \'^[0-9]{1,10}$\'::text)\nfiscal_storage_check: CHECK (storage_number::text ~ \'^[0-9]{16}$\'::text)\nfiscal_tax_system_check: CHECK (tax_system_code >= 1 AND tax_system_code <= 6)\nfiscal_time_check: CHECK (registered_at IS NULL AND offset_minutes IS NULL OR registered_at IS NOT NULL AND offset_minutes IS NOT NULL AND offset_minutes >= \'-840\'::integer AND offset_minutes <= 840)\nreceipt_fiscal_data_receipt_id_fkey: FOREIGN KEY (receipt_id) REFERENCES commercial.receipts(id) ON DELETE RESTRICT\nreceipt_fiscal_data_receipt_id_not_null: NOT NULL receipt_id\nreceipt_fiscal_data_storage_number_document_number_key: UNIQUE (storage_number, document_number)\nCREATE UNIQUE INDEX receipt_fiscal_data_storage_number_document_number_key ON commercial.receipt_fiscal_data USING btree (storage_number, document_number)\nCREATE TRIGGER receipt_fiscal_data_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.receipt_fiscal_data FOR EACH ROW EXECUTE FUNCTION commercial.enforce_receipt_fiscal_data()'
 }
 
 Table commercial.receipt_items {
@@ -1035,6 +1102,39 @@ Table commercial.signing_keys {
     Note: 'signing_algorithm_check: CHECK (algorithm::text = \'Ed25519\'::text)\nsigning_interval_check: CHECK (valid_until IS NULL OR valid_until > valid_from)\nsigning_key_id_check: CHECK (key_id::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text)\nsigning_keys_algorithm_not_null: NOT NULL algorithm\nsigning_keys_created_at_not_null: NOT NULL created_at\nsigning_keys_key_id_not_null: NOT NULL key_id\nsigning_keys_private_key_secret_ref_not_null: NOT NULL private_key_secret_ref\nsigning_keys_public_key_not_null: NOT NULL public_key\nsigning_keys_purpose_not_null: NOT NULL purpose\nsigning_keys_status_not_null: NOT NULL status\nsigning_keys_valid_from_not_null: NOT NULL valid_from\nsigning_public_key_check: CHECK (octet_length(public_key) = 32)\nsigning_purpose_check: CHECK (purpose::text = ANY (ARRAY[\'entitlement\'::character varying, \'release\'::character varying]::text[]))\nsigning_revocation_check: CHECK ((status::text = \'revoked\'::text) = (revoked_at IS NOT NULL))\nsigning_secret_ref_check: CHECK (private_key_secret_ref::text ~ \'^(vault|kms|hsm)://[^[:space:]]+$\'::text)\nsigning_status_check: CHECK (status::text = ANY (ARRAY[\'active\'::character varying, \'retired\'::character varying, \'revoked\'::character varying]::text[]))\nCREATE TRIGGER signing_key_identity_guard BEFORE UPDATE ON commercial.signing_keys FOR EACH ROW EXECUTE FUNCTION commercial.protect_signing_key_identity()\nCREATE TRIGGER signing_key_no_delete BEFORE DELETE ON commercial.signing_keys FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()'
 }
 
+Table commercial.site_analytics_consents {
+    consent_hash character(64) [pk, not null]
+    provider_code "character varying(24)" [not null]
+    counter_id "character varying(64)" [not null]
+    revision integer [not null]
+    publication_id uuid [not null]
+    granted_at "timestamp with time zone" [not null, default: `now()`]
+    expires_at "timestamp with time zone" [not null, default: `(now() + '1 year'::interval)`]
+    withdrawn_at "timestamp with time zone" [null]
+    indexes {
+        expires_at [name: 'analytics_consent_expiry_idx', type: btree]
+        publication_id [name: 'analytics_consent_publication_idx', type: btree]
+    }
+
+    Note: 'analytics_consent_term_check: CHECK (expires_at > granted_at AND (withdrawn_at IS NULL OR withdrawn_at >= granted_at))\nsite_analytics_consents_consent_hash_check: CHECK (consent_hash ~ \'^[a-f0-9]{64}$\'::text)\nsite_analytics_consents_consent_hash_not_null: NOT NULL consent_hash\nsite_analytics_consents_counter_id_not_null: NOT NULL counter_id\nsite_analytics_consents_expires_at_not_null: NOT NULL expires_at\nsite_analytics_consents_granted_at_not_null: NOT NULL granted_at\nsite_analytics_consents_provider_code_fkey: FOREIGN KEY (provider_code) REFERENCES commercial.site_analytics_providers(provider_code) ON DELETE RESTRICT\nsite_analytics_consents_provider_code_not_null: NOT NULL provider_code\nsite_analytics_consents_publication_id_fkey: FOREIGN KEY (publication_id) REFERENCES commercial.legal_publications(id) ON DELETE RESTRICT\nsite_analytics_consents_publication_id_not_null: NOT NULL publication_id\nsite_analytics_consents_revision_check: CHECK (revision > 0)\nsite_analytics_consents_revision_not_null: NOT NULL revision\nCREATE INDEX analytics_consent_expiry_idx ON commercial.site_analytics_consents USING btree (expires_at)\nCREATE INDEX analytics_consent_publication_idx ON commercial.site_analytics_consents USING btree (publication_id)\nCREATE TRIGGER analytics_consent_guard BEFORE INSERT OR UPDATE ON commercial.site_analytics_consents FOR EACH ROW EXECUTE FUNCTION commercial.protect_site_consent()'
+}
+
+Table commercial.site_analytics_providers {
+    provider_code "character varying(24)" [pk, not null]
+    counter_id "character varying(64)" [not null]
+    property_id "character varying(64)" [null]
+    report_secret_ref "character varying(60)" [null]
+    publication_id uuid [not null]
+    revision integer [not null]
+    enabled boolean [not null]
+    updated_at "timestamp with time zone" [not null, default: `now()`]
+    indexes {
+        publication_id [name: 'analytics_publication_idx', type: btree]
+    }
+
+    Note: 'site_analytics_providers_counter_id_check: CHECK (counter_id::text ~ \'^[a-zA-Z0-9_-]+$\'::text)\nsite_analytics_providers_counter_id_not_null: NOT NULL counter_id\nsite_analytics_providers_enabled_not_null: NOT NULL enabled\nsite_analytics_providers_property_id_check: CHECK (property_id::text ~ \'^[a-zA-Z0-9_-]+$\'::text)\nsite_analytics_providers_provider_code_check: CHECK (provider_code::text ~ \'^[a-z][a-z0-9_]*$\'::text)\nsite_analytics_providers_provider_code_not_null: NOT NULL provider_code\nsite_analytics_providers_publication_id_fkey: FOREIGN KEY (publication_id) REFERENCES commercial.legal_publications(id) ON DELETE RESTRICT\nsite_analytics_providers_publication_id_not_null: NOT NULL publication_id\nsite_analytics_providers_report_secret_ref_check: CHECK (report_secret_ref::text ~ \'^vault:[0-9a-f-]{36}$\'::text)\nsite_analytics_providers_revision_check: CHECK (revision > 0)\nsite_analytics_providers_revision_not_null: NOT NULL revision\nsite_analytics_providers_updated_at_not_null: NOT NULL updated_at\nCREATE INDEX analytics_publication_idx ON commercial.site_analytics_providers USING btree (publication_id)'
+}
+
 Table commercial.subscription_items {
     id uuid [pk, not null, default: `uuidv7()`]
     subscription_id uuid [not null]
@@ -1139,6 +1239,9 @@ Ref: commercial.billing_notification_recipients.deployment_id > commercial.deplo
 Ref: commercial.billing_notification_recipients.owner_user_id > commercial.control_users.id [delete: restrict, update: no action]
 Ref: commercial.billing_profiles.commercial_account_id > commercial.commercial_accounts.id [delete: restrict, update: no action]
 Ref: commercial.catalog_operators.control_user_id > commercial.control_users.id [delete: cascade, update: no action]
+Ref: commercial.checkout_acceptances.control_user_id > commercial.control_users.id [delete: restrict, update: no action]
+Ref: commercial.checkout_acceptances.payment_attempt_id > commercial.payment_attempts.id [delete: restrict, update: no action]
+Ref: commercial.checkout_acceptances.publication_id > commercial.legal_publications.id [delete: restrict, update: no action]
 Ref: commercial.commercial_account_invitations.accepted_by > commercial.control_users.id [delete: no action, update: no action]
 Ref: commercial.commercial_account_invitations.commercial_account_id > commercial.commercial_accounts.id [delete: no action, update: no action]
 Ref: commercial.commercial_account_invitations.invited_by > commercial.control_users.id [delete: no action, update: no action]
@@ -1175,11 +1278,14 @@ Ref: commercial.invoices.commercial_account_id > commercial.commercial_accounts.
 Ref: commercial.invoices.subscription_id > commercial.subscriptions.id [delete: restrict, update: no action]
 Ref: commercial.issued_entitlement_documents.license_id > commercial.licenses.id [delete: restrict, update: no action]
 Ref: commercial.issued_entitlement_documents.signing_key_id > commercial.signing_keys.key_id [delete: restrict, update: no action]
+Ref: commercial.legal_publications.published_by > commercial.control_users.id [delete: restrict, update: no action]
 Ref: commercial.license_installations.license_id > commercial.licenses.id [delete: restrict, update: no action]
 Ref: commercial.licenses.commercial_account_id > commercial.commercial_accounts.id [delete: restrict, update: no action]
 Ref: commercial.maintenance_contracts.license_id > commercial.licenses.id [delete: restrict, update: no action]
 Ref: commercial.payment_attempts.payment_id > commercial.payments.id [delete: restrict, update: no action]
 Ref: commercial.payment_attempts.provider_account_id > commercial.payment_provider_accounts.id [delete: restrict, update: no action]
+Ref: commercial.payment_attempts.renewal_method_id > commercial.saved_payment_methods.id [delete: restrict, update: no action]
+Ref: commercial.payment_provider_accounts.legal_publication_id > commercial.legal_publications.id [delete: restrict, update: no action]
 Ref: commercial.payment_provider_events.provider_account_id > commercial.payment_provider_accounts.id [delete: restrict, update: no action]
 Ref: commercial.payments.commercial_account_id > commercial.commercial_accounts.id [delete: restrict, update: no action]
 Ref: commercial.payments.invoice_id > commercial.invoices.id [delete: restrict, update: no action]
@@ -1199,6 +1305,7 @@ Ref: commercial.privacy_subject_requests.billing_profile_id > commercial.billing
 Ref: commercial.privacy_subject_requests.invoice_id > commercial.invoices.id [delete: restrict, update: no action]
 Ref: commercial.privacy_subject_requests.operator_user_id > commercial.control_users.id [delete: restrict, update: no action]
 Ref: commercial.privacy_subject_requests.receipt_id > commercial.receipts.id [delete: restrict, update: no action]
+Ref: commercial.receipt_fiscal_data.receipt_id > commercial.receipts.id [delete: restrict, update: no action]
 Ref: commercial.receipt_items.invoice_line_id > commercial.invoice_lines.id [delete: restrict, update: no action]
 Ref: commercial.receipt_items.receipt_id > commercial.receipts.id [delete: restrict, update: no action]
 Ref: commercial.receipts.commercial_account_id > commercial.commercial_accounts.id [delete: restrict, update: no action]
@@ -1224,6 +1331,9 @@ Ref: commercial.saved_payment_methods.commercial_account_id > commercial.commerc
 Ref: commercial.saved_payment_methods.created_from_payment_attempt_id > commercial.payment_attempts.id [delete: restrict, update: no action]
 Ref: commercial.saved_payment_methods.provider_account_id > commercial.payment_provider_accounts.id [delete: restrict, update: no action]
 Ref: commercial.service_credentials.deployment_id > commercial.deployments.id [delete: restrict, update: no action]
+Ref: commercial.site_analytics_consents.provider_code > commercial.site_analytics_providers.provider_code [delete: restrict, update: no action]
+Ref: commercial.site_analytics_consents.publication_id > commercial.legal_publications.id [delete: restrict, update: no action]
+Ref: commercial.site_analytics_providers.publication_id > commercial.legal_publications.id [delete: restrict, update: no action]
 Ref: commercial.subscription_items.plan_price_id > commercial.plan_prices.id [delete: restrict, update: no action]
 Ref: commercial.subscription_items.subscription_id > commercial.subscriptions.id [delete: restrict, update: no action]
 Ref: commercial.subscription_plan_changes.commercial_account_id > commercial.commercial_accounts.id [delete: restrict, update: no action]

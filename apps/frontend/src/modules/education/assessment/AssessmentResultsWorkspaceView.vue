@@ -10,6 +10,7 @@ import { activityApi, type ActivityAttempt } from '@/modules/activity/activityAp
 import { actT } from '@/modules/activity/activityI18n';
 import UnifiedAttemptResultPanel from '@/modules/activity/components/UnifiedAttemptResultPanel.vue';
 import { useEducationWorkspace } from '../workspace';
+import { useTeacherActivityCatalog } from '../activityCatalog';
 import { studentSession } from '../student/session';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
@@ -22,6 +23,8 @@ const props = defineProps<{
 const route = useRoute();
 const router = useRouter();
 const workspace = useEducationWorkspace();
+const catalog = useTeacherActivityCatalog();
+const available = computed(() => catalog.has('platform-assessment'));
 
 const resolvedAssessmentId = computed(
   () => props.assessmentId || (typeof route.params.id === 'string' ? route.params.id : ''),
@@ -40,13 +43,16 @@ const {
   error: listError,
   refresh: loadList,
 } = useOrganizationResource(
-  () => (resolvedAssessmentId.value ? organizationId.value : ''),
+  () => (available.value && resolvedAssessmentId.value ? organizationId.value : ''),
   async (org, signal) => {
     const id = resolvedAssessmentId.value;
     const [activity, { items }] = await Promise.all([
       activityApi.getActivity(org, id, signal),
       activityApi.listActivityAttempts(org, id, undefined, signal),
     ]);
+    if (activity.id !== id || activity.pluginCode !== 'platform-assessment') {
+      throw new Error('activity_mismatch');
+    }
     return { activity, items };
   },
   [resolvedAssessmentId],
@@ -139,11 +145,21 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
     width="full"
     :title="list?.activity.title || actT('resultsTitle')"
     :back-to="{ name: 'education-assessments' }"
-    :loading="loadingList"
-    :error="listError ? resolveErrorMessage(listError, actT('loadError')) : null"
-    :error-kind="resolvePageErrorKind(listError)"
-    :empty="!attempts.length && !resolvedAttemptId ? actT('noAttempts') : undefined"
-    @retry="loadList"
+    :loading="loadingList || (!available && catalog.loading.value)"
+    :error="
+      listError || catalog.error.value
+        ? resolveErrorMessage(listError ?? catalog.error.value, actT('loadError'))
+        : null
+    "
+    :error-kind="resolvePageErrorKind(listError ?? catalog.error.value)"
+    :empty="
+      !available
+        ? actT('activityUnavailable')
+        : !attempts.length && !resolvedAttemptId
+          ? actT('noAttempts')
+          : undefined
+    "
+    @retry="catalog.error.value ? catalog.refresh() : loadList()"
   >
     <div class="edu-results-workspace__grid">
       <aside class="edu-results-workspace__sidebar">

@@ -53,7 +53,7 @@ SQL, [$paymentId, $controlUserId]);
         if ($payment === false) {
             throw new \DomainException('Payment was not found.');
         }
-        $attempts = $this->connection->fetchAllAssociative('SELECT id, provider_account_id, method_type, provider_payment_id, status, failure_code, created_at, completed_at FROM commercial.payment_attempts WHERE payment_id = ? ORDER BY created_at, id', [$paymentId]);
+        $attempts = $this->connection->fetchAllAssociative('SELECT a.*, p.provider_code, c.publication_id FROM commercial.payment_attempts a JOIN commercial.payment_provider_accounts p ON p.id=a.provider_account_id LEFT JOIN commercial.checkout_acceptances c ON c.payment_attempt_id=a.id WHERE a.payment_id = ? ORDER BY a.created_at, a.id', [$paymentId]);
         $providerPayment = $payment['status'] === 'succeeded'
             ? RefundAvailability::providerPayment($this->connection, $commercialAccountId, $paymentId)
             : null;
@@ -73,6 +73,9 @@ SQL, [$paymentId, $controlUserId]);
             'attempts' => array_map(static fn (array $attempt): array => [
                 'id' => $attempt['id'],
                 'provider_account_id' => $attempt['provider_account_id'],
+                'provider' => $attempt['provider_code'],
+                'save_payment_method' => (bool) $attempt['save_payment_method'],
+                'publication_id' => $attempt['publication_id'],
                 'method_type' => $attempt['method_type'],
                 'provider_payment_id' => $attempt['provider_payment_id'],
                 'status' => $attempt['status'],

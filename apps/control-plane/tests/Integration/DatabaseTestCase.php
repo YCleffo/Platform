@@ -77,6 +77,24 @@ abstract class DatabaseTestCase extends TestCase
         return (new IdentityServices($this->connection))->security;
     }
 
+    protected function integrationOperator(string $role): \ControlPlane\Identity\Security\ControlUserPrincipal
+    {
+        $email = $this->uuid() . '@example.test';
+        $user = $this->user($email);
+        $table = match ($role) {
+            'payment' => 'financial_operators',
+            'analytics' => 'privacy_operators',
+            default => throw new \LogicException('Invalid integration role.'),
+        };
+        $this->connection->executeStatement("INSERT INTO commercial.$table (control_user_id, authorization_reference) VALUES (?, 'urn:test:integration')", [$user]);
+        $cipher = new \ControlPlane\Identity\Security\TotpSecretCipher('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
+        $this->connection->executeStatement("INSERT INTO commercial.control_user_totp_factors (control_user_id, secret_ciphertext, key_version, status, confirmed_at) VALUES (?, decode(?, 'hex'), 'v1', 'active', now())", [$user, bin2hex($cipher->encrypt('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'))]);
+        $auth = $this->authService();
+        $session = $auth->issueMfaSession($user, $email, '192.0.2.77', 'integration test', $this->uuid(), 'password_totp');
+
+        return $auth->authenticateAccessToken($session['access_token']);
+    }
+
     protected function expectDatabaseRejection(callable $operation): void
     {
         $this->connection->beginTransaction();

@@ -14,7 +14,7 @@ import AppWorkspaceShell from '@/app/layouts/AppWorkspaceShell.vue';
 import type { WorkspaceSidebar } from '@/app/layouts/AppWorkspaceSidebar.vue';
 import { useToast } from '@/shared/composables/useToast';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import { LayoutGrid, Tag } from '@/shared/ui/icons';
+import { LayoutGrid, Tag, Wallet, Monitor } from '@/shared/ui/icons';
 import { useInterfaceSettingsLink } from '@/app/layouts/appNavigationLinks';
 import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
@@ -66,6 +66,12 @@ const items = computed(() => [
   ...(operatorIdentity.value?.catalog
     ? [{ label: t('operator.catalog'), routeName: 'operator-catalog', icon: Tag }]
     : []),
+  ...(operatorIdentity.value?.finance
+    ? [{ label: t('operator.payments.title'), routeName: 'operator-payments', icon: Wallet }]
+    : []),
+  ...(operatorIdentity.value?.privacy
+    ? [{ label: t('analytics.site.title'), routeName: 'operator-analytics', icon: Monitor }]
+    : []),
 ]);
 const sidebar = computed<WorkspaceSidebar | undefined>(() =>
   operatorIdentity.value
@@ -97,7 +103,11 @@ const pageLabel = computed(() =>
           ? 'nav.interfaceSettings'
           : route.name === 'operator-catalog'
             ? 'operator.catalogEditor.title'
-            : 'operator.registryTitle',
+            : route.name === 'operator-payments'
+              ? 'operator.payments.title'
+              : route.name === 'operator-analytics'
+                ? 'analytics.site.title'
+                : 'operator.registryTitle',
       ),
 );
 
@@ -171,7 +181,7 @@ async function signOut(): Promise<void> {
   >
     <template #header-actions="{ desktop }">
       <WorkspaceShellControls
-        v-if="!desktop && operatorIdentity?.catalog && route.name === 'operator-catalog'"
+        v-if="!desktop && operatorIdentity && route.name !== 'operator-console'"
         :show-operations="false"
       />
     </template>

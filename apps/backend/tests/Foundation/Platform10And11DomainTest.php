@@ -13,6 +13,7 @@ use App\Activity\Application\ActivityDomainPolicyInterface;
 use App\Activity\Application\ActivityEngineService;
 use App\Activity\Application\ActivityGradingService;
 use App\Activity\Application\ActivityPayload;
+use App\Activity\Application\ActivityPluginAvailability;
 use App\Activity\Application\ActivityPluginCatalogService;
 use App\Activity\Application\ActivityPluginRegistry;
 use App\Activity\Application\ActivityQuestionBankService;
@@ -24,6 +25,7 @@ use App\Core\Account\Application\AccountRepository;
 use App\Core\Account\Application\AccountSecurityRepository;
 use App\Core\Account\Application\AccountSecurityState;
 use App\Core\Account\Application\GetAccount;
+use App\Core\Audit\Application\AuditWriter;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Module\Application\ModuleView;
 use App\Core\Person\Application\GetPerson;
@@ -225,6 +227,22 @@ final class Platform10And11DomainTest extends TestCase
         $this->assertSame(42, $arr['seq']);
         $this->assertSame('room:test', $arr['channel']);
         $this->assertFalse($arr['ephemeral']);
+
+        foreach (['started', 'pending_review', 'evaluated', 'results_published'] as $state) {
+            self::assertSame(
+                ['type' => 'activity.attempt', 'id' => self::ATTEMPT_ID],
+                RealtimeService::privateResource('activity.attempt.' . $state, ['attemptId' => self::ATTEMPT_ID]),
+            );
+        }
+        $change = RealtimeService::clientEvent([
+            'eventType' => 'activity.modules.changed',
+            'actorAccountId' => self::TEACHER_ACCOUNT_ID,
+            'actorPersonId' => self::TEACHER_PERSON_ID,
+            'payload' => ['code' => 'platform-quiz', 'enabled' => false],
+        ]);
+        self::assertNull($change['actorAccountId']);
+        self::assertNull($change['actorPersonId']);
+        self::assertSame(['code' => 'platform-quiz', 'enabled' => false], $change['payload']);
     }
 
     public function testGate01ActivityEngineHasNoEducationSqlAndMigration002IsIdempotent(): void
@@ -1039,9 +1057,10 @@ final class Platform10And11DomainTest extends TestCase
         $chat = new ChatRoomVisibility($db, $orgs, new DefaultChatContextPolicy($orgs), $this->enabledModule('chat'));
         $assignments = new PostgresActivityAssignmentLookup($db);
         $policy ??= new DefaultActivityDomainPolicy($assignments, $orgs, $perms, $chat);
-        $access = new ActivityAccess($db, $orgs, $perms, $policy, $assignments, $this->activeAccounts(), $this->enabledModule('activity'));
+        $availability = new ActivityPluginAvailability($db, $this->enabledModule('activity'));
+        $access = new ActivityAccess($db, $orgs, $perms, $policy, $assignments, $this->activeAccounts(), $availability);
         $authoring = new ActivityAuthoringService($db, $access, $plugins, $realtime, $notifications);
-        $rows = new ActivityAttemptRows($db, $plugins);
+        $rows = new ActivityAttemptRows($db, $plugins, $availability);
         $attempts = new ActivityAttemptService($db, $access, $plugins, $realtime, $notifications, $rows);
 
         return new ActivityEngineService(
@@ -1050,7 +1069,10 @@ final class Platform10And11DomainTest extends TestCase
             new ActivityGradingService($db, $access, $plugins, $realtime, $notifications, $rows, $attempts),
             new ActivityQuestionBankService($db, $access),
             new ActivityAnalyticsService($db, $access),
-            new ActivityPluginCatalogService($db, $access, $plugins, $authoring),
+            new ActivityPluginCatalogService(
+                $db, $access, $plugins, $authoring, $realtime, $this->createMock(AuditWriter::class),
+                static function (string $organization): void {},
+            ),
         );
     }
 
@@ -1107,10 +1129,23 @@ final class Platform10And11DomainTest extends TestCase
                     },
                 );
                 $cmd->method('queryScalar')->willReturnCallback(
-                    static fn() => $scalarHandler !== null ? $scalarHandler($sqlStr, $boundParams) : false,
+                    static function () use ($sqlStr, $boundParams, $scalarHandler, $oneHandler): mixed {
+                        if (str_starts_with($sqlStr, 'SELECT plugin_code FROM activity.items') && $oneHandler !== null) {
+                            return $oneHandler('FROM activity.items i', $boundParams)['pluginCode'] ?? false;
+                        }
+                        return $scalarHandler !== null ? $scalarHandler($sqlStr, $boundParams) : false;
+                    },
                 );
                 $cmd->method('queryAll')->willReturnCallback(
-                    static fn() => $allHandler !== null ? $allHandler($sqlStr, $boundParams) : [],
+                    static function () use ($sqlStr, $boundParams, $allHandler): array {
+                        if (str_contains($sqlStr, 'FROM activity.plugins p')) {
+                            return array_map(
+                                static fn(array $plugin): array => ['code' => $plugin['code'], 'enabled' => 1, 'available' => 1],
+                                (new ActivityPluginRegistry())->describeAll(),
+                            );
+                        }
+                        return $allHandler !== null ? $allHandler($sqlStr, $boundParams) : [];
+                    },
                 );
                 $cmd->method('queryColumn')->willReturnCallback(
                     static fn() => [],

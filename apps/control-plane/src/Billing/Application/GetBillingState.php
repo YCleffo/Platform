@@ -6,6 +6,8 @@ namespace ControlPlane\Billing\Application;
 
 use ControlPlane\Account\Authorization\AccountAuthorization;
 use ControlPlane\Billing\Domain\Money;
+use ControlPlane\Payment\Provider\PaymentProviderRegistry;
+use ControlPlane\Payment\Provider\ProviderAccountLocator;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Symfony\Component\Uid\Uuid;
@@ -13,7 +15,12 @@ use Symfony\Component\Uid\Uuid;
 /** Account-scoped recovery/read model. No provider secrets or financial truth are written here. */
 final readonly class GetBillingState
 {
-    public function __construct(private Connection $connection, private AccountAuthorization $authorization) {}
+    public function __construct(
+        private Connection $connection,
+        private AccountAuthorization $authorization,
+        private ProviderAccountLocator $accounts,
+        private PaymentProviderRegistry $providers,
+    ) {}
 
     /** @return array<string, mixed> */
     public function get(string $userId, string $accountId, int $limit = 25, int $offset = 0, string $query = ''): array
@@ -48,6 +55,7 @@ SQL;
         unset($row);
         return [
             'billing_profile' => $profile === false ? null : $profile,
+            'payment_providers' => $this->accounts->checkoutOptions($this->providers),
             'subscription_id' => is_string($subscription) ? $subscription : null,
             'pending_invoice_id' => is_string($invoice) ? $invoice : null,
             'pending_payment_id' => is_string($payment) ? $payment : null,

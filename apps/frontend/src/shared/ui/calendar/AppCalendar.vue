@@ -1,14 +1,23 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
-import { dateInMonth, formatCalendarDate, monthKey } from '@/shared/formatting/calendar';
+import {
+  dateInMonth,
+  formatCalendarDate,
+  formatUtcOffset,
+  formatZonedTimeRange,
+  monthKey,
+  zonedDay,
+} from '@/shared/formatting/calendar';
 import { validDate } from '@/shared/formatting/temporal';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import type { AppErrorKind } from '@/shared/ui/feedback/AppErrorState.vue';
+import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
 import AppCalendarAgenda from './AppCalendarAgenda.vue';
 import AppCalendarMonth from './AppCalendarMonth.vue';
@@ -17,6 +26,7 @@ import AppCalendarTimeGrid from './AppCalendarTimeGrid.vue';
 import {
   calendarDays,
   calendarItemsByDay,
+  calendarIncludesToday,
   calendarMaxEnd,
   calendarModes,
   calendarPeriodLabel,
@@ -39,11 +49,18 @@ const props = withDefaults(
     error?: string | null;
     errorKind?: AppErrorKind;
     empty?: string | null;
+    contained?: boolean;
+    canCreate?: boolean;
   }>(),
   { modes: () => calendarModes },
 );
 const period = defineModel<AppCalendarPeriod>({ required: true });
-const emit = defineEmits<{ retry: [] }>();
+const emit = defineEmits<{
+  retry: [];
+  create: [day: string, minute: number];
+  move: [item: AppCalendarItem, day: string, minute?: number];
+  open: [item: AppCalendarItem];
+}>();
 const { t, locale } = useI18n();
 const narrow = useMediaQuery('(max-width: 767px)');
 const days = computed(() => calendarDays(period.value));
@@ -69,12 +86,7 @@ const agendaItems = computed(() =>
   period.value.mode === 'day' && !period.value.end ? selectedDayItems.value : props.items,
 );
 const noItems = computed(
-  () =>
-    !isMonth.value &&
-    !isYear.value &&
-    (usesTimeGrid.value
-      ? columns.value.every(({ items }) => !items.length)
-      : !agendaItems.value.length),
+  () => !usesTimeGrid.value && !isMonth.value && !isYear.value && !agendaItems.value.length,
 );
 const yearMonths = computed(() =>
   Array.from(
@@ -82,15 +94,28 @@ const yearMonths = computed(() =>
     (_, index) => `${period.value.date.slice(0, 4)}-${String(index + 1).padStart(2, '0')}-01`,
   ),
 );
-const timezoneLabel = computed(
-  () =>
-    new Intl.DateTimeFormat(locale.value, {
-      timeZone: props.timezone,
-      timeZoneName: 'longOffset',
-    })
-      .formatToParts(props.now ? new Date(props.now) : new Date())
-      .find(({ type }) => type === 'timeZoneName')?.value ?? props.timezone,
+const timezoneLabel = computed(() =>
+  formatUtcOffset(props.now ?? new Date().toISOString(), props.timezone),
 );
+const selected = ref<AppCalendarItem | null>(null);
+const detailOpen = ref(false);
+watch(
+  () => props.items,
+  () => {
+    if (selected.value && !props.items.includes(selected.value)) {
+      detailOpen.value = false;
+      selected.value = null;
+    }
+  },
+);
+function openItem(item: AppCalendarItem): void {
+  if (item.movable) {
+    emit('open', item);
+    return;
+  }
+  selected.value = item;
+  detailOpen.value = true;
+}
 
 function setMode(value: string): void {
   if (props.modes.includes(value as AppCalendarMode)) {
@@ -140,7 +165,13 @@ function goToday(): void {
 </script>
 
 <template>
-  <div class="app-calendar">
+  <div
+    class="app-calendar"
+    :class="{
+      'app-calendar--contained': contained,
+      'app-calendar--gutter': contained || usesTimeGrid,
+    }"
+  >
     <div
       class="app-calendar__toolbar"
       role="group"
@@ -158,6 +189,7 @@ function goToday(): void {
             :date="period.date"
             :end="period.end"
             :today="today"
+            :show-today="!calendarIncludesToday(period, today)"
             :label="title"
             :max-range-days="maxRangeDays"
             @apply="setPeriod"
@@ -169,6 +201,13 @@ function goToday(): void {
           variant="secondary"
           @click="period = shiftCalendarPeriod(period, 1, maxRangeDays)"
         />
+        <AppButton
+          v-if="!calendarIncludesToday(period, today)"
+          variant="secondary"
+          @click="goToday"
+        >
+          {{ t('picker.today') }}
+        </AppButton>
       </div>
       <AppTabs
         v-if="modeTabs.length > 1"
@@ -176,31 +215,19 @@ function goToday(): void {
         :model-value="period.mode"
         :items="modeTabs"
         :label="t('calendar.title')"
+        scrollable
         size="s"
         @update:model-value="setMode"
       />
-    </div>
-    <div class="app-calendar__meta">
-      <p class="app-calendar__timezone">
-        {{ t('calendar.timezone') }} · {{ timezoneLabel }}
-        <template v-if="timezoneLabel !== timezone">{{ ' · ' + timezone }}</template>
-        <span
-          v-if="refreshing"
-          role="status"
-        >
-          · {{ t('calendar.refreshing') }}
-        </span>
-      </p>
-      <AppButton
-        type="button"
-        size="s"
-        variant="ghost"
-        @click="goToday"
-      >
-        {{ t('picker.today') }}
-      </AppButton>
       <slot name="filters" />
     </div>
+    <span
+      v-if="refreshing"
+      role="status"
+      class="visually-hidden"
+    >
+      {{ t('calendar.refreshing') }}
+    </span>
     <AppContentState
       :loading="loading && !isYear"
       :error="isYear ? null : error"
@@ -210,96 +237,176 @@ function goToday(): void {
       retry
       @retry="emit('retry')"
     >
-      <div
-        v-if="isYear"
-        class="app-calendar__year"
-      >
-        <AppButton
-          v-for="month in yearMonths"
-          :key="month"
-          :variant="monthKey(month) === monthKey(today) ? 'soft' : 'secondary'"
-          block
-          @click="openMonth(month)"
-        >
-          {{ formatCalendarDate(month, locale, { month: 'long' }) }}
-        </AppButton>
-      </div>
-      <template v-else-if="isMonth">
-        <AppCalendarMonth
-          :month="monthKey(period.date)"
-          :items="items"
-          :selected="period.date"
-          :today="today"
-          :timezone="timezone"
-          @select="selectDay($event)"
-          @update:month="selectMonth"
-        />
-        <AppCalendarAgenda
-          v-if="selectedDayItems.length"
-          :items="selectedDayItems"
-          :date="period.date"
-          :timezone="timezone"
-          :today="today"
-        />
-        <AppEmptyState
-          v-else
-          :title="items.length ? t('calendar.emptyDay') : (empty ?? t('calendar.emptyDay'))"
-          compact
-        />
-      </template>
       <AppCalendarTimeGrid
-        v-else-if="usesTimeGrid"
+        v-if="usesTimeGrid"
         :columns="columns"
+        :contained="contained"
         :timezone="timezone"
+        :timezone-label="timezoneLabel"
+        :can-create="canCreate"
+        @create="(day, minute) => emit('create', day, minute)"
+        @move="(item, day, minute) => emit('move', item, day, minute)"
+        @open="openItem"
         :today="today"
         :now="now"
         :day-view="period.mode === 'day'"
       />
-      <AppCalendarAgenda
+      <AppScrollArea
         v-else
-        :items="agendaItems"
-        :date="period.mode === 'day' && !period.end ? period.date : undefined"
-        :selectable="period.mode !== 'day' && modes.includes('day')"
-        :timezone="timezone"
-        :today="today"
-        @select="selectDay($event, 'day')"
-      />
+        v-slot="{ viewport }"
+        :rail="contained"
+        :class="{ 'app-calendar__scroll': contained }"
+        rail-in-gutter
+        :label="t('calendar.title')"
+      >
+        <div
+          v-bind="viewport"
+          class="app-calendar__content"
+        >
+          <span
+            class="app-calendar__offset"
+            :title="timezone"
+          >
+            {{ timezoneLabel }}
+          </span>
+          <div
+            v-if="isYear"
+            class="app-calendar__year"
+          >
+            <AppButton
+              v-for="month in yearMonths"
+              :key="month"
+              :variant="monthKey(month) === monthKey(today) ? 'soft' : 'secondary'"
+              block
+              @click="openMonth(month)"
+            >
+              {{ formatCalendarDate(month, locale, { month: 'long' }) }}
+            </AppButton>
+          </div>
+          <template v-else-if="isMonth">
+            <AppCalendarMonth
+              :month="monthKey(period.date)"
+              :items="items"
+              :selected="period.date"
+              :today="today"
+              :timezone="timezone"
+              @select="selectDay($event)"
+              @open="openItem"
+              @move="(item, day) => emit('move', item, day)"
+              @update:month="selectMonth"
+            />
+            <AppCalendarAgenda
+              v-if="selectedDayItems.length"
+              :items="selectedDayItems"
+              @open="openItem"
+              :date="period.date"
+              :timezone="timezone"
+              :today="today"
+            />
+            <AppEmptyState
+              v-else
+              :title="items.length ? t('calendar.emptyDay') : (empty ?? t('calendar.emptyDay'))"
+              compact
+            />
+          </template>
+          <AppCalendarAgenda
+            v-else
+            :items="agendaItems"
+            @open="openItem"
+            :date="period.mode === 'day' && !period.end ? period.date : undefined"
+            :selectable="period.mode !== 'day' && modes.includes('day')"
+            :timezone="timezone"
+            :today="today"
+            @select="selectDay($event, 'day')"
+          />
+        </div>
+      </AppScrollArea>
     </AppContentState>
+    <AppDialog
+      v-if="selected"
+      v-model="detailOpen"
+      :title="selected.title"
+      size="s"
+    >
+      <div class="app-calendar__details">
+        <time :datetime="selected.startsAt">
+          {{
+            formatCalendarDate(zonedDay(selected.startsAt, timezone), locale, { dateStyle: 'long' })
+          }}
+          · {{ formatZonedTimeRange(selected, locale, timezone) }}
+        </time>
+        <span v-if="selected.label">{{ selected.label }}</span>
+        <span v-if="selected.detail">{{ selected.detail }}</span>
+        <span v-if="selected.location">{{ selected.location }}</span>
+      </div>
+    </AppDialog>
   </div>
 </template>
 
 <style scoped>
-.app-calendar,
-.app-calendar__toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+.app-calendar {
+  display: flex;
+  flex-direction: column;
   gap: var(--gap-m);
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+.app-calendar--contained {
+  flex: 1 1 0;
+}
+.app-calendar--gutter {
+  padding-inline-end: var(--space-12);
+}
+.app-calendar__scroll {
+  flex: 1 1 0;
+}
+.app-calendar__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-s);
+  align-items: center;
   min-inline-size: 0;
 }
 .app-calendar__nav {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
   gap: var(--gap-s);
+  flex: 1 1 21rem;
+  min-inline-size: 0;
 }
-.app-calendar__picker,
+.app-calendar__picker {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
 .app-calendar__modes {
-  justify-self: center;
-  inline-size: min(100%, 32rem);
+  flex: 1 1 24rem;
   min-inline-size: 0;
 }
-.app-calendar__meta {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-8);
+.app-calendar__content,
+.app-calendar__details {
+  display: grid;
+  gap: var(--gap-m);
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   min-inline-size: 0;
 }
-.app-calendar__timezone {
-  margin: 0;
-  color: var(--text-2);
+.app-calendar__details {
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.app-calendar__offset {
+  color: var(--text-2);
+  font-weight: var(--type-body-caption-weight);
+  line-height: var(--type-body-caption-line);
+  font-size: var(--type-body-caption-size);
+}
+@media (max-width: 640px) {
+  .app-calendar__nav {
+    flex-wrap: wrap;
+  }
+  .app-calendar__picker {
+    flex-basis: calc(100% - 2 * var(--control-size-m) - 2 * var(--gap-s));
+  }
 }
 .app-calendar__year {
   display: grid;

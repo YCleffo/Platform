@@ -6,5 +6,5 @@ namespace ControlPlane\Payment\Provider;
 
 interface PaymentProviderSecretResolver
 {
-    public function resolve(string $secretRef): string;
+    public function resolve(ProviderAccount $account): string;
 }

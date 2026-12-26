@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Activity\Application\ActivityAccess;
 use App\Activity\Application\ActivityEngineService;
+use App\Activity\Application\ActivityPluginAvailability;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Education\Application\Scope;
+use App\Notifications\Application\NotificationsService;
 use App\Shared\Application\HttpError;
+use App\Workspace\Application\WorkspaceDashboardService;
+use App\Workspace\Application\WorkspaceSearchService;
 use App\Workspace\Application\WorkspaceTrashService;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -193,6 +198,238 @@ final class ActivityEngineTest extends ActivityEngineFixture
         );
     }
 
+    public function testOrganizationModuleManagementUsesLiveMembershipAndRolePermissions(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $teacher = $this->teacherIdentity();
+        $org = $this->teacher->organizationId;
+        $modules = $engine->listModules($teacher, $org);
+        self::assertFalse($modules['canManage']);
+        self::assertFalse($engine->listModules($this->learner['identity'], $org)['canManage']);
+        $byCode = array_column($modules['items'], null, 'code');
+        foreach (['platform-quiz', 'platform-cps', 'platform-typing', 'platform-mafia'] as $code) {
+            self::assertTrue($byCode[$code]['enabled']);
+            self::assertTrue($byCode[$code]['available']);
+        }
+        $this->assertActivityError(403, 'access_denied', fn() => $engine->setModule($teacher, $org, 'platform-cps', ['enabled' => false]));
+        $role = $this->grantModuleManagement();
+        self::assertTrue($engine->listModules($teacher, $org)['canManage']);
+        $this->assertActivityError(403, 'organization_access_denied', fn() => $engine->setModule(
+            $teacher, $this->outsider->organizationId, 'platform-cps', ['enabled' => false],
+        ));
+        $this->assertActivityError(404, 'module_unavailable', fn() => $engine->setModule($teacher, $org, 'unknown', ['enabled' => false]));
+        foreach ([[], ['enabled' => 'false'], ['enabled' => 1], ['enabled' => false, 'organizationId' => $org]] as $body) {
+            $this->assertActivityError(422, 'invalid_input', fn() => $engine->setModule($teacher, $org, 'platform-cps', $body));
+        }
+        $this->db->createCommand(
+            'DELETE FROM core.account_roles WHERE account_id=CAST(:account AS uuid) AND role_id=CAST(:role AS uuid)',
+            [':role' => $role, ':account' => $teacher->accountId],
+        )->execute();
+        self::assertFalse($engine->listModules($teacher, $org)['canManage']);
+        $this->assertActivityError(403, 'access_denied', fn() => $engine->setModule($teacher, $org, 'platform-cps', ['enabled' => false]));
+        $this->grantModuleManagement();
+        $this->db->createCommand(
+            "UPDATE core.organization_memberships SET status='left', left_at=now()
+             WHERE organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid)",
+            [':org' => $org, ':person' => $teacher->personId],
+        )->execute();
+        $this->assertActivityError(403, 'organization_access_denied', fn() => $engine->listModules($teacher, $org));
+        $this->assertActivityError(403, 'organization_access_denied', fn() => $engine->setModule($teacher, $org, 'platform-cps', ['enabled' => false]));
+    }
+
+    public function testModuleChangesRequireLiveActivityUseOnTheOrganizationChannel(): void
+    {
+        $org = $this->teacher->organizationId;
+        $learner = $this->learner['identity'];
+        $this->grantModuleManagement();
+        $this->container->get(ActivityEngineService::class)->setModule(
+            $this->teacherIdentity(), $org, 'platform-cps', ['enabled' => false],
+        );
+        $realtime = $this->container->get(\App\Realtime\Application\RealtimeService::class);
+        $changes = static fn(): array => array_values(array_filter(
+            $realtime->sinceSeq($learner->accountId, $learner->personId, $org, 'org:' . $org, 0, 500),
+            static fn (array $event): bool => $event['eventType'] === 'activity.modules.changed',
+        ));
+        self::assertCount(1, $changes());
+        $role = $this->db->createCommand(
+            "INSERT INTO core.roles(code,name) VALUES(:code,'Realtime only') RETURNING id::text",
+            [':code' => 'test.activity.' . bin2hex(random_bytes(6))],
+        )->queryScalar();
+        $this->db->createCommand(
+            "INSERT INTO core.role_permissions(role_id,permission_id) SELECT CAST(:role AS uuid),id
+             FROM core.permissions WHERE code='realtime.connect'",
+            [':role' => $role],
+        )->execute();
+        $this->db->createCommand(
+            'UPDATE core.account_roles SET role_id=CAST(:role AS uuid) WHERE account_id=CAST(:account AS uuid)',
+            [':role' => $role, ':account' => $learner->accountId],
+        )->execute();
+        self::assertSame([], $changes());
+    }
+
+    public function testDisablingOneModuleHidesItsActivitiesAssignmentsAndAttemptsUntilReenabled(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $access = $this->container->get(ActivityAccess::class);
+        $availability = $this->container->get(ActivityPluginAvailability::class);
+        $teacher = $this->teacherIdentity();
+        $learner = $this->learner['identity'];
+        $org = $this->teacher->organizationId;
+        $code = 'platform-typing';
+        $this->grantModuleManagement();
+        $activity = $engine->bootstrapTypingActivity($teacher, $org);
+        $id = $activity['id'];
+        $assignment = $engine->assignActivity($teacher, $org, $id, ['targetType' => 'group', 'targetId' => $this->group['id']]);
+        $attempt = $engine->startAttempt($learner, $org, $id, ['assignmentId' => $assignment['id']]);
+        $attemptId = $attempt['id'];
+        $generation = $availability->generation($org, $code);
+        self::assertSame([$assignment['id']], $access->visibleAssignments($learner->accountId, $learner->personId, $org, [$assignment['id']]));
+        self::assertSame([$attemptId], $access->visibleAttemptEvents($learner->accountId, $learner->personId, $org, [$attemptId]));
+        self::assertTrue($access->canSubscribe($learner->accountId, $org, $learner->personId, $id));
+
+        $modules = $engine->setModule($teacher, $org, $code, ['enabled' => false]);
+        $byCode = array_column($modules['items'], null, 'code');
+        self::assertFalse($byCode[$code]['enabled']);
+        self::assertTrue($byCode[$code]['available']);
+        self::assertTrue($byCode['platform-cps']['enabled']);
+        self::assertTrue($availability->isEnabled($this->outsider->organizationId, $code));
+        self::assertNotSame($generation, $availability->generation($org, $code));
+        self::assertSame($modules, $engine->setModule($teacher, $org, $code, ['enabled' => false]));
+        $events = $this->db->createCommand(
+            "SELECT payload::text FROM realtime.outbox_events
+             WHERE organization_id=CAST(:org AS uuid) AND event_type='activity.modules.changed' AND channel=:channel",
+            [':org' => $org, ':channel' => 'org:' . $org],
+        )->queryColumn();
+        self::assertCount(1, $events);
+        self::assertEquals(['code' => $code, 'enabled' => false], json_decode($events[0], true, flags: JSON_THROW_ON_ERROR));
+        self::assertSame(1, (int) $this->db->createCommand(
+            "SELECT count(*) FROM core.audit_events WHERE resource_id=:org AND action='activity.module_changed'",
+            [':org' => $org],
+        )->queryScalar());
+
+        self::assertNotContains($code, array_column($engine->listPlugins($learner, $org)['items'], 'code'));
+        self::assertSame([], $engine->listActivities($teacher, $org)['items']);
+        self::assertSame([], $engine->listAssignments($learner, $org)['items']);
+        self::assertSame([], $engine->analytics($learner, $org)['recentAttempts']);
+        self::assertSame(0, $engine->analytics($learner, $org)['summary']['totalAttempts']);
+        self::assertSame([], $access->visibleAssignments($learner->accountId, $learner->personId, $org, [$assignment['id']]));
+        self::assertSame([], $access->visibleAttemptEvents($learner->accountId, $learner->personId, $org, [$attemptId]));
+        self::assertFalse($access->canSubscribe($learner->accountId, $org, $learner->personId, $id));
+        $this->assertActivityError(404, 'module_unavailable', fn() => $engine->analytics($learner, $org, ['pluginCode' => $code]));
+        $this->assertActivityError(404, 'module_unavailable', fn() => $engine->bootstrapTypingActivity($teacher, $org));
+        $this->assertActivityError(404, 'module_unavailable', fn() => $engine->getActivity($teacher, $org, $id));
+        $this->assertActivityError(404, 'module_unavailable', fn() => $engine->startAttempt($learner, $org, $id));
+        $this->assertActivityError(404, 'module_unavailable', fn() => $engine->getAttempt($learner, $org, $attemptId));
+        $this->assertActivityError(404, 'module_unavailable', fn() => $engine->saveDraft($learner, $org, $attemptId, ['revision' => 1]));
+        $this->assertActivityError(404, 'module_unavailable', fn() => $engine->submitAttempt($learner, $org, $attemptId, ['revision' => 1]));
+        $scope = $this->learner['scope'];
+        self::assertNotContains($code, array_column($this->education->read('student_activity_catalog', $scope, [])['items'], 'code'));
+        self::assertSame([], $this->education->read('student_attempt_history', $scope, [])['items']);
+        $this->rejection(404, fn() => $this->startActivity());
+        $this->rejection(404, fn() => $this->education->read('student_attempt', $scope, [], $attemptId));
+
+        $disabledGeneration = $availability->generation($org, $code);
+        $engine->setModule($teacher, $org, $code, ['enabled' => true]);
+        self::assertNotSame($disabledGeneration, $availability->generation($org, $code));
+        self::assertSame($id, $engine->bootstrapTypingActivity($teacher, $org)['id']);
+        self::assertSame($attempt['revision'], $engine->getAttempt($learner, $org, $attemptId)['revision']);
+        self::assertContains($attemptId, array_column($this->education->read('student_attempt_history', $scope, [])['items'], 'id'));
+
+        $this->db->createCommand("UPDATE activity.plugins SET enabled=false WHERE code='platform-typing'")->execute();
+        $offline = array_column($engine->listModules($teacher, $org)['items'], null, 'code')[$code];
+        self::assertFalse($offline['available']);
+        self::assertFalse($offline['enabled']);
+        $this->assertActivityError(404, 'module_unavailable', fn() => $engine->setModule($teacher, $org, $code, ['enabled' => true]));
+    }
+
+    public function testDisabledModulesStayHiddenInSearchTheDashboardAndNotifications(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $search = $this->container->get(WorkspaceSearchService::class);
+        $dashboard = $this->container->get(WorkspaceDashboardService::class);
+        $notifications = $this->container->get(NotificationsService::class);
+        $trash = $this->container->get(WorkspaceTrashService::class);
+        $teacher = $this->teacherIdentity();
+        $org = $this->teacher->organizationId;
+        $student = $this->learner['identity'];
+        $code = 'platform-typing';
+        $this->grantModuleManagement();
+        $activity = $engine->bootstrapTypingActivity($teacher, $org);
+        $assignment = $engine->assignActivity($teacher, $org, $activity['id'], ['targetType' => 'group', 'targetId' => $this->group['id']]);
+        $draft = $engine->createActivity($teacher, $org, ['pluginCode' => $code, 'title' => 'Disabled restoration']);
+        $entry = $trash->moveToTrash($teacher, $org, 'activity.definition', $draft['id']);
+        $this->finishTyping();
+        $find = fn() => $search->search($teacher, $org, ['q' => $activity['title'], 'category' => 'activities']);
+        $summary = fn() => $dashboard->getDashboard($student, $org)['summary'];
+        $inbox = fn() => $notifications->listNotifications($student, $org, ['category' => 'activity', 'includeTotal' => true]);
+        $notices = fn() => $inbox()['items'];
+        $awards = fn() => array_column($this->education->read('student_achievements', $this->learner['scope'], [])['items'], null, 'code');
+        self::assertSame(1, $find()['total']);
+        self::assertSame(1, $summary()['activeActivities']);
+        self::assertSame(1, $summary()['activeAssignments']);
+        self::assertContains($assignment['id'], array_column($notices(), 'resourceId'));
+        self::assertContains('achievement_unlocked', array_column($notices(), 'kind'));
+        self::assertTrue($awards()['first-training']['unlocked']);
+
+        $engine->setModule($teacher, $org, $code, ['enabled' => false]);
+        self::assertSame(0, $find()['total']);
+        self::assertSame(0, $summary()['activeActivities']);
+        self::assertSame(0, $summary()['activeAssignments']);
+        $disabledInbox = $inbox();
+        self::assertSame([], $disabledInbox['items']);
+        self::assertSame(0, $disabledInbox['total']);
+        self::assertSame(0, $disabledInbox['unreadCount']);
+        self::assertFalse($awards()['first-training']['unlocked']);
+        self::assertNull($this->education->read('student_typing_history', $this->learner['scope'], [])['best']);
+        $this->assertActivityError(404, 'module_unavailable', fn() => $trash->restore($teacher, $org, $entry['id']));
+        $this->assertActivityError(404, 'module_unavailable', fn() => $trash->moveToTrash($teacher, $org, 'activity.definition', $activity['id']));
+
+        $engine->setModule($teacher, $org, $code, ['enabled' => true]);
+        self::assertSame(1, $find()['total']);
+        self::assertTrue($awards()['first-training']['unlocked']);
+        self::assertContains('achievement_unlocked', array_column($notices(), 'kind'));
+        $trash->restore($teacher, $org, $entry['id']);
+    }
+
+    public function testTheSharedQuestionBankRequiresAtLeastOneEnabledConstructor(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $teacher = $this->teacherIdentity();
+        $org = $this->teacher->organizationId;
+        $this->grantModuleManagement();
+        $engine->setModule($teacher, $org, 'platform-quiz', ['enabled' => false]);
+        $question = $engine->createQuestionBankItem($teacher, $org, [
+            'questionType' => 'single_choice',
+            'content' => ['prompt' => 'Which is even?', 'options' => [['id' => 'a', 'label' => '1'], ['id' => 'b', 'label' => '2']]],
+            'answerKey' => 'b',
+        ]);
+        $this->assertActivityError(404, 'module_unavailable', fn() => $engine->createActivity($teacher, $org, [
+            'pluginCode' => 'platform-quiz', 'title' => 'Unavailable quiz',
+        ]));
+        $engine->setModule($teacher, $org, 'platform-assessment', ['enabled' => false]);
+        $this->assertActivityError(404, 'module_unavailable', fn() => $engine->listQuestionBank($teacher, $org));
+        $this->assertActivityError(404, 'module_unavailable', fn() => $engine->archiveQuestionBankItem($teacher, $org, $question['id']));
+        $dashboard = $this->container->get(WorkspaceDashboardService::class)->getDashboard($teacher, $org);
+        self::assertNotContains('education.assessments', array_column($dashboard['quickActions'], 'key'));
+        $engine->setModule($teacher, $org, 'platform-quiz', ['enabled' => true]);
+        self::assertSame([$question['id']], array_column($engine->listQuestionBank($teacher, $org)['items'], 'id'));
+        self::assertSame('PUBLISHED', $engine->bootstrapPluginActivity($teacher, $org, 'platform-cps')['status']);
+    }
+
+    private function grantModuleManagement(): string
+    {
+        return (string) $this->db->createCommand(
+            "WITH extra AS (
+                INSERT INTO core.roles(code,name) VALUES(:code,'Organization manager') RETURNING id
+             ), grants AS (
+                INSERT INTO core.role_permissions(role_id,permission_id) SELECT extra.id,p.id FROM extra CROSS JOIN core.permissions p
+                WHERE p.code='core.organizations.manage'
+             )
+             INSERT INTO core.account_roles(account_id,role_id) SELECT CAST(:account AS uuid),id FROM extra RETURNING role_id::text",
+            [':code' => 'test.activity.manager.' . bin2hex(random_bytes(6)), ':account' => $this->teacher->accountId],
+        )->queryScalar();
+    }
+
     private function teacherIdentity(): AuthenticatedIdentity
     {
         return new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, $this->id(), [], [], 'en-US', 'UTC');
@@ -360,6 +597,60 @@ final class ActivityEngineTest extends ActivityEngineFixture
         self::assertSame(2, $started['exercise']['difficulty']);
         self::assertGreaterThan(0, $started['attempt']['contractVersion']);
         self::assertNotSame('', trim($started['exercise']['text']));
+    }
+
+    public function testCpsUsesOwnedPracticeAttemptsAndRecordsBeyondTheHistoryWindow(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $identity = $this->learner['identity'];
+        $org = $this->learner['scope']->organizationId;
+        $activity = $engine->bootstrapPluginActivity($identity, $org, 'platform-cps');
+        foreach ([['mode' => 'unknown'], ['target' => 0], ['target' => '5'], ['mode' => 'clicks', 'target' => 1]] as $config) {
+            $this->assertActivityError(422, 'invalid_input', fn() => $engine->startAttempt($identity, $org, $activity['id'], ['config' => $config]));
+        }
+        $first = $engine->startAttempt($identity, $org, $activity['id'], ['config' => ['mode' => 'time', 'target' => 5]]);
+        self::assertNull($first['expiresAt']);
+        $this->assertActivityError(422, 'invalid_input', fn() => $engine->saveDraft($identity, $org, $first['id'], [
+            'revision' => $first['revision'], 'answers' => ['clicks' => 32, 'elapsedMs' => 5000],
+        ]));
+        $this->assertActivityError(422, 'invalid_input', fn() => $engine->submitAttempt($identity, $org, $first['id'], [
+            'revision' => $first['revision'], 'submission' => ['answers' => ['clicks' => 32, 'elapsedMs' => 4999]],
+        ]));
+        $payload = [
+            'revision' => $first['revision'], 'idempotencyKey' => 'cps-first',
+            'submission' => ['answers' => ['clicks' => 45, 'elapsedMs' => 5000]],
+        ];
+        $result = $engine->submitAttempt($identity, $org, $first['id'], $payload);
+        self::assertSame('EVALUATED', $result['state']);
+        self::assertEquals(9, $result['evaluation']['metrics']['cps']);
+        self::assertSame($result['revision'], $engine->submitAttempt($identity, $org, $first['id'], $payload)['revision']);
+        $this->assertActivityError(404, 'attempt_not_found', fn() => $engine->startAttempt($this->peer['identity'], $org, $activity['id'], ['repeatAttemptId' => $first['id']]));
+        $this->assertActivityError(422, 'invalid_input', fn() => $engine->startAttempt($identity, $org, $activity['id'], ['repeatAttemptId' => $first['id'], 'config' => ['target' => 10]]));
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET submitted_at = now() - interval '1 day' WHERE id = CAST(:id AS uuid)",
+            [':id' => $first['id']],
+        )->execute();
+        for ($i = 0; $i < 30; $i++) {
+            $retry = $engine->startAttempt($identity, $org, $activity['id'], ['repeatAttemptId' => $first['id']]);
+            self::assertNotSame($first['id'], $retry['id']);
+            self::assertSame($first['exercise'], $retry['exercise']);
+            self::assertEmpty($retry['answers']);
+            $engine->submitAttempt($identity, $org, $retry['id'], [
+                'revision' => $retry['revision'], 'submission' => ['answers' => ['clicks' => 25, 'elapsedMs' => 5000]],
+            ]);
+        }
+        $clicks = $engine->startAttempt($identity, $org, $activity['id'], ['config' => ['mode' => 'clicks', 'target' => 10]]);
+        $engine->submitAttempt($identity, $org, $clicks['id'], [
+            'revision' => $clicks['revision'], 'submission' => ['answers' => ['clicks' => 10, 'elapsedMs' => 1700]],
+        ]);
+        $analytics = $engine->analytics($identity, $org, ['pluginCode' => 'platform-cps']);
+        self::assertCount(30, $analytics['recentAttempts']);
+        self::assertNotContains($first['id'], array_column($analytics['recentAttempts'], 'id'));
+        $records = array_column($analytics['summary']['cpsRecords'], null, 'mode');
+        self::assertCount(2, $records);
+        self::assertSame(45, $records['time']['clicks']);
+        self::assertSame(1700, $records['clicks']['elapsedMs']);
+        self::assertSame([], $engine->analytics($this->peer['identity'], $org, ['pluginCode' => 'platform-cps'])['summary']['cpsRecords']);
     }
 
     public function testTypingRepeatIsAnOwnedNewAttemptAndRecordsIncludeOlderResults(): void

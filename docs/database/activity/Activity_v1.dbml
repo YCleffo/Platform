@@ -111,11 +111,110 @@ Table activity.items {
     Note: 'activity_items_active_version_fkey: FOREIGN KEY (active_version_id) REFERENCES activity.versions(id) ON DELETE SET NULL\nitems_author_person_id_not_null: NOT NULL author_person_id\nitems_created_at_not_null: NOT NULL created_at\nitems_description_not_null: NOT NULL description\nitems_id_not_null: NOT NULL id\nitems_organization_id_not_null: NOT NULL organization_id\nitems_plugin_code_fkey: FOREIGN KEY (plugin_code) REFERENCES activity.plugins(code)\nitems_plugin_code_not_null: NOT NULL plugin_code\nitems_status_check: CHECK (status::text = ANY (ARRAY[\'DRAFT\'::character varying, \'PUBLISHED\'::character varying, \'CLOSED\'::character varying, \'ARCHIVED\'::character varying]::text[]))\nitems_status_not_null: NOT NULL status\nitems_tags_check: CHECK (jsonb_typeof(tags) = \'array\'::text)\nitems_tags_not_null: NOT NULL tags\nitems_title_check: CHECK (btrim(title::text) <> \'\'::text)\nitems_title_not_null: NOT NULL title\nitems_updated_at_not_null: NOT NULL updated_at\nitems_visibility_check: CHECK (visibility::text = ANY (ARRAY[\'private\'::character varying, \'organization\'::character varying, \'group\'::character varying, \'public_catalog\'::character varying]::text[]))\nitems_visibility_not_null: NOT NULL visibility\nCREATE INDEX activity_items_fts_ru_idx ON activity.items USING gin (to_tsvector(\'russian\'::regconfig, (((COALESCE(title, \'\'::character varying))::text || \' \'::text) || COALESCE(description, \'\'::text))))\nCREATE INDEX activity_items_fts_simple_idx ON activity.items USING gin (to_tsvector(\'simple\'::regconfig, (((COALESCE(title, \'\'::character varying))::text || \' \'::text) || COALESCE(description, \'\'::text))))\nCREATE INDEX activity_items_legacy_idx ON activity.items USING btree (organization_id, source_legacy_type, source_legacy_id) WHERE (source_legacy_id IS NOT NULL)\nCREATE INDEX activity_items_org_idx ON activity.items USING btree (organization_id, status, plugin_code, updated_at DESC)\nCREATE INDEX activity_items_search_trgm_idx ON activity.items USING gin (title gin_trgm_ops, description gin_trgm_ops)'
 }
 
+Table activity.mafia_commands {
+    organization_id uuid [not null]
+    game_id uuid [not null]
+    person_id uuid [not null]
+    command_id uuid [not null]
+    request_hash character(64) [not null]
+    indexes {
+        (organization_id, game_id, person_id, command_id) [pk]
+        person_id [name: 'mafia_commands_person', type: btree]
+    }
+
+    Note: 'mafia_commands_command_id_not_null: NOT NULL command_id\nmafia_commands_game_id_not_null: NOT NULL game_id\nmafia_commands_organization_id_game_id_fkey: FOREIGN KEY (organization_id, game_id) REFERENCES activity.mafia_games(organization_id, id) ON DELETE CASCADE\nmafia_commands_organization_id_not_null: NOT NULL organization_id\nmafia_commands_person_id_not_null: NOT NULL person_id\nmafia_commands_request_hash_not_null: NOT NULL request_hash\nCREATE INDEX mafia_commands_person ON activity.mafia_commands USING btree (person_id)'
+}
+
+Table activity.mafia_games {
+    id uuid [pk, not null, default: `uuidv7()`]
+    organization_id uuid [not null]
+    host_person_id uuid [not null]
+    host_account_id uuid [not null]
+    activation "timestamp with time zone" [not null]
+    create_command_id uuid [not null]
+    create_hash character(64) [not null]
+    title "character varying(120)" [not null]
+    mode "character varying(8)" [not null]
+    mafia_count smallint [not null]
+    doctor boolean [not null]
+    detective boolean [not null]
+    night_seconds smallint [not null]
+    discussion_seconds smallint [not null]
+    vote_seconds smallint [not null]
+    phase "character varying(12)" [not null, default: `'lobby'::character varying`]
+    step integer [not null, default: `0`]
+    revision integer [not null, default: `1`]
+    round integer [not null, default: `0`]
+    deadline "timestamp with time zone" [null]
+    winner "character varying(12)" [null]
+    eliminated_id uuid [null]
+    new_game_id uuid [null]
+    created_at "timestamp with time zone" [not null, default: `clock_timestamp()`]
+    indexes {
+        (host_person_id, organization_id) [name: 'mafia_games_host', type: btree]
+        (organization_id, created_at, id) [name: 'mafia_games_list', type: btree]
+        (organization_id, host_person_id, create_command_id) [name: 'mafia_games_organization_id_host_person_id_create_command_i_key', type: btree, unique]
+        (organization_id, id) [name: 'mafia_games_organization_id_id_key', type: btree, unique]
+    }
+
+    Note: 'mafia_games_activation_not_null: NOT NULL activation\nmafia_games_check: CHECK (revision > step)\nmafia_games_check1: CHECK (new_game_id IS NULL OR new_game_id <> id AND phase::text = \'finished\'::text)\nmafia_games_check2: CHECK ((phase::text = \'finished\'::text) = (winner IS NOT NULL))\nmafia_games_check3: CHECK ((phase::text = \'lobby\'::text) = (step = 0))\nmafia_games_check4: CHECK (round > 0 OR phase::text = \'lobby\'::text OR phase::text = \'finished\'::text AND winner::text = \'cancelled\'::text)\nmafia_games_check5: CHECK ((deadline IS NOT NULL) = (mode::text = \'online\'::text AND (phase::text <> ALL (ARRAY[\'lobby\'::character varying, \'finished\'::character varying]::text[]))))\nmafia_games_check6: CHECK (mode::text <> \'online\'::text OR doctor AND detective AND mafia_count <= 5)\nmafia_games_create_command_id_not_null: NOT NULL create_command_id\nmafia_games_create_hash_not_null: NOT NULL create_hash\nmafia_games_created_at_not_null: NOT NULL created_at\nmafia_games_detective_not_null: NOT NULL detective\nmafia_games_discussion_seconds_check: CHECK (discussion_seconds >= 15 AND discussion_seconds <= 300)\nmafia_games_discussion_seconds_not_null: NOT NULL discussion_seconds\nmafia_games_doctor_not_null: NOT NULL doctor\nmafia_games_eliminated_fkey: FOREIGN KEY (organization_id, id, eliminated_id) REFERENCES activity.mafia_players(organization_id, game_id, id) ON DELETE SET NULL (eliminated_id)\nmafia_games_host_account_id_not_null: NOT NULL host_account_id\nmafia_games_host_person_id_not_null: NOT NULL host_person_id\nmafia_games_id_not_null: NOT NULL id\nmafia_games_mafia_count_check: CHECK (mafia_count >= 1 AND mafia_count <= 12)\nmafia_games_mafia_count_not_null: NOT NULL mafia_count\nmafia_games_mode_check: CHECK (mode::text = ANY (ARRAY[\'online\'::character varying, \'table\'::character varying]::text[]))\nmafia_games_mode_not_null: NOT NULL mode\nmafia_games_night_seconds_check: CHECK (night_seconds >= 10 AND night_seconds <= 120)\nmafia_games_night_seconds_not_null: NOT NULL night_seconds\nmafia_games_organization_id_host_person_id_create_command_i_key: UNIQUE (organization_id, host_person_id, create_command_id)\nmafia_games_organization_id_id_key: UNIQUE (organization_id, id)\nmafia_games_organization_id_new_game_id_fkey: FOREIGN KEY (organization_id, new_game_id) REFERENCES activity.mafia_games(organization_id, id) ON DELETE SET NULL (new_game_id)\nmafia_games_organization_id_not_null: NOT NULL organization_id\nmafia_games_phase_check: CHECK (phase::text = ANY (ARRAY[\'lobby\'::character varying, \'mafia\'::character varying, \'doctor\'::character varying, \'detective\'::character varying, \'dawn\'::character varying, \'discussion\'::character varying, \'vote\'::character varying, \'result\'::character varying, \'finished\'::character varying]::text[]))\nmafia_games_phase_not_null: NOT NULL phase\nmafia_games_revision_not_null: NOT NULL revision\nmafia_games_round_check: CHECK (round >= 0)\nmafia_games_round_not_null: NOT NULL round\nmafia_games_step_check: CHECK (step >= 0)\nmafia_games_step_not_null: NOT NULL step\nmafia_games_title_check: CHECK (btrim(title::text) <> \'\'::text)\nmafia_games_title_not_null: NOT NULL title\nmafia_games_vote_seconds_check: CHECK (vote_seconds >= 10 AND vote_seconds <= 120)\nmafia_games_vote_seconds_not_null: NOT NULL vote_seconds\nmafia_games_winner_check: CHECK (winner::text = ANY (ARRAY[\'citizens\'::character varying, \'mafia\'::character varying, \'cancelled\'::character varying]::text[]))\nCREATE INDEX mafia_games_due ON activity.mafia_games USING btree (deadline, id) WHERE (deadline IS NOT NULL)\nCREATE INDEX mafia_games_host ON activity.mafia_games USING btree (host_person_id, organization_id)\nCREATE INDEX mafia_games_list ON activity.mafia_games USING btree (organization_id, created_at DESC, id DESC)\nCREATE UNIQUE INDEX mafia_games_organization_id_host_person_id_create_command_i_key ON activity.mafia_games USING btree (organization_id, host_person_id, create_command_id)\nCREATE UNIQUE INDEX mafia_games_organization_id_id_key ON activity.mafia_games USING btree (organization_id, id)'
+}
+
+Table activity.mafia_players {
+    id uuid [pk, not null, default: `uuidv7()`]
+    organization_id uuid [not null]
+    game_id uuid [not null]
+    seat smallint [not null]
+    person_id uuid [null]
+    account_id uuid [null]
+    name "character varying(60)" [null]
+    role "character varying(12)" [null]
+    ready boolean [not null]
+    alive boolean [not null, default: `true`]
+    withdrawn boolean [not null, default: `false`]
+    indexes {
+        (organization_id, game_id, id) [name: 'mafia_players_organization_id_game_id_id_key', type: btree, unique]
+        (organization_id, game_id, person_id) [name: 'mafia_players_organization_id_game_id_person_id_key', type: btree, unique]
+        (organization_id, game_id, seat) [name: 'mafia_players_organization_id_game_id_seat_key', type: btree, unique]
+        (person_id, organization_id, game_id) [name: 'mafia_players_person', type: btree]
+    }
+
+    Note: 'mafia_players_alive_not_null: NOT NULL alive\nmafia_players_check: CHECK (person_id IS NOT NULL AND account_id IS NOT NULL AND name IS NULL OR person_id IS NULL AND account_id IS NULL AND name IS NOT NULL AND btrim(name::text) <> \'\'::text)\nmafia_players_check1: CHECK (NOT withdrawn OR NOT alive)\nmafia_players_game_id_not_null: NOT NULL game_id\nmafia_players_id_not_null: NOT NULL id\nmafia_players_organization_id_game_id_fkey: FOREIGN KEY (organization_id, game_id) REFERENCES activity.mafia_games(organization_id, id) ON DELETE CASCADE\nmafia_players_organization_id_game_id_id_key: UNIQUE (organization_id, game_id, id)\nmafia_players_organization_id_game_id_person_id_key: UNIQUE (organization_id, game_id, person_id)\nmafia_players_organization_id_game_id_seat_key: UNIQUE (organization_id, game_id, seat)\nmafia_players_organization_id_not_null: NOT NULL organization_id\nmafia_players_ready_not_null: NOT NULL ready\nmafia_players_role_check: CHECK (role::text = ANY (ARRAY[\'mafia\'::character varying, \'doctor\'::character varying, \'detective\'::character varying, \'citizen\'::character varying]::text[]))\nmafia_players_seat_check: CHECK (seat >= 1 AND seat <= 25)\nmafia_players_seat_not_null: NOT NULL seat\nmafia_players_withdrawn_not_null: NOT NULL withdrawn\nCREATE UNIQUE INDEX mafia_players_name ON activity.mafia_players USING btree (organization_id, game_id, lower((name)::text)) WHERE (name IS NOT NULL)\nCREATE UNIQUE INDEX mafia_players_organization_id_game_id_id_key ON activity.mafia_players USING btree (organization_id, game_id, id)\nCREATE UNIQUE INDEX mafia_players_organization_id_game_id_person_id_key ON activity.mafia_players USING btree (organization_id, game_id, person_id)\nCREATE UNIQUE INDEX mafia_players_organization_id_game_id_seat_key ON activity.mafia_players USING btree (organization_id, game_id, seat)\nCREATE INDEX mafia_players_person ON activity.mafia_players USING btree (person_id, organization_id, game_id)\nCREATE UNIQUE INDEX mafia_players_special_role ON activity.mafia_players USING btree (organization_id, game_id, role) WHERE ((role)::text = ANY ((ARRAY[\'doctor\'::character varying, \'detective\'::character varying])::text[]))'
+}
+
+Table activity.mafia_votes {
+    organization_id uuid [not null]
+    game_id uuid [not null]
+    round integer [not null]
+    phase "character varying(12)" [not null]
+    voter_id uuid [not null]
+    target_id uuid [null]
+    indexes {
+        (organization_id, game_id, round, phase, voter_id) [pk]
+        (organization_id, game_id, target_id) [name: 'mafia_votes_target', type: btree]
+    }
+
+    Note: 'mafia_votes_check: CHECK (phase::text = \'doctor\'::text OR target_id IS DISTINCT FROM voter_id)\nmafia_votes_game_id_not_null: NOT NULL game_id\nmafia_votes_organization_id_game_id_target_id_fkey: FOREIGN KEY (organization_id, game_id, target_id) REFERENCES activity.mafia_players(organization_id, game_id, id) ON DELETE CASCADE\nmafia_votes_organization_id_game_id_voter_id_fkey: FOREIGN KEY (organization_id, game_id, voter_id) REFERENCES activity.mafia_players(organization_id, game_id, id) ON DELETE CASCADE\nmafia_votes_organization_id_not_null: NOT NULL organization_id\nmafia_votes_phase_check: CHECK (phase::text = ANY (ARRAY[\'mafia\'::character varying, \'doctor\'::character varying, \'detective\'::character varying, \'vote\'::character varying]::text[]))\nmafia_votes_phase_not_null: NOT NULL phase\nmafia_votes_round_check: CHECK (round > 0)\nmafia_votes_round_not_null: NOT NULL round\nmafia_votes_voter_id_not_null: NOT NULL voter_id\nCREATE INDEX mafia_votes_target ON activity.mafia_votes USING btree (organization_id, game_id, target_id)'
+}
+
 Table activity.module_migrations {
     name text [pk, not null]
     sha256 character(64) [not null]
     applied_at "timestamp with time zone" [not null, default: `now()`]
     Note: 'module_migrations_applied_at_not_null: NOT NULL applied_at\nmodule_migrations_name_not_null: NOT NULL name\nmodule_migrations_sha256_not_null: NOT NULL sha256'
+}
+
+Table activity.organization_plugins {
+    organization_id uuid [not null]
+    plugin_code "character varying(80)" [not null]
+    enabled boolean [not null]
+    updated_at "timestamp with time zone" [not null, default: `clock_timestamp()`]
+    updated_by_account_id uuid [null]
+    indexes {
+        (organization_id, plugin_code) [pk]
+    }
+
+    Note: 'organization_plugins_enabled_not_null: NOT NULL enabled\norganization_plugins_organization_id_not_null: NOT NULL organization_id\norganization_plugins_plugin_code_fkey: FOREIGN KEY (plugin_code) REFERENCES activity.plugins(code)\norganization_plugins_plugin_code_not_null: NOT NULL plugin_code\norganization_plugins_updated_at_not_null: NOT NULL updated_at'
 }
 
 Table activity.plugins {
@@ -131,6 +230,13 @@ Table activity.plugins {
     enabled boolean [not null, default: `true`]
     created_at "timestamp with time zone" [not null, default: `now()`]
     Note: 'plugins_capabilities_check: CHECK (jsonb_typeof(capabilities) = \'array\'::text)\nplugins_capabilities_not_null: NOT NULL capabilities\nplugins_category_not_null: NOT NULL category\nplugins_code_not_null: NOT NULL code\nplugins_config_schema_check: CHECK (jsonb_typeof(config_schema) = \'object\'::text)\nplugins_config_schema_not_null: NOT NULL config_schema\nplugins_contract_version_check: CHECK (contract_version > 0)\nplugins_contract_version_not_null: NOT NULL contract_version\nplugins_created_at_not_null: NOT NULL created_at\nplugins_default_config_check: CHECK (jsonb_typeof(default_config) = \'object\'::text)\nplugins_default_config_not_null: NOT NULL default_config\nplugins_description_not_null: NOT NULL description\nplugins_enabled_not_null: NOT NULL enabled\nplugins_scoring_rules_check: CHECK (jsonb_typeof(scoring_rules) = \'object\'::text)\nplugins_scoring_rules_not_null: NOT NULL scoring_rules\nplugins_title_not_null: NOT NULL title'
+}
+
+Table activity.privacy_receipts {
+    item_id uuid [pk, not null]
+    result "character varying(30)" [not null]
+    created_at "timestamp with time zone" [not null, default: `clock_timestamp()`]
+    Note: 'privacy_receipts_created_at_not_null: NOT NULL created_at\nprivacy_receipts_item_id_not_null: NOT NULL item_id\nprivacy_receipts_result_check: CHECK (result::text = \'deleted\'::text)\nprivacy_receipts_result_not_null: NOT NULL result'
 }
 
 Table activity.question_bank {
@@ -188,4 +294,11 @@ Ref: activity.attempts.assignment_id > activity.assignments.id [delete: set null
 Ref: activity.attempts.version_id > activity.versions.id [delete: no action, update: no action]
 Ref: activity.items.active_version_id > activity.versions.id [delete: set null, update: no action]
 Ref: activity.items.plugin_code > activity.plugins.code [delete: no action, update: no action]
+Ref: activity.mafia_commands.(organization_id, game_id) > activity.mafia_games.(organization_id, id) [delete: cascade, update: no action]
+Ref: activity.mafia_games.(organization_id, id, eliminated_id) > activity.mafia_players.(organization_id, game_id, id) [delete: set null, update: no action]
+Ref: activity.mafia_games.(organization_id, new_game_id) > activity.mafia_games.(organization_id, id) [delete: set null, update: no action]
+Ref: activity.mafia_players.(organization_id, game_id) > activity.mafia_games.(organization_id, id) [delete: cascade, update: no action]
+Ref: activity.mafia_votes.(organization_id, game_id, target_id) > activity.mafia_players.(organization_id, game_id, id) [delete: cascade, update: no action]
+Ref: activity.mafia_votes.(organization_id, game_id, voter_id) > activity.mafia_players.(organization_id, game_id, id) [delete: cascade, update: no action]
+Ref: activity.organization_plugins.plugin_code > activity.plugins.code [delete: no action, update: no action]
 Ref: activity.versions.activity_id > activity.items.id [delete: cascade, update: no action]

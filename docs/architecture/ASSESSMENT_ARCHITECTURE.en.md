@@ -22,7 +22,7 @@ Frontend and API clients use `/api/activity`:
 - `POST /api/activity/question-bank/import` accepts 1–200 questions under the [Activity contract](../../contracts/openapi/activity.yaml). Membership and `activity.create` are required. All questions are validated before insertion in one transaction under an organization and author lock. Matching compares every normalized field including the answer and metadata, ignoring JSON object key order and preserving array order. Matching archived entries stay archived. The response contains `importedCount`, `skippedCount` and the inserted `items`. Row validation errors include a one-based `error.meta.itemNumber`.
 - `/api/activity/attempts/{id}/review` for manual grading overrides.
 
-The Education plugin is selected with `pluginCode: "platform-assessment"`. The Activity Engine applies
+Use `platform-assessment` for assessments and `platform-quiz` for quizzes. The Activity Engine applies
 the Education domain policy when `EDUCATION_ENABLED=1`, so organization membership, student ownership
 and teacher permissions are enforced by the canonical Activity modules.
 
@@ -56,6 +56,16 @@ The editor saves drafts through `activityApi`. First publication uses the active
 
 Question types are `single_choice`, `multi_choice`, `true_false`, `short_text`, `numeric`, `matching`,
 `ordering` and `long_text`.
+
+## Topic quizzes
+
+Open Quizzes at `/activities` and choose Create a quiz. Enter a title, a question and the answer options, then choose the correct option. The collapsible settings cover publication, time and attempt limits. The shared bank supplies single-choice questions. Preview displays the board without creating an attempt.
+
+A board has 1 to 100 questions with 2 to 8 options each. It supports up to 12 topics, including a general topic for unnamed questions. Each question is worth 1 to 1,000 points. The editor starts a topic at 100 points and adds 100 for each new question. Mark one question as final to unlock it last. The final starts at 1,000 points. Authors can change point values.
+
+Players choose solo play or name 2 to 8 teams. All teams share one device and one attempt. `QuizActivityPlugin` uses `AssessmentActivityPlugin` to grade answers. The first draft fixes the team list in `answers.teams`. Each subsequent draft adds one entry to `answers.choices`. A skipped question uses `optionId: null` and earns zero. The server rejects edits to previous answers and early access to the final.
+
+The server returns the played questions and team scores in `quiz`. Reloading restores the board from the attempt. A revision conflict triggers a fresh read. The finish action becomes available after the last question. The highest score wins and equal leaders share a draw. The attempt grade uses all played questions.
 
 ## Delivery and grading
 

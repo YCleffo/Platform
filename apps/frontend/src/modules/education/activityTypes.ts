@@ -13,6 +13,11 @@ export function activityLabelKey(code: string | null): string {
   return homeworkActivities.find((entry) => entry.code === code)?.label ?? 'education.activity';
 }
 
+export function homeworkActivityCode(assignment: { type: string; activityCode: string | null }) {
+  if (assignment.type === 'typing') return 'platform-typing';
+  return assignment.type === 'activity' ? assignment.activityCode : null;
+}
+
 export type TypingMode =
   | 'words'
   | 'sentences'

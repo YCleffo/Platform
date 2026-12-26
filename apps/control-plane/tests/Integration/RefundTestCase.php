@@ -8,12 +8,12 @@ use ControlPlane\Account\Authorization\AccountAuthorization;
 use ControlPlane\Fiscalization\Application\ApplyAuthoritativeReceipt;
 use ControlPlane\Fiscalization\Application\CreateRefundReceiptObligation;
 use ControlPlane\Fiscalization\Application\ReceiptSnapshot;
-use ControlPlane\Fiscalization\Application\SubmitYooKassaReceipt;
+use ControlPlane\Fiscalization\Application\SubmitReceipt;
 use ControlPlane\Refund\Application\ApplyAuthoritativeRefund;
 use ControlPlane\Refund\Application\CreateRefund;
 use ControlPlane\Refund\Application\GetRefunds;
 use ControlPlane\Refund\Application\RefundSnapshot;
-use ControlPlane\Refund\Application\SubmitYooKassaRefund;
+use ControlPlane\Refund\Application\SubmitRefund;
 use ControlPlane\Tests\Support\FakeFiscalReceiptProviderGateway;
 use ControlPlane\Tests\Support\FakeRefundProviderGateway;
 
@@ -47,11 +47,11 @@ abstract class RefundTestCase extends PaymentTestCase
         return new GetRefunds($this->connection, new AccountAuthorization($this->connection));
     }
 
-    protected function refundSubmission(FakeRefundProviderGateway $gateway, ?FakeFiscalReceiptProviderGateway $receiptGateway = null): SubmitYooKassaRefund
+    protected function refundSubmission(FakeRefundProviderGateway $gateway, ?FakeFiscalReceiptProviderGateway $receiptGateway = null): SubmitRefund
     {
-        $receiptSubmission = new SubmitYooKassaReceipt($this->connection, new ReceiptSnapshot(), $receiptGateway ?? new FakeFiscalReceiptProviderGateway(), new ApplyAuthoritativeReceipt($this->connection));
+        $receiptSubmission = new SubmitReceipt($this->connection, new ReceiptSnapshot(), $receiptGateway ?? new FakeFiscalReceiptProviderGateway(), new ApplyAuthoritativeReceipt($this->connection));
         $obligation = new CreateRefundReceiptObligation();
 
-        return new SubmitYooKassaRefund($this->connection, new RefundSnapshot(), $gateway, new ApplyAuthoritativeRefund($this->connection, $obligation), $receiptSubmission);
+        return new SubmitRefund($this->connection, new RefundSnapshot(), $gateway, new ApplyAuthoritativeRefund($this->connection, $obligation), $receiptSubmission);
     }
 }

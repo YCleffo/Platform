@@ -4,33 +4,24 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
+use App\Education\Application\AchievementService;
 use App\Education\Application\Scope;
 use App\Notifications\Application\NotificationsService;
-use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Only persisted, active unlocks generate notices. No client award input. */
 final readonly class ActivityAwardNotifications
 {
     public function __construct(
-        private ConnectionInterface $db,
+        private AchievementService $achievements,
         private ParentNotifications $parents,
         private NotificationsService $notifications,
     ) {}
 
     public function notify(Scope $scope, string $student): void
     {
-        $rows = $this->db->createCommand(
-            'SELECT u.id::text,s.person_id::text FROM education.achievement_unlocks u
-            JOIN education.students s ON s.id=u.student_id AND s.organization_id=u.organization_id
-            WHERE u.organization_id=CAST(:org AS uuid) AND u.student_id=CAST(:student AS uuid) AND u.revoked_at IS NULL',
-            [':org' => $scope->organizationId, ':student' => $student],
-        )->queryAll();
-        foreach ($rows as $row) {
-            $personId = $row['person_id'] ?? null;
-            $awardId = $row['id'] ?? null;
-            if (!is_string($personId) || !is_string($awardId)) {
-                continue;
-            }
+        foreach ($this->achievements->availableUnlocks($scope->organizationId, $student) as $row) {
+            $personId = $row['personId'];
+            $awardId = $row['id'];
             $this->notifications->notify(
                 organizationId: $scope->organizationId,
                 personId: $personId,

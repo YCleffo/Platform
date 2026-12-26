@@ -1747,6 +1747,272 @@
     },
     {
       "rls": false,
+      "name": "checkout_acceptances",
+      "schema": "commercial",
+      "columns": [
+        {
+          "name": "payment_attempt_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "control_user_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "publication_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "recurring_accepted_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "publication_id"
+          ],
+          "name": "checkout_acceptance_publication_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE INDEX checkout_acceptance_publication_idx ON commercial.checkout_acceptances USING btree (publication_id)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "control_user_id",
+            "accepted_at"
+          ],
+          "name": "checkout_acceptance_user_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": null,
+          "definition": "CREATE INDEX checkout_acceptance_user_idx ON commercial.checkout_acceptances USING btree (control_user_id, accepted_at)",
+          "attribute_count": 2
+        },
+        {
+          "keys": [
+            "payment_attempt_id"
+          ],
+          "name": "checkout_acceptances_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX checkout_acceptances_pkey ON commercial.checkout_acceptances USING btree (payment_attempt_id)",
+          "attribute_count": 1
+        }
+      ],
+      "policies": [],
+      "triggers": [
+        {
+          "name": "checkout_acceptance_guard",
+          "definition": "CREATE TRIGGER checkout_acceptance_guard BEFORE DELETE OR UPDATE ON commercial.checkout_acceptances FOR EACH ROW EXECUTE FUNCTION commercial.protect_legal_evidence()"
+        },
+        {
+          "name": "checkout_acceptance_insert",
+          "definition": "CREATE TRIGGER checkout_acceptance_insert BEFORE INSERT ON commercial.checkout_acceptances FOR EACH ROW EXECUTE FUNCTION commercial.validate_checkout_acceptance()"
+        }
+      ],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "c",
+          "name": "acceptance_recurring_time_check",
+          "columns": [
+            "recurring_accepted_at",
+            "accepted_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (recurring_accepted_at IS NULL OR recurring_accepted_at = accepted_at)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "checkout_acceptances_accepted_at_not_null",
+          "columns": [
+            "accepted_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL accepted_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "checkout_acceptances_control_user_id_fkey",
+          "columns": [
+            "control_user_id"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT",
+          "target_table": "control_users",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "checkout_acceptances_control_user_id_not_null",
+          "columns": [
+            "control_user_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL control_user_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "checkout_acceptances_payment_attempt_id_fkey",
+          "columns": [
+            "payment_attempt_id"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (payment_attempt_id) REFERENCES commercial.payment_attempts(id) ON DELETE RESTRICT",
+          "target_table": "payment_attempts",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "checkout_acceptances_payment_attempt_id_not_null",
+          "columns": [
+            "payment_attempt_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL payment_attempt_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "checkout_acceptances_pkey",
+          "columns": [
+            "payment_attempt_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (payment_attempt_id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "checkout_acceptances_publication_id_fkey",
+          "columns": [
+            "publication_id"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (publication_id) REFERENCES commercial.legal_publications(id) ON DELETE RESTRICT",
+          "target_table": "legal_publications",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "checkout_acceptances_publication_id_not_null",
+          "columns": [
+            "publication_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL publication_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
       "name": "commercial_account_invitations",
       "schema": "commercial",
       "columns": [
@@ -9668,6 +9934,286 @@
     },
     {
       "rls": false,
+      "name": "integration_secrets",
+      "schema": "commercial",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "scope",
+          "type": "character varying(64)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "subject",
+          "type": "character varying(200)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "ciphertext",
+          "type": "text",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "text",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "id"
+          ],
+          "name": "integration_secrets_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX integration_secrets_pkey ON commercial.integration_secrets USING btree (id)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "scope",
+            "subject"
+          ],
+          "name": "integration_secrets_scope_subject_key",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 2,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX integration_secrets_scope_subject_key ON commercial.integration_secrets USING btree (scope, subject)",
+          "attribute_count": 2
+        }
+      ],
+      "policies": [],
+      "triggers": [],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "c",
+          "name": "integration_secrets_ciphertext_check",
+          "columns": [
+            "ciphertext"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (length(ciphertext) >= 56 AND length(ciphertext) <= 11000 AND ciphertext ~ '^[A-Za-z0-9+/]+={0,2}$'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "integration_secrets_ciphertext_not_null",
+          "columns": [
+            "ciphertext"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL ciphertext",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "integration_secrets_created_at_not_null",
+          "columns": [
+            "created_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL created_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "integration_secrets_id_not_null",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "integration_secrets_pkey",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "integration_secrets_scope_check",
+          "columns": [
+            "scope"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (scope::text ~ '^[a-z][a-z0-9._-]+$'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "integration_secrets_scope_not_null",
+          "columns": [
+            "scope"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL scope",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "u",
+          "name": "integration_secrets_scope_subject_key",
+          "columns": [
+            "scope",
+            "subject"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "UNIQUE (scope, subject)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "integration_secrets_subject_check",
+          "columns": [
+            "subject"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (subject::text <> ''::text AND subject::text !~ '[[:cntrl:]]'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "integration_secrets_subject_not_null",
+          "columns": [
+            "subject"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL subject",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "integration_secrets_updated_at_not_null",
+          "columns": [
+            "updated_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL updated_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
       "name": "invoice_lines",
       "schema": "commercial",
       "columns": [
@@ -11594,6 +12140,306 @@
     },
     {
       "rls": false,
+      "name": "legal_publications",
+      "schema": "commercial",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "comment": null,
+          "default": "uuidv7()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "seller",
+          "type": "jsonb",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "jsonb",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "documents",
+          "type": "jsonb",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "jsonb",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "sha256",
+          "type": "character(64)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "bpchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "published_by",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "published_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "id"
+          ],
+          "name": "legal_publications_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX legal_publications_pkey ON commercial.legal_publications USING btree (id)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "sha256"
+          ],
+          "name": "legal_publications_sha256_key",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX legal_publications_sha256_key ON commercial.legal_publications USING btree (sha256)",
+          "attribute_count": 1
+        }
+      ],
+      "policies": [],
+      "triggers": [
+        {
+          "name": "legal_publication_guard",
+          "definition": "CREATE TRIGGER legal_publication_guard BEFORE DELETE OR UPDATE ON commercial.legal_publications FOR EACH ROW EXECUTE FUNCTION commercial.protect_legal_evidence()"
+        }
+      ],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "c",
+          "name": "legal_publications_documents_check",
+          "columns": [
+            "documents"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (jsonb_typeof(documents) = 'object'::text AND jsonb_exists_all(documents, ARRAY['ru'::text, 'en'::text]))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "legal_publications_documents_not_null",
+          "columns": [
+            "documents"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL documents",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "legal_publications_id_not_null",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "legal_publications_pkey",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "legal_publications_published_at_not_null",
+          "columns": [
+            "published_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL published_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "legal_publications_published_by_fkey",
+          "columns": [
+            "published_by"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (published_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT",
+          "target_table": "control_users",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "legal_publications_published_by_not_null",
+          "columns": [
+            "published_by"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL published_by",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "legal_publications_seller_check",
+          "columns": [
+            "seller"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (jsonb_typeof(seller) = 'object'::text AND jsonb_exists_all(seller, ARRAY['name'::text, 'inn'::text, 'ogrn'::text, 'address'::text, 'email'::text, 'phone'::text, 'website'::text]))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "legal_publications_seller_not_null",
+          "columns": [
+            "seller"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL seller",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "legal_publications_sha256_check",
+          "columns": [
+            "sha256"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (sha256 ~ '^[a-f0-9]{64}$'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "u",
+          "name": "legal_publications_sha256_key",
+          "columns": [
+            "sha256"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "UNIQUE (sha256)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "legal_publications_sha256_not_null",
+          "columns": [
+            "sha256"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL sha256",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
       "name": "license_installations",
       "schema": "commercial",
       "columns": [
@@ -13136,10 +13982,47 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "save_payment_method",
+          "type": "boolean",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "bool",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "renewal_method_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
       "indexes": [
+        {
+          "keys": [
+            "renewal_method_id"
+          ],
+          "name": "attempt_renewal_method_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": "(renewal_method_id IS NOT NULL)",
+          "definition": "CREATE INDEX attempt_renewal_method_idx ON commercial.payment_attempts USING btree (renewal_method_id) WHERE (renewal_method_id IS NOT NULL)",
+          "attribute_count": 1
+        },
         {
           "keys": [
             "payment_id"
@@ -13213,8 +14096,16 @@
       "policies": [],
       "triggers": [
         {
+          "name": "checkout_choice_guard",
+          "definition": "CREATE TRIGGER checkout_choice_guard BEFORE UPDATE OF save_payment_method ON commercial.payment_attempts FOR EACH ROW EXECUTE FUNCTION commercial.protect_checkout_choice()"
+        },
+        {
           "name": "payment_attempt_contract_guard",
           "definition": "CREATE TRIGGER payment_attempt_contract_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.payment_attempts FOR EACH ROW EXECUTE FUNCTION commercial.enforce_payment_attempt_contract()"
+        },
+        {
+          "name": "renewal_method_guard",
+          "definition": "CREATE TRIGGER renewal_method_guard BEFORE INSERT OR UPDATE OF renewal_method_id ON commercial.payment_attempts FOR EACH ROW EXECUTE FUNCTION commercial.protect_renewal_method()"
         }
       ],
       "force_rls": false,
@@ -13421,6 +14312,23 @@
           "initially_deferred": false
         },
         {
+          "kind": "f",
+          "name": "payment_attempts_renewal_method_id_fkey",
+          "columns": [
+            "renewal_method_id"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (renewal_method_id) REFERENCES commercial.saved_payment_methods(id) ON DELETE RESTRICT",
+          "target_table": "saved_payment_methods",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
           "kind": "c",
           "name": "payment_attempts_request_key_check",
           "columns": [
@@ -13619,6 +14527,90 @@
           "generated": "",
           "type_name": "varchar",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "enabled_methods",
+          "type": "jsonb",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "jsonb",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "tax_system_code",
+          "type": "smallint",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "int2",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "verified_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "test_mode",
+          "type": "boolean",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "bool",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "fiscal_provider",
+          "type": "character varying(100)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "revision",
+          "type": "integer",
+          "comment": null,
+          "default": "1",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "int4",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "legal_publication_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -13634,6 +14626,19 @@
           "key_count": 1,
           "predicate": null,
           "definition": "CREATE UNIQUE INDEX payment_provider_accounts_pkey ON commercial.payment_provider_accounts USING btree (id)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "legal_publication_id"
+          ],
+          "name": "provider_publication_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": "(legal_publication_id IS NOT NULL)",
+          "definition": "CREATE INDEX provider_publication_idx ON commercial.payment_provider_accounts USING btree (legal_publication_id) WHERE (legal_publication_id IS NOT NULL)",
           "attribute_count": 1
         }
       ],
@@ -13707,6 +14712,23 @@
           "initially_deferred": false
         },
         {
+          "kind": "f",
+          "name": "payment_provider_accounts_legal_publication_id_fkey",
+          "columns": [
+            "legal_publication_id"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (legal_publication_id) REFERENCES commercial.legal_publications(id) ON DELETE RESTRICT",
+          "target_table": "legal_publications",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
           "kind": "p",
           "name": "payment_provider_accounts_pkey",
           "columns": [
@@ -13743,12 +14765,14 @@
             "receipt_mode",
             "receipt_vat_code",
             "receipt_payment_subject",
-            "receipt_payment_mode"
+            "receipt_payment_mode",
+            "tax_system_code",
+            "provider_code"
           ],
           "on_delete": " ",
           "on_update": " ",
           "deferrable": false,
-          "definition": "CHECK (receipt_mode::text = 'disabled'::text AND receipt_vat_code IS NULL AND receipt_payment_subject IS NULL AND receipt_payment_mode IS NULL OR receipt_mode::text = 'yookassa'::text AND receipt_vat_code IS NOT NULL AND receipt_vat_code >= 1 AND receipt_vat_code <= 12 AND receipt_payment_subject::text ~ '^[a-z0-9]+([._-][a-z0-9]+)*$'::text AND receipt_payment_mode::text ~ '^[a-z0-9]+([._-][a-z0-9]+)*$'::text)",
+          "definition": "CHECK (receipt_mode::text = 'disabled'::text AND receipt_vat_code IS NULL AND receipt_payment_subject IS NULL AND receipt_payment_mode IS NULL AND tax_system_code IS NULL OR receipt_mode::text = provider_code::text AND receipt_mode::text <> 'disabled'::text AND receipt_vat_code IS NOT NULL AND receipt_vat_code >= 1 AND receipt_vat_code <= 12 AND receipt_payment_subject IS NOT NULL AND receipt_payment_subject::text ~ '^[a-z0-9]+([._-][a-z0-9]+)*$'::text AND receipt_payment_mode IS NOT NULL AND receipt_payment_mode::text ~ '^[a-z0-9]+([._-][a-z0-9]+)*$'::text)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -13764,6 +14788,21 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL receipt_mode",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "payment_provider_accounts_revision_not_null",
+          "columns": [
+            "revision"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL revision",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -13839,6 +14878,71 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL updated_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "provider_methods_check",
+          "columns": [
+            "enabled_methods"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (enabled_methods IS NULL OR jsonb_typeof(enabled_methods) = 'array'::text AND enabled_methods <> '[]'::jsonb AND NOT jsonb_path_exists(enabled_methods, '$[*]?(@.type() != \"string\")'::jsonpath))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "provider_revision_check",
+          "columns": [
+            "revision"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (revision > 0)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "provider_tax_system_check",
+          "columns": [
+            "tax_system_code"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (tax_system_code >= 1 AND tax_system_code <= 6)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "provider_verification_check",
+          "columns": [
+            "verified_at",
+            "test_mode",
+            "fiscal_provider",
+            "enabled_methods",
+            "external_account_id",
+            "receipt_mode"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (verified_at IS NULL AND test_mode IS NULL AND fiscal_provider IS NULL OR verified_at IS NOT NULL AND test_mode IS NOT NULL AND fiscal_provider IS NOT NULL AND enabled_methods IS NOT NULL AND external_account_id IS NOT NULL AND receipt_mode::text <> 'disabled'::text)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -18340,6 +19444,323 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "CHECK (scope::text ~ '^[a-z0-9]+([._-][a-z0-9]+)*$'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
+      "name": "receipt_fiscal_data",
+      "schema": "commercial",
+      "columns": [
+        {
+          "name": "receipt_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "registered_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "offset_minutes",
+          "type": "smallint",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "int2",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "storage_number",
+          "type": "character varying(16)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "document_number",
+          "type": "character varying(10)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "attribute",
+          "type": "character varying(10)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "cashbox_receipt_id",
+          "type": "character varying(200)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "tax_system_code",
+          "type": "smallint",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "int2",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "receipt_id"
+          ],
+          "name": "receipt_fiscal_data_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX receipt_fiscal_data_pkey ON commercial.receipt_fiscal_data USING btree (receipt_id)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "storage_number",
+            "document_number"
+          ],
+          "name": "receipt_fiscal_data_storage_number_document_number_key",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 2,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX receipt_fiscal_data_storage_number_document_number_key ON commercial.receipt_fiscal_data USING btree (storage_number, document_number)",
+          "attribute_count": 2
+        }
+      ],
+      "policies": [],
+      "triggers": [
+        {
+          "name": "receipt_fiscal_data_guard",
+          "definition": "CREATE TRIGGER receipt_fiscal_data_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.receipt_fiscal_data FOR EACH ROW EXECUTE FUNCTION commercial.enforce_receipt_fiscal_data()"
+        }
+      ],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "c",
+          "name": "fiscal_attribute_check",
+          "columns": [
+            "attribute"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (attribute::text ~ '^[0-9]{1,10}$'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "fiscal_cashbox_check",
+          "columns": [
+            "cashbox_receipt_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (cashbox_receipt_id::text <> ''::text AND cashbox_receipt_id::text !~ '[[:cntrl:]]'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "fiscal_data_present",
+          "columns": [
+            "registered_at",
+            "storage_number",
+            "document_number",
+            "attribute",
+            "cashbox_receipt_id",
+            "tax_system_code"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (num_nonnulls(registered_at, storage_number, document_number, attribute, cashbox_receipt_id, tax_system_code) > 0)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "fiscal_document_check",
+          "columns": [
+            "document_number"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (document_number::text ~ '^[0-9]{1,10}$'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "fiscal_storage_check",
+          "columns": [
+            "storage_number"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (storage_number::text ~ '^[0-9]{16}$'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "fiscal_tax_system_check",
+          "columns": [
+            "tax_system_code"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (tax_system_code >= 1 AND tax_system_code <= 6)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "fiscal_time_check",
+          "columns": [
+            "registered_at",
+            "offset_minutes"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (registered_at IS NULL AND offset_minutes IS NULL OR registered_at IS NOT NULL AND offset_minutes IS NOT NULL AND offset_minutes >= '-840'::integer AND offset_minutes <= 840)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "receipt_fiscal_data_pkey",
+          "columns": [
+            "receipt_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (receipt_id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "receipt_fiscal_data_receipt_id_fkey",
+          "columns": [
+            "receipt_id"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (receipt_id) REFERENCES commercial.receipts(id) ON DELETE RESTRICT",
+          "target_table": "receipts",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "receipt_fiscal_data_receipt_id_not_null",
+          "columns": [
+            "receipt_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL receipt_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "u",
+          "name": "receipt_fiscal_data_storage_number_document_number_key",
+          "columns": [
+            "storage_number",
+            "document_number"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "UNIQUE (storage_number, document_number)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -23715,6 +25136,696 @@
     },
     {
       "rls": false,
+      "name": "site_analytics_consents",
+      "schema": "commercial",
+      "columns": [
+        {
+          "name": "consent_hash",
+          "type": "character(64)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "bpchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "provider_code",
+          "type": "character varying(24)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "counter_id",
+          "type": "character varying(64)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "revision",
+          "type": "integer",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "int4",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "publication_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "granted_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "(now() + '1 year'::interval)",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "withdrawn_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "expires_at"
+          ],
+          "name": "analytics_consent_expiry_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE INDEX analytics_consent_expiry_idx ON commercial.site_analytics_consents USING btree (expires_at)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "publication_id"
+          ],
+          "name": "analytics_consent_publication_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE INDEX analytics_consent_publication_idx ON commercial.site_analytics_consents USING btree (publication_id)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "consent_hash"
+          ],
+          "name": "site_analytics_consents_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX site_analytics_consents_pkey ON commercial.site_analytics_consents USING btree (consent_hash)",
+          "attribute_count": 1
+        }
+      ],
+      "policies": [],
+      "triggers": [
+        {
+          "name": "analytics_consent_guard",
+          "definition": "CREATE TRIGGER analytics_consent_guard BEFORE INSERT OR UPDATE ON commercial.site_analytics_consents FOR EACH ROW EXECUTE FUNCTION commercial.protect_site_consent()"
+        }
+      ],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "c",
+          "name": "analytics_consent_term_check",
+          "columns": [
+            "expires_at",
+            "granted_at",
+            "withdrawn_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (expires_at > granted_at AND (withdrawn_at IS NULL OR withdrawn_at >= granted_at))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "site_analytics_consents_consent_hash_check",
+          "columns": [
+            "consent_hash"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (consent_hash ~ '^[a-f0-9]{64}$'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "site_analytics_consents_consent_hash_not_null",
+          "columns": [
+            "consent_hash"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL consent_hash",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "site_analytics_consents_counter_id_not_null",
+          "columns": [
+            "counter_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL counter_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "site_analytics_consents_expires_at_not_null",
+          "columns": [
+            "expires_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL expires_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "site_analytics_consents_granted_at_not_null",
+          "columns": [
+            "granted_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL granted_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "site_analytics_consents_pkey",
+          "columns": [
+            "consent_hash"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (consent_hash)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "site_analytics_consents_provider_code_fkey",
+          "columns": [
+            "provider_code"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (provider_code) REFERENCES commercial.site_analytics_providers(provider_code) ON DELETE RESTRICT",
+          "target_table": "site_analytics_providers",
+          "target_schema": "commercial",
+          "target_columns": [
+            "provider_code"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "site_analytics_consents_provider_code_not_null",
+          "columns": [
+            "provider_code"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL provider_code",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "site_analytics_consents_publication_id_fkey",
+          "columns": [
+            "publication_id"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (publication_id) REFERENCES commercial.legal_publications(id) ON DELETE RESTRICT",
+          "target_table": "legal_publications",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "site_analytics_consents_publication_id_not_null",
+          "columns": [
+            "publication_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL publication_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "site_analytics_consents_revision_check",
+          "columns": [
+            "revision"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (revision > 0)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "site_analytics_consents_revision_not_null",
+          "columns": [
+            "revision"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL revision",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
+      "name": "site_analytics_providers",
+      "schema": "commercial",
+      "columns": [
+        {
+          "name": "provider_code",
+          "type": "character varying(24)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "counter_id",
+          "type": "character varying(64)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "property_id",
+          "type": "character varying(64)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "report_secret_ref",
+          "type": "character varying(60)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "publication_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "revision",
+          "type": "integer",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "int4",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "bool",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "publication_id"
+          ],
+          "name": "analytics_publication_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE INDEX analytics_publication_idx ON commercial.site_analytics_providers USING btree (publication_id)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "provider_code"
+          ],
+          "name": "site_analytics_providers_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX site_analytics_providers_pkey ON commercial.site_analytics_providers USING btree (provider_code)",
+          "attribute_count": 1
+        }
+      ],
+      "policies": [],
+      "triggers": [],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "c",
+          "name": "site_analytics_providers_counter_id_check",
+          "columns": [
+            "counter_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (counter_id::text ~ '^[a-zA-Z0-9_-]+$'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "site_analytics_providers_counter_id_not_null",
+          "columns": [
+            "counter_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL counter_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "site_analytics_providers_enabled_not_null",
+          "columns": [
+            "enabled"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL enabled",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "site_analytics_providers_pkey",
+          "columns": [
+            "provider_code"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (provider_code)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "site_analytics_providers_property_id_check",
+          "columns": [
+            "property_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (property_id::text ~ '^[a-zA-Z0-9_-]+$'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "site_analytics_providers_provider_code_check",
+          "columns": [
+            "provider_code"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (provider_code::text ~ '^[a-z][a-z0-9_]*$'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "site_analytics_providers_provider_code_not_null",
+          "columns": [
+            "provider_code"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL provider_code",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "site_analytics_providers_publication_id_fkey",
+          "columns": [
+            "publication_id"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (publication_id) REFERENCES commercial.legal_publications(id) ON DELETE RESTRICT",
+          "target_table": "legal_publications",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "site_analytics_providers_publication_id_not_null",
+          "columns": [
+            "publication_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL publication_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "site_analytics_providers_report_secret_ref_check",
+          "columns": [
+            "report_secret_ref"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (report_secret_ref::text ~ '^vault:[0-9a-f-]{36}$'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "site_analytics_providers_revision_check",
+          "columns": [
+            "revision"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (revision > 0)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "site_analytics_providers_revision_not_null",
+          "columns": [
+            "revision"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL revision",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "site_analytics_providers_updated_at_not_null",
+          "columns": [
+            "updated_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL updated_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
       "name": "subscription_items",
       "schema": "commercial",
       "columns": [
@@ -26231,7 +28342,12 @@
     {
       "name": "enforce_receipt_contract",
       "schema": "commercial",
-      "definition": "CREATE OR REPLACE FUNCTION commercial.enforce_receipt_contract()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE p record; a record; pa record; rf record;\nBEGIN\n IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'receipts are historical and cannot be deleted' USING ERRCODE = 'check_violation'; END IF;\n IF TG_OP = 'UPDATE' THEN\n   IF (NEW.payment_id, NEW.invoice_id, NEW.commercial_account_id, NEW.payment_attempt_id, NEW.refund_id, NEW.provider_account_id, NEW.receipt_type, NEW.provider_request_key, NEW.amount_minor, NEW.currency, NEW.customer_email, NEW.customer_name, NEW.vat_code, NEW.payment_subject, NEW.payment_mode, NEW.created_at)\n      IS DISTINCT FROM (OLD.payment_id, OLD.invoice_id, OLD.commercial_account_id, OLD.payment_attempt_id, OLD.refund_id, OLD.provider_account_id, OLD.receipt_type, OLD.provider_request_key, OLD.amount_minor, OLD.currency, OLD.customer_email, OLD.customer_name, OLD.vat_code, OLD.payment_subject, OLD.payment_mode, OLD.created_at) THEN RAISE EXCEPTION 'receipt financial identity is immutable' USING ERRCODE = 'check_violation'; END IF;\n   IF OLD.external_receipt_id IS NOT NULL AND NEW.external_receipt_id IS DISTINCT FROM OLD.external_receipt_id THEN RAISE EXCEPTION 'provider receipt reference is immutable' USING ERRCODE = 'check_violation'; END IF;\n   IF NEW.status <> OLD.status AND NOT (OLD.status = 'pending' AND NEW.status IN ('succeeded','canceled')) THEN RAISE EXCEPTION 'invalid receipt status transition' USING ERRCODE = 'check_violation'; END IF;\n   IF OLD.status IN ('succeeded','canceled') AND NEW IS DISTINCT FROM OLD THEN RAISE EXCEPTION 'terminal receipt is immutable' USING ERRCODE = 'check_violation'; END IF;\n END IF;\n SELECT * INTO p FROM commercial.payments WHERE id = NEW.payment_id;\n SELECT * INTO pa FROM commercial.payment_provider_accounts WHERE id = NEW.provider_account_id;\n IF p.status IS DISTINCT FROM 'succeeded' OR p.invoice_id IS DISTINCT FROM NEW.invoice_id OR p.commercial_account_id IS DISTINCT FROM NEW.commercial_account_id OR p.currency IS DISTINCT FROM NEW.currency THEN RAISE EXCEPTION 'receipt must match succeeded payment' USING ERRCODE = 'check_violation'; END IF;\n IF NEW.receipt_type = 'payment' THEN\n   SELECT * INTO a FROM commercial.payment_attempts WHERE id = NEW.payment_attempt_id;\n   IF p.amount_minor IS DISTINCT FROM NEW.amount_minor OR a.status IS DISTINCT FROM 'succeeded' OR a.payment_id IS DISTINCT FROM NEW.payment_id OR a.provider_account_id IS DISTINCT FROM NEW.provider_account_id OR a.provider_payment_id IS NULL THEN RAISE EXCEPTION 'payment receipt requires succeeded provider attempt' USING ERRCODE = 'check_violation'; END IF;\n ELSE\n   SELECT * INTO rf FROM commercial.refunds WHERE id = NEW.refund_id;\n   IF rf.status IS DISTINCT FROM 'succeeded' OR rf.payment_id IS DISTINCT FROM NEW.payment_id OR rf.commercial_account_id IS DISTINCT FROM NEW.commercial_account_id OR rf.provider_account_id IS DISTINCT FROM NEW.provider_account_id OR rf.amount_minor IS DISTINCT FROM NEW.amount_minor OR rf.currency IS DISTINCT FROM NEW.currency OR rf.provider_refund_id IS NULL THEN RAISE EXCEPTION 'refund receipt requires succeeded authoritative refund' USING ERRCODE = 'check_violation'; END IF;\n END IF;\n IF TG_OP = 'INSERT' AND (pa.receipt_mode IS DISTINCT FROM 'yookassa' OR pa.receipt_vat_code IS DISTINCT FROM NEW.vat_code OR pa.receipt_payment_subject IS DISTINCT FROM NEW.payment_subject OR pa.receipt_payment_mode IS DISTINCT FROM NEW.payment_mode) THEN RAISE EXCEPTION 'receipt fiscal configuration mismatch' USING ERRCODE = 'check_violation'; END IF;\n RETURN NEW;\nEND $function$\n"
+      "definition": "CREATE OR REPLACE FUNCTION commercial.enforce_receipt_contract()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE p record; a record; pa record; rf record;\nBEGIN\n IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'receipts are historical and cannot be deleted' USING ERRCODE = 'check_violation'; END IF;\n IF TG_OP = 'UPDATE' THEN\n   IF (NEW.payment_id, NEW.invoice_id, NEW.commercial_account_id, NEW.payment_attempt_id, NEW.refund_id, NEW.provider_account_id, NEW.receipt_type, NEW.provider_request_key, NEW.amount_minor, NEW.currency, NEW.customer_email, NEW.customer_name, NEW.vat_code, NEW.payment_subject, NEW.payment_mode, NEW.created_at)\n      IS DISTINCT FROM (OLD.payment_id, OLD.invoice_id, OLD.commercial_account_id, OLD.payment_attempt_id, OLD.refund_id, OLD.provider_account_id, OLD.receipt_type, OLD.provider_request_key, OLD.amount_minor, OLD.currency, OLD.customer_email, OLD.customer_name, OLD.vat_code, OLD.payment_subject, OLD.payment_mode, OLD.created_at) THEN RAISE EXCEPTION 'receipt financial identity is immutable' USING ERRCODE = 'check_violation'; END IF;\n   IF OLD.external_receipt_id IS NOT NULL AND NEW.external_receipt_id IS DISTINCT FROM OLD.external_receipt_id THEN RAISE EXCEPTION 'provider receipt reference is immutable' USING ERRCODE = 'check_violation'; END IF;\n   IF NEW.status <> OLD.status AND NOT (OLD.status = 'pending' AND NEW.status IN ('succeeded','canceled')) THEN RAISE EXCEPTION 'invalid receipt status transition' USING ERRCODE = 'check_violation'; END IF;\n   IF OLD.status IN ('succeeded','canceled') AND NEW IS DISTINCT FROM OLD THEN RAISE EXCEPTION 'terminal receipt is immutable' USING ERRCODE = 'check_violation'; END IF;\n END IF;\n SELECT * INTO p FROM commercial.payments WHERE id = NEW.payment_id;\n SELECT * INTO pa FROM commercial.payment_provider_accounts WHERE id = NEW.provider_account_id;\n IF p.status IS DISTINCT FROM 'succeeded' OR p.invoice_id IS DISTINCT FROM NEW.invoice_id OR p.commercial_account_id IS DISTINCT FROM NEW.commercial_account_id OR p.currency IS DISTINCT FROM NEW.currency THEN RAISE EXCEPTION 'receipt must match succeeded payment' USING ERRCODE = 'check_violation'; END IF;\n IF NEW.receipt_type = 'payment' THEN\n   SELECT * INTO a FROM commercial.payment_attempts WHERE id = NEW.payment_attempt_id;\n   IF p.amount_minor IS DISTINCT FROM NEW.amount_minor OR a.status IS DISTINCT FROM 'succeeded' OR a.payment_id IS DISTINCT FROM NEW.payment_id OR a.provider_account_id IS DISTINCT FROM NEW.provider_account_id OR a.provider_payment_id IS NULL THEN RAISE EXCEPTION 'payment receipt requires succeeded provider attempt' USING ERRCODE = 'check_violation'; END IF;\n ELSE\n   SELECT * INTO rf FROM commercial.refunds WHERE id = NEW.refund_id;\n   IF rf.status IS DISTINCT FROM 'succeeded' OR rf.payment_id IS DISTINCT FROM NEW.payment_id OR rf.commercial_account_id IS DISTINCT FROM NEW.commercial_account_id OR rf.provider_account_id IS DISTINCT FROM NEW.provider_account_id OR rf.amount_minor IS DISTINCT FROM NEW.amount_minor OR rf.currency IS DISTINCT FROM NEW.currency OR rf.provider_refund_id IS NULL THEN RAISE EXCEPTION 'refund receipt requires succeeded authoritative refund' USING ERRCODE = 'check_violation'; END IF;\n END IF;\n IF TG_OP = 'INSERT' AND (pa.receipt_mode = 'disabled' OR pa.receipt_mode IS DISTINCT FROM pa.provider_code OR pa.receipt_vat_code IS DISTINCT FROM NEW.vat_code OR pa.receipt_payment_subject IS DISTINCT FROM NEW.payment_subject OR pa.receipt_payment_mode IS DISTINCT FROM NEW.payment_mode) THEN RAISE EXCEPTION 'receipt fiscal configuration mismatch' USING ERRCODE = 'check_violation'; END IF;\n RETURN NEW;\nEND $function$\n"
+    },
+    {
+      "name": "enforce_receipt_fiscal_data",
+      "schema": "commercial",
+      "definition": "CREATE OR REPLACE FUNCTION commercial.enforce_receipt_fiscal_data()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'fiscal registration is immutable' USING ERRCODE = 'check_violation'; END IF;\n IF NOT EXISTS (SELECT 1 FROM commercial.receipts WHERE id = NEW.receipt_id AND status = 'succeeded' AND external_receipt_id IS NOT NULL)\n THEN RAISE EXCEPTION 'registration requires a confirmed receipt' USING ERRCODE = 'check_violation'; END IF;\n RETURN NEW;\nEND;\n$function$\n"
     },
     {
       "name": "enforce_receipt_item_contract",
@@ -26309,9 +28425,19 @@
       "definition": "CREATE OR REPLACE FUNCTION commercial.protect_activated_subscription_item()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE parent_status text; old_parent_status text;\nBEGIN\n SELECT status INTO parent_status\n FROM commercial.subscriptions\n WHERE id = CASE WHEN TG_OP = 'DELETE' THEN OLD.subscription_id ELSE NEW.subscription_id END\n FOR UPDATE;\n IF parent_status IS DISTINCT FROM 'draft' THEN\n   RAISE EXCEPTION 'activated subscription items are immutable' USING ERRCODE = 'check_violation';\n END IF;\n IF TG_OP = 'UPDATE' AND NEW.subscription_id <> OLD.subscription_id THEN\n   SELECT status INTO old_parent_status FROM commercial.subscriptions WHERE id = OLD.subscription_id FOR UPDATE;\n   IF old_parent_status IS DISTINCT FROM 'draft' THEN\n     RAISE EXCEPTION 'activated subscription items are immutable' USING ERRCODE = 'check_violation';\n   END IF;\n END IF;\n IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;\n RETURN NEW;\nEND $function$\n"
     },
     {
+      "name": "protect_checkout_choice",
+      "schema": "commercial",
+      "definition": "CREATE OR REPLACE FUNCTION commercial.protect_checkout_choice()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF NEW.save_payment_method IS DISTINCT FROM OLD.save_payment_method THEN\n    RAISE EXCEPTION 'checkout choice is immutable' USING ERRCODE = 'check_violation';\n END IF;\n RETURN NEW;\nEND $function$\n"
+    },
+    {
       "name": "protect_feature_identity",
       "schema": "commercial",
       "definition": "CREATE OR REPLACE FUNCTION commercial.protect_feature_identity()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF (NEW.code, NEW.value_type, NEW.usage_mode) IS DISTINCT FROM (OLD.code, OLD.value_type, OLD.usage_mode) THEN\n   RAISE EXCEPTION 'feature identity, type and usage mode are immutable' USING ERRCODE = 'check_violation';\n END IF;\n RETURN NEW;\nEND $function$\n"
+    },
+    {
+      "name": "protect_legal_evidence",
+      "schema": "commercial",
+      "definition": "CREATE OR REPLACE FUNCTION commercial.protect_legal_evidence()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n RAISE EXCEPTION 'published legal records are immutable' USING ERRCODE = 'check_violation';\nEND $function$\n"
     },
     {
       "name": "protect_payment_provider_account",
@@ -26324,6 +28450,11 @@
       "definition": "CREATE OR REPLACE FUNCTION commercial.protect_payment_provider_event()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF TG_OP = 'DELETE' THEN\n   RAISE EXCEPTION 'payment provider events are historical and cannot be deleted' USING ERRCODE = 'check_violation';\n END IF;\n IF (NEW.provider_account_id, NEW.event_key, NEW.event_type, NEW.provider_object_id, NEW.payload_sha256, NEW.received_at)\n    IS DISTINCT FROM (OLD.provider_account_id, OLD.event_key, OLD.event_type, OLD.provider_object_id, OLD.payload_sha256, OLD.received_at) THEN\n   RAISE EXCEPTION 'payment provider event identity is immutable' USING ERRCODE = 'check_violation';\n END IF;\n IF OLD.status IN ('processed','ignored') AND NEW IS DISTINCT FROM OLD THEN\n   RAISE EXCEPTION 'terminal payment provider event is immutable' USING ERRCODE = 'check_violation';\n END IF;\n IF NEW.status <> OLD.status AND NOT (\n   (OLD.status = 'received' AND NEW.status IN ('processed','ignored','failed')) OR\n   (OLD.status = 'failed' AND NEW.status IN ('processed','ignored'))\n ) THEN\n   RAISE EXCEPTION 'invalid payment provider event transition' USING ERRCODE = 'check_violation';\n END IF;\n RETURN NEW;\nEND $function$\n"
     },
     {
+      "name": "protect_renewal_method",
+      "schema": "commercial",
+      "definition": "CREATE OR REPLACE FUNCTION commercial.protect_renewal_method()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF TG_OP = 'UPDATE' AND NEW.renewal_method_id IS DISTINCT FROM OLD.renewal_method_id THEN\n    RAISE EXCEPTION 'renewal method is immutable' USING ERRCODE = 'check_violation';\n END IF;\n IF TG_OP = 'INSERT' AND NEW.renewal_method_id IS NOT NULL AND NOT EXISTS (\n    SELECT 1 FROM commercial.saved_payment_methods m JOIN commercial.payments p ON p.commercial_account_id = m.commercial_account_id\n    WHERE m.id = NEW.renewal_method_id AND m.status = 'active' AND p.id = NEW.payment_id\n      AND m.provider_account_id = NEW.provider_account_id AND m.method_type = NEW.method_type AND NEW.save_payment_method IS FALSE\n ) THEN RAISE EXCEPTION 'renewal method mismatch' USING ERRCODE = 'check_violation'; END IF;\n RETURN NEW;\nEND $function$\n"
+    },
+    {
       "name": "protect_saved_payment_method",
       "schema": "commercial",
       "definition": "CREATE OR REPLACE FUNCTION commercial.protect_saved_payment_method()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'saved payment methods are historical and cannot be deleted' USING ERRCODE = 'check_violation'; END IF;\n IF NEW.commercial_account_id IS DISTINCT FROM OLD.commercial_account_id\n    OR NEW.provider_account_id IS DISTINCT FROM OLD.provider_account_id\n    OR NEW.provider_method_reference IS DISTINCT FROM OLD.provider_method_reference\n    OR NEW.method_type IS DISTINCT FROM OLD.method_type\n    OR NEW.created_from_payment_attempt_id IS DISTINCT FROM OLD.created_from_payment_attempt_id\n    OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN\n   RAISE EXCEPTION 'saved payment method identity is immutable' USING ERRCODE = 'check_violation';\n END IF;\n IF OLD.status <> 'active' AND NEW IS DISTINCT FROM OLD THEN\n   RAISE EXCEPTION 'disabled saved payment method is immutable' USING ERRCODE = 'check_violation';\n END IF;\n RETURN NEW;\nEND $function$\n"
@@ -26332,6 +28463,11 @@
       "name": "protect_signing_key_identity",
       "schema": "commercial",
       "definition": "CREATE OR REPLACE FUNCTION commercial.protect_signing_key_identity()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF (NEW.key_id, NEW.algorithm, NEW.purpose, NEW.public_key, NEW.private_key_secret_ref, NEW.valid_from)\n    IS DISTINCT FROM (OLD.key_id, OLD.algorithm, OLD.purpose, OLD.public_key, OLD.private_key_secret_ref, OLD.valid_from) THEN\n   RAISE EXCEPTION 'signing key identity is immutable' USING ERRCODE = 'check_violation';\n END IF;\n RETURN NEW;\nEND $function$\n"
+    },
+    {
+      "name": "protect_site_consent",
+      "schema": "commercial",
+      "definition": "CREATE OR REPLACE FUNCTION commercial.protect_site_consent()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF TG_OP = 'UPDATE' AND (OLD.withdrawn_at IS NOT NULL OR NEW.withdrawn_at IS NULL\n     OR (NEW.consent_hash, NEW.provider_code, NEW.counter_id, NEW.revision, NEW.publication_id, NEW.granted_at, NEW.expires_at)\n     IS DISTINCT FROM (OLD.consent_hash, OLD.provider_code, OLD.counter_id, OLD.revision, OLD.publication_id, OLD.granted_at, OLD.expires_at))\n THEN RAISE EXCEPTION 'only withdrawal of consent is allowed' USING ERRCODE = 'check_violation'; END IF;\n IF TG_OP = 'INSERT' AND NOT EXISTS (\n    SELECT 1 FROM commercial.site_analytics_providers p WHERE p.provider_code = NEW.provider_code\n      AND p.counter_id = NEW.counter_id AND p.publication_id = NEW.publication_id AND p.revision = NEW.revision AND p.enabled\n ) THEN RAISE EXCEPTION 'the counter configuration has changed' USING ERRCODE = 'check_violation'; END IF;\n RETURN NEW;\nEND $function$\n"
     },
     {
       "name": "protect_system_domain",
@@ -26352,6 +28488,11 @@
       "name": "reject_mutation",
       "schema": "commercial",
       "definition": "CREATE OR REPLACE FUNCTION commercial.reject_mutation()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n    RAISE EXCEPTION 'immutable commercial record: %', TG_TABLE_NAME USING ERRCODE = 'check_violation';\nEND\n$function$\n"
+    },
+    {
+      "name": "validate_checkout_acceptance",
+      "schema": "commercial",
+      "definition": "CREATE OR REPLACE FUNCTION commercial.validate_checkout_acceptance()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF NOT EXISTS (\n    SELECT 1 FROM commercial.payment_attempts a\n    JOIN commercial.payment_provider_accounts p ON p.id = a.provider_account_id\n    JOIN commercial.payments pay ON pay.id = a.payment_id\n    JOIN commercial.commercial_account_memberships m ON m.commercial_account_id = pay.commercial_account_id\n    WHERE a.id = NEW.payment_attempt_id AND a.status = 'pending'\n      AND p.legal_publication_id = NEW.publication_id\n      AND a.save_payment_method = (NEW.recurring_accepted_at IS NOT NULL)\n      AND m.control_user_id = NEW.control_user_id AND m.revoked_at IS NULL\n ) THEN RAISE EXCEPTION 'checkout acceptance is inconsistent' USING ERRCODE = 'check_violation'; END IF;\n RETURN NEW;\nEND $function$\n"
     },
     {
       "name": "validate_privacy_audit_metadata",
@@ -26418,7 +28559,11 @@
     "ControlPlane\\Migrations\\Version20261213000100",
     "ControlPlane\\Migrations\\Version20261213000200",
     "ControlPlane\\Migrations\\Version20261214000100",
-    "ControlPlane\\Migrations\\Version20261220000100"
+    "ControlPlane\\Migrations\\Version20261220000100",
+    "ControlPlane\\Migrations\\Version20261226000100",
+    "ControlPlane\\Migrations\\Version20261226000200",
+    "ControlPlane\\Migrations\\Version20261226000300",
+    "ControlPlane\\Migrations\\Version20261226000400"
   ],
   "migration_sources": [
     {
@@ -26612,6 +28757,22 @@
     {
       "path": "apps/control-plane/migrations/Version20261220000100.php",
       "sha256": "6f2a447fe9fd93731a9a1e5dcb1994e82bb199ea7c7ff327bad0d12d276f2b11"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261226000100.php",
+      "sha256": "5de6335db4aadd54efa7b838b7050b06c4a828afbf4b2932f115335028e7e318"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261226000200.php",
+      "sha256": "a78c1283548e3d23a87cadc21e6754d77954d4928f4a004b5f3d25caf17b1500"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261226000300.php",
+      "sha256": "dee9baac3240c599a3c90e17586d2680c695a498c639c28155a9c5d792ac1c94"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261226000400.php",
+      "sha256": "13e3c98d20ab00e921980f61f5ed93f53f6f7616537c2180d861a8c7e0806da6"
     }
   ]
 }

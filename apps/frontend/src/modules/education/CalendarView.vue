@@ -10,26 +10,33 @@ import {
   calendarMaxEnd,
   calendarModes,
   type AppCalendarPeriod,
+  type AppCalendarItem,
 } from '@/shared/ui/calendar/calendarModel';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import { useToast } from '@/shared/composables/useToast';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
+import { formatNumber } from '@/shared/formatting/number';
+import CalendarNoteDialog from './CalendarNoteDialog.vue';
 import { educationApi } from './api';
 import {
   calendarItemCounts,
+  droppedNoteStart,
+  noteStart,
   filterCalendarItems,
   scheduleItems,
   type CalendarFilter,
 } from './educationCalendar';
 import { useEducationI18n } from './i18n';
-import { useEducationFeedback, useEducationResource } from './resources';
+import { useEducationFeedback, useEducationMutation, useEducationResource } from './resources';
 import { lessonDisplayStatus } from './status';
 import { useEducationWorkspace } from './workspace';
 
 const workspace = useEducationWorkspace();
 const route = useRoute();
 const router = useRouter();
-const { t } = useEducationI18n();
+const { t, locale } = useEducationI18n();
 const { issue } = useEducationFeedback();
 const initialHeader = workspace.header!;
 const header = computed(() => workspace.header ?? initialHeader);
@@ -76,15 +83,92 @@ const items = computed(() =>
 );
 const counts = computed(() => calendarItemCounts(items.value));
 const visibleItems = computed(() => filterCalendarItems(items.value, filter.value));
-const filterTabs = computed<AppTabItem[]>(() => [
-  { value: 'all', label: t('common.all'), count: counts.value.all },
-  ...(counts.value.lesson
-    ? [{ value: 'lesson', label: t('education.filterLessons'), count: counts.value.lesson }]
-    : []),
-  ...(counts.value.event
-    ? [{ value: 'event', label: t('education.filterEvents'), count: counts.value.event }]
-    : []),
-]);
+const options = computed(() => {
+  const labels = {
+    all: t('common.all'),
+    lesson: t('education.filterLessons'),
+    event: t('education.filterEvents'),
+    note: t('education.filterNotes'),
+  };
+  return (Object.keys(labels) as CalendarFilter[])
+    .filter((value) => value === 'all' || counts.value[value])
+    .map((value) => ({
+      value,
+      label: `${labels[value]} · ${formatNumber(counts.value[value], locale.value)}`,
+    }));
+});
+const toast = useToast();
+const { run, busy, error: actionError, uncertain } = useEducationMutation();
+const draft = ref<{ item?: AppCalendarItem; start: string } | null>(null);
+const canWrite = computed(
+  () =>
+    Boolean(workspace.organizationId) &&
+    !busy.value &&
+    !uncertain.value &&
+    !loading.value &&
+    !error.value,
+);
+watch(
+  [() => workspace.organizationId, () => workspace.revision, coreAdminSessionEpoch],
+  () => {
+    draft.value = null;
+    filter.value = 'all';
+  },
+  { flush: 'sync' },
+);
+
+function createNote(day = period.value.date, minute?: number) {
+  if (!canWrite.value) return;
+  actionError.value = null;
+  draft.value = { start: noteStart(day, minute) };
+}
+function viewNote(item: AppCalendarItem) {
+  if (busy.value) return;
+  if (!uncertain.value) actionError.value = null;
+  draft.value = { item, start: '' };
+}
+async function saveNote(values: {
+  title: string;
+  noteText: string;
+  startsAt: string;
+  endsAt: string;
+}) {
+  if (!canWrite.value) return;
+  await run(
+    () => educationApi.createEvent(workspace.organizationId, { ...values, kind: 'note' }),
+    async () => {
+      draft.value = null;
+      filter.value = 'all';
+      toast.show(t('education.noteSaved'), 'success');
+      await refresh();
+    },
+  );
+  if (uncertain.value) await refresh();
+}
+async function moveNote(item: AppCalendarItem, start: string) {
+  if (!canWrite.value || !item.movable || Date.parse(item.startsAt) === Date.parse(start)) return;
+  await run(
+    () => educationApi.moveNote(workspace.organizationId, item.id, item.startsAt, start),
+    async () => {
+      draft.value = null;
+      toast.show(t('education.noteMoved'), 'success');
+      await refresh();
+    },
+  );
+  if (actionError.value) {
+    if (!draft.value)
+      toast.show(uncertain.value ? t('education.uncertain') : issue(actionError.value), 'error');
+    await refresh();
+  }
+}
+function dropNote(item: AppCalendarItem, day: string, minute?: number) {
+  if (!canWrite.value) return;
+  try {
+    void moveNote(item, droppedNoteStart(item, header.value.timezone, day, minute));
+  } catch {
+    toast.show(t('education.invalidTime'), 'error');
+  }
+}
 watch(counts, (value) => {
   if (filter.value !== 'all' && value[filter.value] === 0) filter.value = 'all';
 });
@@ -97,7 +181,10 @@ watch([schedule, () => route.hash], async ([value, hash]) => {
 </script>
 
 <template>
-  <AppPage width="full">
+  <AppPage
+    width="full"
+    contained-body
+  >
     <template #header>
       <AppPageHeader :title="t('calendar.title')">
         <template #actions>
@@ -107,6 +194,13 @@ watch([schedule, () => route.hash], async ([value, hash]) => {
             variant="primary"
           >
             {{ t('education.createLesson') }}
+          </AppButton>
+          <AppButton
+            variant="secondary"
+            :disabled="!canWrite"
+            @click="createNote()"
+          >
+            {{ t('education.createNote') }}
           </AppButton>
           <AppButton
             :to="`/calendar/new?date=${period.date}`"
@@ -119,6 +213,11 @@ watch([schedule, () => route.hash], async ([value, hash]) => {
     </template>
     <AppCalendar
       v-model="period"
+      contained
+      :can-create="canWrite"
+      @create="createNote"
+      @open="viewNote"
+      @move="dropNote"
       :items="visibleItems"
       :timezone="header.timezone"
       :today="header.date"
@@ -131,15 +230,40 @@ watch([schedule, () => route.hash], async ([value, hash]) => {
       @retry="refresh"
     >
       <template #filters>
-        <AppTabs
+        <AppDropdown
           v-if="counts.all"
           :model-value="filter"
-          :items="filterTabs"
+          :options="options"
           :label="t('education.calendarFilters')"
-          size="s"
-          @update:model-value="(value) => (filter = value as CalendarFilter)"
+          fit="content"
+          @update:model-value="
+            (value) => {
+              if (!Array.isArray(value)) filter = value;
+            }
+          "
         />
       </template>
     </AppCalendar>
+    <template #overlays>
+      <CalendarNoteDialog
+        v-if="draft"
+        :item="draft.item"
+        :start="draft.start"
+        :timezone="header.timezone"
+        :busy="busy"
+        :disabled="!canWrite"
+        :error="uncertain ? t('education.uncertain') : actionError ? issue(actionError) : ''"
+        @close="draft = null"
+        @save="saveNote"
+        @move="moveNote"
+      />
+    </template>
+    <p
+      v-if="uncertain"
+      role="alert"
+      class="app-feedback-error"
+    >
+      {{ t('education.uncertain') }}
+    </p>
   </AppPage>
 </template>

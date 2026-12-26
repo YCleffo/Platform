@@ -12,6 +12,7 @@ const props = defineProps<{
   disabled?: boolean;
   passingScoreStep?: number;
   allowRevealAtDeadline?: boolean;
+  showShuffleQuestions?: boolean;
 }>();
 
 const passingScorePercent = defineModel<number>('passingScorePercent', { required: true });
@@ -66,6 +67,7 @@ const revealOptions = computed(() => [
     />
   </AppSettingsRow>
   <AppSettingsSwitchRow
+    v-if="showShuffleQuestions !== false"
     :id="`${idPrefix}-shuffle-questions`"
     v-model="shuffleQuestions"
     :label="actT('assessmentShuffleQuestions')"

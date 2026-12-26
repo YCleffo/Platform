@@ -1,24 +1,32 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
+import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
 import { useOrganizationMutation } from '@/shared/composables/useOrganizationResource';
 import { useUnsavedChangesGuard } from '@/shared/composables/useUnsavedChangesGuard';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppUnsavedChangesDialog from '@/shared/ui/overlays/AppUnsavedChangesDialog.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { activityApi, type ActivityItem } from './activityApi';
-import { useActivityEditorSource, useActivityWorkspace } from './activityAccess';
-import { actT, activityCategoryLabel, activityStatusLabel } from './activityI18n';
+import {
+  useActivityEditorSource,
+  useActivityModuleChanges,
+  useActivityWorkspace,
+} from './activityAccess';
+import { actT, activityModuleLabel, activityStatusLabel } from './activityI18n';
 import AssessmentConstructor from './AssessmentConstructor.vue';
 
 const props = defineProps<{ activityId?: string }>();
 const router = useRouter();
+const route = useRoute();
 const { t } = useI18n();
 const { organizationId, context } = useActivityWorkspace();
 const { organization, source, denied } = useActivityEditorSource(
@@ -34,7 +42,27 @@ const mutation = useOrganizationMutation(
 );
 const { busy: saving, uncertain, error: saveError } = mutation;
 const editor = ref<InstanceType<typeof AssessmentConstructor>>();
-const selectedPlugin = ref('platform-assessment');
+const selectedPlugin = ref('');
+const constructorPlugin = computed(() => {
+  const code = selectedPlugin.value;
+  return code === 'platform-assessment' || code === 'platform-quiz' ? code : undefined;
+});
+const requestedPlugin = computed(() =>
+  typeof route.query.plugin === 'string' ? route.query.plugin : '',
+);
+const unavailable = computed(
+  () =>
+    (source.error.value instanceof ApiError && source.error.value.code === 'module_unavailable') ||
+    (!props.activityId &&
+      !!source.data.value &&
+      !!(selectedPlugin.value || requestedPlugin.value) &&
+      !plugins.value.some(
+        (plugin) => plugin.code === (selectedPlugin.value || requestedPlugin.value),
+      )),
+);
+const suspended = computed(
+  () => !!selectedPlugin.value && (unavailable.value || source.loading.value),
+);
 const savedActivity = shallowRef<ActivityItem>();
 const submitted = ref(false);
 const saved = ref(false);
@@ -56,17 +84,32 @@ function resetForm(item?: ActivityItem) {
   saveError.value = null;
 }
 watch(
-  source.data,
-  (data) => {
-    resetForm(data?.activity);
-    selectedPlugin.value =
-      data?.activity?.pluginCode ??
-      (data?.plugins.find((plugin) => plugin.code === 'platform-assessment') ?? data?.plugins[0])
-        ?.code ??
-      '';
+  [organization, coreAdminSessionEpoch, () => props.activityId],
+  () => {
+    selectedPlugin.value = '';
+    resetForm();
   },
   { flush: 'sync' },
 );
+watch(
+  source.data,
+  (data) => {
+    if (!data || selectedPlugin.value) return;
+    selectedPlugin.value =
+      data.activity?.pluginCode ??
+      (requestedPlugin.value
+        ? data.plugins.find((plugin) => plugin.code === requestedPlugin.value)?.code
+        : (data.plugins.find((plugin) => plugin.code === 'platform-assessment') ?? data.plugins[0])
+            ?.code) ??
+      '';
+    resetForm(data.activity);
+  },
+  { flush: 'sync' },
+);
+useActivityModuleChanges(organization, (code) => {
+  if (!props.activityId || !code || !selectedPlugin.value || code === selectedPlugin.value)
+    void source.refresh();
+});
 
 const dirty = computed(
   () => JSON.stringify(form.value) !== JSON.stringify(values(savedActivity.value)),
@@ -78,11 +121,18 @@ async function selectPlugin(code: string | string[]) {
   if (editor.value ? !(await editor.value.requestDiscard()) : !(await requestDiscard())) return;
   resetForm();
   selectedPlugin.value = code;
+  if (requestedPlugin.value) void router.replace({ query: { ...route.query, plugin: code } });
 }
 const published = computed(() => savedActivity.value?.status === 'PUBLISHED');
 const readOnly = computed(() => ['CLOSED', 'ARCHIVED'].includes(savedActivity.value?.status ?? ''));
 const disabled = computed(
-  () => denied.value || saving.value || uncertain.value || readOnly.value || loading.value,
+  () =>
+    denied.value ||
+    saving.value ||
+    uncertain.value ||
+    readOnly.value ||
+    loading.value ||
+    unavailable.value,
 );
 function integerInRange(value: string, min: number, max: number) {
   const numeric = Number(value);
@@ -139,22 +189,28 @@ async function saveActivity(publish: boolean): Promise<void> {
 <template>
   <AppPage
     width="wide"
-    :loading="loading"
-    :error-kind="denied ? 'access-denied' : resolvePageErrorKind(failure)"
-    :error="failure && !denied ? resolveErrorMessage(failure, actT('loadError')) : null"
+    :loading="loading && !suspended"
+    :error-kind="denied ? 'access-denied' : unavailable ? undefined : resolvePageErrorKind(failure)"
+    :error="
+      failure && !denied && !unavailable ? resolveErrorMessage(failure, actT('loadError')) : null
+    "
     :empty="
       !organization
         ? t('workspace.noOrganization')
-        : !activityId && !plugins.length
-          ? actT('pluginsUnavailable')
-          : null
+        : suspended
+          ? null
+          : unavailable
+            ? actT('activityUnavailable')
+            : !activityId && !plugins.length
+              ? actT('pluginsUnavailable')
+              : null
     "
     @retry="organization ? source.refresh() : context.refresh()"
   >
     <template #header>
       <AppPageHeader :title="actT('studioTitle')">
         <template
-          v-if="savedActivity && !denied && selectedPlugin !== 'platform-assessment'"
+          v-if="savedActivity && !denied && !constructorPlugin && !suspended"
           #status
         >
           {{ activityStatusLabel(savedActivity.status) }}
@@ -162,25 +218,32 @@ async function saveActivity(publish: boolean): Promise<void> {
       </AppPageHeader>
     </template>
 
+    <AppContentState
+      v-if="suspended"
+      :loading="loading"
+      :empty="unavailable ? actT('activityUnavailable') : null"
+    />
     <AppDropdown
-      v-if="!activityId"
+      v-if="!activityId && !suspended"
       :model-value="selectedPlugin"
       :disabled="saving || uncertain || editor?.busy"
       :label="actT('pluginLabel')"
       :options="
         plugins.map((plugin) => ({
           value: plugin.code,
-          label: `${plugin.title} (${activityCategoryLabel(plugin.category)})`,
+          label: activityModuleLabel(plugin.code),
         }))
       "
       @update:model-value="selectPlugin"
     />
 
     <AssessmentConstructor
-      v-if="selectedPlugin === 'platform-assessment'"
+      v-if="constructorPlugin"
       ref="editor"
-      :key="[organization, activityId].join(':')"
-      :initial-activity="source.data.value?.activity"
+      :key="[organization, activityId, constructorPlugin].join(':')"
+      :plugin-code="constructorPlugin"
+      :initial-activity="savedActivity"
+      :suspended="suspended"
       :organization-id="organization"
       :heading-level="2"
       :show-back-button="false"
@@ -189,7 +252,7 @@ async function saveActivity(publish: boolean): Promise<void> {
       @duplicated="openSaved"
     />
     <AppFormPage
-      v-else
+      v-else-if="!suspended"
       width="full"
       :unsaved="dirty"
       :submitting="saving"

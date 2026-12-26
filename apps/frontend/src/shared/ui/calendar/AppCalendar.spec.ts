@@ -5,6 +5,7 @@ import AppCalendar from './AppCalendar.vue';
 import AppCalendarAgenda from './AppCalendarAgenda.vue';
 import {
   calendarFetchRange,
+  calendarIncludesToday,
   calendarItemsByDay,
   calendarMaxEnd,
   shiftCalendarPeriod,
@@ -28,6 +29,51 @@ const note: AppCalendarItem = {
 };
 
 describe('shared calendar', () => {
+  it('shows Today only outside the displayed period', () => {
+    const date = '2026-11-14';
+    expect(calendarIncludesToday({ date, mode: 'day' }, '2026-11-13')).toBe(false);
+    expect(calendarIncludesToday({ date, mode: 'week' }, '2026-11-13')).toBe(true);
+    expect(calendarIncludesToday({ date, mode: 'month' }, '2026-12-01')).toBe(false);
+    expect(calendarIncludesToday({ date, mode: 'year' }, '2026-12-01')).toBe(true);
+    expect(calendarIncludesToday({ date, mode: 'agenda', end: '2026-11-16' }, '2026-11-16')).toBe(
+      true,
+    );
+  });
+
+  it('keeps an empty week available for creation and lets only movable notes be dragged', async () => {
+    const props = {
+      modelValue: { date: '2026-11-14', mode: 'week' as const },
+      items: [] as AppCalendarItem[],
+      timezone: 'Asia/Yekaterinburg',
+      today: '2026-11-14',
+      now: '2026-11-14T05:00:00Z',
+      canCreate: true,
+    };
+    const wrapper = mount(AppCalendar, {
+      global: { plugins: [i18n], stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+      props,
+    });
+    try {
+      expect(wrapper.get('.app-calendar-time-hours .app-calendar-time-heading').text()).toBe(
+        'UTC+5',
+      );
+      const track = wrapper.findAll('.app-calendar-time-day .app-calendar-time-track')[0]!;
+      await track.trigger('click', { clientY: 105 });
+      expect(wrapper.emitted('create')).toEqual([['2026-11-09', 555]]);
+      const movable = { ...note, movable: true };
+      await wrapper.setProps({ items: [movable, lesson] });
+      expect(wrapper.get('#event-student-lesson').attributes('draggable')).toBe('false');
+      const card = wrapper.get('#event-personal-note');
+      await card.trigger('click');
+      expect(wrapper.emitted('open')).toEqual([[movable]]);
+      await card.trigger('dragstart', { clientY: 21, dataTransfer: { setData() {} } });
+      await track.trigger('drop', { clientY: 126 });
+      expect(wrapper.emitted('move')).toEqual([[movable, '2026-11-09', 555]]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('uses a selected month day to show a complete agenda including records without routes', async () => {
     const wrapper = mount(AppCalendar, {
       global: { plugins: [i18n], stubs: { RouterLink: { template: '<a><slot /></a>' } } },

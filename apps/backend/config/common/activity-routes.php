@@ -3,11 +3,42 @@
 declare(strict_types=1);
 
 use App\Activity\Api\ActivityAction;
+use App\Activity\Api\MafiaAction;
 use App\Core\Auth\Infrastructure\RequireAuthentication;
 use App\Shared\Infrastructure\Http\PrivateResponse;
 use Yiisoft\Router\Route;
 
 return [
+    Route::get('/api/activity/mafia/games')
+        ->defaults(['operation' => 'mafia_games'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(MafiaAction::class)
+        ->name('activity/mafia_games'),
+    Route::post('/api/activity/mafia/games')
+        ->defaults(['operation' => 'mafia_create'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(MafiaAction::class)
+        ->name('activity/mafia_create'),
+    Route::get('/api/activity/mafia/games/{id}')
+        ->defaults(['operation' => 'mafia_game'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(MafiaAction::class)
+        ->name('activity/mafia_game'),
+    Route::post('/api/activity/mafia/games/{id}/commands')
+        ->defaults(['operation' => 'mafia_command'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(MafiaAction::class)
+        ->name('activity/mafia_command'),
+    Route::get('/api/activity/modules')
+        ->defaults(['operation' => 'modules'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(ActivityAction::class)
+        ->name('activity/modules'),
+    Route::put('/api/activity/modules/{id}')
+        ->defaults(['operation' => 'set_module'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(ActivityAction::class)
+        ->name('activity/set_module'),
     Route::get('/api/activity/plugins')
         ->defaults(['operation' => 'plugins'])
         ->middleware(PrivateResponse::class, RequireAuthentication::class)

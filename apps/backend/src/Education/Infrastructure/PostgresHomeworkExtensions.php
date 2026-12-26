@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Infrastructure;
 
 use App\Activity\Application\ActivityPluginRegistry;
+use App\Activity\Application\ActivityPluginAvailability;
 use App\Activity\Application\ActivityPayload;
 use App\Core\Account\Application\AccountRepository;
 use App\Education\Application\{AchievementService, ActivityCode, ActivityResultView, EducationAccess, EducationError, EducationStore, HomeworkExtensions, Input, Scope};
@@ -25,12 +26,14 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         private ParentNotifications $parents,
         private NotificationsService $notifications,
         private AccountRepository $accounts,
+        private ActivityPluginAvailability $availability,
     ) {}
 
     public function validateSubmission(Scope $scope, array $assignment, array $submission): ?string
     {
         $recipient = (string) $submission['recipientId'];
         if (in_array($assignment['type'], ['typing', 'activity'], true)) {
+            $this->availability->lockEnabled($scope->organizationId, (string) $assignment['activityCode']);
             $order = match ($assignment['attemptPolicy'] ?? 'latest') {
                 'first' => 'COALESCE(a.evaluated_at, a.submitted_at, a.created_at), a.id',
                 'best' => 'a.raw_score DESC NULLS LAST, a.percentage DESC NULLS LAST, COALESCE(a.evaluated_at, a.submitted_at, a.created_at) DESC, a.id',
@@ -158,6 +161,9 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
     {
         $id = (string) $assignment['id'];
         if (in_array($event, ['published', 'recipient_added'], true)) {
+            if (in_array($assignment['type'], ['typing', 'activity'], true)) {
+                $this->availability->lockEnabled($scope->organizationId, (string) $assignment['activityCode']);
+            }
             $filterStudents = $event === 'recipient_added'
                 ? array_values(array_filter($addedStudentIds ?? [], static fn(mixed $value): bool => is_string($value) && $value !== ''))
                 : [];

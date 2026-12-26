@@ -4,8 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import { i18n } from '@/shared/i18n';
 import { coreAdminSession } from '@/core/admin/session';
+import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import StudentActivityView from './StudentActivityView.vue';
 import { studentSession } from './session';
+import { studentPortalApi } from './api';
+import { actT } from '@/modules/activity/activityI18n';
 import LogicLabPlugin from '@/modules/activity/plugins/LogicLabPlugin.vue';
 
 const mockQuery = ref<Record<string, string>>({});
@@ -36,6 +39,12 @@ vi.mock('./learningAssignments', () => ({
 vi.mock('./api', () => ({
   studentPortalApi: {
     home: vi.fn().mockResolvedValue({ pendingAttempts: [] }),
+    activities: vi.fn().mockResolvedValue({
+      items: [
+        { code: 'platform-typing', enabled: true },
+        { code: 'platform-logic', enabled: true },
+      ],
+    }),
   },
 }));
 
@@ -84,6 +93,7 @@ const flush = async () => {
 beforeEach(() => {
   studentSession.organizationId = '01950000-0000-7000-8000-000000000001';
   vi.clearAllMocks();
+  vi.spyOn(realtimeClient, 'subscribe').mockReturnValue(() => {});
   mockQuery.value = {};
   coreAdminSession.set({
     accessToken: 'token',
@@ -101,6 +111,25 @@ afterEach(() => {
 });
 
 describe('Student activities and assignments', () => {
+  it('rejects direct links to disabled typing without bootstrapping a practice or a homework runner', async () => {
+    const { activityApi } = await import('@/modules/activity/activityApi');
+    const { homeworkApi } = await import('../homework/api');
+    vi.mocked(studentPortalApi.activities).mockResolvedValueOnce({ items: [] });
+    mockQuery.value = { homework: '01950000-0000-7000-8000-000000000077' };
+    const wrapper = mount(StudentActivityView, {
+      props: { plugin: 'platform-typing' },
+      global: { plugins: [i18n], stubs: { RouterLink: true, ActivityRunnerView: true } },
+    });
+    wrappers.push(wrapper);
+    await flushPromises();
+    expect(wrapper.text()).toContain(actT('activityUnavailable'));
+    expect(wrapper.findComponent({ name: 'ActivityRunnerView' }).exists()).toBe(false);
+    expect(homeworkApi.studentDetail).not.toHaveBeenCalled();
+    mockQuery.value = {};
+    await flushPromises();
+    expect(activityApi.bootstrapPlugin).not.toHaveBeenCalled();
+  });
+
   it('bootstraps canonical platform-logic item and mounts ActivityRunnerView in open practice', async () => {
     const { activityApi } = await import('@/modules/activity/activityApi');
     const wrapper = mount(StudentActivityView, {

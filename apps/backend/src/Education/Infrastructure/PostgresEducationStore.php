@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
+use App\Activity\Application\ActivityPluginAvailability;
 use App\Chat\Application\ChatService;
 use App\Core\Time\Application\ClockInterface;
 use App\Education\Application\EducationError;
@@ -40,6 +41,7 @@ final readonly class PostgresEducationStore implements EducationStore
         private ConnectionInterface $db,
         private ChatService $chat,
         private ParentNotifications $parentNotifications,
+        private ActivityPluginAvailability $activityPlugins,
     ) {}
 
     public function teacherOrganizations(string $accountId, string $personId): array
@@ -606,10 +608,13 @@ final readonly class PostgresEducationStore implements EducationStore
         });
     }
 
+    private const EVENT_FIELDS = 'id::text,title,kind,location,note_text AS "noteText",
+        starts_at::text AS "startsAt",ends_at::text AS "endsAt"';
+
     public function events(Scope $scope, string $from, string $to): array
     {
         return $this->all(
-            'SELECT e.id::text,e.title,e.kind,e.location,e.starts_at::text AS "startsAt",e.ends_at::text AS "endsAt"
+            'SELECT ' . self::EVENT_FIELDS . '
             FROM education.events e WHERE ' . self::where('e') . ' AND e.ends_at>CAST(:from AS timestamptz)
             AND e.starts_at<CAST(:to AS timestamptz) ORDER BY e.starts_at,e.id LIMIT 501',
             [...self::owner($scope), ':from' => $from, ':to' => $to],
@@ -619,11 +624,31 @@ final readonly class PostgresEducationStore implements EducationStore
     public function createEvent(Scope $scope, array $values): array
     {
         return $this->required(
-            'INSERT INTO education.events(organization_id,owner_account_id,owner_person_id,title,kind,location,starts_at,ends_at)
-            VALUES(CAST(:org AS uuid),CAST(:actor AS uuid),CAST(:person AS uuid),:title,:kind,:location,CAST(:start AS timestamptz),CAST(:end AS timestamptz))
-            RETURNING id::text,title,kind,location,starts_at::text AS "startsAt",ends_at::text AS "endsAt"',
+            'INSERT INTO education.events(organization_id,owner_account_id,owner_person_id,title,kind,location,note_text,starts_at,ends_at)
+            VALUES(CAST(:org AS uuid),CAST(:actor AS uuid),CAST(:person AS uuid),:title,:kind,:location,:note,CAST(:start AS timestamptz),CAST(:end AS timestamptz))
+            RETURNING ' . self::EVENT_FIELDS,
             [...self::owner($scope), ':person' => $scope->personId, ':title' => $values['title'], ':kind' => $values['kind'],
-                ':location' => $values['location'], ':start' => $values['startsAt'], ':end' => $values['endsAt']],
+                ':note' => $values['noteText'], ':location' => $values['location'], ':start' => $values['startsAt'], ':end' => $values['endsAt']],
+        );
+    }
+
+    public function moveNote(Scope $scope, string $id, string $previousStart, string $start): array
+    {
+        $where = self::where('e') . " AND e.id=CAST(:id AS uuid) AND e.kind='note' AND e.owner_person_id=CAST(:person AS uuid)";
+        $params = [...self::owner($scope), ':id' => $id, ':person' => $scope->personId];
+        $current = $this->required('SELECT ' . self::EVENT_FIELDS . ' FROM education.events e WHERE ' . $where . ' FOR UPDATE', $params);
+        $actual = self::instantKey((string) $current['startsAt']);
+        if ($actual === self::instantKey($start)) {
+            return $current;
+        }
+        if ($actual !== self::instantKey($previousStart)) {
+            throw new EducationError(409, 'version_conflict');
+        }
+        return $this->required(
+            'UPDATE education.events e SET starts_at=CAST(:start AS timestamptz),
+            ends_at=CAST(:target AS timestamptz) + (e.ends_at - e.starts_at)
+            WHERE ' . $where . ' RETURNING ' . self::EVENT_FIELDS,
+            [...$params, ':start' => $start, ':target' => $start],
         );
     }
 
@@ -1225,20 +1250,25 @@ final readonly class PostgresEducationStore implements EducationStore
         );
     }
 
-    public function activityCatalog(): array
+    public function activityCatalog(string $organizationId): array
     {
         return $this->all(
             'SELECT id::text,code,name,kind,contract_version AS "contractVersion",enabled,config,metrics,required_permission AS "requiredPermission"
-            FROM education.activity_definitions WHERE enabled ORDER BY CASE WHEN code=\'platform-typing\' THEN 0 ELSE 1 END,name,code',
-            [],
+            FROM education.activity_definitions WHERE enabled
+            AND code IN (SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb)))
+            ORDER BY CASE WHEN code=\'platform-typing\' THEN 0 ELSE 1 END,name,code',
+            [':plugins' => json_encode($this->activityPlugins->enabledCodes($organizationId), JSON_THROW_ON_ERROR)],
         );
     }
 
-    public function activityDefinition(string $code): ?array
+    public function activityDefinition(string $organizationId, string $code): ?array
     {
+        if (!$this->activityPlugins->isEnabled($organizationId, $code)) {
+            return null;
+        }
         return $this->one(
             'SELECT id::text,code,name,kind,contract_version AS "contractVersion",enabled,config,metrics,required_permission AS "requiredPermission"
-            FROM education.activity_definitions WHERE code=:code',
+            FROM education.activity_definitions WHERE code=:code AND enabled',
             [':code' => $code],
         );
     }
@@ -1260,6 +1290,7 @@ final readonly class PostgresEducationStore implements EducationStore
                 JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id AND i.deleted_at IS NULL
                 LEFT JOIN education.groups g ON a.target_type = 'group' AND g.id = a.target_id AND g.organization_id = a.organization_id
                 WHERE a.organization_id = CAST(:org AS uuid)
+                  AND i.plugin_code IN (SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb)))
                   AND a.status = 'ACTIVE'
                   AND a.revoked_at IS NULL
                   AND (
@@ -1283,7 +1314,10 @@ final readonly class PostgresEducationStore implements EducationStore
                       )
                   )
                 ORDER BY \"createdAt\", id",
-            [':org' => $scope->organizationId, ':student' => (string) $scope->studentId, ':person' => $scope->personId],
+            [
+                ':org' => $scope->organizationId, ':student' => (string) $scope->studentId, ':person' => $scope->personId,
+                ':plugins' => json_encode($this->activityPlugins->enabledCodes($scope->organizationId), JSON_THROW_ON_ERROR),
+            ],
         );
     }
 
@@ -1346,8 +1380,12 @@ final readonly class PostgresEducationStore implements EducationStore
                 ) result ON TRUE
                 JOIN education.students s ON s.person_id = a.participant_person_id AND s.organization_id = a.organization_id
                 WHERE a.organization_id = CAST(:org AS uuid) AND s.id = CAST(:student AS uuid) {$activityScope}
+                  AND i.plugin_code IN (SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb)))
                 ORDER BY " . ($publishedOnly ? '"finishedAt" DESC NULLS LAST' : '"startedAt" DESC') . ", id DESC LIMIT 51 OFFSET :offset",
-            [':org' => $scope->organizationId, ':student' => (string) $scope->studentId, ':offset' => $offset],
+            [
+                ':org' => $scope->organizationId, ':student' => (string) $scope->studentId, ':offset' => $offset,
+                ':plugins' => json_encode($this->activityPlugins->enabledCodes($scope->organizationId), JSON_THROW_ON_ERROR),
+            ],
         );
     }
 
@@ -1379,6 +1417,9 @@ final readonly class PostgresEducationStore implements EducationStore
 
     public function studentTypingResults(Scope $scope, int $offset): array
     {
+        if (!$this->activityPlugins->isEnabled($scope->organizationId, 'platform-typing')) {
+            return [];
+        }
         return $this->all(
             self::TYPING_RESULTS . ' ORDER BY "createdAt" DESC, "attemptId" DESC LIMIT 51 OFFSET :offset',
             [':org' => $scope->organizationId, ':student' => (string) $scope->studentId, ':offset' => $offset],
@@ -1387,6 +1428,9 @@ final readonly class PostgresEducationStore implements EducationStore
 
     public function bestTyping(Scope $scope): ?array
     {
+        if (!$this->activityPlugins->isEnabled($scope->organizationId, 'platform-typing')) {
+            return null;
+        }
         return $this->one(
             self::TYPING_RESULTS . ' ORDER BY wpm DESC, "createdAt", "attemptId" LIMIT 1',
             [':org' => $scope->organizationId, ':student' => (string) $scope->studentId],
@@ -1396,6 +1440,7 @@ final readonly class PostgresEducationStore implements EducationStore
     public function assignments(Scope $scope, int $offset, ?string $groupId = null): array
     {
         $params = [...self::owner($scope), ':person' => $scope->personId, ':offset' => $offset];
+        $params[':plugins'] = json_encode($this->activityPlugins->enabledCodes($scope->organizationId), JSON_THROW_ON_ERROR);
         $filter = '';
         if ($groupId !== null) {
             $params[':group'] = $groupId;
@@ -1424,6 +1469,7 @@ final readonly class PostgresEducationStore implements EducationStore
                     OR (a.target_type = 'person' AND s.person_id = a.target_id AND s.organization_id = a.organization_id)
                 )
                 WHERE a.organization_id = CAST(:org AS uuid)
+                  AND i.plugin_code IN (SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb)))
                   AND a.status = 'ACTIVE'
                   AND a.revoked_at IS NULL
                   AND (
@@ -1449,6 +1495,9 @@ final readonly class PostgresEducationStore implements EducationStore
         ?string $to = null,
         ?string $studentId = null,
     ): array {
+        if (!$this->activityPlugins->isEnabled($scope->organizationId, $activityCode)) {
+            return [];
+        }
         $filters = '';
         $params = [...self::owner($scope), ':group' => $groupId, ':code' => $activityCode, ':offset' => $offset];
         if ($studentId !== null) {

@@ -14,7 +14,7 @@ final readonly class CreateRefundReceiptObligation
     {
         $row = $connection->fetchAssociative(<<<'SQL'
 SELECT r.*, p.invoice_id, i.bill_to_contact_email, i.bill_to_contact_name,
-       ppa.receipt_mode, ppa.receipt_vat_code, ppa.receipt_payment_subject, ppa.receipt_payment_mode
+       ppa.provider_code, ppa.receipt_mode, ppa.receipt_vat_code, ppa.receipt_payment_subject, ppa.receipt_payment_mode
 FROM commercial.refunds r
 JOIN commercial.payments p ON p.id = r.payment_id
 JOIN commercial.invoices i ON i.id = p.invoice_id
@@ -27,7 +27,7 @@ SQL, [$refundId]);
         if ($row['receipt_mode'] === 'disabled') {
             return null;
         }
-        if ($row['receipt_mode'] !== 'yookassa' || $row['receipt_vat_code'] === null || !is_string($row['receipt_payment_subject']) || !is_string($row['receipt_payment_mode']) || !is_string($row['bill_to_contact_email'])) {
+        if ($row['receipt_mode'] !== $row['provider_code'] || $row['receipt_vat_code'] === null || !is_string($row['receipt_payment_subject']) || !is_string($row['receipt_payment_mode']) || !is_string($row['bill_to_contact_email'])) {
             throw new \DomainException('Refund receipt fiscal configuration is incomplete.');
         }
         $existing = $connection->fetchOne("SELECT id FROM commercial.receipts WHERE refund_id = ? AND receipt_type = 'refund'", [$refundId]);

@@ -17,6 +17,7 @@ final readonly class ProviderReceipt
         public array $items,
         public ?\DateTimeImmutable $completedAt,
         public ?string $providerRefundId = null,
+        public ?FiscalRegistration $registration = null,
     ) {
     }
 }

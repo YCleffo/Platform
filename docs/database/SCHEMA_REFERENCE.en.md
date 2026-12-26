@@ -12,12 +12,12 @@ The JSON catalogs preserve CHECK constraints, partial and expression indexes, tr
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 50 | 566 | 86 | 199 | 164 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 64 | 638 | 103 | 276 | 186 | 53 |
-| `education` | 55 | 499 | 84 | 124 | 149 | 11 |
+| `commercial` | 70 | 688 | 113 | 302 | 202 | 60 |
+| `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 33 | 0 |
-| `activity` | 8 | 116 | 9 | 33 | 25 | 0 |
+| `activity` | 14 | 170 | 16 | 58 | 44 | 0 |
 | `chat` | 8 | 79 | 7 | 7 | 32 | 0 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
@@ -1512,6 +1512,26 @@ CHECK constraints: 6, indexes: 3, user-defined triggers: 0.
 
 CHECK constraints: 1, indexes: 1, user-defined triggers: 0.
 
+## commercial.checkout_acceptances
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `payment_attempt_id` | `uuid` | no | — | — |
+| `control_user_id` | `uuid` | no | — | — |
+| `publication_id` | `uuid` | no | — | — |
+| `accepted_at` | `timestamp with time zone` | no | now() | — |
+| `recurring_accepted_at` | `timestamp with time zone` | yes | — | — |
+
+**Primary key:** `PRIMARY KEY (payment_attempt_id)`.
+
+**Foreign keys:**
+
+- `checkout_acceptances_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
+- `checkout_acceptances_payment_attempt_id_fkey`: `FOREIGN KEY (payment_attempt_id) REFERENCES commercial.payment_attempts(id) ON DELETE RESTRICT`.
+- `checkout_acceptances_publication_id_fkey`: `FOREIGN KEY (publication_id) REFERENCES commercial.legal_publications(id) ON DELETE RESTRICT`.
+
+CHECK constraints: 1, indexes: 3, user-defined triggers: 2.
+
 ## commercial.commercial_account_invitations
 
 | Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
@@ -1970,6 +1990,23 @@ This table has no outgoing foreign keys.
 
 CHECK constraints: 5, indexes: 2, user-defined triggers: 1.
 
+## commercial.integration_secrets
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no | — | — |
+| `scope` | `character varying(64)` | no | — | — |
+| `subject` | `character varying(200)` | no | — | — |
+| `ciphertext` | `text` | no | — | — |
+| `created_at` | `timestamp with time zone` | no | now() | — |
+| `updated_at` | `timestamp with time zone` | no | now() | — |
+
+**Primary key:** `PRIMARY KEY (id)`.
+
+This table has no outgoing foreign keys.
+
+CHECK constraints: 3, indexes: 2, user-defined triggers: 0.
+
 ## commercial.invoice_lines
 
 | Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
@@ -2060,6 +2097,25 @@ CHECK constraints: 12, indexes: 6, user-defined triggers: 1.
 - `issued_entitlement_documents_signing_key_id_fkey`: `FOREIGN KEY (signing_key_id) REFERENCES commercial.signing_keys(key_id) ON DELETE RESTRICT`.
 
 CHECK constraints: 4, indexes: 2, user-defined triggers: 1.
+
+## commercial.legal_publications
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no | uuidv7() | — |
+| `seller` | `jsonb` | no | — | — |
+| `documents` | `jsonb` | no | — | — |
+| `sha256` | `character(64)` | no | — | — |
+| `published_by` | `uuid` | no | — | — |
+| `published_at` | `timestamp with time zone` | no | now() | — |
+
+**Primary key:** `PRIMARY KEY (id)`.
+
+**Foreign keys:**
+
+- `legal_publications_published_by_fkey`: `FOREIGN KEY (published_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
+
+CHECK constraints: 3, indexes: 2, user-defined triggers: 1.
 
 ## commercial.license_installations
 
@@ -2159,6 +2215,8 @@ CHECK constraints: 8, indexes: 4, user-defined triggers: 1.
 | `failure_code` | `character varying(120)` | yes | — | — |
 | `created_at` | `timestamp with time zone` | no | now() | — |
 | `completed_at` | `timestamp with time zone` | yes | — | — |
+| `save_payment_method` | `boolean` | yes | — | — |
+| `renewal_method_id` | `uuid` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -2166,8 +2224,9 @@ CHECK constraints: 8, indexes: 4, user-defined triggers: 1.
 
 - `payment_attempts_payment_id_fkey`: `FOREIGN KEY (payment_id) REFERENCES commercial.payments(id) ON DELETE RESTRICT`.
 - `payment_attempts_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
+- `payment_attempts_renewal_method_id_fkey`: `FOREIGN KEY (renewal_method_id) REFERENCES commercial.saved_payment_methods(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 6, indexes: 5, user-defined triggers: 1.
+CHECK constraints: 6, indexes: 6, user-defined triggers: 3.
 
 ## commercial.payment_provider_accounts
 
@@ -2184,12 +2243,21 @@ CHECK constraints: 6, indexes: 5, user-defined triggers: 1.
 | `receipt_vat_code` | `smallint` | yes | — | — |
 | `receipt_payment_subject` | `character varying(40)` | yes | — | — |
 | `receipt_payment_mode` | `character varying(40)` | yes | — | — |
+| `enabled_methods` | `jsonb` | yes | — | — |
+| `tax_system_code` | `smallint` | yes | — | — |
+| `verified_at` | `timestamp with time zone` | yes | — | — |
+| `test_mode` | `boolean` | yes | — | — |
+| `fiscal_provider` | `character varying(100)` | yes | — | — |
+| `revision` | `integer` | no | 1 | — |
+| `legal_publication_id` | `uuid` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
-This table has no outgoing foreign keys.
+**Foreign keys:**
 
-CHECK constraints: 5, indexes: 1, user-defined triggers: 1.
+- `payment_provider_accounts_legal_publication_id_fkey`: `FOREIGN KEY (legal_publication_id) REFERENCES commercial.legal_publications(id) ON DELETE RESTRICT`.
+
+CHECK constraints: 9, indexes: 2, user-defined triggers: 1.
 
 ## commercial.payment_provider_events
 
@@ -2497,6 +2565,27 @@ This table has no outgoing foreign keys.
 
 CHECK constraints: 4, indexes: 2, user-defined triggers: 0.
 
+## commercial.receipt_fiscal_data
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `receipt_id` | `uuid` | no | — | — |
+| `registered_at` | `timestamp with time zone` | yes | — | — |
+| `offset_minutes` | `smallint` | yes | — | — |
+| `storage_number` | `character varying(16)` | yes | — | — |
+| `document_number` | `character varying(10)` | yes | — | — |
+| `attribute` | `character varying(10)` | yes | — | — |
+| `cashbox_receipt_id` | `character varying(200)` | yes | — | — |
+| `tax_system_code` | `smallint` | yes | — | — |
+
+**Primary key:** `PRIMARY KEY (receipt_id)`.
+
+**Foreign keys:**
+
+- `receipt_fiscal_data_receipt_id_fkey`: `FOREIGN KEY (receipt_id) REFERENCES commercial.receipts(id) ON DELETE RESTRICT`.
+
+CHECK constraints: 7, indexes: 2, user-defined triggers: 1.
+
 ## commercial.receipt_items
 
 | Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
@@ -2770,6 +2859,49 @@ CHECK constraints: 5, indexes: 4, user-defined triggers: 0.
 This table has no outgoing foreign keys.
 
 CHECK constraints: 8, indexes: 1, user-defined triggers: 2.
+
+## commercial.site_analytics_consents
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `consent_hash` | `character(64)` | no | — | — |
+| `provider_code` | `character varying(24)` | no | — | — |
+| `counter_id` | `character varying(64)` | no | — | — |
+| `revision` | `integer` | no | — | — |
+| `publication_id` | `uuid` | no | — | — |
+| `granted_at` | `timestamp with time zone` | no | now() | — |
+| `expires_at` | `timestamp with time zone` | no | (now() + '1 year'::interval) | — |
+| `withdrawn_at` | `timestamp with time zone` | yes | — | — |
+
+**Primary key:** `PRIMARY KEY (consent_hash)`.
+
+**Foreign keys:**
+
+- `site_analytics_consents_provider_code_fkey`: `FOREIGN KEY (provider_code) REFERENCES commercial.site_analytics_providers(provider_code) ON DELETE RESTRICT`.
+- `site_analytics_consents_publication_id_fkey`: `FOREIGN KEY (publication_id) REFERENCES commercial.legal_publications(id) ON DELETE RESTRICT`.
+
+CHECK constraints: 3, indexes: 3, user-defined triggers: 1.
+
+## commercial.site_analytics_providers
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `provider_code` | `character varying(24)` | no | — | — |
+| `counter_id` | `character varying(64)` | no | — | — |
+| `property_id` | `character varying(64)` | yes | — | — |
+| `report_secret_ref` | `character varying(60)` | yes | — | — |
+| `publication_id` | `uuid` | no | — | — |
+| `revision` | `integer` | no | — | — |
+| `enabled` | `boolean` | no | — | — |
+| `updated_at` | `timestamp with time zone` | no | now() | — |
+
+**Primary key:** `PRIMARY KEY (provider_code)`.
+
+**Foreign keys:**
+
+- `site_analytics_providers_publication_id_fkey`: `FOREIGN KEY (publication_id) REFERENCES commercial.legal_publications(id) ON DELETE RESTRICT`.
+
+CHECK constraints: 5, indexes: 2, user-defined triggers: 0.
 
 ## commercial.subscription_items
 
@@ -3298,12 +3430,13 @@ CHECK constraints: 1, indexes: 2, user-defined triggers: 0.
 | `starts_at` | `timestamp with time zone` | no | — | — |
 | `ends_at` | `timestamp with time zone` | no | — | — |
 | `location` | `character varying(240)` | no | ''::character varying | — |
+| `note_text` | `character varying(4000)` | no | ''::character varying | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
 This table has no outgoing foreign keys.
 
-CHECK constraints: 3, indexes: 2, user-defined triggers: 0.
+CHECK constraints: 4, indexes: 2, user-defined triggers: 0.
 
 ## education.family_history
 
@@ -4926,6 +5059,106 @@ CHECK constraints: 7, indexes: 6, user-defined triggers: 0.
 
 CHECK constraints: 4, indexes: 6, user-defined triggers: 0.
 
+## activity.mafia_commands
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | no | — | — |
+| `game_id` | `uuid` | no | — | — |
+| `person_id` | `uuid` | no | — | — |
+| `command_id` | `uuid` | no | — | — |
+| `request_hash` | `character(64)` | no | — | — |
+
+**Primary key:** `PRIMARY KEY (organization_id, game_id, person_id, command_id)`.
+
+**Foreign keys:**
+
+- `mafia_commands_organization_id_game_id_fkey`: `FOREIGN KEY (organization_id, game_id) REFERENCES activity.mafia_games(organization_id, id) ON DELETE CASCADE`.
+
+CHECK constraints: 0, indexes: 2, user-defined triggers: 0.
+
+## activity.mafia_games
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no | uuidv7() | — |
+| `organization_id` | `uuid` | no | — | — |
+| `host_person_id` | `uuid` | no | — | — |
+| `host_account_id` | `uuid` | no | — | — |
+| `activation` | `timestamp with time zone` | no | — | — |
+| `create_command_id` | `uuid` | no | — | — |
+| `create_hash` | `character(64)` | no | — | — |
+| `title` | `character varying(120)` | no | — | — |
+| `mode` | `character varying(8)` | no | — | — |
+| `mafia_count` | `smallint` | no | — | — |
+| `doctor` | `boolean` | no | — | — |
+| `detective` | `boolean` | no | — | — |
+| `night_seconds` | `smallint` | no | — | — |
+| `discussion_seconds` | `smallint` | no | — | — |
+| `vote_seconds` | `smallint` | no | — | — |
+| `phase` | `character varying(12)` | no | 'lobby'::character varying | — |
+| `step` | `integer` | no | 0 | — |
+| `revision` | `integer` | no | 1 | — |
+| `round` | `integer` | no | 0 | — |
+| `deadline` | `timestamp with time zone` | yes | — | — |
+| `winner` | `character varying(12)` | yes | — | — |
+| `eliminated_id` | `uuid` | yes | — | — |
+| `new_game_id` | `uuid` | yes | — | — |
+| `created_at` | `timestamp with time zone` | no | clock_timestamp() | — |
+
+**Primary key:** `PRIMARY KEY (id)`.
+
+**Foreign keys:**
+
+- `mafia_games_eliminated_fkey`: `FOREIGN KEY (organization_id, id, eliminated_id) REFERENCES activity.mafia_players(organization_id, game_id, id) ON DELETE SET NULL (eliminated_id)`.
+- `mafia_games_organization_id_new_game_id_fkey`: `FOREIGN KEY (organization_id, new_game_id) REFERENCES activity.mafia_games(organization_id, id) ON DELETE SET NULL (new_game_id)`.
+
+CHECK constraints: 17, indexes: 6, user-defined triggers: 0.
+
+## activity.mafia_players
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no | uuidv7() | — |
+| `organization_id` | `uuid` | no | — | — |
+| `game_id` | `uuid` | no | — | — |
+| `seat` | `smallint` | no | — | — |
+| `person_id` | `uuid` | yes | — | — |
+| `account_id` | `uuid` | yes | — | — |
+| `name` | `character varying(60)` | yes | — | — |
+| `role` | `character varying(12)` | yes | — | — |
+| `ready` | `boolean` | no | — | — |
+| `alive` | `boolean` | no | true | — |
+| `withdrawn` | `boolean` | no | false | — |
+
+**Primary key:** `PRIMARY KEY (id)`.
+
+**Foreign keys:**
+
+- `mafia_players_organization_id_game_id_fkey`: `FOREIGN KEY (organization_id, game_id) REFERENCES activity.mafia_games(organization_id, id) ON DELETE CASCADE`.
+
+CHECK constraints: 4, indexes: 7, user-defined triggers: 0.
+
+## activity.mafia_votes
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | no | — | — |
+| `game_id` | `uuid` | no | — | — |
+| `round` | `integer` | no | — | — |
+| `phase` | `character varying(12)` | no | — | — |
+| `voter_id` | `uuid` | no | — | — |
+| `target_id` | `uuid` | yes | — | — |
+
+**Primary key:** `PRIMARY KEY (organization_id, game_id, round, phase, voter_id)`.
+
+**Foreign keys:**
+
+- `mafia_votes_organization_id_game_id_target_id_fkey`: `FOREIGN KEY (organization_id, game_id, target_id) REFERENCES activity.mafia_players(organization_id, game_id, id) ON DELETE CASCADE`.
+- `mafia_votes_organization_id_game_id_voter_id_fkey`: `FOREIGN KEY (organization_id, game_id, voter_id) REFERENCES activity.mafia_players(organization_id, game_id, id) ON DELETE CASCADE`.
+
+CHECK constraints: 3, indexes: 2, user-defined triggers: 0.
+
 ## activity.module_migrations
 
 | Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
@@ -4937,6 +5170,24 @@ CHECK constraints: 4, indexes: 6, user-defined triggers: 0.
 **Primary key:** `PRIMARY KEY (name)`.
 
 This table has no outgoing foreign keys.
+
+CHECK constraints: 0, indexes: 1, user-defined triggers: 0.
+
+## activity.organization_plugins
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | no | — | — |
+| `plugin_code` | `character varying(80)` | no | — | — |
+| `enabled` | `boolean` | no | — | — |
+| `updated_at` | `timestamp with time zone` | no | clock_timestamp() | — |
+| `updated_by_account_id` | `uuid` | yes | — | — |
+
+**Primary key:** `PRIMARY KEY (organization_id, plugin_code)`.
+
+**Foreign keys:**
+
+- `organization_plugins_plugin_code_fkey`: `FOREIGN KEY (plugin_code) REFERENCES activity.plugins(code)`.
 
 CHECK constraints: 0, indexes: 1, user-defined triggers: 0.
 
@@ -4961,6 +5212,20 @@ CHECK constraints: 0, indexes: 1, user-defined triggers: 0.
 This table has no outgoing foreign keys.
 
 CHECK constraints: 5, indexes: 1, user-defined triggers: 0.
+
+## activity.privacy_receipts
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `item_id` | `uuid` | no | — | — |
+| `result` | `character varying(30)` | no | — | — |
+| `created_at` | `timestamp with time zone` | no | clock_timestamp() | — |
+
+**Primary key:** `PRIMARY KEY (item_id)`.
+
+This table has no outgoing foreign keys.
+
+CHECK constraints: 1, indexes: 1, user-defined triggers: 0.
 
 ## activity.question_bank
 

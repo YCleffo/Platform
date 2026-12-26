@@ -18,6 +18,7 @@ final readonly class ActivityAttemptRows
     public function __construct(
         private ConnectionInterface $db,
         private ActivityPluginRegistry $plugins,
+        private ActivityPluginAvailability $availability,
         private ?ActivityResultListenerInterface $resultListener = null,
         private ?SettingsService $settings = null,
     ) {}
@@ -32,8 +33,8 @@ final readonly class ActivityAttemptRows
                         i.plugin_code AS \"pluginCode\", v.passing_score_percent AS \"passingScorePercent\",
                         v.auto_publish_results AS \"autoPublishResults\"
                  FROM activity.attempts a
-                 LEFT JOIN activity.items i ON i.id = a.activity_id
-                 LEFT JOIN activity.versions v ON v.id = a.version_id
+                 LEFT JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
+                 LEFT JOIN activity.versions v ON v.id = a.version_id AND v.activity_id = a.activity_id
                  WHERE a.id = CAST(:id AS uuid) AND a.organization_id = CAST(:org AS uuid)
                    AND a.state = 'IN_PROGRESS' AND a.expires_at IS NOT NULL AND a.expires_at < now()
                  FOR UPDATE OF a",
@@ -56,8 +57,8 @@ final readonly class ActivityAttemptRows
                         i.plugin_code AS \"pluginCode\", v.passing_score_percent AS \"passingScorePercent\",
                         v.auto_publish_results AS \"autoPublishResults\"
                  FROM activity.attempts a
-                 LEFT JOIN activity.items i ON i.id = a.activity_id
-                 LEFT JOIN activity.versions v ON v.id = a.version_id
+                 LEFT JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
+                 LEFT JOIN activity.versions v ON v.id = a.version_id AND v.activity_id = a.activity_id
                  WHERE a.organization_id = CAST(:org AS uuid)
                    AND a.participant_person_id = CAST(:person AS uuid)
                    AND a.activity_id = CAST(:aid AS uuid)
@@ -85,6 +86,7 @@ final readonly class ActivityAttemptRows
         if (($row['state'] ?? null) !== 'IN_PROGRESS' || !$deadline->isOverdue(time())) {
             return false;
         }
+        $this->availability->lockEnabled($orgId, (string) $row['pluginCode']);
         $this->finalizeExpiredAttemptRow($attemptId, $actorPersonId, $row);
         $this->projectResult($orgId, $attemptId);
         return true;
@@ -104,7 +106,7 @@ final readonly class ActivityAttemptRows
                     a.evaluated_at IS NOT NULL AS "isEvaluated", a.results_published_at IS NOT NULL AS "resultsPublished",
                     i.title AS "activityTitle"
              FROM activity.attempts a
-             JOIN activity.items i ON i.id = a.activity_id
+             JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
              WHERE a.id = CAST(:id AS uuid) AND a.organization_id = CAST(:org AS uuid)',
             [':id' => $attemptId, ':org' => $orgId],
         )->queryOne();
@@ -131,7 +133,7 @@ final readonly class ActivityAttemptRows
     {
         $pluginCode = isset($row['pluginCode']) && is_string($row['pluginCode']) ? $row['pluginCode'] : '';
         $plugin = $this->plugins->has($pluginCode) ? $this->plugins->get($pluginCode) : null;
-        if ($plugin !== null && isset($row['exJson'])) {
+        if ($plugin !== null && isset($row['exJson']) && in_array('supportsDrafts', $plugin->capabilities(), true)) {
             $cfg = ActivityPayload::decodeObject((string) ($row['cfgJson'] ?? '{}'));
             $cfg['passingScorePercent'] = (int) ($row['passingScorePercent'] ?? $cfg['passingScorePercent'] ?? 60);
             $exercise = ActivityPayload::decodeObject((string) ($row['exJson'] ?? '{}'));

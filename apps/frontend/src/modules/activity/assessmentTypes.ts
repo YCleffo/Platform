@@ -42,6 +42,8 @@ export interface AssessmentQuestion {
   id: string;
   type: QuestionType;
   prompt: string;
+  topic?: string;
+  final?: boolean;
   media?: { kind: 'audio' | 'video'; url: string };
   points: number;
   options?: AssessmentOption[];
@@ -51,6 +53,8 @@ export interface AssessmentQuestion {
   explanation?: string;
   tolerance?: number;
 }
+
+export type AssessmentPluginCode = 'platform-assessment' | 'platform-quiz';
 
 export interface AssessmentQuestionEvaluation {
   questionId: string;

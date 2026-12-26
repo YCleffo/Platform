@@ -7,8 +7,8 @@ namespace ControlPlane\Payment\Application;
 use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\PaymentProviderGateway;
 use ControlPlane\Payment\Provider\RefundProviderGateway;
-use ControlPlane\Payment\Provider\YooKassa\YooKassaProviderAccountLocator;
-use ControlPlane\Refund\Application\SubmitYooKassaRefund;
+use ControlPlane\Payment\Provider\ProviderAccountLocator;
+use ControlPlane\Refund\Application\SubmitRefund;
 use ControlPlane\Shared\Domain\IdentifierPolicy;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Uid\Uuid;
@@ -19,11 +19,11 @@ final readonly class ReceiveYooKassaWebhook
 
     public function __construct(
         private Connection $connection,
-        private YooKassaProviderAccountLocator $accounts,
+        private ProviderAccountLocator $accounts,
         private PaymentProviderGateway $gateway,
         private ProcessAuthoritativeProviderPayment $processor,
         private ?RefundProviderGateway $refundGateway = null,
-        private ?SubmitYooKassaRefund $refunds = null,
+        private ?SubmitRefund $refunds = null,
     ) {
     }
 
@@ -47,7 +47,7 @@ final readonly class ReceiveYooKassaWebhook
         }
         $eventType = IdentifierPolicy::machineCode($payload['event'], 160);
         $providerObjectId = IdentifierPolicy::opaqueKey($payload['object']['id']);
-        $account = $this->accounts->active();
+        $account = $this->accounts->forNotification('yookassa', $eventType === 'refund.succeeded', $providerObjectId);
         $eventKey = $eventType . ':' . $providerObjectId;
         $event = $this->record($account->id, $eventKey, $eventType, $providerObjectId, hash('sha256', $rawBody));
         if (in_array($event['status'], ['processed', 'ignored'], true)) {

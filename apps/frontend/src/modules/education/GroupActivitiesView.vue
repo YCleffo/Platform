@@ -21,7 +21,8 @@ import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import type { GroupActivityAttempt, ActivityAssignment } from './educationTypes';
 import { educationApi } from './api';
 import { activityApi } from './activityApi';
-import { defaultActivityConfig, type ActivityConfig } from './activityTypes';
+import { activityLabelKey, defaultActivityConfig, type ActivityConfig } from './activityTypes';
+import { useTeacherActivityCatalog } from './activityCatalog';
 import { useEducationWorkspace } from './workspace';
 import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import {
@@ -38,11 +39,16 @@ const { t, locale } = useEducationI18n();
 const { issue, stateError } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? ''));
 const offset = ref(0);
-const activity = ref('platform-typing');
-const config = ref<ActivityConfig>({ ...defaultActivityConfig(), maxAttempts: 5 });
+const catalog = useTeacherActivityCatalog(true);
+const activity = ref('');
+const config = ref<ActivityConfig>({});
 const activityOptions = computed(() =>
-  (catalog.data.value ?? []).map((item) => ({ value: item.code, label: item.name })),
+  catalog.practice.value.map((item) => ({
+    value: item.code,
+    label: item.name ?? t(activityLabelKey(item.code)),
+  })),
 );
+const activityOrganization = () => (catalog.has(activity.value) ? workspace.organizationId : '');
 const assignmentOffset = ref(0);
 const assignmentsOpen = ref(false);
 const recipientId = ref('');
@@ -62,12 +68,24 @@ const to = ref(today);
 const period = ref({ from: from.value, to: to.value });
 const assigned = ref(false);
 const periodValid = computed(() => !!from.value && !!to.value && from.value <= to.value);
-watch(activity, (code) => {
-  config.value = { ...defaultActivityConfig(code), maxAttempts: 5 };
-  offset.value = 0;
-  progressOffset.value = 0;
-  assigned.value = false;
-});
+watch(
+  activity,
+  (code) => {
+    config.value = code ? { ...defaultActivityConfig(code), maxAttempts: 5 } : {};
+    offset.value = 0;
+    progressOffset.value = 0;
+    assigned.value = false;
+  },
+  { flush: 'sync' },
+);
+watch(
+  activityOptions,
+  (options) => {
+    if (!options.some((item) => item.value === activity.value))
+      activity.value = options[0]?.value ?? '';
+  },
+  { immediate: true, flush: 'sync' },
+);
 watch(
   [id, () => workspace.organizationId, coreAdminSessionEpoch],
   () => {
@@ -82,15 +100,9 @@ watch(
   { flush: 'sync' },
 );
 const organization = () => workspace.organizationId;
-const catalog = useEducationResource(async (org, signal) => {
-  const page = await activityApi.catalog(org, signal);
-  return page.items.filter(
-    (item) => item.enabled && ['platform-typing', 'platform-logic'].includes(item.code),
-  );
-});
 const assignments = useEducationResource(
   (org, signal) => educationApi.activityAssignments(org, assignmentOffset.value, signal, id.value),
-  [id, assignmentOffset],
+  [id, assignmentOffset, catalog.changes],
   () => assignmentsOpen.value,
 );
 const assignmentColumns = computed<AppDataTableColumn<ActivityAssignment>[]>(() => [
@@ -99,7 +111,7 @@ const assignmentColumns = computed<AppDataTableColumn<ActivityAssignment>[]>(() 
   { key: 'completion', label: t('education.results') },
 ]);
 const results = useOrganizationResource(
-  organization,
+  activityOrganization,
   (org, signal) =>
     educationApi.groupActivityResults(
       org,
@@ -114,7 +126,7 @@ const results = useOrganizationResource(
   [id, activity, offset, period, historyStudentId],
 );
 const analytics = useOrganizationResource(
-  organization,
+  activityOrganization,
   (org, signal) =>
     activityApi.groupProgress(
       org,
@@ -214,6 +226,7 @@ async function reconcileRevoke(): Promise<void> {
   }
 }
 async function assign(): Promise<void> {
+  if (!activityOrganization()) return;
   assigned.value = false;
   await mutation.run(
     () =>
@@ -239,12 +252,13 @@ function applyPeriod(): void {
 <template>
   <AppPage embedded>
     <AppContentState
-      :loading="catalog.loading.value"
+      :loading="catalog.loading.value && !catalog.items.value"
       v-bind="stateError(catalog.error.value)"
+      :empty="catalog.items.value && !activityOptions.length ? t('education.noActivities') : null"
       retry
       @retry="catalog.refresh"
     />
-    <template v-if="catalog.data.value">
+    <template v-if="activityOptions.length">
       <AppPageSection :title="t('education.assignActivity')">
         <AppFormPage
           width="full"

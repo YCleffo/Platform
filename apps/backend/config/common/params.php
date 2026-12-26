@@ -85,8 +85,18 @@ $chatPrivacy = class_exists(\App\Chat\Infrastructure\ChatPrivacyContributor::cla
     'additionalDataCategoryDefinitions' => [new \App\Core\Privacy\Domain\DataCategoryDefinition('chat')],
     'personalDataContributors' => [\Yiisoft\Definitions\Reference::to(\App\Chat\Infrastructure\ChatPrivacyContributor::class)],
 ] : [];
+$activityPrivacy = class_exists(\App\Activity\Application\Mafia\MafiaPrivacy::class) ? [
+    'additionalDataCategoryDefinitions' => [new \App\Core\Privacy\Domain\DataCategoryDefinition('activity')],
+    'personalDataContributors' => [\Yiisoft\Definitions\Reference::to(\App\Activity\Application\Mafia\MafiaPrivacy::class)],
+    'personalDataErasureHandlers' => [\Yiisoft\Definitions\Reference::to(\App\Activity\Application\Mafia\MafiaPrivacy::class)],
+    'retentionCandidateContributors' => [\Yiisoft\Definitions\Reference::to(\App\Activity\Application\Mafia\MafiaPrivacy::class)],
+    'processingRestrictionContributors' => [\Yiisoft\Definitions\Reference::to(\App\Activity\Application\Mafia\MafiaPrivacy::class)],
+] : [];
 
 $auditEventDefinitions = [
+    new \App\Core\Audit\Application\AuditEventDefinition('activity.module_changed', metadataFields: [
+        'organizationId' => 'uuid', 'code' => 'code', 'enabled' => 'bool',
+    ]),
     ...($educationParams['auditEventDefinitions'] ?? []),
     ...(class_exists(\App\DeviceManagement\Infrastructure\Configuration::class)
         ? (\App\DeviceManagement\Infrastructure\Configuration::params()['auditEventDefinitions'] ?? []) : []),
@@ -96,11 +106,15 @@ $auditEventDefinitions = [
 ];
 
 $mergedPrivacy = array_diff_key($educationParams, ['auditEventDefinitions' => true]);
-foreach (['additionalDataCategoryDefinitions', 'personalDataContributors', 'personalDataErasureHandlers'] as $mergeKey) {
+foreach ([
+    'additionalDataCategoryDefinitions', 'personalDataContributors', 'personalDataErasureHandlers',
+    'retentionCandidateContributors', 'processingRestrictionContributors',
+] as $mergeKey) {
     $mergedPrivacy[$mergeKey] = [
         ...($mergedPrivacy[$mergeKey] ?? []),
         ...($workspaceParams[$mergeKey] ?? []),
         ...($chatPrivacy[$mergeKey] ?? []),
+        ...($activityPrivacy[$mergeKey] ?? []),
     ];
 }
 

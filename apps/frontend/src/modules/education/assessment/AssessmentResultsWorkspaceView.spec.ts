@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { coreAdminSession } from '@/core/admin/session';
 import { i18n } from '@/shared/i18n';
+import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import {
   activityApi,
   type ActivityAttempt,
@@ -34,8 +35,14 @@ beforeEach(() => {
     sessionExpiresAt: '',
     sessionId: 'qa-session',
   });
+  vi.spyOn(realtimeClient, 'subscribe').mockReturnValue(() => {});
+  vi.spyOn(activityApi, 'listModules').mockResolvedValue({
+    items: [{ code: 'platform-assessment', enabled: true, available: true }],
+    canManage: false,
+  });
   vi.spyOn(activityApi, 'getActivity').mockResolvedValue({
     id: 'activity',
+    pluginCode: 'platform-assessment',
     title: 'Test',
   } as ActivityItem);
   vi.spyOn(activityApi, 'listActivityAttempts').mockResolvedValue({

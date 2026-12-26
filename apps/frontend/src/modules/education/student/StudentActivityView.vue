@@ -14,6 +14,8 @@ import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { formatDateTime } from '@/shared/formatting/date';
 import { invalidateEducationCache } from '../cache';
+import { useStudentActivityCatalog } from '../activityCatalog';
+import { homeworkActivityCode } from '../activityTypes';
 import { homeworkApi } from '../homework/api';
 import {
   useOrganizationMutation,
@@ -46,6 +48,10 @@ const roundOptions = [
 const route = useRoute();
 const router = useRouter();
 const org = computed(() => studentSession.organizationId);
+const catalog = useStudentActivityCatalog();
+const available = computed(
+  () => catalog.has(props.plugin) && (!route.params?.code || route.params.code === props.plugin),
+);
 
 const homeworkId = computed(() =>
   typeof route.query.homework === 'string' ? route.query.homework : '',
@@ -53,13 +59,14 @@ const homeworkId = computed(() =>
 const learning = useLearningAssignments(
   () => props.plugin,
   () => homeworkId.value,
+  () => available.value,
 );
 const attemptId = computed(() =>
   typeof route.query.attempt === 'string' ? route.query.attempt : '',
 );
 
 const assigned = useOrganizationResource(
-  () => (homeworkId.value ? org.value : ''),
+  () => (available.value && homeworkId.value ? org.value : ''),
   (organization, signal) => homeworkApi.studentDetail(organization, homeworkId.value, signal),
   [homeworkId],
 );
@@ -70,14 +77,15 @@ const attachment = useOrganizationMutation(
 
 const canRunAssigned = computed(
   () =>
+    available.value &&
     assigned.data.value?.assignment.status === 'PUBLISHED' &&
-    assigned.data.value.assignment.activityCode === props.plugin &&
+    homeworkActivityCode(assigned.data.value.assignment) === props.plugin &&
     Boolean(assigned.data.value.recipient.activityAssignmentId) &&
     ['NOT_STARTED', 'IN_PROGRESS', 'RETURNED'].includes(assigned.data.value.submission.state),
 );
 
 const pending = useOrganizationResource(
-  () => (logic.value && !homeworkId.value ? org.value : ''),
+  () => (available.value && logic.value && !homeworkId.value ? org.value : ''),
   studentPortalApi.home,
 );
 const resumable = computed(() =>
@@ -90,7 +98,7 @@ const resumable = computed(() =>
 );
 
 const bootstrap = useOrganizationResource(
-  () => (homeworkId.value || learning.id.value ? '' : org.value),
+  () => (!available.value || homeworkId.value || learning.id.value ? '' : org.value),
   (organization, signal) => activityApi.bootstrapPlugin(organization, props.plugin, signal),
   [() => props.plugin],
 );
@@ -122,6 +130,7 @@ const practiceConfig = computed(() =>
 
 const canMountRunner = computed(
   () =>
+    available.value &&
     Boolean(org.value && activityId.value) &&
     (homeworkId.value ? canRunAssigned.value : learning.allowed.value),
 );
@@ -137,7 +146,7 @@ function restartPractice(): void {
 }
 
 async function onFinished(result: { attemptId: string }): Promise<void> {
-  if (homeworkId.value && org.value && result.attemptId) {
+  if (homeworkId.value && canRunAssigned.value && org.value && result.attemptId) {
     const organization = org.value;
     const homework = homeworkId.value;
     await attachment.run(
@@ -161,7 +170,16 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
 </script>
 
 <template>
-  <AppPage>
+  <AppPage
+    :loading="!available && catalog.loading.value"
+    v-bind="stateError(catalog.error.value)"
+    :empty="
+      !available && !catalog.loading.value && !catalog.error.value
+        ? actT('activityUnavailable')
+        : null
+    "
+    @retry="catalog.refresh"
+  >
     <template #header>
       <AppPageHeader
         class="edu-page-title"

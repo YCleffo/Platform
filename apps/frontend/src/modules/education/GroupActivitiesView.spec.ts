@@ -10,6 +10,7 @@ import { i18n } from '@/shared/i18n';
 import { ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
+import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { educationApi } from './api';
 import { activityApi } from './activityApi';
 import GroupActivitiesView from './GroupActivitiesView.vue';
@@ -39,6 +40,7 @@ const wrappers: VueWrapper[] = [];
 const page = { items: [], limit: 50, offset: 0, nextOffset: null };
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(realtimeClient, 'subscribe').mockReturnValue(() => {});
   coreAdminSession.set({
     accessToken: 'teacher-a',
     refreshToken: 'refresh',
@@ -99,6 +101,43 @@ async function open() {
   return wrapper;
 }
 describe('teacher activity assignment and period integration', () => {
+  it('only loads enabled exercises when the default typing trainer is switched off', async () => {
+    vi.mocked(activityApi.catalog).mockResolvedValueOnce({
+      items: [
+        {
+          id: 'logic',
+          code: 'platform-logic',
+          name: 'Platform Logic',
+          kind: 'web-game',
+          enabled: true,
+          contractVersion: 1,
+          config: {},
+          metrics: [],
+          requiredPermission: 'play',
+        },
+      ],
+    });
+    const wrapper = await open();
+    const picker = wrapper
+      .findAllComponents(AppDropdown)
+      .find((field) => field.find('#group-activity').exists());
+    expect(picker?.props()).toMatchObject({
+      options: [{ value: 'platform-logic', label: 'Platform Logic' }],
+      modelValue: 'platform-logic',
+    });
+    expect(educationApi.groupActivityResults).toHaveBeenCalledExactlyOnceWith(
+      'school-a',
+      'group-a',
+      'platform-logic',
+      0,
+      expect.any(AbortSignal),
+      expect.any(Object),
+    );
+    expect(vi.mocked(activityApi.groupProgress).mock.calls.map((call) => call[4])).toEqual([
+      'platform-logic',
+    ]);
+  });
+
   it('requests group assignments on demand without loading the roster to find recipients', async () => {
     vi.mocked(educationApi.groupStudents).mockResolvedValue({ ...page, nextOffset: 50 });
     vi.mocked(educationApi.activityAssignments).mockResolvedValue({

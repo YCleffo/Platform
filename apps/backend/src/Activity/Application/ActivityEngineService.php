@@ -27,6 +27,21 @@ final readonly class ActivityEngineService
     {
         return $this->pluginCatalog->listPlugins($identity, $organizationId);
     }
+
+    /** @return array{items:list<array{code:string,enabled:bool,available:bool}>,canManage:bool} */
+    public function listModules(AuthenticatedIdentity $identity, string $organizationId): array
+    {
+        return $this->pluginCatalog->listModules($identity, $organizationId);
+    }
+
+    /** @param array<string,mixed> $input
+     * @return array{items:list<array{code:string,enabled:bool,available:bool}>,canManage:bool}
+     */
+    public function setModule(AuthenticatedIdentity $identity, string $organizationId, string $code, array $input): array
+    {
+        return $this->pluginCatalog->setModule($identity, $organizationId, $code, $input);
+    }
+
     /** @param array<string, mixed> $query @return array<string, mixed> */
     public function listActivities(AuthenticatedIdentity $identity, string $organizationId, array $query = []): array
     {
@@ -62,7 +77,7 @@ final readonly class ActivityEngineService
     {
         return $this->attempts->startAttempt($identity, $organizationId, $activityId, $input);
     }
-    /** @param array<string, mixed> $input @return array{saved: bool, revision: int, serverNow: string, remainingSeconds: ?int} */
+    /** @param array<string, mixed> $input @return array{saved: bool, revision: int, serverNow: string, remainingSeconds: ?int, quiz?: array<string,mixed>} */
     public function saveDraft(AuthenticatedIdentity $identity, string $organizationId, string $attemptId, array $input): array
     {
         return $this->attempts->saveDraft($identity, $organizationId, $attemptId, $input);

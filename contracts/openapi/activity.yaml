@@ -1,20 +1,150 @@
 openapi: 3.0.3
 info:
   title: Platform Activity API
-  version: 1.1.0
+  version: 1.2.0
   description: >-
     Activity authoring, assignment, attempts, results and reusable questions.
     Core authentication and organization authorization apply to every operation.
-    A disabled Activity module returns HTTP 404 (module_unavailable).
+    A disabled Activity module returns HTTP 404 (module_unavailable). Lists exclude
+    disabled plugins and their items, attempts and results.
 security:
   - bearerAuth: []
 paths:
+  /api/activity/modules:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: listActivityModules
+      summary: Read the current organization's module switches
+      description: Requires activity.use and active membership. The response includes room-based modules and disabled entries.
+      responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
+        '200': { $ref: '#/components/responses/ActivityModules' }
+        default: { $ref: '#/components/responses/ActivityError' }
+  /api/activity/modules/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/PluginCode'
+    put:
+      operationId: setActivityModule
+      summary: Enable or disable a single module for this organization
+      description: >-
+        Requires activity.use and core.organizations.manage. An unavailable installation
+        or unknown module returns 404. Changing the switch emits activity.modules.changed.
+        Disabling Mafia closes active rooms. Other plugins retain their activities and history.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
+        '200': { $ref: '#/components/responses/ActivityModules' }
+        default: { $ref: '#/components/responses/ActivityError' }
+  /api/activity/mafia/games:
+    parameters:
+      - $ref: '#/components/parameters/GameOrganization'
+    get:
+      operationId: listMafiaGames
+      summary: List visible rooms and the caller's games
+      description: >-
+        Requires activity.use. Only joinable online lobbies and the caller's own
+        games are visible. Pages contain up to 50 entries, newest first.
+      parameters:
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
+        '200':
+          description: Visible rooms and the caller's creation permission.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/MafiaPage' }
+        default: { $ref: '#/components/responses/ActivityError' }
+    post:
+      operationId: createMafiaGame
+      summary: Open a moderated lobby
+      description: >-
+        Requires activity.use and activity.create. Online games also require realtime.connect.
+        Repeat the same commandId and normalized input to obtain the existing game.
+        The host is separate from the players.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/MafiaOnlineCreation'
+                - $ref: '#/components/schemas/MafiaTableCreation'
+      responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
+        '201': { $ref: '#/components/responses/MafiaSnapshot' }
+        default: { $ref: '#/components/responses/ActivityError' }
+  /api/activity/mafia/games/{id}:
+    parameters:
+      - $ref: '#/components/parameters/GameOrganization'
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getMafiaGame
+      summary: Read the caller's private game snapshot
+      description: Only the current host or a seated participant may read the game. Use this after a game.updated event or reconnect.
+      responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
+        '200': { $ref: '#/components/responses/MafiaSnapshot' }
+        default: { $ref: '#/components/responses/ActivityError' }
+  /api/activity/mafia/games/{id}/commands:
+    parameters:
+      - $ref: '#/components/parameters/GameOrganization'
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: sendMafiaCommand
+      summary: Apply one action under the current phase lock
+      description: >-
+        An online participant can join a visible lobby and then mark readiness or leave.
+        The host starts the game, advances or finishes it and can request a rematch
+        after completion. For a vote, targetId is required and null means abstain.
+        Only a table host supplies voterId. A rematch returns the new room.
+        Reuse the same commandId, step and body after an uncertain response.
+        Conflicting command reuse, stale steps and unavailable actions return 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MafiaCommand' }
+      responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
+        '200':
+          description: Personalized snapshot, or left=true after leaving a lobby.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        oneOf:
+                          - $ref: '#/components/schemas/MafiaSnapshot'
+                          - type: object
+                            required: [left]
+                            properties:
+                              left: { type: boolean, enum: [true] }
+        default: { $ref: '#/components/responses/ActivityError' }
   /api/activity/plugins:
     parameters:
       - $ref: '#/components/parameters/Organization'
     get:
       operationId: listActivityPlugins
-      summary: List registered Activity plugins
+      summary: List enabled activity authoring and practice plugins
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
@@ -27,7 +157,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/ActivityList'
+                        $ref: '#/components/schemas/PluginList'
         default:
           $ref: '#/components/responses/ActivityError'
   /api/activity/items:
@@ -309,6 +439,11 @@ paths:
     put:
       operationId: saveActivityAttemptDraft
       summary: Save the draft at the expected revision
+      description: >-
+        For platform-quiz send QuizAnswers. Start with the team list and an empty
+        choices map. Each later write appends one choice and preserves previous
+        choices and teams. A final question unlocks when all regular questions are played.
+        The response contains the authoritative scores. CPS has no draft operation.
       requestBody:
         required: true
         content:
@@ -342,6 +477,8 @@ paths:
         rejected with activity_result_retry has not committed its result and may be repeated
         with the same submission and idempotency key. Published results and review status
         are distinct, and learners do not see scores before publication.
+        Quizzes require a complete saved board and use its committed choices. CPS uses
+        submission.answers with clicks and elapsedMs. The server calculates the rate.
       requestBody:
         required: true
         content:
@@ -596,7 +733,7 @@ paths:
       parameters:
         - in: query
           name: pluginCode
-          description: Filter by Activity plugin. Use platform-typing for practice-currency totals.
+          description: Use platform-typing for practice-currency totals or platform-cps for personal records by goal.
           schema:
             type: string
         - in: query
@@ -629,6 +766,10 @@ paths:
                               passedAttempts: { type: integer, minimum: 0 }
                               averagePercentage: { $ref: '#/components/schemas/PublishedPercentage' }
                               bestPercentage: { $ref: '#/components/schemas/PublishedPercentage' }
+                              cpsRecords:
+                                type: array
+                                description: Best published result by CPS mode and target over the entire authorized history.
+                                items: { $ref: '#/components/schemas/CpsResult' }
                               currencyBalance:
                                 type: integer
                                 minimum: 0
@@ -707,6 +848,7 @@ paths:
     post:
       operationId: bootstrapPluginActivity
       summary: Resolve an Activity for a supported plugin code
+      description: Supports standalone practice such as platform-typing and platform-cps. A quiz requires an authored board. Mafia uses the room API.
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
@@ -726,6 +868,11 @@ components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
   parameters:
+    GameOrganization:
+      in: header
+      name: X-Platform-Organization
+      required: true
+      schema: { type: string, format: uuid }
     Organization:
       in: header
       name: X-Platform-Organization
@@ -742,6 +889,26 @@ components:
       required: true
       schema: { type: string }
   responses:
+    ActivityModules:
+      description: Effective switches for the selected organization.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Success'
+              - type: object
+                properties:
+                  data: { $ref: '#/components/schemas/ActivityModules' }
+    MafiaSnapshot:
+      description: Private game data scoped to the current account and seat.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Success'
+              - type: object
+                properties:
+                  data: { $ref: '#/components/schemas/MafiaSnapshot' }
     ActivityError:
       description: Authentication, authorization, missing resource, conflicting revision or invalid input. Missing, invalid or conflicting organization scope (missing_organization_header, invalid_organization_context or conflicting_organization_context).
       content:
@@ -770,6 +937,254 @@ components:
     Record:
       type: object
       additionalProperties: true
+    ActivityModules:
+      type: object
+      required: [items, canManage]
+      properties:
+        canManage: { type: boolean }
+        items:
+          type: array
+          items:
+            type: object
+            required: [code, available, enabled]
+            properties:
+              code: { type: string }
+              available: { type: boolean, description: Installed and enabled platform-wide. }
+              enabled: { type: boolean, description: Effective organization setting. Available modules are enabled by default. }
+    PluginList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [code, version, title, category, capabilities, configSchema, defaultConfig]
+            properties:
+              code: { type: string }
+              version: { type: integer, minimum: 1 }
+              title: { type: string }
+              category: { type: string }
+              capabilities: { type: array, items: { type: string } }
+              configSchema: { $ref: '#/components/schemas/Record' }
+              defaultConfig: { $ref: '#/components/schemas/Record' }
+    CpsGoal:
+      oneOf:
+        - type: object
+          required: [mode, target]
+          properties:
+            mode: { type: string, enum: [time] }
+            target: { type: integer, enum: [1, 5, 10, 15, 20, 30, 45, 60], description: Seconds. }
+        - type: object
+          required: [mode, target]
+          properties:
+            mode: { type: string, enum: [clicks] }
+            target: { type: integer, enum: [10, 25, 50, 100, 200], description: Click count. }
+    CpsMeasurement:
+      type: object
+      required: [clicks, elapsedMs]
+      properties:
+        clicks: { type: integer, minimum: 1 }
+        elapsedMs: { type: integer, minimum: 1, maximum: 86400000 }
+      description: Device measurement. The server checks the goal and a maximum of 100 clicks per second.
+    CpsResult:
+      allOf:
+        - $ref: '#/components/schemas/CpsGoal'
+        - $ref: '#/components/schemas/CpsMeasurement'
+        - type: object
+          required: [cps]
+          properties:
+            cps: { type: number, minimum: 0, maximum: 100 }
+    QuizQuestion:
+      type: object
+      required: [id, questionType, points, content, answerKey]
+      description: >-
+        A published board has 1–100 questions, at most 12 regular topics,
+        and at most one final alongside regular questions. IDs are unique on the board.
+      properties:
+        id: { type: string, pattern: '^[a-zA-Z][a-zA-Z0-9_-]{0,95}$' }
+        questionType: { type: string, enum: [single_choice] }
+        topic: { type: string, maxLength: 60 }
+        final: { type: boolean, default: false }
+        points: { type: integer, minimum: 1, maximum: 1000 }
+        answerKey: { type: string, description: Correct option ID. }
+        explanation: { type: string }
+        content:
+          type: object
+          required: [prompt, options]
+          properties:
+            prompt: { type: string, minLength: 1, maxLength: 4000 }
+            options:
+              type: array
+              minItems: 2
+              maxItems: 8
+              items:
+                type: object
+                required: [id, label]
+                properties:
+                  id: { type: string, minLength: 1 }
+                  label: { type: string, minLength: 1, maxLength: 300 }
+              description: Option IDs and trimmed, case-insensitive labels must be unique.
+            media:
+              type: object
+              required: [kind, url]
+              properties:
+                kind: { type: string, enum: [audio, video] }
+                url: { type: string, format: uri, maxLength: 2048, pattern: '^https://' }
+    QuizChoice:
+      type: object
+      required: [team, optionId]
+      properties:
+        team: { type: integer, minimum: 0, maximum: 7, nullable: true, description: Zero-based team index or null for solo play. }
+        optionId: { type: string, nullable: true, description: Null skips the question. }
+    QuizAnswers:
+      type: object
+      required: [teams, choices]
+      properties:
+        teams:
+          type: array
+          maxItems: 8
+          description: Empty for solo play or 2–8 distinct team names.
+          items: { type: string, minLength: 1, maxLength: 40 }
+        choices:
+          type: object
+          additionalProperties: { $ref: '#/components/schemas/QuizChoice' }
+          description: Keyed by question ID.
+    QuizProgress:
+      type: object
+      required: [started, teams, scores, played]
+      properties:
+        started: { type: boolean }
+        teams: { type: array, items: { type: string } }
+        scores: { type: array, items: { type: integer, minimum: 0 } }
+        played:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/QuizChoice'
+              - type: object
+                required: [questionId, correct, points]
+                properties:
+                  questionId: { type: string }
+                  correct: { type: boolean }
+                  points: { type: integer, minimum: 0, maximum: 1000 }
+    MafiaOnlineCreation:
+      type: object
+      additionalProperties: false
+      required: [commandId, title, mode]
+      properties:
+        commandId: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 120 }
+        mode: { type: string, enum: [online] }
+        nightSeconds: { type: integer, minimum: 10, maximum: 120, default: 45 }
+        discussionSeconds: { type: integer, minimum: 15, maximum: 300, default: 90 }
+        voteSeconds: { type: integer, minimum: 10, maximum: 120, default: 45 }
+    MafiaTableCreation:
+      type: object
+      additionalProperties: false
+      required: [commandId, title, mode, names]
+      properties:
+        commandId: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 120 }
+        mode: { type: string, enum: [table] }
+        names:
+          type: array
+          minItems: 4
+          maxItems: 25
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 60 }
+        doctor: { type: boolean, default: true }
+        detective: { type: boolean, default: true }
+        mafiaCount: { type: integer, minimum: 1, maximum: 12, description: Less than half the seats. At least one citizen must remain. }
+    MafiaCommand:
+      type: object
+      additionalProperties: false
+      required: [commandId, type, step]
+      properties:
+        commandId: { type: string, format: uuid }
+        step: { type: integer, minimum: 0, maximum: 2147483647 }
+        type: { type: string, enum: [join, leave, ready, start, advance, finish, rematch, vote] }
+        ready: { type: boolean, description: Required only for ready. }
+        targetId: { type: string, format: uuid, nullable: true, description: Required only for vote. }
+        voterId: { type: string, format: uuid, description: Required only for a table vote. }
+    MafiaSummary:
+      type: object
+      required: [id, title, mode, phase, round, step, playerCount, isHost, joined, createdAt, winner]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        mode: { type: string, enum: [online, table] }
+        phase: { type: string, enum: [lobby, mafia, doctor, detective, dawn, discussion, vote, result, finished] }
+        round: { type: integer, minimum: 0 }
+        step: { type: integer, minimum: 0, description: Changes on each phase transition. Simultaneous votes use the same step. }
+        playerCount: { type: integer, minimum: 0, maximum: 25 }
+        isHost: { type: boolean }
+        joined: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        winner: { type: string, nullable: true, enum: [citizens, mafia, cancelled, null] }
+    MafiaPage:
+      type: object
+      required: [items, canCreate, nextOffset]
+      properties:
+        items: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/MafiaSummary' } }
+        canCreate: { type: boolean }
+        nextOffset: { type: integer, minimum: 0, nullable: true }
+    MafiaSnapshot:
+      allOf:
+        - $ref: '#/components/schemas/MafiaSummary'
+        - type: object
+          required: [revision, live, serverTime, deadline, hostName, settings, players, me, votes, checks, eliminatedId, actions, newGameId]
+          properties:
+            revision: { type: integer, minimum: 1 }
+            live: { type: boolean, description: A game from a previous activation is readable as history and has no live channel. }
+            serverTime: { type: string, format: date-time }
+            deadline: { type: string, format: date-time, nullable: true }
+            hostName: { type: string }
+            settings:
+              type: object
+              required: [mafiaCount, doctor, detective, nightSeconds, discussionSeconds, voteSeconds]
+              properties:
+                mafiaCount: { type: integer, minimum: 1, maximum: 12 }
+                doctor: { type: boolean }
+                detective: { type: boolean }
+                nightSeconds: { type: integer, minimum: 10, maximum: 120 }
+                discussionSeconds: { type: integer, minimum: 15, maximum: 300 }
+                voteSeconds: { type: integer, minimum: 10, maximum: 120 }
+            players:
+              type: array
+              maxItems: 25
+              items:
+                type: object
+                required: [id, name, alive, ready, role]
+                properties:
+                  id: { type: string, format: uuid, description: Seat ID local to the game. }
+                  name: { type: string }
+                  alive: { type: boolean }
+                  ready: { type: boolean }
+                  role: { type: string, nullable: true, enum: [mafia, doctor, detective, citizen, null] }
+            me: { type: string, format: uuid, nullable: true }
+            votes:
+              type: array
+              description: Current ballots visible to the host or their author.
+              items:
+                type: object
+                required: [voterId, targetId]
+                properties:
+                  voterId: { type: string, format: uuid }
+                  targetId: { type: string, format: uuid, nullable: true }
+            checks:
+              type: array
+              description: Resolved investigations visible to the detective and host.
+              items:
+                type: object
+                required: [round, playerId, mafia]
+                properties:
+                  round: { type: integer, minimum: 1 }
+                  playerId: { type: string, format: uuid }
+                  mafia: { type: boolean }
+            eliminatedId: { type: string, format: uuid, nullable: true }
+            actions: { type: array, items: { type: string, enum: [join, leave, ready, start, advance, finish, rematch, vote] } }
+            newGameId: { type: string, format: uuid, nullable: true }
     Records:
       type: array
       items: { $ref: '#/components/schemas/Record' }
@@ -806,6 +1221,9 @@ components:
         content: { $ref: '#/components/schemas/Record' }
     ActivityWrite:
       type: object
+      description: >-
+        For platform-quiz, content.questions is a list of QuizQuestion objects
+        validated when publishing. For platform-cps, use CpsGoal in config.
       properties:
         pluginCode: { type: string }
         title: { type: string }
@@ -833,7 +1251,7 @@ components:
         repeatAttemptId:
           type: string
           format: uuid
-          description: Repeat the caller's own standalone Typing exercise from the active version. A fresh attempt uses its server-stored prompt and configuration. Incompatible with assignment, resumeActive and config.
+          description: Repeat the caller's own standalone Typing or CPS exercise from the active version. A fresh attempt uses its server-stored exercise and configuration. Incompatible with assignment, resumeActive and config.
         idempotencyKey: { type: string, maxLength: 128 }
         config: { $ref: '#/components/schemas/Record' }
     DraftWrite:
@@ -860,6 +1278,7 @@ components:
         revision: { type: integer }
         serverNow: { type: string, format: date-time }
         remainingSeconds: { type: integer, nullable: true }
+        quiz: { $ref: '#/components/schemas/QuizProgress' }
     Attempt:
       type: object
       required: [id, activityId, versionId, state, revision]
@@ -870,6 +1289,8 @@ components:
         assignmentId: { type: string, format: uuid, nullable: true }
         state: { type: string }
         revision: { type: integer }
+        pluginCode: { type: string }
+        quiz: { $ref: '#/components/schemas/QuizProgress' }
         exercise: { $ref: '#/components/schemas/Record' }
         evaluation: { $ref: '#/components/schemas/Record' }
         resultsPublished: { type: boolean }

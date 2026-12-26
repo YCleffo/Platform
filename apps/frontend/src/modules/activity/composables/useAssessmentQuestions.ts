@@ -17,6 +17,8 @@ export interface AssessmentQuestionActions {
   setQuestionMedia(question: AssessmentQuestion, kind: string): void;
   updateQuestionMediaUrl(question: AssessmentQuestion, url: string | number): void;
   updateQuestionPoints(question: AssessmentQuestion, value: string | number): void;
+  updateQuestionTopic(question: AssessmentQuestion, value: string | number): void;
+  setFinal(question: AssessmentQuestion, final: boolean): void;
   updateQuestionPrompt(question: AssessmentQuestion, value: string | number): void;
   updateQuestionExplanation(question: AssessmentQuestion, value: string | number): void;
   duplicateQuestion(index: number): void;
@@ -84,9 +86,18 @@ export function cloneAssessmentQuestion(
 export function useAssessmentQuestions(
   questions: Ref<AssessmentQuestion[]>,
   isReadOnly: Ref<boolean>,
+  quiz = false,
 ): AssessmentQuestionActions {
+  function quizPoints(topic: string, except?: AssessmentQuestion): number {
+    const count = questions.value.filter(
+      (q) => q !== except && !q.final && q.topic === topic,
+    ).length;
+    return Math.min(1000, (count + 1) * 100);
+  }
+
   function addQuestion(type: QuestionType): void {
-    if (isReadOnly.value) return;
+    if (isReadOnly.value || (quiz && (type !== 'single_choice' || questions.value.length >= 100)))
+      return;
     const newQ: AssessmentQuestion = {
       id: nextId('q'),
       type,
@@ -95,7 +106,11 @@ export function useAssessmentQuestions(
       explanation: '',
     };
 
-    if (type === 'single_choice' || type === 'multi_choice') {
+    if (quiz) {
+      newQ.topic = [...questions.value].reverse().find((q) => !q.final)?.topic ?? '';
+      newQ.points = quizPoints(newQ.topic);
+      newQ.options = Array.from({ length: 4 }, () => ({ id: nextId('opt'), label: '' }));
+    } else if (type === 'single_choice' || type === 'multi_choice') {
       const opt1 = nextId('opt');
       const opt2 = nextId('opt');
       newQ.options = [
@@ -142,6 +157,18 @@ export function useAssessmentQuestions(
     question.points = (value === '' || Number.isNaN(parsed) ? value : parsed) as number;
   }
 
+  function setFinal(question: AssessmentQuestion, final: boolean): void {
+    if (!quiz || isReadOnly.value) return;
+    if (final && questions.value.some((q) => q !== question && q.final)) return;
+    question.final = final;
+    question.points = final ? 1000 : quizPoints(question.topic ?? '', question);
+  }
+
+  function updateQuestionTopic(question: AssessmentQuestion, value: string | number): void {
+    if (!quiz || isReadOnly.value) return;
+    question.topic = String(value);
+  }
+
   function updateQuestionPrompt(question: AssessmentQuestion, value: string | number): void {
     question.prompt = String(value);
   }
@@ -151,9 +178,12 @@ export function useAssessmentQuestions(
   }
 
   function duplicateQuestion(index: number): void {
-    if (isReadOnly.value) return;
+    if (isReadOnly.value || (quiz && questions.value.length >= 100)) return;
     const source = questions.value[index];
-    if (source) questions.value.splice(index + 1, 0, cloneAssessmentQuestion(source));
+    if (!source) return;
+    const copy = cloneAssessmentQuestion(source);
+    if (quiz) copy.final = false;
+    questions.value.splice(index + 1, 0, copy);
   }
 
   function removeQuestion(index: number): void {
@@ -173,7 +203,7 @@ export function useAssessmentQuestions(
   }
 
   function addOption(question: AssessmentQuestion): void {
-    if (isReadOnly.value) return;
+    if (isReadOnly.value || (quiz && (question.options?.length ?? 0) >= 8)) return;
     if (!question.options) question.options = [];
     question.options.push({ id: nextId('opt'), label: '' });
   }
@@ -184,7 +214,7 @@ export function useAssessmentQuestions(
     const removed = question.options.splice(optIndex, 1)[0];
     if (!removed) return;
     if (question.type === 'single_choice' && question.answerKey === removed.id) {
-      question.answerKey = question.options[0]?.id;
+      question.answerKey = quiz ? undefined : question.options[0]?.id;
     } else if (question.type === 'multi_choice' && Array.isArray(question.answerKey)) {
       question.answerKey = question.answerKey.filter((id) => id !== removed.id);
     }
@@ -251,6 +281,8 @@ export function useAssessmentQuestions(
     setQuestionMedia,
     updateQuestionMediaUrl,
     updateQuestionPoints,
+    updateQuestionTopic,
+    setFinal,
     updateQuestionPrompt,
     updateQuestionExplanation,
     duplicateQuestion,

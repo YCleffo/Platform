@@ -10,6 +10,7 @@ use ControlPlane\Payment\Provider\ProviderPaymentFailure;
 use ControlPlane\Payment\Provider\ProviderAccount;
 use ControlPlane\Payment\Provider\ProviderPaymentRequest;
 use ControlPlane\Payment\Provider\YooKassa\EnvPaymentProviderSecretResolver;
+use ControlPlane\Payment\Provider\YooKassa\YooKassaApi;
 use ControlPlane\Payment\Provider\YooKassa\YooKassaGateway;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\Exception\TransportException;
@@ -35,8 +36,8 @@ final class YooKassaGatewayTest extends TestCase
         $client = new MockHttpClient(static function (): never {
             self::fail('HTTP must not be called for unknown egress.');
         });
-        $gateway = new YooKassaGateway($client, new EnvPaymentProviderSecretResolver(),
-            'https://platform.example/payments/return', new ControlProviderEgressPolicy([]));
+        $gateway = new YooKassaGateway(new YooKassaApi($client, new EnvPaymentProviderSecretResolver(),
+            new ControlProviderEgressPolicy([])), 'https://platform.example/payments/return');
         $this->expectException(\DomainException::class);
         $gateway->getPayment($this->account(), 'yk-payment-1');
     }
@@ -227,12 +228,12 @@ final class YooKassaGatewayTest extends TestCase
 
     private function gateway(MockHttpClient $client, string $returnUrl = 'https://platform.example/payments/return'): YooKassaGateway
     {
-        return new YooKassaGateway($client, new EnvPaymentProviderSecretResolver(),
-            $returnUrl, new ControlProviderEgressPolicy(['yookassa' => [
+        return new YooKassaGateway(new YooKassaApi($client, new EnvPaymentProviderSecretResolver(),
+            new ControlProviderEgressPolicy(['yookassa' => [
                 'status' => 'allowed', 'country' => 'RU', 'purposes' => ['payment'],
                 'data_categories' => ['payment_reference', 'billing_contact'],
                 'evidence_reference' => 'test-provider', 'notification_status' => 'not_required',
-            ]]));
+            ]])), $returnUrl);
     }
 
     private function account(): ProviderAccount

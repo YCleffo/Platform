@@ -14,6 +14,7 @@ defineProps<{
   actionBusy: boolean;
   priceOptions: readonly DropdownOption[];
   selectedPriceId: string;
+  checkoutAvailable: boolean;
   quantity: number;
   changeTargetPriceId: string;
   changeQuantity: number;
@@ -77,7 +78,7 @@ const emit = defineEmits<{
       <AppButton
         v-else
         leading-icon="check"
-        :disabled="!canManage || !readyForSubscription || !selectedPriceId"
+        :disabled="!canManage || !readyForSubscription || !selectedPriceId || !checkoutAvailable"
         :loading="actionBusy"
         @click="emit('start-subscription')"
       >

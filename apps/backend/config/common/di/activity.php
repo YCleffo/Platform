@@ -11,13 +11,19 @@ use App\Activity\Application\ActivityAuthoringService;
 use App\Activity\Application\ActivityDomainPolicyInterface;
 use App\Activity\Application\ActivityEngineService;
 use App\Activity\Application\ActivityGradingService;
+use App\Activity\Application\ActivityPluginAvailability;
 use App\Activity\Application\ActivityPluginCatalogService;
 use App\Activity\Application\ActivityPluginRegistry;
 use App\Activity\Application\ActivityQuestionBankService;
 use App\Activity\Application\ActivityResultListenerInterface;
 use App\Activity\Application\DefaultActivityDomainPolicy;
+use App\Activity\Application\Mafia\MafiaAccess;
+use App\Activity\Application\Mafia\MafiaPrivacy;
+use App\Activity\Application\Mafia\MafiaService;
 use App\Activity\Infrastructure\PostgresActivityAssignmentLookup;
+use App\Activity\Infrastructure\PostgresMafiaStore;
 use App\Chat\Application\ChatRoomVisibility;
+use App\Core\Audit\Application\AuditWriter;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
 use App\Core\Settings\Application\SettingsService;
@@ -51,6 +57,11 @@ return [
         return new DefaultActivityDomainPolicy($assignments, $organizations, $permissions, $chat);
     },
     ActivityAccess::class => ActivityAccess::class,
+    MafiaAccess::class => MafiaAccess::class,
+    MafiaPrivacy::class => MafiaPrivacy::class,
+    MafiaService::class => MafiaService::class,
+    PostgresMafiaStore::class => PostgresMafiaStore::class,
+    ActivityPluginAvailability::class => ActivityPluginAvailability::class,
     ActivityAuthoringService::class => static function (
         ConnectionInterface $db,
         ActivityAccess $access,
@@ -63,10 +74,11 @@ return [
     ActivityAttemptRows::class => static function (
         ConnectionInterface $db,
         ActivityPluginRegistry $plugins,
+        ActivityPluginAvailability $availability,
         SettingsService $settings,
         ?ActivityResultListenerInterface $resultListener = null,
     ): ActivityAttemptRows {
-        return new ActivityAttemptRows($db, $plugins, $resultListener, $settings);
+        return new ActivityAttemptRows($db, $plugins, $availability, $resultListener, $settings);
     },
     ActivityAttemptService::class => static function (
         ConnectionInterface $db,
@@ -107,8 +119,16 @@ return [
         ActivityAccess $access,
         ActivityPluginRegistry $plugins,
         ActivityAuthoringService $authoring,
+        RealtimeService $realtime,
+        AuditWriter $audit,
+        ContainerInterface $container,
     ): ActivityPluginCatalogService {
-        return new ActivityPluginCatalogService($db, $access, $plugins, $authoring);
+        return new ActivityPluginCatalogService(
+            $db, $access, $plugins, $authoring, $realtime, $audit,
+            static function (string $organizationId) use ($container): void {
+                $container->get(MafiaService::class)->cancelOrganization($organizationId);
+            },
+        );
     },
     ActivityEngineService::class => static function (
         ActivityAuthoringService $authoring,

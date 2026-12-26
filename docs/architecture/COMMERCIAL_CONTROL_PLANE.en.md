@@ -41,7 +41,11 @@ Cabinet analytics requests `GET /api/control/accounts/{accountId}/analytics?curr
 
 ## Provider, notifications, and fiscalization
 
-YooKassa checkout accepts RUB through SBP or card. Automatic collection uses a saved card. The catalog can hold prices in other currencies. Merchant secrets are resolved through `secret_ref` from external configuration. Integration readiness requires verification with the merchant's actual settings.
+Commercial stores merchant settings per installation. `PaymentProviderRegistry` registers `PaymentProvider` adapters tagged `control.payment_provider`. Each adapter declares currencies, methods, shop verification and gateways for payments, refunds and receipts. To add an acquirer, implement this contract and verify its notifications. Each attempt identifies the original shop. Reconciliation and refunds use that shop after an operator changes the active connection. Missing or ambiguous providers block the operation.
+
+YooKassa accepts RUB via SBP and bank cards on its hosted page. The acquirer handles card networks. The catalog can contain other currencies. The cabinet reads available methods per currency, saving eligibility, shop mode and publication version from `billing-state.payment_providers`. [Operator setup](../operations/ENVIRONMENT.en.md#payments-and-website-statistics)
+
+For a verified shop, `checkout` requires `offer_version`. Saving a card requires a separate `recurring_version`. The server validates both against the current publication for a new attempt. `checkout_acceptances` records the customer, attempt, version and confirmation time. Resuming a pending attempt preserves the shop, method, consent and request key. Older CLI-configured shops may have no publication until an operator verifies them.
 
 The customer chooses whether to save a card. For `sbp` the client sends `save_payment_method=false`. To resume checkout, the client loads the payment and continues the open attempt from `attempts` with its existing `method_type`. A `pending` response with `confirmation.url` allows opening the payment page. For `waiting_for_capture` or a pending response without a link, the customer can check the status. A zero-value invoice can settle without contacting the provider.
 
@@ -54,6 +58,16 @@ The page displays the status recorded by Commercial. Customers can check again w
 The provider's incoming notification is just a message. The incoming queue removes duplicates; the application receives a reliable state through the provider's API and checks the amount, currency, and local IDs. The JSON notifications do not prove payment. The request key is saved for repeated attempts; an undefined timeout does not allow new deductions with a new key.
 
 Network calls run outside financial transactions. Reconciliation recovers the result after an uncertain response or failure. With fiscalization enabled, settlement of a nonzero provider payment creates a fiscal obligation. After commit, the processor can submit the receipt immediately with a separate stable key. The scheduler reconciles and processes remaining obligations. A receipt submission failure leaves the invoice paid.
+
+The cabinet reads receipts from `/api/control/accounts/{accountId}/payments/{paymentId}/receipt` and `/api/control/accounts/{accountId}/refunds/{refundId}/receipt`. Access checks use the source account. Each refund has its own receipt. `receipt_fiscal_data` stores the register details and registration time offset. The seller snapshot comes from the accepted publication. Renewals use the publication linked to the saved payment method.
+
+The HTML file includes the same items and details as the receipt dialog, embedded Cyrillic Inter, print styles and a test shop label when applicable. A QR code requires a confirmed RUB receipt with registration time, fiscal storage number, fiscal document number and fiscal signature. Historical records can have partial details. Buyer data stays in billing. The cash register sends the electronic receipt by email.
+
+## Publications and website statistics
+
+`legal_publications` retains immutable snapshots of the merchant profile and six documents in Russian and English. Identical content shares an ID. Before connecting a shop, the operator can publish the documents with `publish_documents`. The public list at `/legal` shows publications for active integrations and the latest version before a shop is connected. Each version is available at `/legal/{id}/{document}`. Direct links keep working for previous versions. The templates live in [Legal/Documents](../../apps/control-plane/src/Legal/Documents/). After a text change, the operator confirms the relevant integration settings again.
+
+`SiteMetrics` registers adapters tagged `control.site_metric`. The server checks identifiers, transfer approvals and reporting credentials. A new provider needs a `SiteMetricProvider` implementation, its settings fields and a handler in `public/metrics-frame.js` with appropriate CSP restrictions. Public catalog pages load explicitly approved counters in individual sandboxed frames. The public API returns only counter identifiers, the website and configuration versions. [Data processing](../privacy/CONTROL_PLANE_PRIVACY.en.md)
 
 ## Extension and cancellation
 
@@ -73,7 +87,7 @@ An upgrade that requires an additional charge takes effect after authoritative p
 
 The unpaid replacement can be canceled without an external attempt. An open replacement blocks incompatible cancellation of the original subscription. A similar repeat returns the saved result; the same key with a different request or financial operation is rejected.
 
-If the paid upgrade cannot be applied, it becomes `paid_unapplied`. When YooKassa is fully configured, a refund is reserved; confirmation converts the change into `refunded`. Otherwise, operational restoration is required. `compensation_status` distinguishes `pending`, `recovery_required`, `succeeded`; successful compensation does not delete the financial history.
+If the paid upgrade cannot be applied, it becomes `paid_unapplied`. When the original provider can issue a refund, the system reserves it. Confirmation moves the change to `refunded`. Otherwise, operational restoration is required. `compensation_status` distinguishes `pending`, `recovery_required`, `succeeded`; successful compensation does not delete the financial history.
 
 ## Refunds and external compensation
 

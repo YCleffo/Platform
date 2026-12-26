@@ -10,7 +10,7 @@ use ControlPlane\Billing\Application\RenewalDunningPolicy;
 use ControlPlane\Fiscalization\Application\ApplyAuthoritativeReceipt;
 use ControlPlane\Fiscalization\Application\CreatePaymentReceiptObligation;
 use ControlPlane\Fiscalization\Application\ReceiptSnapshot;
-use ControlPlane\Fiscalization\Application\SubmitYooKassaReceipt;
+use ControlPlane\Fiscalization\Application\SubmitReceipt;
 use ControlPlane\Payment\Application\BeginPaymentAttempt;
 use ControlPlane\Payment\Application\BindPaymentAttemptProviderReference;
 use ControlPlane\Payment\Application\CompletePaymentAttempt;
@@ -19,12 +19,12 @@ use ControlPlane\Payment\Application\GetPayment;
 use ControlPlane\Payment\Application\ProcessAuthoritativeProviderPayment;
 use ControlPlane\Payment\Application\RecordSavedPaymentMethod;
 use ControlPlane\Payment\Application\ReceiveYooKassaWebhook;
-use ControlPlane\Payment\Application\ReconcileYooKassaPayments;
+use ControlPlane\Payment\Application\ReconcilePayments;
 use ControlPlane\Payment\Application\SettlePayment;
-use ControlPlane\Payment\Application\StartYooKassaPayment;
+use ControlPlane\Payment\Application\StartPayment;
 use ControlPlane\Payment\Provider\PaymentProviderGateway;
 use ControlPlane\Payment\Provider\FiscalReceiptProviderGateway;
-use ControlPlane\Payment\Provider\YooKassa\YooKassaProviderAccountLocator;
+use ControlPlane\Payment\Provider\ProviderAccountLocator;
 use ControlPlane\Subscription\Application\AdvanceSubscriptionPeriod;
 use ControlPlane\Tests\Support\FakeFiscalReceiptProviderGateway;
 
@@ -95,17 +95,17 @@ abstract class PaymentTestCase extends InvoiceTestCase
         return new ProcessAuthoritativeProviderPayment($this->connection, $this->attemptBinder(), $this->attemptCompleter(), $this->receiptSubmission($gateway), new RecordSavedPaymentMethod($this->connection));
     }
 
-    protected function receiptSubmission(?FiscalReceiptProviderGateway $gateway = null): SubmitYooKassaReceipt
+    protected function receiptSubmission(?FiscalReceiptProviderGateway $gateway = null): SubmitReceipt
     {
-        return new SubmitYooKassaReceipt($this->connection, new ReceiptSnapshot(), $gateway ?? new FakeFiscalReceiptProviderGateway(), new ApplyAuthoritativeReceipt($this->connection));
+        return new SubmitReceipt($this->connection, new ReceiptSnapshot(), $gateway ?? new FakeFiscalReceiptProviderGateway(), new ApplyAuthoritativeReceipt($this->connection));
     }
 
-    protected function yooKassaCheckout(PaymentProviderGateway $gateway): StartYooKassaPayment
+    protected function yooKassaCheckout(PaymentProviderGateway $gateway): StartPayment
     {
-        return new StartYooKassaPayment(
+        return new StartPayment(
             $this->connection,
             new AccountAuthorization($this->connection),
-            new YooKassaProviderAccountLocator($this->connection),
+            new ProviderAccountLocator($this->connection),
             $this->attemptBeginner(),
             $this->attemptBinder(),
             $this->attemptCompleter(),
@@ -118,20 +118,21 @@ abstract class PaymentTestCase extends InvoiceTestCase
     {
         return new ReceiveYooKassaWebhook(
             $this->connection,
-            new YooKassaProviderAccountLocator($this->connection),
+            new ProviderAccountLocator($this->connection),
             $gateway,
             $this->authoritativeProcessor($receiptGateway),
         );
     }
 
-    protected function yooKassaReconciliation(PaymentProviderGateway $gateway): ReconcileYooKassaPayments
+    protected function yooKassaReconciliation(PaymentProviderGateway $gateway): ReconcilePayments
     {
-        return new ReconcileYooKassaPayments($this->connection, $gateway, $this->authoritativeProcessor());
+        return new ReconcilePayments($this->connection, $gateway, $this->authoritativeProcessor());
     }
 
     protected function settlement(): SettlePayment
     {
-        return new SettlePayment($this->activator(), new AdvanceSubscriptionPeriod($this->connection), $this->renewalLifecycle());
+        return new SettlePayment($this->activator(), new AdvanceSubscriptionPeriod($this->connection), $this->renewalLifecycle(),
+            new \ControlPlane\Subscription\Application\ApplySubscriptionPlanChange(new \ControlPlane\Subscription\Application\SubscriptionPeriodCalculator(), new \ControlPlane\Tests\Support\FakePaymentProviderGateway()));
     }
 
     protected function dunningPolicy(): RenewalDunningPolicy

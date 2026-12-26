@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console;
 
+use App\Activity\Application\Mafia\MafiaService;
 use App\Core\Auth\Application\AuthCleanupPolicy;
 use App\Core\Auth\Application\AuthCleanupRepository;
 use App\Core\Privacy\Application\PendingErasureProcessor;
@@ -51,6 +52,7 @@ final class SchedulerRunCommand extends Command
         private readonly ?MediaCleanupService $mediaCleanup = null,
         private readonly ?NotificationMaintenanceService $notificationsMaintenance = null,
         private readonly ?BillingNotificationSynchronizer $billingNotifications = null,
+        private readonly ?MafiaService $mafia = null,
     ) {
         parent::__construct();
     }
@@ -73,6 +75,13 @@ final class SchedulerRunCommand extends Command
             $categories = PrivacyCleanupService::categories();
             $categoryIndex = 0;
             $jobs = [
+                new ScheduledJob(
+                    'activity_mafia_advance',
+                    1,
+                    $enabled && $this->mafia !== null,
+                    50,
+                    fn(int $limit): int => $this->mafia?->processDue($limit) ?? 0,
+                ),
                 new ScheduledJob(
                     'notifications_web_push',
                     10,

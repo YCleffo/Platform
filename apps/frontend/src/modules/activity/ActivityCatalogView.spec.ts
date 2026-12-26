@@ -11,8 +11,18 @@ import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import { workspaceApi } from '@/shared/api/workspaceApi';
 import { actT } from './activityI18n';
 import ActivityStudioView from './ActivityStudioView.vue';
-import { activityApi, type ActivityItem } from './activityApi';
+import {
+  activityApi,
+  type ActivityAttempt,
+  type ActivityItem,
+  type QuizProgress,
+} from './activityApi';
 import ActivityCatalogView from './ActivityCatalogView.vue';
+import ActivityModulesView from './ActivityModulesView.vue';
+import { realtimeClient } from '@/shared/realtime/realtimeClient';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import ActivityRunnerView from './ActivityRunnerView.vue';
+import { ApiError } from '@/shared/api/errors';
 
 const item: ActivityItem = {
   id: 'item',
@@ -34,7 +44,28 @@ const item: ActivityItem = {
 };
 
 let pinia: ReturnType<typeof createPinia>;
+function changeModule(code: string, enabled: boolean) {
+  const subscribe = vi.mocked(realtimeClient.subscribe);
+  const handler = subscribe.mock.calls.find(([channel]) => channel === 'org:org')![1];
+  handler({
+    organizationId: 'org',
+    channel: 'org:org',
+    eventType: 'activity.modules.changed',
+    seq: enabled ? 2 : 1,
+    eventId: 'event',
+    aggregateType: 'activity_module',
+    aggregateId: code,
+    actorAccountId: 'account',
+    actorPersonId: 'teacher',
+    targetPersonIds: null,
+    createdAt: '2026-12-12T00:00:00Z',
+    payload: { code, enabled },
+  });
+  return flushPromises();
+}
+
 beforeEach(() => {
+  vi.spyOn(realtimeClient, 'subscribe');
   coreAdminSession.set({
     accessToken: 'access',
     refreshToken: 'refresh',
@@ -59,11 +90,123 @@ beforeEach(() => {
     total: 0,
   });
   useOperationsCenter(pinia).setOrganizationId('org');
+  vi.spyOn(activityApi, 'listModules').mockResolvedValue({
+    canManage: false,
+    items: [{ code: 'platform-typing', enabled: true, available: true }],
+  });
 });
 afterEach(() => {
   disposePinia(pinia);
   coreAdminSession.clear();
   vi.restoreAllMocks();
+});
+
+it('offers only the available module entry points, even when the catalog is empty', async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/activities', component: ActivityCatalogView },
+      { path: '/activities/mafia', component: { template: '<div />' } },
+      {
+        path: '/activities/:activityId/run',
+        name: 'universal-activity-run',
+        component: { template: '<div />' },
+      },
+    ],
+  });
+  const modules = vi.mocked(activityApi.listModules);
+  const options = {
+    canManage: false,
+    items: [
+      { code: 'platform-cps', enabled: true, available: true },
+      { code: 'platform-mafia', enabled: true, available: true },
+      { code: 'platform-typing', enabled: false, available: true },
+    ],
+  };
+  modules.mockResolvedValue(options);
+  vi.spyOn(activityApi, 'analytics').mockResolvedValue({
+    summary: {
+      totalAttempts: 0,
+      completedAttempts: 0,
+      passedAttempts: 0,
+      averagePercentage: null,
+      bestPercentage: null,
+    },
+    recentAttempts: [],
+  });
+  vi.spyOn(activityApi, 'listActivities').mockResolvedValue({
+    items: [],
+    offset: 0,
+    limit: 24,
+    nextOffset: null,
+  });
+  const bootstrap = vi
+    .spyOn(activityApi, 'bootstrapPlugin')
+    .mockResolvedValue({ ...item, pluginCode: 'platform-cps' });
+  await router.push('/activities');
+  const wrapper = mount(ActivityCatalogView, { global: { plugins: [pinia, i18n, router] } });
+  try {
+    await flushPromises();
+    expect(wrapper.text()).toContain(actT('cpsTest'));
+    expect(wrapper.text()).toContain(actT('mafiaGame'));
+    expect(wrapper.text()).not.toContain(actT('typingTrainer'));
+    expect(wrapper.text()).not.toContain(actT('activityModules'));
+    modules.mockResolvedValue({ ...options, items: options.items.slice(0, 1) });
+    await changeModule('platform-mafia', false);
+    expect(wrapper.text()).not.toContain(actT('mafiaGame'));
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === actT('cpsTest'))!
+      .trigger('click');
+    await flushPromises();
+    expect(bootstrap).toHaveBeenCalledWith('org', 'platform-cps');
+    expect(router.currentRoute.value.path).toBe('/activities/item/run');
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('requires confirmation before closing Mafia rooms and ignores a late result for another organization', async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/activities', component: ActivityCatalogView },
+      { path: '/activities/modules', component: ActivityModulesView },
+    ],
+  });
+  const mafia = { code: 'platform-mafia', enabled: true, available: true };
+  const modules = { canManage: true, items: [mafia] };
+  vi.mocked(activityApi.listModules).mockResolvedValue(modules);
+  let resolveSave!: (value: typeof modules) => void;
+  const save = vi
+    .spyOn(activityApi, 'setModule')
+    .mockReturnValue(new Promise((resolve) => (resolveSave = resolve)));
+  await router.push('/activities/modules');
+  const wrapper = mount(ActivityModulesView, {
+    attachTo: document.body,
+    global: { plugins: [pinia, i18n, router] },
+  });
+  try {
+    await flushPromises();
+    const checkbox = wrapper.get<HTMLInputElement>('input[role="switch"]');
+    await checkbox.setValue(false);
+    expect(save).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(actT('disableMafiaMessage'));
+    const button = [...document.querySelectorAll('button')].find(
+      (el) => el.textContent?.trim() === actT('disableModule'),
+    );
+    button!.click();
+    await flushPromises();
+    expect(save).toHaveBeenCalledWith('org', 'platform-mafia', false);
+    useOperationsCenter(pinia).setOrganizationId('second-org');
+    await flushPromises();
+    resolveSave({ canManage: true, items: [{ ...mafia, enabled: false }] });
+    await flushPromises();
+    expect(wrapper.get<HTMLInputElement>('input[role="switch"]').element.checked).toBe(true);
+    expect(activityApi.listModules).toHaveBeenLastCalledWith('second-org', expect.any(AbortSignal));
+  } finally {
+    wrapper.unmount();
+  }
 });
 
 it('shows published percentage points and follows the server offset without refetching analytics', async () => {
@@ -123,7 +266,7 @@ it('shows published percentage points and follows the server offset without refe
   }
 });
 
-async function studio(id?: string) {
+async function studio(id?: string, plugin?: string) {
   const auth = useAdminAuthStore(pinia);
   auth.identity!.permissions.push('activity.create');
   const router = createRouter({
@@ -142,11 +285,279 @@ async function studio(id?: string) {
       },
     ],
   });
-  await router.push(id ? '/activities/studio/' + id : '/activities/studio');
+  await router.push({
+    path: id ? '/activities/studio/' + id : '/activities/studio',
+    query: plugin ? { plugin } : {},
+  });
   const wrapper = mount(RouterView, { global: { plugins: [pinia, i18n, router] } });
   await flushPromises();
   return { wrapper, auth, router, ops: useOperationsCenter(pinia) };
 }
+
+it('suspends a disabled quiz editor and restores its unsaved question when the module returns', async () => {
+  const quiz = {
+    code: 'platform-quiz',
+    title: 'Quiz',
+    category: 'quiz',
+    version: 1,
+    capabilities: [],
+    configSchema: {},
+    defaultConfig: {},
+  };
+  const plugins = vi.spyOn(activityApi, 'listPlugins').mockResolvedValue({ items: [quiz] });
+  const { wrapper } = await studio(undefined, quiz.code);
+  try {
+    await wrapper.get('#asm-title').setValue('Draft');
+    await wrapper.get('[id^="asm-prompt-"]').setValue('Unsaved question');
+    plugins.mockResolvedValue({ items: [] });
+    await changeModule(quiz.code, false);
+    expect(wrapper.text()).toContain(actT('activityUnavailable'));
+    expect(wrapper.find('#asm-title').exists()).toBe(false);
+    plugins.mockResolvedValue({ items: [quiz] });
+    await changeModule(quiz.code, true);
+    expect(wrapper.get<HTMLInputElement>('#asm-title').element.value).toBe('Draft');
+    expect(wrapper.get<HTMLInputElement>('[id^="asm-prompt-"]').element.value).toBe(
+      'Unsaved question',
+    );
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('creates and previews a topic board in the shared constructor with an explicit correct answer', async () => {
+  vi.spyOn(activityApi, 'listPlugins').mockResolvedValue({
+    items: ['platform-assessment', 'platform-quiz'].map((code) => ({
+      code,
+      title: code,
+      category: 'quiz',
+      version: 1,
+      capabilities: [],
+      configSchema: {},
+      defaultConfig: {},
+    })),
+  });
+  const create = vi.spyOn(activityApi, 'createActivity').mockResolvedValue({
+    ...item,
+    pluginCode: 'platform-quiz',
+  });
+  vi.spyOn(activityApi, 'getActivity').mockResolvedValue({
+    ...item,
+    pluginCode: 'platform-quiz',
+  });
+  const { wrapper } = await studio(undefined, 'platform-quiz');
+  const button = (key: Parameters<typeof actT>[0]) =>
+    wrapper.findAll('button').find((item) => item.text() === actT(key))!;
+  try {
+    await wrapper.get('#asm-title').setValue('Quiz');
+    await wrapper.get('[id^="asm-topic-"]').setValue('Numbers');
+    await wrapper.get('[id^="asm-prompt-"]').setValue('One plus one');
+    const options = wrapper.findAll('[id^="asm-option-"]');
+    expect(options).toHaveLength(4);
+    for (const [index, option] of options.entries()) await option.setValue(String(index + 1));
+    await button('publishQuiz').trigger('click');
+    expect(wrapper.text()).toContain(actT('validationAnswerRequired', { num: 1 }));
+    expect(create).not.toHaveBeenCalled();
+    const selectCorrect = () => {
+      const correct = wrapper
+        .findAllComponents(AppDropdown)
+        .find(
+          (field) =>
+            field.attributes('id')?.startsWith('asm-correct-') ||
+            field.find('[id^="asm-correct-"]').exists(),
+        )!;
+      const id = wrapper.findAll('[id^="asm-option-"]')[1]!.attributes('id')!.split('opt_').at(-1);
+      correct.vm.$emit('update:modelValue', 'opt_' + id);
+    };
+    selectCorrect();
+    await button('addQuestion').trigger('click');
+    await flushPromises();
+    await wrapper.get('input[id^="asm-final-"]').setValue(true);
+    await wrapper.get('[id^="asm-prompt-"]').setValue('Two plus zero');
+    for (const [index, option] of wrapper.findAll('[id^="asm-option-"]').entries()) {
+      await option.setValue(String(index + 1));
+    }
+    selectCorrect();
+    await button('assessmentPreview').trigger('click');
+    expect(wrapper.text()).toContain('Numbers');
+    expect(wrapper.text()).toContain(actT('quizFinal'));
+    expect(create).not.toHaveBeenCalled();
+    await button('exitPreview').trigger('click');
+    await button('publishQuiz').trigger('click');
+    await flushPromises();
+    expect(create).toHaveBeenCalledWith(
+      'org',
+      expect.objectContaining({
+        pluginCode: 'platform-quiz',
+        title: 'Quiz',
+        publish: true,
+        maxAttempts: 0,
+        timeLimitSeconds: null,
+        config: expect.objectContaining({ shuffleOptions: true, openPractice: true }),
+        content: {
+          questions: [
+            expect.objectContaining({ topic: 'Numbers', points: 100, final: false }),
+            expect.objectContaining({ points: 1000, final: true }),
+          ],
+        },
+      }),
+    );
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('reconciles an accepted quiz answer after a lost response and submits only the saved board', async () => {
+  const questions = ['first', 'last'].map((id, index) => ({
+    id,
+    points: index ? 1000 : 100,
+    questionType: 'single_choice',
+    content: {
+      prompt: id,
+      options: [
+        { id: 'a', label: 'Yes' },
+        { id: 'b', label: 'No' },
+      ],
+    },
+  }));
+  const progress: QuizProgress = { started: false, teams: [], scores: [0], played: [] };
+  const base: ActivityAttempt = {
+    id: 'attempt',
+    activityId: 'item',
+    versionId: 'v1',
+    assignmentId: null,
+    participantPersonId: 'teacher',
+    state: 'IN_PROGRESS',
+    revision: 1,
+    seed: 1,
+    pluginCode: 'platform-quiz',
+    activityTitle: 'Quiz',
+    config: {},
+    exercise: {
+      questions,
+      board: { first: { topic: 'Numbers', final: false }, last: { topic: '', final: true } },
+    },
+    answers: {},
+    quiz: progress,
+    telemetry: {},
+    evaluation: {},
+    rawScore: null,
+    maxScore: null,
+    percentage: null,
+    passed: null,
+    startedAt: null,
+    expiresAt: null,
+    submittedAt: null,
+    evaluatedAt: null,
+    reviewNotes: null,
+  };
+  const started = { ...progress, started: true };
+  const first: QuizProgress = {
+    ...started,
+    scores: [100],
+    played: [{ questionId: 'first', team: null, optionId: 'a', correct: true, points: 100 }],
+  };
+  const complete: QuizProgress = {
+    ...first,
+    played: [
+      ...first.played,
+      { questionId: 'last', team: null, optionId: null, correct: false, points: 0 },
+    ],
+  };
+  const savedAnswers = { teams: [], choices: { first: { team: null, optionId: 'a' } } };
+  const read = vi
+    .spyOn(activityApi, 'getAttempt')
+    .mockResolvedValueOnce(base)
+    .mockResolvedValue({ ...base, revision: 3, quiz: first, answers: savedAnswers });
+  const checkpoint = vi
+    .spyOn(activityApi, 'saveDraft')
+    .mockResolvedValueOnce({ saved: true, revision: 2, quiz: started })
+    .mockRejectedValueOnce(new Error('Lost response'))
+    .mockRejectedValueOnce(new ApiError(409, 'revision_conflict', ''))
+    .mockResolvedValueOnce({ saved: true, revision: 4, quiz: complete });
+  const submit = vi.spyOn(activityApi, 'submitAttempt').mockResolvedValue({
+    ...base,
+    state: 'EVALUATED',
+    revision: 5,
+    quiz: complete,
+    rawScore: 100,
+    maxScore: 1100,
+    percentage: 9.09,
+  });
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/activities/attempts/:attemptId', component: ActivityRunnerView, props: true },
+    ],
+  });
+  await router.push('/activities/attempts/attempt');
+  const wrapper = mount(RouterView, {
+    attachTo: document.body,
+    global: { plugins: [pinia, i18n, router] },
+  });
+  const click = async (label: string) => {
+    const buttons = document.querySelectorAll<HTMLButtonElement>('[role=dialog] button');
+    const button = [...(buttons.length ? buttons : document.querySelectorAll('button'))].find(
+      (el) => el.textContent?.trim() === label,
+    );
+    button!.click();
+    await flushPromises();
+  };
+  try {
+    await flushPromises();
+    await click(actT('quizStart'));
+    expect(wrapper.text()).toContain(actT('quizFinalLocked'));
+    expect(wrapper.text()).not.toContain(actT('saveDraft'));
+    await wrapper.get('.quiz__board button').trigger('click');
+    await flushPromises();
+    document.querySelector<HTMLInputElement>('input[type=radio][value=a]')!.click();
+    await flushPromises();
+    await click(actT('quizAnswer'));
+    expect(checkpoint).toHaveBeenLastCalledWith('org', 'attempt', {
+      revision: 2,
+      answers: savedAnswers,
+      telemetry: {},
+    });
+    expect(wrapper.text()).toContain(actT('quizFinalLocked'));
+    await click(actT('retrySync'));
+    expect(checkpoint).toHaveBeenCalledTimes(3);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(wrapper.text()).not.toContain(actT('quizFinalLocked'));
+    expect(document.body.textContent).toContain(actT('correctLabel'));
+    await click(actT('quizBack'));
+    await changeModule('platform-quiz', false);
+    expect(wrapper.text()).toContain(actT('activityUnavailable'));
+    expect(wrapper.find('.quiz__board').exists()).toBe(false);
+    await changeModule('platform-typing', true);
+    expect(read).toHaveBeenCalledTimes(2);
+    await changeModule('platform-quiz', true);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(wrapper.text()).toContain(actT('correctLabel'));
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text().includes(actT('quizFinal')))!
+      .trigger('click');
+    await flushPromises();
+    await click(actT('quizSkip'));
+    await click(actT('quizFinish'));
+    expect(submit).toHaveBeenCalledOnce();
+    expect(submit).toHaveBeenCalledWith(
+      'org',
+      'attempt',
+      expect.objectContaining({
+        revision: 4,
+        submission: {
+          answers: {
+            teams: [],
+            choices: { ...savedAnswers.choices, last: { team: null, optionId: null } },
+          },
+        },
+      }),
+    );
+    expect(wrapper.text()).toContain(actT('skippedLabel'));
+  } finally {
+    wrapper.unmount();
+  }
+});
 
 it('preserves the server content and revision when editing metadata, then drops the form when access is revoked', async () => {
   const existing = {

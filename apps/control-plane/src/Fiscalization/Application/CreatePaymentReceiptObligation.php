@@ -17,7 +17,7 @@ final readonly class CreatePaymentReceiptObligation
 SELECT pa.id AS attempt_id, pa.provider_payment_id, pa.status AS attempt_status, pa.provider_account_id,
        p.id AS payment_id, p.invoice_id, p.commercial_account_id, p.amount_minor, p.currency, p.status AS payment_status,
        i.status AS invoice_status, i.bill_to_contact_email, i.bill_to_contact_name,
-       ppa.receipt_mode, ppa.receipt_vat_code, ppa.receipt_payment_subject, ppa.receipt_payment_mode
+       ppa.provider_code, ppa.receipt_mode, ppa.receipt_vat_code, ppa.receipt_payment_subject, ppa.receipt_payment_mode
 FROM commercial.payment_attempts pa
 JOIN commercial.payments p ON p.id = pa.payment_id
 JOIN commercial.invoices i ON i.id = p.invoice_id
@@ -32,7 +32,7 @@ SQL, [$attemptId]);
         }
         if ($row['attempt_status'] !== 'succeeded' || !is_string($row['provider_payment_id'])
             || $row['payment_status'] !== 'succeeded' || $row['invoice_status'] !== 'paid'
-            || $row['receipt_mode'] !== 'yookassa' || $row['receipt_vat_code'] === null
+            || $row['receipt_mode'] !== $row['provider_code'] || $row['receipt_vat_code'] === null
             || !is_string($row['receipt_payment_subject']) || !is_string($row['receipt_payment_mode'])) {
             throw new \DomainException('A paid provider payment requires complete fiscal configuration.');
         }

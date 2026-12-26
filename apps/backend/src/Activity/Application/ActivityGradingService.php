@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Activity\Application;
 
+use App\Activity\Infrastructure\Plugins\QuizActivityPlugin;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Settings\Application\SettingsService;
 use App\Notifications\Application\NotificationsService;
@@ -62,8 +63,8 @@ final readonly class ActivityGradingService
                         v.passing_score_percent AS "passingScorePercent",
                         v.auto_publish_results AS "autoPublishResults"
                  FROM activity.attempts a
-                 JOIN activity.items i ON i.id = a.activity_id
-                 JOIN activity.versions v ON v.id = a.version_id
+                 JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
+                 JOIN activity.versions v ON v.id = a.version_id AND v.activity_id = a.activity_id
                  WHERE a.id = CAST(:id AS uuid) AND a.organization_id = CAST(:org AS uuid) AND a.participant_person_id = CAST(:person AS uuid)
                  FOR UPDATE OF a',
                 [':id' => $attId, ':org' => $orgId, ':person' => $personId],
@@ -72,6 +73,7 @@ final readonly class ActivityGradingService
             if (!is_array($row)) {
                 throw new HttpError(404, 'attempt_not_found');
             }
+            $this->access->availability->lockEnabled($orgId, (string) $row['pluginCode']);
             if ((string) $row['state'] !== 'IN_PROGRESS') {
                 if ($submissionFingerprint !== null) {
                     $fingerprint = $this->db->createCommand(
@@ -111,6 +113,15 @@ final readonly class ActivityGradingService
             );
 
             $plugin = $this->plugins->get((string) $row['pluginCode']);
+            if ($plugin instanceof QuizActivityPlugin) {
+                // Only previously committed answers count. An empty or partial board cannot be submitted.
+                if ($savedAnswers != ($submission['answers'] ?? null)
+                    || count(ActivityPayload::assoc($savedAnswers['choices'] ?? null))
+                        !== count(ActivityPayload::assoc($exercise['board'] ?? null))) {
+                    throw new HttpError(409, 'quiz_incomplete');
+                }
+                $submission = ['answers' => $savedAnswers];
+            }
             $eval = $plugin->evaluate($cfg, $exercise, $submission, $telemetry);
             if ($row['pluginCode'] === 'platform-typing') {
                 $eval['metrics']['incentiveCurrency'] = TypingIncentive::award(
@@ -177,7 +188,7 @@ final readonly class ActivityGradingService
             $authorId = (string) ($row['authorPersonId'] ?? '');
             // A standalone typing practice is private progress, not an assignment submission.
             if ($authorId !== '' && $authorId !== $personId
-                && ($row['pluginCode'] !== 'platform-typing' || $row['assignmentId'] !== null)) {
+                && (!in_array($row['pluginCode'], ['platform-typing', 'platform-cps'], true) || $row['assignmentId'] !== null)) {
                 $this->notifications->notify(
                     organizationId: $orgId,
                     personId: $authorId,
@@ -263,8 +274,8 @@ final readonly class ActivityGradingService
                         i.plugin_code AS "pluginCode",
                         v.passing_score_percent AS "passingScorePercent"
                  FROM activity.attempts a
-                 JOIN activity.items i ON i.id = a.activity_id
-                 JOIN activity.versions v ON v.id = a.version_id
+                 JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
+                 JOIN activity.versions v ON v.id = a.version_id AND v.activity_id = a.activity_id
                  WHERE a.id = CAST(:id AS uuid) AND a.organization_id = CAST(:org AS uuid)
                  FOR UPDATE OF a',
                 [':id' => $attId, ':org' => $orgId],
@@ -272,6 +283,7 @@ final readonly class ActivityGradingService
             if (!is_array($row)) {
                 throw new HttpError(404, 'attempt_not_found');
             }
+            $this->access->availability->lockEnabled($orgId, (string) $row['pluginCode']);
             $participantId = (string) $row['participantId'];
             $assignmentId = is_string($row['assignmentId']) && $row['assignmentId'] !== '' ? $row['assignmentId'] : null;
             $authorPersonId = is_string($row['authorPersonId']) && $row['authorPersonId'] !== '' ? $row['authorPersonId'] : null;
@@ -449,8 +461,8 @@ final readonly class ActivityGradingService
                         i.title, i.plugin_code AS "pluginCode", i.author_person_id::text AS "authorPersonId",
                         v.passing_score_percent AS "passingScorePercent"
                  FROM activity.attempts a
-                 JOIN activity.items i ON i.id = a.activity_id
-                 JOIN activity.versions v ON v.id = a.version_id
+                 JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
+                 JOIN activity.versions v ON v.id = a.version_id AND v.activity_id = a.activity_id
                  WHERE a.id = CAST(:id AS uuid) AND a.organization_id = CAST(:org AS uuid)
                  FOR UPDATE OF a',
                 [':id' => $attId, ':org' => $orgId],
@@ -459,6 +471,7 @@ final readonly class ActivityGradingService
             if (!is_array($row)) {
                 throw new HttpError(404, 'attempt_not_found');
             }
+            $this->access->availability->lockEnabled($orgId, (string) $row['pluginCode']);
             $participantId = (string) $row['participantId'];
             $assignmentId = is_string($row['assignmentId']) && $row['assignmentId'] !== '' ? $row['assignmentId'] : null;
             $authorPersonId = is_string($row['authorPersonId']) && $row['authorPersonId'] !== '' ? $row['authorPersonId'] : null;
@@ -600,9 +613,9 @@ final readonly class ActivityGradingService
                 'SELECT a.state, a.participant_person_id::text AS "participantId", a.assignment_id::text AS "assignmentId",
                         a.raw_score AS "rawScore", a.percentage, a.passed,
                         a.results_published_at IS NOT NULL AS published, a.evaluated_at IS NOT NULL AS evaluated,
-                        i.author_person_id::text AS "authorPersonId", i.title
+                        i.author_person_id::text AS "authorPersonId", i.title, i.plugin_code AS "pluginCode"
                  FROM activity.attempts a
-                 JOIN activity.items i ON i.id = a.activity_id
+                 JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
                  WHERE a.id = CAST(:id AS uuid) AND a.organization_id = CAST(:org AS uuid)
                  FOR UPDATE OF a',
                 [':id' => $attId, ':org' => $orgId],
@@ -611,6 +624,7 @@ final readonly class ActivityGradingService
             if (!is_array($row)) {
                 throw new HttpError(404, 'attempt_not_found');
             }
+            $this->access->availability->lockEnabled($orgId, (string) $row['pluginCode']);
             $participantId = (string) $row['participantId'];
             $assignmentId = is_string($row['assignmentId']) && $row['assignmentId'] !== '' ? $row['assignmentId'] : null;
             $authorPersonId = is_string($row['authorPersonId']) && $row['authorPersonId'] !== '' ? $row['authorPersonId'] : null;
@@ -682,9 +696,9 @@ final readonly class ActivityGradingService
         $this->db->transaction(function () use ($identity, $orgId, $attId, $actorPersonId, $reason, $policy): void {
             $row = $this->db->createCommand(
                 'SELECT a.state, a.participant_person_id::text AS "participantId", a.assignment_id::text AS "assignmentId",
-                        i.author_person_id::text AS "authorPersonId"
+                        i.author_person_id::text AS "authorPersonId", i.plugin_code AS "pluginCode"
                  FROM activity.attempts a
-                 JOIN activity.items i ON i.id = a.activity_id
+                 JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
                  WHERE a.id = CAST(:id AS uuid) AND a.organization_id = CAST(:org AS uuid)
                  FOR UPDATE OF a',
                 [':id' => $attId, ':org' => $orgId],
@@ -692,6 +706,7 @@ final readonly class ActivityGradingService
             if (!is_array($row)) {
                 throw new HttpError(404, 'attempt_not_found');
             }
+            $this->access->availability->lockEnabled($orgId, (string) $row['pluginCode']);
             $participantId = (string) $row['participantId'];
             $assignmentId = is_string($row['assignmentId']) && $row['assignmentId'] !== '' ? $row['assignmentId'] : null;
             $authorPersonId = is_string($row['authorPersonId']) && $row['authorPersonId'] !== '' ? $row['authorPersonId'] : null;

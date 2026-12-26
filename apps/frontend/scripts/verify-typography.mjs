@@ -45,6 +45,7 @@ const organizationId = uuid(30);
 const roomId = uuid(31);
 const activityId = uuid(32);
 const attemptId = uuid(33);
+const gameId = uuid(990);
 const educationLessonId = uuid(42);
 const educationGroupId = uuid(43);
 const educationStudentId = uuid(44);
@@ -125,6 +126,19 @@ const activity = {
   passingScorePercent: 60,
   maxAttempts: 1,
   updatedAt: now,
+};
+const game = {
+  id: gameId,
+  title: 'Mafia at the table',
+  mode: 'table',
+  phase: 'lobby',
+  round: 0,
+  step: 0,
+  playerCount: 4,
+  isHost: true,
+  joined: false,
+  createdAt: now,
+  winner: null,
 };
 const educationFixture = educationStyleFixtures({
   uuid,
@@ -301,17 +315,62 @@ await context.route('**/api/**', async (route) => {
       hasMore: false,
       offset: 0,
     });
+  if (path === '/api/activity/modules')
+    return core({
+      canManage: true,
+      items: ['assessment', 'cps', 'logic', 'mafia', 'math-sprint', 'memory', 'quiz', 'typing'].map(
+        (code) => ({
+          code: `platform-${code}`,
+          available: true,
+          enabled: true,
+        }),
+      ),
+    });
+  if (path === '/api/activity/mafia/games')
+    return core({ items: [game], canCreate: true, nextOffset: null });
+  if (path === `/api/activity/mafia/games/${gameId}`)
+    return core({
+      ...game,
+      revision: 1,
+      live: true,
+      serverTime: now,
+      deadline: null,
+      hostName: 'Style Teacher',
+      settings: {
+        mafiaCount: 1,
+        detective: true,
+        doctor: true,
+        nightSeconds: 45,
+        discussionSeconds: 90,
+        voteSeconds: 45,
+      },
+      players: ['Alex', 'Sam', 'Daria', 'Olivia'].map((name, index) => ({
+        id: uuid(991 + index),
+        name,
+        alive: true,
+        ready: true,
+        role: null,
+      })),
+      me: null,
+      votes: [],
+      checks: [],
+      eliminatedId: null,
+      actions: ['start', 'finish'],
+      newGameId: null,
+    });
   if (path === '/api/activity/plugins')
     return core({
-      items: [{
-        code: activity.pluginCode,
-        version: 1,
-        title: activity.pluginTitle,
-        category: activity.category,
-        capabilities: ['authoring'],
-        configSchema: {},
-        defaultConfig: {},
-      }],
+      items: [
+        {
+          code: activity.pluginCode,
+          version: 1,
+          title: activity.pluginTitle,
+          category: activity.category,
+          capabilities: ['authoring'],
+          configSchema: {},
+          defaultConfig: {},
+        },
+      ],
     });
   if (path === '/api/workspace/operations')
     return core({ items: [], total: 0, hasMore: false, offset: 0 });
@@ -403,22 +462,6 @@ await context.route('**/api/**', async (route) => {
     return core({ items: [], limit: 50, offset: 0, nextOffset: null });
   if (path === `/api/education/students/${educationStudentId}/curriculum-progress`)
     return core({ programs: [] });
-  if (path === '/api/education/activities')
-    return core({
-      items: [
-        {
-          id: uuid(942),
-          code: 'platform-typing',
-          name: 'Typing Arena',
-          kind: 'typing',
-          contractVersion: 1,
-          enabled: true,
-          config: {},
-          metrics: [],
-          requiredPermission: 'education.activities.assign',
-        },
-      ],
-    });
   if (path === `${educationGroupApi}/activity-progress`) {
     const from = url.searchParams.get('from');
     const to = url.searchParams.get('to');
@@ -671,7 +714,11 @@ await context.route('**/api/**', async (route) => {
     return route.fulfill({ status: 204 });
   if (path === '/api/auth/me')
     return core({
-      account: { id: uuid(6), personId, ...(cabinetAuthenticated ? { platformUserId: uuid(7) } : {}) },
+      account: {
+        id: uuid(6),
+        personId,
+        ...(cabinetAuthenticated ? { platformUserId: uuid(7) } : {}),
+      },
       roles: ['core.superadmin'],
       permissions: ['notifications.use'],
       sessionId: 'fixture',
@@ -880,6 +927,7 @@ await context.route('**/api/**', async (route) => {
     return send({
       commercial_account_id: account.id,
       billing_profile: null,
+      payment_providers: [],
       subscription_id: null,
       pending_invoice_id: null,
       pending_payment_id: null,
@@ -2265,6 +2313,9 @@ const coreRoutes = [
   [`/chat/${roomId}`, '.uchat-page'],
   ['/notifications-center', '[data-testid="notifications-center"] h1'],
   ['/activities', '.uact-cat'],
+  ['/activities/modules', '#module-platform-mafia'],
+  ['/activities/mafia', '.mafia-games'],
+  [`/activities/mafia/${gameId}`, '.mafia-board'],
   ['/activities/studio', '#asm-title'],
   [`/activities/studio/${activityId}`, '#asm-title'],
   [`/activities/${activityId}/run`, '.uact-runner'],
@@ -2287,6 +2338,9 @@ const publicRoutes = [
   ...settingsPaths('/operator'),
   '/operator',
   '/operator/catalog',
+  '/operator/payments',
+  '/operator/analytics',
+  '/legal',
   '/',
   '/plans',
   '/plans/business',

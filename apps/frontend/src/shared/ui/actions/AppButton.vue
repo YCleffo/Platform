@@ -63,7 +63,7 @@ const rootTag = computed(() => {
 });
 const rootAttrs = computed(() => {
   if (isLink.value && isDisabled.value) return { role: 'link' };
-  if (props.to !== undefined) return { to: props.to };
+  if (props.to !== undefined) return { to: props.to, target: props.target, rel: props.rel };
   if (props.href !== undefined) {
     return { href: props.href, target: props.target, rel: props.rel };
   }

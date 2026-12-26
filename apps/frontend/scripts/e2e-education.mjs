@@ -95,7 +95,9 @@ async function session(actor, width = 393) {
   page.on('requestfailed', (request) => {
     const path = new URL(request.url()).pathname;
     if (request.resourceType() === 'stylesheet') {
-      console.log(`Education stylesheet ${path}: ${request.failure()?.errorText ?? 'request failed'}`);
+      console.log(
+        `Education stylesheet ${path}: ${request.failure()?.errorText ?? 'request failed'}`,
+      );
     }
   });
   page.on('request', (request) => {
@@ -128,14 +130,24 @@ async function session(actor, width = 393) {
   const emailInput = page.locator('#education-email');
   await emailInput.waitFor({ state: 'visible', timeout: 30000 });
   const passkey = page.getByRole('button', { name: 'Войти с ключом доступа', exact: true });
-  assert.ok(await passkey.isVisible() && await passkey.isEnabled(), 'Education offers Core passkeys directly');
+  assert.ok(
+    (await passkey.isVisible()) && (await passkey.isEnabled()),
+    'Education offers Core passkeys directly',
+  );
   await emailInput.fill(actor.email);
   await page.locator('#education-password').fill(actor.password);
   await page.locator('form button[type=submit]').click();
   await page.waitForURL((url) => url.pathname === '/today', { timeout: 30000 });
   async function api(
     path,
-    { method = 'GET', body, organization = actor.organizationId, status = 200, scopeHeaders, conflict = false } = {},
+    {
+      method = 'GET',
+      body,
+      organization = actor.organizationId,
+      status = 200,
+      scopeHeaders,
+      conflict = false,
+    } = {},
   ) {
     assert.ok(access, 'A real Core access token was not observed.');
     const result = await page.evaluate(
@@ -165,7 +177,8 @@ async function session(actor, width = 393) {
     );
     assert.equal(result.status, status, `${path}: unexpected HTTP status`);
     assert.equal(result.cache, 'no-store', `${path}: personal response was cacheable`);
-    if (conflict) assert.equal(result.json.error?.meta?.educationCode, 'conflicting_organization_context');
+    if (conflict)
+      assert.equal(result.json.error?.meta?.educationCode, 'conflicting_organization_context');
     return result.json.data;
   }
   async function storage() {
@@ -223,14 +236,22 @@ async function selectCalendarTab(page, name) {
   await page.getByRole('tab', { ...tab, selected: true }).waitFor();
 }
 
+async function selectCalendarFilter(page, name) {
+  const filter = page.locator('.app-calendar [data-dropdown-trigger]');
+  await filter.click();
+  await page.getByRole('menuitemradio', { name }).click();
+  await filter.getByText(name).waitFor();
+}
+
 async function applyCalendarPeriod(page, from, to = null) {
   const picker = await openPeriodPicker(page);
   await picker.locator(`[data-day="${from}"]`).click();
   if (to) await picker.locator(`[data-day="${to}"]`).click();
   await picker.getByRole('button', { name: /^(Применить|Apply)$/ }).click();
   await picker.waitFor({ state: 'hidden' });
-  await page.waitForURL((url) => url.searchParams.get('date') === from &&
-    url.searchParams.get('end') === to);
+  await page.waitForURL(
+    (url) => url.searchParams.get('date') === from && url.searchParams.get('end') === to,
+  );
 }
 async function openCalendarLesson(page, date, id) {
   await workspaceLink(page, '/calendar').click();
@@ -242,9 +263,11 @@ async function openCalendarLesson(page, date, id) {
 async function inspect(page, label, expectedSection = '/today') {
   await page.waitForFunction(() => {
     const root = document.documentElement;
-    return document.readyState === 'complete' &&
+    return (
+      document.readyState === 'complete' &&
       !root.hasAttribute('data-theme-changing') &&
-      getComputedStyle(root).getPropertyValue('--space-12').trim() !== '';
+      getComputedStyle(root).getPropertyValue('--space-12').trim() !== ''
+    );
   });
   const desktop = page.viewportSize().width >= 768;
   const navigation = page.locator(desktop ? teacherSidebar : teacherBottomNav);
@@ -317,16 +340,21 @@ try {
   assert.ok(seeded.organizationId);
   await api('/today/header', { scopeHeaders: previousHeader });
   await api('/today/header', {
-    status: 400, conflict: true,
+    status: 400,
+    conflict: true,
     scopeHeaders: { ...previousHeader, 'X-Platform-Organization': seeded.otherOrganizationId },
   });
   await api('/file-transfers', {
-    method: 'POST', status: 400, conflict: true, body: { organizationId: seeded.otherOrganizationId },
+    method: 'POST',
+    status: 400,
+    conflict: true,
+    body: { organizationId: seeded.otherOrganizationId },
   });
   report('real empty day, no fabricated next lesson/attention; organization scope denied');
 
   const moreLink = (path) => page.getByRole('main').locator(`a[href="${path}"]:visible`);
   await workspaceLink(page, '/more').click();
+  await moreLink('/activities').waitFor();
   await moreLink('/homework').click();
   await openTableControls(page);
   await page.getByRole('link', { name: 'Создать задание', exact: true }).click();
@@ -340,14 +368,15 @@ try {
   await today(page);
 
   await workspaceLink(page, '/people').click();
-  const pageHeader = page.locator('header').filter({ has: page.getByRole('heading', { level: 1 }) });
+  const pageHeader = page
+    .locator('header')
+    .filter({ has: page.getByRole('heading', { level: 1 }) });
   const headerLink = (path) => pageHeader.getByRole('link').and(page.locator(`a[href="${path}"]`));
   for (const [source, destination] of [
     ['/people', '/students/new'],
     ['/people?tab=groups', '/groups/new'],
   ]) {
-    if (source.includes('?'))
-      await page.locator('main nav a[href="/people?tab=groups"]').click();
+    if (source.includes('?')) await page.locator('main nav a[href="/people?tab=groups"]').click();
     await page.waitForURL((url) => url.pathname + url.search === source);
     await openTableControls(page);
     await page.getByRole('main').locator(`.app-data-table a[href="${destination}"]`).click();
@@ -393,17 +422,22 @@ try {
   const existingTab = page.getByRole('tab', { name: existingMode });
   await existingTab.click();
   await page.getByRole('tab', { name: existingMode, selected: true }).waitFor();
-  await page.getByRole('tabpanel', { name: existingMode }).getByRole('button', {
-    name: /^(Выберите участника организации|Choose an organization member)/,
-  }).waitFor();
+  await page
+    .getByRole('tabpanel', { name: existingMode })
+    .getByRole('button', {
+      name: /^(Выберите участника организации|Choose an organization member)/,
+    })
+    .waitFor();
   assert.equal(await page.getByRole('textbox', familyName).count(), 0);
   await selectDropdown(page, 'education-create-person', seeded.candidates[0].id);
   await page.locator('form button[type=submit]').click();
   await page.waitForURL((url) => url.pathname === '/people' || url.pathname.startsWith('/groups/'));
   assert.equal((await api('/groups')).items.find((item) => item.id === group.id).studentCount, 12);
-  assert.ok((await api(`/groups/${group.id}/students`)).items.some(
-    (item) => item.personId === seeded.candidates[0].id,
-  ));
+  assert.ok(
+    (await api(`/groups/${group.id}/students`)).items.some(
+      (item) => item.personId === seeded.candidates[0].id,
+    ),
+  );
   const roster = (await api('/students')).items;
   await workspaceLink(page, '/people').click();
   await page.getByRole('link', { name: 'Группы', exact: true }).click();
@@ -448,7 +482,10 @@ try {
     'group owner delegates and revokes access through the teacher panel; colleague scope follows the saved assignment',
   );
 
-  await page.getByRole('main').getByRole('link', { name: 'Учебные программы', exact: true }).click();
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: 'Учебные программы', exact: true })
+    .click();
   await page.waitForURL((url) => url.pathname === '/programs');
   await page.getByRole('heading', { name: 'Учебные программы', exact: true }).waitFor();
   await openTableControls(page);
@@ -517,14 +554,22 @@ try {
   await lessonHomework.click();
   await page.waitForURL((url) => url.pathname === '/homework/new');
   const draftTitle = page.locator('#homework-title');
-  await eventually(async () => (await draftTitle.inputValue()) === created.title, 'Missing lesson title');
-  assert.ok(await draftTitle.evaluate((input) => document.activeElement === input), 'Focus must stay in the title');
+  await eventually(
+    async () => (await draftTitle.inputValue()) === created.title,
+    'Missing lesson title',
+  );
+  assert.ok(
+    await draftTitle.evaluate((input) => document.activeElement === input),
+    'Focus must stay in the title',
+  );
   await page.locator('#homework-lesson-date').waitFor();
   await draftTitle.fill('Практика по теме урока');
   await page.locator('#homework-instructions').fill('Отправьте решение задачи.');
   const [savedDraft] = await Promise.all([
-    page.waitForResponse((response) =>
-      response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/education/homework',
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === '/api/education/homework',
     ),
     page.locator('form button[type=submit]').click(),
   ]);
@@ -538,7 +583,9 @@ try {
   assert.equal(assignment.lessonId, lessonId);
   await page.goBack();
   await page.waitForURL((url) => url.pathname === `/lessons/${lessonId}`);
-  report('Lesson menu opens a focused homework form and preserves the verified group and lesson on save');
+  report(
+    'Lesson menu opens a focused homework form and preserves the verified group and lesson on save',
+  );
   await page.getByRole('main').getByRole('link', { name: 'Материалы', exact: true }).click();
   await page.getByRole('link', { name: 'Загрузить материалы', exact: true }).click();
   const bytes = Buffer.from(
@@ -550,21 +597,24 @@ try {
     .locator('form input[type="file"]')
     .setInputFiles({ name: 'lesson-material.txt', mimeType: 'text/plain', buffer: bytes });
   const [completedUpload] = await Promise.all([
-    page.waitForResponse((response) =>
-      response.request().method() === 'POST' &&
-      /^\/api\/education\/file-transfers\/[^/]+\/complete$/.test(new URL(response.url()).pathname),
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        /^\/api\/education\/file-transfers\/[^/]+\/complete$/.test(
+          new URL(response.url()).pathname,
+        ),
     ),
     page.locator('form button[type=submit]').click(),
   ]);
   assert.equal(completedUpload.status(), 200, 'Core did not confirm the lesson material upload');
   assert.equal((await completedUpload.json()).data.status, 'confirmed');
   await page.waitForURL((url) => url.pathname === `/lessons/${lessonId}/materials`);
-  const downloadMaterial = page.getByRole('button', { name: 'Скачать lesson-material.txt', exact: true });
+  const downloadMaterial = page.getByRole('button', {
+    name: 'Скачать lesson-material.txt',
+    exact: true,
+  });
   await downloadMaterial.waitFor();
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    downloadMaterial.click(),
-  ]);
+  const [download] = await Promise.all([page.waitForEvent('download'), downloadMaterial.click()]);
   await download.saveAs(`${artifact}/lesson-material.txt`);
   assert.deepEqual(readFileSync(`${artifact}/lesson-material.txt`), bytes);
   report(
@@ -713,33 +763,58 @@ try {
   await page.setViewportSize(calendarViewport);
   await selectCalendarTab(page, 'Список');
   await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
-  await selectCalendarTab(page, /^События/);
+  await selectCalendarFilter(page, /^События/);
   await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
   assert.equal(
     await page.locator('.app-calendar-agenda__title', { hasText: 'Python + Ai помощник' }).count(),
     0,
   );
-  await selectCalendarTab(page, /^Занятия/);
-  await page.locator('.app-calendar-agenda__title', { hasText: 'Python + Ai помощник' }).first().waitFor();
+  await selectCalendarFilter(page, /^Занятия/);
+  await page
+    .locator('.app-calendar-agenda__title', { hasText: 'Python + Ai помощник' })
+    .first()
+    .waitFor();
   assert.equal(
     await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).count(),
     0,
   );
-  await selectCalendarTab(page, /^Все/);
+  await selectCalendarFilter(page, /^Все/);
   await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
-  await page.locator('.app-calendar-agenda__title', { hasText: 'Python + Ai помощник' }).first().waitFor();
+  await page
+    .locator('.app-calendar-agenda__title', { hasText: 'Python + Ai помощник' })
+    .first()
+    .waitFor();
   const rangeEnd = new Date(Date.parse(header.date) + 86400000).toISOString().slice(0, 10);
   await applyCalendarPeriod(page, header.date, rangeEnd);
   await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForURL((url) => url.pathname === '/calendar' &&
-    url.searchParams.get('date') === header.date && url.searchParams.get('end') === rangeEnd);
+  await page.waitForURL(
+    (url) =>
+      url.pathname === '/calendar' &&
+      url.searchParams.get('date') === header.date &&
+      url.searchParams.get('end') === rangeEnd,
+  );
   await page.locator('.app-calendar-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
   await applyCalendarPeriod(page, header.date);
   await applyCalendarPeriod(page, header.date);
   report(
     'calendar month, agenda, real category filters, date range and repeated day selection survived reload',
   );
+  await page.getByRole('button', { name: 'Добавить заметку', exact: true }).click();
+  const note = page.getByRole('dialog', { name: 'Добавить заметку' });
+  await note.getByRole('textbox').first().fill('План занятия');
+  await note.locator('textarea').fill('Подготовить материалы');
+  await note.locator('button[type="submit"]').click();
+  await note.waitFor({ state: 'hidden' });
+  await selectCalendarFilter(page, /^Заметки/);
+  const title = page.locator('.app-calendar-agenda__title', { hasText: 'План занятия' });
+  await title.click();
+  const detail = page.getByRole('dialog', { name: 'План занятия' });
+  await detail.getByText('Подготовить материалы').waitFor();
+  await page.keyboard.press('Escape');
+  await detail.waitFor({ state: 'hidden' });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await title.waitFor();
   await today(page);
   await page.locator('.edu-attention__item').first().waitFor();
   report('calendar form and real timeline sort; attention derives from persisted absence records');
@@ -751,23 +826,29 @@ try {
   await clickTableRowLink(page.locator(`main a[href="/groups/${group.id}"]`));
   await page.waitForURL((url) => url.pathname === `/groups/${group.id}`);
   await page.getByRole('link', { name: 'Журнал', exact: true }).click();
-  await page
-    .getByRole('heading', { name: 'Python + Ai помощник', exact: true })
-    .first()
-    .waitFor();
+  await page.getByRole('heading', { name: 'Python + Ai помощник', exact: true }).first().waitFor();
   await page.getByRole('link', { name: 'Состав', exact: true }).click();
   await page.waitForURL((url) => url.pathname === `/groups/${group.id}`);
   report('completed lesson is visible through the group journal');
   await page.getByRole('button', { name: 'Действия с группой', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Архивировать группу', exact: true }).click();
   const [archiveResponse] = await Promise.all([
-    page.waitForResponse((response) =>
-      new URL(response.url()).pathname === `/api/education/groups/${group.id}/archive` &&
-      response.request().method() === 'POST'),
-    page.getByRole('dialog').getByRole('button', { name: 'Архивировать группу', exact: true }).click(),
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === `/api/education/groups/${group.id}/archive` &&
+        response.request().method() === 'POST',
+    ),
+    page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Архивировать группу', exact: true })
+      .click(),
   ]);
   assert.ok(archiveResponse.ok(), 'The group archive request failed.');
-  await page.getByRole('main').locator('.app-badge').filter({ hasText: /^Архив$/ }).waitFor();
+  await page
+    .getByRole('main')
+    .locator('.app-badge')
+    .filter({ hasText: /^Архив$/ })
+    .waitFor();
   const archivedGroup = (await api('/groups')).items.find((item) => item.id === group.id);
   assert.ok(archivedGroup.archivedAt);
   assert.equal((await api(`/groups/${group.id}/students`)).items.length, 12);
@@ -864,7 +945,7 @@ try {
   const confirmation = page.getByRole('dialog', { name: 'Подтвердите личность', exact: true });
   await confirmation.locator('#core-security-confirm-password').waitFor();
   await page.keyboard.press('Escape');
-  await page.waitForURL(url => url.pathname === returnTo);
+  await page.waitForURL((url) => url.pathname === returnTo);
   await confirmation.waitFor({ state: 'hidden' });
   report('Teacher can reach Core security and dismiss the password gate back to Education');
   await openTeacherProfile(page);
@@ -903,7 +984,10 @@ try {
     }
     await submitPreferences.click();
     await savedPreferences.waitFor();
-    await page.waitForFunction((expected) => document.documentElement.lang === expected, language.slice(0, 2));
+    await page.waitForFunction(
+      (expected) => document.documentElement.lang === expected,
+      language.slice(0, 2),
+    );
     for (const theme of ['light', 'dark']) {
       const label =
         language === 'ru-RU'
@@ -914,7 +998,10 @@ try {
             ? 'Light'
             : 'Dark';
       await page.getByRole('radio', { name: label, exact: true }).check();
-      await page.waitForFunction((expected) => document.documentElement.dataset.theme === expected, theme);
+      await page.waitForFunction(
+        (expected) => document.documentElement.dataset.theme === expected,
+        theme,
+      );
       await today(page);
       for (const width of [393, 1440]) {
         await page.setViewportSize({ width, height: width === 393 ? 852 : 1000 });
@@ -927,7 +1014,9 @@ try {
         await page.getByRole('link', { name: 'Groups', exact: true }).click();
         const groupLink = page.locator('main a[href="/groups/' + group.id + '"]');
         await clickTableRowLink(groupLink);
-        await page.getByRole('heading', { level: 1, name: archivedGroup.name, exact: true }).waitFor();
+        await page
+          .getByRole('heading', { level: 1, name: archivedGroup.name, exact: true })
+          .waitFor();
         await page.locator('[data-student-id]').first().waitFor();
         await inspect(page, 'en-dark-group-393', '/people');
         await page.setViewportSize({ width: 1440, height: 1000 });

@@ -13,6 +13,7 @@ export interface DialogPlacement {
   /** Attach to the invoking control on desktop, preserving the mobile presentation. */
   anchor?: HTMLElement | null;
   anchorAlign?: 'center' | 'end';
+  anchorOnMobile?: boolean;
   previewSource?: HTMLElement | null;
 }
 
@@ -30,7 +31,10 @@ export function useDialogPlacement(
   const mobile = computed(() => Boolean(viewport.value && viewport.value.width < 768));
   const bottomSheet = computed(() => mobile.value && standalone.value && !options.centered);
   const anchor = computed(() =>
-    viewport.value && !mobile.value && standalone.value && !options.previewSource
+    viewport.value &&
+    (!mobile.value || options.anchorOnMobile) &&
+    standalone.value &&
+    !options.previewSource
       ? options.anchor
       : null,
   );

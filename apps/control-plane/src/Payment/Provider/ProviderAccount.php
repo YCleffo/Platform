@@ -6,6 +6,7 @@ namespace ControlPlane\Payment\Provider;
 
 final readonly class ProviderAccount
 {
+    /** @param list<string>|null $enabledMethods */
     public function __construct(
         public string $id,
         public string $providerCode,
@@ -15,6 +16,10 @@ final readonly class ProviderAccount
         public ?int $receiptVatCode = null,
         public ?string $receiptPaymentSubject = null,
         public ?string $receiptPaymentMode = null,
+        public ?array $enabledMethods = null,
+        public ?int $taxSystemCode = null,
+        public ?string $publicationId = null,
+        public ?bool $testMode = null,
     ) {
     }
 }

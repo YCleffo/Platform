@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ControlPlane\Tests\Integration;
 
 use ControlPlane\Payment\Provider\PaymentProviderException;
-use ControlPlane\Refund\Application\ReconcileYooKassaRefunds;
+use ControlPlane\Refund\Application\ReconcileRefunds;
 use ControlPlane\Tests\Support\FakeRefundProviderGateway;
 
 final class YooKassaRefundReconciliationTest extends RefundTestCase
@@ -22,7 +22,7 @@ final class YooKassaRefundReconciliationTest extends RefundTestCase
         } catch (PaymentProviderException) {
             self::addToAssertionCount(1);
         }
-        $result = (new ReconcileYooKassaRefunds($this->connection, $submission))->reconcile(100, $this->uuid());
+        $result = (new ReconcileRefunds($this->connection, $submission))->reconcile(100, $this->uuid());
         self::assertGreaterThanOrEqual(1, $result['selected']);
         $ownCalls = array_values(array_filter($gateway->createCalls,
             static fn (array $call): bool => $call[1]->refundId === $refund['id']));

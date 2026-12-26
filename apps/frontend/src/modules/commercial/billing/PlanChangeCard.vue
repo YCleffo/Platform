@@ -11,6 +11,7 @@ import { billingStatusLabel, planChangeStatusVariant } from './billingPresentati
 defineProps<{
   planChange: PlanChange;
   canPay: boolean;
+  checkoutAvailable: boolean;
   canManage: boolean;
   actionBusy: boolean;
 }>();
@@ -48,7 +49,7 @@ function statusLabel(status: string): string {
       <AppButton
         v-if="canPay"
         size="s"
-        :disabled="!canManage || actionBusy"
+        :disabled="!canManage || actionBusy || !checkoutAvailable"
         :loading="actionBusy"
         @click="emit('pay')"
       >

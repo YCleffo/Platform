@@ -15,10 +15,11 @@
 | `POSTGRES_*`, `CONTROL_POSTGRES_*` | Две независимые базы; значения PASSWORD — пароли существующих ролей PostgreSQL |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Явная конфигурация подключения Core вне Compose |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DATABASE` | Redis runtime; в production пароль обязателен, сервис не публикуется в интернет |
-| `CONTROL_APP_SECRET`, `CONTROL_TOKEN_SECRET` | Независимые секреты Symfony и токенов Commercial |
+| `CONTROL_APP_SECRET`, `CONTROL_TOKEN_SECRET` | Независимые секреты Symfony и токенов Commercial. Первый также защищает ключи интеграций |
 | `AUTH_IDENTIFIER_HMAC_KEY`, `DEVICE_FINGERPRINT_KEY` | Хеширование идентификаторов и отпечатков Core |
 | `AUTH_TOTP_ENCRYPTION_KEY`, `CONTROL_TOTP_ENCRYPTION_KEY` | Отдельные ключи XChaCha20-Poly1305, base64 от 32 случайных байтов |
-| OAuth, SMTP, YooKassa | Реальные значения выдаёт соответствующий провайдер; генератор их не подменяет |
+| OAuth, SMTP, ЮKassa | Значения выдаёт соответствующий провайдер. Для нового магазина ключ вводится в `/operator/payments` |
+| `CONTROL_PRIVACY_PROVIDER_DECISIONS` | Решения о передаче данных конкретным получателям в Commercial |
 | `CONTROL_YOOKASSA_WEBHOOK_IPS` | Необязательный CIDR-список источников уведомлений YooKassa; пустое значение оставляет только ограничение частоты |
 | `S3_*` | Внутренний endpoint, bucket и ключи SeaweedFS; ключи выдаются только backend-контейнерам и не попадают во frontend или агент |
 | `MEDIA_*` | API и обработчик используют общие лимиты времени, размера файлов, длительности и параметров обработки. `MEDIA_CLEANUP_*` получает планировщик. FFmpeg и FFprobe входят в образ Core |
@@ -33,6 +34,66 @@ Compose передаёт Core адрес `postgres:5432`, Commercial — `contro
 При `APP_ENV=prod` backend проверяет обязательные секреты до обработки запросов: `AUTH_TOTP_ENCRYPTION_KEY`, `AUTH_IDENTIFIER_HMAC_KEY`, `DEVICE_FINGERPRINT_KEY`, `REDIS_PASSWORD`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `REALTIME_ALLOWED_ORIGINS`, `TRUSTED_PROXIES`, `AUTH_PUBLIC_BASE_URL` и `DB_PASSWORD` или `DB_PASSWORD_FILE`. `APP_DEBUG=1` и значения с маркерами `CHANGE_ME`, `REPLACE_ME`, `TODO`, `EXAMPLE_ONLY` отклоняются; ошибка называет только переменную. Для публичного S3 origin задайте `S3_PUBLIC_ORIGIN` в окружении Caddy, а `MAX_UPLOAD_SIZE` согласуйте с фактическим лимитом Storage/Media.
 
 Локальная почта поступает в Mailpit: SMTP `mailpit:1025`, просмотр писем — `http://localhost:8025`. `LOCAL_MAIL_ENABLED=true` и `LOCAL_MAIL_COUNTRY=RU` регистрируют этот приёмник только в конфигурации Core `dev`; другой SMTP-хост, порт или TLS с этим флагом отклоняются. Commercial использует локальную запись `smtp` из `CONTROL_PRIVACY_PROVIDER_DECISIONS` в `.env.example`. Пароли SMTP для Mailpit не нужны. При переходе на внешний SMTP выключите локальный флаг и задайте конфигурацию реального провайдера; промышленная конфигурация Core локальный профиль не загружает.
+
+## Подключение платежей и статистики
+
+Настройки действуют на всю установку Commercial. Вход в `/operator` требует действующего назначения. Для платёжных систем нужен финансовый оператор, для статистики — оператор по персональным данным. Для чтения и изменения настроек подтвердите вход и MFA. При истечении срока повторите подтверждение через безопасность сеанса. [Полномочия владельца Platform](../architecture/COMMERCIAL_SECURITY.md#доступ-владельца-platform)
+
+### Подготовка установки
+
+1. Примените миграции Commercial, настройте HTTPS, доверенные прокси и планировщик Commercial. Проверьте адрес `CONTROL_YOOKASSA_RETURN_URL` с путём `/payments/return`. Для счётчиков используйте отдельное правило `/metrics-frame.html` из [примера Caddy](../../infra/proxy/Caddyfile.example).
+2. В `CONTROL_PRIVACY_PROVIDER_DECISIONS` укажите решения для используемых получателей. Сохраните существующие записи, включая SMTP. Начальный `{}` закрывает исходящую передачу. Используйте подтверждённые страну и ссылку на основание. [Получатели и трансграничная передача](../privacy/PROCESSORS_AND_TRANSFERS.md)
+3. Резервируйте `CONTROL_APP_SECRET` отдельно от базы. Commercial выводит из него ключ шифрования для секретов интеграций. Для восстановления нужен исходный секрет. Смена этого значения требует переноса зашифрованных записей или повторного ввода ключей для всех магазинов и отчётов. Для ротации ключа конкретного магазина используйте форму оператора.
+
+| Получатель | Цели | Категории |
+| --- | --- | --- |
+| `yookassa` | `payment`, `refund`, `fiscal_receipt` | `payment_reference`, `billing_contact`, `fiscal_details` |
+| `yandex_metrica`, `google_analytics` | `site_analytics` для сбора, `analytics_report` для отчётов | `public_page`, `browser_identifier`, `network_metadata` для сбора, `counter_reference` для отчётов |
+
+Структура записи для магазина в РФ. Замените ссылку на действующее решение вашей организации.
+
+```json
+{
+  "yookassa": {
+    "status": "allowed",
+    "country": "RU",
+    "evidence_reference": "vault://privacy/merchant-contract",
+    "purposes": ["payment", "refund", "fiscal_receipt"],
+    "data_categories": ["payment_reference", "billing_contact", "fiscal_details"]
+  }
+}
+```
+
+Для передачи за пределы РФ укажите `adequacy_status` (`adequate` или `non_adequate`), `notification_submitted_at` с датой и временем, `notification_evidence_reference` и `regulator_decision` (`pending` или `no_restriction`). Для страны без адекватной защиты обязателен также `regulator_review_until`. Проверьте реальную маршрутизацию, применимость уведомления и ограничения до подключения. [Статья 12 закона № 152-ФЗ](https://www.consultant.ru/document/cons_doc_LAW_61801/e4ebbe1780de623c7cf32a59ca82a7bb523a25dd/)
+
+### Магазин ЮKassa
+
+1. До получения ключа откройте `/operator/payments`, заполните реквизиты и подтвердите публикацию. Нажмите «Опубликовать документы до подключения магазина». Проверьте тарифы и шесть документов на `/legal`. Согласуйте редакцию с продавцом, договором и кассой. [Требования ЮKassa к сайту](https://yookassa.ru/docs/support/payments/onboarding/arrangement)
+2. В личном кабинете ЮKassa подключите карту и/или СБП, фискализацию с отправкой отдельных чеков после оплаты и при необходимости автоплатежи. Проверьте адрес расчёта и признак расчёта в интернете. Для HTTP-уведомлений укажите `https://<домен>/api/control/webhooks/yookassa` и события `payment.succeeded`, `payment.canceled`, `refund.succeeded`. [Уведомления](https://yookassa.ru/developers/using-api/webhooks) [Отдельные чеки](https://yookassa.ru/developers/payment-acceptance/receipts/54fz/other-services/basics)
+3. В `/operator/payments` выберите ЮKassa. Введите ID магазина и секретный ключ, укажите тестовый или боевой режим, систему налогообложения, ставку НДС и предмет расчёта. Заполните наименование, ИНН, ОГРН или ОГРНИП, адрес, телефон с кодом страны, почту и HTTPS-адрес сайта без пути. Если для установки уже опубликованы единые реквизиты, форма подставит их. Подтвердите публикацию.
+4. Нажмите «Проверить и включить». Сервер проверит `GET /v3/me`, режим, статус, доступные методы, фискализацию и ИНН, если он передан. Ключ хранится зашифрованным. После сохранения доступны способы оплаты и ссылка на публикацию. Для повторной проверки того же магазина оставьте поле ключа пустым. [API ЮKassa](https://yookassa.ru/developers/api)
+5. В изолированной установке проведите тестовую оплату, проверьте состояние в кабинете и отдельный чек, затем сделайте возврат. Для реальных продаж используйте отдельный боевой магазин. При его смене сохраняйте доступ к прежнему магазину для сверки и возвратов. «Отключить платежи» прекращает новые операции. [Тестовые платежи](https://yookassa.ru/developers/payment-acceptance/testing-and-going-live/testing)
+
+Схема `full_payment` рассчитана на полный расчёт при передаче услуги. Для предоплаты, аванса или отдельного зачёта требуется соответствующая схема фискализации. Согласуйте с бухгалтерией признак способа расчёта для каждого тарифа и продления. Ставки 22% и 22/122 соответствуют кодам `11` и `12`. [Формат фискальных данных](https://yookassa.ru/docs/support/payments/tax-sync/ffd-updates) [НДС с 2026 года](https://www.nalog.gov.ru/rn77/promo/new2026/)
+
+Для прежнего магазина с `secret_ref=env:YOOKASSA_SECRET_KEY` сохраните переменную до переноса ключа в операторскую форму. Налоговые параметры магазина с платёжными попытками зафиксированы. Для другой схемы используйте отдельный магазин.
+
+### Статистика сайта
+
+В `/operator/analytics` выберите сервис и введите ID счётчика Яндекс Метрики или идентификатор потока GA4 вида `G-…`. Проверьте реквизиты и подтвердите публикацию. Указанный HTTPS-адрес должен совпадать с источником сайта. Без ключа отчётов сервер проверяет формат ID и разрешение на сбор. Счётчики включаются и отключаются по отдельности.
+
+Для статистики в админке укажите OAuth-токен с правом `metrika:read`. Для GA4 дополнительно нужны числовой ID ресурса и JSON-ключ сервисного аккаунта с правом чтения либо действующий OAuth-токен. Разрешите доступ к ресурсу в Google Analytics и включите Analytics Data API. При сохранении ключа выполняется пробный запрос. При истечении OAuth-токена введите новый. [Авторизация Метрики](https://yandex.ru/dev/metrika/ru/intro/authorization) [Google Analytics Data API](https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/runReport) [Сервисный аккаунт](https://developers.google.com/identity/protocols/oauth2/service-account)
+
+Отчёт показывает визиты, посетителей, просмотры, динамику, источники и публичные страницы за 7, 30, 90 или 365 дней. Период включает текущую дату UTC. Смена ID или удаление ключа отключает доступ к прежним отчётам. Посетитель отдельно выбирает счётчики в настройках cookie. [Яндекс Метрика](https://yandex.ru/support/metrica/ru/objects/hit.html) [Просмотры страниц GA4](https://developers.google.com/analytics/devguides/collection/ga4/views)
+
+### Правовые основания и публикация
+
+В `/legal` доступны шесть документов, а при покупке отображаются ссылки на принятую редакцию. До публикации проверьте соответствие текста фактическим услугам и реквизитам. Согласуйте сроки хранения, получателей и процедуру рассмотрения обращений для вашей установки.
+
+- Для оферты и акцепта применяются [статья 437 ГК РФ](https://www.consultant.ru/document/cons_doc_LAW_5142/1a77b2ec302d6a384a228dff59e53680ccffaaca/) и [статья 438 ГК РФ](https://www.consultant.ru/document/cons_doc_LAW_5142/912ecd30f8655752c373ce4bde835b3832154b11/).
+- Предусмотрите обращение о возврате и электронный отказ от использования сохранённых реквизитов. После получения отказа прекратите новые списания по этому поручению. [Статья 32 закона о защите прав потребителей](https://www.consultant.ru/document/cons_doc_LAW_305/758e2cfdf136a621c8f66dcb3372b772c7b5e6e8/) [Разъяснение Роспотребнадзора об онлайн-подписках](https://86.rospotrebnadzor.ru/news/kak-upravlyat-onlajn-podpiskami.html)
+- За формирование и передачу фискального документа отвечает подключённая касса. HTML в кабинете воспроизводит полученные реквизиты. [Статья 4.7 закона № 54-ФЗ](https://www.consultant.ru/document/cons_doc_LAW_42359/7a607e9ee7058b0c3bcb22e564e88190964aee72/)
+- Публикуйте политику, оформляйте согласие на необязательную статистику отдельно и проверьте локализацию первичного сбора. [Статья 9 закона № 152-ФЗ](https://www.consultant.ru/document/Cons_doc_LAW_61801/6c94959bc017ac80140621762d2ac59f6006b08c/) [Статья 18](https://www.consultant.ru/document/cons_doc_LAW_61801/cbf4e15b7c330f9372e876cdf2bc928bad7950ef/) [Статья 18.1](https://www.consultant.ru/document/cons_doc_LAW_61801/eeeebe22bf738fd65bb66b95cc278911ae2525ee/)
 
 ## Изменение
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Application;
 
 use App\Activity\Application\ActivityPluginRegistry;
+use App\Activity\Application\ActivityPluginAvailability;
 use App\Activity\Application\ActivityPayload;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -16,6 +17,7 @@ final readonly class HomeworkAttemptLinker
         private ActivityPluginRegistry $activityPlugins,
         private ActivityResultView $activityResults,
         private EducationAccess $access,
+        private ActivityPluginAvailability $availability,
     ) {}
 
     public function finished(Scope $scope, string $attemptId): void
@@ -102,6 +104,7 @@ final readonly class HomeworkAttemptLinker
             }
 
             $attemptConfig = Input::json($row['runtime_config']);
+            $this->availability->lockEnabled($scope->organizationId, (string) $row['activity_code']);
             $assignedConfig = Input::json($row['activity_config']);
             if (
                 !ActivityCode::matchesHomeworkConfig(

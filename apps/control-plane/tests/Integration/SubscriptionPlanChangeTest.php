@@ -18,8 +18,8 @@ use ControlPlane\Payment\Provider\ProviderRefund;
 use ControlPlane\Payment\Provider\ProviderAccount;
 use ControlPlane\Payment\Provider\ProviderPayment;
 use ControlPlane\Payment\Provider\ProviderReceipt;
-use ControlPlane\Payment\Provider\YooKassa\YooKassaProviderAccountLocator;
-use ControlPlane\Refund\Application\ReconcileYooKassaRefunds;
+use ControlPlane\Payment\Provider\ProviderAccountLocator;
+use ControlPlane\Refund\Application\ReconcileRefunds;
 use ControlPlane\Subscription\Application\ApplySubscriptionPlanChange;
 use ControlPlane\Subscription\Application\CancelSubscriptionPlanChange;
 use ControlPlane\Subscription\Application\FinalizeRefundedPlanChanges;
@@ -589,7 +589,7 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         $gateway->payments[$providerPaymentId] = new ProviderPayment($providerPaymentId,
             'pending', false, $amount, 'RUB', $metadata, null, null);
         $receiver = new ReceiveYooKassaWebhook($this->connection,
-            new YooKassaProviderAccountLocator($this->connection), $gateway, $this->authoritativeProcessor());
+            new ProviderAccountLocator($this->connection), $gateway, $this->authoritativeProcessor());
         $successNotice = json_encode(['type' => 'notification', 'event' => 'payment.succeeded',
             'object' => ['id' => $providerPaymentId]], JSON_THROW_ON_ERROR);
         try {
@@ -916,7 +916,7 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         } catch (PaymentProviderException) {
             self::addToAssertionCount(1);
         }
-        $result = (new ReconcileYooKassaRefunds($this->connection, $submission))->reconcile(100, $this->uuid());
+        $result = (new ReconcileRefunds($this->connection, $submission))->reconcile(100, $this->uuid());
         self::assertSame(1, $result['selected']);
         self::assertCount(2, $gateway->createCalls);
         self::assertSame($gateway->createCalls[0][1]->providerRequestKey, $gateway->createCalls[1][1]->providerRequestKey);
@@ -926,7 +926,7 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         self::assertInstanceOf(ProviderRefund::class, $pending);
         $gateway->refunds[$providerRefundId] = new ProviderRefund($pending->id, $pending->providerPaymentId,
             'succeeded', $pending->amountMinor, $pending->currency, new \DateTimeImmutable('now'), $pending->localRefundId);
-        (new ReconcileYooKassaRefunds($this->connection, $submission))->reconcile(100, $this->uuid());
+        (new ReconcileRefunds($this->connection, $submission))->reconcile(100, $this->uuid());
         self::assertSame('succeeded', $this->connection->fetchOne('SELECT status FROM commercial.refunds WHERE id = ?', [$refund['id']]));
         $finalizer = new FinalizeRefundedPlanChanges($this->connection);
         self::assertSame(1, $finalizer->runBatch(100, $this->uuid()));
@@ -1146,7 +1146,7 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         $gateway->refunds[$providerRefundId] = new ProviderRefund($providerRefundId, $providerPaymentId,
             'succeeded', (int) $refund['amount_minor'], 'RUB', new \DateTimeImmutable('now'), $refund['id']);
         $receiver = new ReceiveYooKassaWebhook($this->connection,
-            new YooKassaProviderAccountLocator($this->connection), new FakePaymentProviderGateway(),
+            new ProviderAccountLocator($this->connection), new FakePaymentProviderGateway(),
             $this->authoritativeProcessor(), $gateway, $this->refundSubmission($gateway));
         $body = json_encode(['type' => 'notification', 'event' => 'refund.succeeded',
             'object' => ['id' => $providerRefundId]], JSON_THROW_ON_ERROR);
@@ -1154,7 +1154,7 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         $receiver->receive($body, 'application/json', $this->uuid());
         self::assertCount(1, $gateway->getCalls);
         self::assertSame('succeeded', $this->connection->fetchOne('SELECT status FROM commercial.refunds WHERE id=?', [$refund['id']]));
-        (new ReconcileYooKassaRefunds($this->connection,
+        (new ReconcileRefunds($this->connection,
             $this->refundSubmission($gateway)))->reconcile(100, $this->uuid());
         self::assertCount(1, array_filter($gateway->getCalls,
             static fn (array $call): bool => $call[1] === $providerRefundId));
@@ -1464,13 +1464,13 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
     private function requests(): RequestSubscriptionPlanChange
     {
         return new RequestSubscriptionPlanChange($this->connection, new AccountAuthorization($this->connection),
-            new ProrationCalculator(), new ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator()));
+            new ProrationCalculator(), new ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator(), new \ControlPlane\Tests\Support\FakePaymentProviderGateway()));
     }
 
     private function worker(): ProcessScheduledPlanChanges
     {
         return new ProcessScheduledPlanChanges($this->connection, new PlanChangeInvoiceIssuer(),
-            new PaymentCreator($this->settlement()), new ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator()));
+            new PaymentCreator($this->settlement()), new ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator(), new \ControlPlane\Tests\Support\FakePaymentProviderGateway()));
     }
 
     /** @return array<string, mixed>|\stdClass */

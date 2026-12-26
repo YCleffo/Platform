@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Activity\Application;
 
+use App\Activity\Infrastructure\Plugins\QuizActivityPlugin;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
@@ -68,7 +69,8 @@ final readonly class ActivityAttemptService
         }
         $repeatAttemptId = $rawRepeatAttemptId !== null
             ? RealtimeService::assertUuid($rawRepeatAttemptId, 'repeatAttemptId') : null;
-        if ($repeatAttemptId !== null && ($pluginCode !== 'platform-typing' || $assignmentId !== null || $resumeActive || isset($input['config']))) {
+        if ($repeatAttemptId !== null && (!in_array($pluginCode, ['platform-typing', 'platform-cps'], true)
+            || $assignmentId !== null || $resumeActive || isset($input['config']))) {
             throw new HttpError(422, 'invalid_input');
         }
         $plugin = $this->plugins->get($pluginCode);
@@ -224,6 +226,10 @@ final readonly class ActivityAttemptService
                 // Free practice: allow ONLY whitelisted safe participant preference keys declared by plugin
                 $clientCfg = ActivityPayload::assoc($input['config'] ?? null);
                 $safeClientCfg = ActivityPayload::filterParticipantConfig($plugin, $clientCfg);
+                // A CPS goal must never be silently coerced to another duration or click count.
+                if ($pluginCode === 'platform-cps' && ($input['config'] ?? []) !== $safeClientCfg) {
+                    throw new HttpError(422, 'invalid_input');
+                }
                 $mergedCfg = array_merge($cfg, $safeClientCfg);
             }
 
@@ -313,7 +319,7 @@ final readonly class ActivityAttemptService
 
     /**
      * @param array<string, mixed> $input
-     * @return array{saved: bool, revision: int, serverNow: string, remainingSeconds: ?int}
+     * @return array{saved: bool, revision: int, serverNow: string, remainingSeconds: ?int, quiz?:array<string,mixed>}
      */
     public function saveDraft(AuthenticatedIdentity $identity, string $organizationId, string $attemptId, array $input): array
     {
@@ -331,7 +337,7 @@ final readonly class ActivityAttemptService
         $answers = is_array($rawAnswers) ? $rawAnswers : [];
         $telemetry = is_array($rawTelemetry) ? $rawTelemetry : [];
 
-        /** @var array{expired: bool, revision: int, remainingSeconds: int|null} $draftTx */
+        /** @var array{expired: bool, revision: int, remainingSeconds: int|null, quiz?: array<string,mixed>} $draftTx */
         $draftTx = $this->db->transaction(function () use ($identity, $orgId, $attId, $personId, $expectedRev, $answers, $telemetry): array {
             $row = $this->db->createCommand(
                 'SELECT a.state, a.revision, a.expires_at, a.assignment_id::text AS "assignmentId",
@@ -340,7 +346,7 @@ final readonly class ActivityAttemptService
                         i.plugin_code AS "pluginCode", v.passing_score_percent AS "passingScorePercent",
                         v.auto_publish_results AS "autoPublishResults"
                  FROM activity.attempts a
-                 LEFT JOIN activity.items i ON i.id = a.activity_id
+                 JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
                  LEFT JOIN activity.versions v ON v.id = a.version_id
                  WHERE a.id = CAST(:id AS uuid) AND a.organization_id = CAST(:org AS uuid) AND a.participant_person_id = CAST(:person AS uuid)
                  FOR UPDATE OF a',
@@ -350,10 +356,15 @@ final readonly class ActivityAttemptService
             if (!is_array($row)) {
                 throw new HttpError(404, 'attempt_not_found');
             }
+            $this->access->availability->lockEnabled($orgId, (string) $row['pluginCode']);
             if ((string) $row['state'] !== 'IN_PROGRESS') {
                 throw new HttpError(409, 'attempt_not_editable');
             }
             $this->access->assertAttemptAssignmentAccess($identity, $orgId, $row['assignmentId'] ?? null);
+            $plugin = $this->plugins->get((string) $row['pluginCode']);
+            if (!in_array('supportsDrafts', $plugin->capabilities(), true)) {
+                throw new HttpError(422, 'invalid_input');
+            }
             if ($this->rows->expireLockedAttemptIfOverdue($orgId, $attId, $personId, $row)) {
                 return ['expired' => true, 'revision' => 0, 'remainingSeconds' => 0];
             }
@@ -361,6 +372,13 @@ final readonly class ActivityAttemptService
             if ($expectedRev !== $currentRev) {
                 throw new HttpError(409, 'revision_conflict');
             }
+            $progress = $plugin instanceof QuizActivityPlugin
+                ? $plugin->checkpoint(
+                    ActivityPayload::decodeObject((string) $row['exJson']),
+                    ActivityPayload::decodeObject((string) $row['ansJson']),
+                    $answers,
+                )
+                : null;
             $newRev = $currentRev + 1;
             $this->db->createCommand(
                 'UPDATE activity.attempts SET answers = CAST(:ans AS jsonb), telemetry = CAST(:tel AS jsonb), revision = :rev, updated_at = now()
@@ -373,19 +391,24 @@ final readonly class ActivityAttemptService
                 ],
             )->execute();
             $remaining = ActivityAttemptDeadline::fromStorage($row['expires_at'] ?? null)->remainingSeconds(time());
-            return ['expired' => false, 'revision' => $newRev, 'remainingSeconds' => $remaining];
+            return ['expired' => false, 'revision' => $newRev, 'remainingSeconds' => $remaining,
+                ...($progress === null ? [] : ['quiz' => $progress])];
         });
 
         if ($draftTx['expired']) {
             throw new HttpError(409, 'attempt_expired');
         }
 
-        return [
+        $result = [
             'saved' => true,
             'revision' => $draftTx['revision'],
             'serverNow' => gmdate(DATE_ATOM, time()),
             'remainingSeconds' => $draftTx['remainingSeconds'],
         ];
+        if (isset($draftTx['quiz'])) {
+            $result['quiz'] = $draftTx['quiz'];
+        }
+        return $result;
     }
 
     /**
@@ -495,6 +518,7 @@ final readonly class ActivityAttemptService
         if (!is_array($row)) {
             throw new HttpError(404, 'attempt_not_found');
         }
+        $this->access->availability->assertEnabled($orgId, (string) $row['pluginCode']);
 
         $participantId = (string) $row['participantPersonId'];
         $assignmentId = is_string($row['assignmentId']) && $row['assignmentId'] !== '' ? $row['assignmentId'] : null;
@@ -535,6 +559,14 @@ final readonly class ActivityAttemptService
 
         $exercise = ActivityPayload::decodeObject((string) ($row['exJson'] ?? '{}'));
         $evaluation = ActivityPayload::decodeObject((string) ($row['evJson'] ?? '{}'));
+        if ($row['pluginCode'] === QuizActivityPlugin::CODE
+            && ($state === 'IN_PROGRESS' || $resultsPublishedAt !== null || $isAuthorOrReviewer)) {
+            $plugin = $this->plugins->get(QuizActivityPlugin::CODE);
+            if ($plugin instanceof QuizActivityPlugin) {
+                $saved = ActivityPayload::decodeObject((string) $row['ansJson']);
+                $row['quiz'] = $plugin->progress($exercise, ActivityPayload::assoc($saved['answers'] ?? $saved));
+            }
+        }
 
         if (!$isAuthorOrReviewer && $resultsPublishedAt === null && in_array($state, ['PENDING_REVIEW', 'EVALUATED', 'COMPLETED', 'EXPIRED'], true)) {
             $row['rawScore'] = null;

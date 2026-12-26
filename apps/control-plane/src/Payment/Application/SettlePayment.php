@@ -9,7 +9,6 @@ use ControlPlane\Billing\Application\RenewalCollectionLifecycle;
 use ControlPlane\Subscription\Application\ActivateSubscription;
 use ControlPlane\Subscription\Application\AdvanceSubscriptionPeriod;
 use ControlPlane\Subscription\Application\ApplySubscriptionPlanChange;
-use ControlPlane\Subscription\Application\SubscriptionPeriodCalculator;
 use Doctrine\DBAL\Connection;
 
 final readonly class SettlePayment
@@ -61,7 +60,7 @@ final readonly class SettlePayment
         if ($invoice['billing_reason'] === 'subscription_create') {
             $planChangeId = $connection->fetchOne('SELECT id FROM commercial.subscription_plan_changes WHERE invoice_id = ?', [$invoice['id']]);
             if (is_string($planChangeId)) {
-                ($this->planChanges ?? new ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator()))
+                ($this->planChanges ?? throw new \LogicException('Subscription plan change service is required.'))
                     ->applyInTransaction($connection, $planChangeId, $settlementInstant, $correlationId);
             } else {
                 $databaseNow = $connection->fetchOne('SELECT now()::text');

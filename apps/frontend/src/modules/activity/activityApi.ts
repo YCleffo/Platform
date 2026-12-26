@@ -1,6 +1,17 @@
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 
+export interface ActivityModule {
+  code: string;
+  available: boolean;
+  enabled: boolean;
+}
+
+export interface ActivityModules {
+  items: ActivityModule[];
+  canManage: boolean;
+}
+
 export interface ActivityPluginDescriptor {
   code: string;
   version: number;
@@ -9,6 +20,14 @@ export interface ActivityPluginDescriptor {
   capabilities: string[];
   configSchema: Record<string, unknown>;
   defaultConfig: Record<string, unknown>;
+}
+
+export interface CpsResult {
+  mode: 'time' | 'clicks';
+  target: number;
+  clicks: number;
+  elapsedMs: number;
+  cps: number;
 }
 
 export interface ActivityAnalytics {
@@ -24,6 +43,7 @@ export interface ActivityAnalytics {
     typingBestAccuracy?: number | null;
     typingAverageWpm?: number | null;
     typingBestConsistency?: number | null;
+    cpsRecords?: CpsResult[];
   };
   recentAttempts: Array<Record<string, unknown>>;
 }
@@ -65,6 +85,18 @@ export interface ActivityItem {
   avgScore?: number | null;
 }
 
+export interface QuizChoice {
+  team: number | null;
+  optionId: string | null;
+}
+
+export interface QuizProgress {
+  started: boolean;
+  teams: string[];
+  scores: number[];
+  played: Array<QuizChoice & { questionId: string; correct: boolean; points: number }>;
+}
+
 export interface ActivityAttempt {
   id: string;
   activityId: string;
@@ -88,6 +120,7 @@ export interface ActivityAttempt {
   config: Record<string, unknown>;
   exercise: Record<string, unknown>;
   answers: Record<string, unknown>;
+  quiz?: QuizProgress;
   telemetry: Record<string, unknown>;
   evaluation: {
     rawScore?: number;
@@ -180,7 +213,30 @@ export interface QuestionImportResult {
 }
 
 export const activityApi = {
-  async listPlugins(organizationId: string, signal?: AbortSignal): Promise<{ items: ActivityPluginDescriptor[] }> {
+  async listModules(organizationId: string, signal?: AbortSignal): Promise<ActivityModules> {
+    return coreAdminHttp.request('/activity/modules', {
+      method: 'GET',
+      headers: organizationHeaders(organizationId),
+      signal,
+    });
+  },
+
+  async setModule(
+    organizationId: string,
+    code: string,
+    enabled: boolean,
+  ): Promise<ActivityModules> {
+    return coreAdminHttp.request(`/activity/modules/${encodeURIComponent(code)}`, {
+      method: 'PUT',
+      headers: organizationHeaders(organizationId),
+      body: { enabled },
+    });
+  },
+
+  async listPlugins(
+    organizationId: string,
+    signal?: AbortSignal,
+  ): Promise<{ items: ActivityPluginDescriptor[] }> {
     return coreAdminHttp.request('/activity/plugins', {
       method: 'GET',
       headers: organizationHeaders(organizationId),
@@ -331,6 +387,7 @@ export const activityApi = {
   ): Promise<{
     saved: boolean;
     revision: number;
+    quiz?: QuizProgress;
     serverNow?: string;
     remainingSeconds?: number | null;
   }> {

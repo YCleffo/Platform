@@ -10,6 +10,7 @@ import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppToast from '@/shared/ui/feedback/AppToast.vue';
 import WorkspaceShellOverlays from '@/modules/workspace/WorkspaceShellOverlays.vue';
 import UndoToastHost from '@/modules/workspace/UndoToastHost.vue';
+import SiteAnalyticsConsent from '@/modules/commercial/analytics/SiteAnalyticsConsent.vue';
 
 const auth = useAuthStore();
 const core = useAdminAuthStore();
@@ -17,6 +18,15 @@ const session = usePlatformSession();
 const route = useRoute();
 const router = useRouter();
 const retrying = ref(false);
+const analyticsPage = computed(() => {
+  if (session.hasPersonalAccount || core.isAuthenticated) return '';
+  if (route.name === 'catalog') return '/';
+  if (route.name === 'plans') return '/plans';
+  if (route.name === 'plan-detail' && /^[a-zA-Z0-9._-]{1,120}$/.test(String(route.params.code))) {
+    return `/plans/${String(route.params.code)}`;
+  }
+  return '';
+});
 const needsWorkspace = computed(
   () => route.meta.requiresAdminAuth || route.meta.requiresEducationAuth,
 );
@@ -90,6 +100,10 @@ async function retrySession(): Promise<void> {
     </AppErrorState>
   </AuthLayout>
   <RouterView v-else />
+  <SiteAnalyticsConsent
+    v-if="analyticsPage && !restoreFailed"
+    :page="analyticsPage"
+  />
   <WorkspaceShellOverlays v-if="!session.restoreBlocked" />
   <AppToast>
     <UndoToastHost />

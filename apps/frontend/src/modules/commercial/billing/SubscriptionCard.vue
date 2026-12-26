@@ -21,6 +21,7 @@ import {
 const props = defineProps<{
   subscription: Subscription;
   canManage: boolean;
+  checkoutAvailable: boolean;
   actionBusy: boolean;
 }>();
 
@@ -167,6 +168,7 @@ function statusLabel(status: string): string {
             canManage
           "
           size="s"
+          :disabled="!checkoutAvailable"
           :loading="actionBusy"
           @click="emit('continue-payment', subscription.renewal.payment_id)"
         >
@@ -179,6 +181,7 @@ function statusLabel(status: string): string {
             canManage
           "
           size="s"
+          :disabled="!checkoutAvailable"
           :loading="actionBusy"
           @click="emit('pay-invoice', subscription.renewal.invoice_id)"
         >

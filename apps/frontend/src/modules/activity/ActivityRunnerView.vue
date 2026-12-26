@@ -21,7 +21,7 @@ import {
   type ActivityFinishedResult,
 } from './activityApi';
 import { actT, attemptStateLabel } from './activityI18n';
-import { useActivityAccess } from './activityAccess';
+import { useActivityAccess, useActivityModuleChanges } from './activityAccess';
 import { createAttemptTabSync } from './attemptTabSync';
 import {
   loadLocalDraft,
@@ -31,6 +31,7 @@ import {
   saveLocalDraft,
 } from './draftStorage';
 import ActivityRunnerStage from './ActivityRunnerStage.vue';
+import { hasPracticeHistory } from './activityRunnerPlugins';
 import { isActiveAttempt, useActivityCountdown } from './useActivityCountdown';
 
 const { locale } = i18n.global;
@@ -73,10 +74,10 @@ const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
 const currentSubmission = ref<Record<string, unknown>>({});
 const initialAnswers = ref<Record<string, unknown>>({});
 const currentTelemetry = ref<Record<string, unknown>>({});
-const typingHistory = ref<Array<Record<string, unknown>>>([]);
-const typingSummary = ref<ActivityAnalytics['summary'] | null>(null);
-const typingHistoryError = ref(false);
-const typingHistoryLoading = ref(false);
+const practiceHistory = ref<Array<Record<string, unknown>>>([]);
+const practiceSummary = ref<ActivityAnalytics['summary'] | null>(null);
+const practiceHistoryError = ref(false);
+const practiceHistoryLoading = ref(false);
 let historyGeneration = 0;
 let reads: AbortController | undefined;
 let historyRequest: AbortController | undefined;
@@ -88,6 +89,7 @@ let unsubRealtime: (() => void) | null = null;
 let submitIdempotencyKey: string | null = null;
 let generation = 0;
 let finishedRevision: number | null = null;
+let disabledModule: string | null = null;
 const tabSync = createAttemptTabSync((attemptId) => {
   saveState.value = 'conflict';
   void syncAttemptStateFromServer(attemptId).catch(reportSyncFailure);
@@ -137,6 +139,9 @@ const { secondsLeft, formattedTimeLeft, isDeadlineReached } = countdown;
 const isReadonly = computed(
   () => attempt.value !== null && (!isActiveAttempt(attempt.value) || isDeadlineReached.value),
 );
+const canSaveDraft = computed(
+  () => attempt.value && !isReadonly.value && attempt.value.pluginCode !== 'platform-cps',
+);
 
 function emitFinishedIfFinalized(att: ActivityAttempt): void {
   if (
@@ -158,8 +163,24 @@ function emitFinishedIfFinalized(att: ActivityAttempt): void {
 }
 
 function reportSyncFailure(error: unknown): void {
+  if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+    disabledModule = error.code === 'module_unavailable' ? (attempt.value?.pluginCode ?? '') : null;
+    clearAttemptResources();
+    generation++;
+    attempt.value = null;
+    currentSubmission.value = {};
+    currentTelemetry.value = {};
+    initialAnswers.value = {};
+    practiceHistory.value = [];
+    practiceSummary.value = null;
+    loadFailure.value = resolvePageErrorKind(error);
+    submitting.value = false;
+  }
   saveState.value = navigator.onLine ? 'error' : 'offline';
-  errorMsg.value = resolveErrorMessage(error, actT('saveError'));
+  errorMsg.value =
+    disabledModule === null
+      ? resolveErrorMessage(error, actT('saveError'))
+      : actT('activityUnavailable');
 }
 
 async function syncAttemptStateFromServer(attId: string): Promise<void> {
@@ -181,6 +202,11 @@ async function syncAttemptStateFromServer(attId: string): Promise<void> {
   attempt.value = fresh;
   countdown.syncMonotonicDeadline(fresh);
   restoreSubmission(fresh);
+  if (fresh.pluginCode === 'platform-quiz') {
+    draftDirty = false;
+    saveState.value = 'saved';
+    errorMsg.value = '';
+  }
   if (!isActiveAttempt(fresh) && personId.value) {
     void clearAttemptDraft(
       orgId.value,
@@ -189,7 +215,7 @@ async function syncAttemptStateFromServer(attId: string): Promise<void> {
       fresh.id,
       fresh.assignmentId ?? undefined,
     );
-    if (fresh.pluginCode === 'platform-typing') void refreshTypingHistory();
+    if (hasPracticeHistory(fresh.pluginCode)) void refreshPracticeHistory();
     emitFinishedIfFinalized(fresh);
   }
 }
@@ -212,6 +238,7 @@ async function initAttempt(
   repeatAttemptId?: string,
 ): Promise<void> {
   const operation = ++generation;
+  disabledModule = null;
   const restarting = Boolean(restartConfig || repeatAttemptId);
   const selectedAttemptId = restarting ? undefined : resolvedAttemptId.value;
   const activityId = props.activityId ?? attempt.value?.activityId;
@@ -228,10 +255,10 @@ async function initAttempt(
   errorMsg.value = '';
   loadFailure.value = undefined;
   statusMsg.value = '';
-  typingHistory.value = [];
-  typingSummary.value = null;
-  typingHistoryError.value = false;
-  typingHistoryLoading.value = false;
+  practiceHistory.value = [];
+  practiceSummary.value = null;
+  practiceHistoryError.value = false;
+  practiceHistoryLoading.value = false;
   attempt.value = null;
   orgId.value = '';
   personId.value = '';
@@ -265,7 +292,11 @@ async function initAttempt(
           if (isActiveAttempt(stored)) current = stored;
         } catch (error) {
           if (operation !== generation) return;
-          if (!(error instanceof ApiError && error.status === 404)) throw error;
+          if (
+            !(error instanceof ApiError && error.status === 404) ||
+            error.code === 'module_unavailable'
+          )
+            throw error;
         }
         if (operation !== generation) return;
         if (!current)
@@ -294,7 +325,7 @@ async function initAttempt(
       throw new Error(actT('loadError'));
     }
     const local =
-      person && isActiveAttempt(current)
+      person && isActiveAttempt(current) && current.pluginCode !== 'platform-quiz'
         ? await loadLocalDraft(activeOrganization, person, current.id)
         : null;
     if (operation !== generation) return;
@@ -351,11 +382,14 @@ async function initAttempt(
       }
     }
     countdown.start();
-    if (current.pluginCode === 'platform-typing') void refreshTypingHistory();
+    if (hasPracticeHistory(current.pluginCode)) void refreshPracticeHistory();
   } catch (error) {
     if (operation === generation) {
       loadFailure.value = resolvePageErrorKind(error);
-      errorMsg.value = resolveErrorMessage(error, actT('loadError'));
+      if (error instanceof ApiError && error.code === 'module_unavailable') {
+        disabledModule = '';
+        errorMsg.value = actT('activityUnavailable');
+      } else errorMsg.value = resolveErrorMessage(error, actT('loadError'));
     }
   } finally {
     if (operation === generation) loading.value = false;
@@ -385,6 +419,25 @@ watch(
   },
 );
 
+useActivityModuleChanges(organization, (code, enabled) => {
+  const current = attempt.value;
+  if (!current) {
+    if (
+      disabledModule !== null &&
+      enabled !== false &&
+      (!code || !disabledModule || code === disabledModule)
+    )
+      void initAttempt();
+    return;
+  }
+  if ((code && current.pluginCode !== code) || enabled === true) return;
+  if (enabled === false) {
+    reportSyncFailure(new ApiError(404, 'module_unavailable', actT('activityUnavailable')));
+  } else {
+    void syncAttemptStateFromServer(current.id).catch(reportSyncFailure);
+  }
+});
+
 function queueDraftSave(): void {
   if (autosaveTimer) clearTimeout(autosaveTimer);
   autosaveTimer = setTimeout(() => {
@@ -399,10 +452,15 @@ function onSubmissionUpdate(
 ): void {
   const current = attempt.value;
   if (!current || isReadonly.value || !orgId.value || submitting.value) return;
+  if (current.pluginCode === 'platform-quiz' && (draftDirty || draftInFlight)) return;
   currentSubmission.value = submission;
   currentTelemetry.value = telemetry;
   draftDirty = true;
 
+  if (current.pluginCode === 'platform-quiz') {
+    void saveDraftNow();
+    return;
+  }
   if (personId.value) {
     void saveLocalDraft(
       orgId.value,
@@ -421,13 +479,15 @@ function onSubmissionUpdate(
 
 async function saveDraftNow(): Promise<void> {
   const current = attempt.value;
-  if (!current || isReadonly.value || submitting.value || draftInFlight) return;
+  if (!current || !canSaveDraft.value || submitting.value || draftInFlight) return;
+  if (current.pluginCode === 'platform-quiz' && !draftDirty) return;
   if (!isOnline.value) {
     saveState.value = 'offline';
     return;
   }
   const operation = generation;
   draftDirty = false;
+  errorMsg.value = '';
   saveState.value = 'saving';
   const run = (async () => {
     try {
@@ -439,7 +499,15 @@ async function saveDraftNow(): Promise<void> {
       if (operation !== generation || !attempt.value || response.revision < attempt.value.revision)
         return;
 
+      if (current.pluginCode === 'platform-quiz' && !response.quiz) {
+        await syncAttemptStateFromServer(current.id);
+        return;
+      }
       attempt.value.revision = response.revision;
+      if (current.pluginCode === 'platform-quiz') {
+        attempt.value.quiz = response.quiz;
+        attempt.value.answers = answerPayload(currentSubmission.value);
+      }
       if (response.remainingSeconds !== undefined || response.serverNow) {
         countdown.syncMonotonicDeadline({
           state: attempt.value.state,
@@ -463,6 +531,7 @@ async function saveDraftNow(): Promise<void> {
       if (draftDirty && !submitting.value) queueDraftSave();
     } catch (error) {
       if (operation !== generation) return;
+      if (current.pluginCode === 'platform-quiz') draftDirty = true;
       if (
         error instanceof ApiError &&
         error.status === 409 &&
@@ -475,6 +544,7 @@ async function saveDraftNow(): Promise<void> {
           return;
         }
         if (operation !== generation) return;
+        if (current.pluginCode === 'platform-quiz') return;
         if (error.code === 'revision_conflict') {
           saveState.value = 'conflict';
           statusMsg.value = actT('multiTabConflict');
@@ -541,8 +611,8 @@ async function submitNow(
         attempt.value.assignmentId ?? undefined,
       );
     }
-    if (attempt.value.pluginCode === 'platform-typing') {
-      void refreshTypingHistory();
+    if (hasPracticeHistory(attempt.value.pluginCode)) {
+      void refreshPracticeHistory();
     }
     emitFinishedIfFinalized(attempt.value);
   } catch (err) {
@@ -557,6 +627,10 @@ async function submitNow(
         return;
       }
     }
+    if (err instanceof ApiError && [401, 403, 404].includes(err.status)) {
+      reportSyncFailure(err);
+      return;
+    }
     errorMsg.value = resolveErrorMessage(err, actT('submitError'));
   } finally {
     if (operation === generation) submitting.value = false;
@@ -566,6 +640,10 @@ async function submitNow(
 function handleOnline(): void {
   isOnline.value = true;
   if (saveState.value === 'offline' || saveState.value === 'error') {
+    if (attempt.value?.pluginCode === 'platform-quiz' && !draftDirty) {
+      saveState.value = 'idle';
+      return;
+    }
     void saveDraftNow();
   }
 }
@@ -575,36 +653,37 @@ function handleOffline(): void {
   saveState.value = 'offline';
 }
 
-async function refreshTypingHistory(): Promise<void> {
-  if (!orgId.value) return;
+async function refreshPracticeHistory(): Promise<void> {
+  const current = attempt.value;
+  if (!orgId.value || !current || !hasPracticeHistory(current.pluginCode)) return;
   const operation = generation;
   const request = ++historyGeneration;
   historyRequest?.abort();
   historyRequest = new AbortController();
-  typingHistoryLoading.value = true;
+  practiceHistoryLoading.value = true;
   try {
     const res = await activityApi.analytics(
       orgId.value,
       {
-        pluginCode: 'platform-typing',
-        ...(attempt.value?.participantPersonId &&
-        attempt.value.participantPersonId !== personId.value
-          ? { personId: attempt.value.participantPersonId }
+        pluginCode: current.pluginCode,
+        ...(current.participantPersonId && current.participantPersonId !== personId.value
+          ? { personId: current.participantPersonId }
           : {}),
       },
       historyRequest.signal,
     );
     if (operation !== generation || request !== historyGeneration) return;
-    typingHistory.value = res.recentAttempts.filter((r) =>
+    practiceHistory.value = res.recentAttempts.filter((r) =>
       ['EVALUATED', 'COMPLETED', 'EXPIRED'].includes(String(r.state ?? '')),
     );
-    typingSummary.value = res.summary;
-    typingHistoryError.value = false;
+    practiceSummary.value = res.summary;
+    practiceHistoryError.value = false;
   } catch {
-    if (operation === generation && request === historyGeneration) typingHistoryError.value = true;
+    if (operation === generation && request === historyGeneration)
+      practiceHistoryError.value = true;
   } finally {
     if (operation === generation && request === historyGeneration)
-      typingHistoryLoading.value = false;
+      practiceHistoryLoading.value = false;
   }
 }
 
@@ -638,7 +717,7 @@ async function repeatPractice(): Promise<void> {
   if (
     !current ||
     current.assignmentId ||
-    current.pluginCode !== 'platform-typing' ||
+    !hasPracticeHistory(current.pluginCode) ||
     loading.value ||
     submitting.value
   )
@@ -682,11 +761,11 @@ onBeforeUnmount(() => {
       @retry="initAttempt()"
     />
     <AppErrorState
-      v-if="typingHistoryError"
+      v-if="practiceHistoryError"
       :message="actT('typingHistoryError')"
       retry
       compact
-      @retry="refreshTypingHistory"
+      @retry="refreshPracticeHistory"
     />
 
     <template #header>
@@ -713,11 +792,11 @@ onBeforeUnmount(() => {
           </span>
         </template>
         <template
-          v-if="attempt && (!isReadonly || showClose)"
+          v-if="attempt && (canSaveDraft || showClose)"
           #actions
         >
           <AppButton
-            v-if="!isReadonly"
+            v-if="canSaveDraft && attempt.pluginCode !== 'platform-quiz'"
             size="s"
             variant="secondary"
             @click="saveDraftNow"
@@ -780,7 +859,7 @@ onBeforeUnmount(() => {
       <div
         v-else-if="
           (attempt.state === 'EVALUATED' || attempt.state === 'COMPLETED') &&
-          attempt.pluginCode !== 'platform-typing' &&
+          !hasPracticeHistory(attempt.pluginCode) &&
           attempt.percentage !== null
         "
         class="uact-result"
@@ -801,10 +880,10 @@ onBeforeUnmount(() => {
         :save-state="saveState"
         :is-online="isOnline"
         :submitting="submitting"
-        :typing-history="typingHistory"
-        :typing-summary="typingSummary"
-        :typing-history-loading="typingHistoryLoading"
-        :typing-history-error="typingHistoryError"
+        :practice-history="practiceHistory"
+        :practice-summary="practiceSummary"
+        :practice-history-loading="practiceHistoryLoading"
+        :practice-history-error="practiceHistoryError"
         @update:submission="onSubmissionUpdate"
         @submit="submitNow"
         @restart="restartPractice"

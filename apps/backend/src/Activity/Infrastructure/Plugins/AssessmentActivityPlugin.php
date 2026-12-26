@@ -376,7 +376,7 @@ final class AssessmentActivityPlugin implements ActivityPluginInterface
      *
      * @param array<array-key, mixed> $questions
      */
-    public static function validateQuestions(array $questions): void
+    public static function validateQuestions(array $questions, int $maxPoints = 100): void
     {
         if ($questions === []) {
             throw new HttpError(422, 'empty_assessment_questions');
@@ -420,7 +420,7 @@ final class AssessmentActivityPlugin implements ActivityPluginInterface
             }
 
             $pts = $q['points'] ?? $q['defaultPoints'] ?? 1;
-            if (!is_numeric($pts) || (int) $pts < 1 || (int) $pts > 100) {
+            if (!is_numeric($pts) || (int) $pts < 1 || (int) $pts > $maxPoints) {
                 throw new HttpError(422, 'invalid_question_points');
             }
 

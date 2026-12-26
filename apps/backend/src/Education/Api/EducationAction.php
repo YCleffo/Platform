@@ -54,7 +54,7 @@ final readonly class EducationAction
                 'group_links', 'link_group', 'unlink_group', 'group_scheduled_lessons', 'group_attendance',
                 'group_journal', 'student', 'student_attendance', 'student_results', 'student_progress',
                 'invite_student', 'revoke_student_account' => 'education.people.manage',
-                'create_lesson', 'update_lesson', 'complete_lesson', 'cancel_lesson', 'create_event',
+                'create_lesson', 'update_lesson', 'complete_lesson', 'cancel_lesson', 'create_event', 'move_note',
                 'mark_attendance', 'save_lesson_report', 'save_lesson_result' => 'education.schedule.manage',
                 'upload_file', 'file_download', 'files', 'materials', 'delete_file' => 'education.files.manage',
                 'activities_assign', 'activity_assignments', 'group_activity_results', 'activity_catalog', 'group_activity_progress', 'revoke_activity_attempt' => 'education.activities.manage',

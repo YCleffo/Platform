@@ -6759,6 +6759,18 @@
           "generated": "",
           "type_name": "varchar",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "note_text",
+          "type": "character varying(4000)",
+          "comment": null,
+          "default": "''::character varying",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -6852,7 +6864,7 @@
           "on_delete": " ",
           "on_update": " ",
           "deferrable": false,
-          "definition": "CHECK (kind::text = ANY (ARRAY['meeting'::character varying, 'birthday'::character varying, 'other'::character varying]::text[]))",
+          "definition": "CHECK (kind::text = ANY (ARRAY['meeting'::character varying, 'birthday'::character varying, 'other'::character varying, 'note'::character varying]::text[]))",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -6883,6 +6895,37 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL location",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "events_note_text_check",
+          "columns": [
+            "kind",
+            "note_text"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (kind::text = 'note'::text OR note_text::text = ''::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "events_note_text_not_null",
+          "columns": [
+            "note_text"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL note_text",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -20326,7 +20369,7 @@
       "definition": "CREATE OR REPLACE FUNCTION education.parent_account_identity()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF NOT EXISTS(SELECT 1 FROM core.accounts a WHERE a.id=NEW.account_id AND a.person_id=NEW.guardian_person_id AND a.account_type='human')\n THEN RAISE EXCEPTION 'Parent account person mismatch' USING ERRCODE='23514'; END IF;\n RETURN NEW;\nEND $function$\n"
     }
   ],
-  "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
+  "server_version": "18.3",
   "external_tables": [
     {
       "rls": false,
@@ -23097,9 +23140,9 @@
     "023_activity_journal_adapter.sql",
     "023a_question_bank_archive.sql",
     "024_homework_activity_consolidation.sql",
-    "025a_reconcile_chat_history.sql",
     "025_workspace_and_homework_integrity.sql",
     "025_zz_preserve_legacy_chat_room_creation.sql",
+    "025a_reconcile_chat_history.sql",
     "026_archive_imported_deleted_organization_notices.sql",
     "026_reconcile_notifications.sql",
     "027_activity_result_revision_source.sql",
@@ -23109,7 +23152,8 @@
     "031_group_links.sql",
     "032_legacy_activity_teacher_permissions.sql",
     "033_verify_activity_projections.sql",
-    "034_activity_privacy_history.sql"
+    "034_activity_privacy_history.sql",
+    "035_calendar_notes.sql"
   ],
   "migration_sources": [
     {
@@ -23263,6 +23307,10 @@
     {
       "path": "apps/backend/migrations/education/034_activity_privacy_history.sql",
       "sha256": "17ebd2198eaa27a757a3c67653c2dc07102322a2eda12a4446831c493f9798d0"
+    },
+    {
+      "path": "apps/backend/migrations/education/035_calendar_notes.sql",
+      "sha256": "493ea58bf3893bd9cc24c95d6fbc3bf96fa73f3e6ec8cdb35fc549645b084611"
     }
   ]
 }

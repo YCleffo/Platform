@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Activity\Application;
 
+use App\Core\Audit\Application\AuditWriter;
+use App\Core\Audit\Application\WriteAuditEventCommand;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Activity\Infrastructure\Plugins\QuizActivityPlugin;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
+use Closure;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /**
@@ -14,18 +18,84 @@ use Yiisoft\Db\Connection\ConnectionInterface;
  */
 final readonly class ActivityPluginCatalogService
 {
+    /** @param Closure(string):void $cancelMafia */
     public function __construct(
         private ConnectionInterface $db,
         private ActivityAccess $access,
         private ActivityPluginRegistry $plugins,
         private ActivityAuthoringService $authoring,
+        private RealtimeService $realtime,
+        private AuditWriter $audit,
+        private Closure $cancelMafia,
     ) {}
 
     /** @return array{items: list<array<string, mixed>>} */
     public function listPlugins(AuthenticatedIdentity $identity, string $organizationId): array
     {
         $this->access->assertAccess($identity, $organizationId, 'activity.use');
-        return ['items' => $this->plugins->describeAll()];
+        $allowed = $this->access->availability->enabledCodes($organizationId);
+        return ['items' => array_values(array_filter(
+            $this->plugins->describeAll(),
+            static fn(array $plugin): bool => in_array($plugin['code'], $allowed, true),
+        ))];
+    }
+
+    /** @return array{items:list<array{code:string,enabled:bool,available:bool}>,canManage:bool} */
+    public function listModules(AuthenticatedIdentity $identity, string $organizationId): array
+    {
+        $this->access->assertAccess($identity, $organizationId, 'activity.use');
+        return [
+            'items' => $this->access->availability->modules($organizationId),
+            'canManage' => $this->access->canManageModules($identity->accountId),
+        ];
+    }
+
+    /**
+     * @param array<string,mixed> $input
+     * @return array{items:list<array{code:string,enabled:bool,available:bool}>,canManage:bool}
+     */
+    public function setModule(AuthenticatedIdentity $identity, string $organizationId, string $code, array $input): array
+    {
+        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $personId = $this->access->assertAccess($identity, $orgId, 'activity.use');
+        if (!$this->access->canManageModules($identity->accountId)) {
+            throw new HttpError(403, 'access_denied');
+        }
+        if (array_keys($input) !== ['enabled'] || !is_bool($input['enabled'])) {
+            throw new HttpError(422, 'invalid_input');
+        }
+        $enabled = $input['enabled'];
+        $changed = $this->db->transaction(function () use ($identity, $personId, $orgId, $code, $enabled): bool {
+            if (!$this->access->availability->setEnabled($orgId, $code, $enabled, $identity->accountId)) {
+                return false;
+            }
+            if ($code === 'platform-mafia' && !$enabled) {
+                ($this->cancelMafia)($orgId);
+            }
+            $this->audit->write(new WriteAuditEventCommand(
+                actorType: 'account',
+                actorAccountId: $identity->accountId,
+                action: 'activity.module_changed',
+                resourceType: 'activity.module',
+                resourceId: $orgId,
+                metadata: ['organizationId' => $orgId, 'code' => $code, 'enabled' => $enabled],
+            ));
+            $this->realtime->publish(
+                organizationId: $orgId,
+                channel: 'org:' . $orgId,
+                eventType: 'activity.modules.changed',
+                payload: ['code' => $code, 'enabled' => $enabled],
+                actorAccountId: $identity->accountId,
+                actorPersonId: $personId,
+                aggregateType: 'activity_module',
+                aggregateId: $code,
+            );
+            return true;
+        });
+        if ($changed) {
+            $this->realtime->relayCommittedPending(50);
+        }
+        return $this->listModules($identity, $orgId);
     }
 
     /** @return array<string, mixed> */
@@ -47,15 +117,22 @@ final readonly class ActivityPluginCatalogService
             throw new HttpError(404, 'plugin_not_found');
         }
         $plugin = $this->plugins->get($pluginCode);
+        if ($plugin instanceof QuizActivityPlugin) {
+            $this->access->availability->assertEnabled($orgId, $pluginCode);
+            // A quiz must have an authored, published board, even in open practice.
+            throw new HttpError(422, 'quiz_requires_questions');
+        }
 
         $defaultCfg = $plugin->defaultConfig();
         if (!isset($defaultCfg['revealAnswersPolicy'])) {
             $defaultCfg['revealAnswersPolicy'] = 'immediate';
         }
         $title = $pluginCode === 'platform-typing' ? 'Typing Arena' : $plugin->title();
-        $description = $pluginCode === 'platform-typing'
-            ? 'Universal Monkeytype-grade touch typing trainer'
-            : ('Canonical ' . $plugin->title() . ' activity');
+        $description = match ($pluginCode) {
+            'platform-typing' => 'Universal Monkeytype-grade touch typing trainer',
+            'platform-cps' => '',
+            default => 'Canonical ' . $plugin->title() . ' activity',
+        };
         $tags = json_encode([$plugin->category(), $pluginCode], JSON_THROW_ON_ERROR);
         $timeLimit = isset($defaultCfg['timeLimitSeconds']) && is_int($defaultCfg['timeLimitSeconds'])
             ? $defaultCfg['timeLimitSeconds']
@@ -76,6 +153,7 @@ final readonly class ActivityPluginCatalogService
             $timeLimit,
             $passing,
         ): string {
+            $this->access->availability->lockEnabled($orgId, $pluginCode);
             $this->db->createCommand(
                 'SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))',
                 [':key' => 'activity.bootstrap:' . $orgId . ':' . $pluginCode],

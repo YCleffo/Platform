@@ -34,6 +34,7 @@ final readonly class ActivityDashboardProvider implements DashboardProviderInter
 
     public function provide(DashboardContext $context): array
     {
+        $allowed = $this->access->availability->enabledCodes($context->organizationId);
         $rows = $this->db->createCommand(
             "SELECT i.id::text, i.plugin_code AS \"pluginCode\", i.author_person_id::text AS \"authorPersonId\",
                     i.title, i.status, i.visibility, i.updated_at::text AS \"updatedAt\",
@@ -50,6 +51,9 @@ final readonly class ActivityDashboardProvider implements DashboardProviderInter
         $visibleActivities = [];
         /** @var array<string, mixed> $row */
         foreach ($rows as $row) {
+            if (!in_array($row['pluginCode'], $allowed, true)) {
+                continue;
+            }
             $row['config'] = ActivityPayload::decodeObject((string) ($row['configJson'] ?? '{}'));
             if (!$this->access->policy()->canAccessActivity($context->identity, $context->organizationId, $row)) {
                 continue;
@@ -67,7 +71,7 @@ final readonly class ActivityDashboardProvider implements DashboardProviderInter
                     a.target_id::text AS \"targetId\", a.assigned_by_person_id::text AS \"assignedByPersonId\",
                     a.due_at::text AS \"dueAt\", a.status, i.title AS \"activityTitle\",
                     i.author_person_id::text AS \"authorPersonId\", i.status AS \"activityStatus\",
-                    i.visibility, v.config::text AS \"configJson\"
+                    i.visibility, i.plugin_code AS \"pluginCode\", v.config::text AS \"configJson\"
              FROM activity.assignments a
              JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
              LEFT JOIN activity.versions v ON v.id = i.active_version_id AND v.activity_id = i.id
@@ -82,6 +86,9 @@ final readonly class ActivityDashboardProvider implements DashboardProviderInter
 
         $visibleAssignments = [];
         foreach ($this->access->viewableAssignments($context->identity, $context->organizationId, $assignmentRows) as $ar) {
+            if (!in_array($ar['pluginCode'], $allowed, true)) {
+                continue;
+            }
             if (!$this->access->policy()->canAccessActivity($context->identity, $context->organizationId, [
                 'id' => $ar['activityId'],
                 'authorPersonId' => $ar['authorPersonId'],
@@ -91,7 +98,7 @@ final readonly class ActivityDashboardProvider implements DashboardProviderInter
             ])) {
                 continue;
             }
-            unset($ar['authorPersonId'], $ar['activityStatus'], $ar['visibility'], $ar['configJson']);
+            unset($ar['authorPersonId'], $ar['activityStatus'], $ar['visibility'], $ar['pluginCode'], $ar['configJson']);
             $visibleAssignments[] = $ar;
             if (count($visibleAssignments) >= 5) {
                 break;
@@ -99,7 +106,7 @@ final readonly class ActivityDashboardProvider implements DashboardProviderInter
         }
 
         $quickActions = [];
-        if ($context->hasPermission('activity.create')) {
+        if ($context->hasPermission('activity.create') && array_diff($allowed, ['platform-mafia']) !== []) {
             $quickActions[] = ['key' => 'activity.create', 'label' => 'Create Activity', 'route' => '/activities/studio', 'module' => 'activity'];
         } else {
             $quickActions[] = ['key' => 'activity.list', 'label' => 'Activities', 'route' => '/activities', 'module' => 'activity'];

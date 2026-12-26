@@ -686,9 +686,13 @@ final class WebSocketServer
         $targetAccount = $notificationEvent ? ($payload['targetAccountId'] ?? null) : null;
         $event = RealtimeService::clientEvent($event);
         $workspaceEvent = str_starts_with($eventType, 'workspace.');
+        $activityModuleEvent = in_array($eventType, ['activity.modules.changed', 'activity.mafia.lobbies.changed'], true);
+        if ($activityModuleEvent && $channel !== 'org:' . $org) {
+            return;
+        }
         $requiresResourceAccess = $workspaceEvent || $resource !== null || $notificationEvent || $chatEvent
             || !$isEphemeral || $roomRecipients !== null || str_starts_with($channel, 'activity:')
-            || str_starts_with($channel, 'assessment:');
+            || str_starts_with($channel, 'assessment:') || str_starts_with($channel, 'game:');
         $authorized = [];
         $moduleAllowed = [];
         $resourceAllowed = [];
@@ -731,8 +735,9 @@ final class WebSocketServer
                             continue;
                         }
                     }
-                    if ($authorized[$accessKey] && ($workspaceEvent || $notificationEvent || $chatEvent)) {
+                    if ($authorized[$accessKey] && ($workspaceEvent || $notificationEvent || $chatEvent || $activityModuleEvent)) {
                         $moduleAllowed[$accessKey] ??= (!$workspaceEvent || $this->authorizer->canReceiveWorkspaceEvents($client['accountId']))
+                            && (!$activityModuleEvent || $this->authorizer->canReceiveActivityOrganizationEvents($client['accountId']))
                             && (!$notificationEvent || $this->authorizer->canReceiveNotificationEvents($client['accountId']))
                             && (!$chatEvent || $this->authorizer->canReceiveChatEvents($client['accountId']));
                         if (!$moduleAllowed[$accessKey]) {

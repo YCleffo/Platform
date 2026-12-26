@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { formatNumber, formatUnit } from '@/shared/formatting/number';
-import { activityLabelKey } from '../activityTypes';
+import { activityLabelKey, homeworkActivityCode } from '../activityTypes';
 import { useEducationI18n } from '../i18n';
 import type { HomeworkAssignment } from './api';
 
@@ -13,8 +13,8 @@ const policies = {
   latest: 'education.homeworkLatest',
 } as const;
 const summary = computed(() => {
-  const { activityCode, activityConfig, maxAttempts, attemptPolicy, type } = props.assignment;
-  const code = type === 'typing' ? 'platform-typing' : activityCode;
+  const { activityConfig, maxAttempts, attemptPolicy } = props.assignment;
+  const code = homeworkActivityCode(props.assignment);
   const parts = [t(activityLabelKey(code))];
   if (activityConfig.timeLimitSeconds) {
     parts.push(formatUnit(activityConfig.timeLimitSeconds, 'second', locale.value));

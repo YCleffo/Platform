@@ -148,7 +148,12 @@ export function useMenuPanels(
     const w = panelWidth.value;
     const step = stride(w);
     const total = cascadeWidth(w, count - 1);
-    const x = props.anchorBox ? fieldX : anchorX;
+    const x =
+      props.point && anchorX + w > viewportRight && anchorX - w >= minX
+        ? anchorX - w
+        : props.anchorBox
+          ? fieldX
+          : anchorX;
     const right = x + total <= viewportRight + 0.5;
     const left = x + w - total >= minX - 0.5;
     const origin = props.anchorBox
@@ -168,13 +173,14 @@ export function useMenuPanels(
           parentRow && parentPanel
             ? top + parentRow.getBoundingClientRect().top - parentPanel.getBoundingClientRect().top
             : top;
-      } else if (
-        !props.point &&
-        rect &&
-        top + panelHeight > viewportTop + height - margin &&
-        rect.top - panelHeight - ANCHORED_PANEL_GAP >= viewportTop + margin
-      ) {
-        top = rect.top - panelHeight - ANCHORED_PANEL_GAP;
+      } else if (top + panelHeight > viewportTop + height - margin) {
+        const above = props.point?.y ?? rect?.top;
+        if (
+          above !== undefined &&
+          above - panelHeight - ANCHORED_PANEL_GAP >= viewportTop + margin
+        ) {
+          top = above - panelHeight - ANCHORED_PANEL_GAP;
+        }
       }
       top = Math.max(
         viewportTop + margin,

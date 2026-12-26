@@ -126,6 +126,34 @@ final class WorkspaceTest extends TestCase
         $this->assertError(404, fn() => $this->access->context($this->actor));
     }
 
+    public function testPrivateNotesMoveOnlyWithinOwnerScopeAndPreserveDuration(): void
+    {
+        $values = [
+            'kind' => 'note', 'title' => 'Plan', 'noteText' => "First line\nSecond line",
+            'startsAt' => '2026-03-08T10:00:00Z', 'endsAt' => '2026-03-08T10:30:00Z',
+        ];
+        $note = $this->service->write('create_event', $this->scope, $values);
+        $move = ['previousStartsAt' => $note['startsAt'], 'startsAt' => '2026-03-09T12:15:00Z'];
+        $other = $this->access->scope($this->teacher('Other'), $this->organization, 'education.schedule.manage');
+        $this->assertError(404, fn() => $this->service->write('move_note', $other, $move, $note['id']));
+        $foreign = new Scope($this->id(), $this->scope->accountId, $this->scope->personId, 'en', 'UTC');
+        $this->assertError(404, fn() => $this->service->write('move_note', $foreign, $move, $note['id']));
+        $meeting = $this->service->write('create_event', $this->scope, [
+            'kind' => 'meeting', 'title' => 'Call', 'startsAt' => $values['startsAt'], 'endsAt' => $values['endsAt'],
+        ]);
+        $this->assertError(404, fn() => $this->service->write('move_note', $this->scope, $move, $meeting['id']));
+        $moved = $this->service->write('move_note', $this->scope, $move, $note['id']);
+        self::assertSame($values['noteText'], $moved['noteText']);
+        self::assertSame(strtotime($move['startsAt']), strtotime($moved['startsAt']));
+        self::assertSame(1800, strtotime($moved['endsAt']) - strtotime($moved['startsAt']));
+        self::assertSame($moved, $this->service->write('move_note', $this->scope, $move, $note['id']));
+        $this->assertError(409, fn() => $this->service->write('move_note', $this->scope, [
+            ...$move, 'startsAt' => '2026-03-09T15:00:00Z',
+        ], $note['id']), 'version_conflict');
+        $schedule = $this->service->read('schedule', $this->scope, ['from' => '2026-03-09', 'to' => '2026-03-09']);
+        self::assertSame([$moved], $schedule['events']);
+    }
+
     public function testRealLessonsTimelineAttendanceAndEmptyDay(): void
     {
         self::assertSame([], $this->service->read('timeline', $this->scope, ['date' => '2026-03-08'])['items']);

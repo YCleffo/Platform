@@ -32,11 +32,12 @@ final readonly class RealtimeService
      */
     public static function privateResource(string $eventType, array $payload): ?array
     {
-        $resource = match ($eventType) {
-            'activity.assigned' => ['activity.assignment', 'assignmentId'],
-            'storage.file.changed' => ['storage.file', 'fileId'],
-            'classroom.session.updated' => ['classroom.session', 'sessionId'],
-            'classroom.device.updated' => ['device', 'deviceId'],
+        $resource = match (true) {
+            $eventType === 'activity.assigned' => ['activity.assignment', 'assignmentId'],
+            str_starts_with($eventType, 'activity.attempt.') => ['activity.attempt', 'attemptId'],
+            $eventType === 'storage.file.changed' => ['storage.file', 'fileId'],
+            $eventType === 'classroom.session.updated' => ['classroom.session', 'sessionId'],
+            $eventType === 'classroom.device.updated' => ['device', 'deviceId'],
             default => null,
         };
         if ($resource === null) {
@@ -438,6 +439,7 @@ final readonly class RealtimeService
               AND seq > :sinceSeq
               AND (target_person_ids IS NULL OR target_person_ids @> CAST(:personJson AS jsonb))
               AND (event_type NOT LIKE 'workspace.%' OR :workspaceAllowed = 1)
+              AND (event_type NOT IN ('activity.modules.changed', 'activity.mafia.lobbies.changed') OR :activityAllowed = 1)
               AND (event_type NOT LIKE 'chat.%' OR :chatAllowed = 1)
               AND ((event_type NOT LIKE 'notification.%' AND event_type NOT LIKE 'notifications.%')
                    OR (:notificationsAllowed = 1
@@ -459,6 +461,8 @@ final readonly class RealtimeService
             ':personJson' => json_encode([$personId], JSON_THROW_ON_ERROR),
             ':viewerAccount' => $accountId,
             ':workspaceAllowed' => (int) $this->authorizer->canReceiveWorkspaceEvents($accountId),
+            ':activityAllowed' => (int) (str_starts_with($channel, 'org:')
+                && $this->authorizer->canReceiveActivityOrganizationEvents($accountId)),
             ':chatAllowed' => (int) $chat,
             ':notificationsAllowed' => (int) ($private && $this->authorizer->canReceiveNotificationEvents($accountId)),
             ':visibleRooms' => $private && $chat ? $this->authorizer->visibleRoomList($accountId, $personId, $organizationId) : '{}',
@@ -576,6 +580,11 @@ final readonly class RealtimeService
         $type = $event['eventType'] ?? null;
         $payload = $event['payload'] ?? null;
         if (is_string($type)) {
+            if ($type === 'game.updated' || $type === 'activity.modules.changed') {
+                $event['targetPersonIds'] = null;
+                $event['actorAccountId'] = null;
+                $event['actorPersonId'] = null;
+            }
             if (str_starts_with($type, 'workspace.')) {
                 $event['payload'] = self::workspacePayload($type, is_array($payload) ? $payload : []);
                 $event['actorAccountId'] = null;

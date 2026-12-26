@@ -7,6 +7,9 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { coreAdminSession } from '@/core/admin/session';
 import { i18n, setLocale } from '@/shared/i18n';
 import { educationApi } from '../api';
+import { studentPortalApi, type StudentActivityDefinition } from './api';
+import { realtimeClient } from '@/shared/realtime/realtimeClient';
+import { actT } from '@/modules/activity/activityI18n';
 import { educationRoutes } from '../routes';
 import AppWorkspaceSidebar from '@/app/layouts/AppWorkspaceSidebar.vue';
 import { clearStudentSession, studentSession } from './session';
@@ -27,6 +30,11 @@ vi.mock('@/modules/workspace/useOperationsCenter', () => ({
 
 async function open() {
   const router = createRouter({ history: createMemoryHistory(), routes: educationRoutes });
+  router.addRoute({
+    name: 'universal-activities',
+    path: '/activities',
+    component: () => import('@/modules/activity/ActivityCatalogView.vue'),
+  });
   await router.push('/student/home');
   const wrapper = mount(StudentLayout, {
     global: {
@@ -48,6 +56,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   operations.notificationsAvailable = true;
   operations.contextLoaded = true;
+  operations.availableModules = ['chat', 'notifications'];
   vi.spyOn(educationApi, 'context');
 });
 afterEach(() => {
@@ -56,6 +65,85 @@ afterEach(() => {
   clearStudentSession();
 });
 describe('student layout context', () => {
+  it('shares one catalog per school and ignores a late reply that would reopen a disabled trainer', async () => {
+    coreAdminSession.set({
+      accessToken: 'access',
+      refreshToken: 'refresh',
+      accessExpiresAt: '2099-01-01T00:00:00Z',
+      sessionExpiresAt: '2099-01-01T00:00:00Z',
+      sessionId: 'session',
+    });
+    vi.mocked(educationApi.context).mockResolvedValue({
+      organizations: [
+        { id: 'one', name: 'First', student: true },
+        { id: 'two', name: 'Second', student: true },
+      ],
+      personId: 'person',
+      displayName: 'Student',
+      locale: 'en',
+      timezone: 'UTC',
+    });
+    const typing: StudentActivityDefinition = {
+      id: '00000000-0000-4000-8000-000000000001',
+      code: 'platform-typing',
+      kind: 'typing',
+      name: 'Typing',
+      enabled: true,
+      contractVersion: 1,
+      config: {},
+      metrics: [],
+      requiredPermission: 'education.activities.use',
+    };
+    let reply!: (result: { items: StudentActivityDefinition[] }) => void;
+    const pending = new Promise<{ items: StudentActivityDefinition[] }>((resolve) => {
+      reply = resolve;
+    });
+    const catalog = vi
+      .spyOn(studentPortalApi, 'activities')
+      .mockReturnValueOnce(pending)
+      .mockResolvedValueOnce({
+        items: [
+          { ...typing, enabled: false },
+          { ...typing, code: 'platform-logic', kind: 'web-game', name: 'Logic' },
+        ],
+      });
+    vi.spyOn(realtimeClient, 'subscribe').mockReturnValue(() => {});
+    operations.availableModules = ['activity'];
+    const { wrapper, router } = await open();
+    try {
+      const auth = useAdminAuthStore();
+      auth.status = 'authenticated';
+      auth.identity = {
+        account: { id: 'account', personId: 'person' },
+        sessionId: 'session',
+        roles: [],
+        permissions: ['education.activities.use', 'activity.use'],
+        locale: 'en-US',
+        timezone: 'UTC',
+      };
+      await flushPromises();
+      expect(catalog).toHaveBeenCalledExactlyOnceWith('one', expect.any(AbortSignal));
+      expect(wrapper.find('a[href="/activities"]').exists()).toBe(true);
+      const signal = catalog.mock.calls[0]![1];
+      await router.push('/student/typing/platform-typing?workspaceOrg=two');
+      await flushPromises();
+      expect(signal?.aborted).toBe(true);
+      reply({ items: [typing] });
+      await flushPromises();
+      expect(wrapper.text()).toContain(actT('activityUnavailable'));
+      expect(wrapper.find('router-view-stub').exists()).toBe(false);
+      await router.push('/student/logic/platform-logic?workspaceOrg=two');
+      await flushPromises();
+      expect(wrapper.find('router-view-stub').exists()).toBe(true);
+      expect(catalog.mock.calls.map(([org]) => org)).toEqual(['one', 'two']);
+      auth.identity!.permissions = ['education.activities.use'];
+      await flushPromises();
+      expect(wrapper.find('a[href="/activities"]').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('retains a linked school and refuses to substitute another one for an unavailable link', async () => {
     coreAdminSession.set({
       accessToken: 'access',

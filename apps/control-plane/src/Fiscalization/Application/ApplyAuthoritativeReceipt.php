@@ -7,6 +7,7 @@ namespace ControlPlane\Fiscalization\Application;
 use ControlPlane\Payment\Provider\FiscalReceiptRequest;
 use ControlPlane\Payment\Provider\ProviderReceipt;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
 final readonly class ApplyAuthoritativeReceipt
 {
@@ -44,6 +45,23 @@ final readonly class ApplyAuthoritativeReceipt
             $completed = ($provider->completedAt ?? new \DateTimeImmutable('now'))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.uP');
             $error = $provider->status === 'canceled' ? 'provider_receipt_canceled' : null;
             $connection->executeStatement('UPDATE commercial.receipts SET status = ?, completed_at = ?::timestamptz, last_error_code = ?, updated_at = now() WHERE id = ?', [$provider->status, $completed, $error, $receiptId]);
+            $registration = $provider->registration;
+            if ($provider->status === 'succeeded' && $registration !== null) {
+                try {
+                    $connection->insert('commercial.receipt_fiscal_data', [
+                        'receipt_id' => $receiptId,
+                        'registered_at' => $registration->registeredAt?->format('Y-m-d H:i:s.uP'),
+                        'offset_minutes' => $registration->registeredAt === null ? null : intdiv($registration->registeredAt->getOffset(), 60),
+                        'storage_number' => $registration->storageNumber,
+                        'document_number' => $registration->documentNumber,
+                        'attribute' => $registration->attribute,
+                        'cashbox_receipt_id' => $registration->cashboxReceiptId,
+                        'tax_system_code' => $registration->taxSystemCode,
+                    ]);
+                } catch (UniqueConstraintViolationException) {
+                    throw new \DomainException('The fiscal document is already linked to a receipt.');
+                }
+            }
             $event = $row['receipt_type'] === 'refund' ? 'receipt.refund_' . $provider->status : 'receipt.' . $provider->status;
             $outcome = $provider->status === 'succeeded' ? 'success' : 'failure';
             $connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('system', ?, ?, 'receipt', ?, ?, ?)", [$row['commercial_account_id'], $event, $receiptId, $correlationId, $outcome]);

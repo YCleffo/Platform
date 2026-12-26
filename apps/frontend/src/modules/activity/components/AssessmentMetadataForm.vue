@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import { useI18n } from 'vue-i18n';
 import { actT } from '@/modules/activity/activityI18n';
 
 defineProps<{
+  quiz?: boolean;
   isReadOnly: boolean;
 }>();
 
@@ -23,28 +25,33 @@ const { t } = useI18n();
     <AppInput
       id="asm-title"
       v-model="title"
-      :label="actT('quizTitlePlaceholder')"
+      :label="actT(quiz ? 'quizTitle' : 'quizTitlePlaceholder')"
       required
       :disabled="isReadOnly"
       :placeholder="actT('quizTitlePlaceholder')"
     />
 
-    <AppInput
-      id="asm-desc"
-      v-model="description"
-      :label="t('common.description')"
-      multiline
-      :rows="2"
-      :disabled="isReadOnly"
-    />
-
-    <AppInput
-      id="asm-inst"
-      v-model="instructions"
-      :label="t('common.instructions')"
-      multiline
-      :rows="2"
-      :disabled="isReadOnly"
-    />
+    <component
+      :is="quiz ? AppDisclosure : 'div'"
+      v-bind="quiz ? { label: t('common.description') } : {}"
+      class="app-field-stack"
+    >
+      <AppInput
+        id="asm-desc"
+        v-model="description"
+        :label="t('common.description')"
+        multiline
+        :rows="2"
+        :disabled="isReadOnly"
+      />
+      <AppInput
+        id="asm-inst"
+        v-model="instructions"
+        :label="t('common.instructions')"
+        multiline
+        :rows="2"
+        :disabled="isReadOnly"
+      />
+    </component>
   </AppCard>
 </template>

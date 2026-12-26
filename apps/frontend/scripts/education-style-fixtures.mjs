@@ -86,6 +86,7 @@ export function educationStyleFixtures({
   const definitions = [
     definition('platform-typing', typingActivityId, 'Typing Arena', 'typing'),
     definition('platform-logic', logicActivityId, 'Logic Lab', 'web-game'),
+    definition('platform-assessment', uuid(944), 'Assessment Studio', 'test'),
   ];
   const bestTyping = {
     attemptId: typingAttemptId,
@@ -437,7 +438,8 @@ export function educationStyleFixtures({
     if (path === '/api/education/student/attempts') return page([attemptSummary], url);
     if (path === '/api/education/student/typing')
       return { ...page([bestTyping], url), best: bestTyping };
-    if (path === '/api/education/student/activities') return { items: definitions };
+    if (path === '/api/education/student/activities' || path === '/api/education/activities')
+      return { items: definitions };
     if (path.startsWith('/api/education/student/activities/')) {
       const item = definitions.find(({ code }) => path.endsWith(`/${code}`));
       if (item) return { ...item, assignments: [] };

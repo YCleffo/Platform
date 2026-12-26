@@ -1,7 +1,27 @@
+import { isoToZonedDateTime, zonedDateTimeToIso } from '@/shared/formatting/calendar';
 import type { AppCalendarItem } from '@/shared/ui/calendar/calendarModel';
 import type { CalendarEvent, Lesson, Schedule } from './educationTypes';
 
-export type CalendarFilter = 'all' | 'lesson' | 'event';
+export function noteStart(day: string, minute = 9 * 60): string {
+  const hour = String(Math.floor(minute / 60)).padStart(2, '0');
+  const minutes = String(minute % 60).padStart(2, '0');
+  return `${day}T${hour}:${minutes}`;
+}
+
+export function droppedNoteStart(
+  item: AppCalendarItem,
+  timezone: string,
+  day: string,
+  minute?: number,
+): string {
+  const local =
+    minute === undefined
+      ? day + isoToZonedDateTime(item.startsAt, timezone).slice(10)
+      : noteStart(day, minute);
+  return zonedDateTimeToIso(local, timezone);
+}
+
+export type CalendarFilter = 'all' | 'lesson' | 'event' | 'note';
 
 export interface EducationCalendarItem extends AppCalendarItem {
   category: Exclude<CalendarFilter, 'all'>;
@@ -36,7 +56,9 @@ export function scheduleItems(
       startsAt: event.startsAt,
       endsAt: event.endsAt,
       location: event.location,
-      category: 'event' as const,
+      category: event.kind === 'note' ? ('note' as const) : ('event' as const),
+      movable: event.kind === 'note',
+      detail: event.noteText,
       tone: 'neutral' as const,
       label: label.event(event),
     })),
@@ -54,6 +76,7 @@ export function calendarItemCounts(items: EducationCalendarItem[]): {
   all: number;
   lesson: number;
   event: number;
+  note: number;
 } {
   return items.reduce(
     (counts, item) => {
@@ -61,6 +84,6 @@ export function calendarItemCounts(items: EducationCalendarItem[]): {
       counts[item.category]++;
       return counts;
     },
-    { all: 0, lesson: 0, event: 0 },
+    { all: 0, lesson: 0, event: 0, note: 0 },
   );
 }

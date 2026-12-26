@@ -16,7 +16,7 @@ final class RefundAvailability
         $sql = <<<'SQL'
 SELECT p.id, p.invoice_id, p.commercial_account_id, p.amount_minor, p.currency, p.status,
        pa.provider_account_id, pa.provider_payment_id,
-       ppa.receipt_mode, ppa.receipt_vat_code, ppa.receipt_payment_subject, ppa.receipt_payment_mode
+       ppa.provider_code, ppa.receipt_mode, ppa.receipt_vat_code, ppa.receipt_payment_subject, ppa.receipt_payment_mode
 FROM commercial.payments p
 JOIN commercial.payment_attempts pa ON pa.payment_id = p.id AND pa.status = 'succeeded'
 JOIN commercial.payment_provider_accounts ppa ON ppa.id = pa.provider_account_id
@@ -54,7 +54,7 @@ SQL, [$payment['id'], $payment['id']]);
         $blocked = null;
         if ((int) $totals['external_claim'] === 1) {
             $blocked = 'External compensation already claims this payment.';
-        } elseif ($payment['receipt_mode'] !== 'yookassa' || $payment['receipt_vat_code'] === null
+        } elseif ($payment['receipt_mode'] === 'disabled' || $payment['receipt_mode'] !== $payment['provider_code'] || $payment['receipt_vat_code'] === null
             || !is_string($payment['receipt_payment_subject']) || !is_string($payment['receipt_payment_mode'])) {
             $blocked = 'Refund fiscal configuration is incomplete.';
         }

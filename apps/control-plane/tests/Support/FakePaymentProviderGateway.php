@@ -25,6 +25,21 @@ final class FakePaymentProviderGateway implements PaymentProviderGateway
     /** @var array<string, ProviderPayment|PaymentProviderException> */
     public array $payments = [];
 
+    public function codes(): array
+    {
+        return ['yookassa'];
+    }
+
+    public function checkoutMethods(ProviderAccount $account, string $currency): array
+    {
+        if ($account->providerCode === 'yookassa') {
+            \ControlPlane\Payment\Provider\YooKassa\YooKassaFiscalPolicy::validate($account);
+            return $currency === 'RUB' ? ['sbp' => false, 'bank_card' => true] : [];
+        }
+
+        return ['bank_card' => true];
+    }
+
     public function createPayment(ProviderAccount $account, ProviderPaymentRequest $request): ProviderPayment
     {
         $this->createCalls[] = [$account, $request];

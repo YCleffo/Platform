@@ -3,6 +3,7 @@ import { createPinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
+import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { i18n } from '@/shared/i18n';
 import AppCalendar from '@/shared/ui/calendar/AppCalendar.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
@@ -103,6 +104,22 @@ it('loads student activity progress and lessons for the visible calendar period 
 
 async function openProgress() {
   studentSession.organizationId = 'school-a';
+  vi.spyOn(realtimeClient, 'subscribe').mockReturnValue(() => {});
+  vi.spyOn(studentPortalApi, 'activities').mockResolvedValue({
+    items: [
+      {
+        id: '00000000-0000-4000-8000-000000000005',
+        code: 'platform-typing',
+        enabled: true,
+        name: 'Typing',
+        kind: 'typing',
+        contractVersion: 1,
+        config: {},
+        metrics: [],
+        requiredPermission: 'education.activities.use',
+      },
+    ],
+  });
   coreAdminSession.set({
     accessToken: 'student',
     refreshToken: 'refresh',

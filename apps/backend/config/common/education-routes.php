@@ -47,7 +47,7 @@ $definitions = [
     ['GET', '/student/activities', 'student_activity_catalog'], ['GET', '/student/activities/{id}', 'student_activity_config'],
     ['GET', '/student/attempts', 'student_attempt_history'], ['POST', '/student/activities/{id}/attempts', 'student_start_attempt'],
     ['PUT', '/student/attempts/{id}/finish', 'student_finish_attempt'], ['GET', '/student/typing', 'student_typing_history'],
-    ['POST', '/events', 'create_event'], ['GET', '/files', 'files'], ['POST', '/files', 'upload_file'],
+    ['POST', '/events', 'create_event'], ['PUT', '/events/{id}/time', 'move_note'], ['GET', '/files', 'files'], ['POST', '/files', 'upload_file'],
     ['DELETE', '/files/{id}', 'delete_file'], ['GET', '/files/{id}', 'file_download'],
     ['GET', '/profile', 'profile'], ['PUT', '/profile', 'save_profile'],
 ];

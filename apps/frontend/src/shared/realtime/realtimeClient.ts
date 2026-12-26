@@ -43,12 +43,15 @@ type BroadcastPayload = { scopeKey: string } & (
   | { kind: 'event'; event: RealtimeEventEnvelope }
   | { kind: 'state'; status: ConnectionStatus }
   | { kind: 'subscriptions'; tabId: string; channels: string[] }
+  | { kind: 'subscription'; channel: string; status: SubscriptionStatus; tabId?: string }
   | { kind: 'leave'; tabId: string }
 );
 
 type ConnectionStatus = 'disconnected' | 'connecting' | 'connected';
+type SubscriptionStatus = 'subscribed' | 'revoked';
 
 type EventHandler = (event: RealtimeEventEnvelope) => void;
+type SubscriptionHandler = (status: SubscriptionStatus) => void;
 type StatusHandler = (status: ConnectionStatus, organizationId: string) => void;
 
 export const REALTIME_BROADCAST_CHANNEL = 'platform_realtime_sync_v1';
@@ -67,7 +70,11 @@ export class PlatformRealtimeClient {
   private scopeAbort = new AbortController();
   private pendingConnection: Promise<void> | null = null;
 
-  private readonly channelSubscribers = new Map<string, Set<EventHandler>>();
+  private readonly channelSubscribers = new Map<
+    string,
+    Map<EventHandler, SubscriptionHandler | undefined>
+  >();
+  private readonly acknowledged = new Set<string>();
   private readonly statusSubscribers = new Set<StatusHandler>();
   private readonly lastSeqByChannel = new Map<string, number>();
   private readonly seenEventIds = new Set<string>();
@@ -223,6 +230,7 @@ export class PlatformRealtimeClient {
     this.lastSeqByChannel.clear();
     this.seenEventIds.clear();
     this.wireChannels.clear();
+    this.acknowledged.clear();
     this.replaying.clear();
     this.backoffMs = 500;
     this.closeBroadcastChannel();
@@ -237,26 +245,59 @@ export class PlatformRealtimeClient {
     this.setStatus('disconnected');
   }
 
-  subscribe(channel: string, handler: EventHandler): () => void {
-    let set = this.channelSubscribers.get(channel);
-    const isNew = !set;
-    if (!set) {
-      set = new Set();
-      this.channelSubscribers.set(channel, set);
+  subscribe(
+    channel: string,
+    handler: EventHandler,
+    onSubscription?: SubscriptionHandler,
+  ): () => void {
+    let subscribers = this.channelSubscribers.get(channel);
+    const isNew = !subscribers;
+    if (!subscribers) {
+      subscribers = new Map();
+      this.channelSubscribers.set(channel, subscribers);
     }
-    set.add(handler);
+    subscribers.set(handler, onSubscription);
 
+    if (this.acknowledged.has(channel)) onSubscription?.('subscribed');
     if (isNew) this.updateSubscriptions();
 
     return () => {
       const current = this.channelSubscribers.get(channel);
-      if (!current) return;
+      if (!current || current !== subscribers) return;
       current.delete(handler);
       if (current.size === 0) {
         this.channelSubscribers.delete(channel);
+        if (!this.isLeader) this.acknowledged.delete(channel);
         this.updateSubscriptions();
       }
     };
+  }
+
+  private subscriptionChanged(channel: string, status: SubscriptionStatus): void {
+    if (this.isLeader) {
+      this.post({ kind: 'subscription', scopeKey: this.getScopeKey(), channel, status });
+    } else if (!this.channelSubscribers.has(channel)) return;
+    if (status === 'subscribed') {
+      if (this.acknowledged.has(channel)) return;
+      this.acknowledged.add(channel);
+    } else {
+      this.acknowledged.delete(channel);
+      this.wireChannels.delete(channel);
+      this.lastSeqByChannel.delete(channel);
+      this.replaying.delete(channel);
+      for (const peer of this.peers.values()) {
+        peer.channels = peer.channels.filter((name) => name !== channel);
+      }
+    }
+    const listeners = this.channelSubscribers.get(channel);
+    if (status === 'revoked') this.channelSubscribers.delete(channel);
+    for (const listener of listeners?.values() ?? []) {
+      try {
+        listener?.(status);
+      } catch {
+        // Listener errors stay isolated
+      }
+    }
   }
 
   sendTyping(roomId: string, typing: boolean): void {
@@ -297,16 +338,26 @@ export class PlatformRealtimeClient {
           this.replaying.get(channel) !== buffered
         )
           return;
-        for (const event of items) this.dispatchEvent(event, true);
+        for (const event of items) {
+          if (this.replaying.get(channel) !== buffered) return;
+          this.dispatchEvent(event, true);
+        }
         if (items.length < 200) break;
         const next = items.at(-1)?.seq;
         if (next === undefined || next <= cursor) break;
         cursor = next;
       }
-      for (const event of buffered.sort((a, b) => a.seq - b.seq)) this.dispatchEvent(event, true);
+      for (const event of buffered.sort((a, b) => a.seq - b.seq)) {
+        if (this.replaying.get(channel) !== buffered) return;
+        this.dispatchEvent(event, true);
+      }
     } catch {
       // Reconnect from the last delivered cursor if replay was interrupted.
-      if (scope === this.scopeVersion && socket === this.ws)
+      if (
+        scope === this.scopeVersion &&
+        socket === this.ws &&
+        this.replaying.get(channel) === buffered
+      )
         socket?.close(4000, 'replay_interrupted');
     } finally {
       if (this.replaying.get(channel) === buffered) this.replaying.delete(channel);
@@ -436,6 +487,8 @@ export class PlatformRealtimeClient {
     for (const channel of this.wireChannels) {
       if (desired.has(channel)) continue;
       this.wireChannels.delete(channel);
+      this.acknowledged.delete(channel);
+      this.replaying.delete(channel);
       this.lastSeqByChannel.delete(channel);
       this.ws.send(JSON.stringify({ type: 'unsubscribe', channel }));
     }
@@ -476,15 +529,39 @@ export class PlatformRealtimeClient {
           this.leaderSeenAt = Date.now();
           this.setStatus(msg.status);
           break;
-        case 'subscriptions':
+        case 'subscription':
+          if (!this.coordination || this.isLeader || (msg.tabId && msg.tabId !== this.tabId))
+            return;
+          if (
+            typeof msg.channel === 'string' &&
+            (msg.status === 'subscribed' || msg.status === 'revoked')
+          )
+            this.subscriptionChanged(msg.channel, msg.status);
+          break;
+        case 'subscriptions': {
           if (!this.coordination || !Array.isArray(msg.channels) || typeof msg.tabId !== 'string')
             return;
-          this.peers.set(msg.tabId, {
-            channels: msg.channels.filter((channel) => typeof channel === 'string').slice(0, 200),
-            updatedAt: Date.now(),
-          });
-          if (this.isLeader) this.updateSubscriptions();
+          const previous = this.peers.get(msg.tabId)?.channels ?? [];
+          const channels = msg.channels
+            .filter((channel) => typeof channel === 'string')
+            .slice(0, 200);
+          this.peers.set(msg.tabId, { channels, updatedAt: Date.now() });
+          if (this.isLeader) {
+            for (const channel of channels) {
+              if (!previous.includes(channel) && this.acknowledged.has(channel)) {
+                this.post({
+                  kind: 'subscription',
+                  scopeKey: activeScope,
+                  channel,
+                  status: 'subscribed',
+                  tabId: msg.tabId,
+                });
+              }
+            }
+            this.updateSubscriptions();
+          }
           break;
+        }
         case 'leave':
           this.peers.delete(msg.tabId);
           if (this.isLeader) this.updateSubscriptions();
@@ -580,6 +657,7 @@ export class PlatformRealtimeClient {
             type?: string;
             event?: RealtimeEventEnvelope;
             channel?: string;
+            code?: string;
             reason?: string;
             sinceSeq?: number;
             latestSeq?: number;
@@ -593,23 +671,28 @@ export class PlatformRealtimeClient {
           } else if (
             parsed.type === 'replay_required' &&
             parsed.channel &&
+            this.wireChannels.has(parsed.channel) &&
             Number.isSafeInteger(parsed.sinceSeq)
           ) {
             void this.replayChannel(parsed.channel, parsed.sinceSeq!);
           } else if (
             parsed.type === 'subscribed' &&
             parsed.channel &&
+            this.wireChannels.has(parsed.channel) &&
             Number.isSafeInteger(parsed.latestSeq)
           ) {
             if (!this.lastSeqByChannel.has(parsed.channel))
               this.lastSeqByChannel.set(parsed.channel, parsed.latestSeq!);
+            this.subscriptionChanged(parsed.channel, 'subscribed');
           } else if (
-            parsed.type === 'unsubscribed' &&
             parsed.channel &&
-            (parsed.reason === 'member_removed' || parsed.reason === 'access_revoked')
+            this.wireChannels.has(parsed.channel) &&
+            ((parsed.type === 'unsubscribed' &&
+              (parsed.reason === 'member_removed' || parsed.reason === 'access_revoked')) ||
+              (parsed.type === 'error' &&
+                (parsed.code === 'channel_forbidden' || parsed.code === 'too_many_channels')))
           ) {
-            this.wireChannels.delete(parsed.channel);
-            this.lastSeqByChannel.delete(parsed.channel);
+            this.subscriptionChanged(parsed.channel, 'revoked');
           }
         } catch {
           // Ignore malformed frame
@@ -623,6 +706,9 @@ export class PlatformRealtimeClient {
           this.heartbeatTimer = null;
         }
         this.ws = null;
+        if (ev.code === 4001) {
+          for (const channel of this.wireChannels) this.subscriptionChanged(channel, 'revoked');
+        }
         this.wireChannels.clear();
         this.replaying.clear();
         if (ev.code === 4001) {
@@ -700,7 +786,7 @@ export class PlatformRealtimeClient {
 
     const subs = this.channelSubscribers.get(event.channel);
     if (subs) {
-      for (const fn of subs) {
+      for (const fn of subs.keys()) {
         try {
           fn(event);
         } catch {
@@ -712,6 +798,7 @@ export class PlatformRealtimeClient {
 
   private setStatus(next: ConnectionStatus): void {
     if (next === this.status) return;
+    if (next !== 'connected') this.acknowledged.clear();
     this.status = next;
     if (this.isLeader) this.post({ kind: 'state', scopeKey: this.getScopeKey(), status: next });
     for (const fn of this.statusSubscribers) {

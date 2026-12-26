@@ -8,6 +8,7 @@ import { actT, activityStatusLabel } from '@/modules/activity/activityI18n';
 import type { AssessmentStatus } from '../composables/useAssessmentEditorModel';
 
 defineProps<{
+  quiz?: boolean;
   currentId?: string;
   status: AssessmentStatus;
   versionNumber: number;
@@ -36,7 +37,11 @@ const { t } = useI18n();
 <template>
   <AppPageHeader
     class="edu-editor-bar"
-    :title="currentId ? actT('editAssessment') : actT('createAssessment')"
+    :title="
+      quiz
+        ? actT(currentId ? 'editQuiz' : 'newQuiz')
+        : actT(currentId ? 'editAssessment' : 'createAssessment')
+    "
     :heading-level="headingLevel"
     size="m"
   >
@@ -108,7 +113,7 @@ const { t } = useI18n();
             ? actT('publishingLabel')
             : editingNewVersion
               ? actT('publishNewVersion')
-              : actT('publishAssessment')
+              : actT(quiz ? 'publishQuiz' : 'publishAssessment')
         }}
       </AppButton>
     </template>

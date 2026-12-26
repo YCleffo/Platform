@@ -145,9 +145,11 @@ export interface CommercialBillingApi {
   checkout(
     accountId: string,
     paymentId: string,
-    method: 'sbp' | 'bank_card',
+    provider: string,
+    method: string,
     savePaymentMethod: boolean,
     idempotencyKey: string,
+    publicationId?: string | null,
   ): Promise<CheckoutResult>;
   paymentMethods(accountId: string): Promise<SavedPaymentMethodList>;
   setDefaultPaymentMethod(
@@ -157,6 +159,7 @@ export interface CommercialBillingApi {
   ): Promise<SavedPaymentMethod>;
   disablePaymentMethod(accountId: string, methodId: string, idempotencyKey: string): Promise<void>;
   receipt(accountId: string, paymentId: string): Promise<Receipt>;
+  refundReceipt(accountId: string, refundId: string): Promise<Receipt>;
   refunds(accountId: string, paymentId: string): Promise<RefundList>;
   createRefund(
     accountId: string,
@@ -273,10 +276,24 @@ export function createCommercialBillingApi(http: HttpClient): CommercialBillingA
       http.get<Payment>(`${accountBase(accountId)}/payments/${encodeURIComponent(paymentId)}`, {
         validate: isPayment,
       }),
-    checkout: (accountId, paymentId, method, savePaymentMethod, idempotencyKey) =>
+    checkout: (
+      accountId,
+      paymentId,
+      provider,
+      method,
+      savePaymentMethod,
+      idempotencyKey,
+      publicationId,
+    ) =>
       http.post<CheckoutResult>(
         `${accountBase(accountId)}/payments/${encodeURIComponent(paymentId)}/checkout`,
-        { provider: 'yookassa', method, save_payment_method: savePaymentMethod },
+        {
+          provider,
+          method,
+          save_payment_method: savePaymentMethod,
+          ...(publicationId ? { offer_version: publicationId } : {}),
+          ...(publicationId && savePaymentMethod ? { recurring_version: publicationId } : {}),
+        },
         { idempotencyKey, validate: isCheckoutResult },
       ),
     paymentMethods: (accountId) =>
@@ -301,6 +318,11 @@ export function createCommercialBillingApi(http: HttpClient): CommercialBillingA
     receipt: (accountId, paymentId) =>
       http.get<Receipt>(
         `${accountBase(accountId)}/payments/${encodeURIComponent(paymentId)}/receipt`,
+        { validate: isReceipt },
+      ),
+    refundReceipt: (accountId, refundId) =>
+      http.get<Receipt>(
+        `${accountBase(accountId)}/refunds/${encodeURIComponent(refundId)}/receipt`,
         { validate: isReceipt },
       ),
     refunds: (accountId, paymentId) =>

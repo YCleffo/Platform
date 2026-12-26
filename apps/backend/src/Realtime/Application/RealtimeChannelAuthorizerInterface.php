@@ -33,4 +33,6 @@ interface RealtimeChannelAuthorizerInterface
 
     /** Additional permission for private Workspace updates on a shared channel. */
     public function canReceiveWorkspaceEvents(string $accountId): bool;
+
+    public function canReceiveActivityOrganizationEvents(string $accountId): bool;
 }

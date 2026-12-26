@@ -186,7 +186,7 @@ async function show(event: ContextEvent): Promise<void> {
     guardTouchRelease(pressStart.id);
     cancelPress();
   }
-  if (open.value && (mobile.value || activeTarget.value === target)) return;
+  if (open.value && mobile.value) return;
   if (document.getElementById(`${menuId}-layer`)?.contains(target)) return;
   const rect = target.getBoundingClientRect();
   await openAt(

@@ -20,11 +20,23 @@ final readonly class ActivityQuestionBankService
         private ActivityAccess $access,
     ) {}
 
+    private function assertAvailable(string $organizationId, bool $forWrite = false): void
+    {
+        $codes = array_intersect(['platform-assessment', 'platform-quiz'], $this->access->availability->enabledCodes($organizationId));
+        if ($codes === []) {
+            throw new HttpError(404, 'module_unavailable');
+        }
+        if ($forWrite) {
+            $this->access->availability->lockEnabled($organizationId, reset($codes));
+        }
+    }
+
     /** @param array<string, mixed> $query */
     public function listQuestionBank(AuthenticatedIdentity $identity, string $organizationId, array $query = []): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.create');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $this->assertAvailable($orgId);
         $includeArchived = ($query['archived'] ?? '') === '1';
         $isAdmin = $this->access->isOrgAdmin($identity->accountId);
 
@@ -128,6 +140,7 @@ final readonly class ActivityQuestionBankService
             throw new HttpError(422, 'invalid_question_structure');
         }
         return $this->db->transaction(function () use ($org, $person, $questions, $import, $payload): array {
+            $this->assertAvailable($org, true);
             // Acquire before reading the bank so a waiter takes a fresh READ COMMITTED snapshot.
             $this->db->createCommand(
                 'SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))',
@@ -180,11 +193,14 @@ SQL, [':org' => $org, ':person' => $person, ':items' => $payload, ':import' => $
             $params[':person'] = $personId;
         }
 
-        $affected = $this->db->createCommand(
-            "UPDATE activity.question_bank SET archived_at = CASE WHEN :restore THEN NULL ELSE now() END, updated_at = now()
-             WHERE {$where}",
-            $params,
-        )->execute();
+        $affected = $this->db->transaction(function () use ($orgId, $where, $params): int {
+            $this->assertAvailable($orgId, true);
+            return $this->db->createCommand(
+                "UPDATE activity.question_bank SET archived_at = CASE WHEN :restore THEN NULL ELSE now() END, updated_at = now()
+                 WHERE {$where}",
+                $params,
+            )->execute();
+        });
         if ($affected === 0) {
             throw new HttpError(404, 'question_bank_item_not_found');
         }

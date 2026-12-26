@@ -192,11 +192,18 @@ export function useBillingDocuments(options: BillingDocumentsOptions) {
     );
   }
 
-  function viewReceipt(id: string): void {
+  function viewReceipt(id: string, type: Receipt['type'] = 'payment'): void {
+    receiptDoc.value = null;
     void loadDocument(async (current) => {
-      const receipt = await billingApi.receipt(accountId.value, id);
+      const receipt = await (type === 'payment'
+        ? billingApi.receipt(accountId.value, id)
+        : billingApi.refundReceipt(accountId.value, id));
       if (current()) receiptDoc.value = receipt;
     });
+  }
+
+  function closeReceipt(): void {
+    receiptDoc.value = null;
   }
 
   function viewRefunds(id: string): void {
@@ -252,6 +259,7 @@ export function useBillingDocuments(options: BillingDocumentsOptions) {
     openRefundDialog,
     submitRefund,
     viewReceipt,
+    closeReceipt,
     viewRefunds,
     viewRefund,
     reset,

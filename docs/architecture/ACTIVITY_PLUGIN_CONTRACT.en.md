@@ -23,6 +23,9 @@ Initial grading and regrading receive the attempt configuration and the stored e
 1. Implement the interface in `App\Activity\Infrastructure\Plugins` and register one plugin per code in `ActivityPluginRegistry`.
 2. Define supported settings and defaults. Do not add aliases for retired codes or a parallel client-side final grader.
 3. Test seed reproducibility, config validation, server grading, masking of answer keys, and replay of attempt completion.
-4. Register user-facing exercises in `activityRunnerPlugins.ts` and document their settings in the catalog. Assessment preview uses the runner plugin. The shared results panel displays saved attempts for review.
+4. Add the entry to `activity.plugins` in a new Activity migration. The organization switch uses this code through `ActivityPluginAvailability`. Test disabling and re-enabling the module in one organization while another organization continues to use it.
+5. Register the exercise in `activityRunnerPlugins.ts`, add its localized name to `activityI18n.ts`, and document its settings in the catalog. Assessment preview uses the runner plugin. The shared results panel displays saved attempts for review.
+
+The multiplayer `platform-mafia` module uses the same catalog and a dedicated [room contract](ACTIVITY_ENGINE_V3.en.md#mafia). The API returns a personal snapshot for the host and each player. WebSocket events signal state changes.
 
 For example, `platform-math-sprint` generates mental arithmetic tasks and checks answers using the same contract. `HomeworkAttemptLinker` links results to homework. Sending the same completion key again does not create another result.

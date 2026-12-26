@@ -395,6 +395,9 @@ export interface Invoice {
 export interface PaymentAttempt {
   id: string;
   provider_account_id: string;
+  provider: string;
+  save_payment_method: boolean;
+  publication_id: string | null;
   method_type: string;
   provider_payment_id: string | null;
   status: string;
@@ -420,8 +423,8 @@ export interface Payment {
 export interface CheckoutResult {
   payment_id: string;
   attempt_id: string;
-  provider: 'yookassa';
-  method: 'sbp' | 'bank_card';
+  provider: string;
+  method: string;
   status: 'pending' | 'waiting_for_capture' | 'succeeded' | 'cancelled';
   confirmation: { type: 'redirect'; url: string } | null;
 }
@@ -456,10 +459,32 @@ export interface ReceiptItem {
   payment_mode: string;
 }
 
+export interface SellerProfile {
+  name: string;
+  inn: string;
+  ogrn: string;
+  address: string;
+  email: string;
+  phone: string;
+  website: string;
+}
+
+export interface FiscalRegistration {
+  registered_at: string | null;
+  storage_number: string | null;
+  document_number: string | null;
+  attribute: string | null;
+  cashbox_receipt_id: string | null;
+  tax_system_code: number | null;
+  qr: string | null;
+}
+
 export interface Receipt {
   id: string;
   payment_id: string;
+  refund_id: string | null;
   type: 'payment' | 'refund';
+  test: boolean | null;
   status: 'pending' | 'succeeded' | 'canceled';
   external_receipt_id: string | null;
   amount_minor: number;
@@ -467,6 +492,8 @@ export interface Receipt {
   created_at: string;
   completed_at: string | null;
   items: ReceiptItem[];
+  fiscal: FiscalRegistration | null;
+  seller: SellerProfile | null;
 }
 
 export interface RefundItemInput {

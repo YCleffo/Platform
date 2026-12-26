@@ -33,11 +33,11 @@ final readonly class EducationActivityService
     ) {}
 
     /** @return array<string,mixed> */
-    public function catalog(): array
+    public function catalog(Scope $scope): array
     {
         return ['items' => array_map(
             static fn(array $row): array => EducationPage::jsonFields($row, ['config', 'metrics']),
-            $this->store->activityCatalog(),
+            $this->store->activityCatalog($scope->organizationId),
         )];
     }
 
@@ -61,10 +61,8 @@ final readonly class EducationActivityService
         if (!$this->permissionsAllowed($scope, 'education.activities.use')) {
             throw new EducationError(403, 'access_denied');
         }
-        $definition = $this->store->activityDefinition($canonicalCode);
-        if ($definition !== null && !in_array($definition['enabled'], [true, 't', 1], true)) {
-            throw new EducationError(404, 'not_found');
-        }
+        $definition = $this->store->activityDefinition($scope->organizationId, $canonicalCode)
+            ?? throw new EducationError(404, 'not_found');
         $item = $this->runEngineCall(fn(): array => $this->engine()->bootstrapPluginActivity(
             $this->identity($scope, $identity),
             $scope->organizationId,
@@ -88,25 +86,9 @@ final readonly class EducationActivityService
             return $row;
         }, $assignments);
 
-        $plugin = $this->plugins()->get($canonicalCode);
-        if ($definition !== null) {
-            return [
-                ...EducationPage::jsonFields($definition, ['config', 'metrics']),
-                'id' => (string) ($item['id'] ?? $definition['id']),
-                'assignments' => $assignments,
-            ];
-        }
-
         return [
-            'id' => (string) ($item['id'] ?? ''),
-            'code' => $canonicalCode,
-            'name' => (string) ($item['title'] ?? $plugin->title()),
-            'kind' => $plugin->category(),
-            'contractVersion' => $plugin->version(),
-            'enabled' => true,
-            'config' => $item['config'] ?? $plugin->defaultConfig(),
-            'metrics' => [],
-            'requiredPermission' => 'education.activities.use',
+            ...EducationPage::jsonFields($definition, ['config', 'metrics']),
+            'id' => (string) ($item['id'] ?? $definition['id']),
             'assignments' => $assignments,
         ];
     }
@@ -119,7 +101,7 @@ final readonly class EducationActivityService
     {
         Input::only($input, ['groupId', 'studentId', 'config']);
         $canonicalCode = Input::text($code, 60);
-        if (!$this->plugins()->has($canonicalCode)) {
+        if (!$this->plugins()->has($canonicalCode) || $this->store->activityDefinition($scope->organizationId, $canonicalCode) === null) {
             throw new EducationError(404, 'not_found');
         }
         $groupId = empty($input['groupId']) ? null : Input::uuid($input['groupId']);
@@ -203,7 +185,7 @@ final readonly class EducationActivityService
     {
         $this->lessons->group($scope, $groupId);
         $code = Input::text($query['activity'] ?? null, 60);
-        $definition = $this->store->activityDefinition($code) ?? throw new EducationError(404, 'not_found');
+        $definition = $this->store->activityDefinition($scope->organizationId, $code) ?? throw new EducationError(404, 'not_found');
         $studentId = isset($query['studentId']) ? Input::uuid($query['studentId']) : null;
         [, , $start, $end] = $this->activityRange($scope, $query);
         $items = $this->store->groupActivityResults(
@@ -252,7 +234,7 @@ final readonly class EducationActivityService
     public function startAttempt(Scope $scope, string $code, array $input, bool $fromHomework = false, ?AuthenticatedIdentity $identity = null): array
     {
         $canonicalCode = Input::text($code, 60);
-        if (!$this->plugins()->has($canonicalCode)) {
+        if (!$this->plugins()->has($canonicalCode) || $this->store->activityDefinition($scope->organizationId, $canonicalCode) === null) {
             throw new EducationError(404, 'not_found');
         }
         if (!$this->permissionsAllowed($scope, 'education.activities.use')) {
@@ -608,7 +590,7 @@ final readonly class EducationActivityService
         $to = Input::date($query['to'] ?? $now->format('Y-m-d'));
         [$start, $end] = Input::range($from, $to, $scope->timezone);
         $code = isset($query['activity']) ? Input::text($query['activity'], 60) : null;
-        if ($code !== null && !$this->plugins()->has($code)) {
+        if ($code !== null && (!$this->plugins()->has($code) || $this->store->activityDefinition($scope->organizationId, $code) === null)) {
             throw new EducationError(404, 'not_found');
         }
         return [$from, $to, $start, $end, $code];

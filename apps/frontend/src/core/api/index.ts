@@ -15,6 +15,8 @@ import {
 } from '@/shared/api/commercial/auth';
 import { createCommercialBillingApi } from '@/shared/api/commercial/billing';
 import { createCommercialCatalogApi } from '@/shared/api/commercial/catalog';
+import { createCommercialLegalApi } from '@/shared/api/commercial/legal';
+import { createPublicAnalyticsApi } from '@/shared/api/commercial/siteAnalytics';
 import { createCommercialInvitationApi } from '@/shared/api/commercial/invitations';
 import { createCommercialPrivacyApi } from '@/shared/api/commercial/privacy';
 import { createCommercialUsageApi } from '@/shared/api/commercial/usage';
@@ -43,3 +45,12 @@ export const commercialUsage = createCommercialUsageApi(http);
 export const commercialAudit = createCommercialAuditApi(http);
 export const commercialAnalytics = createCommercialAnalyticsApi(http);
 export const commercialPrivacy = createCommercialPrivacyApi(http);
+
+const publicHttp = createHttpClient({
+  baseUrl: '/api/control',
+  credentials: 'omit',
+  getSessionEpoch,
+  onUnauthorized: () => {},
+});
+export const commercialLegal = createCommercialLegalApi(publicHttp);
+export const publicAnalytics = createPublicAnalyticsApi(publicHttp);

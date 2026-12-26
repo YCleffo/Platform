@@ -37,6 +37,8 @@ final readonly class ActivityAction
             $orgId = OrganizationInput::Request->resolve($request);
 
             $result = match ($operation) {
+                'modules' => $engine->listModules($identity, $orgId),
+                'set_module' => $engine->setModule($identity, $orgId, $id, $body),
                 'plugins' => $engine->listPlugins($identity, $orgId),
                 'activities' => $engine->listActivities($identity, $orgId, $query),
                 'activity' => $engine->getActivity($identity, $orgId, $id),

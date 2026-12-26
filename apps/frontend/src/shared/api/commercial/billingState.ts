@@ -6,7 +6,15 @@ export interface BillingHistoryItem {
   currency: string;
   amount_minor: number;
 }
+export interface CheckoutProvider {
+  provider: string;
+  currency: string;
+  publication_id: string | null;
+  test: boolean;
+  methods: { code: string; can_save: boolean }[];
+}
 export interface BillingState {
+  payment_providers: CheckoutProvider[];
   subscription_id: string | null;
   pending_invoice_id: string | null;
   pending_payment_id: string | null;
@@ -29,6 +37,29 @@ const integer = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 export function isBillingState(value: unknown): value is BillingState {
   if (!object(value) || !object(value.history) || !Array.isArray(value.history.items)) return false;
+  if (
+    !Array.isArray(value.payment_providers) ||
+    !value.payment_providers.every(
+      (option) =>
+        object(option) &&
+        typeof option.provider === 'string' &&
+        /^[a-z][a-z0-9_]{0,23}$/.test(option.provider) &&
+        typeof option.currency === 'string' &&
+        /^[A-Z]{3}$/.test(option.currency) &&
+        (option.publication_id === null || typeof option.publication_id === 'string') &&
+        typeof option.test === 'boolean' &&
+        Array.isArray(option.methods) &&
+        option.methods.length > 0 &&
+        option.methods.every(
+          (method) =>
+            object(method) &&
+            typeof method.code === 'string' &&
+            /^[a-z0-9][a-z0-9._-]{0,31}$/.test(method.code) &&
+            typeof method.can_save === 'boolean',
+        ),
+    )
+  )
+    return false;
   if (
     ![
       'subscription_id',

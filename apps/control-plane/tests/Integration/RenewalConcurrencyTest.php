@@ -345,7 +345,7 @@ final class RenewalConcurrencyTest extends RenewalTestCase
         $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], $suffix . '-payment', $this->uuid());
         $providerId = $this->yooKassaProviderAccount($suffix);
         $provider = new \ControlPlane\Payment\Provider\ProviderAccount($providerId, 'yookassa', 'shop-' . $suffix, 'env:YOOKASSA_SECRET_KEY', 'yookassa', 1, 'service', 'full_payment');
-        $attempt = $this->attemptBeginner()->begin($payment['id'], $providerId, 'bank_card', $this->uuid());
+        $attempt = $this->attemptBeginner()->beginOrReuse($payment['id'], $providerId, 'bank_card', $this->uuid(), true);
         $this->attemptBinder()->bind($attempt['attempt_id'], 'initial-' . $suffix);
         $this->authoritativeProcessor()->process($provider, new \ControlPlane\Payment\Provider\ProviderPayment(
             'initial-' . $suffix, 'succeeded', true, 1000, 'RUB',

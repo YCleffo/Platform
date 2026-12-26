@@ -1,7 +1,9 @@
-import { computed } from 'vue';
+import { computed, watch, type Ref } from 'vue';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
+import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { activityApi, type ActivityItem } from './activityApi';
 
 export function useActivityAccess() {
@@ -33,12 +35,44 @@ export function useActivityWorkspace() {
   const operations = useOperationsCenter();
   const access = useActivityAccess();
   const organizationId = computed(() => operations.organizationId ?? '');
+  const organizationName = computed(
+    () => operations.organizations.find((org) => org.id === organizationId.value)?.name ?? '',
+  );
   // The shell normally resolves the organization. A direct visit can retry a failed lookup.
   const context = useOrganizationResource(
     () => (access.canUse.value && !organizationId.value ? access.personId.value : ''),
     () => operations.ensureOrganization(),
   );
-  return { ...access, organizationId, context };
+  return { ...access, organizationId, organizationName, context };
+}
+
+export function useActivityModuleChanges(
+  organization: Ref<string>,
+  onChange: (code?: string, enabled?: boolean) => void,
+) {
+  watch(
+    [organization, coreAdminSessionEpoch],
+    ([org], _, onCleanup) => {
+      if (!org) return;
+      let subscribed = false;
+      onCleanup(
+        realtimeClient.subscribe(
+          `org:${org}`,
+          ({ eventType, payload }) => {
+            if (eventType !== 'activity.modules.changed') return;
+            if (typeof payload.code === 'string' && typeof payload.enabled === 'boolean') {
+              onChange(payload.code, payload.enabled);
+            }
+          },
+          (status) => {
+            if (subscribed || status === 'revoked') onChange();
+            subscribed = status === 'subscribed';
+          },
+        ),
+      );
+    },
+    { immediate: true, flush: 'sync' },
+  );
 }
 
 export function useActivityEditorSource(

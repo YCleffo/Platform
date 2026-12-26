@@ -6,9 +6,8 @@ import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
-import { computed } from 'vue';
-import { studentPortalApi } from './api';
 import { studentSession } from './session';
+import { useStudentActivityCatalog } from '../activityCatalog';
 import { activityApi } from '../activityApi';
 import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
 import { useEducationI18n } from '../i18n';
@@ -17,15 +16,18 @@ const { stateError } = useEducationFeedback();
 
 const { t, locale } = useEducationI18n();
 const organization = () => studentSession.organizationId;
-const { data, loading, error, refresh } = useOrganizationResource(
-  organization,
-  studentPortalApi.activities,
-);
-const progress = useOrganizationResource(organization, activityApi.progress);
-const available = computed(() =>
-  (data.value?.items ?? []).filter(
-    (activity) => activity.enabled && ['platform-typing', 'platform-logic'].includes(activity.code),
-  ),
+const {
+  items,
+  practice: available,
+  loading,
+  error,
+  refresh,
+  changes,
+} = useStudentActivityCatalog();
+const progress = useOrganizationResource(
+  () => (available.value.length ? organization() : ''),
+  activityApi.progress,
+  [changes],
 );
 function target(code: string): string {
   return code === 'platform-logic' ? '/student/logic/platform-logic' : `/student/typing/${code}`;
@@ -47,9 +49,9 @@ function latest(code: string): string {
   <AppCollectionPage
     :title="t('education.activities')"
     title-class="edu-page-title"
-    :loading="loading"
+    :loading="loading && !items"
     v-bind="stateError(error)"
-    :empty="data && !available.length ? t('education.noActivities') : null"
+    :empty="items && !available.length ? t('education.noActivities') : null"
     loading-variant="card"
     :show-pagination="false"
     @retry="refresh"
@@ -63,12 +65,12 @@ function latest(code: string): string {
       </RouterLink>
     </template>
     <ul
-      v-if="data"
+      v-if="items"
       class="app-card-grid"
     >
       <AppCard
         v-for="activity in available"
-        :key="activity.id"
+        :key="activity.code"
         as="li"
         :heading="activity.name"
         heading-as="h2"

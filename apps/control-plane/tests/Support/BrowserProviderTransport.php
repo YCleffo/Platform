@@ -37,6 +37,14 @@ final readonly class BrowserProviderTransport
             throw new \LogicException('Unexpected host at the isolated payment boundary.');
         }
         $path = (string) parse_url($url, PHP_URL_PATH);
+        if ($path === '/v3/me' && $method === 'GET') {
+            $auth = $options['normalized_headers']['authorization'][0] ?? '';
+            $parts = explode(':', (string) base64_decode(substr($auth, 21), true), 2);
+            return new MockResponse(json_encode([
+                'account_id' => $parts[0], 'status' => 'enabled', 'test' => true,
+                'payment_methods' => ['bank_card', 'sbp'], 'fiscalization' => ['enabled' => true, 'provider' => 'atol'],
+            ], JSON_THROW_ON_ERROR));
+        }
         if (preg_match('~\A/v3/(payments|refunds|receipts)(?:/([a-zA-Z0-9_-]+))?\z~D', $path, $match) !== 1) {
             throw new \LogicException('Unexpected provider endpoint.');
         }
@@ -65,6 +73,7 @@ final readonly class BrowserProviderTransport
                     if ($collection === 'payments') $state['next_payment'] = 'pending';
                     $document = ['id' => $id] + $body;
                     if ($collection === 'payments') {
+                        $document['test'] = true;
                         $document['status'] = $mode === 'declined' ? 'canceled' : ($mode === 'capture' ? 'waiting_for_capture' : 'pending');
                         $document['paid'] = false;
                         $document['metadata'] = $body['metadata'] ?? [];
@@ -83,7 +92,12 @@ final readonly class BrowserProviderTransport
                         $document['created_at'] = gmdate('Y-m-d\TH:i:s\Z');
                     } else {
                         $document['status'] = 'succeeded';
-                        $document['fiscal_document_attribute'] = ['registered_at' => gmdate('Y-m-d\TH:i:s\Z')];
+                        $document['registered_at'] = gmdate('Y-m-d\TH:i:s\Z');
+                        // A fresh isolated register has its own number even when the browser service restarts.
+                        $state['fiscal_storage_number'] ??= (string) random_int(1000000000000000, 9999999999999999);
+                        $document['fiscal_storage_number'] = $state['fiscal_storage_number'];
+                        $document['fiscal_document_number'] = (string) (count($state['receipts'] ?? []) + 1);
+                        $document['fiscal_attribute'] = '2617603921';
                     }
                     $state[$collection][$id] = $document;
                 }

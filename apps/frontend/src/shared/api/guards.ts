@@ -47,6 +47,7 @@ import type {
   RegisterResult,
   SavedPaymentMethod,
   SavedPaymentMethodList,
+  SellerProfile,
   SessionTokens,
   StatusResult,
   Subscription,
@@ -522,6 +523,9 @@ function isPaymentAttempt(value: unknown): value is PaymentAttempt {
     isRecord(value) &&
     isString(value.id) &&
     isString(value.provider_account_id) &&
+    isString(value.provider) &&
+    isBoolean(value.save_payment_method) &&
+    (value.publication_id === null || isUuid(value.publication_id)) &&
     isString(value.method_type) &&
     isNullableString(value.provider_payment_id) &&
     isString(value.status) &&
@@ -554,8 +558,10 @@ export function isCheckoutResult(value: unknown): value is CheckoutResult {
     isRecord(value) &&
     isString(value.payment_id) &&
     isString(value.attempt_id) &&
-    value.provider === 'yookassa' &&
-    (value.method === 'sbp' || value.method === 'bank_card') &&
+    isString(value.provider) &&
+    /^[a-z][a-z0-9_]{0,23}$/.test(value.provider) &&
+    isString(value.method) &&
+    /^[a-z0-9][a-z0-9._-]{0,31}$/.test(value.method) &&
     ['pending', 'waiting_for_capture', 'succeeded', 'cancelled'].includes(String(value.status)) &&
     (value.confirmation === null ||
       (isRecord(value.confirmation) &&
@@ -586,17 +592,55 @@ export function isSavedPaymentMethodList(value: unknown): value is SavedPaymentM
   return isRecord(value) && Array.isArray(value.items) && value.items.every(isSavedPaymentMethod);
 }
 
+export function isSellerProfile(value: unknown): value is SellerProfile {
+  return (
+    isRecord(value) &&
+    ['name', 'inn', 'ogrn', 'address', 'email', 'phone', 'website'].every((field) =>
+      isString(value[field]),
+    ) &&
+    isString(value.website) &&
+    /^https:\/\/[a-z0-9.-]+$/.test(value.website)
+  );
+}
+
 function isReceiptItem(value: unknown): value is ReceiptItem {
   return (
     isRecord(value) &&
     isString(value.description) &&
     isNumber(value.quantity) &&
+    Number.isSafeInteger(value.quantity) &&
+    value.quantity > 0 &&
     isNumber(value.unit_amount_minor) &&
+    Number.isSafeInteger(value.unit_amount_minor) &&
+    value.unit_amount_minor >= 0 &&
     isNumber(value.total_minor) &&
+    value.total_minor === value.quantity * value.unit_amount_minor &&
     isString(value.currency) &&
     isNumber(value.vat_code) &&
+    Number.isInteger(value.vat_code) &&
+    value.vat_code >= 1 &&
+    value.vat_code <= 12 &&
     isString(value.payment_subject) &&
     isString(value.payment_mode)
+  );
+}
+
+function validFiscalRegistration(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isNullableString(value.registered_at) &&
+    isNullableString(value.storage_number) &&
+    isNullableString(value.document_number) &&
+    isNullableString(value.attribute) &&
+    isNullableString(value.cashbox_receipt_id) &&
+    (value.tax_system_code === null || isNumber(value.tax_system_code)) &&
+    isNullableString(value.qr) &&
+    (value.qr === null ||
+      (value.registered_at !== null &&
+        value.storage_number !== null &&
+        value.document_number !== null &&
+        value.attribute !== null &&
+        /^t=\d{8}T\d{4}&s=\d+\.\d{2}&fn=\d{16}&i=\d{1,10}&fp=\d{1,10}&n=[12]$/.test(value.qr)))
   );
 }
 
@@ -605,15 +649,24 @@ export function isReceipt(value: unknown): value is Receipt {
     isRecord(value) &&
     isString(value.id) &&
     isString(value.payment_id) &&
-    (value.type === 'payment' || value.type === 'refund') &&
-    isString(value.status) &&
+    ((value.type === 'payment' && value.refund_id === null) ||
+      (value.type === 'refund' && isString(value.refund_id))) &&
+    (value.test === null || isBoolean(value.test)) &&
+    (value.seller === null || isSellerProfile(value.seller)) &&
+    (value.status === 'pending' || value.status === 'succeeded' || value.status === 'canceled') &&
+    (value.fiscal === null ||
+      (value.status === 'succeeded' && validFiscalRegistration(value.fiscal))) &&
     isNullableString(value.external_receipt_id) &&
     isNumber(value.amount_minor) &&
+    Number.isSafeInteger(value.amount_minor) &&
+    value.amount_minor > 0 &&
     isString(value.currency) &&
     isString(value.created_at) &&
     isNullableString(value.completed_at) &&
     Array.isArray(value.items) &&
-    value.items.every(isReceiptItem)
+    value.items.every(isReceiptItem) &&
+    value.items.every((item) => item.currency === value.currency) &&
+    value.items.reduce((sum, item) => sum + item.total_minor, 0) === value.amount_minor
   );
 }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Realtime\Infrastructure;
 
 use App\Activity\Application\ActivityAccess;
+use App\Activity\Application\Mafia\MafiaAccess;
 use App\Chat\Application\ChatRoomVisibility;
 use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
@@ -22,6 +23,7 @@ final readonly class DefaultRealtimeChannelAuthorizer implements RealtimeChannel
     /**
      * @param (Closure(): DeviceAccess)|null $devices
      * @param (Closure(): StorageAccess)|null $storage
+     * @param (Closure(): MafiaAccess)|null $games
      */
     public function __construct(
         private ChatRoomVisibility $chat,
@@ -32,6 +34,7 @@ final readonly class DefaultRealtimeChannelAuthorizer implements RealtimeChannel
         private NotificationsAvailability $notifications,
         private ?Closure $devices,
         private ?Closure $storage,
+        private ?Closure $games = null,
     ) {}
 
     public function canConnect(string $accountId, string $personId, string $sessionId, string $organizationId): bool
@@ -65,6 +68,7 @@ final readonly class DefaultRealtimeChannelAuthorizer implements RealtimeChannel
             'user' => strcasecmp($targetId, $personId) === 0,
             'room' => $this->chat->allows($accountId, $personId, $organizationId, $targetId),
             'assessment', 'activity' => $this->activities->canSubscribe($accountId, $organizationId, $personId, $targetId),
+            'game' => $this->games !== null && ($this->games)()->canSubscribe($accountId, $personId, $organizationId, $targetId),
             default => false,
         };
     }
@@ -84,6 +88,12 @@ final readonly class DefaultRealtimeChannelAuthorizer implements RealtimeChannel
         return $this->permissions->hasPermission($accountId, 'workspace.use');
     }
 
+    public function canReceiveActivityOrganizationEvents(string $accountId): bool
+    {
+        return $this->activities->availability->activityEnabled()
+            && $this->permissions->hasPermission($accountId, 'activity.use');
+    }
+
     public function roomEventRecipients(string $organization, string $room, ?string $message): array
     {
         return $this->chat->participants($organization, $room, ['realtime.connect'], $message);
@@ -98,6 +108,7 @@ final readonly class DefaultRealtimeChannelAuthorizer implements RealtimeChannel
         $viewer = new AuthenticatedIdentity($accountId, $personId, '', [], [], null, null);
         return match ($type) {
             'activity.assignment' => $this->activities->visibleAssignments($accountId, $personId, $organizationId, $ids),
+            'activity.attempt' => $this->activities->visibleAttemptEvents($accountId, $personId, $organizationId, $ids),
             'device', 'classroom.session' => $this->devices === null ? []
                 : ($this->devices)()->visibleResourceIds($viewer, $organizationId, $type, $ids),
             'storage.file' => $this->storage === null ? []

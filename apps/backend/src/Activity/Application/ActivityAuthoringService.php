@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Activity\Application;
 
 use App\Activity\Infrastructure\Plugins\AssessmentActivityPlugin;
+use App\Activity\Infrastructure\Plugins\QuizActivityPlugin;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
@@ -42,6 +43,7 @@ final readonly class ActivityAuthoringService
 
         $where = 'i.organization_id = CAST(:org AS uuid) AND i.deleted_at IS NULL';
         $params = [':org' => $orgId, ':person' => $personId];
+        $allowed = $this->access->availability->enabledCodes($orgId);
 
         $rawStatus = $query['status'] ?? null;
         if (is_string($rawStatus) && $rawStatus !== '') {
@@ -93,6 +95,9 @@ final readonly class ActivityAuthoringService
             )->queryAll();
             /** @var array<string, mixed> $row */
             foreach ($rows as $row) {
+                if (!in_array($row['pluginCode'], $allowed, true)) {
+                    continue;
+                }
                 $row['config'] = ActivityPayload::decodeObject((string) ($row['configJson'] ?? '{}'));
                 if (!$policy->canAccessActivity($identity, $orgId, $row)) {
                     continue;
@@ -168,6 +173,7 @@ final readonly class ActivityAuthoringService
         $rawPlugin = $input['pluginCode'] ?? 'platform-assessment';
         $pluginCode = is_string($rawPlugin) ? $rawPlugin : 'platform-assessment';
         $plugin = $this->plugins->get($pluginCode);
+        $this->access->availability->assertEnabled($orgId, $pluginCode);
 
         $title = trim((string) ($input['title'] ?? ''));
         if ($title === '') {
@@ -206,9 +212,8 @@ final readonly class ActivityAuthoringService
         $gradingPolicy = is_string($input['gradingPolicy'] ?? null) && in_array($input['gradingPolicy'], ['highest', 'latest', 'average', 'practice_no_grade'], true)
             ? $input['gradingPolicy'] : 'highest';
         $status = ($input['publish'] ?? false) === true ? 'PUBLISHED' : 'DRAFT';
-        if ($status === 'PUBLISHED' && $pluginCode === 'platform-assessment') {
-            $questions = $content['questions'] ?? null;
-            AssessmentActivityPlugin::validateQuestions(is_array($questions) ? $questions : []);
+        if ($status === 'PUBLISHED') {
+            self::validatePublishedContent($pluginCode, $content);
         }
 
         $activityId = '';
@@ -232,6 +237,7 @@ final readonly class ActivityAuthoringService
             $gradingPolicy,
             $status,
         ): void {
+            $this->access->availability->lockEnabled($orgId, $pluginCode);
             $activityId = (string) $this->db->createCommand(
                 'INSERT INTO activity.items (
                     organization_id, plugin_code, author_person_id, author_account_id, title, description, status, visibility, tags
@@ -379,9 +385,8 @@ final readonly class ActivityAuthoringService
             : (is_string($input['status'] ?? null) && in_array($input['status'], ['DRAFT', 'CLOSED', 'ARCHIVED'], true)
                 ? $input['status'] : $currentStatus);
 
-        if ($newStatus === 'PUBLISHED' && ($current['pluginCode'] ?? '') === 'platform-assessment') {
-            $questions = $content['questions'] ?? null;
-            AssessmentActivityPlugin::validateQuestions(is_array($questions) ? $questions : []);
+        if ($newStatus === 'PUBLISHED') {
+            self::validatePublishedContent((string) $current['pluginCode'], $content);
         }
 
         $activeVersionId = is_string($current['activeVersionId'] ?? null) ? $current['activeVersionId'] : null;
@@ -465,6 +470,18 @@ final readonly class ActivityAuthoringService
             'gradingPolicy' => $src['gradingPolicy'],
             'tags' => $src['tags'],
         ]);
+    }
+
+    /** @param array<string,mixed> $content */
+    private static function validatePublishedContent(string $pluginCode, array $content): void
+    {
+        $raw = $content['questions'] ?? null;
+        $questions = is_array($raw) ? $raw : [];
+        if ($pluginCode === QuizActivityPlugin::CODE) {
+            QuizActivityPlugin::validateQuestions($questions);
+        } elseif ($pluginCode === 'platform-assessment') {
+            AssessmentActivityPlugin::validateQuestions($questions);
+        }
     }
 
     /**
@@ -685,7 +702,11 @@ final readonly class ActivityAuthoringService
         )->query();
 
         $visible = [];
+        $allowed = $this->access->availability->enabledCodes($orgId);
         foreach ($this->access->viewableAssignments($identity, $orgId, $rows) as $row) {
+            if (!in_array($row['pluginCode'], $allowed, true)) {
+                continue;
+            }
             $visible[] = $row;
             if (count($visible) >= 100) {
                 break;
