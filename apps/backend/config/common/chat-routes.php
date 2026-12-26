@@ -108,4 +108,39 @@ return [
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
         ->action(ChatAction::class)
         ->name('chat/leave_room'),
+    Route::get('/api/chat/calls')
+        ->defaults(['operation' => 'calls'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(ChatAction::class)
+        ->name('chat/calls'),
+    Route::get('/api/chat/calls/{id}')
+        ->defaults(['operation' => 'call'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(ChatAction::class)
+        ->name('chat/call'),
+    Route::post('/api/chat/rooms/{id}/calls')
+        ->defaults(['operation' => 'start_call'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(ChatAction::class)
+        ->name('chat/start_call'),
+    Route::post('/api/chat/calls/{id}/join')
+        ->defaults(['operation' => 'join_call'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(ChatAction::class)
+        ->name('chat/join_call'),
+    Route::post('/api/chat/calls/{id}/decline')
+        ->defaults(['operation' => 'decline_call'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(ChatAction::class)
+        ->name('chat/decline_call'),
+    Route::post('/api/chat/calls/{id}/leave')
+        ->defaults(['operation' => 'leave_call'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(ChatAction::class)
+        ->name('chat/leave_call'),
+    Route::post('/api/chat/calls/{id}/end')
+        ->defaults(['operation' => 'end_call'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(ChatAction::class)
+        ->name('chat/end_call'),
 ];

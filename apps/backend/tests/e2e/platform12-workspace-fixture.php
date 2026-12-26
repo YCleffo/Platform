@@ -117,7 +117,7 @@ function p12SeedActor(
     ];
 }
 
-if ($command === 'seed') {
+if (in_array($command, ['seed', 'seed-calls'], true)) {
     $modules = $container->get(\App\Core\Module\Application\ModuleRepository::class);
     foreach (['education', 'device_management', 'storage'] as $module) {
         if ($modules->setEnabled($module, true) === null) {
@@ -270,6 +270,14 @@ if ($command === 'seed') {
          VALUES(CAST(:g AS uuid), CAST(:s AS uuid), CAST(:o AS uuid), CAST(:a AS uuid))",
         [':g' => $groupA, ':s' => $s1Id, ':o' => $orgA, ':a' => $teacher['accountId']],
     )->execute();
+
+    if ($command === 'seed-calls') {
+        $db->createCommand(
+            "INSERT INTO education.group_students(group_id, student_id, organization_id, owner_account_id)
+             VALUES(CAST(:g AS uuid), CAST(:s AS uuid), CAST(:o AS uuid), CAST(:a AS uuid))",
+            [':g' => $groupA, ':s' => $s2Id, ':o' => $orgA, ':a' => $teacher['accountId']],
+        )->execute();
+    }
 
     // Group in Org B (for Org B scope verification)
     $groupB = (string) $db->createCommand(

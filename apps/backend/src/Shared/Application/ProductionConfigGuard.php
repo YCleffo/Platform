@@ -32,6 +32,7 @@ final class ProductionConfigGuard
         'S3_SECRET_ACCESS_KEY',
         'SMTP_PASSWORD',
         'WEB_PUSH_VAPID_PRIVATE_KEY',
+        'LIVEKIT_API_SECRET',
     ];
 
     /** @param array<string, mixed> $environment */
@@ -66,6 +67,14 @@ final class ProductionConfigGuard
             throw new RuntimeException(
                 'Production configuration requires DB_PASSWORD or DB_PASSWORD_FILE.',
             );
+        }
+
+        if (self::value($environment, 'CALLS_MEDIA_PROVIDER') === 'livekit') {
+            foreach (['LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET'] as $name) {
+                if (self::value($environment, $name) === null) {
+                    throw new RuntimeException(sprintf('Calls require %s.', $name));
+                }
+            }
         }
 
         if (self::value($environment, 'WEB_PUSH_ENABLED') === '1') {

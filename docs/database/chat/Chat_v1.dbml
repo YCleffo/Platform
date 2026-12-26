@@ -5,6 +5,64 @@ Project chat {
     Note: 'Каталог PostgreSQL после миграций. Межбазовые идентификаторы не являются внешними ключами.'
 }
 
+Table chat.call_media_cleanup {
+    call_id uuid [pk, not null]
+    next_check_at "timestamp with time zone" [not null, default: `clock_timestamp()`]
+    indexes {
+        (next_check_at, call_id) [name: 'chat_call_media_cleanup_due', type: btree]
+    }
+
+    Note: 'call_media_cleanup_call_id_not_null: NOT NULL call_id\ncall_media_cleanup_next_check_at_not_null: NOT NULL next_check_at\nCREATE INDEX chat_call_media_cleanup_due ON chat.call_media_cleanup USING btree (next_check_at, call_id)'
+}
+
+Table chat.call_members {
+    call_id uuid [not null]
+    room_id uuid [not null]
+    person_id uuid [not null]
+    status "character varying(12)" [not null]
+    account_id uuid [null]
+    session_id uuid [null]
+    client_key uuid [null]
+    media_id uuid [null]
+    joined_at "timestamp with time zone" [null]
+    left_at "timestamp with time zone" [null]
+    last_seen_at "timestamp with time zone" [null]
+    revoked_at "timestamp with time zone" [null]
+    indexes {
+        (call_id, person_id) [pk]
+        media_id [name: 'call_members_media_id_key', type: btree, unique]
+        (person_id, call_id) [name: 'chat_call_members_person', type: btree]
+        (room_id, person_id) [name: 'chat_call_members_room', type: btree]
+    }
+
+    Note: 'call_members_call_id_not_null: NOT NULL call_id\ncall_members_call_id_room_id_fkey: FOREIGN KEY (call_id, room_id) REFERENCES chat.calls(id, room_id) ON DELETE CASCADE\ncall_members_check: CHECK ((status::text = ANY (ARRAY[\'joined\'::character varying, \'left\'::character varying]::text[])) = (joined_at IS NOT NULL))\ncall_members_check1: CHECK ((status::text = ANY (ARRAY[\'declined\'::character varying, \'missed\'::character varying, \'left\'::character varying]::text[])) = (left_at IS NOT NULL))\ncall_members_check2: CHECK (joined_at IS NULL AND num_nonnulls(account_id, session_id, client_key, media_id, last_seen_at) = 0 OR joined_at IS NOT NULL AND num_nonnulls(account_id, session_id, client_key, media_id, last_seen_at) = 5)\ncall_members_check3: CHECK (revoked_at IS NULL OR status::text = \'left\'::text)\ncall_members_media_id_key: UNIQUE (media_id)\ncall_members_person_id_not_null: NOT NULL person_id\ncall_members_room_id_not_null: NOT NULL room_id\ncall_members_room_id_person_id_fkey: FOREIGN KEY (room_id, person_id) REFERENCES chat.members(room_id, person_id) ON DELETE CASCADE\ncall_members_status_check: CHECK (status::text = ANY (ARRAY[\'invited\'::character varying, \'joined\'::character varying, \'declined\'::character varying, \'missed\'::character varying, \'left\'::character varying]::text[]))\ncall_members_status_not_null: NOT NULL status\nCREATE UNIQUE INDEX call_members_media_id_key ON chat.call_members USING btree (media_id)\nCREATE INDEX chat_call_members_person ON chat.call_members USING btree (person_id, call_id)\nCREATE INDEX chat_call_members_room ON chat.call_members USING btree (room_id, person_id)\nCREATE UNIQUE INDEX chat_one_joined_call_per_person ON chat.call_members USING btree (person_id) WHERE ((status)::text = \'joined\'::text)'
+}
+
+Table chat.calls {
+    id uuid [pk, not null, default: `uuidv7()`]
+    organization_id uuid [not null]
+    room_id uuid [not null]
+    initiator_id uuid [not null]
+    client_key uuid [not null]
+    kind "character varying(8)" [not null]
+    group_call boolean [not null]
+    state "character varying(12)" [not null, default: `'opening'::character varying`]
+    revision integer [not null, default: `1`]
+    created_at "timestamp with time zone" [not null, default: `clock_timestamp()`]
+    ring_until "timestamp with time zone" [not null, default: `(clock_timestamp() + '00:00:45'::interval)`]
+    connected_at "timestamp with time zone" [null]
+    ended_at "timestamp with time zone" [null]
+    end_reason "character varying(24)" [null]
+    next_check_at "timestamp with time zone" [not null, default: `clock_timestamp()`]
+    media_closed_at "timestamp with time zone" [null]
+    indexes {
+        (id, room_id) [name: 'calls_id_room_id_key', type: btree, unique]
+        (room_id, initiator_id, client_key) [name: 'calls_room_id_initiator_id_client_key_key', type: btree, unique]
+    }
+
+    Note: 'calls_check: CHECK ((state::text = \'ended\'::text) = (ended_at IS NOT NULL AND end_reason IS NOT NULL))\ncalls_check1: CHECK ((ended_at IS NULL) = (end_reason IS NULL))\ncalls_check2: CHECK (state::text <> \'active\'::text OR connected_at IS NOT NULL)\ncalls_check3: CHECK ((state::text <> ALL (ARRAY[\'opening\'::character varying, \'ringing\'::character varying]::text[])) OR connected_at IS NULL)\ncalls_check4: CHECK (media_closed_at IS NULL OR state::text = \'ended\'::text)\ncalls_client_key_not_null: NOT NULL client_key\ncalls_created_at_not_null: NOT NULL created_at\ncalls_end_reason_check: CHECK (end_reason::text = ANY (ARRAY[\'declined\'::character varying, \'cancelled\'::character varying, \'hangup\'::character varying, \'timeout\'::character varying, \'access_revoked\'::character varying, \'disconnected\'::character varying, \'unavailable\'::character varying]::text[]))\ncalls_group_call_not_null: NOT NULL group_call\ncalls_id_not_null: NOT NULL id\ncalls_id_room_id_key: UNIQUE (id, room_id)\ncalls_initiator_id_not_null: NOT NULL initiator_id\ncalls_kind_check: CHECK (kind::text = ANY (ARRAY[\'audio\'::character varying, \'video\'::character varying]::text[]))\ncalls_kind_not_null: NOT NULL kind\ncalls_next_check_at_not_null: NOT NULL next_check_at\ncalls_organization_id_not_null: NOT NULL organization_id\ncalls_revision_check: CHECK (revision > 0)\ncalls_revision_not_null: NOT NULL revision\ncalls_ring_until_not_null: NOT NULL ring_until\ncalls_room_id_initiator_id_client_key_key: UNIQUE (room_id, initiator_id, client_key)\ncalls_room_id_initiator_id_fkey: FOREIGN KEY (room_id, initiator_id) REFERENCES chat.members(room_id, person_id) ON DELETE CASCADE\ncalls_room_id_not_null: NOT NULL room_id\ncalls_room_id_organization_id_fkey: FOREIGN KEY (room_id, organization_id) REFERENCES chat.rooms(id, organization_id) ON DELETE CASCADE\ncalls_state_check: CHECK (state::text = ANY (ARRAY[\'opening\'::character varying, \'ringing\'::character varying, \'active\'::character varying, \'ended\'::character varying]::text[]))\ncalls_state_not_null: NOT NULL state\nCREATE UNIQUE INDEX calls_id_room_id_key ON chat.calls USING btree (id, room_id)\nCREATE UNIQUE INDEX calls_room_id_initiator_id_client_key_key ON chat.calls USING btree (room_id, initiator_id, client_key)\nCREATE INDEX chat_calls_due ON chat.calls USING btree (next_check_at, id) WHERE (media_closed_at IS NULL)\nCREATE UNIQUE INDEX chat_one_open_call_per_room ON chat.calls USING btree (room_id) WHERE ((state)::text <> \'ended\'::text)\nCREATE TRIGGER chat_calls_queue_media_cleanup AFTER DELETE ON chat.calls FOR EACH ROW EXECUTE FUNCTION chat.queue_call_media_cleanup()'
+}
+
 Table chat.delivery_receipts {
     message_id uuid [not null]
     person_id uuid [not null]
@@ -150,6 +208,10 @@ Table chat.rooms {
     Note: 'rooms_created_at_not_null: NOT NULL created_at\nrooms_description_not_null: NOT NULL description\nrooms_id_not_null: NOT NULL id\nrooms_id_organization_id_key: UNIQUE (id, organization_id)\nrooms_last_activity_at_not_null: NOT NULL last_activity_at\nrooms_organization_id_not_null: NOT NULL organization_id\nrooms_room_type_check: CHECK (room_type::text = ANY (ARRAY[\'direct\'::character varying, \'group\'::character varying, \'organization\'::character varying, \'support\'::character varying, \'context\'::character varying]::text[]))\nrooms_room_type_not_null: NOT NULL room_type\nrooms_settings_check: CHECK (jsonb_typeof(settings) = \'object\'::text)\nrooms_settings_not_null: NOT NULL settings\nrooms_title_check: CHECK (btrim(title::text) <> \'\'::text)\nrooms_title_not_null: NOT NULL title\nrooms_updated_at_not_null: NOT NULL updated_at\nCREATE INDEX chat_rooms_context_idx ON chat.rooms USING btree (organization_id, context_type, context_id) WHERE (context_id IS NOT NULL)\nCREATE INDEX chat_rooms_fts_ru_idx ON chat.rooms USING gin (to_tsvector(\'russian\'::regconfig, (((COALESCE(title, \'\'::character varying))::text || \' \'::text) || COALESCE(description, \'\'::text))))\nCREATE UNIQUE INDEX chat_rooms_idempotency ON chat.rooms USING btree (organization_id, created_by_person_id, client_key) WHERE (client_key IS NOT NULL)\nCREATE INDEX chat_rooms_org_activity_idx ON chat.rooms USING btree (organization_id, last_activity_at DESC, id DESC)\nCREATE INDEX chat_rooms_search_trgm_idx ON chat.rooms USING gin (title gin_trgm_ops, description gin_trgm_ops)\nCREATE UNIQUE INDEX rooms_id_organization_id_key ON chat.rooms USING btree (id, organization_id)'
 }
 
+Ref: chat.call_members.(call_id, room_id) > chat.calls.(id, room_id) [delete: cascade, update: no action]
+Ref: chat.call_members.(room_id, person_id) > chat.members.(room_id, person_id) [delete: cascade, update: no action]
+Ref: chat.calls.(room_id, initiator_id) > chat.members.(room_id, person_id) [delete: cascade, update: no action]
+Ref: chat.calls.(room_id, organization_id) > chat.rooms.(id, organization_id) [delete: cascade, update: no action]
 Ref: chat.delivery_receipts.message_id > chat.messages.id [delete: cascade, update: no action]
 Ref: chat.members.(room_id, organization_id) > chat.rooms.(id, organization_id) [delete: cascade, update: no action]
 Ref: chat.message_deletions.message_id > chat.messages.id [delete: cascade, update: no action]

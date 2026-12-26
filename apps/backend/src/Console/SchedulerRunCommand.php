@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console;
 
 use App\Activity\Application\Mafia\MafiaService;
+use App\Chat\Application\Calls\CallService;
 use App\Core\Auth\Application\AuthCleanupPolicy;
 use App\Core\Auth\Application\AuthCleanupRepository;
 use App\Core\Privacy\Application\PendingErasureProcessor;
@@ -53,6 +54,7 @@ final class SchedulerRunCommand extends Command
         private readonly ?NotificationMaintenanceService $notificationsMaintenance = null,
         private readonly ?BillingNotificationSynchronizer $billingNotifications = null,
         private readonly ?MafiaService $mafia = null,
+        private readonly ?CallService $calls = null,
     ) {
         parent::__construct();
     }
@@ -75,6 +77,13 @@ final class SchedulerRunCommand extends Command
             $categories = PrivacyCleanupService::categories();
             $categoryIndex = 0;
             $jobs = [
+                new ScheduledJob(
+                    'chat_calls',
+                    5,
+                    $enabled && $this->calls !== null && $this->calls->enabled(),
+                    30,
+                    fn(int $limit): int => $this->calls?->processDue($limit) ?? 0,
+                ),
                 new ScheduledJob(
                     'activity_mafia_advance',
                     1,

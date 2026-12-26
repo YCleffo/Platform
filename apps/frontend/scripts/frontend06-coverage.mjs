@@ -712,6 +712,20 @@ const coverageNotes = new Map([
 
 const browserScenarios = [
   {
+    file: 'apps/frontend/scripts/e2e-chat-calls.mjs',
+    scope: 'Messenger participants start, answer, decline, leave, rejoin and end calls over real media and signaling.',
+    result: 'PASS',
+    operations: [
+      'GET /api/chat/calls',
+      'GET /api/chat/calls/{}',
+      'POST /api/chat/rooms/{}/calls',
+      'POST /api/chat/calls/{}/join',
+      'POST /api/chat/calls/{}/decline',
+      'POST /api/chat/calls/{}/leave',
+      'POST /api/chat/calls/{}/end',
+    ],
+  },
+  {
     file: 'apps/frontend/scripts/e2e-platform-session.mjs',
     scope:
       'Verified login and MFA, linked profile, Drive folders and upload, scoped search preview, operator grant, revocation and cross-tab logout.',

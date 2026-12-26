@@ -15,6 +15,1244 @@
   "tables": [
     {
       "rls": false,
+      "name": "call_media_cleanup",
+      "schema": "chat",
+      "columns": [
+        {
+          "name": "call_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "next_check_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "clock_timestamp()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "call_id"
+          ],
+          "name": "call_media_cleanup_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX call_media_cleanup_pkey ON chat.call_media_cleanup USING btree (call_id)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "next_check_at",
+            "call_id"
+          ],
+          "name": "chat_call_media_cleanup_due",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": null,
+          "definition": "CREATE INDEX chat_call_media_cleanup_due ON chat.call_media_cleanup USING btree (next_check_at, call_id)",
+          "attribute_count": 2
+        }
+      ],
+      "policies": [],
+      "triggers": [],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "n",
+          "name": "call_media_cleanup_call_id_not_null",
+          "columns": [
+            "call_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL call_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "call_media_cleanup_next_check_at_not_null",
+          "columns": [
+            "next_check_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL next_check_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "call_media_cleanup_pkey",
+          "columns": [
+            "call_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (call_id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
+      "name": "call_members",
+      "schema": "chat",
+      "columns": [
+        {
+          "name": "call_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "room_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "person_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "status",
+          "type": "character varying(12)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "account_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "session_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "client_key",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "media_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "joined_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "left_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "last_seen_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "media_id"
+          ],
+          "name": "call_members_media_id_key",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX call_members_media_id_key ON chat.call_members USING btree (media_id)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "call_id",
+            "person_id"
+          ],
+          "name": "call_members_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 2,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX call_members_pkey ON chat.call_members USING btree (call_id, person_id)",
+          "attribute_count": 2
+        },
+        {
+          "keys": [
+            "person_id",
+            "call_id"
+          ],
+          "name": "chat_call_members_person",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": null,
+          "definition": "CREATE INDEX chat_call_members_person ON chat.call_members USING btree (person_id, call_id)",
+          "attribute_count": 2
+        },
+        {
+          "keys": [
+            "room_id",
+            "person_id"
+          ],
+          "name": "chat_call_members_room",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": null,
+          "definition": "CREATE INDEX chat_call_members_room ON chat.call_members USING btree (room_id, person_id)",
+          "attribute_count": 2
+        },
+        {
+          "keys": [
+            "person_id"
+          ],
+          "name": "chat_one_joined_call_per_person",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 1,
+          "predicate": "((status)::text = 'joined'::text)",
+          "definition": "CREATE UNIQUE INDEX chat_one_joined_call_per_person ON chat.call_members USING btree (person_id) WHERE ((status)::text = 'joined'::text)",
+          "attribute_count": 1
+        }
+      ],
+      "policies": [],
+      "triggers": [],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "n",
+          "name": "call_members_call_id_not_null",
+          "columns": [
+            "call_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL call_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "call_members_call_id_room_id_fkey",
+          "columns": [
+            "call_id",
+            "room_id"
+          ],
+          "on_delete": "c",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (call_id, room_id) REFERENCES chat.calls(id, room_id) ON DELETE CASCADE",
+          "target_table": "calls",
+          "target_schema": "chat",
+          "target_columns": [
+            "id",
+            "room_id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "call_members_check",
+          "columns": [
+            "status",
+            "joined_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK ((status::text = ANY (ARRAY['joined'::character varying, 'left'::character varying]::text[])) = (joined_at IS NOT NULL))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "call_members_check1",
+          "columns": [
+            "status",
+            "left_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK ((status::text = ANY (ARRAY['declined'::character varying, 'missed'::character varying, 'left'::character varying]::text[])) = (left_at IS NOT NULL))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "call_members_check2",
+          "columns": [
+            "joined_at",
+            "account_id",
+            "session_id",
+            "client_key",
+            "media_id",
+            "last_seen_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (joined_at IS NULL AND num_nonnulls(account_id, session_id, client_key, media_id, last_seen_at) = 0 OR joined_at IS NOT NULL AND num_nonnulls(account_id, session_id, client_key, media_id, last_seen_at) = 5)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "call_members_check3",
+          "columns": [
+            "revoked_at",
+            "status"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (revoked_at IS NULL OR status::text = 'left'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "u",
+          "name": "call_members_media_id_key",
+          "columns": [
+            "media_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "UNIQUE (media_id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "call_members_person_id_not_null",
+          "columns": [
+            "person_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL person_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "call_members_pkey",
+          "columns": [
+            "call_id",
+            "person_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (call_id, person_id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "call_members_room_id_not_null",
+          "columns": [
+            "room_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL room_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "call_members_room_id_person_id_fkey",
+          "columns": [
+            "room_id",
+            "person_id"
+          ],
+          "on_delete": "c",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (room_id, person_id) REFERENCES chat.members(room_id, person_id) ON DELETE CASCADE",
+          "target_table": "members",
+          "target_schema": "chat",
+          "target_columns": [
+            "room_id",
+            "person_id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "call_members_status_check",
+          "columns": [
+            "status"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (status::text = ANY (ARRAY['invited'::character varying, 'joined'::character varying, 'declined'::character varying, 'missed'::character varying, 'left'::character varying]::text[]))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "call_members_status_not_null",
+          "columns": [
+            "status"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL status",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
+      "name": "calls",
+      "schema": "chat",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "comment": null,
+          "default": "uuidv7()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "room_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "initiator_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "client_key",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "kind",
+          "type": "character varying(8)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "group_call",
+          "type": "boolean",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "bool",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "state",
+          "type": "character varying(12)",
+          "comment": null,
+          "default": "'opening'::character varying",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "revision",
+          "type": "integer",
+          "comment": null,
+          "default": "1",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "int4",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "clock_timestamp()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "ring_until",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "(clock_timestamp() + '00:00:45'::interval)",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "connected_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "end_reason",
+          "type": "character varying(24)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "next_check_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "clock_timestamp()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "media_closed_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "id",
+            "room_id"
+          ],
+          "name": "calls_id_room_id_key",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 2,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX calls_id_room_id_key ON chat.calls USING btree (id, room_id)",
+          "attribute_count": 2
+        },
+        {
+          "keys": [
+            "id"
+          ],
+          "name": "calls_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX calls_pkey ON chat.calls USING btree (id)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "room_id",
+            "initiator_id",
+            "client_key"
+          ],
+          "name": "calls_room_id_initiator_id_client_key_key",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 3,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX calls_room_id_initiator_id_client_key_key ON chat.calls USING btree (room_id, initiator_id, client_key)",
+          "attribute_count": 3
+        },
+        {
+          "keys": [
+            "next_check_at",
+            "id"
+          ],
+          "name": "chat_calls_due",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": "(media_closed_at IS NULL)",
+          "definition": "CREATE INDEX chat_calls_due ON chat.calls USING btree (next_check_at, id) WHERE (media_closed_at IS NULL)",
+          "attribute_count": 2
+        },
+        {
+          "keys": [
+            "room_id"
+          ],
+          "name": "chat_one_open_call_per_room",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 1,
+          "predicate": "((state)::text <> 'ended'::text)",
+          "definition": "CREATE UNIQUE INDEX chat_one_open_call_per_room ON chat.calls USING btree (room_id) WHERE ((state)::text <> 'ended'::text)",
+          "attribute_count": 1
+        }
+      ],
+      "policies": [],
+      "triggers": [
+        {
+          "name": "chat_calls_queue_media_cleanup",
+          "definition": "CREATE TRIGGER chat_calls_queue_media_cleanup AFTER DELETE ON chat.calls FOR EACH ROW EXECUTE FUNCTION chat.queue_call_media_cleanup()"
+        }
+      ],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "c",
+          "name": "calls_check",
+          "columns": [
+            "state",
+            "ended_at",
+            "end_reason"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK ((state::text = 'ended'::text) = (ended_at IS NOT NULL AND end_reason IS NOT NULL))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "calls_check1",
+          "columns": [
+            "ended_at",
+            "end_reason"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK ((ended_at IS NULL) = (end_reason IS NULL))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "calls_check2",
+          "columns": [
+            "state",
+            "connected_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (state::text <> 'active'::text OR connected_at IS NOT NULL)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "calls_check3",
+          "columns": [
+            "state",
+            "connected_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK ((state::text <> ALL (ARRAY['opening'::character varying, 'ringing'::character varying]::text[])) OR connected_at IS NULL)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "calls_check4",
+          "columns": [
+            "media_closed_at",
+            "state"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (media_closed_at IS NULL OR state::text = 'ended'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "calls_client_key_not_null",
+          "columns": [
+            "client_key"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL client_key",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "calls_created_at_not_null",
+          "columns": [
+            "created_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL created_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "calls_end_reason_check",
+          "columns": [
+            "end_reason"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (end_reason::text = ANY (ARRAY['declined'::character varying, 'cancelled'::character varying, 'hangup'::character varying, 'timeout'::character varying, 'access_revoked'::character varying, 'disconnected'::character varying, 'unavailable'::character varying]::text[]))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "calls_group_call_not_null",
+          "columns": [
+            "group_call"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL group_call",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "calls_id_not_null",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "u",
+          "name": "calls_id_room_id_key",
+          "columns": [
+            "id",
+            "room_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "UNIQUE (id, room_id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "calls_initiator_id_not_null",
+          "columns": [
+            "initiator_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL initiator_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "calls_kind_check",
+          "columns": [
+            "kind"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (kind::text = ANY (ARRAY['audio'::character varying, 'video'::character varying]::text[]))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "calls_kind_not_null",
+          "columns": [
+            "kind"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL kind",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "calls_next_check_at_not_null",
+          "columns": [
+            "next_check_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL next_check_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "calls_organization_id_not_null",
+          "columns": [
+            "organization_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL organization_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "calls_pkey",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "calls_revision_check",
+          "columns": [
+            "revision"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (revision > 0)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "calls_revision_not_null",
+          "columns": [
+            "revision"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL revision",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "calls_ring_until_not_null",
+          "columns": [
+            "ring_until"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL ring_until",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "u",
+          "name": "calls_room_id_initiator_id_client_key_key",
+          "columns": [
+            "room_id",
+            "initiator_id",
+            "client_key"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "UNIQUE (room_id, initiator_id, client_key)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "calls_room_id_initiator_id_fkey",
+          "columns": [
+            "room_id",
+            "initiator_id"
+          ],
+          "on_delete": "c",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (room_id, initiator_id) REFERENCES chat.members(room_id, person_id) ON DELETE CASCADE",
+          "target_table": "members",
+          "target_schema": "chat",
+          "target_columns": [
+            "room_id",
+            "person_id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "calls_room_id_not_null",
+          "columns": [
+            "room_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL room_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "calls_room_id_organization_id_fkey",
+          "columns": [
+            "room_id",
+            "organization_id"
+          ],
+          "on_delete": "c",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (room_id, organization_id) REFERENCES chat.rooms(id, organization_id) ON DELETE CASCADE",
+          "target_table": "rooms",
+          "target_schema": "chat",
+          "target_columns": [
+            "id",
+            "organization_id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "calls_state_check",
+          "columns": [
+            "state"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (state::text = ANY (ARRAY['opening'::character varying, 'ringing'::character varying, 'active'::character varying, 'ended'::character varying]::text[]))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "calls_state_not_null",
+          "columns": [
+            "state"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL state",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
       "name": "delivery_receipts",
       "schema": "chat",
       "columns": [
@@ -2576,7 +3814,13 @@
   "schemas": [
     "chat"
   ],
-  "functions": [],
+  "functions": [
+    {
+      "name": "queue_call_media_cleanup",
+      "schema": "chat",
+      "definition": "CREATE OR REPLACE FUNCTION chat.queue_call_media_cleanup()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO 'pg_catalog', 'chat'\nAS $function$\nBEGIN\n    IF OLD.media_closed_at IS NULL THEN\n        INSERT INTO chat.call_media_cleanup (call_id) VALUES (OLD.id) ON CONFLICT DO NOTHING;\n    END IF;\n    RETURN OLD;\nEND;\n$function$\n"
+    }
+  ],
   "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
   "applied_migrations": [
     "001_chat_foundation.sql",
@@ -2584,7 +3828,9 @@
     "003_messenger_delivery.sql",
     "004_active_membership.sql",
     "005_message_processing_acl.sql",
-    "006_remove_duplicate_receipt_index.sql"
+    "006_remove_duplicate_receipt_index.sql",
+    "007_calls.sql",
+    "008_call_media_cleanup.sql"
   ],
   "migration_sources": [
     {
@@ -2610,6 +3856,14 @@
     {
       "path": "apps/backend/migrations/chat/006_remove_duplicate_receipt_index.sql",
       "sha256": "508d782857f68823a26224d5414595c8b4c5d5dc0bff289e64d620c4b66ba6a2"
+    },
+    {
+      "path": "apps/backend/migrations/chat/007_calls.sql",
+      "sha256": "a7d3f6c0ab275cb656ce876dc59b83945222f3e91985a4faf64f440dd07f2008"
+    },
+    {
+      "path": "apps/backend/migrations/chat/008_call_media_cleanup.sql",
+      "sha256": "95c35b35a2c1ed6da9cd684293b65eace9cd3577c32e0352247dac968d7073d0"
     }
   ]
 }

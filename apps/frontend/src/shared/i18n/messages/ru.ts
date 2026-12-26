@@ -2641,6 +2641,7 @@ export default {
     notificationsQuietStart: 'Начало тихих часов',
     notificationsQuietEnd: 'Конец тихих часов',
     notificationCoreSecurity: 'Настройки безопасности аккаунта изменились',
+    notificationMissedCall: 'Пропущенный звонок',
     notificationStorageConflict: 'Конфликт синхронизации файла',
     notificationClassroomAttention: 'Сессия в классе требует внимания',
     notificationHomeworkPublished: 'Новое домашнее задание: {title}',

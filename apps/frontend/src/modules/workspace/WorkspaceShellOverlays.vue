@@ -9,7 +9,9 @@ import GlobalMediaHost from '@/shared/media/GlobalMediaHost.vue';
 import GlobalMiniPlayer from '@/shared/media/GlobalMiniPlayer.vue';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { useOperationsCenter } from './useOperationsCenter';
-import { workspaceNotificationAccess } from './workspaceAccess';
+import { canOpenWorkspacePage, workspaceNotificationAccess } from './workspaceAccess';
+import { useCalls } from '@/modules/chat/calls/useCalls';
+import CallOverlay from '@/modules/chat/calls/CallOverlay.vue';
 import { useWorkspaceAccess } from './workspaceNavigation';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -22,6 +24,7 @@ const adminAuth = useAdminAuthStore();
 const operations = useOperationsCenter();
 const access = useWorkspaceAccess();
 const notifications = useNotifications();
+const calls = useCalls();
 const { t } = useI18n();
 const NotificationsCenterView = defineAsyncComponent({
   loader: () => import('@/modules/notifications/NotificationsCenterView.vue'),
@@ -85,7 +88,31 @@ watch(
   { immediate: true },
 );
 
+watch(
+  [
+    () => operations.organizationId,
+    () => adminAuth.identity?.account.personId,
+    coreAdminSessionEpoch,
+    parentMode,
+    parentStudentId,
+    () => canOpenWorkspacePage('universal-chat', access.value) && adminAuth.can('realtime.connect'),
+  ],
+  ([organizationId, personId, epoch, parent, studentId, allowed]) => {
+    const scope =
+      organizationId && personId && allowed && (!parent || studentId)
+        ? {
+            organizationId,
+            personId,
+            context: studentId ? { type: 'student', id: studentId } : undefined,
+          }
+        : null;
+    calls.setScope(scope, epoch);
+  },
+  { immediate: true, flush: 'sync' },
+);
+
 onUnmounted(() => {
+  calls.setScope(null, coreAdminSessionEpoch.value);
   notifications.setScope(null, undefined);
 });
 
@@ -167,4 +194,5 @@ watch(
   </AppDialog>
   <GlobalMediaHost />
   <GlobalMiniPlayer />
+  <CallOverlay v-if="calls.visible" />
 </template>

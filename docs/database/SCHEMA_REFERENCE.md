@@ -18,7 +18,7 @@
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 33 | 0 |
 | `activity` | 14 | 170 | 16 | 58 | 44 | 0 |
-| `chat` | 8 | 79 | 7 | 7 | 32 | 0 |
+| `chat` | 11 | 109 | 11 | 21 | 44 | 1 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
 | `workspace` | 5 | 47 | 0 | 11 | 16 | 0 |
@@ -5280,6 +5280,75 @@
 - `versions_activity_id_fkey`: `FOREIGN KEY (activity_id) REFERENCES activity.items(id) ON DELETE CASCADE`.
 
 Проверки CHECK: 9, индексы: 4, пользовательские триггеры: 0.
+
+## chat.call_media_cleanup
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `call_id` | `uuid` | нет | — | — |
+| `next_check_at` | `timestamp with time zone` | нет | clock_timestamp() | — |
+
+**Первичный ключ:** `PRIMARY KEY (call_id)`.
+
+У этой таблицы нет внешних ключей.
+
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 0.
+
+## chat.call_members
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `call_id` | `uuid` | нет | — | — |
+| `room_id` | `uuid` | нет | — | — |
+| `person_id` | `uuid` | нет | — | — |
+| `status` | `character varying(12)` | нет | — | — |
+| `account_id` | `uuid` | да | — | — |
+| `session_id` | `uuid` | да | — | — |
+| `client_key` | `uuid` | да | — | — |
+| `media_id` | `uuid` | да | — | — |
+| `joined_at` | `timestamp with time zone` | да | — | — |
+| `left_at` | `timestamp with time zone` | да | — | — |
+| `last_seen_at` | `timestamp with time zone` | да | — | — |
+| `revoked_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (call_id, person_id)`.
+
+**Внешние ключи:**
+
+- `call_members_call_id_room_id_fkey`: `FOREIGN KEY (call_id, room_id) REFERENCES chat.calls(id, room_id) ON DELETE CASCADE`.
+- `call_members_room_id_person_id_fkey`: `FOREIGN KEY (room_id, person_id) REFERENCES chat.members(room_id, person_id) ON DELETE CASCADE`.
+
+Проверки CHECK: 5, индексы: 5, пользовательские триггеры: 0.
+
+## chat.calls
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `room_id` | `uuid` | нет | — | — |
+| `initiator_id` | `uuid` | нет | — | — |
+| `client_key` | `uuid` | нет | — | — |
+| `kind` | `character varying(8)` | нет | — | — |
+| `group_call` | `boolean` | нет | — | — |
+| `state` | `character varying(12)` | нет | 'opening'::character varying | — |
+| `revision` | `integer` | нет | 1 | — |
+| `created_at` | `timestamp with time zone` | нет | clock_timestamp() | — |
+| `ring_until` | `timestamp with time zone` | нет | (clock_timestamp() + '00:00:45'::interval) | — |
+| `connected_at` | `timestamp with time zone` | да | — | — |
+| `ended_at` | `timestamp with time zone` | да | — | — |
+| `end_reason` | `character varying(24)` | да | — | — |
+| `next_check_at` | `timestamp with time zone` | нет | clock_timestamp() | — |
+| `media_closed_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Внешние ключи:**
+
+- `calls_room_id_initiator_id_fkey`: `FOREIGN KEY (room_id, initiator_id) REFERENCES chat.members(room_id, person_id) ON DELETE CASCADE`.
+- `calls_room_id_organization_id_fkey`: `FOREIGN KEY (room_id, organization_id) REFERENCES chat.rooms(id, organization_id) ON DELETE CASCADE`.
+
+Проверки CHECK: 9, индексы: 5, пользовательские триггеры: 1.
 
 ## chat.delivery_receipts
 

@@ -145,6 +145,7 @@ const pinnedText = computed(() =>
         </div>
       </template>
     </AppPageHeader>
+    <slot name="calls" />
     <span
       v-if="canToggleSearch"
       class="uchat__mobile-only"

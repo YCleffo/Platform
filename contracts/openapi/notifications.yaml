@@ -1,11 +1,13 @@
 openapi: 3.0.3
 info:
   title: Platform Notifications API
-  version: 1.4.0
+  version: 1.5.0
   description: >-
     The inbox, unread count and Web Push links require an active account with
     notifications.use and active organization membership. Message notifications
-    require current chat and room access. Supply X-Platform-Student to select
+    require current chat and room access. A missed call uses category message
+    and kind chat_call_missed. Room muting suppresses missed-call delivery.
+    Supply X-Platform-Student to select
     a family inbox after the server verifies current guardianship.
     A disabled notifications module returns 404. The inbox, settings and Web
     Push links use the module_unavailable error code.

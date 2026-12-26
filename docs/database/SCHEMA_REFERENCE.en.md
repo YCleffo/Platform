@@ -18,7 +18,7 @@ The JSON catalogs preserve CHECK constraints, partial and expression indexes, tr
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 33 | 0 |
 | `activity` | 14 | 170 | 16 | 58 | 44 | 0 |
-| `chat` | 8 | 79 | 7 | 7 | 32 | 0 |
+| `chat` | 11 | 109 | 11 | 21 | 44 | 1 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
 | `workspace` | 5 | 47 | 0 | 11 | 16 | 0 |
@@ -5280,6 +5280,75 @@ CHECK constraints: 5, indexes: 2, user-defined triggers: 0.
 - `versions_activity_id_fkey`: `FOREIGN KEY (activity_id) REFERENCES activity.items(id) ON DELETE CASCADE`.
 
 CHECK constraints: 9, indexes: 4, user-defined triggers: 0.
+
+## chat.call_media_cleanup
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `call_id` | `uuid` | no | — | — |
+| `next_check_at` | `timestamp with time zone` | no | clock_timestamp() | — |
+
+**Primary key:** `PRIMARY KEY (call_id)`.
+
+This table has no outgoing foreign keys.
+
+CHECK constraints: 0, indexes: 2, user-defined triggers: 0.
+
+## chat.call_members
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `call_id` | `uuid` | no | — | — |
+| `room_id` | `uuid` | no | — | — |
+| `person_id` | `uuid` | no | — | — |
+| `status` | `character varying(12)` | no | — | — |
+| `account_id` | `uuid` | yes | — | — |
+| `session_id` | `uuid` | yes | — | — |
+| `client_key` | `uuid` | yes | — | — |
+| `media_id` | `uuid` | yes | — | — |
+| `joined_at` | `timestamp with time zone` | yes | — | — |
+| `left_at` | `timestamp with time zone` | yes | — | — |
+| `last_seen_at` | `timestamp with time zone` | yes | — | — |
+| `revoked_at` | `timestamp with time zone` | yes | — | — |
+
+**Primary key:** `PRIMARY KEY (call_id, person_id)`.
+
+**Foreign keys:**
+
+- `call_members_call_id_room_id_fkey`: `FOREIGN KEY (call_id, room_id) REFERENCES chat.calls(id, room_id) ON DELETE CASCADE`.
+- `call_members_room_id_person_id_fkey`: `FOREIGN KEY (room_id, person_id) REFERENCES chat.members(room_id, person_id) ON DELETE CASCADE`.
+
+CHECK constraints: 5, indexes: 5, user-defined triggers: 0.
+
+## chat.calls
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no | uuidv7() | — |
+| `organization_id` | `uuid` | no | — | — |
+| `room_id` | `uuid` | no | — | — |
+| `initiator_id` | `uuid` | no | — | — |
+| `client_key` | `uuid` | no | — | — |
+| `kind` | `character varying(8)` | no | — | — |
+| `group_call` | `boolean` | no | — | — |
+| `state` | `character varying(12)` | no | 'opening'::character varying | — |
+| `revision` | `integer` | no | 1 | — |
+| `created_at` | `timestamp with time zone` | no | clock_timestamp() | — |
+| `ring_until` | `timestamp with time zone` | no | (clock_timestamp() + '00:00:45'::interval) | — |
+| `connected_at` | `timestamp with time zone` | yes | — | — |
+| `ended_at` | `timestamp with time zone` | yes | — | — |
+| `end_reason` | `character varying(24)` | yes | — | — |
+| `next_check_at` | `timestamp with time zone` | no | clock_timestamp() | — |
+| `media_closed_at` | `timestamp with time zone` | yes | — | — |
+
+**Primary key:** `PRIMARY KEY (id)`.
+
+**Foreign keys:**
+
+- `calls_room_id_initiator_id_fkey`: `FOREIGN KEY (room_id, initiator_id) REFERENCES chat.members(room_id, person_id) ON DELETE CASCADE`.
+- `calls_room_id_organization_id_fkey`: `FOREIGN KEY (room_id, organization_id) REFERENCES chat.rooms(id, organization_id) ON DELETE CASCADE`.
+
+CHECK constraints: 9, indexes: 5, user-defined triggers: 1.
 
 ## chat.delivery_receipts
 

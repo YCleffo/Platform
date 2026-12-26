@@ -35,6 +35,26 @@ Compose передаёт Core адрес `postgres:5432`, Commercial — `contro
 
 Локальная почта поступает в Mailpit: SMTP `mailpit:1025`, просмотр писем — `http://localhost:8025`. `LOCAL_MAIL_ENABLED=true` и `LOCAL_MAIL_COUNTRY=RU` регистрируют этот приёмник только в конфигурации Core `dev`; другой SMTP-хост, порт или TLS с этим флагом отклоняются. Commercial использует локальную запись `smtp` из `CONTROL_PRIVACY_PROVIDER_DECISIONS` в `.env.example`. Пароли SMTP для Mailpit не нужны. При переходе на внешний SMTP выключите локальный флаг и задайте конфигурацию реального провайдера; промышленная конфигурация Core локальный профиль не загружает.
 
+## Звонки Messenger
+
+Для работы нужны [Chat и Realtime](../architecture/CHAT_ARCHITECTURE.md#звонки-messenger), HTTPS на фронтенде и работающий `backend-scheduler`. Значение `CALLS_MEDIA_PROVIDER=disabled` скрывает действия звонков. Для включения укажите `livekit` и добавьте профиль `calls` к используемым профилям Compose. Примените актуальные миграции Core перед запуском. Профиль запускает LiveKit для WebRTC и отдельный Coturn для ретрансляции.
+
+| Параметры | Настройка |
+| --- | --- |
+| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Идентификатор и независимый случайный секрет от 32 символов для API LiveKit. Используйте буквы, цифры, дефис и подчёркивание. Эти поля доступны Core и медиасерверу |
+| `LIVEKIT_INTERNAL_URL`, `LIVEKIT_SIGNAL_PORT` | Core обращается к `http://livekit:7880` по внутренней сети. Caddy проксирует только `/livekit/rtc` и вложенные пути к `127.0.0.1:7880`. Для другого локального порта задайте одинаковое значение переменной в Compose и окружении Caddy. Vite поддерживает `VITE_LIVEKIT_PROXY_TARGET` |
+| `LIVEKIT_NODE_IP`, `LIVEKIT_MEDIA_BIND_IP` | Объявляемый IPv4-адрес SFU и адрес привязки на хосте. Укажите доступный клиентам интерфейс или настройте перенаправление портов на него. По умолчанию публикация на хосте ограничена loopback |
+| `LIVEKIT_UDP_PORT`, `LIVEKIT_TCP_PORT` | Прямой WebRTC использует UDP 7882 и резервный TCP 7881. Сохраните номера портов при трансляции адресов |
+| `LIVEKIT_TURN_HOST`, `LIVEKIT_TURN_PUBLIC_IP`, `LIVEKIT_TURN_BIND_IP` | DNS-имя TURN, публичный IPv4 для ретрансляции и интерфейс привязки. Клиенты и SFU должны достигать TURN. Укажите отдельный интерфейс или настройте маршрутизацию на уровне TCP и UDP |
+| `LIVEKIT_TURN_SHARED_SECRET` | Второй независимый случайный ключ из 32 или более букв, цифр, дефисов и подчёркиваний. Его используют исключительно LiveKit и Coturn для выдачи временных учётных данных TURN |
+| `LIVEKIT_TURN_CERT_FILE`, `LIVEKIT_TURN_KEY_FILE` | Полная цепочка сертификата для TURN-имени и закрытый ключ. Файлы должны существовать до запуска. Дайте пользователю контейнера Coturn доступ на чтение и ограничьте доступ к ключу |
+| `LIVEKIT_TURN_UDP_PORT`, `LIVEKIT_TURN_TLS_PORT`, `LIVEKIT_TURN_TLS_PUBLIC_PORT` | Публичный UDP 3478, локальный TLS 5349 и объявляемый клиентам TCP 443. На выделенном TURN-адресе направьте TCP 443 к локальному TLS-порту с сохранением TLS. При общем адресе используйте TCP-прокси с маршрутизацией по SNI |
+| `LIVEKIT_RELAY_MIN_PORT`, `LIVEKIT_RELAY_MAX_PORT` | Диапазон UDP для ретрансляции от 49160 до 49259. Разрешите SFU доступ к нему и обратное направление. При увеличении числа параллельных вызовов расширьте диапазон |
+
+Для активного профиля проверьте `docker compose --profile calls config --quiet`. Запустите сервисы `docker compose --profile calls up -d livekit turn backend backend-realtime backend-scheduler` с теми же файлами конфигурации, которые использует установка. Защитите ключи в окружении и исключите из журналов параметры сигнализации. После обновления сертификата перезапустите Coturn. Проверьте два браузера с разных сетей и выбранный маршрут в диагностике.
+
+[Настройка LiveKit](https://docs.livekit.io/transport/self-hosting/deployment/) · [Порты WebRTC](https://docs.livekit.io/transport/self-hosting/ports-firewall/) · [Параметры Coturn](https://github.com/coturn/coturn/blob/4.19.2/examples/etc/turnserver.conf)
+
 ## Подключение платежей и статистики
 
 Настройки действуют на всю установку Commercial. Вход в `/operator` требует действующего назначения. Для платёжных систем нужен финансовый оператор, для статистики — оператор по персональным данным. Для чтения и изменения настроек подтвердите вход и MFA. При истечении срока повторите подтверждение через безопасность сеанса. [Полномочия владельца Platform](../architecture/COMMERCIAL_SECURITY.md#доступ-владельца-platform)

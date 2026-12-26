@@ -43,6 +43,8 @@ Typing and presence are delivered as short signals. The impulse `typing=true` is
 
 Initial room data includes member presence. After reconnection the client reloads the room list and verifies access to the active room. It queries `GET /api/realtime/presence` in the current organization for participants missing from the fresh presence data, in batches of up to 100 unique UUIDs. Newer `presence.changed` events take precedence over an in-flight response. Changing the room, organization or session cancels the refresh.
 
+The `user:<personId>` channel delivers `chat.call.updated` when a call revision changes. Its payload contains `roomId`, `callId` and `revision`. The server verifies room visibility during replay. Clients fetch the authorized snapshot from `GET /api/chat/calls/{id}` and ignore older revisions. On subscription recovery they fetch `GET /api/chat/calls`. Only starting or joining a call returns a media ticket. LiveKit uses a separate connection for WebRTC negotiation.
+
 ## Checks
 
 The target browser scenario Messenger is launched on a isolated Docker stack (PostgreSQL, Redis, Realtime Gateway, S3) with two independent contexts:
@@ -56,5 +58,9 @@ node scripts/e2e-platform15-b-messenger.mjs
 ```
 
 The scenario checks delivery, absence of duplicates, editing/removal, saving position during history loading, button to navigate to latest messages, unread, replay after offline, attachments and ACL, isolation of organization, membership cancellation, re-entry and logout. `E2E_VIEWPORT_WIDTH=390 E2E_VIEWPORT_HEIGHT=844` runs the same scenario for mobile width. The scenario itself closes contexts and browser; test containers and fixtures must be removed after execution.
+
+For calls, enable the `calls` profile and scheduler in the disposable stack. Set `E2E_CALLS_CAMERA` to a synthetic 1280 × 720 Y4M camera file at 30 FPS and `E2E_CALLS_MIC` to a synthetic WAV file. Run `npm run test:e2e:chat-calls`. The test verifies the isolated project and Core nonce before creating actors.
+
+Select a scenario with `E2E_CALLS_MODE`. The default `desktop` connects Chromium and Firefox and checks decline, audio, video, device controls and tab sharing. `group` connects three participants. `layout` exercises 320 CSS pixels, 140% text, palettes and keyboard input. `reconnect` temporarily pauses the isolated LiveKit service and verifies resumed streams. `turn-udp` and `turn-tls` constrain ICE and check the selected route for both participants. For `android`, provide a local `E2E_CALLS_CDP` address for Chrome on the dedicated test device with the app open. For containerized Chromium, `E2E_CALLS_BROWSER_WS` can point to a local Playwright server with access to the same synthetic files and a trusted TURN test certificate.
 
 [OpenAPI Realtime](../../contracts/openapi/realtime.yaml) · [Realtime schema](../database/realtime/Realtime_v1.dbml) · [Chat](CHAT_ARCHITECTURE.en.md)

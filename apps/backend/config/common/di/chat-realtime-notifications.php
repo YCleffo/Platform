@@ -13,6 +13,7 @@ use App\Core\Module\Application\ModuleRepository;
 use App\Core\Notification\Application\SecurityNotificationPort;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
+use App\Chat\Application\Calls\CallService;
 use App\Chat\Application\ChatAccess;
 use App\Chat\Application\ChatAfterCommit;
 use App\Chat\Application\ChatContextPolicyInterface;
@@ -25,6 +26,7 @@ use App\Chat\Application\ChatRoomVisibility;
 use App\Chat\Application\ChatService;
 use App\Chat\Application\DefaultChatContextPolicy;
 use App\Chat\Infrastructure\ChatMediaAccessAuthorizer;
+use App\Chat\Infrastructure\LiveKitMediaProvider;
 use App\DeviceManagement\Application\DeviceAccess;
 use App\Education\Application\EducationAccess;
 use App\Education\Infrastructure\EducationChatContextPolicy;
@@ -67,6 +69,20 @@ return [
     ],
     ProductNotificationEmailGuard::class => NotificationEmailGuard::class,
     ChatAccess::class => ChatAccess::class,
+    CallService::class => [
+        '__construct()' => [
+            'media' => match (getenv('CALLS_MEDIA_PROVIDER')) {
+                false, '', 'disabled' => null,
+                'livekit' => new LiveKitMediaProvider(
+                    new \GuzzleHttp\Client(),
+                    getenv('LIVEKIT_INTERNAL_URL') ?: 'http://livekit:7880',
+                    getenv('LIVEKIT_API_KEY') ?: '',
+                    getenv('LIVEKIT_API_SECRET') ?: '',
+                ),
+                default => throw new \RuntimeException('Unknown calls media provider.'),
+            },
+        ],
+    ],
     ChatAfterCommit::class => ChatAfterCommit::class,
     ChatMessageService::class => ChatMessageService::class,
     ChatMessageComposer::class => ChatMessageComposer::class,

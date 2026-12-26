@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Foundation;
 
 use App\Activity\Application\ActivityEngineService;
+use App\Chat\Application\Calls\CallService;
+use App\Chat\Application\Calls\CallStore;
+use App\Chat\Application\Calls\MediaProvider;
+use App\Chat\Application\Calls\MediaUnavailable;
 use App\Chat\Application\ChatAccess;
 use App\Chat\Application\ChatAfterCommit;
 use App\Chat\Application\ChatDiscoveryService;
@@ -15,6 +19,7 @@ use App\Chat\Application\ChatRoomService;
 use App\Chat\Application\ChatService;
 use App\Chat\Infrastructure\ChatPrivacyContributor;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Auth\Application\AuthenticationService;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Privacy\Application\PersonalDataExportContext;
@@ -91,7 +96,7 @@ final class Platform12ChatRealtimeTest extends TestCase
             $afterCommit,
         );
         $discovery = new ChatDiscoveryService($this->db, $access, $this->educationPolicy);
-        $this->chat = new ChatService($rooms, $messages, $messageQueries, $discovery);
+        $this->chat = new ChatService($rooms, $messages, $messageQueries, $discovery, $container->get(CallService::class));
     }
 
     protected function tearDown(): void
@@ -197,6 +202,210 @@ final class Platform12ChatRealtimeTest extends TestCase
              VALUES (CAST(:org AS uuid), CAST(:student AS uuid), CAST(:account AS uuid), CAST(:person AS uuid))',
             [':org' => $orgId, ':student' => $studentId, ':account' => $member['accountId'], ':person' => $member['personId']],
         )->execute();
+    }
+
+
+    private function callService(?MediaProvider $media): CallService
+    {
+        $container = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))->getContainer();
+        return new CallService(
+            $this->db,
+            new CallStore($this->db),
+            $container->get(ChatAccess::class),
+            $container->get(AuthenticationService::class),
+            $this->realtime,
+            $this->notifications,
+            new ChatAfterCommit($this->db, $this->realtime),
+            $media,
+        );
+    }
+
+    private function expectCallFailure(int $status, string $reason, callable $action): void
+    {
+        try {
+            $action();
+            self::fail('Expected call failure: ' . $reason);
+        } catch (HttpError $e) {
+            self::assertSame($status, $e->status);
+            self::assertSame($reason, $e->reason);
+        }
+    }
+
+    public function testCallClaimIsScopedToTheRoomSessionAndAttempt(): void
+    {
+        $org = $this->createOrg('calls-direct');
+        $alice = $this->createMember($org, 'Alice', 'core.admin');
+        $bob = $this->createMember($org, 'Bob', 'core.admin');
+        $stranger = $this->createMember($org, 'Uninvited', 'core.admin');
+        $otherOrg = $this->createOrg('other-calls');
+        $room = $this->chat->createRoom($alice['identity'], $org, [
+            'roomType' => 'direct', 'memberPersonIds' => [$bob['personId']],
+        ])['id'];
+        $key = ['kind' => 'video', 'clientKey' => $alice['sessionId']];
+        $disabled = $this->callService(null);
+        self::assertSame(['enabled' => false, 'items' => []], $disabled->list($alice['identity'], $org));
+        $this->expectCallFailure(404, 'calls_disabled', fn() => $disabled->start($alice['identity'], $org, $room, $key));
+
+        $media = $this->createMock(MediaProvider::class);
+        $media->expects(self::once())->method('open')->with(self::isString(), 2);
+        $media->method('credentials')->willReturnCallback(static fn(string $id, string $participant): array => [
+            'provider' => 'test', 'endpoint' => '/test', 'token' => $id . ':' . $participant,
+        ]);
+        $media->expects(self::once())->method('close');
+        $calls = $this->callService($media);
+        $this->expectCallFailure(422, 'invalid_call_kind', fn() => $calls->start($alice['identity'], $org, $room, ['kind' => 'screen'] + $key));
+        $this->expectCallFailure(422, 'invalid_uuid', fn() => $calls->start($alice['identity'], $org, $room, ['clientKey' => ''] + $key));
+        $this->expectCallFailure(404, 'room_not_found', fn() => $calls->start($alice['identity'], $org, $room, ['contextId' => $org] + $key));
+        $this->expectCallFailure(404, 'room_not_found', fn() => $calls->start($stranger['identity'], $org, $room, $key));
+        $start = $calls->start($alice['identity'], $org, $room, $key);
+        $id = $start['call']['id'];
+        self::assertSame('ringing', $start['call']['state']);
+        self::assertSame('joined', $start['call']['myStatus']);
+        self::assertSame($start, $calls->start($alice['identity'], $org, $room, $key));
+        $this->expectCallFailure(409, 'call_key_conflict', fn() => $calls->start($alice['identity'], $org, $room, ['kind' => 'audio'] + $key));
+        $this->expectCallFailure(409, 'call_in_progress', fn() => $calls->start($bob['identity'], $org, $room, $key));
+        $this->expectCallFailure(403, 'organization_access_denied', fn() => $calls->get($alice['identity'], $otherOrg, $id));
+        $this->expectCallFailure(404, 'call_not_found', fn() => $calls->join($stranger['identity'], $org, $id, $key));
+        self::assertSame([], $calls->list($stranger['identity'], $org)['items']);
+        $invite = $calls->list($bob['identity'], $org)['items'][0];
+        self::assertSame('invited', $invite['myStatus']);
+        self::assertFalse($invite['canEnd']);
+        self::assertArrayNotHasKey('media', $invite);
+        self::assertStringNotContainsString($alice['sessionId'], json_encode($invite, JSON_THROW_ON_ERROR));
+        self::assertStringNotContainsString($alice['accountId'], json_encode($invite, JSON_THROW_ON_ERROR));
+        $joined = $calls->join($bob['identity'], $org, $id, $key);
+        self::assertSame('active', $joined['call']['state']);
+        self::assertNotNull($joined['call']['connectedAt']);
+        self::assertNotSame($start['media']['token'], $joined['media']['token']);
+        self::assertSame($joined, $calls->join($bob['identity'], $org, $id, $key));
+        $this->expectCallFailure(409, 'call_claim_conflict', fn() => $calls->join($bob['identity'], $org, $id, ['clientKey' => $room]));
+        $this->expectCallFailure(409, 'call_not_invited', fn() => $calls->respond($bob['identity'], $org, $id, 'decline', []));
+        $this->expectCallFailure(409, 'call_claim_conflict', fn() => $calls->respond($bob['identity'], $org, $id, 'leave', ['mediaId' => $room]));
+        $this->expectCallFailure(403, 'access_denied', fn() => $calls->respond($bob['identity'], $org, $id, 'end', []));
+        $ended = $calls->respond($alice['identity'], $org, $id, 'end', []);
+        self::assertSame('hangup', $ended['endReason']);
+        self::assertSame($ended, $calls->respond($alice['identity'], $org, $id, 'end', []));
+        self::assertSame([], $calls->list($bob['identity'], $org)['items']);
+        $this->expectCallFailure(409, 'call_ended', fn() => $calls->join($bob['identity'], $org, $id, $key));
+        $history = $this->realtime->sinceSeq($bob['accountId'], $bob['personId'], $org, 'user:' . $bob['personId'], 0);
+        $signals = array_values(array_filter($history, static fn(array $event): bool => $event['eventType'] === 'chat.call.updated'));
+        self::assertCount(3, $signals);
+        foreach ($signals as $index => $event) {
+            self::assertEquals(['roomId' => $room, 'callId' => $id, 'revision' => $index + 2], $event['payload']);
+        }
+    }
+
+    public function testGroupCallRemovesLostAccessAndRejectsLateDepartures(): void
+    {
+        $org = $this->createOrg('calls-group');
+        $owner = $this->createMember($org, 'Owner', 'core.admin');
+        $one = $this->createMember($org, 'One', 'core.admin');
+        $two = $this->createMember($org, 'Two', 'core.admin');
+        $three = $this->createMember($org, 'Three', 'core.admin');
+        $room = $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'group', 'title' => 'Anyone', 'memberPersonIds' => [$one['personId'], $two['personId'], $three['personId']],
+        ])['id'];
+        $media = $this->createMock(MediaProvider::class);
+        $media->expects(self::once())->method('open')->with(self::isString(), 4);
+        $media->expects(self::exactly(2))->method('remove');
+        $media->expects(self::once())->method('close');
+        $calls = $this->callService($media);
+        $input = ['kind' => 'audio', 'clientKey' => $owner['sessionId']];
+        $id = $calls->start($owner['identity'], $org, $room, $input)['call']['id'];
+        $other = $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'direct', 'memberPersonIds' => [$one['personId']],
+        ])['id'];
+        $this->expectCallFailure(409, 'call_in_progress', fn() => $calls->start($owner['identity'], $org, $other, $input));
+        self::assertSame('ringing', $calls->respond($three['identity'], $org, $id, 'decline', [])['state']);
+        $calls->join($one['identity'], $org, $id, $input);
+        $calls->join($two['identity'], $org, $id, $input);
+        $joined = $calls->join($three['identity'], $org, $id, $input)['call'];
+        $previous = array_column($joined['participants'], 'mediaId', 'personId')[$three['personId']];
+        $leave = ['mediaId' => $previous];
+        self::assertSame('active', $calls->respond($three['identity'], $org, $id, 'leave', $leave)['state']);
+        $calls->join($three['identity'], $org, $id, ['clientKey' => $room, 'previousMediaId' => $previous]);
+        $this->expectCallFailure(409, 'call_claim_conflict', fn() => $calls->respond($three['identity'], $org, $id, 'leave', $leave));
+        $this->chat->updateMember($owner['identity'], $org, $room, $one['personId'], 'readonly');
+        $this->expectCallFailure(404, 'call_not_found', fn() => $calls->get($one['identity'], $org, $id));
+        $calls->processDue(30);
+        $visible = $calls->get($owner['identity'], $org, $id);
+        self::assertSame('active', $visible['state']);
+        self::assertNotContains($one['personId'], array_column($visible['participants'], 'personId'));
+        $this->db->createCommand('UPDATE core.auth_sessions SET revoked_at=now() WHERE id=:id', [':id' => $two['sessionId']])->execute();
+        $this->expectCallFailure(403, 'access_denied', fn() => $calls->get($two['identity'], $org, $id));
+        $this->chat->removeMember($owner['identity'], $org, $room, $three['personId']);
+        $this->db->createCommand('UPDATE chat.calls SET next_check_at=now() WHERE id=:id', [':id' => $id])->execute();
+        $calls->processDue(30);
+        self::assertSame('access_revoked', $calls->get($owner['identity'], $org, $id)['endReason']);
+        $events = $this->realtime->sinceSeq($three['accountId'], $three['personId'], $org, 'user:' . $three['personId'], 0);
+        self::assertNotContains('chat.call.updated', array_column($events, 'eventType'));
+    }
+
+    public function testTimeoutMissedCallsAndRecoveryAfterProviderFailure(): void
+    {
+        $org = $this->createOrg('calls-timeout');
+        $alice = $this->createMember($org, 'Alice', 'core.admin');
+        $bob = $this->createMember($org, 'Bob', 'core.admin');
+        $room = $this->chat->createRoom($alice['identity'], $org, [
+            'roomType' => 'direct', 'memberPersonIds' => [$bob['personId']],
+        ])['id'];
+        $media = $this->createMock(MediaProvider::class);
+        $media->method('open')->willReturnOnConsecutiveCalls(self::throwException(new MediaUnavailable()), null, null, null);
+        $media->expects(self::exactly(5))->method('close')->willReturnOnConsecutiveCalls(
+            self::throwException(new MediaUnavailable()), null, null, null, null,
+        );
+        $calls = $this->callService($media);
+        $input = ['kind' => 'audio', 'clientKey' => $org];
+        $this->expectCallFailure(503, 'call_media_unavailable', fn() => $calls->start($alice['identity'], $org, $room, $input));
+        self::assertSame([], $calls->list($bob['identity'], $org)['items']);
+        $calls->processDue(30);
+        $id = $calls->start($alice['identity'], $org, $room, ['clientKey' => $room] + $input)['call']['id'];
+        $this->db->createCommand("UPDATE chat.calls SET ring_until = now() - interval '1 second' WHERE id=:id", [':id' => $id])->execute();
+        $this->expectCallFailure(409, 'call_ended', fn() => $calls->join($bob['identity'], $org, $id, $input));
+        $calls->processDue(30);
+        $calls->processDue(30);
+        self::assertSame('timeout', $calls->get($alice['identity'], $org, $id)['endReason']);
+        $missed = fn(): int => (int) $this->db->createCommand(
+            "SELECT count(*) FROM notifications.items WHERE organization_id=:org AND kind='chat_call_missed'",
+            [':org' => $org],
+        )->queryScalar();
+        self::assertSame(1, $missed());
+        $id = $calls->start($alice['identity'], $org, $room, ['clientKey' => $alice['sessionId']] + $input)['call']['id'];
+        self::assertSame('declined', $calls->respond($bob['identity'], $org, $id, 'decline', [])['endReason']);
+        self::assertSame(1, $missed());
+        $this->db->createCommand("UPDATE chat.members SET muted_until=now()+interval '1 hour' WHERE room_id=:id", [':id' => $room])->execute();
+        $id = $calls->start($alice['identity'], $org, $room, ['clientKey' => $bob['sessionId']] + $input)['call']['id'];
+        self::assertTrue($calls->get($bob['identity'], $org, $id)['muted']);
+        self::assertSame('cancelled', $calls->respond($alice['identity'], $org, $id, 'end', [])['endReason']);
+        self::assertSame(1, $missed());
+    }
+
+    public function testErasingAChatRoomPreservesOnlyThePendingMediaCleanup(): void
+    {
+        $org = $this->createOrg('calls-erasure');
+        $owner = $this->createMember($org, 'Owner', 'core.admin');
+        $peer = $this->createMember($org, 'Peer', 'core.admin');
+        $room = $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'direct', 'memberPersonIds' => [$peer['personId']],
+        ])['id'];
+        $media = $this->createMock(MediaProvider::class);
+        $calls = $this->callService($media);
+        $id = $calls->start($owner['identity'], $org, $room, ['kind' => 'audio', 'clientKey' => $org])['call']['id'];
+        $media->expects(self::exactly(2))->method('close')->with($id)->willReturnOnConsecutiveCalls(
+            self::throwException(new MediaUnavailable()), null,
+        );
+        $this->db->createCommand('DELETE FROM chat.rooms WHERE id=:room', [':room' => $room])->execute();
+        $this->expectCallFailure(404, 'call_not_found', fn() => $calls->get($peer['identity'], $org, $id));
+        $pending = fn(): int => (int) $this->db->createCommand(
+            'SELECT count(*) FROM chat.call_media_cleanup WHERE call_id=:id',
+            [':id' => $id],
+        )->queryScalar();
+        $calls->processDue(30);
+        self::assertSame(1, $pending());
+        $this->db->createCommand('UPDATE chat.call_media_cleanup SET next_check_at=now() WHERE call_id=:id', [':id' => $id])->execute();
+        $calls->processDue(30);
+        self::assertSame(0, $pending());
+        $calls->processDue(30);
     }
 
     public function testGate04EducationChatIsolationAndMembershipRevocation(): void

@@ -55,6 +55,13 @@ final readonly class ChatAction
             $orgId = OrganizationInput::PlatformHeader->resolve($request);
 
             $result = match ($operation) {
+                'calls' => $chat->calls->list($identity, $orgId, $query),
+                'call' => $chat->calls->get($identity, $orgId, $roomId, $query),
+                'start_call' => $chat->calls->start($identity, $orgId, $roomId, $body),
+                'join_call' => $chat->calls->join($identity, $orgId, $roomId, $body),
+                'decline_call' => $chat->calls->respond($identity, $orgId, $roomId, 'decline', $body),
+                'leave_call' => $chat->calls->respond($identity, $orgId, $roomId, 'leave', $body),
+                'end_call' => $chat->calls->respond($identity, $orgId, $roomId, 'end', $body),
                 'rooms' => $chat->listRooms($identity, $orgId, $query),
                 'room' => $chat->getRoom($identity, $orgId, $roomId, $query),
                 'create_room' => $chat->createRoom($identity, $orgId, $body),

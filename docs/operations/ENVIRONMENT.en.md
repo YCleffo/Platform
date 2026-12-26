@@ -35,6 +35,26 @@ When `APP_ENV=prod`, the backend checks mandatory secrets before processing requ
 
 Local email is sent to Mailpit: SMTP `mailpit:1025`, email viewing — `http://localhost:8025`. `LOCAL_MAIL_ENABLED=true` and `LOCAL_MAIL_COUNTRY=RU` register this receiver only in Core `dev` configuration; another SMTP host, port, or TLS with this flag is rejected. Commercial uses local write `smtp` from `CONTROL_PRIVACY_PROVIDER_DECISIONS` to `.env.example`. SMTP passwords for Mailpit are not required. When switching to an external SMTP, disable the local flag and set the configuration of the real provider; the production Core configuration does not load the local profile.
 
+## Messenger calls
+
+Calls require [Chat and Realtime](../architecture/CHAT_ARCHITECTURE.en.md#messenger-calls), an HTTPS frontend and a running `backend-scheduler`. The default `CALLS_MEDIA_PROVIDER=disabled` hides call actions. Set it to `livekit` and add the `calls` profile to the existing Compose profiles. Apply the current Core migrations before startup. The profile runs LiveKit for WebRTC and a separate Coturn service for relaying media.
+
+| Variables | Configuration |
+| --- | --- |
+| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | API identifier and an independent random secret of at least 32 characters. Use letters, digits, hyphens and underscores. Core and LiveKit use these values |
+| `LIVEKIT_INTERNAL_URL`, `LIVEKIT_SIGNAL_PORT` | Core uses `http://livekit:7880` over the internal network. Caddy proxies `/livekit/rtc` and its subpaths to `127.0.0.1:7880`. To change the local port, set the same variable in Compose and Caddy. Vite supports `VITE_LIVEKIT_PROXY_TARGET` |
+| `LIVEKIT_NODE_IP`, `LIVEKIT_MEDIA_BIND_IP` | Advertised SFU IPv4 address and host bind address. Specify an interface reachable by clients or forward the media ports to it. Host publication defaults to loopback |
+| `LIVEKIT_UDP_PORT`, `LIVEKIT_TCP_PORT` | Direct WebRTC uses UDP 7882 and fallback TCP 7881. Keep the port numbers when translating addresses |
+| `LIVEKIT_TURN_HOST`, `LIVEKIT_TURN_PUBLIC_IP`, `LIVEKIT_TURN_BIND_IP` | TURN hostname, public IPv4 relay address and host bind address. Clients and the SFU must reach TURN. Use a dedicated interface or configure TCP and UDP routing |
+| `LIVEKIT_TURN_SHARED_SECRET` | Independent random key of at least 32 letters, digits, hyphens or underscores. LiveKit and Coturn use it to issue temporary TURN credentials |
+| `LIVEKIT_TURN_CERT_FILE`, `LIVEKIT_TURN_KEY_FILE` | Full certificate chain for the TURN hostname and private key. Create the files before startup. Grant read access to the Coturn container user and restrict access to the key |
+| `LIVEKIT_TURN_UDP_PORT`, `LIVEKIT_TURN_TLS_PORT`, `LIVEKIT_TURN_TLS_PUBLIC_PORT` | Public UDP 3478, local TLS 5349 and advertised TCP 443. Forward TCP 443 on the TURN address to the local TLS listener. For a shared address, use a TCP proxy with SNI routing and TLS passthrough |
+| `LIVEKIT_RELAY_MIN_PORT`, `LIVEKIT_RELAY_MAX_PORT` | UDP relay ports 49160 through 49259. Allow traffic in both directions between the SFU and this range. Expand the range as concurrent usage increases |
+
+Validate the enabled profile with `docker compose --profile calls config --quiet`. Start `docker compose --profile calls up -d livekit turn backend backend-realtime backend-scheduler` with the installation's existing configuration files. Protect environment secrets and exclude signaling parameters from logs. Restart Coturn after certificate renewal. Verify a call from two networks and inspect the selected route in the debug panel.
+
+[LiveKit deployment](https://docs.livekit.io/transport/self-hosting/deployment/) · [WebRTC ports](https://docs.livekit.io/transport/self-hosting/ports-firewall/) · [Coturn settings](https://github.com/coturn/coturn/blob/4.19.2/examples/etc/turnserver.conf)
+
 ## Payments and website statistics
 
 Commercial settings apply to the entire installation. Access to `/operator` requires an active assignment. Payment providers require a financial operator. Website statistics require a privacy operator. Confirm sign-in and MFA to read or change settings. Renew the confirmation in session security when it expires. [Platform owner permissions](../architecture/COMMERCIAL_SECURITY.en.md)

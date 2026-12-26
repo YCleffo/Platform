@@ -655,7 +655,7 @@ final class WebSocketServer
         if ($messageEvent && ($room === null || ($payload['roomId'] ?? null) !== $room)) {
             return;
         }
-        if (in_array($eventType, ['chat.room.created', 'chat.room.updated', 'chat.draft.updated', 'chat.message.deleted'], true)) {
+        if (in_array($eventType, RealtimeService::ROOM_SCOPED_EVENTS, true)) {
             $eventRoom = $payload['roomId'] ?? null;
             if (!is_string($eventRoom) || ($room !== null && $room !== $eventRoom)) {
                 return;

@@ -60,6 +60,14 @@ final readonly class ChatPrivacyContributor implements PagedPersonalDataContribu
                        emoji, created_at::text AS "createdAt"
                 FROM chat.reactions WHERE person_id = CAST(:subject AS uuid)
                 SQL,
+            'call' => <<<'SQL'
+                SELECT c.id::text, c.room_id::text AS "roomId", c.organization_id::text AS "organizationId",
+                       c.kind, c.state, c.initiator_id = cm.person_id AS outgoing, cm.status,
+                       c.created_at::text AS "createdAt", cm.joined_at::text AS "joinedAt",
+                       cm.left_at::text AS "leftAt", c.ended_at::text AS "endedAt", c.end_reason AS "endReason"
+                FROM chat.call_members cm JOIN chat.calls c ON c.id = cm.call_id
+                WHERE cm.person_id = CAST(:subject AS uuid)
+                SQL,
         ];
 
         $yielded = false;

@@ -35,7 +35,7 @@
       "withoutContract": 0
     },
     "Core": {
-      "FULL": 41,
+      "FULL": 48,
       "PARTIAL": 214,
       "MISSING": 6,
       "INTERNAL": 8,
@@ -12968,6 +12968,170 @@
     },
     {
       "plane": "Core",
+      "endpoint": "GET /api/chat/calls",
+      "backend": {
+        "name": "chat/calls",
+        "action": "App\\Chat\\Api\\ChatAction",
+        "operation": "calls",
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/calls",
+          "operationId": "listChatCalls",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/chat/calls/callApi.ts",
+          "line": 75,
+          "action": "list",
+          "owner": "callApi"
+        },
+        {
+          "file": "apps/frontend/src/modules/chat/calls/callApi.ts",
+          "line": 75,
+          "action": "list",
+          "owner": "callApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/chat/calls/useCalls.ts",
+          "line": 104,
+          "routes": [
+            "education-create-message",
+            "education-messages",
+            "education-parent-diary",
+            "education-parent-home",
+            "education-parent-homework",
+            "education-parent-messages",
+            "education-parent-notifications",
+            "education-parent-progress",
+            "education-parent-schedule",
+            "education-student-diary",
+            "education-student-home",
+            "education-student-messages",
+            "education-student-progress",
+            "education-student-schedule",
+            "education-student-thread",
+            "education-thread",
+            "universal-chat",
+            "universal-chat-room"
+          ]
+        }
+      ],
+      "coverage": "FULL",
+      "reason": "Routed user action observed in an isolated browser acceptance run.",
+      "test": [
+        {
+          "type": "Browser E2E",
+          "file": "apps/frontend/scripts/e2e-chat-calls.mjs",
+          "scope": "Messenger participants start, answer, decline, leave, rejoin and end calls over real media and signaling.",
+          "result": "PASS"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
+      "endpoint": "GET /api/chat/calls/{id}",
+      "backend": {
+        "name": "chat/call",
+        "action": "App\\Chat\\Api\\ChatAction",
+        "operation": "call",
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/calls/{id}",
+          "operationId": "getChatCall",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/chat/calls/callApi.ts",
+          "line": 82,
+          "action": "get",
+          "owner": "callApi"
+        },
+        {
+          "file": "apps/frontend/src/modules/chat/calls/callApi.ts",
+          "line": 82,
+          "action": "get",
+          "owner": "callApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/chat/calls/useCalls.ts",
+          "line": 129,
+          "routes": [
+            "education-create-message",
+            "education-messages",
+            "education-parent-diary",
+            "education-parent-home",
+            "education-parent-homework",
+            "education-parent-messages",
+            "education-parent-notifications",
+            "education-parent-progress",
+            "education-parent-schedule",
+            "education-student-diary",
+            "education-student-home",
+            "education-student-messages",
+            "education-student-progress",
+            "education-student-schedule",
+            "education-student-thread",
+            "education-thread",
+            "universal-chat",
+            "universal-chat-room"
+          ]
+        }
+      ],
+      "coverage": "FULL",
+      "reason": "Routed user action observed in an isolated browser acceptance run.",
+      "test": [
+        {
+          "type": "Browser E2E",
+          "file": "apps/frontend/scripts/e2e-chat-calls.mjs",
+          "scope": "Messenger participants start, answer, decline, leave, rejoin and end calls over real media and signaling.",
+          "result": "PASS"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
       "endpoint": "GET /api/chat/contacts",
       "backend": {
         "name": "chat/contacts",
@@ -16721,7 +16885,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotifications.ts",
-          "line": 165,
+          "line": 174,
           "routes": [
             "/",
             "/operator",
@@ -16860,7 +17024,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/WorkspaceShellOverlays.vue",
-          "line": 116,
+          "line": 143,
           "routes": [],
           "appRoot": "apps/frontend/src/App.vue"
         }
@@ -21699,6 +21863,310 @@
     },
     {
       "plane": "Core",
+      "endpoint": "POST /api/chat/calls/{id}/decline",
+      "backend": {
+        "name": "chat/decline_call",
+        "action": "App\\Chat\\Api\\ChatAction",
+        "operation": "decline_call",
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/calls/{id}/decline",
+          "operationId": "declineChatCall",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/chat/calls/callApi.ts",
+          "line": 128,
+          "action": "respond",
+          "owner": "callApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/chat/calls/useCalls.ts",
+          "line": 171,
+          "routes": [
+            "education-create-message",
+            "education-messages",
+            "education-parent-diary",
+            "education-parent-home",
+            "education-parent-homework",
+            "education-parent-messages",
+            "education-parent-notifications",
+            "education-parent-progress",
+            "education-parent-schedule",
+            "education-student-diary",
+            "education-student-home",
+            "education-student-messages",
+            "education-student-progress",
+            "education-student-schedule",
+            "education-student-thread",
+            "education-thread",
+            "universal-chat",
+            "universal-chat-room"
+          ]
+        }
+      ],
+      "coverage": "FULL",
+      "reason": "Routed user action observed in an isolated browser acceptance run.",
+      "test": [
+        {
+          "type": "Browser E2E",
+          "file": "apps/frontend/scripts/e2e-chat-calls.mjs",
+          "scope": "Messenger participants start, answer, decline, leave, rejoin and end calls over real media and signaling.",
+          "result": "PASS"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
+      "endpoint": "POST /api/chat/calls/{id}/end",
+      "backend": {
+        "name": "chat/end_call",
+        "action": "App\\Chat\\Api\\ChatAction",
+        "operation": "end_call",
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/calls/{id}/end",
+          "operationId": "endChatCall",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/chat/calls/callApi.ts",
+          "line": 128,
+          "action": "respond",
+          "owner": "callApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/chat/calls/useCalls.ts",
+          "line": 171,
+          "routes": [
+            "education-create-message",
+            "education-messages",
+            "education-parent-diary",
+            "education-parent-home",
+            "education-parent-homework",
+            "education-parent-messages",
+            "education-parent-notifications",
+            "education-parent-progress",
+            "education-parent-schedule",
+            "education-student-diary",
+            "education-student-home",
+            "education-student-messages",
+            "education-student-progress",
+            "education-student-schedule",
+            "education-student-thread",
+            "education-thread",
+            "universal-chat",
+            "universal-chat-room"
+          ]
+        }
+      ],
+      "coverage": "FULL",
+      "reason": "Routed user action observed in an isolated browser acceptance run.",
+      "test": [
+        {
+          "type": "Browser E2E",
+          "file": "apps/frontend/scripts/e2e-chat-calls.mjs",
+          "scope": "Messenger participants start, answer, decline, leave, rejoin and end calls over real media and signaling.",
+          "result": "PASS"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
+      "endpoint": "POST /api/chat/calls/{id}/join",
+      "backend": {
+        "name": "chat/join_call",
+        "action": "App\\Chat\\Api\\ChatAction",
+        "operation": "join_call",
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/calls/{id}/join",
+          "operationId": "joinChatCall",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/chat/calls/callApi.ts",
+          "line": 111,
+          "action": "join",
+          "owner": "callApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/chat/calls/useCalls.ts",
+          "line": 258,
+          "routes": [
+            "education-create-message",
+            "education-messages",
+            "education-parent-diary",
+            "education-parent-home",
+            "education-parent-homework",
+            "education-parent-messages",
+            "education-parent-notifications",
+            "education-parent-progress",
+            "education-parent-schedule",
+            "education-student-diary",
+            "education-student-home",
+            "education-student-messages",
+            "education-student-progress",
+            "education-student-schedule",
+            "education-student-thread",
+            "education-thread",
+            "universal-chat",
+            "universal-chat-room"
+          ]
+        }
+      ],
+      "coverage": "FULL",
+      "reason": "Routed user action observed in an isolated browser acceptance run.",
+      "test": [
+        {
+          "type": "Browser E2E",
+          "file": "apps/frontend/scripts/e2e-chat-calls.mjs",
+          "scope": "Messenger participants start, answer, decline, leave, rejoin and end calls over real media and signaling.",
+          "result": "PASS"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
+      "endpoint": "POST /api/chat/calls/{id}/leave",
+      "backend": {
+        "name": "chat/leave_call",
+        "action": "App\\Chat\\Api\\ChatAction",
+        "operation": "leave_call",
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/calls/{id}/leave",
+          "operationId": "leaveChatCall",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/chat/calls/callApi.ts",
+          "line": 128,
+          "action": "respond",
+          "owner": "callApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/chat/calls/useCalls.ts",
+          "line": 171,
+          "routes": [
+            "education-create-message",
+            "education-messages",
+            "education-parent-diary",
+            "education-parent-home",
+            "education-parent-homework",
+            "education-parent-messages",
+            "education-parent-notifications",
+            "education-parent-progress",
+            "education-parent-schedule",
+            "education-student-diary",
+            "education-student-home",
+            "education-student-messages",
+            "education-student-progress",
+            "education-student-schedule",
+            "education-student-thread",
+            "education-thread",
+            "universal-chat",
+            "universal-chat-room"
+          ]
+        }
+      ],
+      "coverage": "FULL",
+      "reason": "Routed user action observed in an isolated browser acceptance run.",
+      "test": [
+        {
+          "type": "Browser E2E",
+          "file": "apps/frontend/scripts/e2e-chat-calls.mjs",
+          "scope": "Messenger participants start, answer, decline, leave, rejoin and end calls over real media and signaling.",
+          "result": "PASS"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
       "endpoint": "POST /api/chat/rooms",
       "backend": {
         "name": "chat/create_room",
@@ -21764,6 +22232,82 @@
       "coverage": "PARTIAL",
       "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
       "test": [],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
+      "endpoint": "POST /api/chat/rooms/{id}/calls",
+      "backend": {
+        "name": "chat/start_call",
+        "action": "App\\Chat\\Api\\ChatAction",
+        "operation": "start_call",
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/calls",
+          "operationId": "startChatCall",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/chat/calls/callApi.ts",
+          "line": 95,
+          "action": "start",
+          "owner": "callApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/chat/calls/useCalls.ts",
+          "line": 254,
+          "routes": [
+            "education-create-message",
+            "education-messages",
+            "education-parent-diary",
+            "education-parent-home",
+            "education-parent-homework",
+            "education-parent-messages",
+            "education-parent-notifications",
+            "education-parent-progress",
+            "education-parent-schedule",
+            "education-student-diary",
+            "education-student-home",
+            "education-student-messages",
+            "education-student-progress",
+            "education-student-schedule",
+            "education-student-thread",
+            "education-thread",
+            "universal-chat",
+            "universal-chat-room"
+          ]
+        }
+      ],
+      "coverage": "FULL",
+      "reason": "Routed user action observed in an isolated browser acceptance run.",
+      "test": [
+        {
+          "type": "Browser E2E",
+          "file": "apps/frontend/scripts/e2e-chat-calls.mjs",
+          "scope": "Messenger participants start, answer, decline, leave, rejoin and end calls over real media and signaling.",
+          "result": "PASS"
+        }
+      ],
       "priority": "P1"
     },
     {
@@ -25885,7 +26429,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/WorkspaceShellOverlays.vue",
-          "line": 116,
+          "line": 143,
           "routes": [],
           "appRoot": "apps/frontend/src/App.vue"
         }
@@ -27288,7 +27832,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 345,
+          "line": 346,
           "routes": [
             "education-create-message",
             "education-messages",

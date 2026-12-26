@@ -24,6 +24,9 @@ final readonly class RealtimeService
 {
     public const REDIS_CHANNEL = 'platform:realtime:events';
     public const MESSAGE_EVENTS = ['chat.message.created', 'chat.message.updated'];
+    public const ROOM_SCOPED_EVENTS = [
+        'chat.room.created', 'chat.room.updated', 'chat.draft.updated', 'chat.message.deleted', 'chat.call.updated',
+    ];
 
     /**
      * Live delivery and replay must resolve the same private resources.
@@ -445,7 +448,7 @@ final readonly class RealtimeService
                    OR (:notificationsAllowed = 1
                       AND (:chatAllowed = 1 OR (payload->>'category' IS DISTINCT FROM 'message' AND payload->>'action' IS DISTINCT FROM 'room_read'))
                       AND (payload->>'targetAccountId' IS NULL OR payload->>'targetAccountId' = :viewerAccount)))
-              AND (channel NOT LIKE 'user:%' OR event_type NOT IN ('chat.room.created', 'chat.room.updated', 'chat.draft.updated', 'chat.message.deleted')
+              AND (channel NOT LIKE 'user:%' OR event_type NOT IN (SELECT jsonb_array_elements_text(CAST(:roomEvents AS jsonb)))
                    OR payload->>'roomId' = ANY(CAST(:visibleRooms AS text[])))
             ORDER BY seq ASC
             LIMIT :limit
@@ -464,6 +467,7 @@ final readonly class RealtimeService
             ':activityAllowed' => (int) (str_starts_with($channel, 'org:')
                 && $this->authorizer->canReceiveActivityOrganizationEvents($accountId)),
             ':chatAllowed' => (int) $chat,
+            ':roomEvents' => json_encode(self::ROOM_SCOPED_EVENTS, JSON_THROW_ON_ERROR),
             ':notificationsAllowed' => (int) ($private && $this->authorizer->canReceiveNotificationEvents($accountId)),
             ':visibleRooms' => $private && $chat ? $this->authorizer->visibleRoomList($accountId, $personId, $organizationId) : '{}',
             ':limit' => $limit,

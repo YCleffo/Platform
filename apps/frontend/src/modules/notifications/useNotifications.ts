@@ -86,6 +86,15 @@ export const useNotifications = defineStore('notifications', () => {
     return scope.value?.organizationId === org && scope.value.personId === person;
   }
 
+  function ringCall(org: string, person: string): void {
+    const delivery = deliverySettings.value.value;
+    if (!ownsSettings(org, person) || !delivery || quietNow(delivery)) return;
+    if (preferences.value.value?.some((item) => item.category === 'message' && item.sound)) {
+      playNotificationSound();
+    }
+    if (delivery.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(150);
+  }
+
   function readSettings(
     org: string,
     person: string,
@@ -321,5 +330,6 @@ export const useNotifications = defineStore('notifications', () => {
     changed,
     readSettings,
     acceptSettings,
+    ringCall,
   };
 });

@@ -5,6 +5,7 @@ import { ApiError } from '@/shared/api/errors';
 import type { PresenceEntry } from '@/shared/realtime/realtimeClient';
 import ChatRoomMembersDialog from './ChatRoomMembersDialog.vue';
 import UniversalMessenger from './UniversalMessenger.vue';
+import { createPinia } from 'pinia';
 
 type Status = 'connected' | 'disconnected' | 'connecting';
 const calls = vi.hoisted(() => ({
@@ -98,7 +99,7 @@ beforeEach(() => {
 async function open() {
   const wrapper = mount(UniversalMessenger, {
     props: { organizationId: 'school', currentPersonId: self, initialRoomId: 'group' },
-    global: { plugins: [i18n], stubs: { RouterLink: true } },
+    global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
   });
   await flushPromises();
   const members = () => wrapper.getComponent(ChatRoomMembersDialog).props('roomDetails').members;

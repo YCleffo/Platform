@@ -92,6 +92,7 @@ final readonly class NotificationsService
     /**
      * @param list<string> $personIds
      * @param array<string, mixed> $payload
+     * @return list<RealtimeEvent>
      */
     public function notifyBatch(
         string $organizationId,

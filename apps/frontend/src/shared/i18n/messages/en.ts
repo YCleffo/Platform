@@ -2643,6 +2643,7 @@ export default {
     notificationsQuietStart: 'Quiet hours start',
     notificationsQuietEnd: 'Quiet hours end',
     notificationCoreSecurity: 'Account security updated',
+    notificationMissedCall: 'Missed call',
     notificationStorageConflict: 'File synchronization conflict',
     notificationClassroomAttention: 'Classroom session needs attention',
     notificationHomeworkPublished: 'New homework: {title}',

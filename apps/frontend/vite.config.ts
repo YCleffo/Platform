@@ -27,7 +27,7 @@ const devtoolsStorage = `
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const platformRoot = fileURLToPath(new URL('../../', import.meta.url));
-  const ports = loadEnv(mode, platformRoot, ['BACKEND_PORT', 'CONTROL_PORT']);
+  const ports = loadEnv(mode, platformRoot, ['BACKEND_PORT', 'CONTROL_PORT', 'LIVEKIT_SIGNAL_PORT']);
   const coreTarget = env.VITE_CORE_PROXY_TARGET || `http://127.0.0.1:${ports.BACKEND_PORT || '8080'}`;
   const commercialTarget =
     env.VITE_COMMERCIAL_PROXY_TARGET || `http://127.0.0.1:${ports.CONTROL_PORT || '8090'}`;
@@ -114,6 +114,13 @@ export default defineConfig(({ mode }) => {
           configure: configureProxy,
         },
         '/api': { ...coreProxy },
+        '^/livekit/rtc(?:/|\\?|$)': {
+          target: env.VITE_LIVEKIT_PROXY_TARGET || `http://127.0.0.1:${ports.LIVEKIT_SIGNAL_PORT || '7880'}`,
+          ws: true,
+          changeOrigin: true,
+          rewrite: (path) => path.slice('/livekit'.length),
+          configure: configureProxy,
+        },
         '^/health/(live|ready|storage)(\\?|$)': { ...coreProxy },
       },
     },

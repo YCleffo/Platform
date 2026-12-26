@@ -1,4 +1,5 @@
 import { i18n } from '@/shared/i18n';
+import { createPinia } from 'pinia';
 import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -248,7 +249,7 @@ describe('UniversalMessenger', () => {
           initialRoomId: 'room-1',
           headingLevel: level,
         },
-        global: { plugins: [i18n], stubs: { RouterLink: true } },
+        global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
       });
 
       try {
@@ -273,7 +274,7 @@ describe('UniversalMessenger', () => {
     const wrapper = mount(UniversalMessenger, {
       attachTo: document.body,
       props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();
@@ -297,7 +298,7 @@ describe('UniversalMessenger', () => {
         initialRoomId: 'room-1',
       },
       global: {
-        plugins: [i18n],
+        plugins: [i18n, createPinia()],
         stubs: { RouterLink: true },
       },
     });
@@ -411,7 +412,7 @@ describe('UniversalMessenger', () => {
     const wrapper = mount(UniversalMessenger, {
       attachTo: document.body,
       props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
     });
 
     try {
@@ -441,7 +442,7 @@ describe('UniversalMessenger', () => {
     const wrapper = mount(UniversalMessenger, {
       attachTo: document.body,
       props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
     });
 
     try {
@@ -498,7 +499,7 @@ describe('UniversalMessenger', () => {
         initialRoomId: 'room-1',
         headingLevel: 2,
       },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();
@@ -577,7 +578,7 @@ describe('UniversalMessenger', () => {
     const wrapper = mount(UniversalMessenger, {
       attachTo: document.body,
       props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();
@@ -635,7 +636,7 @@ describe('UniversalMessenger', () => {
     const wrapper = mount(UniversalMessenger, {
       attachTo: document.body,
       props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
     });
 
     try {
@@ -713,7 +714,7 @@ describe('UniversalMessenger', () => {
     });
     const wrapper = mount(UniversalMessenger, {
       props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();
@@ -770,7 +771,7 @@ describe('UniversalMessenger', () => {
     });
     const wrapper = mount(UniversalMessenger, {
       props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();
@@ -857,7 +858,7 @@ describe('UniversalMessenger', () => {
     });
     const wrapper = mount(UniversalMessenger, {
       props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();
@@ -955,7 +956,7 @@ describe('UniversalMessenger', () => {
     });
     const wrapper = mount(UniversalMessenger, {
       props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();
@@ -1011,7 +1012,7 @@ describe('UniversalMessenger', () => {
   it('throttles typing pulses while the composer changes rapidly', async () => {
     const wrapper = mount(UniversalMessenger, {
       props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();
@@ -1059,7 +1060,7 @@ describe('UniversalMessenger', () => {
     });
     const wrapper = mount(UniversalMessenger, {
       props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
     });
     const emitCreated = (seq: number, body: string) => {
       roomEventHandler()?.({
@@ -1137,7 +1138,7 @@ describe('UniversalMessenger', () => {
         initialRoomId: 'room-1',
         initialMessageId: 'msg-history',
       },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();
@@ -1198,7 +1199,7 @@ describe('UniversalMessenger', () => {
     });
     const wrapper = mount(UniversalMessenger, {
       props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();
@@ -1245,7 +1246,7 @@ describe('UniversalMessenger', () => {
     });
     const wrapper = mount(UniversalMessenger, {
       props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
-      global: { plugins: [i18n], stubs: { RouterLink: true } },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
     });
     try {
       await flushPromises();

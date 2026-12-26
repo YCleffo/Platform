@@ -90,6 +90,8 @@ $expectedQuery = [
     'GET /api/chat/search' => ['q', 'roomId', 'contextType', 'contextId', 'limit', 'offset'],
     'GET /api/chat/rooms' => ['offset', 'limit', 'tab', 'q', 'contextType', 'contextId'],
     'GET /api/chat/rooms/{id}' => ['contextType', 'contextId'],
+    'GET /api/chat/calls' => ['contextType', 'contextId'],
+    'GET /api/chat/calls/{id}' => ['contextType', 'contextId'],
     'GET /api/chat/rooms/{id}/messages' => [
         'offset', 'limit', 'beforeSeq', 'afterSeq', 'aroundMessageId', 'contextType', 'contextId',
     ],

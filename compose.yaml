@@ -257,6 +257,10 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       REDIS_DATABASE: ${REDIS_DATABASE:-0}
       REALTIME_ALLOWED_ORIGINS: ${REALTIME_ALLOWED_ORIGINS:-}
+      CALLS_MEDIA_PROVIDER: ${CALLS_MEDIA_PROVIDER:-disabled}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      LIVEKIT_INTERNAL_URL: ${LIVEKIT_INTERNAL_URL:-http://livekit:7880}
       REDIS_RATE_LIMIT_PREFIX: ${REDIS_RATE_LIMIT_PREFIX:-platform:auth}
       AUTH_LOGIN_IP_LIMIT: ${AUTH_LOGIN_IP_LIMIT:-30}
       AUTH_LOGIN_IDENTIFIER_LIMIT: ${AUTH_LOGIN_IDENTIFIER_LIMIT:-10}
@@ -400,6 +404,94 @@ services:
       redis:
         condition: service_healthy
     networks: [backend_net]
+  livekit:
+    profiles: [calls]
+    container_name: ${COMPOSE_PROJECT_NAME:-platform}-livekit
+    image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
+    restart: unless-stopped
+    logging: *bounded_logs
+    cpus: 2
+    mem_limit: 2g
+    pids_limit: 256
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      NODE_IP: ${LIVEKIT_NODE_IP:-}
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-}: ${LIVEKIT_API_SECRET:-}"
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: ${LIVEKIT_TCP_PORT:-7881}
+          udp_port: ${LIVEKIT_UDP_PORT:-7882}
+          use_external_ip: false
+          turn_servers:
+            - host: "${LIVEKIT_TURN_HOST:-}"
+              port: ${LIVEKIT_TURN_UDP_PORT:-3478}
+              protocol: udp
+              secret: "${LIVEKIT_TURN_SHARED_SECRET:-}"
+              ttl: 3600
+            - host: "${LIVEKIT_TURN_HOST:-}"
+              port: ${LIVEKIT_TURN_TLS_PUBLIC_PORT:-443}
+              protocol: tls
+              secret: "${LIVEKIT_TURN_SHARED_SECRET:-}"
+              ttl: 3600
+        room:
+          auto_create: false
+          empty_timeout: 60
+          departure_timeout: 45
+          max_participants: 24
+        token_revocation:
+          enabled: true
+          ttl: 15m
+    ports:
+      - "127.0.0.1:${LIVEKIT_SIGNAL_PORT:-7880}:7880"
+      - "${LIVEKIT_MEDIA_BIND_IP:-127.0.0.1}:${LIVEKIT_TCP_PORT:-7881}:${LIVEKIT_TCP_PORT:-7881}/tcp"
+      - "${LIVEKIT_MEDIA_BIND_IP:-127.0.0.1}:${LIVEKIT_UDP_PORT:-7882}:${LIVEKIT_UDP_PORT:-7882}/udp"
+    networks: [backend_net]
+
+  turn:
+    profiles: [calls]
+    container_name: ${COMPOSE_PROJECT_NAME:-platform}-turn
+    image: coturn/coturn:4.19.2-r0@sha256:ccdbc51e6f072130b0fc9eebda21f8d026d0a25581746c52557e887818011a3f
+    restart: unless-stopped
+    logging: *bounded_logs
+    cpus: 1
+    mem_limit: 512m
+    pids_limit: 128
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:mode=1777,size=16m"]
+    entrypoint: ["/bin/sh", "/opt/platform/turn.sh"]
+    environment:
+      LIVEKIT_NODE_IP: ${LIVEKIT_NODE_IP:-}
+      LIVEKIT_TURN_HOST: ${LIVEKIT_TURN_HOST:-}
+      LIVEKIT_TURN_SHARED_SECRET: ${LIVEKIT_TURN_SHARED_SECRET:-}
+      LIVEKIT_TURN_PUBLIC_IP: ${LIVEKIT_TURN_PUBLIC_IP:-}
+      LIVEKIT_TURN_UDP_PORT: ${LIVEKIT_TURN_UDP_PORT:-3478}
+      LIVEKIT_TURN_TLS_PORT: ${LIVEKIT_TURN_TLS_PORT:-5349}
+      LIVEKIT_RELAY_MIN_PORT: ${LIVEKIT_RELAY_MIN_PORT:-49160}
+      LIVEKIT_RELAY_MAX_PORT: ${LIVEKIT_RELAY_MAX_PORT:-49259}
+    volumes:
+      - type: bind
+        source: ./infra/turn/start.sh
+        target: /opt/platform/turn.sh
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${LIVEKIT_TURN_CERT_FILE:-./deployment/livekit/cert.pem}
+        target: /run/turn/cert.pem
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${LIVEKIT_TURN_KEY_FILE:-./deployment/livekit/key.pem}
+        target: /run/turn/key.pem
+        read_only: true
+        bind: {create_host_path: false}
+    ports:
+      - "${LIVEKIT_TURN_BIND_IP:-127.0.0.1}:${LIVEKIT_TURN_UDP_PORT:-3478}:${LIVEKIT_TURN_UDP_PORT:-3478}/udp"
+      - "${LIVEKIT_TURN_BIND_IP:-127.0.0.1}:${LIVEKIT_TURN_TLS_PORT:-5349}:${LIVEKIT_TURN_TLS_PORT:-5349}/tcp"
+      - "${LIVEKIT_TURN_BIND_IP:-127.0.0.1}:${LIVEKIT_RELAY_MIN_PORT:-49160}-${LIVEKIT_RELAY_MAX_PORT:-49259}:${LIVEKIT_RELAY_MIN_PORT:-49160}-${LIVEKIT_RELAY_MAX_PORT:-49259}/udp"
+    networks: [turn_net]
+
   backend-realtime:
     container_name: ${COMPOSE_PROJECT_NAME:-platform}-backend-realtime
     logging: *bounded_logs
@@ -681,6 +773,8 @@ volumes:
     name: ${COMPOSE_PROJECT_NAME:-platform}_control_postgres_data
 
 networks:
+  turn_net:
+    name: ${COMPOSE_PROJECT_NAME:-platform}_turn_net
   workspace_identity_net:
     internal: true
   backend_net:

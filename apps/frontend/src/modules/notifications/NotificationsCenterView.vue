@@ -151,6 +151,7 @@ const kindLabels: Readonly<Record<string, string>> = {
   achievement_unlocked: 'workspace.notificationAchievementUnlocked',
   core_account_security_changed: 'workspace.notificationCoreSecurity',
   storage_file_conflict: 'workspace.notificationStorageConflict',
+  chat_call_missed: 'workspace.notificationMissedCall',
   classroom_session_needs_attention: 'workspace.notificationClassroomAttention',
   homework_published: 'workspace.notificationHomeworkPublished',
   homework_submitted: 'workspace.notificationHomeworkSubmitted',

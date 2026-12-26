@@ -65,6 +65,17 @@ final class ProductionConfigGuardTest extends TestCase
         ProductionConfigGuard::assertSafe($environment);
     }
 
+    public function testCallsRequireProviderCredentialsOnlyWhenEnabled(): void
+    {
+        $environment = $this->validEnvironment();
+        ProductionConfigGuard::assertSafe(['CALLS_MEDIA_PROVIDER' => 'disabled'] + $environment);
+        $environment['CALLS_MEDIA_PROVIDER'] = 'livekit';
+        $environment['LIVEKIT_API_KEY'] = 'test-key-id';
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('LIVEKIT_API_SECRET');
+        ProductionConfigGuard::assertSafe($environment);
+    }
+
     /** @return array<string, string> */
     private function validEnvironment(): array
     {

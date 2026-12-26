@@ -76,6 +76,17 @@ final readonly class ChatRoomVisibility
         return $this->eligible([$organization], null, $room, $permissions, $message)['accounts'][$room] ?? [];
     }
 
+    /** @return array<string,array{name:string,accounts:list<string>}> */
+    public function callParticipants(string $organization, string $room): array
+    {
+        $scope = $this->eligible([$organization], null, $room, ['realtime.connect'], requireWrite: true);
+        $participants = [];
+        foreach ($scope['accounts'][$room] ?? [] as $person => $accounts) {
+            $participants[$person] = ['name' => $scope['names'][$person], 'accounts' => $accounts];
+        }
+        return $participants;
+    }
+
     private const MESSAGE_VISIBLE = 'msg.deleted_at IS NULL AND NOT EXISTS (
         SELECT 1 FROM chat.message_deletions d WHERE d.message_id=msg.id AND d.person_id=m.person_id
     )';
@@ -162,6 +173,7 @@ final readonly class ChatRoomVisibility
         array $permissions = [],
         ?string $message = null,
         bool $includePeers = false,
+        bool $requireWrite = false,
     ): array {
         if ($organizations === [] || $person === '' || !$this->enabled()) {
             return ['accounts' => [], 'names' => []];
@@ -174,6 +186,9 @@ final readonly class ChatRoomVisibility
             WHERE m.organization_id IN (SELECT jsonb_array_elements_text(CAST(:organizations AS jsonb))::uuid)
             SQL;
         $params = [':organizations' => json_encode($organizations, JSON_THROW_ON_ERROR)];
+        if ($requireWrite) {
+            $sql .= ' AND m.can_write';
+        }
         if ($person !== null) {
             $sql .= $includePeers
                 ? ' AND EXISTS (SELECT 1 FROM chat.active_members own

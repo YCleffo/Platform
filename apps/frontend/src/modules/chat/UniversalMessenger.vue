@@ -21,6 +21,7 @@ import ChatMessageSearchResults from './ChatMessageSearchResults.vue';
 import ChatMessageItem from './ChatMessageItem.vue';
 import ChatComposer from './ChatComposer.vue';
 import ChatRoomHeader from './ChatRoomHeader.vue';
+import CallActions from './calls/CallActions.vue';
 import ChatNewChatDialog from './ChatNewChatDialog.vue';
 import ChatRoomMembersDialog from './ChatRoomMembersDialog.vue';
 import ChatForwardDialog from './ChatForwardDialog.vue';
@@ -597,6 +598,14 @@ onBeforeUnmount(() => {
           @unpin="session.onPin(null)"
           @jump="(roomId, messageId) => jumpToMessage(roomId, messageId)"
         >
+          <template #calls>
+            <CallActions
+              v-if="roomDetails?.id === activeRoom.id && roomDetails.canWrite"
+              :room="activeRoom"
+              :organization-id="organizationId"
+              :person-id="currentPersonId"
+            />
+          </template>
           <template #search>
             <div
               v-show="showRoomSearch"

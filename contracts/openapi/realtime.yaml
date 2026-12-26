@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Platform Realtime API
-  version: 1.2.0
+  version: 1.3.0
 security:
   - bearerAuth: []
 paths:
@@ -35,7 +35,10 @@ paths:
         Replays the same authorized envelopes used on the realtime channel.
         Live delivery and replay require the enabled module and its current permission
         (chat.use or notifications.use). Message notifications require both.
-        Private drafts require current room access. Other authorized events on the
+        Private drafts and chat.call.updated require current room access.
+        A chat.call.updated event on user:<personId> carries roomId, callId and revision.
+        Read the authorized snapshot through GET /api/chat/calls/{id}.
+        Other authorized events on the
         same user channel remain available.
         On notification.created, payload.present=false refreshes the inbox silently.
         A non-family media processing failure may carry payload.kind=media_processing_failed.

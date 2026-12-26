@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Chat\Application;
 
+use App\Chat\Application\Calls\CallService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 
 /**
@@ -17,6 +18,7 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
  * - {@see ChatMessageService}     sending, edits, deletion, receipts, pins, drafts
  * - {@see ChatMessageQueryService} message history and search
  * - {@see ChatDiscoveryService}   organizations and context contacts
+ * - {@see CallService}            invitations, participation, media access and reconciliation
  * - {@see ChatAccess}             shared tenancy, permission, membership and context guard
  */
 final readonly class ChatService
@@ -26,6 +28,7 @@ final readonly class ChatService
         private ChatMessageService $messages,
         private ChatMessageQueryService $messageQueries,
         private ChatDiscoveryService $discovery,
+        public CallService $calls,
     ) {}
 
     /** @param array<string, mixed> $query @return array<string, mixed> */

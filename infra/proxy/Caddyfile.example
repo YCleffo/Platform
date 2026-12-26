@@ -11,7 +11,7 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
-		Permissions-Policy "camera=(self), microphone=(self), geolocation=(), payment=()"
+		Permissions-Policy "camera=(self), microphone=(self), display-capture=(self), speaker-selection=(self), geolocation=(), payment=()"
 		X-Frame-Options "DENY"
 	}
 
@@ -42,6 +42,14 @@
 		}
 	}
 
+	# LiveKit signaling only. RoomService stays on the backend network.
+	@livekit path /livekit/rtc /livekit/rtc/*
+	log_skip @livekit
+	handle @livekit {
+		header Cache-Control "no-store"
+		uri strip_prefix /livekit
+		reverse_proxy 127.0.0.1:{$LIVEKIT_SIGNAL_PORT:7880}
+	}
 	# Core API & Healthchecks
 	handle /api* {
 		reverse_proxy 127.0.0.1:8080 {
