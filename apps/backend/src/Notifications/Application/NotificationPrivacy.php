@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Notifications\Application;
 
+use App\Core\Privacy\Application\SubjectAccounts;
 use App\Core\Privacy\Application\SubjectAccountScope;
 use DateTimeImmutable;
 use DomainException;
@@ -12,22 +13,22 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 /** Notification records in the authorized retention and erasure lifecycles of the modules that produce them. */
 final readonly class NotificationPrivacy
 {
-    public function __construct(private ConnectionInterface $db) {}
+    public function __construct(
+        private ConnectionInterface $db,
+        private SubjectAccounts $accounts,
+    ) {}
 
     /** @return list<string> People with any notification record, ordered by ID. */
     public function subjects(int $limit, ?string $subject = null): array
     {
-        /** @var list<string> */
-        return $this->db->createCommand(<<<'SQL'
-            SELECT DISTINCT person_id::text FROM (
-                SELECT person_id FROM notifications.items
-                UNION ALL SELECT person_id FROM notifications.push_subscriptions
-                UNION ALL SELECT a.person_id FROM notifications.preferences p JOIN core.accounts a ON a.id = p.account_id
-                UNION ALL SELECT a.person_id FROM notifications.delivery_settings d JOIN core.accounts a ON a.id = d.account_id
-            ) AS subjects
-            WHERE person_id IS NOT NULL AND (CAST(:subject AS uuid) IS NULL OR person_id = CAST(:subject AS uuid))
-            ORDER BY 1 LIMIT :limit
-            SQL, [':subject' => $subject, ':limit' => $limit])->queryColumn();
+        return $this->accounts->referencedSubjects(
+            $limit,
+            $subject,
+            'SELECT person_id FROM notifications.items
+             UNION ALL SELECT person_id FROM notifications.push_subscriptions',
+            'SELECT account_id FROM notifications.preferences
+             UNION ALL SELECT account_id FROM notifications.delivery_settings',
+        );
     }
 
     /**

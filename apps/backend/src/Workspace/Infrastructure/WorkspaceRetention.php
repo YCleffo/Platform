@@ -6,6 +6,7 @@ namespace App\Workspace\Infrastructure;
 
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
+use App\Core\Privacy\Application\SubjectAccounts;
 use App\Core\Privacy\Infrastructure\SubjectRetention;
 use App\Media\Application\DriveFolderPrivacy;
 use App\Notifications\Application\NotificationPrivacy;
@@ -19,6 +20,7 @@ final readonly class WorkspaceRetention extends SubjectRetention
         RetentionPolicyRegistry $policies,
         private DriveFolderPrivacy $folders,
         private NotificationPrivacy $notifications,
+        private SubjectAccounts $accounts,
     ) {
         parent::__construct($db, $purposes, $policies);
     }
@@ -35,18 +37,15 @@ final readonly class WorkspaceRetention extends SubjectRetention
 
     protected function subjects(int $limit, ?string $subject): array
     {
-        /** @var list<string> $own */
-        $own = $this->db->createCommand(<<<'SQL'
-            SELECT DISTINCT person_id::text FROM (
-                SELECT a.person_id FROM workspace.preferences p JOIN core.accounts a ON a.id = p.account_id
-                UNION ALL SELECT person_id FROM workspace.operations
-                UNION ALL SELECT a.person_id FROM workspace.operations o JOIN core.accounts a ON a.id = o.account_id
-                UNION ALL SELECT deleted_by_person_id FROM workspace.trash_items
-                UNION ALL SELECT a.person_id FROM workspace.trash_items t JOIN core.accounts a ON a.id = t.deleted_by_account_id
-            ) AS subjects
-            WHERE person_id IS NOT NULL AND (CAST(:subject AS uuid) IS NULL OR person_id = CAST(:subject AS uuid))
-            ORDER BY 1 LIMIT :limit
-            SQL, [':subject' => $subject, ':limit' => $limit])->queryColumn();
+        $own = $this->accounts->referencedSubjects(
+            $limit,
+            $subject,
+            'SELECT person_id FROM workspace.operations
+             UNION ALL SELECT deleted_by_person_id FROM workspace.trash_items',
+            'SELECT account_id FROM workspace.preferences
+             UNION ALL SELECT account_id FROM workspace.operations
+             UNION ALL SELECT deleted_by_account_id FROM workspace.trash_items',
+        );
         // Every source returns its own first IDs in the same order, so the merged head is the overall head.
         $subjects = array_values(array_unique([
             ...$own,

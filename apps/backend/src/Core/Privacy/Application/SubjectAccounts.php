@@ -23,6 +23,28 @@ final readonly class SubjectAccounts
     }
 
     /**
+     * Each inventory supplies two single-column SELECTs over its own data. Resolve account links
+     * before applying the page limit because account order does not imply person order.
+     *
+     * @param literal-string $people
+     * @param literal-string $accounts
+     * @return list<string>
+     */
+    public function referencedSubjects(int $limit, ?string $subject, string $people, string $accounts): array
+    {
+        /** @var list<string> */
+        return $this->db->createCommand(<<<SQL
+            WITH people(person_id) AS ({$people}), links(account_id) AS ({$accounts})
+            SELECT DISTINCT person_id::text FROM (
+                SELECT person_id FROM people
+                UNION ALL SELECT a.person_id FROM links l JOIN core.accounts a ON a.id = l.account_id
+            ) AS subjects
+            WHERE person_id IS NOT NULL AND (CAST(:subject AS uuid) IS NULL OR person_id = CAST(:subject AS uuid))
+            ORDER BY 1 LIMIT :limit
+            SQL, [':subject' => $subject, ':limit' => $limit])->queryColumn();
+    }
+
+    /**
      * @param list<string> $ids
      * @return list<string>
      */

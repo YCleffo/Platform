@@ -3259,6 +3259,7 @@ final class Platform12WorkspaceTest extends TestCase
             $policies,
             $container->get(DriveFolderPrivacy::class),
             $container->get(NotificationPrivacy::class),
+            $container->get(\App\Core\Privacy\Application\SubjectAccounts::class),
         );
         $items = [...$provider->candidates(2, $user['personId'])];
         self::assertCount(1, $items);
