@@ -339,6 +339,27 @@ final class StorageTest extends TestCase
         }
     }
 
+    public function testRestoreVersionChecksQuotaAndPublishesOnceAfterSuccess(): void
+    {
+        $path = 'course/versions.txt';
+        $this->uploadDocument($path, 'older and larger');
+        $this->uploadDocument($path, 'new');
+        $file = $this->store->fileByPath($this->studentScope, $path);
+        $space = $this->store->space($this->studentScope);
+        $before = $this->outboxCount('storage.file.changed', $file['id']);
+        $restore = fn() => $this->service->write('restore_file', $this->studentScope, ['path' => $path, 'version' => 1]);
+        $setQuota = fn(int $size) => $this->db->createCommand(
+            'UPDATE storage.spaces SET max_bytes = :bytes WHERE id = :id', [':bytes' => $size, ':id' => $space['id']],
+        )->execute();
+        $setQuota(3);
+        $this->assertError(409, $restore, 'quota_exceeded');
+        self::assertCount(2, $this->store->fileVersions($this->studentScope, $path));
+        self::assertSame($before, $this->outboxCount('storage.file.changed', $file['id']));
+        $setQuota(strlen('older and larger'));
+        self::assertSame(3, $restore()['version']);
+        self::assertSame($before + 1, $this->outboxCount('storage.file.changed', $file['id']));
+    }
+
     public function testWorkspaceOutboxFailureRollsBackStorageDeletionAndAllowsRetry(): void
     {
         $path = 'failure.txt';

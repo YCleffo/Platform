@@ -380,6 +380,7 @@ final readonly class PostgresStorageStore implements StorageStore
                 [':fileId' => $file['id'], ':version' => $version],
             ) ?? throw new StorageError(404, 'not_found');
 
+            $this->assertVersionFits($space, (string) $file['id'], (int) $targetVersion['sizeBytes']);
             $maxVersion = (int) ($this->db->createCommand(
                 'SELECT COALESCE(MAX(version), 0) FROM storage.versions WHERE file_id=CAST(:fileId AS uuid)',
                 [':fileId' => $file['id']],
@@ -405,6 +406,7 @@ final readonly class PostgresStorageStore implements StorageStore
                 [':versionId' => $newVersion['id'], ':fileId' => $file['id']],
             )->execute();
 
+            $this->fileChanged($scope, (string) $file['id'], $space['subjectPersonId'] ?? null);
             return [
                 'id' => (string) $file['id'],
                 'path' => $path,
@@ -471,12 +473,7 @@ final readonly class PostgresStorageStore implements StorageStore
                         'size' => $size, 'sha256' => $sha256, 'reused' => true];
                 }
             }
-            $usage = $this->one('SELECT count(*) AS count,coalesce(sum(v.size_bytes),0) AS bytes FROM storage.files f
-                JOIN storage.versions v ON v.id=f.current_version_id WHERE f.space_id=CAST(:space AS uuid)
-                AND f.deleted_at IS NULL AND f.id<>CAST(:file AS uuid)', [':space' => $spaceId, ':file' => $file['id']]) ?? [];
-            if ((int) ($usage['count'] ?? 0) + 1 > (int) $space['maxFiles'] || (int) ($usage['bytes'] ?? 0) + $size > (int) $space['maxBytes']) {
-                throw new StorageError(409, 'quota_exceeded');
-            }
+            $this->assertVersionFits($space, (string) $file['id'], $size);
             $next = ($current === null ? 0 : (int) $current['version']) + 1;
             $versionRow = $this->one(
                 'INSERT INTO storage.versions(file_id,version,size_bytes,sha256,storage_key)
@@ -518,6 +515,17 @@ final readonly class PostgresStorageStore implements StorageStore
                 'versionId' => (string) $versionRow['id'], 'storageKey' => (string) $versionRow['storageKey'],
                 'size' => $size, 'sha256' => $sha256, 'reused' => false];
         });
+    }
+
+    /** @param array<string, mixed> $space */
+    private function assertVersionFits(array $space, string $fileId, int $size): void
+    {
+        $usage = $this->one('SELECT count(*) AS count,coalesce(sum(v.size_bytes),0) AS bytes FROM storage.files f
+            JOIN storage.versions v ON v.id=f.current_version_id WHERE f.space_id=CAST(:space AS uuid)
+            AND f.deleted_at IS NULL AND f.id<>CAST(:file AS uuid)', [':space' => $space['id'], ':file' => $fileId]) ?? [];
+        if ((int) ($usage['count'] ?? 0) + 1 > (int) $space['maxFiles'] || (int) ($usage['bytes'] ?? 0) + $size > (int) $space['maxBytes']) {
+            throw new StorageError(409, 'quota_exceeded');
+        }
     }
 
     private function fileChanged(StorageScope $scope, string $fileId, mixed $personId): void
