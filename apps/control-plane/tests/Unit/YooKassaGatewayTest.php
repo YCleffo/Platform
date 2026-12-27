@@ -12,6 +12,7 @@ use ControlPlane\Payment\Provider\ProviderPaymentRequest;
 use ControlPlane\Payment\Provider\YooKassa\EnvPaymentProviderSecretResolver;
 use ControlPlane\Payment\Provider\YooKassa\YooKassaApi;
 use ControlPlane\Payment\Provider\YooKassa\YooKassaGateway;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -29,8 +30,8 @@ final class YooKassaGatewayTest extends TestCase
             parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
             // Dots in query keys are converted to underscores by parse_str.
             self::assertSame('100', $query['limit']);
-            self::assertSame('2026-12-01T00:00:00Z', $query['created_at_gte']);
-            self::assertSame('2026-12-02T00:00:00Z', $query['created_at_lte']);
+            self::assertSame('2026-11-30T23:55:00Z', $query['created_at_gte']);
+            self::assertSame('2026-12-02T00:05:00Z', $query['created_at_lte']);
             self::assertSame('next/page', $query['cursor']);
             return new MockResponse(json_encode(['type' => 'list', 'items' => [
                 ['id' => 'unrelated'],
@@ -41,6 +42,29 @@ final class YooKassaGatewayTest extends TestCase
         self::assertSame(['ids' => ['matched'], 'cursor' => 'third'], $this->gateway($client)->lookupAttempts(
             $this->account(), 'local', new \DateTimeImmutable('2026-12-01T00:00:00Z'), 'next/page',
         ));
+    }
+
+    #[DataProvider('providerClocks')]
+    public function testLookupToleratesADifferenceBetweenLocalAndProviderClocks(string $createdAt): void
+    {
+        $client = new MockHttpClient(static function (string $method, string $url) use ($createdAt): MockResponse {
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+            $listed = $createdAt >= $query['created_at_gte'] && $createdAt <= $query['created_at_lte'];
+            return new MockResponse(json_encode(['type' => 'list', 'items' => $listed
+                ? [['id' => 'matched', 'created_at' => $createdAt, 'metadata' => ['attempt_id' => 'local']]] : []], JSON_THROW_ON_ERROR));
+        });
+        self::assertSame(['ids' => ['matched'], 'cursor' => null], $this->gateway($client)->lookupAttempts(
+            $this->account(), 'local', new \DateTimeImmutable('2026-12-01T00:00:00Z'), null,
+        ));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function providerClocks(): array
+    {
+        return [
+            'provider clock is behind' => ['2026-11-30T23:58:00Z'],
+            'provider clock is ahead at the end of the key window' => ['2026-12-02T00:02:00Z'],
+        ];
     }
 
     protected function setUp(): void

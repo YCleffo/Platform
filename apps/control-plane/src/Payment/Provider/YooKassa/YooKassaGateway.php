@@ -94,10 +94,11 @@ final readonly class YooKassaGateway implements PaymentProviderGateway, PaymentA
 
     public function lookupAttempts(ProviderAccount $account, string $attemptId, \DateTimeImmutable $createdAt, ?string $cursor): array
     {
+        // The provider dates payments by its own clock. A wider range is safe: attempt_id identifies the match.
         $start = $createdAt->setTimezone(new \DateTimeZone('UTC'));
         $query = [
-            'created_at.gte' => $start->format('Y-m-d\TH:i:s\Z'),
-            'created_at.lte' => $start->modify('+24 hours')->format('Y-m-d\TH:i:s\Z'),
+            'created_at.gte' => $start->modify('-5 minutes')->format('Y-m-d\TH:i:s\Z'),
+            'created_at.lte' => $start->modify('+24 hours +5 minutes')->format('Y-m-d\TH:i:s\Z'),
             'limit' => 100,
         ];
         if ($cursor !== null) {
