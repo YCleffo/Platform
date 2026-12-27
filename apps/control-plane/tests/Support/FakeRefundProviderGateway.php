@@ -21,6 +21,27 @@ final class FakeRefundProviderGateway implements RefundProviderGateway, RefundLo
     public array $refunds = [];
     public ?PaymentProviderException $createFailure = null;
     public ?PaymentProviderException $lookupFailure = null;
+    public int $listCalls = 0;
+    public ?\Closure $duringList = null;
+
+    /** @return list<ProviderRefund> */
+    public function listRefunds(ProviderAccount $account, string $providerPaymentId): array
+    {
+        ++$this->listCalls;
+        if ($this->lookupFailure !== null) {
+            throw $this->lookupFailure;
+        }
+        $refunds = [];
+        foreach ($this->refunds as $item) {
+            if ($item instanceof ProviderRefund && $item->providerPaymentId === $providerPaymentId) {
+                $refunds[] = $item;
+            }
+        }
+        if ($this->duringList !== null) {
+            ($this->duringList)();
+        }
+        return $refunds;
+    }
 
     public function findRefund(ProviderAccount $account, RefundProviderRequest $request): ?string
     {

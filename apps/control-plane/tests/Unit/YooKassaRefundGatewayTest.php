@@ -115,4 +115,24 @@ final class YooKassaRefundGatewayTest extends TestCase
         $this->expectExceptionMessage('Several provider refunds');
         $gateway->findRefund($account, $request);
     }
+
+    public function testClosureSearchIncludesEvenUnmarkedRefundsFromLaterPages(): void
+    {
+        $item = ['id' => 'unmarked', 'payment_id' => 'payment', 'status' => 'pending', 'amount' => ['value' => '10.00', 'currency' => 'RUB']];
+        $client = new MockHttpClient([
+            new MockResponse('{"type":"list","items":[],"next_cursor":"next"}'),
+            new MockResponse(json_encode(['type' => 'list', 'items' => [$item]], JSON_THROW_ON_ERROR)),
+        ]);
+        $gateway = new YooKassaRefundGateway(new YooKassaApi($client, new EnvPaymentProviderSecretResolver(),
+            new ControlProviderEgressPolicy(['yookassa' => [
+                'status' => 'allowed', 'country' => 'RU', 'purposes' => ['refund'],
+                'data_categories' => ['payment_reference', 'billing_contact'], 'evidence_reference' => 'fixture',
+            ]])));
+        $refunds = $gateway->listRefunds(new ProviderAccount('account', 'yookassa', 'shop', 'env:CONTROL_TEST_REFUND_SECRET'), 'payment');
+        self::assertCount(1, $refunds);
+        self::assertSame('unmarked', $refunds[0]->id);
+        self::assertSame(1000, $refunds[0]->amountMinor);
+        self::assertNull($refunds[0]->localRefundId);
+        self::assertSame(2, $client->getRequestsCount());
+    }
 }

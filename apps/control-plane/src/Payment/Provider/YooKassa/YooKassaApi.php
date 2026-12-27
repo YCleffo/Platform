@@ -127,7 +127,16 @@ final readonly class YooKassaApi
                     throw new \DomainException('Incomplete provider refund list.');
                 }
                 $data = get_object_vars($data);
-                $data['items'] = array_map(static fn(mixed $item): mixed => $item instanceof \stdClass ? get_object_vars($item) : $item, $data['items']);
+                $data['items'] = array_map(static function (mixed $item): array {
+                    if (!$item instanceof \stdClass) {
+                        throw new \DomainException('Invalid provider refund item.');
+                    }
+                    $fields = get_object_vars($item);
+                    if (($fields['amount'] ?? null) instanceof \stdClass) {
+                        $fields['amount'] = get_object_vars($fields['amount']);
+                    }
+                    return $fields;
+                }, $data['items']);
             }
             if (!is_array($data) || array_is_list($data)) {
                 throw new \UnexpectedValueException('Expected an object.');

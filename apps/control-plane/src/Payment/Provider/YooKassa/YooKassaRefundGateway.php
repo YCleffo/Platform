@@ -42,31 +42,53 @@ final readonly class YooKassaRefundGateway implements RefundProviderGateway, Ref
     public function findRefund(ProviderAccount $account, RefundProviderRequest $request): ?string
     {
         $match = null;
+        foreach ($this->refundItems($account, $request->providerPaymentId) as $item) {
+            if (($item['description'] ?? null) !== 'Refund ' . $request->refundId) {
+                continue;
+            }
+            if ($match !== null && $item['id'] !== $match) {
+                throw new \DomainException('Several provider refunds match the local request.');
+            }
+            $match = $item['id'];
+        }
+        return $match;
+    }
+
+    public function listRefunds(ProviderAccount $account, string $providerPaymentId): array
+    {
+        $refunds = [];
+        foreach ($this->refundItems($account, $providerPaymentId) as $item) {
+            try {
+                $refunds[] = $this->parse($item);
+            } catch (\Exception) {
+                throw new \DomainException('Invalid refund in payment history.');
+            }
+        }
+        return $refunds;
+    }
+
+    /** @return \Generator<int, array{id:string, ...}> */
+    private function refundItems(ProviderAccount $account, string $providerPaymentId): \Generator
+    {
         $cursor = null;
         $seen = [];
         for ($i = 0; $i < self::MAX_LOOKUP_PAGES; ++$i) {
-            $page = $this->api->refundList($account, $request->providerPaymentId, $cursor);
+            $page = $this->api->refundList($account, $providerPaymentId, $cursor);
             $items = $page['items'] ?? null;
             if (($page['type'] ?? null) !== 'list' || !is_array($items) || !array_is_list($items)) {
                 throw new \DomainException('Invalid provider refund list.');
             }
             foreach ($items as $item) {
-                if (!is_array($item) || !is_string($item['id'] ?? null) || ($item['payment_id'] ?? null) !== $request->providerPaymentId
+                if (!is_array($item) || !is_string($item['id'] ?? null) || ($item['payment_id'] ?? null) !== $providerPaymentId
                     || (array_key_exists('description', $item) && !is_string($item['description']))) {
                     throw new \DomainException('Unexpected provider refund list item.');
                 }
-                $id = IdentifierPolicy::opaqueKey($item['id']);
-                if (($item['description'] ?? null) !== 'Refund ' . $request->refundId) {
-                    continue;
-                }
-                if ($match !== null && $item['id'] !== $match) {
-                    throw new \DomainException('Several provider refunds match the local request.');
-                }
-                $match = $id;
+                $item['id'] = IdentifierPolicy::opaqueKey($item['id']);
+                yield $item;
             }
             $cursor = $page['next_cursor'] ?? null;
             if ($cursor === null) {
-                return $match;
+                return;
             }
             if (!is_string($cursor) || $cursor === '' || strlen($cursor) > 4096 || isset($seen[$cursor])) {
                 throw new \DomainException('Invalid provider refund cursor.');

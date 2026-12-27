@@ -70,11 +70,21 @@ final class PaymentProviderRegistry implements PaymentProviderGateway, RefundPro
 
     public function findRefund(ProviderAccount $account, RefundProviderRequest $request): ?string
     {
+        return $this->refundLookup($account)->findRefund($account, $request);
+    }
+
+    public function listRefunds(ProviderAccount $account, string $providerPaymentId): array
+    {
+        return $this->refundLookup($account)->listRefunds($account, $providerPaymentId);
+    }
+
+    private function refundLookup(ProviderAccount $account): RefundLookup
+    {
         $provider = $this->provider($account->providerCode)->refunds();
         if (!$provider instanceof RefundLookup) {
             throw new \DomainException('Provider refund lookup is unavailable.');
         }
-        return $provider->findRefund($account, $request);
+        return $provider;
     }
 
     public function createReceipt(ProviderAccount $account, FiscalReceiptRequest $request): ProviderReceipt
