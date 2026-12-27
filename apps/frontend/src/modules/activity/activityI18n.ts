@@ -112,6 +112,10 @@ const dict = {
     checkRound: 'Следующий раунд',
     typingPlaceholder: 'Начинайте печатать текст здесь...',
     typingWpm: 'слов/мин',
+    typingSpeedUnconfirmed: 'Скорость не подтверждена',
+    typingNoSpeed: 'Нет замера',
+    typingEstimateNote:
+      'Сервер не зафиксировал первый символ отдельно. Скорость не влияет на рекорды, нормативы и награды.',
     typingRaw: 'Скорость без учёта ошибок',
     typingCpm: 'Знаков/мин',
     typingAccuracy: 'Точность',
@@ -527,6 +531,10 @@ const dict = {
     checkRound: 'Next round',
     typingPlaceholder: 'Start typing here...',
     typingWpm: 'WPM',
+    typingSpeedUnconfirmed: 'Unconfirmed speed',
+    typingNoSpeed: 'Not measured',
+    typingEstimateNote:
+      'The server did not receive the first character separately. Speed does not count toward records, targets or rewards.',
     typingRaw: 'Raw WPM',
     typingCpm: 'CPM',
     typingAccuracy: 'Accuracy',

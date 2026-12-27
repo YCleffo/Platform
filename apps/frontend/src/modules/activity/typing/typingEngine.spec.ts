@@ -140,6 +140,7 @@ describe('typingEngine', () => {
     };
 
     const res = normalizeTypingAttemptResult(attempt);
+    expect(res.speedMeasured).toBeNull();
     expect(res.wpm).toBe(60);
     expect(res.cpm).toBe(300);
     expect(res.telemetryVerified).toBe(false);
@@ -190,6 +191,7 @@ describe('typingEngine', () => {
     expect(rows[0]).toMatchObject({
       id: '7',
       wpm: 42,
+      speedMeasured: null,
       accuracy: 97,
       cpm: 210,
       language: 'RU',

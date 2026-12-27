@@ -233,6 +233,7 @@ const history = computed(() => {
     ].join(' · '),
     finishedAt: row.createdAt,
     wpm: row.wpm,
+    speedMeasured: row.speedMeasured,
     accuracy: row.accuracy,
   }));
 });

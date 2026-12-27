@@ -144,6 +144,63 @@ describe('answers changed in two places', () => {
     await flushPromises();
   };
 
+  it.each(['words', 'quote'])(
+    'awaits the first IME grapheme before a fast %s submission',
+    async (submode) => {
+      vi.spyOn(activityApi, 'analytics').mockResolvedValue({
+        recentAttempts: [],
+        summary: {
+          totalAttempts: 0,
+          completedAttempts: 0,
+          passedAttempts: 0,
+          averagePercentage: null,
+          bestPercentage: null,
+        },
+      });
+      const started = {
+        ...attempt(2, {}),
+        pluginCode: 'platform-typing',
+        typingClock: { state: 'waiting' as const, elapsedMs: 0 },
+        exercise: { promptText: 'abc', submode, mode: 'words', language: 'en' },
+      };
+      let firstSaved!: () => void;
+      save.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            firstSaved = () =>
+              resolve({
+                saved: true,
+                revision: 3,
+                typingClock: { state: 'running', elapsedMs: 0 },
+              });
+          }),
+      );
+      submit.mockResolvedValueOnce({ ...started, revision: 4, state: 'EVALUATED' });
+      await open({}, started);
+      const input = wrapper.get<HTMLTextAreaElement>('textarea.uact-arena__input');
+      await input.trigger('compositionstart');
+      input.element.value = 'pending';
+      input.element.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+      await flushPromises();
+      expect(save).not.toHaveBeenCalled();
+      input.element.value = 'a';
+      await input.trigger('compositionend');
+      await input.setValue('ab');
+      await input.setValue('abc');
+      await flushPromises();
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(save.mock.calls[0]![2]).toMatchObject({ revision: 2, answers: { typedText: 'a' } });
+      expect(submit).not.toHaveBeenCalled();
+      firstSaved();
+      await flushPromises();
+      expect(submit).toHaveBeenCalledTimes(1);
+      expect(submit.mock.calls[0]![2]).toMatchObject({
+        revision: 3,
+        submission: { typedText: 'abc' },
+      });
+    },
+  );
+
   it('starts with the first character, flushes pending input and locks typing until resume', async () => {
     vi.spyOn(activityApi, 'analytics').mockResolvedValue({
       recentAttempts: [],

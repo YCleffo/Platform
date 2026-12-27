@@ -256,9 +256,11 @@ async function reconcile(): Promise<void> {
             <strong>
               {{ t('education.homeworkActivityResult') }}:
               {{
-                data.submission.activityResult.wpm !== undefined
-                  ? `${data.submission.activityResult.wpm} ${actT('typingWpm')}`
-                  : `${data.submission.activityResult.score} ${actT('score')}`
+                data.submission.activityResult.speedMeasured === false
+                  ? actT('typingSpeedUnconfirmed')
+                  : data.submission.activityResult.wpm != null
+                    ? `${data.submission.activityResult.wpm} ${actT('typingWpm')}`
+                    : `${data.submission.activityResult.score} ${actT('score')}`
               }}
             </strong>
             · {{ formatPercent(data.submission.activityResult.accuracy, locale) }} ·

@@ -52,6 +52,8 @@ export interface TypingPromptWord {
 }
 
 export interface TypingCanonicalResult {
+  speedMeasured: boolean | null;
+  estimatedWpm: number | null;
   attemptId: string;
   wpm: number;
   rawWpm: number;
@@ -246,6 +248,8 @@ export function normalizeTypingAttemptResult(attempt: ActivityAttempt): TypingCa
 
   return {
     attemptId: attempt.id,
+    speedMeasured: typeof m.speedMeasured === 'boolean' ? m.speedMeasured : null,
+    estimatedWpm: typeof m.estimatedWpm === 'number' ? m.estimatedWpm : null,
     wpm: Number(m.wpm ?? attempt.rawScore ?? 0),
     rawWpm: Number(m.rawWpm ?? m.wpm ?? 0),
     cpm: Number(m.cpm ?? Math.round(Number(m.wpm ?? 0) * 5)),
@@ -280,6 +284,7 @@ export interface TypingEffectiveContext {
 }
 
 export interface TypingHistoryRow {
+  speedMeasured: boolean | null;
   id: string;
   wpm: number;
   accuracy: number;
@@ -363,6 +368,7 @@ export function mapTypingHistoryRows(
     ) as Record<string, unknown>;
     return {
       id: String(row.id),
+      speedMeasured: typeof metrics.speedMeasured === 'boolean' ? metrics.speedMeasured : null,
       wpm: Number(metrics.wpm ?? row.rawScore ?? 0),
       accuracy: Number(metrics.accuracy ?? row.percentage ?? 0),
       cpm: typeof metrics.cpm === 'number' ? metrics.cpm : null,

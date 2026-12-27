@@ -61,6 +61,7 @@ const historyGuard: Guard<ActivityHistoryEntry> = (v): v is ActivityHistoryEntry
   ['ru', 'en'].includes(String(v.language)) &&
   num(v.accuracy) &&
   count(v.errors) &&
+  (v.speedMeasured === undefined || typeof v.speedMeasured === 'boolean') &&
   (v.wpm === undefined || num(v.wpm)) &&
   (v.score === undefined || num(v.score));
 export const progressGuard: Guard<ActivityProgress> = (v): v is ActivityProgress =>

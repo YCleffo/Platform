@@ -11,7 +11,10 @@ import type { ParentActivityResult } from '../parent/api';
 
 type Result = ParentActivityResult &
   Partial<
-    Pick<ActivityAttemptSummary, 'startedAt' | 'wpm' | 'score' | 'correctAnswers' | 'totalRounds'>
+    Pick<
+      ActivityAttemptSummary,
+      'startedAt' | 'speedMeasured' | 'wpm' | 'score' | 'correctAnswers' | 'totalRounds'
+    >
   >;
 defineProps<{ items: readonly Result[]; timezone: string; empty: string; canResume?: boolean }>();
 const { t, locale } = useEducationI18n();
@@ -40,8 +43,15 @@ const { t, locale } = useEducationI18n();
       </div>
       <div class="app-inline-actions">
         <AppBadge
+          v-if="item.speedMeasured === false"
           size="s"
-          v-if="item.wpm != null"
+          variant="warning"
+        >
+          {{ actT('typingSpeedUnconfirmed') }}
+        </AppBadge>
+        <AppBadge
+          size="s"
+          v-else-if="item.wpm != null"
           variant="primary"
         >
           {{ formatNumber(item.wpm, locale) }} {{ actT('typingWpm') }}

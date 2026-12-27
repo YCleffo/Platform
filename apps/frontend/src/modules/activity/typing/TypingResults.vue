@@ -51,6 +51,16 @@ const timeLabel = (second: string | number) => formatUnit(Number(second), 'secon
 
     <AppMetricGrid density="compact">
       <AppMetricCard
+        v-if="result.speedMeasured === false"
+        :label="actT('typingSpeedUnconfirmed')"
+        :value="
+          result.estimatedWpm === null
+            ? actT('typingNoSpeed')
+            : formatNumber(result.estimatedWpm, locale) + ' ' + actT('typingWpm')
+        "
+      />
+      <AppMetricCard
+        v-else
         :label="actT('typingWpm')"
         :value="formatNumber(result.wpm, locale)"
         highlight
@@ -60,10 +70,12 @@ const timeLabel = (second: string | number) => formatUnit(Number(second), 'secon
         :value="formatPercent(result.accuracy, locale)"
       />
       <AppMetricCard
+        v-if="result.speedMeasured !== false"
         :label="actT('typingRaw')"
         :value="formatNumber(result.rawWpm, locale)"
       />
       <AppMetricCard
+        v-if="result.speedMeasured !== false"
         :label="actT('typingCpm')"
         :value="formatNumber(result.cpm, locale)"
       />
@@ -86,7 +98,7 @@ const timeLabel = (second: string | number) => formatUnit(Number(second), 'secon
       />
     </AppMetricGrid>
     <AppTimeSeries
-      v-if="chartEntries.length > 1"
+      v-if="result.speedMeasured !== false && chartEntries.length > 1"
       :entries="chartEntries"
       :label="actT('typingSpeedGraph')"
       :unit="actT('typingWpm')"
@@ -96,7 +108,11 @@ const timeLabel = (second: string | number) => formatUnit(Number(second), 'secon
       :ceiling="20"
     />
 
-    <p class="uact-arena__note">{{ actT('telemetryClientNote') }}</p>
+    <p class="uact-arena__note">
+      {{
+        result.speedMeasured !== false ? actT('telemetryClientNote') : actT('typingEstimateNote')
+      }}
+    </p>
 
     <div
       v-if="!props.assigned"

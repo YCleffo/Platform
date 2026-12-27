@@ -13,6 +13,7 @@ const { t, locale } = useEducationI18n();
 const catalog = useActivityCatalog();
 function series(entries: ActivityHistoryEntry[], metric: 'wpm' | 'accuracy' | 'score') {
   return entries.flatMap((entry) => {
+    if (metric === 'wpm' && entry.speedMeasured === false) return [];
     const value = entry[metric];
     return typeof value === 'number' ? [{ id: entry.attemptId, at: entry.createdAt, value }] : [];
   });

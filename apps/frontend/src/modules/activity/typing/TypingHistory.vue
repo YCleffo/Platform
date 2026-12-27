@@ -23,7 +23,7 @@ const props = defineProps<{
 const { locale } = useI18n();
 const speed = computed(() =>
   props.rows
-    .slice()
+    .filter((row) => row.speedMeasured !== false)
     .reverse()
     .map((row) => ({
       id: row.id,
@@ -66,7 +66,13 @@ const summaryItems = computed(() => {
   ];
 });
 const columns = computed<AppDataTableColumn<TypingHistoryRow>[]>(() => [
-  { key: 'wpm', label: actT('typingWpm'), value: (row) => format(row.wpm), mobile: 'primary' },
+  {
+    key: 'wpm',
+    label: actT('typingWpm'),
+    value: (row) =>
+      row.speedMeasured !== false ? format(row.wpm) : actT('typingSpeedUnconfirmed'),
+    mobile: 'primary',
+  },
   {
     key: 'accuracy',
     label: actT('typingAccuracy'),

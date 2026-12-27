@@ -41,7 +41,7 @@ function latest(code: string): string {
     ?.slice()
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
   return entry
-    ? `${code === 'platform-logic' ? `${formatNumber(entry.correctAnswers, locale.value)} / ${formatNumber(entry.totalRounds, locale.value)}` : `${formatNumber(entry.wpm, locale.value)} ${actT('typingWpm')}`} · ${formatPercent(entry.accuracy, locale.value)}`
+    ? `${code === 'platform-logic' ? `${formatNumber(entry.correctAnswers, locale.value)} / ${formatNumber(entry.totalRounds, locale.value)}` : entry.speedMeasured === false ? actT('typingSpeedUnconfirmed') : `${formatNumber(entry.wpm, locale.value)} ${actT('typingWpm')}`} · ${formatPercent(entry.accuracy, locale.value)}`
     : '—';
 }
 </script>

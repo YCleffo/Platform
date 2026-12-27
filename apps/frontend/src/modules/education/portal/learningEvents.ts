@@ -106,7 +106,9 @@ export function learningEvents(source: LearningSources, t: Translate) {
           endsAt: entry.createdAt,
           label: t('education.results'),
           detail: [
-            entry.wpm != null && `${entry.wpm} ${actT('typingWpm')}`,
+            entry.speedMeasured === false
+              ? actT('typingSpeedUnconfirmed')
+              : entry.wpm != null && `${entry.wpm} ${actT('typingWpm')}`,
             entry.score != null && `${entry.score} ${actT('score')}`,
             entry.accuracy != null && t('education.calendarAccuracy', { value: entry.accuracy }),
           ]

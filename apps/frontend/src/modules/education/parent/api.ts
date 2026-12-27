@@ -99,6 +99,7 @@ export interface ParentProgress {
     attemptId?: string;
     id?: string;
     wpm: number;
+    speedMeasured?: boolean;
     accuracy: number;
     createdAt?: string;
     language?: string;
@@ -231,7 +232,10 @@ const progressGuard: Guard<ParentProgress> = (v): v is ParentProgress =>
   arrayOf(
     v.typing,
     (item): item is ParentProgress['typing'][number] =>
-      record(item) && numeric(item.wpm) && numeric(item.accuracy),
+      record(item) &&
+      (item.speedMeasured === undefined || typeof item.speedMeasured === 'boolean') &&
+      numeric(item.wpm) &&
+      numeric(item.accuracy),
   ) &&
   arrayOf(v.activities, (item): item is ParentProgress['activities'][number] => record(item)) &&
   arrayOf(v.achievements, achievementGuard) &&

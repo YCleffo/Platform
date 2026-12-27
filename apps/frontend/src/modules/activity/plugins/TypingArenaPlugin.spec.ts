@@ -283,5 +283,23 @@ describe('TypingArenaPlugin', () => {
     expect(wrapper.find('svg.app-time-series__svg').exists()).toBe(true);
     expect(wrapper.text()).toContain('55');
     expect(wrapper.text()).toContain('275');
+
+    await wrapper.setProps({
+      attempt: {
+        ...evaluatedAttempt,
+        evaluation: { metrics: { accuracy: 100, speedMeasured: false, estimatedWpm: 16 } },
+      },
+    });
+    expect(wrapper.text()).toContain(i18n.global.t('activity.typingSpeedUnconfirmed'));
+    expect(wrapper.text()).toContain('16');
+    expect(wrapper.find('svg.app-time-series__svg').exists()).toBe(false);
+    await wrapper.setProps({
+      attempt: {
+        ...evaluatedAttempt,
+        evaluation: { metrics: { accuracy: 100, speedMeasured: false } },
+      },
+    });
+    expect(wrapper.text()).toContain(i18n.global.t('activity.typingSpeedUnconfirmed'));
+    expect(wrapper.text()).not.toContain('55');
   });
 });

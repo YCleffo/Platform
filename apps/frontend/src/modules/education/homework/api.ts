@@ -61,6 +61,7 @@ export interface HomeworkActivityResult {
   attemptId: string;
   type?: string;
   wpm?: number;
+  speedMeasured?: boolean;
   score?: number;
   accuracy: number;
   errors: number;

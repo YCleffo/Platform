@@ -129,6 +129,7 @@ export interface ActivityHistoryEntry {
   language: ActivityLanguage;
   difficulty?: number;
   wpm?: number;
+  speedMeasured?: boolean;
   rawWpm?: number;
   accuracy: number;
   consistency?: number;

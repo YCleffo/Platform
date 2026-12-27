@@ -1,3 +1,7 @@
+import { mount } from '@vue/test-utils';
+import { i18n } from '@/shared/i18n';
+import AppTimeSeries from '@/shared/ui/data/AppTimeSeries.vue';
+import ActivityProgressPanel from '../ActivityProgressPanel.vue';
 import { actT } from '@/modules/activity/activityI18n';
 import { describe, expect, it } from 'vitest';
 import type { PortalLesson } from '../educationTypes';
@@ -97,6 +101,50 @@ describe('Learning calendar', () => {
     expect(student.items).toEqual([
       expect.objectContaining({ id: 'homework-task', to: '/student/homework/task' }),
     ]);
+  });
+
+  it('retains accuracy but excludes a personal estimate from speed history and calendar metrics', () => {
+    const history = [
+      {
+        attemptId: 'a',
+        createdAt: at,
+        language: 'en' as const,
+        accuracy: 95,
+        errors: 1,
+        wpm: 0,
+        speedMeasured: true,
+      },
+      {
+        attemptId: 'b',
+        createdAt: at,
+        language: 'en' as const,
+        accuracy: 100,
+        errors: 0,
+        wpm: 120,
+        speedMeasured: false,
+      },
+    ];
+    const progress: ActivityProgress = {
+      typing: { attempts: 2, bestWpm: 0, averageAccuracy: 97.5, history },
+      logic: { attempts: 0, bestScore: null, history: [] },
+      achievements: [],
+      completedAssignments: 0,
+    };
+    const result = learningEvents({ ...base, progress }, t);
+    const detail = result.items.find((item) => item.id === 'typing-b')?.detail;
+    expect(detail).toContain(actT('typingSpeedUnconfirmed'));
+    expect(detail).not.toContain('120');
+    const wrapper = mount(ActivityProgressPanel, {
+      props: { progress },
+      global: { plugins: [i18n] },
+    });
+    try {
+      const [speed, accuracy] = wrapper.findAllComponents(AppTimeSeries);
+      expect(speed!.props('entries')).toEqual([{ id: 'a', at, value: 0 }]);
+      expect(accuracy!.props('entries')).toHaveLength(2);
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('counts only unlocked awards and displays zero-valued speed, accuracy and score in the selected period', () => {

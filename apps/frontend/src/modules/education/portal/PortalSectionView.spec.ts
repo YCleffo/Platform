@@ -225,6 +225,22 @@ const typingPage = {
   nextOffset: null,
 };
 
+it('identifies an unmeasured speed in history without presenting it as a record', async () => {
+  const wrapper = await openProgress();
+  vi.spyOn(coreAdminHttp, 'request').mockResolvedValueOnce({
+    ...typingPage,
+    best: null,
+    items: [{ ...result, speedMeasured: false, wpm: 0 }],
+  });
+  try {
+    await wrapper.get('#history-typing-only').setValue(true);
+    await flushPromises();
+    expect(wrapper.text()).toContain(i18n.global.t('activity.typingSpeedUnconfirmed'));
+  } finally {
+    wrapper.unmount();
+  }
+});
+
 it('filters training history on the server, shows the all-time record and drops stale results on school change', async () => {
   const wrapper = await openProgress();
   const request = vi.spyOn(coreAdminHttp, 'request');
@@ -305,6 +321,9 @@ it('rejects mismatched offsets, a malformed record or an invalid accuracy before
     { offset: 50 },
     { nextOffset: 0 },
     { best: {} },
+    { best: { ...result, speedMeasured: false } },
+    { items: [{ ...result, wpm: null }] },
+    { items: [{ ...result, wpm: null, speedMeasured: false }] },
     { items: [{ ...result, accuracy: 101 }] },
   ]) {
     request.mockResolvedValueOnce({ ...typingPage, ...invalid });

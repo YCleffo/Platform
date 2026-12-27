@@ -61,6 +61,7 @@ export interface TypingResult {
   correctChars: number;
   errors: number;
   wpm: number;
+  speedMeasured?: boolean | null;
   accuracy: number;
   createdAt?: string;
   typedCharacters?: number;
@@ -85,6 +86,7 @@ export interface ActivityAttemptSummary {
   durationSeconds?: number | null;
   language?: string | null;
   wpm?: number | null;
+  speedMeasured?: boolean | null;
   accuracy?: number | null;
   errors?: number | null;
   score?: number | null;
@@ -164,12 +166,15 @@ const typingResultGuard: Guard<TypingResult> = (v): v is TypingResult =>
   integer(v.keystrokes) &&
   integer(v.correctChars) &&
   integer(v.errors) &&
+  (v.speedMeasured == null || typeof v.speedMeasured === 'boolean') &&
   number(v.wpm) &&
   v.wpm >= 0 &&
   number(v.accuracy) &&
   v.accuracy >= 0 &&
   v.accuracy <= 100 &&
   (v.createdAt === undefined || instant(v.createdAt));
+const typingBestGuard: Guard<TypingResult> = (v): v is TypingResult =>
+  typingResultGuard(v) && v.speedMeasured !== false;
 const typingPageGuard = pageGuard(typingResultGuard);
 const attemptSummaryGuard: Guard<ActivityAttemptSummary> = (v): v is ActivityAttemptSummary =>
   record(v) &&
@@ -192,7 +197,7 @@ const homeGuard: Guard<StudentHome> = (v): v is StudentHome =>
   v.activities.every(definitionGuard) &&
   Array.isArray(v.pendingAttempts) &&
   v.pendingAttempts.every(attemptSummaryGuard) &&
-  (v.bestTyping === null || typingResultGuard(v.bestTyping));
+  (v.bestTyping === null || typingBestGuard(v.bestTyping));
 const dashboardGuard: Guard<Omit<StudentDashboard, 'unreadNotifications'>> = (
   v,
 ): v is Omit<StudentDashboard, 'unreadNotifications'> =>
@@ -299,7 +304,7 @@ export const studentPortalApi = {
         typingPageGuard(v) &&
         v.offset === offset &&
         'best' in v &&
-        (v.best === null || typingResultGuard(v.best)),
+        (v.best === null || typingBestGuard(v.best)),
       signal,
     ),
 };
