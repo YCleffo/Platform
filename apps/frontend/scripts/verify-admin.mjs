@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { shellAction, launchBrowser, workspaceFixture } from './e2e-support.mjs';
+import { shellAction, launchBrowser, navigateClientSide, workspaceFixture } from './e2e-support.mjs';
 
-const workspace = workspaceFixture(['workspace', 'chat', 'notifications']);
+let workspace = workspaceFixture(['workspace', 'chat', 'notifications']);
 
 const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
@@ -171,6 +171,9 @@ await context.route('**/api/**', async route => {
     data = { items: accounts.slice(offset, offset + limit), pagination: { offset, limit, total: accounts.length } };
   } else if (path === '/api/auth/me/capabilities') {
     data = workspace.capabilities;
+    if (route.request().headers()['x-platform-organization'] === 'limited') {
+      data = { ...data, modules: { media: false }, limits: { devices: 0 } };
+    }
   } else if (path === '/api/auth/me/privacy/collection-notices') {
     data = { items: [] };
   } else if (path === '/api/workspace/context') {
@@ -253,6 +256,59 @@ await context.route('**/api/**', async route => {
     status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'success', data }),
   });
 });
+
+const theme = (next, custom) => page.evaluate(({ next, custom }) => {
+  localStorage.setItem('platform.theme', next);
+  window.dispatchEvent(new StorageEvent('storage', { key: 'platform.theme' }));
+  const key = 'platform.appearance.v1';
+  if (custom) localStorage.setItem(key, JSON.stringify({
+    colorMode: 'custom', accentColor: '#007C6B', backgroundColor: '#EBE1EF', fontScale: 1.4,
+  }));
+  else localStorage.removeItem(key);
+  window.dispatchEvent(new StorageEvent('storage', { key }));
+  document.documentElement.style.setProperty('--ui-font-scale', '1.4');
+}, { next, custom });
+
+async function verifyScopedCapabilities() {
+  workspace = workspaceFixture(['media'], [
+    { id: 'full', name: 'First fixture' }, { id: 'limited', name: 'Second fixture' },
+  ]);
+  workspace.capabilities.limits = { storage_bytes: 2 ** 30, users: 25 };
+  await navigateClientSide(page, '/modules');
+  const main = page.locator('main');
+  const refresh = main.getByRole('button', { name: 'Refresh', exact: true });
+  await refresh.focus();
+  await page.keyboard.press('Enter');
+  const limits = page.getByTestId('workspace-limits');
+  const drive = page.getByTestId('workspace-modules').locator('a[href="/drive"]');
+  await limits.getByText('1 GB', { exact: true }).waitFor();
+  await drive.waitFor();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({width, height: 900});
+    for (const [mode, custom] of [['light', false], ['dark', false], ['light', true]]) {
+      await theme(mode, custom);
+      await page.waitForFunction(({ mode, custom }) => {
+        const root = document.documentElement;
+        return root.dataset.theme === mode && !root.hasAttribute('data-theme-changing') &&
+          (root.dataset.colorMode === 'custom') === custom;
+      }, { mode, custom });
+      const overflow = await limits.evaluate(element =>
+        document.documentElement.scrollWidth > innerWidth + 1 || element.scrollWidth > element.clientWidth + 1);
+      states.push({path: '/modules', width, mode, custom, overflow});
+      const result = await new AxeBuilder({ page }).include('[data-testid="workspace-limits"]').analyze();
+      assert.deepEqual(result.violations.map(({id}) => id), []);
+    }
+  }
+  await navigateClientSide(page, '/modules?workspaceOrg=limited');
+  await limits.getByText('0', { exact: true }).waitFor();
+  assert.equal(await drive.count(), 0);
+  assert.equal(await limits.getByText('1 GB').count(), 0);
+  await navigateClientSide(page, '/modules?workspaceOrg=full');
+  await drive.waitFor();
+  await limits.getByText('1 GB', { exact: true }).waitFor();
+  assert.equal(await limits.getByText('0', { exact: true }).count(), 0);
+}
 
 async function navigate(path) {
   if (path === '/admin/profile' || path === '/admin/security') {
@@ -1419,17 +1475,6 @@ try {
         await page.screenshot({ path: join(artifacts, 'organizations-mobile-search.png'), animations: 'disabled' });
         await organizationSearch.press('Escape');
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        const theme = (next, custom) => page.evaluate(({ next, custom }) => {
-          localStorage.setItem('platform.theme', next);
-          window.dispatchEvent(new StorageEvent('storage', { key: 'platform.theme' }));
-          const key = 'platform.appearance.v1';
-          if (custom) localStorage.setItem(key, JSON.stringify({
-            colorMode: 'custom', accentColor: '#007C6B', backgroundColor: '#EBE1EF', fontScale: 1.4,
-          }));
-          else localStorage.removeItem(key);
-          window.dispatchEvent(new StorageEvent('storage', { key }));
-          document.documentElement.style.setProperty('--ui-font-scale', '1.4');
-        }, { next, custom });
         await theme('light', false);
         await assertOrganizationToolbarFits(width);
         const accent = () => page.locator('html').evaluate(el => getComputedStyle(el).getPropertyValue('--accent'));
@@ -1817,6 +1862,8 @@ try {
   assert.equal(await page.getByRole('combobox').and(page.getByTestId('global-search-input')).count(), 1);
   assert.equal(await page.getByRole('searchbox').count(), 0);
   assert.equal(await page.getByTestId('global-search-input').inputValue(), 'fixture.100');
+
+  await verifyScopedCapabilities();
 
   const result = {
     fixtureOnly: true, states, errors, labels, russianLabels,
