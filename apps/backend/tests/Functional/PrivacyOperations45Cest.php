@@ -42,6 +42,14 @@ final readonly class PrivacyOperations45Cest
             );
             $service = $container->get(DataSubjectRequestService::class);
             $received = new DateTimeImmutable('2026-09-28T10:00:00Z');
+            foreach (['missing scheme', 'https://invalid', 'case://', 'paper://a b', 'paper://' . str_repeat('x', 493)] as $proof) {
+                try {
+                    $service->intake($actor, $subject, 'access', $received, 'identity_verified', $proof, null, 'paper');
+                    \PHPUnit\Framework\fail('Invalid evidence reference was accepted.');
+                } catch (\DomainException $error) {
+                    assertSame('Invalid offline request intake.', $error->getMessage());
+                }
+            }
             $id = $service->intake(
                 $actor,
                 $subject,

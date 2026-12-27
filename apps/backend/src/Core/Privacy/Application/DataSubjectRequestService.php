@@ -7,6 +7,7 @@ namespace App\Core\Privacy\Application;
 use App\Core\Audit\Application\AuditService;
 use App\Core\Audit\Application\WriteAuditEventCommand;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Privacy\Domain\EvidenceReference;
 use App\Core\Privacy\Domain\MachineCode;
 use App\Core\Time\Application\ClockInterface;
 use DateTimeImmutable;
@@ -52,9 +53,9 @@ final readonly class DataSubjectRequestService
         MachineCode::assert($identityVerificationCode);
         if (!in_array($sourceChannel, ['paper', 'email', 'signed_electronic_document'], true)
             || $receivedAt > $this->clock->now()
-            || !self::evidenceReference($identityEvidenceReference)
+            || !EvidenceReference::isValid($identityEvidenceReference)
             || ($representativeVerificationReference !== null
-                && !self::evidenceReference($representativeVerificationReference))) {
+                && !EvidenceReference::isValid($representativeVerificationReference))) {
             throw new DomainException('Invalid offline request intake.');
         }
         return $this->db->transaction(function () use (
@@ -90,12 +91,6 @@ final readonly class DataSubjectRequestService
             $this->record($operator, 'privacy.request.submitted', $id, ['requestType' => $type]);
             return $id;
         });
-    }
-
-    private static function evidenceReference(string $value): bool
-    {
-        return strlen($value) <= 500
-            && preg_match('/\A(?:vault|document|case|paper|email|signed):\/\/[^\s]+\z/D', $value) === 1;
     }
 
     private function submit(AuthenticatedIdentity $actor, ?string $subject, ?string $representation, string $type): string
