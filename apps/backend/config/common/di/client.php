@@ -11,6 +11,7 @@ use App\Core\Client\Infrastructure\MatomoDeviceDetector;
 $client = $params['client'];
 
 return [
+    \Yiisoft\RequestProvider\RequestProviderInterface::class => ['class' => \Yiisoft\RequestProvider\RequestProvider::class],
     TrustedProxies::class => [
         '__construct()' => [
             'ranges' => $client['trustedProxies'],
