@@ -21325,7 +21325,7 @@
           "default": "false",
           "is_enum": false,
           "identity": "",
-          "nullable": false,
+          "nullable": true,
           "generated": "",
           "type_name": "bool",
           "type_schema": "pg_catalog"
@@ -21805,21 +21805,6 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL telemetry",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "attempts_typing_first_key_observed_not_null",
-          "columns": [
-            "typing_first_key_observed"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL typing_first_key_observed",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
