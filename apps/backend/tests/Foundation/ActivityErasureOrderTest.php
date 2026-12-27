@@ -95,6 +95,18 @@ final class ActivityErasureOrderTest extends ActivityEngineFixture
             ),
         );
         $journal = new ErasureRestoreJournal($this->db, $policy, $executor, $holds);
+        $blocked = $this->db->beginTransaction();
+        try {
+            $holds->create($actor, $person, 'resource', null, 'education.workspace', $person, 'review');
+            $case = $cases->create($actor, $person, 'verified_erasure');
+            $result = $executor->executeBatch($actor, $case);
+            self::assertSame(2, $result['blocked']);
+            self::assertSame(0, $result['failed']);
+            self::assertSame([$person], $education->resourceIds($person));
+            self::assertSame([$person], $activity->resourceIds($person));
+        } finally {
+            $blocked->rollBack();
+        }
         $snapshot = $this->db->beginTransaction();
         try {
             $case = $cases->create($actor, $person, 'verified_erasure');
@@ -112,6 +124,16 @@ final class ActivityErasureOrderTest extends ActivityEngineFixture
         }
         self::assertSame([$person], $education->resourceIds($person));
         self::assertSame([$person], $activity->resourceIds($person));
+        $dependency = $this->db->beginTransaction();
+        try {
+            $holds->create($actor, $person, 'resource', null, 'education.workspace', $person, 'review');
+            $result = $journal->replay($installation, $actor, $sealed);
+            self::assertSame(['blocked_by_legal_hold', 'blocked_by_dependency'], array_column($result->unresolved, 'reason'));
+            self::assertSame(0, $result->replayed);
+            self::assertSame([$person], $activity->resourceIds($person));
+        } finally {
+            $dependency->rollBack();
+        }
         $heldSnapshot = $this->db->beginTransaction();
         try {
             $hold = $holds->create($actor, $person, 'resource', null, 'activity.attempts', $person, 'review');

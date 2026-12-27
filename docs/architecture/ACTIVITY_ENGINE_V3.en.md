@@ -94,6 +94,8 @@ orders the phases and rechecks selected imports.
 
 The `activity.attempts` resource in the `activity` category covers a participant's attempts across organizations. Activity registers it independently of Education and exports a separate section in pages of 200 attempts. Erasure requires a separate Core case item authorized for `delete`. Attempts remain when a policy or trigger is missing or a hold applies.
 
+When a case also includes `education.workspace`, Education declares the references to attempts through [ReleasesErasureReferences](../../apps/backend/src/Core/Privacy/Application/ReleasesErasureReferences.php). Core blocks attempt erasure until the workspace item finishes. Journal replay follows the same order and leaves cases with unresolved items open.
+
 `ActivityAuthoringService` locks the item inside the write transaction before reading the current
 version and status. Saving edits updates a draft. First publication requires `publish: true` and
 keeps that version. Republishing creates a new version so the published snapshot remains immutable.

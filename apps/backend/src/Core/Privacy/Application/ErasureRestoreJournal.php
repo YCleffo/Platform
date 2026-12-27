@@ -34,8 +34,8 @@ final readonly class ErasureRestoreJournal
                 AND e.resource_type=i.resource_type AND e.policy_code=i.policy_code AND e.action=i.planned_action
             WHERE EXISTS (SELECT 1 FROM core.privacy_erasure_items done WHERE done.case_id=i.case_id AND done.status='completed')
             ORDER BY CASE i.resource_type WHEN 'core.person' THEN 2 WHEN 'core.human_account' THEN 1 ELSE 0 END,
-                jsonb_exists(CAST(:referenced AS jsonb), i.resource_type), e.executed_at, i.id
-            SQL, [':referenced' => json_encode($this->executor->referencedResourceTypes(), JSON_THROW_ON_ERROR)])->queryAll();
+                COALESCE((CAST(:referenced AS jsonb) ->> i.resource_type)::int, 0), e.executed_at, i.id
+            SQL, [':referenced' => $this->executor->executionOrderJson()])->queryAll();
         foreach ($items as $item) {
             if ($item['status'] !== 'completed') {
                 continue;
@@ -102,13 +102,19 @@ final readonly class ErasureRestoreJournal
                     $absent++;
                     continue;
                 }
+                $case = (string) $item['case_id'];
+                $type = (string) $item['resource_type'];
                 try {
+                    // Failed insertions are rolled back and may not yet be visible to the executor.
+                    if ($this->executor->hasUnresolvedReference($type, $incomplete[$case] ?? [])) {
+                        throw new DomainException('blocked_by_dependency');
+                    }
                     $replayed += $this->db->transaction(fn(): int => $this->replayItem($actor, $item));
-                    $restored[(string) $item['case_id']] = true;
+                    $restored[$case] = true;
                 } catch (RestoredResourceAbsent) {
                     $absent++;
                 } catch (\Throwable $error) {
-                    $incomplete[(string) $item['case_id']] = true;
+                    $incomplete[$case][$type] = true;
                     $unresolved[] = [
                         'case' => (string) $item['case_id'],
                         'resource' => (string) $item['resource_type'],

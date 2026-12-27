@@ -11,11 +11,15 @@ final readonly class PersonalDataErasureHandlerRegistry
 {
     /** @var array<string, PersonalDataErasureHandler> */
     private array $handlers;
+    /** @var array<string,array<string,true>> */
+    private array $prerequisites;
+    /** @var array<string,int> */
+    private array $order;
 
     /** @param iterable<PersonalDataErasureHandler> $handlers */
     public function __construct(iterable $handlers = [])
     {
-        $byCode = [];
+        $byCode = $references = [];
         foreach ($handlers as $handler) {
             MachineCode::assert($handler->code());
             MachineCode::assert($handler->resourceType());
@@ -23,8 +27,30 @@ final readonly class PersonalDataErasureHandlerRegistry
                 throw new DomainException('Duplicate erasure handler code.');
             }
             $byCode[$handler->code()] = $handler;
+            if ($handler instanceof ReleasesErasureReferences) {
+                foreach ($handler->referencedResourceTypes() as $target) {
+                    MachineCode::assert($target);
+                    $references[$target][$handler->resourceType()] = true;
+                }
+            }
         }
         $this->handlers = $byCode;
+        $this->prerequisites = $references;
+        $order = [];
+        while ($references !== []) {
+            $before = count($references);
+            foreach ($references as $target => $sources) {
+                if (array_intersect_key($sources, $references) !== []) {
+                    continue;
+                }
+                $order[$target] = 1 + max([0, ...array_values(array_intersect_key($order, $sources))]);
+                unset($references[$target]);
+            }
+            if (count($references) === $before) {
+                throw new DomainException('Cyclic erasure resource dependency.');
+            }
+        }
+        $this->order = $order;
     }
 
     public function forAction(string $resourceType, string $action): ?PersonalDataErasureHandler
@@ -41,19 +67,16 @@ final readonly class PersonalDataErasureHandlerRegistry
         return $found;
     }
 
-    /** @return list<string> */
-    public function referencedResourceTypes(): array
+    /** @return array<string,int> */
+    public function executionOrder(): array
     {
-        $types = [];
-        foreach ($this->handlers as $handler) {
-            if ($handler instanceof ReleasesErasureReferences) {
-                foreach ($handler->referencedResourceTypes() as $type) {
-                    MachineCode::assert($type);
-                    $types[$type] = true;
-                }
-            }
-        }
-        return array_keys($types);
+        return $this->order;
+    }
+
+    /** @return list<string> */
+    public function prerequisites(string $resourceType): array
+    {
+        return array_keys($this->prerequisites[$resourceType] ?? []);
     }
 
     public function available(): bool

@@ -29,10 +29,16 @@ final readonly class ErasureExecutor
         private ?LegalDestructionPackageService $legalPackages = null,
     ) {}
 
-    /** @return list<string> Module resources whose referencing rows must be released first. */
-    public function referencedResourceTypes(): array
+    /** Shared ordering for execution and restore, including chains of optional modules. */
+    public function executionOrderJson(): string
     {
-        return $this->handlers->referencedResourceTypes();
+        return json_encode((object) $this->handlers->executionOrder(), JSON_THROW_ON_ERROR);
+    }
+
+    /** @param array<string,true> $unresolved */
+    public function hasUnresolvedReference(string $type, array $unresolved): bool
+    {
+        return array_intersect($this->handlers->prerequisites($type), array_keys($unresolved)) !== [];
     }
 
     /** @return array{status:string,completed:int,blocked:int,failed:int,pending:int} */
@@ -61,9 +67,9 @@ final readonly class ErasureExecutor
                     AND status <> 'completed'
                 ORDER BY CASE resource_type WHEN 'core.person' THEN 2
                     WHEN 'core.human_account' THEN 1 ELSE 0 END, attempts,
-                    jsonb_exists(CAST(:referenced AS jsonb), resource_type), id LIMIT :limit
+                    COALESCE((CAST(:referenced AS jsonb) ->> resource_type)::int, 0), id LIMIT :limit
                 SQL, [':case' => $caseId, ':limit' => $limit,
-                ':referenced' => json_encode($this->referencedResourceTypes(), JSON_THROW_ON_ERROR)])->queryAll();
+                ':referenced' => $this->executionOrderJson()])->queryAll();
             foreach ($items as $item) {
                 try {
                     $this->executeItem($actor, $caseId, (string) $item['id']);
@@ -166,6 +172,15 @@ final readonly class ErasureExecutor
                     $this->finishItem($actor, $caseId, $itemId, $item, $reconciled, $subjectName);
                     return;
                 }
+            }
+            $prerequisites = $this->handlers->prerequisites((string) $item['resource_type']);
+            if ($prerequisites !== [] && $this->db->createCommand(<<<'SQL'
+                SELECT 1 FROM core.privacy_erasure_items
+                WHERE case_id = CAST(:case AS uuid) AND status <> 'completed'
+                  AND jsonb_exists(CAST(:types AS jsonb), resource_type) LIMIT 1
+                SQL, [':case' => $caseId, ':types' => json_encode($prerequisites, JSON_THROW_ON_ERROR)])->queryScalar() !== false) {
+                $this->block($actor, $itemId, 'blocked_by_dependency', (string) $item['resource_type']);
+                return;
             }
             if (!$this->evidencePolicy->available()) {
                 $this->block($actor, $itemId, 'evidence_policy_missing', (string) $item['resource_type']);
