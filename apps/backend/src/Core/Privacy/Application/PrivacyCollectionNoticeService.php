@@ -6,7 +6,10 @@ namespace App\Core\Privacy\Application;
 
 use App\Api\Shared\Uuid;
 use App\Core\Account\Application\GetAccount;
+use App\Core\Audit\Application\AuditService;
+use App\Core\Audit\Application\WriteAuditEventCommand;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Privacy\Domain\EvidenceReference;
 use App\Core\Privacy\Domain\MachineCode;
 use App\Core\Time\Application\ClockInterface;
 use DateTimeImmutable;
@@ -25,6 +28,7 @@ final readonly class PrivacyCollectionNoticeService
         private DataCategoryRegistry $categories,
         private GetAccount $accounts,
         private ProcessingInformationRegistry $information,
+        private AuditService $audit,
     ) {}
 
     public function collected(AuthenticatedIdentity $operator, string $subject, string $source): void
@@ -109,6 +113,72 @@ final readonly class PrivacyCollectionNoticeService
             SQL, [':subject' => $subject])->queryAll();
         /** @var list<array<string, string>> $rows */
         return $rows;
+    }
+
+    /** @return list<array<string, string>> */
+    public function pendingOffline(string $subject): array
+    {
+        return $this->withoutAccount($subject, false) ? $this->pending($subject) : [];
+    }
+
+    private function withoutAccount(string $subject, bool $lock): bool
+    {
+        $sql = <<<'SQL'
+            SELECT p.id FROM core.persons p
+            WHERE p.id=CAST(:subject AS uuid) AND p.status='active'
+              AND NOT EXISTS (SELECT 1 FROM core.accounts a WHERE a.person_id=p.id
+                  AND a.account_type='human' AND a.archived_at IS NULL)
+            SQL;
+        return is_string($this->db->createCommand($sql . ($lock ? ' FOR UPDATE' : ''), [':subject' => $subject])->queryScalar());
+    }
+
+    /** Leave room for the operator UUID and the receipt prefix in the 500-byte reference. */
+    public static function validDeliveryReference(string $reference): bool
+    {
+        return EvidenceReference::isValid($reference) && strlen($reference) <= 454
+            && preg_match('/[\x00-\x1f]/', $reference) !== 1;
+    }
+
+    public function issueOffline(
+        AuthenticatedIdentity $actor,
+        string $subject,
+        string $id,
+        string $version,
+        string $sha256,
+        string $reference,
+    ): bool {
+        if (!Uuid::isValid($id) || !Uuid::isValid($subject) || preg_match('/\A[a-f0-9]{64}\z/', $sha256) !== 1
+            || $actor->personId === null || $this->accounts->activePersonId($actor->accountId) !== $actor->personId
+            || !self::validDeliveryReference($reference)) {
+            return false;
+        }
+        return $this->db->transaction(function () use ($subject, $id, $version, $sha256, $reference, $actor): bool {
+            if (!$this->withoutAccount($subject, true)) {
+                return false;
+            }
+            $notice = $this->db->createCommand(<<<'SQL'
+                SELECT notice_issued_at, notice_evidence_reference FROM core.privacy_collection_notices
+                WHERE id=CAST(:id AS uuid) AND subject_person_id=CAST(:subject AS uuid)
+                  AND notice_required AND document_version=:version AND document_sha256=decode(:digest,'hex')
+                FOR UPDATE
+                SQL, [':id' => $id, ':subject' => $subject, ':version' => $version, ':digest' => $sha256])->queryOne();
+            if (!is_array($notice)) {
+                return false;
+            }
+            $evidence = 'operator:' . $actor->accountId . ':' . $reference;
+            if ($notice['notice_issued_at'] !== null) {
+                return $notice['notice_evidence_reference'] === $evidence;
+            }
+            $this->issue($id, $evidence);
+            $this->audit->record(new WriteAuditEventCommand(
+                'account',
+                $actor->accountId,
+                'privacy.collection_notice.issued',
+                resourceType: 'core.privacy_collection_notice',
+                resourceId: $id,
+            ));
+            return true;
+        });
     }
 
     public function acknowledge(AuthenticatedIdentity $actor, string $id, string $version, string $sha256): bool

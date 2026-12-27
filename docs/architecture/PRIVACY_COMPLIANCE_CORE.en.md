@@ -40,6 +40,8 @@ The invitation, address and collection notice are recorded in one transaction. R
 
 The record preserves the original document and its digest. The subject can read and acknowledge pending notices in the profile. Acknowledgement records account and time separately from consent. For subjects without access to the profile, the operator needs a delivery channel and proof reference. Historical records without a document are not backfilled.
 
+For a person without an unarchived human account, staff with both `core.persons.read` and `core.privacy.requests.manage` can open the record in the persons directory to present the approved text. The list comes from `GET /api/core/persons/{personId}/collection-notices`. After delivery, enter the existing evidence reference using the offline intake format (up to 454 UTF-8 bytes, no document contents) and choose “Record delivery”. `POST /api/core/persons/{personId}/collection-notices/{id}/issue` verifies the person, version and digest. Delivery and audit records commit together. The audit event excludes the document and reference. Viewing a notice does not record delivery or consent.
+
 ## Subject requests
 
 `data_subject_requests` stores the subject separately from the issuer. Events, deadlines, and execution certificates are located in separate tables. Request types: `access`, `processing_information`, `correction`, `restriction`, `processing_termination`, `erasure`, `export`, `consent_withdrawal`.

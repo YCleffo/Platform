@@ -313,12 +313,12 @@ return [
 
     Route::get('/api/auth/me/privacy/collection-notices')
         ->middleware(RequireAuthentication::class)
-        ->action(\App\Core\Privacy\Api\OwnCollectionNoticesAction::class)
+        ->action(\App\Core\Privacy\Api\CollectionNoticesAction::class)
         ->name('auth/me/privacy/collection-notices'),
 
     Route::post('/api/auth/me/privacy/collection-notices/{id}/acknowledge')
         ->middleware(RequireAuthentication::class)
-        ->action(\App\Core\Privacy\Api\OwnCollectionNoticesAction::class)
+        ->action(\App\Core\Privacy\Api\CollectionNoticesAction::class)
         ->name('auth/me/privacy/collection-notices/acknowledge'),
 
     Route::get('/api/auth/me/consents')
@@ -681,6 +681,16 @@ return [
         ->middleware(RequireAuthentication::class, $permission('core.organization_memberships.manage'))
         ->action(OrganizationAction::class)
         ->name('core/organization-memberships/leave'),
+
+    Route::get('/api/core/persons/{personId}/collection-notices')
+        ->middleware(RequireAuthentication::class, $permission('core.persons.read'), $permission('core.privacy.requests.manage'))
+        ->action(\App\Core\Privacy\Api\CollectionNoticesAction::class)
+        ->name('core/persons/collection-notices'),
+
+    Route::post('/api/core/persons/{personId}/collection-notices/{id}/issue')
+        ->middleware(RequireAuthentication::class, $permission('core.persons.read'), $permission('core.privacy.requests.manage'))
+        ->action(\App\Core\Privacy\Api\CollectionNoticesAction::class)
+        ->name('core/persons/collection-notices/issue'),
 
     Route::get('/api/core/persons')
         ->middleware(RequireAuthentication::class, $permission('core.persons.read'))

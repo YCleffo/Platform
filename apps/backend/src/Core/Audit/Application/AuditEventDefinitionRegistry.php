@@ -55,7 +55,7 @@ final class AuditEventDefinitionRegistry
                 'privacy.request.cancelled', 'privacy.processing_block.created',
                 'privacy.processing_block.released', 'privacy.request.correction_confirmed',
                 'privacy.request.execution_completed', 'privacy.request.execution_failed',
-                'privacy.data.export.issued', 'privacy.data.correction.completed',
+                'privacy.collection_notice.issued', 'privacy.data.export.issued', 'privacy.data.correction.completed',
                 'privacy.legal_hold.created', 'privacy.legal_hold.released',
                 'privacy.retention.evaluated', 'privacy.retention.decision_changed',
                 'privacy.processing_termination.started', 'privacy.processing_termination.completed',
