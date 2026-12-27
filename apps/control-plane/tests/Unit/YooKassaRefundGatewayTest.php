@@ -11,6 +11,7 @@ use ControlPlane\Payment\Provider\RefundProviderRequest;
 use ControlPlane\Payment\Provider\YooKassa\EnvPaymentProviderSecretResolver;
 use ControlPlane\Payment\Provider\YooKassa\YooKassaApi;
 use ControlPlane\Payment\Provider\YooKassa\YooKassaRefundGateway;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -51,6 +52,41 @@ final class YooKassaRefundGatewayTest extends TestCase
         self::assertSame('succeeded', $refund->status);
         self::assertSame($localId, $refund->localRefundId);
         self::assertSame(1000, $refund->amountMinor);
+    }
+
+    /** @return iterable<string,array{string,int,2?:int}> */
+    public static function inconclusiveLists(): iterable
+    {
+        yield 'partial response' => ['{"type":"list","items":[]}', 206];
+        yield 'object instead of list' => ['{"type":"list","items":{}}', 200];
+        yield 'foreign payment' => ['{"type":"list","items":[{"id":"external","payment_id":"other"}]}', 200];
+        yield 'invalid identifier' => ['{"type":"list","items":[{"id":"","payment_id":"payment"}]}', 200];
+        yield 'invalid description' => ['{"type":"list","items":[{"id":"external","payment_id":"payment","description":42}]}', 200];
+        yield 'empty cursor' => ['{"type":"list","items":[],"next_cursor":""}', 200];
+        yield 'cursor cycle' => ['{"type":"list","items":[],"next_cursor":"repeated"}', 200, 2];
+        yield 'page limit' => ['{"type":"list","items":[],"next_cursor":"page-{n}"}', 200, 10];
+    }
+
+    #[DataProvider('inconclusiveLists')]
+    public function testInconclusiveSearchCannotCertifyMissingMarker(string $body, int $status, int $pages = 1): void
+    {
+        $account = new ProviderAccount('account', 'yookassa', 'shop', 'env:CONTROL_TEST_REFUND_SECRET');
+        $request = new RefundProviderRequest('key', 'payment', 1000, 'RUB', '01999d9f-46be-7780-9820-a60123456789');
+        $index = 0;
+        $client = new MockHttpClient(static function () use ($body, $status, &$index): MockResponse {
+            return new MockResponse(str_replace('{n}', (string) ++$index, $body), ['http_code' => $status]);
+        });
+        $gateway = new YooKassaRefundGateway(new YooKassaApi($client, new EnvPaymentProviderSecretResolver(),
+            new ControlProviderEgressPolicy(['yookassa' => [
+                'status' => 'allowed', 'country' => 'RU', 'purposes' => ['refund'],
+                'data_categories' => ['payment_reference', 'billing_contact'], 'evidence_reference' => 'fixture',
+            ]])));
+        try {
+            $gateway->findRefund($account, $request);
+            self::fail('An incomplete lookup must not report that no marker was found.');
+        } catch (\DomainException|\InvalidArgumentException) {
+            self::assertSame($pages, $client->getRequestsCount());
+        }
     }
 
     public function testRefundLookupRequiresUniqueLocalMarkerAcrossAllPages(): void

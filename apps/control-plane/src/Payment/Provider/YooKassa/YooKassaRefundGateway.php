@@ -51,16 +51,18 @@ final readonly class YooKassaRefundGateway implements RefundProviderGateway, Ref
                 throw new \DomainException('Invalid provider refund list.');
             }
             foreach ($items as $item) {
-                if (!is_array($item) || !is_string($item['id'] ?? null) || ($item['payment_id'] ?? null) !== $request->providerPaymentId) {
+                if (!is_array($item) || !is_string($item['id'] ?? null) || ($item['payment_id'] ?? null) !== $request->providerPaymentId
+                    || (array_key_exists('description', $item) && !is_string($item['description']))) {
                     throw new \DomainException('Unexpected provider refund list item.');
                 }
+                $id = IdentifierPolicy::opaqueKey($item['id']);
                 if (($item['description'] ?? null) !== 'Refund ' . $request->refundId) {
                     continue;
                 }
                 if ($match !== null && $item['id'] !== $match) {
                     throw new \DomainException('Several provider refunds match the local request.');
                 }
-                $match = IdentifierPolicy::opaqueKey($item['id']);
+                $match = $id;
             }
             $cursor = $page['next_cursor'] ?? null;
             if ($cursor === null) {

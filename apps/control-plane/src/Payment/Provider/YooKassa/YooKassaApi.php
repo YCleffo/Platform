@@ -66,7 +66,7 @@ final readonly class YooKassaApi
         if ($cursor !== null) {
             $query['cursor'] = $cursor;
         }
-        return $this->request($account, 'refunds', 'GET', 'refunds', ['query' => $query], static fn (array $page): array => $page);
+        return $this->request($account, 'refund_list', 'GET', 'refunds', ['query' => $query], static fn (array $page): array => $page);
     }
 
     /** @return array<string, mixed> */
@@ -97,7 +97,7 @@ final readonly class YooKassaApi
         }
         [$purpose, $categories, $prefix] = match ($resource) {
             'me', 'payments', 'payment_list' => ['payment', ['payment_reference', 'billing_contact'], ''],
-            'refunds' => ['refund', ['payment_reference', 'billing_contact'], 'refund_'],
+            'refunds', 'refund_list' => ['refund', ['payment_reference', 'billing_contact'], 'refund_'],
             'receipts' => ['fiscal_receipt', ['billing_contact', 'fiscal_details'], 'receipt_'],
             default => throw new \LogicException('Unsupported YooKassa resource.'),
         };
@@ -120,7 +120,15 @@ final readonly class YooKassaApi
             if ($status < 200 || $status >= 300) {
                 throw PaymentProviderException::uncertain($prefix . 'provider_unavailable');
             }
-            $data = json_decode($response->getContent(false), true, 32, JSON_THROW_ON_ERROR);
+            // Associative decoding would make an empty JSON object indistinguishable from an empty list.
+            $data = json_decode($response->getContent(false), $resource !== 'refund_list', 32, JSON_THROW_ON_ERROR);
+            if ($resource === 'refund_list') {
+                if ($status !== 200 || !$data instanceof \stdClass || !is_array($data->items ?? null)) {
+                    throw new \DomainException('Incomplete provider refund list.');
+                }
+                $data = get_object_vars($data);
+                $data['items'] = array_map(static fn(mixed $item): mixed => $item instanceof \stdClass ? get_object_vars($item) : $item, $data['items']);
+            }
             if (!is_array($data) || array_is_list($data)) {
                 throw new \UnexpectedValueException('Expected an object.');
             }
@@ -140,7 +148,10 @@ final readonly class YooKassaApi
             throw $exception;
         } catch (TransportExceptionInterface) {
             throw PaymentProviderException::uncertain($prefix . 'provider_unavailable');
-        } catch (\Throwable) {
+        } catch (\Throwable $failure) {
+            if ($resource === 'refund_list' && $failure instanceof \DomainException) {
+                throw $failure;
+            }
             throw PaymentProviderException::uncertain('invalid_' . $prefix . 'provider_response');
         }
     }
