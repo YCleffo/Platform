@@ -2,11 +2,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminAuth } from './adminAuth';
 import { ApiError, ApiResponseError, NetworkError, RequestAbortedError } from '@/shared/api/errors';
 import { setLocale } from '@/shared/i18n';
+import { coreAdminSession } from '@/core/admin/session';
+import { coreAdminHttp } from './adminHttp';
 import * as browserSession from '@/core/admin/browserSession';
 
 const reply = (data: unknown, status = 200) =>
   new Response(JSON.stringify({ status: 'success', data }), { status });
-afterEach(() => vi.unstubAllGlobals());
+const tokens = {
+  accessToken: 'access-A',
+  refreshToken: 'refresh-A',
+  accessExpiresAt: '2099',
+  sessionExpiresAt: '2099',
+  sessionId: 'A',
+};
+afterEach(() => {
+  vi.unstubAllGlobals();
+  coreAdminSession.clear();
+});
 
 describe('Core authentication contracts', () => {
   it('requests optional browser recovery and interprets 204 only as absence of a session', async () => {
@@ -19,7 +31,8 @@ describe('Core authentication contracts', () => {
       expect(claim).toHaveBeenCalledWith(false);
       expect(fetch).toHaveBeenCalledOnce();
       const [path, request] = fetch.mock.calls[0]!;
-      expect(path).toBe('/api/auth/refresh');
+      expect(new URL(path).origin).toBe(window.location.origin);
+      expect(new URL(path).pathname).toBe('/api/auth/refresh');
       expect(request.credentials).toBe('same-origin');
       expect(request.headers.get('X-Platform-Browser-Tab')).toBe(tab);
       expect(JSON.parse(request.body)).toEqual({ browserSession: true, allowMissingSession: true });
@@ -28,6 +41,69 @@ describe('Core authentication contracts', () => {
       claim.mockRestore();
     }
   });
+
+  it('rejects a recovery answer whose envelope carries no session data', async () => {
+    const claim = vi
+      .spyOn(browserSession, 'browserTab')
+      .mockResolvedValue('11111111-1111-4111-8111-111111111111');
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(new Response(JSON.stringify({ status: 'success' }), { status: 200 })),
+    );
+    try {
+      await expect(coreAdminAuth.restoreBrowserSession()).rejects.toBeInstanceOf(ApiResponseError);
+    } finally {
+      claim.mockRestore();
+    }
+  });
+
+  it('ends the session after one rejected renewal without renewing the renewal', async () => {
+    coreAdminSession.set(tokens);
+    const fetch = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ error: { code: 'auth.refresh.invalid', message: 'gone' } }), {
+          status: 401,
+        }),
+      ),
+    );
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(coreAdminHttp.get('/persons')).rejects.toBeDefined();
+
+    expect(fetch.mock.calls.map((call) => new URL(call[0]).pathname)).toEqual([
+      '/api/persons',
+      '/api/auth/refresh',
+    ]);
+    expect(coreAdminSession.accessToken()).toBeNull();
+  });
+
+  it.each([401, 403])(
+    'keeps the session when a proxy answers the renewal with a %s page',
+    async (status) => {
+      coreAdminSession.set(tokens);
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockImplementation((url: string) =>
+            Promise.resolve(
+              new URL(url, window.location.origin).pathname === '/api/auth/refresh'
+                ? new Response('<html>denied</html>', { status })
+                : new Response(
+                    JSON.stringify({ error: { code: 'auth.required', message: 'expired' } }),
+                    { status: 401 },
+                  ),
+            ),
+          ),
+      );
+
+      await expect(coreAdminHttp.get('/persons')).rejects.toBeDefined();
+
+      expect(coreAdminSession.accessToken()).toBe('access-A');
+    },
+  );
 
   it('uses Core endpoints, Core field names, current locale and cancellation for email flows', async () => {
     const fetch = vi
@@ -48,7 +124,7 @@ describe('Core authentication contracts', () => {
     expect(await coreAdminAuth.confirmMfaRecovery('core-token', null, signal)).toEqual({
       status: 'completed',
     });
-    expect(fetch.mock.calls.map((call) => call[0])).toEqual([
+    expect(fetch.mock.calls.map((call) => new URL(call[0]).pathname)).toEqual([
       '/api/auth/activate',
       '/api/auth/password-reset/request',
       '/api/auth/password-reset/confirm',
@@ -153,22 +229,50 @@ describe('Core authentication contracts', () => {
   it('preserves invalid token codes for safe localization', async () => {
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(
-            JSON.stringify({
-              status: 'error',
-              error: { code: 'auth.password.reset_invalid', message: 'private details' },
-            }),
-            { status: 400 },
-          ),
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            status: 'error',
+            error: { code: 'auth.password.reset_invalid', message: 'private details' },
+          }),
+          { status: 400 },
         ),
+      ),
     );
     await expect(coreAdminAuth.confirmPasswordReset('token', 'password')).rejects.toMatchObject({
       status: 400,
       code: 'auth.password.reset_invalid',
     } satisfies Partial<ApiError>);
+  });
+
+  it('keeps the retry delay and the details of a rejected sign-in', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            status: 'error',
+            error: { code: 'auth.rate_limited', message: 'private', meta: { scope: 'login' } },
+          }),
+          { status: 429, headers: { 'Retry-After': '30' } },
+        ),
+      ),
+    );
+    await expect(coreAdminAuth.login('x@example.test', 'password')).rejects.toMatchObject({
+      status: 429,
+      code: 'auth.rate_limited',
+      retryAfterSeconds: 30,
+      meta: { scope: 'login' },
+    } satisfies Partial<ApiError>);
+  });
+
+  it('never repeats a one-time callback', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response('', { status: 503 }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(
+      coreAdminAuth.completeExternalLogin('google', 'state', 'code'),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it('distinguishes aborted and offline requests', async () => {

@@ -1,4 +1,6 @@
-import { ApiError, ApiResponseError, NetworkError, RequestAbortedError } from '@/shared/api/errors';
+import { coreData } from '@/shared/api/core/envelope';
+import { ApiResponseError } from '@/shared/api/errors';
+import { createSessionlessClient, type RequestOptions } from '@/shared/api/http';
 import type { CoreAdminTokens } from '@/core/admin/session';
 import { coreClientHeaders } from '@/core/admin/clientInstance';
 import { browserTab } from '@/core/admin/browserSession';
@@ -89,91 +91,63 @@ export function readCoreIdentity(data: unknown): CoreAdminIdentity {
   return expectData(data, validIdentity, '/auth/me');
 }
 
-interface CoreEnvelope<T> {
-  status: 'success';
-  data: T;
-}
+// Signing in, renewing and ending a session must not start another renewal on their own 401.
+const client = createSessionlessClient({ baseUrl: '/api', getClientHeaders: coreClientHeaders });
 
-async function request<T>(path: string, init: RequestInit, browserId?: string | null): Promise<T> {
-  const headers = new Headers(init.headers);
-  for (const [key, value] of Object.entries(coreClientHeaders())) headers.set(key, value);
+async function request<T>(
+  path: string,
+  options: RequestOptions = {},
+  browserId?: string | null,
+): Promise<T> {
   const tab = browserId === undefined ? await browserTab() : browserId;
-  if (tab) headers.set('X-Platform-Browser-Tab', tab);
-  let response: Response;
-  try {
-    response = await fetch(`/api${path}`, {
-      ...init,
-      headers,
-      cache: 'no-store',
-      credentials: 'same-origin',
-    });
-  } catch {
-    if (init.signal?.aborted) throw new RequestAbortedError();
-    throw new NetworkError();
-  }
-  if (init.signal?.aborted) throw new RequestAbortedError();
-  if (response.status === 204) {
-    return undefined as T;
-  }
-  let payload: unknown = null;
-  try {
-    payload = await response.json();
-  } catch {
-    if (init.signal?.aborted) throw new RequestAbortedError();
-    throw new ApiResponseError(path);
-  }
-  if (init.signal?.aborted) throw new RequestAbortedError();
-  if (!response.ok) {
-    const error =
-      typeof payload === 'object' && payload !== null && 'error' in payload
-        ? (payload as { error?: { code?: unknown; message?: unknown } }).error
-        : undefined;
-    throw new ApiError(
-      response.status,
-      typeof error?.code === 'string' ? error.code : 'http_error',
-      typeof error?.message === 'string' ? error.message : 'The request failed.',
-    );
-  }
-  if (!object(payload) || payload.status !== 'success' || !('data' in payload)) {
-    throw new ApiResponseError(path);
-  }
-  return (payload as unknown as CoreEnvelope<T>).data;
+  const payload = await client.request<unknown>(path, {
+    ...options,
+    headers: { ...options.headers, ...(tab ? { 'X-Platform-Browser-Tab': tab } : {}) },
+    // One-time codes and callbacks must not be sent twice.
+    retryTransient: false,
+  });
+  const data = coreData<T | undefined>(payload, path);
+  // Only an empty response means "nothing"; an envelope without data is malformed.
+  if (payload !== undefined && data === undefined) throw new ApiResponseError(path);
+  return data as T;
 }
 
-function jsonInit(method: string, body: unknown, token?: string): RequestInit {
-  const headers = new Headers({
-    Accept: 'application/json',
-    'Content-Type': 'application/json',
-    'X-Client-Locale': i18n.global.locale.value === 'ru' ? 'ru-RU' : 'en-US',
-  });
-  if (token !== undefined) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-  return { method, headers, body: JSON.stringify(body) };
+function post<T>(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+  options: { headers?: Record<string, string>; tab?: string | null } = {},
+): Promise<T> {
+  const locale = i18n.global.locale.value === 'ru' ? 'ru-RU' : 'en-US';
+  return request<T>(
+    path,
+    {
+      method: 'POST',
+      body,
+      signal,
+      headers: { 'X-Client-Locale': locale, ...options.headers },
+    },
+    options.tab,
+  );
 }
 
 export const coreAdminAuth = {
   async startPasskeyAuthentication(signal?: AbortSignal): Promise<RequestOptionsJson> {
     const path = '/auth/passkeys/authentication/start';
-    return expectData(
-      await request(path, { ...jsonInit('POST', {}), signal }),
-      isRequestOptions,
-      path,
-    );
+    return expectData(await post(path, {}, signal), isRequestOptions, path);
   },
   completePasskeyAuthentication(
     credential: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<CoreAdminLoginResult> {
-    return request('/auth/passkeys/authentication/complete', {
-      ...jsonInit('POST', { credential }),
-      signal,
-    }).then(authentication);
+    return post('/auth/passkeys/authentication/complete', { credential }, signal).then(
+      authentication,
+    );
   },
   async providers(signal?: AbortSignal): Promise<CoreExternalProvider[]> {
     const path = '/auth/providers';
     const data = expectData<{ items: Array<{ code: string; loginEnabled: boolean }> }>(
-      await request(path, { method: 'GET', signal }),
+      await request(path, { signal }),
       (value) =>
         object(value) &&
         Array.isArray(value.items) &&
@@ -194,7 +168,7 @@ export const coreAdminAuth = {
   ): Promise<CoreExternalStart> {
     const path = `/auth/external/${provider}/start`;
     return expectData(
-      await request(path, { ...jsonInit('POST', {}), signal }),
+      await post(path, {}, signal),
       (value) =>
         object(value) &&
         typeof value.authorizationUrl === 'string' &&
@@ -209,7 +183,6 @@ export const coreAdminAuth = {
     signal?: AbortSignal,
   ): Promise<CoreAdminLoginResult> {
     return request(`/auth/external/${provider}/callback?${new URLSearchParams({ state, code })}`, {
-      method: 'GET',
       signal,
     }).then(authentication);
   },
@@ -218,16 +191,15 @@ export const coreAdminAuth = {
     tab: string,
     signal: AbortSignal,
   ): Promise<CoreAdminLoginResult> {
-    const init = jsonInit('POST', {});
-    const headers = new Headers(init.headers);
-    headers.set('X-Platform-Expected-Control-User', platformUser);
-    return request('/auth/workspace-login', { ...init, headers, signal }, tab).then(authentication);
+    return post('/auth/workspace-login', {}, signal, {
+      headers: { 'X-Platform-Expected-Control-User': platformUser },
+      tab,
+    }).then(authentication);
   },
   login(identifier: string, password: string, signal?: AbortSignal): Promise<CoreAdminLoginResult> {
-    return request<CoreAdminLoginResult>('/auth/login', {
-      ...jsonInit('POST', { identifierType: 'email', identifier, password }),
-      signal,
-    }).then(authentication);
+    return post('/auth/login', { identifierType: 'email', identifier, password }, signal).then(
+      authentication,
+    );
   },
   verifyMfa(
     challengeToken: string,
@@ -235,10 +207,9 @@ export const coreAdminAuth = {
     recoveryCode: string | null,
     signal?: AbortSignal,
   ): Promise<CoreAdminLoginResult> {
-    return request<CoreAdminLoginResult>('/auth/mfa/verify', {
-      ...jsonInit('POST', { challengeToken, totpCode: code, recoveryCode }),
-      signal,
-    }).then(authentication);
+    return post('/auth/mfa/verify', { challengeToken, totpCode: code, recoveryCode }, signal).then(
+      authentication,
+    );
   },
   completeRequiredPasswordChange(
     challengeToken: string,
@@ -246,15 +217,16 @@ export const coreAdminAuth = {
     newPassword: string,
     signal?: AbortSignal,
   ): Promise<CoreAdminLoginResult> {
-    return request('/auth/password/change-required', {
-      ...jsonInit('POST', { challengeToken, currentPassword, newPassword }),
+    return post(
+      '/auth/password/change-required',
+      { challengeToken, currentPassword, newPassword },
       signal,
-    }).then(authentication);
+    ).then(authentication);
   },
   async activate(token: string, password: string, signal?: AbortSignal): Promise<void> {
     const path = '/auth/activate';
     expectData(
-      await request(path, { ...jsonInit('POST', { token, password }), signal }),
+      await post(path, { token, password }, signal),
       (data) => object(data) && data.activated === true,
       path,
     );
@@ -262,7 +234,7 @@ export const coreAdminAuth = {
   async requestPasswordReset(email: string, signal?: AbortSignal): Promise<void> {
     const path = '/auth/password-reset/request';
     expectData(
-      await request(path, { ...jsonInit('POST', { email }), signal }),
+      await post(path, { email }, signal),
       (data) => object(data) && data.accepted === true,
       path,
     );
@@ -270,7 +242,7 @@ export const coreAdminAuth = {
   async confirmPasswordReset(token: string, password: string, signal?: AbortSignal): Promise<void> {
     const path = '/auth/password-reset/confirm';
     expectData(
-      await request(path, { ...jsonInit('POST', { token, password }), signal }),
+      await post(path, { token, password }, signal),
       (data) => object(data) && data.completed === true,
       path,
     );
@@ -278,7 +250,7 @@ export const coreAdminAuth = {
   async requestMfaRecovery(email: string, signal?: AbortSignal): Promise<void> {
     const path = '/auth/mfa/recovery/request';
     expectData(
-      await request(path, { ...jsonInit('POST', { email }), signal }),
+      await post(path, { email }, signal),
       (data) => object(data) && data.status === 'accepted',
       path,
     );
@@ -290,7 +262,7 @@ export const coreAdminAuth = {
   ): Promise<CoreMfaRecoveryResult> {
     const path = '/auth/mfa/recovery/confirm';
     return expectData(
-      await request(path, { ...jsonInit('POST', { token, password }), signal }),
+      await post(path, { token, password }, signal),
       (data) =>
         object(data) &&
         (data.status === 'completed' ||
@@ -312,7 +284,7 @@ export const coreAdminAuth = {
   ): Promise<CoreExternalStart> {
     const path = `/auth/mfa/recovery/external/${provider}/start`;
     return expectData(
-      await request(path, { ...jsonInit('POST', { recoveryToken }), signal }),
+      await post(path, { recoveryToken }, signal),
       (data) =>
         object(data) &&
         typeof data.authorizationUrl === 'string' &&
@@ -329,34 +301,30 @@ export const coreAdminAuth = {
     const query = new URLSearchParams({ state, code });
     const path = `/auth/mfa/recovery/external/${provider}/callback`;
     expectData(
-      await request(`${path}?${query}`, {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-        signal,
-      }),
+      await request(`${path}?${query}`, { signal }),
       (data) => object(data) && data.status === 'completed',
       path,
     );
   },
   me(accessToken: string, signal?: AbortSignal): Promise<CoreAdminIdentity> {
-    return request<CoreAdminIdentity>('/auth/me', {
-      method: 'GET',
-      headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
+    return request('/auth/me', {
+      headers: { Authorization: `Bearer ${accessToken}` },
       signal,
     }).then(readCoreIdentity);
   },
   refresh(refreshToken: string): Promise<CoreAdminTokens> {
-    return request<CoreAdminTokens>('/auth/refresh', jsonInit('POST', { refreshToken })).then(
-      (data) => expectData(data, validTokens, '/auth/refresh'),
+    return post('/auth/refresh', { refreshToken }).then((data) =>
+      expectData(data, validTokens, '/auth/refresh'),
     );
   },
   async restoreBrowserSession(signal?: AbortSignal): Promise<CoreBrowserSession | null> {
     const tab = await browserTab(false);
     if (!tab || signal?.aborted) return null;
-    const tokens = await request<unknown>(
+    const tokens = await post<unknown>(
       '/auth/refresh',
-      { ...jsonInit('POST', { browserSession: true, allowMissingSession: true }), signal },
-      tab,
+      { browserSession: true, allowMissingSession: true },
+      signal,
+      { tab },
     );
     if (tokens === undefined) return null;
     return expectData(
@@ -372,10 +340,7 @@ export const coreAdminAuth = {
   logout(accessToken: string, tab: string | null = null): Promise<void> {
     return request<void>(
       '/auth/logout',
-      {
-        method: 'POST',
-        headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
-      },
+      { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` } },
       tab,
     );
   },

@@ -157,7 +157,9 @@ describe('http client', () => {
     let expiresAt = Date.now() + 60_000;
     let access = 'access-1';
     let release!: (outcome: RefreshOutcome) => void;
-    const refreshTokens = vi.fn(() => new Promise<RefreshOutcome>((resolve) => (release = resolve)));
+    const refreshTokens = vi.fn(
+      () => new Promise<RefreshOutcome>((resolve) => (release = resolve)),
+    );
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
       new Headers(init?.headers).get('Authorization') === 'Bearer access-1'
         ? unauthorized()
@@ -318,6 +320,60 @@ describe('http client', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new DOMException('aborted', 'AbortError')));
     const { client } = makeClient();
     await expect(client.get('/me')).rejects.toBeInstanceOf(RequestAbortedError);
+  });
+
+  it('maps a cancellation at any stage of a write to RequestAbortedError', async () => {
+    const { client } = makeClient();
+    const offline = new AbortController();
+    vi.stubGlobal('fetch', async () => {
+      offline.abort();
+      throw new TypeError('fetch failed');
+    });
+    await expect(client.post('/a', {}, { signal: offline.signal })).rejects.toBeInstanceOf(
+      RequestAbortedError,
+    );
+
+    const body = new AbortController();
+    const response = jsonResponse(200, {});
+    vi.spyOn(response, 'text').mockImplementation(async () => {
+      body.abort();
+      throw new DOMException('aborted', 'AbortError');
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+    await expect(client.post('/b', {}, { signal: body.signal })).rejects.toBeInstanceOf(
+      RequestAbortedError,
+    );
+
+    const late = new AbortController();
+    vi.stubGlobal('fetch', async () => {
+      late.abort();
+      return jsonResponse(200, {});
+    });
+    await expect(client.post('/c', {}, { signal: late.signal })).rejects.toBeInstanceOf(
+      RequestAbortedError,
+    );
+  });
+
+  it('discards a body that resolves after request cancellation', async () => {
+    const controller = new AbortController();
+    const response = jsonResponse(200, {});
+    vi.spyOn(response, 'text').mockImplementation(async () => {
+      controller.abort();
+      return '{}';
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+    const { client } = makeClient();
+    await expect(client.get('/late', { signal: controller.signal })).rejects.toBeInstanceOf(
+      RequestAbortedError,
+    );
+  });
+
+  it('reports a connection lost while reading the body as a network failure', async () => {
+    const response = jsonResponse(200, {});
+    vi.spyOn(response, 'text').mockRejectedValue(new TypeError('network error'));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+    const { client } = makeClient();
+    await expect(client.post('/a')).rejects.toBeInstanceOf(NetworkError);
   });
 
   it('exposes Retry-After on rate-limited responses', async () => {

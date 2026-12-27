@@ -1,4 +1,10 @@
-import { ApiError, ApiResponseError, NetworkError, RequestAbortedError, SupersededOperationError } from './errors';
+import {
+  ApiError,
+  ApiResponseError,
+  NetworkError,
+  RequestAbortedError,
+  SupersededOperationError,
+} from './errors';
 import type { ApiErrorEnvelope, SessionTokens } from '@/shared/types';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -59,7 +65,10 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
   const isUnauthorized = (error: unknown): error is ApiError =>
     error instanceof ApiError && error.status === 401 && (config.isUnauthorized?.(error) ?? true);
 
-  function refreshOnce(epoch: number, refresh: (epoch: number) => Promise<RefreshOutcome>): Promise<RefreshOutcome> {
+  function refreshOnce(
+    epoch: number,
+    refresh: (epoch: number) => Promise<RefreshOutcome>,
+  ): Promise<RefreshOutcome> {
     if (refreshInFlight !== null && refreshInFlight.epoch === epoch) {
       return refreshInFlight.promise;
     }
@@ -116,15 +125,13 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
           cache: 'no-store',
         });
       } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') {
+        if (
+          options.signal?.aborted ||
+          (error instanceof DOMException && error.name === 'AbortError')
+        ) {
           throw new RequestAbortedError();
         }
-        if (
-          method === 'GET' &&
-          options.retryTransient !== false &&
-          attempt === 1 &&
-          options.signal?.aborted !== true
-        ) {
+        if (method === 'GET' && options.retryTransient !== false && attempt === 1) {
           await new Promise((resolve) => setTimeout(resolve, 100));
           continue;
         }
@@ -143,6 +150,7 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
       }
     }
 
+    if (options.signal?.aborted) throw new RequestAbortedError();
     if (response.status === 204) {
       if (options.validate !== undefined) {
         throw new ApiResponseError(path);
@@ -151,12 +159,12 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
     }
 
     if (response.ok && options.responseType === 'blob') {
-      const blob = await response.blob();
+      const blob = await readBody(response.blob(), options.signal);
       if (options.validate !== undefined && !options.validate(blob))
         throw new ApiResponseError(path);
       return blob as T;
     }
-    const raw = await response.text();
+    const raw = await readBody(response.text(), options.signal);
     const payload = parseJson(raw);
 
     if (!response.ok) {
@@ -273,6 +281,30 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
       return request<T>(path, { ...options, method: 'DELETE' });
     },
   };
+}
+
+/** For requests outside a session: there is no token to renew and nobody to sign out. */
+export function createSessionlessClient(
+  config: Pick<HttpClientConfig, 'baseUrl' | 'credentials' | 'getClientHeaders'>,
+): HttpClient {
+  return createHttpClient({
+    ...config,
+    getSessionEpoch: () => 0,
+    onUnauthorized: () => undefined,
+  });
+}
+
+/** The connection can be lost or cancelled after the headers have arrived. */
+async function readBody<T>(body: Promise<T>, signal?: AbortSignal): Promise<T> {
+  try {
+    const value = await body;
+    if (signal?.aborted) throw new RequestAbortedError();
+    return value;
+  } catch (error) {
+    if (signal?.aborted || (error instanceof DOMException && error.name === 'AbortError'))
+      throw new RequestAbortedError();
+    throw new NetworkError();
+  }
 }
 
 function buildUrl(baseUrl: string, path: string, query?: RequestOptions['query']): string {

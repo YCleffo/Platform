@@ -1,27 +1,9 @@
 import { ApiError, ApiResponseError, SupersededOperationError } from '@/shared/api/errors';
 import { createHttpClient, type RequestOptions } from '@/shared/api/http';
 import { coreAdminAuth } from '@/shared/api/core/adminAuth';
+import { coreData } from '@/shared/api/core/envelope';
 import { coreAdminSession } from '@/core/admin/session';
 import { coreClientHeaders } from '@/core/admin/clientInstance';
-
-interface CoreEnvelope {
-  status: 'success';
-  data: unknown;
-}
-
-function unwrap<T>(payload: unknown, path: string): T {
-  if (payload === undefined) {
-    return undefined as T;
-  }
-  if (
-    typeof payload !== 'object' ||
-    payload === null ||
-    (payload as { status?: unknown }).status !== 'success'
-  ) {
-    throw new ApiResponseError(path);
-  }
-  return (payload as CoreEnvelope).data as T;
-}
 
 const client = createHttpClient({
   baseUrl: '/api',
@@ -43,7 +25,12 @@ const client = createHttpClient({
       };
     } catch (error) {
       if (coreAdminSession.epoch() !== expectedEpoch) return { status: 'stale' };
-      if (error instanceof ApiError && [401, 403].includes(error.status))
+      // A denial without an API error, such as a proxy page, does not end the session.
+      if (
+        error instanceof ApiError &&
+        [401, 403].includes(error.status) &&
+        error.code !== 'http_error'
+      )
         return { status: 'expired' };
       return {
         status: 'unavailable',
@@ -71,7 +58,7 @@ async function scoped<T>(action: () => Promise<T>): Promise<T> {
 export const coreAdminHttp = {
   request<T>(path: string, options: RequestOptions): Promise<T> {
     return scoped(() =>
-      client.request<unknown>(path, options).then((payload) => unwrap<T>(payload, path)),
+      client.request<unknown>(path, options).then((payload) => coreData<T>(payload, path)),
     );
   },
   binary(path: string, headers?: Record<string, string>, signal?: AbortSignal): Promise<Blob> {
@@ -86,29 +73,29 @@ export const coreAdminHttp = {
   },
   get<T>(path: string, signal?: AbortSignal): Promise<T> {
     return scoped(() =>
-      client.get<unknown>(path, { signal }).then((payload) => unwrap<T>(payload, path)),
+      client.get<unknown>(path, { signal }).then((payload) => coreData<T>(payload, path)),
     );
   },
   post<T>(path: string, body: unknown = {}, signal?: AbortSignal): Promise<T> {
     return scoped(() =>
-      client.post<unknown>(path, body, { signal }).then((payload) => unwrap<T>(payload, path)),
+      client.post<unknown>(path, body, { signal }).then((payload) => coreData<T>(payload, path)),
     );
   },
   put<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
     return scoped(() =>
-      client.put<unknown>(path, body, { signal }).then((payload) => unwrap<T>(payload, path)),
+      client.put<unknown>(path, body, { signal }).then((payload) => coreData<T>(payload, path)),
     );
   },
   patch<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
     return scoped(() =>
-      client.patch<unknown>(path, body, { signal }).then((payload) => unwrap<T>(payload, path)),
+      client.patch<unknown>(path, body, { signal }).then((payload) => coreData<T>(payload, path)),
     );
   },
   delete<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
     return scoped(() =>
       client
         .request<unknown>(path, { method: 'DELETE', body, signal })
-        .then((payload) => unwrap<T>(payload, path)),
+        .then((payload) => coreData<T>(payload, path)),
     );
   },
 };
