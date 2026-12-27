@@ -8,6 +8,7 @@ use App\Api\Shared\OrganizationInput;
 use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Module\Application\ModuleRepository;
+use App\Core\Settings\Application\FeatureFlagCodes;
 use App\Core\Settings\Application\OptionalFeatureAccess;
 use App\PlatformRuntime\InstallationAccess;
 use App\Shared\Application\HttpError;
@@ -42,13 +43,13 @@ final readonly class OwnCapabilitiesAction
             foreach ($modules->findAll() as $module) {
                 $enabled[$module->code] = $module->enabled;
             }
-            $calls = ($enabled['chat'] ?? false) && $features->allows('chat.calls', $org, $account);
+            $calls = ($enabled['chat'] ?? false) && $features->allows(FeatureFlagCodes::CALLS, $org, $account);
             return $responses->success([
                 'modules' => (object) $enabled,
                 'limits' => (object) $installation->limits(),
                 'features' => [
-                    'chat.calls.audio' => $calls && $features->allows('chat.calls.audio', $org, $account),
-                    'chat.calls.video' => $calls && $features->allows('chat.calls.video', $org, $account),
+                    FeatureFlagCodes::AUDIO => $calls && $features->allows(FeatureFlagCodes::AUDIO, $org, $account),
+                    FeatureFlagCodes::VIDEO => $calls && $features->allows(FeatureFlagCodes::VIDEO, $org, $account),
                     'activity.platform-typing' => ($enabled['activity'] ?? false)
                         && $features->allows('activity.platform-typing', $org, $account),
                 ],

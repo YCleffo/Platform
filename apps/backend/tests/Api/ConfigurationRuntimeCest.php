@@ -9,6 +9,7 @@ use Codeception\Util\HttpCode;
 
 use function PHPUnit\Framework\assertArrayNotHasKey;
 use function PHPUnit\Framework\assertContains;
+use function PHPUnit\Framework\assertNotContains;
 use function PHPUnit\Framework\assertNotEmpty;
 use function PHPUnit\Framework\assertSame;
 use function PHPUnit\Framework\assertTrue;
@@ -205,6 +206,19 @@ final readonly class ConfigurationRuntimeCest
         $I->sendGET('/api/core/feature-flags');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContains($code);
+        $original = $this->response($I)['data'];
+        assertTrue(array_is_list($original));
+        $I->sendGET('/api/core/feature-flags?include=knownCodes');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $registry = $this->response($I)['data'];
+        assertSame($original, $registry['items']);
+        foreach (['module.' . $module['code'], 'chat.calls', 'chat.calls.audio', 'chat.calls.video', 'activity.platform-typing'] as $known) {
+            assertContains($known, $registry['knownCodes']);
+        }
+        foreach ([$code, 'module.core', 'module.not-installed', 'activity.unknown-plugin', 'chat.calls.text'] as $unknown) {
+            assertNotContains($unknown, $registry['knownCodes']);
+        }
+        assertSame($updated, array_column($registry['items'], null, 'code')[$code]);
 
         foreach ([['users' => ['bad-id' => true]], ['organizations' => ['01900000-0000-7000-8000-000000000012' => 'false']]] as $invalid) {
             $I->sendPUT($path, ['moduleCode' => null, 'enabled' => true, 'rolloutPercent' => 100, 'config' => $invalid]);

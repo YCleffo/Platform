@@ -35,6 +35,12 @@ final class ActivityPluginRegistry
         $this->plugins[$plugin->code()] = $plugin;
     }
 
+    /** @return list<string> */
+    public function codes(): array
+    {
+        return array_keys($this->plugins);
+    }
+
     public function has(string $code): bool
     {
         return isset($this->plugins[$code]);

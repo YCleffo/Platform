@@ -25,8 +25,10 @@ use App\Activity\Infrastructure\PostgresActivityAssignmentLookup;
 use App\Activity\Infrastructure\PostgresMafiaStore;
 use App\Chat\Application\ChatRoomVisibility;
 use App\Core\Audit\Application\AuditWriter;
+use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
+use App\Core\Settings\Application\FeatureFlagCodes;
 use App\Core\Settings\Application\SettingsService;
 use App\Education\Application\EducationAccess;
 use App\Education\Infrastructure\EducationActivityDomainPolicy;
@@ -36,6 +38,8 @@ use Psr\Container\ContainerInterface;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 return [
+    FeatureFlagCodes::class => static fn(ModuleRepository $modules, ActivityPluginRegistry $plugins): FeatureFlagCodes =>
+        new FeatureFlagCodes($modules, $plugins->codes()),
     ActivityAssignmentLookup::class => PostgresActivityAssignmentLookup::class,
     ActivityDomainPolicyInterface::class => static function (
         ConnectionInterface $db,

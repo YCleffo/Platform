@@ -49,6 +49,8 @@ The installed plan can limit unarchived human accounts (`limit.users`), unarchiv
 
 Core flags use `module.<code>`, `activity.<plugin-code>`, `chat.calls`, `chat.calls.audio` and `chat.calls.video`. A disabled switch takes precedence. Otherwise `config.users` overrides `config.organizations`, then a stable per-account percentage applies. These maps use lower-case UUIDs and booleans. An absent rollout flag leaves the owner's checks intact. `GET /api/auth/me/capabilities` returns effective values without the maps. Clients refresh them when the account or organization changes.
 
+Before an upgrade, review saved flags in Core console Settings. With `core.feature_flags.read`, `GET /api/core/feature-flags?include=knownCodes` returns `items` and `knownCodes`. Compare registry versions and review the rollout of saved codes that will become effective after the upgrade. The registry includes registered modules except permanent Core, Activity plugins and call features. Membership does not indicate permissions or plan entitlements. The console warns about unrecognized codes and allows configuration for external consumers. Without `include` the API still returns the original list.
+
 ## Mandatory verification of each change
 
 Before editing, identify the affected requirements and data owners. Check compatibility of APIs and events, the coexistence of version numbers for migrations, authentication, immutability, idempotency, retries, and recovery after failure. Also, ensure logging of sensitive data and that current regression tests are in place.

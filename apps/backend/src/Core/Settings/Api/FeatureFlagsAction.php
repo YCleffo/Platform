@@ -9,6 +9,7 @@ use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Client\Domain\ClientContext;
 use App\Core\Settings\Application\FeatureFlag;
+use App\Core\Settings\Application\FeatureFlagCodes;
 use App\Core\Settings\Application\FeatureFlagManager;
 use App\Core\Settings\Application\SettingSecurityPolicy;
 use Psr\Http\Message\ResponseInterface;
@@ -21,15 +22,21 @@ final readonly class FeatureFlagsAction
         ServerRequestInterface $request,
         CurrentRoute $route,
         FeatureFlagManager $flags,
+        FeatureFlagCodes $codes,
         SettingSecurityPolicy $securityPolicy,
         ResponseFactory $responses,
     ): ResponseInterface {
         $operation = (string) $route->getArgument('operation');
         if ($operation === 'list') {
-            return $responses->success(array_map(
+            $items = array_map(
                 static fn(FeatureFlag $flag): array => $flag->toArray(),
                 $flags->list(),
-            ));
+            );
+            if (($request->getQueryParams()['include'] ?? null) === 'knownCodes') {
+                return $responses->success(['items' => $items, 'knownCodes' => $codes->all()]);
+            }
+
+            return $responses->success($items);
         }
 
         $code = ConfigurationInput::featureCode((string) $route->getArgument('code'));

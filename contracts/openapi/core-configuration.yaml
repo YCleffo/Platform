@@ -539,6 +539,14 @@ paths:
   /api/core/feature-flags:
     get:
       summary: Список конфигураций флагов возможностей
+      parameters:
+        - in: query
+          name: include
+          required: false
+          description: С knownCodes ответ дополнительно содержит коды, которые использует эта установка Core.
+          schema:
+            type: string
+            enum: [knownCodes]
       responses:
         "200":
           description: Успех
@@ -555,9 +563,23 @@ paths:
                     enum:
                       - success
                   data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Flag"
+                    oneOf:
+                      - type: array
+                        items:
+                          $ref: "#/components/schemas/Flag"
+                      - type: object
+                        required: [items, knownCodes]
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              $ref: "#/components/schemas/Flag"
+                          knownCodes:
+                            type: array
+                            uniqueItems: true
+                            items:
+                              type: string
+                            description: Коды встроенных функций и зарегистрированных модулей и плагинов независимо от их текущей доступности.
         "401":
           description: Требуется аутентификация
         "403":

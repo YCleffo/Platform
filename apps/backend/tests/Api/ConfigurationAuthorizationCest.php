@@ -95,8 +95,12 @@ final readonly class ConfigurationAuthorizationCest
 
         $I->sendGET($list);
         $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+        $I->sendGET($list . '?include=knownCodes');
+        $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
         $I->amAuthenticatedWithPermissions([]);
         $I->sendGET($list);
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+        $I->sendGET($list . '?include=knownCodes');
         $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
         $I->amAuthenticatedWithPermissions(['core.feature_flags.read']);
         $I->sendGET($list);
