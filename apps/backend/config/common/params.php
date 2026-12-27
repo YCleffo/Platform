@@ -78,6 +78,9 @@ if (Environment::isProd()) {
 $educationParams = (getenv('EDUCATION_ENABLED') === '1' && class_exists(\App\Education\Infrastructure\Configuration::class))
     ? \App\Education\Infrastructure\Configuration::params()
     : [];
+$storageParams = class_exists(\App\Storage\Infrastructure\Configuration::class)
+    ? \App\Storage\Infrastructure\Configuration::params()
+    : [];
 $workspaceParams = class_exists(\App\Workspace\Infrastructure\Configuration::class)
     ? \App\Workspace\Infrastructure\Configuration::params()
     : [];
@@ -100,8 +103,7 @@ $auditEventDefinitions = [
     ...($educationParams['auditEventDefinitions'] ?? []),
     ...(class_exists(\App\DeviceManagement\Infrastructure\Configuration::class)
         ? (\App\DeviceManagement\Infrastructure\Configuration::params()['auditEventDefinitions'] ?? []) : []),
-    ...(class_exists(\App\Storage\Infrastructure\Configuration::class)
-        ? (\App\Storage\Infrastructure\Configuration::params()['auditEventDefinitions'] ?? []) : []),
+    ...($storageParams['auditEventDefinitions'] ?? []),
     ...($workspaceParams['auditEventDefinitions'] ?? []),
 ];
 
@@ -109,9 +111,11 @@ $mergedPrivacy = array_diff_key($educationParams, ['auditEventDefinitions' => tr
 foreach ([
     'additionalDataCategoryDefinitions', 'personalDataContributors', 'personalDataErasureHandlers',
     'retentionCandidateContributors', 'processingRestrictionContributors',
+    'retentionDependencyContributors', 'lawfulProcessingBasisContributors',
 ] as $mergeKey) {
     $mergedPrivacy[$mergeKey] = [
         ...($mergedPrivacy[$mergeKey] ?? []),
+        ...($storageParams[$mergeKey] ?? []),
         ...($workspaceParams[$mergeKey] ?? []),
         ...($chatPrivacy[$mergeKey] ?? []),
         ...($activityPrivacy[$mergeKey] ?? []),

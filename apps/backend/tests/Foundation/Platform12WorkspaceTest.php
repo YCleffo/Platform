@@ -18,6 +18,15 @@ use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Privacy\Application\PersonalDataExporter;
+use App\Core\Privacy\Application\CorePrivacyContributorCoverage;
+use App\Core\Privacy\Application\DataCategoryRegistry;
+use App\Core\Privacy\Application\PersonalDataContributorRegistry;
+use App\Core\Privacy\Application\PersonalDataErasureHandlerRegistry;
+use App\Core\Privacy\Application\ProcessingPurposeRegistry;
+use App\Core\Privacy\Application\RetentionPolicyRegistry;
+use App\Core\Privacy\Domain\ProcessingPurposeDefinition;
+use App\Core\Privacy\Domain\RetentionPolicyDefinition;
+use App\Workspace\Infrastructure\WorkspaceRetention;
 use App\Environment;
 use App\Media\Api\MediaAction;
 use App\Media\Application\MediaAccessAuthorizer;
@@ -2670,6 +2679,54 @@ final class Platform12WorkspaceTest extends TestCase
             self::assertSame($expected, (int) $this->db->createCommand($query, [...$scope, ':now' => $at])->queryScalar());
         }
         self::assertNull($this->db->createCommand($query, [...$scope, ':now' => '2026-12-05T03:00:00Z'])->queryScalar());
+    }
+
+    public function testPrivacyModuleRegistrationsAndMissingSubjectCoverage(): void
+    {
+        $container = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))->getContainer();
+        $exports = $container->get(PersonalDataContributorRegistry::class)->all();
+        self::assertContains('storage.export', array_map(static fn($c) => $c->code(), $exports));
+        self::assertNotNull($container->get(PersonalDataErasureHandlerRegistry::class)->forAction('storage.space', 'delete'));
+
+        $org = $this->createOrg('coverage');
+        $user = $this->createMember($org, 'Coverage User', 'core.admin');
+        $this->preferences->set($user['identity'], $org, ['key' => 'sidebar', 'value' => 'collapsed']);
+        $missing = $container->get(CorePrivacyContributorCoverage::class)->missingForSubject($user['personId'], []);
+        self::assertContains('workspace.account:retention', $missing);
+
+        $policies = new RetentionPolicyRegistry([new RetentionPolicyDefinition('test.delete', 'withdrawal', 1, 'delete')]);
+        $purposes = new ProcessingPurposeRegistry([
+            new ProcessingPurposeDefinition('test.workspace', 'consent', true, false, ['workspace'], ['person'], 'test.delete', 'operator'),
+            new ProcessingPurposeDefinition('test.other', 'consent', true, false, ['identity'], ['person'], 'test.delete', 'operator'),
+        ], $container->get(DataCategoryRegistry::class), $policies);
+        $provider = new WorkspaceRetention($this->db, $purposes, $policies);
+        $items = [...$provider->candidates(2, $user['personId'])];
+        self::assertCount(1, $items);
+        self::assertSame('workspace.account', $items[0]->resourceType);
+        self::assertSame($user['personId'], $items[0]->resourceId);
+        self::assertSame('test.workspace', $items[0]->purposeCode);
+        self::assertNull($items[0]->triggeredAt);
+        self::assertSame([], [...$provider->candidates(0)]);
+    }
+
+    public function testWorkspaceErasureBlocksActiveTrashWithoutOrphaningIt(): void
+    {
+        $org = $this->createOrg('trash-erasure');
+        $user = $this->createMember($org, 'Trash User', 'core.admin');
+        $item = (string) $this->db->createCommand(
+            "INSERT INTO workspace.trash_items (organization_id, deleted_by_account_id, deleted_by_person_id, entity_type, entity_id, module_code)
+             VALUES (:org, :account, :person, 'media.asset', uuidv7(), 'media') RETURNING id::text",
+            [':org' => $org, ':account' => $user['accountId'], ':person' => $user['personId']],
+        )->queryScalar();
+        try {
+            $this->erasureHandler->execute($user['personId'], $user['personId'], 'delete', $item);
+            self::fail('Pending trash cannot be detached from its owner.');
+        } catch (\DomainException) {
+            self::assertNull($this->erasureHandler->reconcile($item));
+            self::assertSame('trashed', $this->db->createCommand(
+                'SELECT restore_status FROM workspace.trash_items WHERE id = :id', [':id' => $item],
+            )->queryScalar());
+        }
     }
 
     public function testWorkspacePrivacyExportAndIdempotentErasure(): void

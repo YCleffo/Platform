@@ -79,6 +79,17 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
                 throw new DomainException('Workspace erasure subject unavailable.');
             }
 
+            // A trash record is the only handle for recovery and eventual provider cleanup.
+            $pending = $this->db->createCommand(
+                "SELECT 1 FROM workspace.trash_items
+                 WHERE restore_status = 'trashed' AND (deleted_by_person_id = CAST(:subject AS uuid)
+                    OR deleted_by_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid)))
+                 LIMIT 1 FOR UPDATE",
+                [':subject' => $subject],
+            )->queryScalar();
+            if ($pending !== false && $pending !== null) {
+                throw new DomainException('Unresolved trash blocks workspace erasure.');
+            }
             $this->folders->erase($subject);
             $this->db->createCommand(
                 'DELETE FROM workspace.preferences
@@ -95,8 +106,8 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
 
             $this->db->createCommand(
                 'DELETE FROM workspace.trash_items
-                 WHERE deleted_by_person_id = CAST(:subject AS uuid)
-                    OR deleted_by_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))',
+                 WHERE restore_status <> \'trashed\' AND (deleted_by_person_id = CAST(:subject AS uuid)
+                    OR deleted_by_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid)))',
                 [':subject' => $subject],
             )->execute();
 

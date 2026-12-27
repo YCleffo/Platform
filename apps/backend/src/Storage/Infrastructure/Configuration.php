@@ -18,6 +18,7 @@ final class Configuration
         }
         return [
             'auditEventDefinitions' => $audit,
+            'additionalDataCategoryDefinitions' => [new \App\Core\Privacy\Domain\DataCategoryDefinition('storage')],
             'personalDataContributors' => [Reference::to(PersonalDataContributor::class)],
             'retentionCandidateContributors' => [Reference::to(RetentionCandidateContributor::class)],
             'retentionDependencyContributors' => [Reference::to(RecoveryDependencyContributor::class)],

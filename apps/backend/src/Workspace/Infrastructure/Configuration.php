@@ -50,6 +50,7 @@ final class Configuration
             'auditEventDefinitions' => $audit,
             'additionalDataCategoryDefinitions' => [new DataCategoryDefinition('workspace')],
             'personalDataContributors' => [Reference::to(WorkspacePrivacyContributor::class)],
+            'retentionCandidateContributors' => [Reference::to(WorkspaceRetention::class)],
             'personalDataErasureHandlers' => [Reference::to(WorkspaceErasureHandler::class)],
         ];
     }

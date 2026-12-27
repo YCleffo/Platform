@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Storage\Infrastructure;
 
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
-use App\Core\Privacy\Application\RetentionCandidateContributor as Contributor;
+use App\Core\Privacy\Application\RetentionResourceInventory as Contributor;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
 use App\Core\Privacy\Domain\RetentionCandidate;
 use DateTimeImmutable;
@@ -19,6 +19,25 @@ final readonly class RetentionCandidateContributor implements Contributor
     {
         return 'storage.space_retention';
     }
+    public function category(): string
+    {
+        return 'storage';
+    }
+
+    public function resourceType(): string
+    {
+        return 'storage.space';
+    }
+
+    public function resourceIds(string $subjectPersonId): array
+    {
+        $rows = $this->db->createCommand(
+            'SELECT id::text FROM storage.spaces WHERE subject_person_id = CAST(:subject AS uuid) ORDER BY id LIMIT 1001',
+            [':subject' => $subjectPersonId],
+        )->queryAll();
+        return array_map(static fn(array $row): string => (string) $row['id'], $rows);
+    }
+
     public function supportsPurpose(string $purposeCode): bool
     {
         $purpose = $this->purposes->get($purposeCode);

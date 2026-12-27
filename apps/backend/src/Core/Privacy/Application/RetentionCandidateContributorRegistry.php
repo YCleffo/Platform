@@ -51,6 +51,16 @@ final readonly class RetentionCandidateContributorRegistry
         return $result;
     }
 
+    /** @return iterable<RetentionResourceInventory> */
+    public function inventories(): iterable
+    {
+        foreach ($this->contributors as $contributor) {
+            if ($contributor instanceof RetentionResourceInventory) {
+                yield $contributor;
+            }
+        }
+    }
+
     public function available(): bool
     {
         return $this->contributors !== [];

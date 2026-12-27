@@ -29,10 +29,21 @@ final readonly class CorePrivacyContributorCoverage
         private ?ConnectionInterface $db = null,
     ) {}
 
+    /** @return array<string, string> */
+    private function categories(): array
+    {
+        $categories = self::RESOURCE_CATEGORIES;
+        foreach ($this->candidates->inventories() as $inventory) {
+            $categories[$inventory->resourceType()] = $inventory->category();
+        }
+        return $categories;
+    }
+
     /** @return list<string> Machine codes only; no subject data. */
     public function missing(bool $destructive): array
     {
         $missing = [];
+        $categories = $this->categories();
         $rootPurpose = false;
         $resourceCovered = [];
         foreach ($this->purposes->codes() as $purposeCode) {
@@ -43,7 +54,7 @@ final readonly class CorePrivacyContributorCoverage
                 && in_array('identity', $purpose->dataCategories, true)) {
                 $rootPurpose = true;
             }
-            foreach (self::RESOURCE_CATEGORIES as $resourceType => $category) {
+            foreach ($categories as $resourceType => $category) {
                 if (!in_array($category, $purpose->dataCategories, true)) {
                     continue;
                 }
@@ -85,7 +96,7 @@ final readonly class CorePrivacyContributorCoverage
             $missing[] = 'core.human_account:anonymization_policy';
         }
         if ($destructive) {
-            foreach (array_keys(self::RESOURCE_CATEGORIES) as $resourceType) {
+            foreach (array_keys($categories) as $resourceType) {
                 if (!isset($resourceCovered[$resourceType])) {
                     $missing[] = $resourceType . ':retention_policy';
                 }
@@ -114,6 +125,12 @@ final readonly class CorePrivacyContributorCoverage
             UNION ALL SELECT 'core.organization_membership', m.id::text
                 FROM core.organization_memberships m WHERE m.person_id = CAST(:subject AS uuid)
             SQL, [':subject' => $subjectPersonId])->queryAll();
+        $categories = $this->categories();
+        foreach ($this->candidates->inventories() as $inventory) {
+            foreach ($inventory->resourceIds($subjectPersonId) as $id) {
+                $rows[] = ['resource_type' => $inventory->resourceType(), 'resource_id' => $id];
+            }
+        }
         $byResource = [];
         foreach ($candidates as $candidate) {
             $byResource[$candidate->resourceType . ':' . $candidate->resourceId][] = $candidate;
@@ -154,7 +171,7 @@ final readonly class CorePrivacyContributorCoverage
                 /** @var \App\Core\Privacy\Domain\ProcessingPurposeDefinition $purpose */
                 $policy = $this->policies->get($purpose->retentionPolicyCode);
                 $root = $action === 'anonymize';
-                if (in_array(self::RESOURCE_CATEGORIES[$type], $purpose->dataCategories, true)
+                if (in_array($categories[$type], $purpose->dataCategories, true)
                     && (($policy?->action === 'anonymize') === $root)
                     && !in_array($purposeCode, $candidatePurposes, true)) {
                     $missing[] = $type . ':purpose_coverage';
