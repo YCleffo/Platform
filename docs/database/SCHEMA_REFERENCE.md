@@ -10,14 +10,14 @@
 
 | Схема | Таблицы | Столбцы | Внешние ключи | Проверки CHECK | Индексы | Пользовательские триггеры |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `core` | 50 | 571 | 86 | 202 | 165 | 19 |
+| `core` | 51 | 579 | 86 | 207 | 166 | 20 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 70 | 696 | 115 | 304 | 207 | 61 |
+| `commercial` | 70 | 697 | 115 | 305 | 207 | 62 |
 | `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
-| `storage` | 15 | 133 | 14 | 34 | 35 | 0 |
-| `activity` | 14 | 174 | 16 | 60 | 45 | 0 |
+| `storage` | 15 | 133 | 14 | 34 | 36 | 0 |
+| `activity` | 14 | 175 | 16 | 61 | 45 | 0 |
 | `chat` | 11 | 109 | 11 | 23 | 44 | 1 |
 | `realtime` | 3 | 32 | 0 | 3 | 11 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
@@ -903,6 +903,7 @@
 | `executed_at` | `timestamp with time zone` | нет | — | — |
 | `executor_account_id` | `uuid` | да | — | — |
 | `journal_event_id` | `uuid` | нет | — | — |
+| `reference_key_id` | `character(64)` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -912,7 +913,7 @@
 - `privacy_destruction_evidence_executor_account_id_fkey`: `FOREIGN KEY (executor_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `privacy_destruction_evidence_item_id_fkey`: `FOREIGN KEY (item_id) REFERENCES core.privacy_erasure_items(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 4, индексы: 3, пользовательские триггеры: 1.
+Проверки CHECK: 5, индексы: 3, пользовательские триггеры: 1.
 
 ## core.privacy_distribution_consents
 
@@ -1007,6 +1008,7 @@
 | `created_at` | `timestamp with time zone` | нет | — | — |
 | `updated_at` | `timestamp with time zone` | нет | — | — |
 | `subject_deleted_at` | `timestamp with time zone` | да | — | — |
+| `evidence_retired` | `boolean` | нет | false | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -1014,7 +1016,7 @@
 
 - `privacy_erasure_items_case_id_fkey`: `FOREIGN KEY (case_id) REFERENCES core.privacy_erasure_cases(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 9, индексы: 3, пользовательские триггеры: 0.
+Проверки CHECK: 10, индексы: 3, пользовательские триггеры: 1.
 
 ## core.privacy_incident_categories
 
@@ -1242,6 +1244,23 @@
 - `privacy_retention_decisions_subject_person_id_fkey`: `FOREIGN KEY (subject_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 
 Проверки CHECK: 1, индексы: 3, пользовательские триггеры: 1.
+
+## core.privacy_retention_scan
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `singleton` | `boolean` | нет | true | — |
+| `through_id` | `uuid` | да | — | — |
+| `subject_id` | `uuid` | да | — | — |
+| `contributor_code` | `character varying(120)` | да | — | — |
+| `resource_id` | `uuid` | да | — | — |
+| `purpose_code` | `character varying(120)` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (singleton)`.
+
+У этой таблицы нет внешних ключей.
+
+Проверки CHECK: 3, индексы: 1, пользовательские триггеры: 0.
 
 ## core.role_permissions
 
@@ -2226,6 +2245,7 @@
 | `reconciliation_status` | `text` | да | — | — |
 | `lookup_cursor` | `text` | да | — | — |
 | `lookup_match` | `text` | да | — | — |
+| `observed_provider_payment_id` | `character varying(200)` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -2235,7 +2255,7 @@
 - `payment_attempts_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 - `payment_attempts_renewal_method_id_fkey`: `FOREIGN KEY (renewal_method_id) REFERENCES commercial.saved_payment_methods(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 7, индексы: 8, пользовательские триггеры: 3.
+Проверки CHECK: 8, индексы: 8, пользовательские триггеры: 4.
 
 ## commercial.payment_provider_accounts
 
@@ -4819,7 +4839,7 @@
 
 У этой таблицы нет внешних ключей.
 
-Проверки CHECK: 2, индексы: 2, пользовательские триггеры: 0.
+Проверки CHECK: 2, индексы: 3, пользовательские триггеры: 0.
 
 ## storage.sync_sessions
 
@@ -5037,6 +5057,7 @@
 | `typing_paused_at` | `timestamp with time zone` | да | — | — |
 | `typing_pause_duration` | `interval` | нет | '00:00:00'::interval | — |
 | `expiry_retry_at` | `timestamp with time zone` | да | — | — |
+| `typing_first_key_observed` | `boolean` | нет | false | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -5046,7 +5067,7 @@
 - `attempts_assignment_id_fkey`: `FOREIGN KEY (assignment_id) REFERENCES activity.assignments(id) ON DELETE SET NULL`.
 - `attempts_version_id_fkey`: `FOREIGN KEY (version_id) REFERENCES activity.versions(id)`.
 
-Проверки CHECK: 8, индексы: 7, пользовательские триггеры: 0.
+Проверки CHECK: 9, индексы: 7, пользовательские триггеры: 0.
 
 ## activity.items
 

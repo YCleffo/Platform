@@ -10,14 +10,14 @@ The JSON catalogs preserve CHECK constraints, partial and expression indexes, tr
 
 | Schema | Tables | Columns | Foreign keys | CHECK constraints | Indexes | User-defined triggers |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `core` | 50 | 571 | 86 | 202 | 165 | 19 |
+| `core` | 51 | 579 | 86 | 207 | 166 | 20 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 70 | 696 | 115 | 304 | 207 | 61 |
+| `commercial` | 70 | 697 | 115 | 305 | 207 | 62 |
 | `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
-| `storage` | 15 | 133 | 14 | 34 | 35 | 0 |
-| `activity` | 14 | 174 | 16 | 60 | 45 | 0 |
+| `storage` | 15 | 133 | 14 | 34 | 36 | 0 |
+| `activity` | 14 | 175 | 16 | 61 | 45 | 0 |
 | `chat` | 11 | 109 | 11 | 23 | 44 | 1 |
 | `realtime` | 3 | 32 | 0 | 3 | 11 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
@@ -903,6 +903,7 @@ CHECK constraints: 9, indexes: 5, user-defined triggers: 2.
 | `executed_at` | `timestamp with time zone` | no | — | — |
 | `executor_account_id` | `uuid` | yes | — | — |
 | `journal_event_id` | `uuid` | no | — | — |
+| `reference_key_id` | `character(64)` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -912,7 +913,7 @@ CHECK constraints: 9, indexes: 5, user-defined triggers: 2.
 - `privacy_destruction_evidence_executor_account_id_fkey`: `FOREIGN KEY (executor_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `privacy_destruction_evidence_item_id_fkey`: `FOREIGN KEY (item_id) REFERENCES core.privacy_erasure_items(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 4, indexes: 3, user-defined triggers: 1.
+CHECK constraints: 5, indexes: 3, user-defined triggers: 1.
 
 ## core.privacy_distribution_consents
 
@@ -1007,6 +1008,7 @@ CHECK constraints: 1, indexes: 1, user-defined triggers: 0.
 | `created_at` | `timestamp with time zone` | no | — | — |
 | `updated_at` | `timestamp with time zone` | no | — | — |
 | `subject_deleted_at` | `timestamp with time zone` | yes | — | — |
+| `evidence_retired` | `boolean` | no | false | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -1014,7 +1016,7 @@ CHECK constraints: 1, indexes: 1, user-defined triggers: 0.
 
 - `privacy_erasure_items_case_id_fkey`: `FOREIGN KEY (case_id) REFERENCES core.privacy_erasure_cases(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 9, indexes: 3, user-defined triggers: 0.
+CHECK constraints: 10, indexes: 3, user-defined triggers: 1.
 
 ## core.privacy_incident_categories
 
@@ -1242,6 +1244,23 @@ CHECK constraints: 4, indexes: 3, user-defined triggers: 1.
 - `privacy_retention_decisions_subject_person_id_fkey`: `FOREIGN KEY (subject_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 
 CHECK constraints: 1, indexes: 3, user-defined triggers: 1.
+
+## core.privacy_retention_scan
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `singleton` | `boolean` | no | true | — |
+| `through_id` | `uuid` | yes | — | — |
+| `subject_id` | `uuid` | yes | — | — |
+| `contributor_code` | `character varying(120)` | yes | — | — |
+| `resource_id` | `uuid` | yes | — | — |
+| `purpose_code` | `character varying(120)` | yes | — | — |
+
+**Primary key:** `PRIMARY KEY (singleton)`.
+
+This table has no outgoing foreign keys.
+
+CHECK constraints: 3, indexes: 1, user-defined triggers: 0.
 
 ## core.role_permissions
 
@@ -2226,6 +2245,7 @@ CHECK constraints: 8, indexes: 4, user-defined triggers: 1.
 | `reconciliation_status` | `text` | yes | — | — |
 | `lookup_cursor` | `text` | yes | — | — |
 | `lookup_match` | `text` | yes | — | — |
+| `observed_provider_payment_id` | `character varying(200)` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -2235,7 +2255,7 @@ CHECK constraints: 8, indexes: 4, user-defined triggers: 1.
 - `payment_attempts_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 - `payment_attempts_renewal_method_id_fkey`: `FOREIGN KEY (renewal_method_id) REFERENCES commercial.saved_payment_methods(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 7, indexes: 8, user-defined triggers: 3.
+CHECK constraints: 8, indexes: 8, user-defined triggers: 4.
 
 ## commercial.payment_provider_accounts
 
@@ -4819,7 +4839,7 @@ CHECK constraints: 0, indexes: 1, user-defined triggers: 0.
 
 This table has no outgoing foreign keys.
 
-CHECK constraints: 2, indexes: 2, user-defined triggers: 0.
+CHECK constraints: 2, indexes: 3, user-defined triggers: 0.
 
 ## storage.sync_sessions
 
@@ -5037,6 +5057,7 @@ CHECK constraints: 0, indexes: 2, user-defined triggers: 0.
 | `typing_paused_at` | `timestamp with time zone` | yes | — | — |
 | `typing_pause_duration` | `interval` | no | '00:00:00'::interval | — |
 | `expiry_retry_at` | `timestamp with time zone` | yes | — | — |
+| `typing_first_key_observed` | `boolean` | no | false | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -5046,7 +5067,7 @@ CHECK constraints: 0, indexes: 2, user-defined triggers: 0.
 - `attempts_assignment_id_fkey`: `FOREIGN KEY (assignment_id) REFERENCES activity.assignments(id) ON DELETE SET NULL`.
 - `attempts_version_id_fkey`: `FOREIGN KEY (version_id) REFERENCES activity.versions(id)`.
 
-CHECK constraints: 8, indexes: 7, user-defined triggers: 0.
+CHECK constraints: 9, indexes: 7, user-defined triggers: 0.
 
 ## activity.items
 
