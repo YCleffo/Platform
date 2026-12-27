@@ -293,7 +293,7 @@ final readonly class PostgresOrganizationRepository implements OrganizationRepos
     {
         $params = [':organization' => $organizationId, ':joined' => null, ':after' => null, ':batch' => 512];
         do {
-            /** @var list<array{id:string,person_id:string,joined_at:string,...}> $rows */
+            /** @var list<array{id:string,organization_id:string,person_id:string,status:string,joined_at:string,left_at:?string,created_at:string,updated_at:string}> $rows */
             $rows = $this->db->createCommand(<<<'SQL'
                 SELECT m.id::text, m.organization_id::text, m.person_id::text, m.status,
                        m.joined_at::text, m.left_at::text, m.created_at::text, m.updated_at::text
