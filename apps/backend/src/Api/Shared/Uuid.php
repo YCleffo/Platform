@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Api\Shared;
 
+use App\Shared\Application\HttpError;
+
 final class Uuid
 {
     public const string SHAPE = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
@@ -12,6 +14,14 @@ final class Uuid
     public static function isAny(string $value): bool
     {
         return preg_match('/\A' . self::SHAPE . '\z/i', $value) === 1;
+    }
+
+    public static function assertAny(string $value, string $field = 'id'): string
+    {
+        if (!self::isAny($value)) {
+            throw new HttpError(422, 'invalid_uuid', "Invalid {$field}");
+        }
+        return strtolower($value);
     }
 
     /** The existing passkey, device and Storage inputs accept one final newline. */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Realtime\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Shared\Application\HttpError;
 use Predis\ClientInterface;
@@ -61,10 +62,7 @@ final readonly class RealtimeService
 
     public static function assertUuid(string $value, string $field = 'id'): string
     {
-        if (!\App\Api\Shared\Uuid::isAny($value)) {
-            throw new HttpError(422, 'invalid_uuid', "Invalid {$field}");
-        }
-        return strtolower($value);
+        return Uuid::assertAny($value, $field);
     }
 
     /**
@@ -717,7 +715,7 @@ final readonly class RealtimeService
 
     public function assertOrganizationAccess(AuthenticatedIdentity $identity, string $organizationId): string
     {
-        $orgId = self::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         if ($identity->personId === null || $identity->personId === ''
             || !$this->authorizer->canSubscribe($identity->accountId, $identity->personId, $orgId, 'org:' . $orgId)) {
             throw new HttpError(403, 'organization_access_denied');
@@ -829,8 +827,8 @@ final readonly class RealtimeService
     /** Stores the state for the person and tells others about it only when the person shares it. */
     public function setPresence(string $organizationId, string $personId, bool $online, ?string $clientInstanceId = null): void
     {
-        $orgId = self::assertUuid($organizationId, 'organizationId');
-        $pid = self::assertUuid($personId, 'personId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $pid = Uuid::assertAny($personId, 'personId');
         $now = gmdate(DATE_ATOM);
 
         try {
@@ -866,8 +864,8 @@ final readonly class RealtimeService
     /** Applies a changed privacy setting to the state others have already received. */
     public function refreshPresenceVisibility(string $organizationId, string $personId): void
     {
-        $orgId = self::assertUuid($organizationId, 'organizationId');
-        $pid = self::assertUuid($personId, 'personId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $pid = Uuid::assertAny($personId, 'personId');
         $key = self::presenceKey($orgId, $pid);
 
         try {
@@ -897,10 +895,10 @@ final readonly class RealtimeService
      */
     public function getPresences(string $organizationId, array $personIds, ?string $viewerPersonId = null): array
     {
-        $orgId = self::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         $people = array_values(array_unique(array_map(
             strtolower(...),
-            array_filter(array_map(trim(...), $personIds), \App\Api\Shared\Uuid::isAny(...)),
+            array_filter(array_map(trim(...), $personIds), Uuid::isAny(...)),
         )));
 
         $result = [];
@@ -1000,8 +998,8 @@ final readonly class RealtimeService
         string $roomId,
         bool $typing,
     ): void {
-        $orgId = self::assertUuid($organizationId, 'organizationId');
-        $rid = self::assertUuid($roomId, 'roomId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $rid = Uuid::assertAny($roomId, 'roomId');
         $channel = 'room:' . $rid;
 
         if (!$this->authorizer->canSubscribe($accountId, $personId, $orgId, $channel)) {

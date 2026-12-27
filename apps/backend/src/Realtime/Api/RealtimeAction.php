@@ -7,6 +7,7 @@ namespace App\Realtime\Api;
 use App\Api\Shared\ApiMessage;
 use App\Api\Shared\OrganizationInput;
 use App\Api\Shared\ResponseFactory;
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Client\Domain\ClientContext;
 use App\Core\Security\Application\RateLimiterInterface;
@@ -56,13 +57,13 @@ final readonly class RealtimeAction
                     'items' => $realtime->sinceSeq(
                         $identity->accountId,
                         $personId,
-                        RealtimeService::assertUuid($orgId, 'organizationId'),
+                        Uuid::assertAny($orgId, 'organizationId'),
                         (string) ($query['channel'] ?? ''),
                         isset($query['sinceSeq']) && is_numeric($query['sinceSeq']) ? (int) $query['sinceSeq'] : 0,
                         isset($query['limit']) && is_numeric($query['limit']) ? (int) $query['limit'] : 200,
                         isset($query['resumeSeq']) && is_numeric($query['resumeSeq']) ? (int) $query['resumeSeq'] : null,
                     ),
-                    'latestSeq' => $realtime->latestSeq(RealtimeService::assertUuid($orgId, 'organizationId')),
+                    'latestSeq' => $realtime->latestSeq(Uuid::assertAny($orgId, 'organizationId')),
                 ],
                 'typing' => (function () use ($realtime, $identity, $personId, $orgId, $body): array {
                     $realtime->setTyping(
@@ -97,7 +98,7 @@ final readonly class RealtimeAction
                                 return array_values(array_map(static fn(mixed $v): string => is_scalar($v) ? (string) $v : '', $bPids));
                             }
                             return [$personId];
-                        })(), \App\Api\Shared\Uuid::isAny(...))), 0, 100),
+                        })(), Uuid::isAny(...))), 0, 100),
                         $personId,
                     ),
                 ],

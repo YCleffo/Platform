@@ -149,8 +149,8 @@ final class UuidTest extends TestCase
     public function testUuidAssertionRejectsWhitespaceWithoutChangingFieldNames(): void
     {
         foreach (['', ' ' . self::SHAPE, self::SHAPE . "\n", self::SHAPE . "\r\n", self::SHAPE . "\0"] as $invalid) {
-            $this->assertInvalidUuid('id', static fn() => RealtimeService::assertUuid($invalid));
-            $this->assertInvalidUuid('memberPersonId', static fn() => RealtimeService::assertUuid($invalid, 'memberPersonId'));
+            $this->assertInvalidUuid('id', static fn() => Uuid::assertAny($invalid));
+            $this->assertInvalidUuid('memberPersonId', static fn() => Uuid::assertAny($invalid, 'memberPersonId'));
         }
     }
 
@@ -179,7 +179,7 @@ final class UuidTest extends TestCase
             self::assertSame($valid, Uuid::isAny($value));
             self::assertSame($valid, PrivacyRequestInput::uuid($value));
             try {
-                self::assertSame(strtolower($value), RealtimeService::assertUuid($value));
+                self::assertSame(strtolower($value), Uuid::assertAny($value));
                 self::assertTrue($valid);
             } catch (HttpError $error) {
                 self::assertFalse($valid);
