@@ -118,6 +118,38 @@ test('Education OpenAPI covers precisely the registered optional HTTP operations
   assert.deepEqual(documented, actual);
 });
 
+test('Education reuses the Activities operations with the registered parameters and response codes', () => {
+  const activities = loadDoc('./education-activities.yaml');
+  const routes = [
+    ['/student/activities', 'get', '200', 'use'],
+    ['/student/activities/{id}/attempts', 'post', '201', 'use'],
+    ['/student/attempts/{id}/finish', 'put', '200', 'use'],
+    ['/activities/{id}/assignments', 'post', '201', 'manage'],
+  ];
+  for (const [route, method, success, permission] of routes) {
+    const reference = contract.paths[route].$ref;
+    assert.ok(reference, route);
+    const item = resolveRef(reference);
+    assert.ok(item, reference);
+    assert.equal(item, activities.paths[route]);
+    const operation = item[method];
+    assert.ok(operation.responses[success], route);
+    assert.equal(operation['x-required-permission'], 'education.activities.' + permission);
+    assert.deepEqual(
+      operation.parameters.filter((parameter) => parameter.in === 'path').map((p) => p.name),
+      route.includes('{id}') ? ['id'] : [],
+    );
+  }
+  const operationIds = [contract, activities].flatMap(({ paths }) =>
+    Object.values(paths).flatMap((item) =>
+      Object.values(item)
+        .map((entry) => entry.operationId)
+        .filter(Boolean),
+    ),
+  );
+  assert.equal(new Set(operationIds).size, operationIds.length);
+});
+
 test('Education OpenAPI references resolve and every operation requires Core authentication', () => {
   function visit(value, currentDoc = contract) {
     if (!value || typeof value !== 'object') return;
@@ -128,6 +160,8 @@ test('Education OpenAPI references resolve and every operation requires Core aut
     Object.values(value).forEach((v) => visit(v, currentDoc));
   }
   visit(contract);
+  const activities = loadDoc('./education-activities.yaml');
+  visit(activities, activities);
 
   for (const [pathKey, pathItem] of Object.entries(contract.paths)) {
     let resolvedItem = pathItem;

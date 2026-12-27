@@ -244,7 +244,7 @@
         }
       }
     },
-    "/student/activities/{code}/attempts": {
+    "/student/activities/{id}/attempts": {
       "post": {
         "operationId": "education_student_start_attempt",
         "summary": "student start attempt",
@@ -255,7 +255,8 @@
             "$ref": "#/components/parameters/Organization"
           },
           {
-            "name": "code",
+            "name": "id",
+            "description": "Registered activity code.",
             "in": "path",
             "required": true,
             "schema": {
@@ -1211,7 +1212,7 @@
         }
       }
     },
-    "/activities/{code}/assignments": {
+    "/activities/{id}/assignments": {
       "post": {
         "operationId": "education_activities_assign",
         "summary": "activities assign",
@@ -1222,7 +1223,8 @@
             "$ref": "#/components/parameters/Organization"
           },
           {
-            "name": "code",
+            "name": "id",
+            "description": "Registered activity code.",
             "in": "path",
             "required": true,
             "schema": {
