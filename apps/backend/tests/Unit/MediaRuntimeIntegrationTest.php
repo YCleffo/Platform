@@ -18,6 +18,25 @@ use function PHPUnit\Framework\assertTrue;
 /** Exercises the actual FFmpeg/FFprobe binaries available in the test runtime. */
 final class MediaRuntimeIntegrationTest extends Unit
 {
+    public function testWebpThumbnailPreservesSinglePixelImages(): void
+    {
+        $config = new MediaRuntimeConfig();
+        $runner = new ProcessRunner();
+        $ffmpeg = new Ffmpeg($runner, $config);
+        $ffprobe = new Ffprobe($runner, $config);
+        $temp = MediaTempDirectory::create();
+        try {
+            $source = $temp->file('pixel.png');
+            file_put_contents($source, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', true));
+            $output = $temp->file('thumbnail.webp');
+            $ffmpeg->thumbnail($source, $output, $ffprobe->probe($source));
+            $image = $ffprobe->probe($output);
+            self::assertSame([1, 1], [$image->width, $image->height]);
+        } finally {
+            $temp->cleanup();
+        }
+    }
+
     public function testRealProbeThumbnailTranscodeAndWaveform(): void
     {
         $config = new MediaRuntimeConfig();

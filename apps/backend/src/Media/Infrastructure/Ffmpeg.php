@@ -78,7 +78,7 @@ final readonly class Ffmpeg
             '-i', $input,
             '-map', '0:v:0',
             '-frames:v', '1',
-            '-vf', $this->scaleFilter($this->config->thumbnailMaxDimension, $this->config->thumbnailMaxDimension),
+            '-vf', $this->webpScaleFilter($this->config->thumbnailMaxDimension, $probe),
             '-c:v', 'libwebp',
             '-quality', '80',
             '-an', '-sn', '-dn',
@@ -235,6 +235,20 @@ final readonly class Ffmpeg
         if (!$result->successful()) {
             throw MediaProcessingError::transient($reason, $result->lastErrorLine());
         }
+    }
+
+    private function webpScaleFilter(int $limit, MediaProbe $probe): string
+    {
+        $width = $probe->width ?? 0;
+        $height = $probe->height ?? 0;
+        if ($width > 0 && $height > 0) {
+            $scale = min(1, $limit / max($width, $height));
+            // The regular even-dimension filter rounds a one-pixel side down to zero.
+            if (round(min($width, $height) * $scale) < 2) {
+                return sprintf('scale=%d:%d', max(1, round($width * $scale)), max(1, round($height * $scale)));
+            }
+        }
+        return $this->scaleFilter($limit, $limit);
     }
 
     private function scaleFilter(int $maxWidth, int $maxHeight): string
