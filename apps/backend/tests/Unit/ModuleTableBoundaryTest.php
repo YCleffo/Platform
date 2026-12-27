@@ -20,6 +20,17 @@ final class ModuleTableBoundaryTest extends TestCase
             'Education reads Activity via projections' => ['Education', 'activity'],
             'DeviceManagement uses Education ports' => ['DeviceManagement', 'education'],
             'Storage uses Education inventory' => ['Storage', 'education'],
+            'Education relies on Core lifecycle and membership projections' => ['Education', 'core'],
+            'Storage relies on Core lifecycle evidence' => ['Storage', 'core'],
+            'Notifications use Core identity and communication ports' => ['Notifications', 'core'],
+            'Workspace uses Core subject accounts' => ['Workspace', 'core'],
+            'Chat uses Core membership and public names' => ['Chat', 'core'],
+            'Realtime uses Core public names and account links' => ['Realtime', 'core'],
+            'DeviceManagement uses Core subject accounts' => ['DeviceManagement', 'core'],
+            'Activity uses Core decisions' => ['Activity', 'core'],
+            'Media uses Core decisions' => ['Media', 'core'],
+            'PlatformRuntime reads the messaging backlog through Core' => ['PlatformRuntime', 'core'],
+            'API metrics use owner aggregates' => ['Api', 'core'],
         ];
     }
 
