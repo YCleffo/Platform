@@ -35,34 +35,8 @@ export function clearOperator(): void {
   operatorIdentity.value = null;
   operatorChallenge.value = '';
 }
-async function auth(path: string, body: unknown, signal?: AbortSignal): Promise<unknown> {
-  const response = await fetch('/api/control/auth' + path, {
-    method: 'POST',
-    credentials: 'omit',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  });
-  let value: unknown;
-  try {
-    value = await response.json();
-  } catch {
-    throw new ApiResponseError(path);
-  }
-  if (!response.ok) {
-    const record =
-      typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
-    const error =
-      typeof record.error === 'object' && record.error !== null
-        ? (record.error as Record<string, unknown>)
-        : record;
-    throw new ApiError(
-      response.status,
-      typeof error.code === 'string' ? error.code : 'request_failed',
-      typeof error.message === 'string' ? error.message : 'Operator authentication failed.',
-    );
-  }
-  return value;
+function auth(path: string, body: unknown): Promise<unknown> {
+  return rawOperatorHttp.post('/auth' + path, body, { auth: false });
 }
 const rawOperatorHttp = createHttpClient({
   baseUrl: '/api/control',
@@ -89,7 +63,11 @@ const rawOperatorHttp = createHttpClient({
       return { status: 'refreshed', tokens: value };
     } catch (error) {
       if (expected !== operatorEpoch.value) return { status: 'stale' };
-      if (error instanceof ApiError && [401, 403].includes(error.status))
+      if (
+        error instanceof ApiError &&
+        [401, 403].includes(error.status) &&
+        error.code !== 'http_error'
+      )
         return { status: 'expired' };
       return {
         status: 'unavailable',
@@ -157,13 +135,14 @@ export const operatorHttp = new Proxy(rawOperatorHttp, {
   },
 });
 async function revokeOperatorToken(token: string): Promise<void> {
-  const response = await fetch('/api/control/auth/logout', {
-    method: 'POST',
-    credentials: 'omit',
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: '{}',
-  });
-  if (!response.ok) throw new ApiError(response.status, 'logout_failed', 'Operator logout failed.');
+  await rawOperatorHttp.post(
+    '/auth/logout',
+    {},
+    {
+      auth: false,
+      headers: { Authorization: 'Bearer ' + token },
+    },
+  );
 }
 async function establish(
   value: unknown,

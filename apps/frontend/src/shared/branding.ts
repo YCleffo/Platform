@@ -2,6 +2,10 @@ import { reactive, readonly } from 'vue';
 import faviconSource from './favicon.svg?raw';
 import { i18n } from './i18n';
 import { ApiResponseError } from './api/errors';
+import { coreData } from './api/core/envelope';
+import { createSessionlessClient } from './api/http';
+
+const publicClient = createSessionlessClient({ baseUrl: '/api' });
 
 export interface PlatformBranding {
   name: string;
@@ -82,15 +86,7 @@ export function updateBrandIcon(root: HTMLElement): void {
 }
 
 export async function loadPlatformBranding(signal?: AbortSignal): Promise<PlatformBranding> {
-  const response = await fetch('/api/branding', {
-    signal,
-    cache: 'no-store',
-    credentials: 'same-origin',
-  });
-  if (!response.ok) throw new Error('Branding is unavailable');
-  const envelope: unknown = await response.json();
-  if (typeof envelope !== 'object' || envelope === null || !('data' in envelope)) {
-    throw new ApiResponseError('/branding');
-  }
-  return applyPlatformBranding(envelope.data);
+  const path = '/branding';
+  const response = await publicClient.get<unknown>(path, { signal, retryTransient: false });
+  return applyPlatformBranding(coreData(response, path));
 }

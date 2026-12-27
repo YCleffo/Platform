@@ -42,6 +42,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('operator access from a signed-in workspace', () => {
+  it('keeps rate limit details on a rejected login without retrying or sending cookies', async () => {
+    const denied = response(
+      { error: { code: 'limited', message: 'retry', meta: { scope: 'login' } } },
+      429,
+    );
+    denied.headers.set('Retry-After', '20');
+    const fetch = vi.fn().mockResolvedValue(denied);
+    vi.stubGlobal('fetch', fetch);
+    await expect(loginOperator('user@example.test', 'pass')).rejects.toMatchObject({
+      code: 'limited',
+      retryAfterSeconds: 20,
+      meta: { scope: 'login' },
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls[0]![1].credentials).toBe('omit');
+    expect(new Headers(fetch.mock.calls[0]![1].headers).has('Authorization')).toBe(false);
+  });
+
   it('uses only scoped bearer requests and renews them through the current user', async () => {
     const issue = vi
       .fn()
@@ -183,7 +201,9 @@ describe('independent Commercial operator session', () => {
     vi.stubGlobal('fetch', fetch);
     await expect(loginOperator('a@example.test', 'pass')).rejects.toThrow();
     expect(operatorIdentity.value).toBeNull();
-    expect(fetch.mock.calls[2]![0]).toBe('/api/control/auth/logout');
+    expect(fetch.mock.calls[2]![0]).toBe(
+      new URL('/api/control/auth/logout', window.location.origin).href,
+    );
   });
   it('does not establish an operator session until MFA and capabilities succeed', async () => {
     const fetch = vi

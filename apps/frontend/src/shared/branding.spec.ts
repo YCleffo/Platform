@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applyPlatformBranding,
   isPlatformBranding,
+  loadPlatformBranding,
   platformBranding,
   updateBrandIcon,
 } from './branding';
@@ -9,6 +10,38 @@ import { i18n } from './i18n';
 
 const icon = '/api/branding/favicon/01900000-0000-7000-8000-000000000001';
 describe('installation branding', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('loads a successful Core envelope once and retains the brand on denial', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({ status: 'success', data: { name: 'School', favicon: null } }),
+      )
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: { code: 'limited', message: 'retry' } },
+          {
+            status: 429,
+            headers: { 'Retry-After': '12' },
+          },
+        ),
+      );
+    vi.stubGlobal('fetch', fetch);
+    await loadPlatformBranding();
+    expect(platformBranding.name).toBe('School');
+    expect(fetch.mock.calls[0]![1]).toMatchObject({
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    await expect(loadPlatformBranding()).rejects.toMatchObject({
+      code: 'limited',
+      retryAfterSeconds: 12,
+    });
+    expect(platformBranding.name).toBe('School');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   beforeEach(() => {
     document.head.innerHTML = '';
     applyPlatformBranding({ name: 'Platform', favicon: null });

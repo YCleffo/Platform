@@ -1,6 +1,10 @@
 import { coreAdminHttp } from './adminHttp';
 import { bounded } from './privacy';
-import { ApiError, ApiResponseError, NetworkError } from '../errors';
+import { ApiResponseError } from '../errors';
+import { createSessionlessClient } from '../http';
+import { coreData } from './envelope';
+
+const publicClient = createSessionlessClient({ baseUrl: '/api', credentials: 'omit' });
 
 export type ConfigValue =
   null | boolean | number | string | ConfigValue[] | { [key: string]: ConfigValue };
@@ -230,39 +234,14 @@ export const coreConfiguration = {
     );
   },
   async publicSettings(): Promise<Record<string, ConfigValue>> {
-    const path = '/api/public/config';
+    const path = '/public/config';
     return bounded(async (signal) => {
-      let response: Response;
-      try {
-        response = await fetch(path, {
-          signal,
-          credentials: 'omit',
-          cache: 'no-store',
-          headers: { Accept: 'application/json' },
-        });
-      } catch (error) {
-        if (signal.aborted) throw error;
-        throw new NetworkError();
-      }
-      if (!response.ok)
-        throw new ApiError(
-          response.status,
-          'public_config.unavailable',
-          'Public configuration unavailable',
-        );
-      const v: unknown = await response.json().catch(() => {
-        throw new ApiResponseError(path);
-      });
-      return checked<{ status: 'success'; data: { settings: Record<string, ConfigValue> } }>(
-        v,
-        (x) =>
-          isObject(x) &&
-          x.status === 'success' &&
-          isObject(x.data) &&
-          isObject(x.data.settings) &&
-          isConfigValue(x.data.settings),
+      const response = await publicClient.get<unknown>(path, { signal, retryTransient: false });
+      return checked<{ settings: Record<string, ConfigValue> }>(
+        coreData(response, path),
+        (x) => isObject(x) && isObject(x.settings) && isConfigValue(x.settings),
         path,
-      ).data.settings;
+      ).settings;
     });
   },
 };

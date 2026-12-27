@@ -65,6 +65,24 @@ describe('configuration boundaries', () => {
     vi.mocked(coreAdminHttp.get).mockResolvedValue([flag]);
     expect((await coreConfiguration.flags())[0]?.config).toEqual({});
   });
+  it('preserves the server error and retry delay for public configuration', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json(
+            { error: { code: 'limited', message: 'retry' } },
+            { status: 429, headers: { 'Retry-After': '16' } },
+          ),
+        ),
+    );
+    await expect(coreConfiguration.publicSettings()).rejects.toMatchObject({
+      code: 'limited',
+      retryAfterSeconds: 16,
+    });
+  });
+
   it('reads the public API without authorization or cookies', async () => {
     const fetch = vi
       .fn()
@@ -78,8 +96,13 @@ describe('configuration boundaries', () => {
     expect(fetch.mock.calls[0]?.[1]).toMatchObject({
       credentials: 'omit',
       cache: 'no-store',
-      headers: { Accept: 'application/json' },
     });
+    const headers = new Headers(fetch.mock.calls[0]?.[1].headers);
+    expect(headers.get('Accept')).toBe('application/json');
+    expect(headers.has('Authorization')).toBe(false);
+    expect(fetch.mock.calls[0]?.[0]).toBe(
+      new URL('/api/public/config', window.location.origin).href,
+    );
     expect(coreAdminHttp.get).not.toHaveBeenCalled();
   });
   it('rejects an authenticated/private list masquerading as public config', async () => {
