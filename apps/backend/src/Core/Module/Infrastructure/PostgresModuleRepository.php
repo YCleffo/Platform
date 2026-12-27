@@ -25,7 +25,42 @@ final readonly class PostgresModuleRepository implements ModuleRepository
             to_char(disabled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS disabled_at
         SQL;
 
-    public function __construct(private ConnectionInterface $db) {}
+    public function __construct(
+        private ConnectionInterface $db,
+        private \App\PlatformRuntime\InstallationAccess $installation,
+        private \App\Core\Settings\Application\FeatureFlagRepository $flags,
+        private \Yiisoft\RequestProvider\RequestProviderInterface $requests,
+    ) {}
+
+    private function available(string $code): bool
+    {
+        if ($code === 'core') {
+            return true;
+        }
+        $key = 'module.' . $code;
+        if (!$this->installation->allows($key)) {
+            return false;
+        }
+        $flag = $this->flags->findByCode($key);
+        if ($flag === null) {
+            return true;
+        }
+        if ($flag->moduleCode !== null && $flag->moduleCode !== $code) {
+            return false;
+        }
+
+        try {
+            $request = $this->requests->get();
+            $identity = $request->getAttribute(\App\Core\Auth\Application\AuthenticatedIdentity::ATTRIBUTE);
+            if ($identity instanceof \App\Core\Auth\Application\AuthenticatedIdentity) {
+                return $flag->matches($identity->accountId, \App\Api\Shared\OrganizationInput::Request->resolve($request, false));
+            }
+        } catch (\Yiisoft\RequestProvider\RequestNotSetException) {
+            // Background tasks have no account or organization overrides.
+        }
+
+        return $flag->matches(null, null);
+    }
 
     public function findAll(): array
     {
@@ -34,7 +69,7 @@ final readonly class PostgresModuleRepository implements ModuleRepository
         )->queryAll();
 
         /** @var list<array<array-key, mixed>> $rows */
-        return array_map(self::map(...), $rows);
+        return array_map(fn(array $row): ModuleView => self::map($row, $this->available((string) $row['code'])), $rows);
     }
 
     public function findByCode(string $code): ?ModuleView
@@ -44,7 +79,7 @@ final readonly class PostgresModuleRepository implements ModuleRepository
             [':code' => $code],
         )->queryOne();
 
-        return is_array($row) ? self::map($row) : null;
+        return is_array($row) ? self::map($row, $this->available($code)) : null;
     }
 
     public function setEnabled(string $code, bool $enabled): ?ModuleStateChange
@@ -81,7 +116,11 @@ final readonly class PostgresModuleRepository implements ModuleRepository
             ],
         )->execute();
 
-        $after = $this->findByCode($code);
+        $row = $this->db->createCommand(
+            self::SELECT_COLUMNS . ' FROM core.modules WHERE code = :code',
+            [':code' => $code],
+        )->queryOne();
+        $after = is_array($row) ? self::map($row) : null;
         if ($after === null) {
             return null;
         }
@@ -90,7 +129,7 @@ final readonly class PostgresModuleRepository implements ModuleRepository
     }
 
     /** @param array<array-key, mixed> $row */
-    private static function map(array $row): ModuleView
+    private static function map(array $row, bool $available = true): ModuleView
     {
         return new ModuleView(
             id: (string) $row['id'],
@@ -99,7 +138,7 @@ final readonly class PostgresModuleRepository implements ModuleRepository
             description: self::nullableString($row['description']),
             version: (string) $row['version'],
             settingsSchemaVersion: (int) $row['settings_schema_version'],
-            enabled: self::boolean($row['enabled']),
+            enabled: $available && self::boolean($row['enabled']),
             installedAt: (string) $row['installed_at'],
             enabledAt: self::nullableString($row['enabled_at']),
             disabledAt: self::nullableString($row['disabled_at']),

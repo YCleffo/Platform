@@ -33,6 +33,12 @@ final readonly class FeatureFlagService
         return $this->evaluate($code, $subjectKey)->enabled;
     }
 
+    public function allowsWhenConfigured(string $code, string $accountId, ?string $organizationId): bool
+    {
+        $flag = $this->repository->findByCode($code);
+        return $flag === null || ($this->isEffectivelyAvailable($flag) && $flag->matches($accountId, $organizationId));
+    }
+
     public function evaluate(string $code, string $subjectKey): FeatureEvaluation
     {
         if (trim($subjectKey) === '') {
@@ -43,15 +49,10 @@ final readonly class FeatureFlagService
         if ($flag === null) {
             return new FeatureEvaluation(false, []);
         }
-        if (!$this->isEffectivelyAvailable($flag) || $flag->rolloutPercent === 0) {
-            return new FeatureEvaluation(false, $flag->config);
-        }
-        if ($flag->rolloutPercent === 100) {
-            return new FeatureEvaluation(true, $flag->config);
-        }
-
-        $bucket = (int) hexdec(substr(hash('sha256', $flag->code . "\0" . $subjectKey), 0, 8)) % 10_000;
-        return new FeatureEvaluation($bucket < $flag->rolloutPercent * 100, $flag->config);
+        return new FeatureEvaluation(
+            $this->isEffectivelyAvailable($flag) && $flag->matches($subjectKey, null),
+            $flag->config,
+        );
     }
 
     private function isEffectivelyAvailable(FeatureFlag $flag): bool

@@ -62,6 +62,24 @@ final class FeatureFlagServiceTest extends TestCase
         self::assertGreaterThan(2_000, $differentCodes);
     }
 
+    public function testScopedRolloutRequiresMasterSwitchAndNeverCrossesAnOrganization(): void
+    {
+        $org = '01900000-0000-7000-8000-000000000012';
+        $other = '01900000-0000-7000-8000-000000000013';
+        $account = '01900000-0000-7000-8000-000000000014';
+        $scopes = ['organizations' => [$org => true], 'users' => [$account => false]];
+        $service = $this->service([
+            'module.activity' => $this->flag('module.activity', true, 0, $scopes),
+            'chat.calls' => $this->flag('chat.calls', false, 100, $scopes),
+        ]);
+        self::assertTrue($service->allowsWhenConfigured('module.activity', $other, $org));
+        self::assertFalse($service->allowsWhenConfigured('module.activity', $account, $org));
+        self::assertFalse($service->allowsWhenConfigured('module.activity', $other, $other));
+        self::assertFalse($service->allowsWhenConfigured('chat.calls', $other, $org));
+        self::assertTrue($service->allowsWhenConfigured('not_configured', $account, $other));
+        self::assertFalse($service->isEnabledFor('not_configured', $account));
+    }
+
     public function testContextFreeEvaluationRejectsPartialRollout(): void
     {
         $service = $this->service(['partial' => $this->flag('partial', true, 50)]);

@@ -206,6 +206,11 @@ final readonly class ConfigurationRuntimeCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContains($code);
 
+        foreach ([['users' => ['bad-id' => true]], ['organizations' => ['01900000-0000-7000-8000-000000000012' => 'false']]] as $invalid) {
+            $I->sendPUT($path, ['moduleCode' => null, 'enabled' => true, 'rolloutPercent' => 100, 'config' => $invalid]);
+            $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        }
+
         $I->sendPUT('/api/core/feature-flags/test.configuration.invalid', [
             'moduleCode' => 'test.configuration.missing',
             'enabled' => true,

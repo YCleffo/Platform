@@ -90,6 +90,11 @@ final readonly class SettingsPersistenceCest
                 $flags->isEnabledFor('partial-' . $suffix, 'account-fixture'),
                 $flags->isEnabledFor('partial-' . $suffix, 'account-fixture'),
             );
+            $db->createCommand(
+                'INSERT INTO core.feature_flags (code, enabled, rollout_percent) VALUES (:code, false, 100)',
+                [':code' => 'module.' . $moduleCode],
+            )->execute();
+            assertFalse($container->get(ModuleService::class)->isEnabled($moduleCode));
         } finally {
             if ($transaction->isActive()) {
                 $transaction->rollBack();
