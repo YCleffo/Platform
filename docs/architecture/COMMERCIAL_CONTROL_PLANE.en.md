@@ -22,6 +22,8 @@ By default, `GET /api/control/accounts/{accountId}` returns the original permiss
 
 `plans`, `plan_prices`, `plan_features` define a versioned contract. The subscription selects a published price. Published conditions, subscription lines, and released balance are protected by PostgreSQL restrictions. A new price creates a new version with history preservation.
 
+The `module.<code>` keys of a plan list the Core modules it allows. A plan without such keys does not restrict modules. The first key turns on the strict rule, so a new plan version must list every paid module. [Core rules](CORE_INVARIANTS.en.md#installation-limits-and-optional-features)
+
 `EffectiveEntitlements` calculates permissions from the current subscription and immutable conditions. There is no separate mutable table `commercial.entitlements`. Usage is independent operational state: periods and counters limit quotas, but do not create payment beyond limits.
 
 ## First purchase

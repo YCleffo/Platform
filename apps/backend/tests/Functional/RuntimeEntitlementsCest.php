@@ -96,7 +96,7 @@ final readonly class RuntimeEntitlementsCest
 
             $suspended = $this->document($installation, 2, 'suspended', new \stdClass());
             $applier->apply($installation, $suspended, sodium_crypto_sign_detached($suspended, $secret), 'test-key');
-            assertSame([], $effective->forInstallation($installation));
+            assertSame(null, $effective->forInstallation($installation));
             assertSame(false, $access->allows('module.crm'));
             $this->reject(fn() => $access->assertGrowth('users', 1, static fn(): int => 0));
             assertSame(2, (int) $db->createCommand(

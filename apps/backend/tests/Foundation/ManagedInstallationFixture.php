@@ -58,20 +58,28 @@ abstract class ManagedInstallationFixture extends TestCase
         )->execute();
     }
 
-    /** @param array<string, bool|int> $features */
-    protected function applyEntitlements(array $features): void
+    /**
+     * The Control Plane signs an empty document without an end date when the account has no subscription.
+     *
+     * @param array<string, bool|int> $features
+     */
+    protected function applyEntitlements(array $features, bool $subscribed = true): void
     {
         $id = $this->installations->localId();
         $issued = gmdate('Y-m-d\TH:i:s\Z', time() - 60);
         ksort($features, SORT_STRING);
         $document = json_encode([
             'documentVersion' => 1, 'sequence' => ++$this->sequence, 'installationId' => $id,
-            'issuedAt' => $issued, 'validFrom' => $issued, 'validUntil' => gmdate('Y-m-d\TH:i:s\Z', time() + 3600),
+            'issuedAt' => $issued, 'validFrom' => $issued,
+            'validUntil' => $subscribed ? gmdate('Y-m-d\TH:i:s\Z', time() + 3600) : null,
             'deploymentStatus' => 'active', 'features' => (object) $features,
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
         $signature = sodium_crypto_sign_detached($document, $this->signingKey ?? throw new \LogicException());
         $this->container->get(EntitlementApplier::class)->apply($id, $document, $signature, self::KEY_ID);
-        self::assertSame($features, $this->container->get(EffectiveRuntimeEntitlements::class)->forInstallation($id));
+        self::assertSame(
+            $subscribed ? $features : null,
+            $this->container->get(EffectiveRuntimeEntitlements::class)->forInstallation($id),
+        );
     }
 
     /** @return array{string, string, string} Existing organization, person and admin account. */

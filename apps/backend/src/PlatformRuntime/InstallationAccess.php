@@ -19,18 +19,23 @@ final readonly class InstallationAccess
     public function allows(string $code): bool
     {
         $features = $this->features();
-        if ($features === null) {
-            return true;
+        if (!is_array($features)) {
+            return $features === null;
+        }
+        if (array_key_exists($code, $features)) {
+            return $features[$code] === true;
         }
 
-        return $features !== [] && ($features[$code] ?? str_starts_with($code, 'feature.')) === true;
+        // Plans published before module keys existed name none of them and do not restrict modules.
+        return str_starts_with($code, 'feature.')
+            || (str_starts_with($code, 'module.') && preg_grep('/\Amodule\./', array_keys($features)) === []);
     }
 
     /** @return array<string, int> */
     public function limits(): array
     {
         $result = [];
-        foreach ($this->features() ?? [] as $key => $value) {
+        foreach ($this->features() ?: [] as $key => $value) {
             if (str_starts_with($key, 'limit.') && is_int($value)) {
                 $result[substr($key, 6)] = $value;
             }
@@ -48,7 +53,7 @@ final readonly class InstallationAccess
             return;
         }
         $features = $this->features(true);
-        if ($features === null || ($features !== [] && !array_key_exists('limit.' . $metric, $features))) {
+        if ($features === null || ($features !== false && !array_key_exists('limit.' . $metric, $features))) {
             return;
         }
         if ($delta instanceof Closure) {
@@ -57,7 +62,7 @@ final readonly class InstallationAccess
                 return;
             }
         }
-        if ($features === []) {
+        if ($features === false) {
             throw new PlanLimitExceeded('No active entitlement.');
         }
         $limit = $features['limit.' . $metric];
@@ -66,8 +71,8 @@ final readonly class InstallationAccess
         }
     }
 
-    /** @return array<string, mixed>|null Null is reserved for standalone Core without a managed installation. */
-    private function features(bool $lock = false): ?array
+    /** @return array<string, mixed>|false|null Null is standalone Core, false is a managed installation without a plan in force. */
+    private function features(bool $lock = false): array|false|null
     {
         $expected = trim((string) getenv('PLATFORM_INSTALLATION_ID'));
         $id = $this->db->createCommand(
@@ -75,12 +80,12 @@ final readonly class InstallationAccess
         )->queryScalar();
         if (!is_string($id)) {
             return $expected === '' && trim((string) getenv('PLATFORM_DEPLOYMENT_MODE')) === ''
-                && !$this->controlPlane->configured() ? null : [];
+                && !$this->controlPlane->configured() ? null : false;
         }
         if ($lock && $this->db->getTransaction() === null) {
             throw new LogicException('Managed quota checks require the resource transaction.');
         }
 
-        return $expected !== '' && strtolower($expected) !== $id ? [] : $this->entitlements->forInstallation($id);
+        return $expected !== '' && strtolower($expected) !== $id ? false : $this->entitlements->forInstallation($id) ?? false;
     }
 }

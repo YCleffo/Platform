@@ -7,12 +7,14 @@ namespace App\Tests\Foundation;
 use App\Core\Account\Application\AccountRepository;
 use App\Core\Account\Application\CreateAccountCommand;
 use App\Core\Auth\Application\AccountSecurityNotifier;
+use App\Core\Module\Application\ModuleRepository;
 use App\Core\Notification\Application\NotificationPreferenceResolver;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Security\Application\SecurityAction;
 use App\Core\Security\Application\SecurityAuditCommand;
 use App\Core\Security\Application\SecurityAuditService;
 use App\Notifications\Application\NotificationsAvailability;
+use App\PlatformRuntime\InstallationAccess;
 use App\PlatformRuntime\PlanLimitExceeded;
 
 require_once __DIR__ . '/ManagedInstallationFixture.php';
@@ -86,6 +88,39 @@ final class ManagedInstallationAccessTest extends ManagedInstallationFixture
         self::assertSame($second->personId, $accounts->create($second)->personId);
         self::assertSame($orgLimit + 1, $orgCount());
         self::assertSame($userLimit + 1, $userCount());
+    }
+
+    public function testPlanWithoutModuleKeysKeepsModulesUntilThePlanNamesOne(): void
+    {
+        $access = $this->container->get(InstallationAccess::class);
+        $notifications = $this->container->get(NotificationsAvailability::class);
+        $organizations = $this->container->get(OrganizationRepository::class);
+        $this->db->createCommand("UPDATE core.modules SET enabled = true WHERE code = 'chat'")->execute();
+        $modules = $this->container->get(ModuleRepository::class);
+        $limit = (int) $this->db->createCommand(
+            'SELECT count(*) FROM core.organizations WHERE archived_at IS NULL',
+        )->queryScalar();
+
+        $this->applyEntitlements(['crm' => true, 'feature.chat.calls' => false, 'limit.organizations' => $limit]);
+        self::assertTrue($notifications->enabled());
+        self::assertTrue($modules->findByCode('chat')?->enabled);
+        self::assertFalse($access->allows('feature.chat.calls'));
+        $this->assertDenied(fn() => $organizations->create('legacy-limit', 'Limited'), 'Plan limit reached.');
+
+        $this->applyEntitlements([]);
+        self::assertTrue($notifications->enabled());
+        self::assertSame('legacy-plan', $organizations->create('legacy-plan', 'Legacy')?->code);
+
+        foreach ([true, false] as $chat) {
+            $this->applyEntitlements(['crm' => true, 'module.chat' => $chat]);
+            self::assertSame($chat, $modules->findByCode('chat')?->enabled);
+            self::assertFalse($notifications->enabled());
+        }
+
+        $this->applyEntitlements([], subscribed: false);
+        self::assertFalse($notifications->enabled());
+        self::assertFalse($access->allows('feature.chat.calls'));
+        $this->assertDenied(fn() => $organizations->create('no-subscription', 'Closed'), 'No active entitlement.');
     }
 
     private function newAccount(): CreateAccountCommand
