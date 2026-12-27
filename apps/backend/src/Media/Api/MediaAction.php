@@ -36,6 +36,7 @@ final readonly class MediaAction
         AuthenticationService $authentication,
         OrganizationRepository $organizations,
         MediaAccessAuthorizer $authorizer,
+        \App\Core\Module\Application\ModuleRepository $modules,
         ?StorageFileAdapter $storage = null,
     ): ResponseInterface {
         try {
@@ -87,7 +88,8 @@ final readonly class MediaAction
             if (!Uuid::isValid($organizationId)) {
                 throw new MediaError(400, 'invalid_organization_context');
             }
-            if (!$organizations->activeMember($personId, $organizationId)) {
+            if (!$organizations->activeMember($personId, $organizationId)
+                || $modules->findByCode('media', $identity->accountId, $organizationId)?->enabled !== true) {
                 throw new MediaError(403, 'access_denied');
             }
             if ($id !== null && !Uuid::isValid($id)) {

@@ -213,6 +213,8 @@ paths:
           description: Противоречивые идентификаторы организации
         "401":
           description: Требуется аутентификация
+        "403":
+          description: Организация недоступна текущему пользователю
   /api/auth/me/consents:
     get:
       operationId: getOwnConsents

@@ -9,7 +9,7 @@ interface ModuleRepository
     /** @return list<ModuleView> */
     public function findAll(): array;
 
-    public function findByCode(string $code): ?ModuleView;
+    public function findByCode(string $code, ?string $accountId = null, ?string $organizationId = null): ?ModuleView;
 
     public function setEnabled(string $code, bool $enabled): ?ModuleStateChange;
 }

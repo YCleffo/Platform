@@ -1841,6 +1841,7 @@ final class Platform12WorkspaceTest extends TestCase
 
     public function testMediaStreamRangesAndRevokedChatAccess(): void
     {
+        $this->enableModule('media');
         $org = $this->createOrg('stream');
         $otherOrg = $this->createOrg('stream-other');
         $owner = $this->createMember($org, 'Media Owner', 'education.teacher');
@@ -1895,6 +1896,7 @@ final class Platform12WorkspaceTest extends TestCase
                 $this->authentication,
                 $this->organizations,
                 $this->mediaAuthorizer,
+                $this->modules,
                 $this->storageAdapter,
             );
         };
@@ -2182,6 +2184,7 @@ final class Platform12WorkspaceTest extends TestCase
             $this->authentication,
             $this->organizations,
             $this->mediaAuthorizer,
+            $this->modules,
             $this->storageAdapter,
         );
         self::assertSame($status, $response->getStatusCode());
@@ -2191,8 +2194,31 @@ final class Platform12WorkspaceTest extends TestCase
         return $data[$status === 200 ? 'data' : 'error'];
     }
 
+    public function testDriveChecksModuleForTheActualMember(): void
+    {
+        $this->enableModule('media');
+        $org = $this->createOrg('drive-feature');
+        $owner = $this->createMember($org, 'Drive Owner', 'education.teacher')['identity'];
+        $peer = $this->createMember($org, 'Drive Peer', 'education.teacher')['identity'];
+        $transaction = $this->db->beginTransaction();
+        try {
+            $this->db->createCommand(
+                "INSERT INTO core.feature_flags (code,enabled,rollout_percent,config) VALUES
+                ('module.media',true,100,CAST(:config AS jsonb))",
+                [':config' => json_encode(['users' => [$owner->accountId => false]], JSON_THROW_ON_ERROR)],
+            )->execute();
+            $this->mediaRequest($owner, $org, 'list', status: 403);
+            $this->mediaRequest($peer, $org, 'list');
+            $this->modules->setEnabled('media', false);
+            $this->mediaRequest($peer, $org, 'list', status: 403);
+        } finally {
+            $transaction->rollBack();
+        }
+    }
+
     public function testDriveFoldersPersistPerPersonAndOrganizationAndRequireCurrentMembership(): void
     {
+        $this->enableModule('media');
         $org = $this->createOrg('drive-folders');
         $otherOrg = $this->createOrg('drive-folders-other');
         $owner = $this->createMember($org, 'Folder Owner', 'education.teacher')['identity'];
@@ -2258,6 +2284,7 @@ final class Platform12WorkspaceTest extends TestCase
 
     public function testDriveFolderPathValidationAndLiteralPrefixBoundaries(): void
     {
+        $this->enableModule('media');
         $org = $this->createOrg('drive-folders-path');
         $owner = $this->createMember($org, 'Folder Path', 'education.teacher')['identity'];
         $scope = new MediaScope($org, $owner);
@@ -2302,6 +2329,7 @@ final class Platform12WorkspaceTest extends TestCase
 
     public function testDriveFoldersMergeLivePathsAndWorkspaceCountsVisibleFilesBeyondWindow(): void
     {
+        $this->enableModule('media');
         $org = $this->createOrg('folder-merge');
         $owner = $this->createMember($org, 'Folder Owner', 'education.teacher');
         $peer = $this->createMember($org, 'Other Folder', 'education.teacher');
@@ -2515,6 +2543,7 @@ final class Platform12WorkspaceTest extends TestCase
             $this->authentication,
             $this->organizations,
             $this->mediaAuthorizer,
+            $this->modules,
             $this->storageAdapter,
         );
         self::assertSame(200, $response->getStatusCode());

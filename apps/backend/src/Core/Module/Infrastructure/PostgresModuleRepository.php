@@ -32,7 +32,7 @@ final readonly class PostgresModuleRepository implements ModuleRepository
         private \Yiisoft\RequestProvider\RequestProviderInterface $requests,
     ) {}
 
-    private function available(string $code): bool
+    private function available(string $code, ?string $accountId = null, ?string $organizationId = null): bool
     {
         if ($code === 'core') {
             return true;
@@ -49,6 +49,9 @@ final readonly class PostgresModuleRepository implements ModuleRepository
             return false;
         }
 
+        if ($accountId !== null) {
+            return $flag->matches($accountId, $organizationId);
+        }
         try {
             $request = $this->requests->get();
             $identity = $request->getAttribute(\App\Core\Auth\Application\AuthenticatedIdentity::ATTRIBUTE);
@@ -72,14 +75,14 @@ final readonly class PostgresModuleRepository implements ModuleRepository
         return array_map(fn(array $row): ModuleView => self::map($row, $this->available((string) $row['code'])), $rows);
     }
 
-    public function findByCode(string $code): ?ModuleView
+    public function findByCode(string $code, ?string $accountId = null, ?string $organizationId = null): ?ModuleView
     {
         $row = $this->db->createCommand(
             self::SELECT_COLUMNS . ' FROM core.modules WHERE code = :code',
             [':code' => $code],
         )->queryOne();
 
-        return is_array($row) ? self::map($row, $this->available($code)) : null;
+        return is_array($row) ? self::map($row, $this->available($code, $accountId, $organizationId)) : null;
     }
 
     public function setEnabled(string $code, bool $enabled): ?ModuleStateChange

@@ -53,5 +53,8 @@ final readonly class CapabilitiesCest
         assertFalse($data['features']['chat.calls.video']);
         assertSame([], $data['limits']);
         $I->dontSeeResponseContains($account);
+        $I->haveHttpHeader('X-Platform-Organization', '01900000-0000-7000-8000-000000000014');
+        $I->sendGET($path);
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
     }
 }
