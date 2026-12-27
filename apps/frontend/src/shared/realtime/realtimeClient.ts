@@ -4,6 +4,8 @@ import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 import { ApiError } from '@/shared/api/errors';
 import { isNullableString, isRecord, isUuid } from '@/shared/api/guards';
 import { onSessionReset } from '@/shared/session/resetHooks';
+import { ChannelProgress } from './channelProgress';
+import { isPresenceStatus, presenceEntry, type PresenceEntry } from './presence';
 
 export interface RealtimeTicketResponse {
   ticket: string;
@@ -29,12 +31,6 @@ export interface RealtimeEventEnvelope {
   targetPersonIds: string[] | null;
   createdAt: string;
   ephemeral?: boolean;
-}
-
-export interface PresenceEntry {
-  personId: string;
-  status: 'online' | 'offline';
-  lastSeenAt: string | null;
 }
 
 const PRESENCE_BATCH_SIZE = 100;
@@ -76,8 +72,7 @@ export class PlatformRealtimeClient {
   >();
   private readonly acknowledged = new Set<string>();
   private readonly statusSubscribers = new Set<StatusHandler>();
-  private readonly lastSeqByChannel = new Map<string, number>();
-  private readonly seenEventIds = new Set<string>();
+  private readonly progress = new ChannelProgress();
   private broadcast: BroadcastChannel | null = null;
   private coordination: AbortController | null = null;
   private coordinatorTimer: ReturnType<typeof setInterval> | null = null;
@@ -227,8 +222,7 @@ export class PlatformRealtimeClient {
       }
     }
 
-    this.lastSeqByChannel.clear();
-    this.seenEventIds.clear();
+    this.progress.clear();
     this.wireChannels.clear();
     this.acknowledged.clear();
     this.replaying.clear();
@@ -283,7 +277,7 @@ export class PlatformRealtimeClient {
     } else {
       this.acknowledged.delete(channel);
       this.wireChannels.delete(channel);
-      this.lastSeqByChannel.delete(channel);
+      this.progress.forget(channel);
       this.replaying.delete(channel);
       for (const peer of this.peers.values()) {
         peer.channels = peer.channels.filter((name) => name !== channel);
@@ -393,12 +387,12 @@ export class PlatformRealtimeClient {
         if (
           !isRecord(item) ||
           !isUuid(item.personId) ||
-          (item.status !== 'online' && item.status !== 'offline') ||
-          !isNullableString(item.lastSeenAt) ||
+          !isPresenceStatus(item.status) ||
+          (item.status !== 'hidden' && !isNullableString(item.lastSeenAt)) ||
           !expected.delete(item.personId)
         )
           continue;
-        entries.push({ personId: item.personId, status: item.status, lastSeenAt: item.lastSeenAt });
+        entries.push(presenceEntry(item.personId, item.status, item.lastSeenAt));
       }
     }
     return entries;
@@ -489,7 +483,7 @@ export class PlatformRealtimeClient {
       this.wireChannels.delete(channel);
       this.acknowledged.delete(channel);
       this.replaying.delete(channel);
-      this.lastSeqByChannel.delete(channel);
+      this.progress.forget(channel);
       this.ws.send(JSON.stringify({ type: 'unsubscribe', channel }));
     }
   }
@@ -619,8 +613,7 @@ export class PlatformRealtimeClient {
         const changed =
           this.accountId !== ticketRes.accountId || this.sessionId !== ticketRes.sessionId;
         if (switching) {
-          this.lastSeqByChannel.clear();
-          this.seenEventIds.clear();
+          this.progress.clear();
         }
         this.accountId = ticketRes.accountId;
         this.sessionId = ticketRes.sessionId;
@@ -681,8 +674,7 @@ export class PlatformRealtimeClient {
             this.wireChannels.has(parsed.channel) &&
             Number.isSafeInteger(parsed.latestSeq)
           ) {
-            if (!this.lastSeqByChannel.has(parsed.channel))
-              this.lastSeqByChannel.set(parsed.channel, parsed.latestSeq!);
+            this.progress.begin(parsed.channel, parsed.latestSeq!);
             this.subscriptionChanged(parsed.channel, 'subscribed');
           } else if (
             parsed.channel &&
@@ -747,7 +739,7 @@ export class PlatformRealtimeClient {
 
   private sendSubscribe(channel: string): void {
     if (this.ws?.readyState !== WebSocket.OPEN) return;
-    const sinceSeq = this.lastSeqByChannel.get(channel);
+    const sinceSeq = this.progress.cursor(channel);
     this.ws.send(
       JSON.stringify({
         type: 'subscribe',
@@ -761,22 +753,7 @@ export class PlatformRealtimeClient {
     if (this.organizationId && event.organizationId !== this.organizationId) {
       return;
     }
-    if (!event.ephemeral && event.eventId) {
-      if (this.seenEventIds.has(event.eventId)) {
-        return;
-      }
-      this.seenEventIds.add(event.eventId);
-      if (this.seenEventIds.size > 4000) {
-        const first = this.seenEventIds.values().next().value;
-        if (first) this.seenEventIds.delete(first);
-      }
-    }
-    if (event.seq > 0) {
-      const prev = this.lastSeqByChannel.get(event.channel) ?? 0;
-      if (event.seq > prev) {
-        this.lastSeqByChannel.set(event.channel, event.seq);
-      }
-    }
+    if (!this.progress.accept(event)) return;
 
     const scopeKey = this.getScopeKey();
     if (mirrorToTabs && this.broadcast && scopeKey !== '' && (!event.ephemeral || this.isLeader)) {

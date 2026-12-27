@@ -26,9 +26,14 @@ const rounds = computed(() =>
 );
 const roundIdx = ref(0);
 const phase = ref<'preview' | 'recall'>('preview');
-const answers = ref<Record<string, number[]>>({
-  ...((props.initialAnswers as Record<string, number[]>) ?? {}),
-});
+const answers = ref<Record<string, number[]>>({});
+watch(
+  () => props.initialAnswers,
+  (value) => {
+    answers.value = { ...(value as Record<string, number[]>) };
+  },
+  { immediate: true },
+);
 let previewTimer: ReturnType<typeof setTimeout> | null = null;
 
 const currentRound = computed(() => rounds.value[roundIdx.value] ?? null);
@@ -50,6 +55,7 @@ function toggleCell(idx: number): void {
   if (pos >= 0) list.splice(pos, 1);
   else list.push(idx);
   answers.value = { ...answers.value, [rid]: list };
+  emit('update:submission', { answers: answers.value }, {});
 }
 
 function nextRoundOrFinish(): void {
@@ -60,8 +66,6 @@ function nextRoundOrFinish(): void {
     emit('submit', { answers: answers.value }, {});
   }
 }
-
-watch(answers, (val) => emit('update:submission', { answers: val }, {}), { deep: true });
 
 onMounted(() => startPreview());
 onBeforeUnmount(() => {

@@ -158,6 +158,26 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
     client.disconnect();
   });
 
+  it('accepts people who hide their status and never keeps their last visit', async () => {
+    const client = new PlatformRealtimeClient();
+    await client.connect('org-1');
+    const [first, second] = [
+      '01900000-0000-7000-abcd-000000000001',
+      '01900000-0000-7000-abcd-000000000002',
+    ];
+    vi.mocked(coreAdminHttp.request).mockResolvedValueOnce({
+      items: [
+        { personId: first, status: 'hidden' },
+        { personId: second, status: 'hidden', lastSeenAt: '2026-11-25T10:00:00Z' },
+      ],
+    });
+    expect(await client.fetchPresences('org-1', [first!, second!])).toEqual([
+      { personId: first, status: 'hidden', lastSeenAt: null },
+      { personId: second, status: 'hidden', lastSeenAt: null },
+    ]);
+    client.disconnect();
+  });
+
   it('cancels presence reads on room changes and clears stale results on session changes', async () => {
     const client = new PlatformRealtimeClient();
     await client.connect('org-1');
@@ -621,6 +641,129 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
       client.disconnect();
       vi.useRealTimers();
     }
+  });
+
+  describe('replay after reconnect', () => {
+    const room = 'room:r1';
+    const quiet = 'room:quiet';
+
+    async function reconnect(previous: FakeWebSocket): Promise<FakeWebSocket> {
+      const connections = FakeWebSocket.instances.length;
+      previous.close(1006, 'network');
+      await vi.advanceTimersByTimeAsync(1_000);
+      const next = FakeWebSocket.instances[connections]!;
+      next.triggerOpen();
+      return next;
+    }
+    const cursors = (ws: FakeWebSocket) =>
+      Object.fromEntries(
+        ws.sent
+          .map((frame) => JSON.parse(frame) as { type: string; channel: string; sinceSeq?: number })
+          .filter((frame) => frame.type === 'subscribe')
+          .map((frame) => [frame.channel, frame.sinceSeq]),
+      );
+    const send = (ws: FakeWebSocket, overrides: Partial<RealtimeEventEnvelope>) =>
+      ws.triggerMessage({ type: 'event', event: makeEvent(overrides) });
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('delivers a late commit below the cursor once and never moves the cursor back', async () => {
+      const client = new PlatformRealtimeClient();
+      const received: string[] = [];
+      client.setAuthContext('acc-1', 'sess-1');
+      client.subscribe(room, (event) => received.push(event.eventId));
+      await client.connect('org-1');
+      const first = FakeWebSocket.instances[0]!;
+      first.triggerOpen();
+      send(first, { seq: 10, eventId: 'evt-10' });
+      send(first, { seq: 12, eventId: 'evt-12' });
+
+      const second = await reconnect(first);
+      expect(cursors(second)).toEqual({ [room]: 12 });
+      send(second, { seq: 10, eventId: 'evt-10' });
+      send(second, { seq: 11, eventId: 'evt-11' });
+      send(second, { seq: 12, eventId: 'evt-12' });
+      send(second, { seq: 11, eventId: 'evt-11' });
+      expect(received).toEqual(['evt-10', 'evt-12', 'evt-11']);
+
+      const third = await reconnect(second);
+      expect(cursors(third)).toEqual({ [room]: 12 });
+      client.disconnect();
+    });
+
+    it('reads the rest of the window over HTTP from a position below the cursor', async () => {
+      const client = new PlatformRealtimeClient();
+      const received: string[] = [];
+      client.setAuthContext('acc-1', 'sess-1');
+      client.subscribe(room, (event) => received.push(event.eventId));
+      await client.connect('org-1');
+      const first = FakeWebSocket.instances[0]!;
+      first.triggerOpen();
+      send(first, { seq: 500, eventId: 'evt-500' });
+      const second = await reconnect(first);
+      const page = Array.from({ length: 200 }, (_, index) =>
+        makeEvent({ seq: 101 + index, eventId: `evt-${101 + index}` }),
+      );
+      const request = vi.mocked(coreAdminHttp.request).mockClear();
+      request
+        .mockResolvedValueOnce({ items: page })
+        .mockResolvedValueOnce({ items: [makeEvent({ seq: 500, eventId: 'evt-500' })] });
+      second.triggerMessage({ type: 'replay_required', channel: room, sinceSeq: 100 });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(request.mock.calls.map(([path]) => String(path).match(/sinceSeq=(\d+)/)![1])).toEqual([
+        '100',
+        '300',
+      ]);
+      expect(received).toEqual(['evt-500', ...page.map((event) => event.eventId)]);
+      expect(cursors(await reconnect(second))).toEqual({ [room]: 500 });
+      client.disconnect();
+    });
+
+    it('still recognizes the whole window of a quiet channel after a busy one', async () => {
+      const client = new PlatformRealtimeClient();
+      const received: number[] = [];
+      client.setAuthContext('acc-1', 'sess-1');
+      client.subscribe(quiet, (event) => received.push(event.seq));
+      client.subscribe(room, () => undefined);
+      await client.connect('org-1');
+      const first = FakeWebSocket.instances[0]!;
+      first.triggerOpen();
+      const window = Array.from({ length: 500 }, (_, index) => ({
+        channel: quiet,
+        seq: index + 1,
+        eventId: `quiet-${index + 1}`,
+      }));
+      window.forEach((event) => send(first, event));
+      for (let seq = 1001; seq <= 6000; seq++) send(first, { seq, eventId: `busy-${seq}` });
+
+      const second = await reconnect(first);
+      expect(cursors(second)).toEqual({ [quiet]: 500, [room]: 6000 });
+      window.forEach((event) => send(second, event));
+      send(second, { channel: quiet, seq: 499, eventId: 'quiet-late' });
+      expect(received).toEqual([...window.map((event) => event.seq), 499]);
+      client.disconnect();
+    });
+
+    it('starts over after a channel is left', async () => {
+      const client = new PlatformRealtimeClient();
+      const listener = vi.fn();
+      client.setAuthContext('acc-1', 'sess-1');
+      const leave = client.subscribe(room, listener);
+      await client.connect('org-1');
+      const ws = FakeWebSocket.instances[0]!;
+      ws.triggerOpen();
+      send(ws, { seq: 10 });
+      leave();
+      ws.sent.length = 0;
+      client.subscribe(room, listener);
+      expect(cursors(ws)).toEqual({ [room]: undefined });
+      client.disconnect();
+    });
   });
 
   it('stops reconnecting when server closes WebSocket with code 4001 (revoked session)', async () => {

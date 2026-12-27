@@ -11,6 +11,7 @@ import EducationStudentPicker from './EducationStudentPicker.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppMetadataList from '@/shared/ui/surfaces/AppMetadataList.vue';
@@ -23,16 +24,22 @@ import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
 import AppDateRangeField from '@/shared/ui/fields/AppDateRangeField.vue';
 import { formatCalendarDate, formatZonedTime, zonedDay } from '@/shared/formatting/calendar';
-import { downloadBlob } from '@/shared/browser/download';
 import type { JournalEntry, JournalStudentResult } from './educationTypes';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
 import { formatPercent } from '@/shared/formatting/number';
 import { useEducationFeedback, useEducationResource } from './resources';
 import { useEducationI18n } from './i18n';
-import { resultStatusKey, resultStatusTone, summarizeJournal } from './journal';
+import {
+  journalRoster,
+  resultStatusKey,
+  resultStatusTone,
+  summarizeJournal,
+  summarizeStudents,
+} from './journal';
+import { useJournalExport } from './useJournalExport';
 import HomeworkSummary from './homework/HomeworkSummary.vue';
-const { stateError } = useEducationFeedback();
+const { stateError, actionFailure } = useEducationFeedback();
 
 const props = defineProps<{ groupName: string }>();
 const route = useRoute();
@@ -133,15 +140,7 @@ function studentLessonResult(results: JournalStudentResult[], sId: string) {
 }
 
 const resultRows = computed(() => sortedLessons.value.flatMap((entry) => entry.results));
-const historicalRoster = computed(() =>
-  [
-    ...new Map(
-      resultRows.value.map(
-        (entry) => [entry.studentId, { id: entry.studentId, name: entry.name }] as const,
-      ),
-    ).values(),
-  ].sort((a, b) => a.name.localeCompare(b.name, locale.value)),
-);
+const historicalRoster = computed(() => journalRoster(sortedLessons.value, locale.value));
 const programChoices = computed(() =>
   [
     ...new Map(
@@ -151,15 +150,7 @@ const programChoices = computed(() =>
     ).entries(),
   ].map(([value, label]) => ({ value, label })),
 );
-const statsByStudent = computed(() => {
-  const byStudent = new Map<string, JournalStudentResult[]>();
-  for (const row of resultRows.value) {
-    const rows = byStudent.get(row.studentId);
-    if (rows) rows.push(row);
-    else byStudent.set(row.studentId, [row]);
-  }
-  return new Map([...byStudent].map(([id, rows]) => [id, summarizeJournal(rows)]));
-});
+const statsByStudent = computed(() => summarizeStudents(sortedLessons.value));
 function studentStats(id: string) {
   return statsByStudent.value.get(id) ?? summarizeJournal([]);
 }
@@ -194,39 +185,14 @@ const lessonSummary = computed(
   () => new Map(sortedLessons.value.map((lesson) => [lesson.id, summarizeJournal(lesson.results)])),
 );
 const visibleStats = computed(() => summarizeJournal(resultRows.value));
-function exportGradebookCsv(): void {
-  if (!data.value) return;
-  const headers = [
-    t('education.students'),
-    ...sortedLessons.value.map((l) => `${date(l.startsAt)} (${l.report?.topic || l.title})`),
-    t('education.mastered'),
-    t('education.attendanceRate'),
-    t('education.absences'),
-  ];
-  const rows = historicalRoster.value.map((student) => {
-    const stats = studentStats(student.id);
-    const lessonCols = sortedLessons.value.map((lesson) => {
-      const res = studentLessonResult(lesson.results, student.id);
-      if (!res) return '—';
-      return `${statusLabel(res.status)} · ${attendanceLabel(res.attendance)}`;
-    });
-    return [
-      student.name ?? student.id,
-      ...lessonCols,
-      String(stats.mastered),
-      percent(stats.percent),
-      String(stats.absences),
-    ];
-  });
-
-  const csvContent =
-    '\uFEFF' +
-    [headers, ...rows]
-      .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';'))
-      .join('\r\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  downloadBlob(blob, `${props.groupName || 'group'}-gradebook.csv`);
-}
+const gradebook = useJournalExport({
+  groupId: () => id.value,
+  groupName: () => props.groupName,
+  filters: () => filters.value,
+  date,
+  statusLabel,
+  attendanceLabel,
+});
 </script>
 <template>
   <AppPage embedded>
@@ -252,10 +218,35 @@ function exportGradebookCsv(): void {
           icon="download"
           :label="t('education.exportCsv')"
           variant="secondary"
-          @click="exportGradebookCsv"
+          :loading="gradebook.exporting.value"
+          :disabled="periodInvalid"
+          @click="gradebook.run"
         />
       </template>
     </AppToolbar>
+    <AppToolbar
+      v-if="gradebook.exporting.value"
+      :label="t('education.exportCsv')"
+    >
+      <template #start>
+        <span role="status">
+          {{ t('education.exportCsvProgress', { count: gradebook.loaded.value }) }}
+        </span>
+      </template>
+      <template #actions>
+        <AppButton
+          variant="ghost"
+          @click="gradebook.cancel"
+        >
+          {{ t('education.cancel') }}
+        </AppButton>
+      </template>
+    </AppToolbar>
+    <AppErrorState
+      v-if="gradebook.error.value"
+      inline
+      v-bind="actionFailure(gradebook.error.value)"
+    />
     <AppDisclosure
       v-if="showFilters"
       :label="t('education.journalFilters')"

@@ -83,7 +83,11 @@ The runner receives the exercise from the Activity Engine. Question content is m
 
 Attempt writes use optimistic concurrency (`revision`) and server deadlines. Server time is
 authoritative; late drafts and submissions are rejected, and the saved state is evaluated
-deterministically. Manual review stores an override and notes against the canonical attempt.
+deterministically. On a revision conflict the client reads the server answers, keeps the answers the
+participant changed and has not saved yet, and takes the others from the server. A rejected submission
+is not repeated automatically: the participant checks the merged answers and submits again. A quiz
+always takes the board from the server. Manual review stores an override and notes against the
+canonical attempt.
 
 ## Results and homework
 
