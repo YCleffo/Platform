@@ -1,6 +1,6 @@
 // Real operator UI/Core/PG/Redis lifecycle. Disclosure metadata are test-only and synthetic.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { request as playwrightRequest } from 'playwright';
@@ -60,6 +60,87 @@ async function issue(id, suffix) {
   await modal.getByRole('button', { name: 'Close', exact: true }).click();
   await api(path, { status: 404 });
 }
+async function verifyOfflineNoticeDelivery() {
+  const response = (path, method = 'GET') => page.waitForResponse(
+    res => new URL(res.url()).pathname === path && res.request().method() === method,
+  );
+  const suffix = randomUUID().slice(0, 8);
+  // The directory is paginated by family name. Keep this synthetic record on the first page.
+  const familyName = 'AaaaOffline' + suffix.replace(/\d/g, digit => String.fromCharCode(97 + Number(digit)));
+  await navigateClientSide(page, '/admin/persons');
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  const form = page.getByRole('dialog');
+  await form.locator('input[id$=givenName]').fill('Synthetic');
+  await form.locator('input[id$=familyName]').fill(familyName);
+  const submitted = response('/api/core/persons', 'POST');
+  await form.getByRole('button', { name: 'Save', exact: true }).click();
+  const person = await submitted;
+  assert.equal(person.status(), 201);
+  const { data: { id } } = await person.json();
+  const path = `/api/core/persons/${id}/collection-notices`;
+  const details = page.getByRole('dialog', { name: 'Details' });
+  async function openRecord() {
+    await page.reload();
+    const row = page.locator(`[data-row-key="${id}"]`);
+    await row.getByRole('button', { name: /^Actions for / }).click();
+    const loaded = response(path);
+    await page.getByRole('menuitem', { name: 'View record', exact: true }).click();
+    await details.waitFor();
+    const list = await loaded;
+    assert.equal(list.status(), 200);
+    return (await list.json()).data.items;
+  }
+
+  const pendingNotices = await openRecord();
+  assert.equal(pendingNotices.length, 1);
+  const [notice] = pendingNotices;
+  assert.equal(notice.source, 'administrator');
+  assert.equal(notice.version, 'test-notice-v1');
+  assert.equal(notice.sha256, createHash('sha256').update(notice.text).digest('hex'));
+  await details.getByText(`Notice version ${notice.version}`, { exact: true }).waitFor();
+  await details.getByText(notice.text, { exact: true }).waitFor();
+  const submit = details.getByRole('button', { name: 'Record delivery', exact: true });
+  const reference = details.getByRole('textbox', { name: 'Delivery evidence reference' });
+  const issuePath = `${path}/${notice.id}/issue`;
+  const deliveries = [];
+  const track = request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === issuePath) {
+      deliveries.push(request.postDataJSON());
+    }
+  };
+  page.on('request', track);
+  try {
+    assert.ok(await submit.isDisabled());
+    await reference.press('Enter');
+    await reference.fill('paper://');
+    assert.ok(await submit.isDisabled());
+    await reference.press('Enter');
+    assert.deepEqual(deliveries, []);
+    const evidenceReference = 'paper://synthetic-' + suffix;
+    await reference.fill(evidenceReference);
+    const issued = response(issuePath, 'POST');
+    const refreshed = response(path);
+    await reference.press('Tab');
+    assert.ok(await submit.evaluate(button => button.matches(':focus-visible')));
+    await page.keyboard.press('Enter');
+    const delivery = await issued;
+    assert.equal(delivery.status(), 200);
+    assert.equal((await delivery.json()).data.issued, true);
+    const list = await refreshed;
+    assert.equal(list.status(), 200);
+    assert.deepEqual((await list.json()).data.items, []);
+    await details.getByText('Delivery recorded', { exact: true }).waitFor();
+    assert.equal(await reference.count(), 0);
+    assert.deepEqual(await openRecord(), []);
+    assert.equal(await submit.count(), 0);
+    assert.deepEqual(deliveries, [{ version: notice.version, sha256: notice.sha256, evidenceReference }]);
+  } finally {
+    page.off('request', track);
+  }
+  await page.keyboard.press('Escape');
+  await details.waitFor({ state: 'hidden' });
+  states.push('offline notice delivery for an unregistered person requires evidence and persists after reload');
+}
 mkdirSync('screenshots',{recursive:true});
 try{
  await page.goto(env.APP_URL+'/admin/login?redirect=/admin/privacy');await page.locator('#admin-identifier').fill(actor.email);await page.locator('#admin-password').fill(actor.password);await page.locator('form button[type=submit]').click();await page.locator('#admin-totp').waitFor();await page.locator('#admin-mfa-toggle-recovery').click();await page.locator('#admin-recovery').fill(actor.recoveryCode);await page.locator('form button[type=submit]').click();await page.waitForURL(url=>url.pathname==='/admin/privacy');
@@ -76,6 +157,7 @@ try{
  await stableScreenshot(page,'screenshots/core-privacy-operator-real-detail.png');
  await api('/core/privacy/requests/options',{token:owner.accessToken,status:403});await api('/core/privacy/requests/'+accessId,{token:owner.accessToken,status:403});await api('/core/privacy/requests/'+terminal+'/processing-termination/execute',{method:'POST',data:{},token:owner.accessToken,status:403});await api('/core/privacy/requests/'+accessId+'/blocks',{method:'POST',data:{scopeType:'subject',reasonCode:'unauthorized'},token:owner.accessToken,status:403});states.push('basic Core account cannot use operator registry/detail/restriction/termination endpoints');
  const durations=[];await Promise.all(Array.from({length:20},async()=>{for(let i=0;i<5;i++){const start=performance.now();const response=await api(i%2?'/core/privacy/requests/options':`/core/privacy/requests?limit=25&offset=0&subjectPersonId=${setup.subjectPersonId}`);const data=(await response.json()).data;if(data.items)assert.ok(data.items.every(r=>r.subjectPersonId===setup.subjectPersonId));durations.push(performance.now()-start);}}));durations.sort((a,b)=>a-b);const load={requests:100,concurrency:20,errors:0,p95Ms:Math.round(durations[Math.ceil(durations.length*.95)-1])};
+ await verifyOfflineNoticeDelivery();
  await navigateClientSide(page,'/admin/profile/preferences');await page.locator('#core-profile-online').waitFor();assert.equal(beats,0);await page.locator('#core-profile-online').check();assert.equal(beats,0);const heartbeat=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/auth/me/presence/heartbeat');await page.locator('.core-preferences__settings form button[type=submit]').click();assert.equal((await heartbeat).status(),200);await page.getByText('Online status updated.',{exact:true}).waitFor();const presence=ownState().presence;assert.equal(presence.exists,true);assert.ok(presence.ttl>0&&presence.ttl<=90);assert.equal(presence.visible,'online');assert.equal(presence.client,clientId);assert.match(clientId,/^[a-f0-9-]{36}$/);
  await page.locator('#core-profile-online').uncheck();await page.locator('.core-preferences__settings form button[type=submit]').click();await page.getByText('Online status is hidden. No heartbeat is sent.',{exact:true}).waitFor();assert.equal(ownState().presence.visible,'hidden');await page.locator('#core-profile-online').check();const heartbeatAgain=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/auth/me/presence/heartbeat');await page.locator('.core-preferences__settings form button[type=submit]').click();await heartbeatAgain;
  await signOutCore(page, 'Sign out');
