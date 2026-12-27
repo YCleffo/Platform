@@ -973,6 +973,80 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
+    public function testRealtimeReferencesDistinguishPeopleAccountsAndRecipientsDuringErasure(): void
+    {
+        $org = $this->createOrg('realtime-references');
+        $user = $this->createMember($org, 'Subject', 'core.admin');
+        $peer = $this->createMember($org, 'Peer', 'core.admin');
+        $subject = $user['personId'];
+        $person = strtoupper($subject);
+        $account = strtoupper($user['accountId']);
+        $other = $peer['personId'];
+        $tx = $this->db->beginTransaction();
+        try {
+            $this->db->createCommand('UPDATE core.accounts SET disabled_at = now() WHERE id = :id', [':id' => $account])->execute();
+            $fixtures = [
+                'actor.person' => ['actor' => $person],
+                'actor.account' => ['account' => $account],
+                'user.channel' => ['channel' => 'user:' . $person],
+                'target.sole' => ['targets' => [$person]],
+                'target.shared' => ['targets' => [$other, $person, $subject]],
+                'presence.changed' => ['aggregate' => 'presence', 'id' => $person],
+                'payload.person' => ['payload' => ['personId' => $person]],
+                'payload.sender' => ['payload' => ['senderPersonId' => $person]],
+                'payload.account' => ['payload' => ['accountId' => $account]],
+                'payload.target' => ['payload' => ['targetAccountId' => $account]],
+                'peer.actor' => ['account' => $peer['accountId']],
+                'wrong.kind' => ['actor' => $account, 'account' => $person, 'payload' => ['accountId' => $person, 'personId' => $account]],
+                'wrong.channel' => ['channel' => 'USER:' . $person],
+                'wrong.aggregate' => ['aggregate' => 'session', 'id' => $person],
+                'wrong.payload' => ['payload' => ['PersonId' => $person, 'nested' => ['senderPersonId' => $person]]],
+                'malformed' => ['payload' => ['personId' => str_repeat('x', 5000)], 'targets' => [null, [], 'no-uuid']],
+                'chat.private' => ['actor' => $person, 'account' => $account, 'targets' => [$other]],
+            ];
+            foreach ($fixtures as $type => $row) {
+                $this->db->createCommand(<<<'SQL'
+                    INSERT INTO realtime.outbox_events (organization_id, event_type, channel, actor_person_id,
+                        actor_account_id, aggregate_type, aggregate_id, target_person_ids, payload)
+                    VALUES (:org, :type, :channel, :actor, :account, :aggregate, :id, :targets, :payload)
+                    SQL, [
+                    ':org' => $org, ':type' => $type, ':channel' => $row['channel'] ?? 'org:' . $org,
+                    ':actor' => $row['actor'] ?? null, ':account' => $row['account'] ?? null,
+                    ':aggregate' => $row['aggregate'] ?? '', ':id' => $row['id'] ?? '',
+                    ':targets' => isset($row['targets']) ? json_encode($row['targets'], JSON_THROW_ON_ERROR) : null,
+                    ':payload' => json_encode($row['payload'] ?? new \stdClass(), JSON_THROW_ON_ERROR),
+                ])->execute();
+            }
+            $export = $this->container->get(\App\Realtime\Infrastructure\RealtimePrivacyContributor::class);
+            $events = static fn(array $member): array => array_column($export->collect(new PersonalDataExportContext(
+                $member['personId'],
+                $org,
+                $member['personId'],
+                $member['accountId'],
+                null,
+                new DateTimeImmutable(),
+            ))->records, 'eventType');
+            self::assertSame([
+                'actor.account', 'actor.person', 'payload.account', 'payload.person', 'payload.sender',
+                'payload.target', 'presence.changed', 'target.shared', 'target.sole', 'user.channel',
+            ], $events($user));
+            self::assertSame(['peer.actor', 'target.shared'], $events($peer));
+            $handler = $this->container->get(PersonalDataErasureHandlerRegistry::class)->forAction('realtime.account', 'delete');
+            self::assertNotNull($handler);
+            self::assertSame('deleted', $handler->execute($subject, $subject, 'delete', $this->erasureItem($user, 'realtime.account')));
+            self::assertSame([], $events($user));
+            self::assertSame(['peer.actor', 'target.shared'], $events($peer));
+            self::assertSame(array_values(array_diff(array_keys($fixtures), [
+                'user.channel', 'target.sole', 'presence.changed', 'payload.target',
+            ])), $this->db->createCommand(
+                'SELECT event_type FROM realtime.outbox_events WHERE organization_id = :org ORDER BY seq',
+                [':org' => $org],
+            )->queryColumn());
+        } finally {
+            $tx->rollBack();
+        }
+    }
+
     public function testRealtimeErasurePreservesOtherRecipientsAndRespectsResourceHolds(): void
     {
         $org = $this->createOrg('realtime-erasure');
