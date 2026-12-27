@@ -7,6 +7,7 @@ namespace App\Core\Auth\Application;
 use App\Core\Client\Domain\ClientContext;
 use App\Core\Communication\Application\EmailService;
 use App\Core\Communication\Application\QueueEmailCommand;
+use App\Core\Privacy\Application\PrivacyCollectionNoticeService;
 use App\Core\Security\Application\IdentifierDigestService;
 use App\Core\Security\Application\RateLimiterInterface;
 use App\Core\Time\Application\ClockInterface;
@@ -27,9 +28,10 @@ final readonly class InviteAccount
         private EmailService $email,
         private ClockInterface $clock,
         private ConnectionInterface $db,
+        private PrivacyCollectionNoticeService $notices,
     ) {}
 
-    public function execute(string $accountId, string $email, ClientContext $context): bool
+    public function execute(string $accountId, string $email, ClientContext $context, AuthenticatedIdentity $actor): bool
     {
         $normalized = $this->normalizer->normalize('email', $email);
         $allowed = $this->rateLimiter->consume(
@@ -48,11 +50,12 @@ final readonly class InviteAccount
             throw new LoginRateLimitedException();
         }
 
-        return $this->db->transaction(function () use ($accountId, $email, $normalized): bool {
+        return $this->db->transaction(function () use ($accountId, $email, $normalized, $actor): bool {
             $target = $this->credentials->ensurePrimaryEmail($accountId, $email, $normalized);
             if ($target === null) {
                 return false;
             }
+            $this->notices->collected($actor, $target->personId, 'administrator_invitation');
             $token = $this->tokens->issue();
             $expiresAt = $this->clock->now()->modify(sprintf(
                 '+%d seconds',

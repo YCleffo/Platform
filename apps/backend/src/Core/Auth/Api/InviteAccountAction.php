@@ -7,6 +7,7 @@ namespace App\Core\Auth\Api;
 use App\Api\Shared\ApiMessage;
 use App\Api\Shared\ResponseFactory;
 use App\Api\Shared\Uuid;
+use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Auth\Application\InviteAccount;
 use App\Core\Auth\Application\LoginRateLimitedException;
 use App\Core\Client\Domain\ClientContext;
@@ -35,6 +36,7 @@ final readonly class InviteAccountAction
                 $accountId,
                 AuthInput::email($request->getParsedBody()),
                 ClientContext::fromRequest($request),
+                AuthenticatedIdentity::fromRequest($request),
             );
         } catch (LoginRateLimitedException) {
             return $responses->error(ApiMessage::AUTH_ACTIVATION_RATE_LIMITED, httpCode: Status::TOO_MANY_REQUESTS);

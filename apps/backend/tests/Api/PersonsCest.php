@@ -56,6 +56,38 @@ final readonly class PersonsCest
         $I->seeResponseContainsJson(['items' => []]);
     }
 
+    public function repeatedUpdatesKeepOnePendingNoticeForTheSameDocumentAndSource(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/api/core/persons', ['givenName' => 'Subject', 'familyName' => 'Test']);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $person = $this->response($I)['data']['id'];
+        $db = ApiTester::getDb();
+        $ids = static fn(): array => $db->createCommand(
+            "SELECT id::text FROM core.privacy_collection_notices WHERE subject_person_id=:person
+             AND source_code='administrator_update' AND notice_issued_at IS NULL ORDER BY id",
+            [':person' => $person],
+        )->queryColumn();
+        $change = static function (string $name) use ($I, $person): void {
+            $I->sendPATCH('/api/core/persons/' . $person, ['displayName' => $name]);
+            $I->seeResponseCodeIs(HttpCode::OK);
+        };
+        $change('First');
+        $initial = $ids();
+        \PHPUnit\Framework\assertCount(1, $initial);
+        $change('Second');
+        \PHPUnit\Framework\assertSame($initial, $ids());
+        $db->createCommand(
+            "UPDATE core.privacy_collection_notices SET document_version='older' WHERE id=:id",
+            [':id' => $initial[0]],
+        )->execute();
+        $change('Third');
+        \PHPUnit\Framework\assertCount(2, $ids());
+        $I->amAuthenticatedSuperadmin();
+        $change('Fourth');
+        \PHPUnit\Framework\assertCount(3, $ids());
+    }
+
     public function listIsPaginated(ApiTester $I): void
     {
         $I->sendGET('/api/core/persons?limit=1&offset=0');

@@ -31,11 +31,11 @@ $params = [
         new \App\Core\Privacy\Application\ProcessingInformationDefinition(
             'test.processing',
             ['automated'],
-            ['administrator', 'teacher', 'administrator_contact', 'administrator_update'],
+            ['administrator', 'teacher', 'administrator_contact', 'administrator_update', 'administrator_invitation'],
             'test://rights',
             ['test'],
             collectionNotices: array_fill_keys(
-                ['administrator', 'teacher', 'administrator_contact', 'administrator_update'],
+                ['administrator', 'teacher', 'administrator_contact', 'administrator_update', 'administrator_invitation'],
                 ['categories' => ['identity'], 'version' => 'test-notice-v1', 'text' => 'Synthetic notice fixture.'],
             ),
         ),

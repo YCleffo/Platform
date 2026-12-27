@@ -146,7 +146,7 @@ final class PrivacyProductionConfigurationTest extends TestCase
         try {
             file_put_contents($path, json_encode($configuration, JSON_THROW_ON_ERROR));
             $output = $this->readiness($environment, $path, ['EDUCATION_ENABLED' => '1'])->getOutput();
-            foreach (['administrator', 'administrator_contact', 'administrator_update', 'teacher'] as $source) {
+            foreach (['administrator', 'administrator_contact', 'administrator_update', 'administrator_invitation', 'teacher'] as $source) {
                 self::assertStringContainsString('missing: collection_notices.' . $source . PHP_EOL, $output);
             }
 

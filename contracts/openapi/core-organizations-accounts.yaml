@@ -29,7 +29,7 @@ paths:
     post:
       operationId: inviteCoreAccount
       summary: Отправить приглашение для активации учётной записи
-      description: Требуется core.accounts.manage.
+      description: Требуется core.accounts.manage. При стороннем сборе адреса отсутствие политики administrator_invitation отменяет запись и возвращает 503 privacy.collection_notice_missing.
       security: [{ BearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/EntityId' }

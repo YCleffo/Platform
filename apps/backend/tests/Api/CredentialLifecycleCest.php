@@ -21,6 +21,25 @@ final readonly class CredentialLifecycleCest
         $I->cleanupCoreTestFixtures();
     }
 
+    public function administratorInvitationCreatesOnePendingNoticeBeforeActivation(ApiTester $I): void
+    {
+        $account = $I->haveInvitableHumanAccount();
+        $actor = $I->amAuthenticatedSuperadmin();
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $path = '/api/core/accounts/' . $account['accountId'] . '/invite';
+        foreach ([1, 2] as $attempt) {
+            $I->sendPOST($path, ['email' => $account['email']]);
+            $I->seeResponseCodeIs(HttpCode::ACCEPTED);
+            assertSame(1, (int) ApiTester::getDb()->createCommand(<<<'SQL'
+                SELECT count(*) FROM core.privacy_collection_notices n
+                JOIN core.accounts a ON a.person_id = n.subject_person_id
+                WHERE a.id = CAST(:account AS uuid) AND a.status = 'pending_verification'
+                  AND n.source_code = 'administrator_invitation' AND n.created_by_account_id = CAST(:operator AS uuid)
+                  AND n.document_version = 'test-notice-v1' AND n.notice_required AND n.notice_issued_at IS NULL
+                SQL, [':account' => $account['accountId'], ':operator' => $actor['accountId']])->queryScalar());
+        }
+    }
+
     public function invitationActivatesHumanAccount(ApiTester $I): void
     {
         $account = $I->haveInvitableHumanAccount();

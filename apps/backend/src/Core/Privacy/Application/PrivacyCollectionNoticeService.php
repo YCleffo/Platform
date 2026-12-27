@@ -16,7 +16,7 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 final readonly class PrivacyCollectionNoticeService
 {
     /** Sources Core itself collects from; a module names its own in `privacyCollectionSources`. */
-    public const array SOURCES = ['administrator', 'administrator_contact', 'administrator_update'];
+    public const array SOURCES = ['administrator', 'administrator_contact', 'administrator_update', 'administrator_invitation'];
 
     public function __construct(
         private ConnectionInterface $db,
@@ -36,20 +36,63 @@ final readonly class PrivacyCollectionNoticeService
         if ($policies === []) {
             throw new CollectionPolicyMissing($source);
         }
-        foreach ($policies as $purpose => $policy) {
-            $this->record(
-                $operator,
-                $subject,
-                $purpose,
-                $policy['categories'],
-                $source,
-                $this->clock->now(),
-                !isset($policy['exemption']),
-                $policy['exemption'] ?? null,
-                $policy['version'] ?? null,
-                $policy['text'] ?? null,
-            );
-        }
+        $this->db->transaction(function () use ($operator, $subject, $source, $policies): void {
+            // Serialize pending checks with all assisted writes for this person.
+            $this->db->createCommand(
+                'SELECT id FROM core.persons WHERE id=CAST(:subject AS uuid) FOR NO KEY UPDATE',
+                [':subject' => $subject],
+            )->queryScalar();
+            foreach ($policies as $purpose => $policy) {
+                if (isset($policy['version'], $policy['text']) && $this->pendingDocumentExists(
+                    $operator->accountId,
+                    $subject,
+                    $source,
+                    $purpose,
+                    $policy['categories'],
+                    $policy['version'],
+                    $policy['text'],
+                )) {
+                    continue;
+                }
+                $this->record(
+                    $operator,
+                    $subject,
+                    $purpose,
+                    $policy['categories'],
+                    $source,
+                    $this->clock->now(),
+                    !isset($policy['exemption']),
+                    $policy['exemption'] ?? null,
+                    $policy['version'] ?? null,
+                    $policy['text'] ?? null,
+                );
+            }
+        });
+    }
+
+    /** @param list<string> $categories */
+    private function pendingDocumentExists(
+        string $actor,
+        string $subject,
+        string $source,
+        string $purpose,
+        array $categories,
+        string $version,
+        string $text,
+    ): bool {
+        return $this->db->createCommand(<<<'SQL'
+            SELECT EXISTS (
+                SELECT 1 FROM core.privacy_collection_notices
+                WHERE subject_person_id=CAST(:subject AS uuid) AND created_by_account_id=CAST(:actor AS uuid)
+                  AND notice_required AND notice_issued_at IS NULL AND source_code=:source
+                  AND purpose_code=:purpose AND legal_basis_code=:basis
+                  AND category_codes @> CAST(:categories AS text[]) AND category_codes <@ CAST(:categories AS text[])
+                  AND document_version=:version AND document_sha256=decode(:digest, 'hex')
+            )
+            SQL, [':subject' => $subject, ':actor' => $actor, ':source' => $source, ':purpose' => $purpose,
+            ':basis' => $this->purposes->get($purpose)?->legalBasisCode,
+            ':categories' => '{' . implode(',', $categories) . '}',
+            ':version' => $version, ':digest' => hash('sha256', $text)])->queryScalar() === true;
     }
 
     /** @return list<array<string, string>> */

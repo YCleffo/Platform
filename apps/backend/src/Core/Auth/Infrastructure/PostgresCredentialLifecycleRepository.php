@@ -192,7 +192,7 @@ final readonly class PostgresCredentialLifecycleRepository implements Credential
     {
         $row = $this->db->createCommand(
             <<<'SQL'
-            SELECT i.account_id::text AS account_id, i.value AS email,
+            SELECT i.account_id::text AS account_id, p.id::text AS person_id, i.value AS email,
                    i.normalized_value AS normalized_email,
                    p.public_name AS display_name,
                    COALESCE(a.locale, 'ru-RU') AS locale
@@ -207,6 +207,7 @@ final readonly class PostgresCredentialLifecycleRepository implements Credential
 
         return is_array($row) ? new CredentialTarget(
             accountId: (string) $row['account_id'],
+            personId: (string) $row['person_id'],
             email: (string) $row['email'],
             normalizedEmail: (string) $row['normalized_email'],
             displayName: (string) $row['display_name'],
