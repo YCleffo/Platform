@@ -92,6 +92,7 @@ $mediaPrivacy = class_exists(\App\Media\Infrastructure\MediaRetention::class) ? 
 $chatPrivacy = class_exists(\App\Chat\Infrastructure\ChatPrivacyContributor::class) ? [
     'additionalDataCategoryDefinitions' => [new \App\Core\Privacy\Domain\DataCategoryDefinition('chat')],
     'retentionCandidateContributors' => [\Yiisoft\Definitions\Reference::to(\App\Chat\Infrastructure\ChatRetention::class)],
+    'personalDataErasureHandlers' => [\Yiisoft\Definitions\Reference::to(\App\Chat\Infrastructure\ChatErasureHandler::class)],
     'personalDataContributors' => [\Yiisoft\Definitions\Reference::to(\App\Chat\Infrastructure\ChatPrivacyContributor::class)],
 ] : [];
 $activityPrivacy = class_exists(\App\Activity\Application\Mafia\MafiaPrivacy::class) ? [

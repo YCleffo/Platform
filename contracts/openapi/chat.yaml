@@ -3370,7 +3370,8 @@
             "type": "integer"
           },
           "senderPersonId": {
-            "type": "string",
+            "type": ["string", "null"],
+            "description": "Null for a deleted message after authorized erasure of its author.",
             "format": "uuid"
           },
           "senderName": {

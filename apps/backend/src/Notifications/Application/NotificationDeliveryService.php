@@ -344,6 +344,23 @@ final readonly class NotificationDeliveryService
         );
     }
 
+    /** @param list<string> $initiatedCalls */
+    public function eraseChatAuthor(string $person, array $initiatedCalls): void
+    {
+        $this->db->createCommand(
+            "UPDATE notifications.items SET body = '', payload = payload - 'senderPersonId'
+             WHERE category = 'message' AND payload->>'senderPersonId' = :person",
+            [':person' => $person],
+        )->execute();
+        if ($initiatedCalls !== []) {
+            $this->db->createCommand(
+                "UPDATE notifications.items SET body = '', title = ''
+                 WHERE kind = 'chat_call_missed' AND payload->>'callId' = ANY(CAST(:calls AS text[]))",
+                [':calls' => '{' . implode(',', $initiatedCalls) . '}'],
+            )->execute();
+        }
+    }
+
     public function clearMessagePreview(string $organizationId, string $roomId, string $messageId): void
     {
         $this->db->createCommand(

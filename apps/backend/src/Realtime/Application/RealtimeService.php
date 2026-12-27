@@ -547,7 +547,28 @@ final readonly class RealtimeService
         } while (true);
     }
 
-    /** Keep event identities and sequence positions while removing the message and copies quoted by replies. */
+    /** Remove private chat deliveries and the erased actor from shared envelopes. */
+    public function eraseChatAuthor(string $person): void
+    {
+        $this->db->createCommand(
+            "DELETE FROM realtime.outbox_events WHERE event_type LIKE 'chat.%'
+             AND (channel = :channel OR target_person_ids = jsonb_build_array(CAST(:person AS text)))",
+            [':channel' => 'user:' . $person, ':person' => $person],
+        )->execute();
+        $this->db->createCommand(
+            "UPDATE realtime.outbox_events SET
+                actor_account_id = CASE WHEN actor_person_id = CAST(:person AS uuid) THEN NULL ELSE actor_account_id END,
+                actor_person_id = NULLIF(actor_person_id, CAST(:person AS uuid)),
+                target_person_ids = target_person_ids - CAST(:person AS text),
+                payload = CASE WHEN payload->>'personId' = CAST(:person AS text) THEN payload - 'personId' ELSE payload END
+             WHERE event_type LIKE 'chat.%'
+               AND (actor_person_id = CAST(:person AS uuid) OR jsonb_exists(target_person_ids, CAST(:person AS text))
+                    OR payload->>'personId' = CAST(:person AS text))",
+            [':person' => $person],
+        )->execute();
+    }
+
+    /** Keep sequence positions while removing the message and copies quoted by replies. */
     public function redactChatMessage(string $organizationId, string $roomId, string $messageId): void
     {
         $this->db->createCommand(

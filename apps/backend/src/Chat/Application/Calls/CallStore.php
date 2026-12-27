@@ -17,7 +17,7 @@ use Yiisoft\Db\Connection\ConnectionInterface;
  *     client_key:?string, media_id:?string, stale:bool, revoked_at:?string
  * }
  * @psalm-type CallRow = array{
- *     id:string, organization_id:string, room_id:string, initiator_id:string, client_key:string,
+ *     id:string, organization_id:string, room_id:string, initiator_id:?string, client_key:?string,
  *     kind:string, group_call:bool, state:string, revision:int, title:?string, contextType:?string,
  *     contextId:?string, created_at:string, ring_until:string, connected_at:?string, ended_at:?string,
  *     end_reason:?string, media_closed_at:?string, expired:bool, members:array<string,Member>

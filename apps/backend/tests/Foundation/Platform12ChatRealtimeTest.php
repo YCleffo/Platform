@@ -23,6 +23,7 @@ use App\Core\Auth\Application\AuthenticationService;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Privacy\Application\PersonalDataExportContext;
+use App\Core\Privacy\Application\PersonalDataErasureHandlerRegistry;
 use App\Core\Rbac\Application\PermissionService;
 use App\Education\Infrastructure\EducationChatContextPolicy;
 use App\Environment;
@@ -842,6 +843,111 @@ final class Platform12ChatRealtimeTest extends TestCase
             self::assertSame($expected, $rooms['items'][0]['peerName']);
             $history = $this->chat->listMessages($reader['identity'], $org, $roomId, []);
             self::assertSame($expected, $history['items'][0]['senderName']);
+        }
+    }
+
+    private function erasureItem(array $member, string $type): string
+    {
+        return (string) $this->db->createCommand(
+            "WITH c AS (
+                INSERT INTO core.privacy_erasure_cases (subject_person_id, reason_code, status, created_at, updated_at, created_by_account_id)
+                VALUES (:person, 'test.request', 'in_progress', now(), now(), :actor) RETURNING id
+             )
+             INSERT INTO core.privacy_erasure_items
+               (case_id, resource_type, resource_id, policy_code, planned_action, status, created_at, updated_at)
+             SELECT id, :type, :person, 'test.approved', 'delete', 'in_progress', now(), now() FROM c RETURNING id::text",
+            [':person' => $member['personId'], ':actor' => $member['accountId'], ':type' => $type],
+        )->queryScalar();
+    }
+
+    public function testAuthorizedChatErasureRedactsOnlyTheSubjectAndPreservesPeersAndCallHistory(): void
+    {
+        $org = $this->createOrg('chat-erasure');
+        $user = $this->createMember($org, 'Author', 'core.admin');
+        $peer = $this->createMember($org, 'Peer', 'core.admin');
+        $subject = $user['personId'];
+        $room = $this->chat->createRoom($peer['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$subject],
+        ])['id'];
+        $message = $this->chat->sendMessage($user['identity'], $org, $room, [
+            'body' => 'secret-original', 'clientKey' => 'secret-client', 'metadata' => ['name' => 'secret-meta'],
+        ])['id'];
+        $this->chat->editMessage($user['identity'], $org, $room, $message, 'secret-edited');
+        $this->chat->sendMessage($peer['identity'], $org, $room, ['body' => 'Keep reply', 'replyToId' => $message]);
+        $this->chat->sendMessage($peer['identity'], $org, $room, ['forwardedFromMessageId' => $message]);
+        $this->chat->sendMessage($peer['identity'], $org, $room, ['body' => 'Keep caption', 'forwardedFromMessageId' => $message]);
+        $handler = $this->container->get(PersonalDataErasureHandlerRegistry::class)->forAction('chat.account', 'delete');
+        self::assertNotNull($handler);
+        $tx = $this->db->beginTransaction();
+        try {
+            $call = $this->db->createCommand(
+                "INSERT INTO chat.calls (organization_id, room_id, initiator_id, client_key, kind, group_call,
+                     state, ended_at, end_reason, media_closed_at)
+                 VALUES (:org, :room, :subject, uuidv7(), 'audio', true, 'ended', now(), 'hangup', now())
+                 RETURNING id::text",
+                [':org' => $org, ':room' => $room, ':subject' => $subject],
+            )->queryScalar();
+            $this->db->createCommand(
+                "INSERT INTO chat.call_members(call_id, room_id, person_id, status, left_at)
+                 SELECT :call, room_id, person_id, 'missed', now() FROM chat.members WHERE room_id = :room",
+                [':call' => $call, ':room' => $room],
+            )->execute();
+            $item = $this->erasureItem($user, 'chat.account');
+            self::assertTrue($handler->owns($subject, $subject));
+            self::assertFalse($handler->owns($subject, $peer['personId']));
+            self::assertSame('deleted', $handler->execute($subject, $subject, 'delete', $item));
+            self::assertSame('deleted', $handler->reconcile($item));
+            self::assertSame('deleted', $handler->execute($subject, $subject, 'delete', $item));
+            self::assertSame([], $this->container->get(\App\Chat\Infrastructure\ChatRetention::class)->resourceIds($subject));
+            self::assertSame(['Keep reply', 'Keep caption'], $this->db->createCommand(
+                'SELECT body FROM chat.messages WHERE room_id = :room AND body IS NOT NULL ORDER BY seq',
+                [':room' => $room],
+            )->queryColumn());
+            self::assertSame(1, (int) $this->db->createCommand(
+                'SELECT count(*) FROM chat.call_members m JOIN chat.calls c ON c.id = m.call_id
+                 WHERE c.id = :call AND c.initiator_id IS NULL AND m.person_id = :peer',
+                [':call' => $call, ':peer' => $peer['personId']],
+            )->queryScalar());
+            self::assertSame(0, (int) $this->db->createCommand(
+                "SELECT (SELECT count(*) FROM chat.messages m WHERE room_id = :room AND (m::text LIKE '%secret-%' OR sender_account_id = :actor))
+                     + (SELECT count(*) FROM notifications.items n WHERE message_id = :message AND (body <> '' OR payload->>'senderPersonId' = :subject))
+                     + (SELECT count(*) FROM realtime.outbox_events WHERE organization_id = :org AND event_type LIKE 'chat.%'
+                           AND (actor_person_id = CAST(:subject AS uuid) OR payload::text LIKE '%secret-%' OR actor_account_id = :actor))",
+                [':room' => $room, ':message' => $message, ':subject' => $subject, ':actor' => $user['accountId'], ':org' => $org],
+            )->queryScalar());
+        } finally {
+            $tx->rollBack();
+        }
+    }
+
+    public function testChatErasureWaitsForAnExplicitOwnershipDecisionAndRejectsWrongItems(): void
+    {
+        $org = $this->createOrg('erasure-owner');
+        $user = $this->createMember($org, 'Owner', 'core.admin');
+        $peer = $this->createMember($org, 'Peer', 'core.admin');
+        $room = $this->chat->createRoom($user['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$peer['personId']],
+        ])['id'];
+        $handler = $this->container->get(PersonalDataErasureHandlerRegistry::class)->forAction('chat.account', 'delete');
+        self::assertNotNull($handler);
+        $tx = $this->db->beginTransaction();
+        try {
+            $item = $this->erasureItem($user, 'chat.account');
+            foreach ([$peer['personId'], $user['personId']] as $person) {
+                try {
+                    $handler->execute($person, $person, 'delete', $item);
+                    self::fail('Erasure must check the case subject and protect a sole owner.');
+                } catch (\DomainException) {
+                    self::assertNull($handler->reconcile($item));
+                }
+            }
+            self::assertSame($user['personId'], $this->db->createCommand(
+                "SELECT person_id::text FROM chat.members WHERE room_id = :room AND role = 'owner'", [':room' => $room],
+            )->queryScalar());
+            $this->chat->transferOwnership($user['identity'], $org, $room, $peer['personId']);
+            self::assertSame('deleted', $handler->execute($user['personId'], $user['personId'], 'delete', $item));
+        } finally {
+            $tx->rollBack();
         }
     }
 

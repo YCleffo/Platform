@@ -355,6 +355,9 @@ final readonly class CallService
                 return ['call' => $call, 'events' => []];
             }
             $directory = $this->access->visibility->callParticipants($call['organization_id'], $call['room_id']);
+            if ($call['initiator_id'] === null) {
+                throw new \DomainException('An opening call requires its initiator.');
+            }
             $initiator = $call['members'][$call['initiator_id']];
             $allowed = in_array($initiator['account_id'], $directory[$call['initiator_id']]['accounts'] ?? [], true)
                 && $this->auth->sessionIsActiveFor($initiator['account_id'], $call['initiator_id'], (string) $initiator['session_id']);
@@ -414,7 +417,7 @@ final readonly class CallService
         $events = $this->realtime->publishBatch($specs);
         if ($recipients !== []) {
             $room = $call['room_id'];
-            $name = $directory[$call['initiator_id']]['name'] ?? '';
+            $name = $directory[$call['initiator_id'] ?? '']['name'] ?? '';
             $notifications = $this->notifications->notifyBatch(
                 organizationId: $call['organization_id'],
                 personIds: $recipients,
@@ -582,7 +585,7 @@ final readonly class CallService
             'group' => $call['group_call'],
             'state' => $call['state'],
             'revision' => $call['revision'],
-            'initiatorId' => isset($directory[$call['initiator_id']]) ? $call['initiator_id'] : null,
+            'initiatorId' => isset($directory[$call['initiator_id'] ?? '']) ? $call['initiator_id'] : null,
             'createdAt' => $call['created_at'],
             'ringUntil' => $call['ring_until'],
             'expired' => $call['expired'],
