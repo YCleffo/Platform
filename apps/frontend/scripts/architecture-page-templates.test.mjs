@@ -518,8 +518,9 @@ test('module styles do not patch shared UI internals', () => {
   );
 });
 
-test('module styles do not bypass tokens or transitions', () => {
-  const important = modules
+test('module and shared UI styles do not bypass tokens or transitions', () => {
+  const important = files
+    .filter((file) => file.name.startsWith('modules/') || file.name.startsWith('shared/ui/'))
     .filter(
       (file) =>
         (file.name.endsWith('.vue') || file.name.endsWith('.css')) && /!important/.test(file.text),

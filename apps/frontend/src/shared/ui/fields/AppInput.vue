@@ -720,10 +720,9 @@ input.app-input__native {
 }
 /* Style committed autofill values; Chromium owns the font of its suggestion preview. */
 .app-input__native:is(:autofill, :-webkit-autofill) {
-  -webkit-box-shadow: 0 0 0 1000px var(--surface) inset !important;
+  box-shadow: 0 0 0 1000px var(--surface) inset;
   -webkit-text-fill-color: var(--text-1);
   caret-color: var(--text-1);
-  font: inherit !important;
 }
 .app-input__native:disabled {
   color: var(--disabled-text);
