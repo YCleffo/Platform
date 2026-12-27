@@ -119,6 +119,7 @@ final class Platform12ChatRealtimeTest extends TestCase
             $messages,
             $afterCommit,
             $container->get(\App\Core\Audit\Application\AuditWriter::class),
+            $container->get(\App\Core\Internationalization\Application\TranslationService::class),
         );
         $discovery = new ChatDiscoveryService($this->db, $access, $this->educationPolicy);
         $this->chat = new ChatService($rooms, $messages, $messageQueries, $discovery, $container->get(CallService::class));
@@ -183,7 +184,7 @@ final class Platform12ChatRealtimeTest extends TestCase
     }
 
     /** @return array{personId: string, accountId: string, sessionId: string, identity: AuthenticatedIdentity} */
-    private function createMember(string $orgId, string $name, string $roleCode): array
+    private function createMember(string $orgId, string $name, string $roleCode, string $locale = 'en-US'): array
     {
         $personId = (string) $this->db->createCommand(
             "INSERT INTO core.persons (given_name, family_name, display_name) VALUES (:g, 'Test', :d) RETURNING id::text",
@@ -215,7 +216,7 @@ final class Platform12ChatRealtimeTest extends TestCase
             [':a' => $accountId, ':th' => $tokenHashHex],
         )->queryScalar();
 
-        $identity = new AuthenticatedIdentity($accountId, $personId, $sessionId, [], [], 'en-US', 'UTC');
+        $identity = new AuthenticatedIdentity($accountId, $personId, $sessionId, [], [], $locale, 'UTC');
         return ['personId' => $personId, 'accountId' => $accountId, 'sessionId' => $sessionId, 'identity' => $identity];
     }
 
@@ -2208,6 +2209,50 @@ final class Platform12ChatRealtimeTest extends TestCase
             [':org' => $org, ':count' => $count],
         )->queryColumn();
         $this->contactAccounts(array_values(array_map(static fn(mixed $id): string => (string) $id, $ids)));
+    }
+
+    public function testGeneratedRoomNamesUseTheCreatorLocaleAndNotificationsKeepTheStoredTitle(): void
+    {
+        foreach (['en-US' => ['Organization channel', 'Direct chat'], 'ru-RU' => ['Канал организации', 'Личный чат']] as $locale => $titles) {
+            $org = $this->createOrg('room-title');
+            $owner = $this->createMember($org, 'Owner', 'core.admin', $locale);
+            $peer = $this->createMember($org, 'Peer', 'core.admin', $locale === 'en-US' ? 'ru-RU' : 'en-US');
+            foreach (['organization' => $titles[0], 'direct' => $titles[1], 'group' => 'New message'] as $type => $expected) {
+                $room = $this->chat->createRoom($owner['identity'], $org, [
+                    'roomType' => $type, 'memberPersonIds' => [$peer['personId']],
+                    'title' => $type === 'group' ? $expected : '',
+                ]);
+                self::assertSame($expected, $this->db->createCommand(
+                    'SELECT title FROM chat.rooms WHERE id = :id',
+                    [':id' => $room['id']],
+                )->queryScalar());
+                $message = $this->chat->sendMessage($owner['identity'], $org, $room['id'], ['body' => 'Hello']);
+                self::assertSame($expected, $this->db->createCommand(
+                    'SELECT title FROM notifications.items WHERE message_id = :id AND person_id = :peer',
+                    [':id' => $message['id'], ':peer' => $peer['personId']],
+                )->queryScalar());
+            }
+        }
+    }
+
+    public function testMissingRoomDoesNotPublishOrBlockSubsequentMessages(): void
+    {
+        $org = $this->createOrg('missing-room');
+        $owner = $this->createMember($org, 'Owner', 'core.admin');
+        $peer = $this->createMember($org, 'Peer', 'core.admin');
+        $send = fn(string $room) => $this->chat->sendMessage($owner['identity'], $org, $room, ['body' => 'Hello', 'clientKey' => 'repeat']);
+        $this->expectCallFailure(404, 'room_not_found', fn() => $send($org));
+        $this->expectCallFailure(404, 'room_not_found', fn() => $send($org));
+        self::assertSame(0, (int) $this->db->createCommand(
+            'SELECT count(*) FROM realtime.outbox_events WHERE organization_id = :org',
+            [':org' => $org],
+        )->queryScalar());
+        $room = $this->chat->createRoom($owner['identity'], $org, ['roomType' => 'direct', 'recipientPersonId' => $peer['personId']]);
+        self::assertSame($send($room['id'])['id'], $send($room['id'])['id']);
+        self::assertSame(1, (int) $this->db->createCommand(
+            'SELECT count(*) FROM notifications.items WHERE organization_id = :org',
+            [':org' => $org],
+        )->queryScalar());
     }
 
     public function testOrganizationRoomIncludesAllEligibleContactsAcrossBatches(): void

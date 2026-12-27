@@ -61,17 +61,20 @@ final readonly class ChatAccess
         return $this->organizations->listFor($personId);
     }
 
-    /** Serialize room mutations with membership changes. The caller owns the transaction. */
-    public function lockRoom(string $organizationId, string $roomId): string
+    /**
+     * Serialize room mutations with membership changes. The caller owns the transaction.
+     * @return array{type: string, title: string}
+     */
+    public function lockRoom(string $organizationId, string $roomId): array
     {
-        $type = $this->db->createCommand(
-            'SELECT room_type FROM chat.rooms WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid) FOR UPDATE',
+        $room = $this->db->createCommand(
+            'SELECT room_type, title FROM chat.rooms WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid) FOR UPDATE',
             [':room' => $roomId, ':org' => $organizationId],
-        )->queryScalar();
-        if (!is_string($type)) {
+        )->queryOne();
+        if (!is_array($room)) {
             throw new HttpError(404, 'room_not_found');
         }
-        return $type;
+        return ['type' => (string) $room['room_type'], 'title' => (string) $room['title']];
     }
 
     /** @return array{role: string, canWrite: bool} */

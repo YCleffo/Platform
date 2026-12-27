@@ -571,6 +571,7 @@
                   },
                   "title": {
                     "type": "string",
+                    "description": "An empty or omitted title is generated in the creator's account language. Message notifications use the stored room title.",
                     "maxLength": 180
                   },
                   "description": {

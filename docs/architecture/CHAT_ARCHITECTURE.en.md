@@ -24,6 +24,8 @@ Presentation `chat.active_members` combines room membership, active organization
 
 ## Recording and Delivery
 
+If the creator omits the room title, Chat generates it in the creator’s account language. Message notifications use the stored room title. Switching languages does not rename existing rooms.
+
 Deleting a message for everyone clears the text, edit history, notification previews, message copies and quotes in Realtime events in one transaction. Other participants’ replies remain. Deleting a message for oneself hides it only from that participant.
 
 The Chat Engine records messages, reactions, archives, locks, and drafts in `chat.*`. Sending with a repeat `clientKey` returns the same UUID; a unique index `(room_id, sender_person_id, client_key)` and room locking protect against duplicates during repeated HTTP request delivery. Creating a room and recording the first message are performed in one transaction. Events are added to the existing outbox Realtime and become available after the transaction is committed.

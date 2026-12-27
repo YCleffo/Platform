@@ -7,6 +7,7 @@ namespace App\Chat\Application;
 use App\Core\Audit\Application\AuditWriter;
 use App\Core\Audit\Application\WriteAuditEventCommand;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Internationalization\Application\TranslationService;
 use App\Core\Rbac\Application\PermissionService;
 use App\Realtime\Application\RealtimeEvent;
 use App\Realtime\Application\RealtimeService;
@@ -28,6 +29,7 @@ final readonly class ChatRoomService
         private ChatMessageService $messages,
         private ChatAfterCommit $afterCommit,
         private AuditWriter $audit,
+        private TranslationService $translations,
     ) {}
 
     /**
@@ -332,7 +334,10 @@ final readonly class ChatRoomService
 
         $title = trim((string) ($input['title'] ?? ''));
         if ($title === '') {
-            $title = $roomType === 'organization' ? 'Organization channel' : 'Direct chat';
+            $title = $this->translations->forAccount(
+                $roomType === 'organization' ? 'chat.room.organization' : 'chat.room.direct',
+                $identity->locale,
+            );
         }
         $title = mb_substr($title, 0, 180);
         $description = mb_substr(trim((string) ($input['description'] ?? '')), 0, 10000);
@@ -602,7 +607,7 @@ final readonly class ChatRoomService
         $room = RealtimeService::assertUuid($roomId, 'roomId');
         $target = RealtimeService::assertUuid($targetPersonId, 'personId');
         $this->db->transaction(function () use ($identity, $org, $room, $person, $target): void {
-            $kind = $this->access->lockRoom($org, $room);
+            $kind = $this->access->lockRoom($org, $room)['type'];
             $member = $this->access->assertRoomMember($identity, $org, $room);
             if ($kind === 'direct' || $member['role'] !== 'owner' || $target === $person) {
                 throw new HttpError(403, 'cannot_update_member');
@@ -640,7 +645,7 @@ final readonly class ChatRoomService
             throw new HttpError(422, 'invalid_chat_member_role');
         }
         $this->db->transaction(function () use ($identity, $org, $room, $person, $target, $role): void {
-            $kind = $this->access->lockRoom($org, $room);
+            $kind = $this->access->lockRoom($org, $room)['type'];
             $member = $this->access->assertRoomMember($identity, $org, $room);
             if ($kind === 'direct' || $member['role'] !== 'owner' || $target === $person) {
                 throw new HttpError(403, 'cannot_update_member');
@@ -754,7 +759,7 @@ final readonly class ChatRoomService
             $actor,
             $deleteRoom,
         ): ?array {
-            $kind = $this->access->lockRoom($organizationId, $roomId);
+            $kind = $this->access->lockRoom($organizationId, $roomId)['type'];
             // Mandatory context revocations have no voluntary actor and must never restore access.
             $member = $actor === null ? null : $this->access->assertRoomMember($actor, $organizationId, $roomId);
             if ($deleteRoom) {

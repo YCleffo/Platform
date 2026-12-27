@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 return [
+    'chat.room.organization' => 'Канал организации',
+    'chat.room.direct' => 'Личный чат',
     'notifications.email.homework_published' => 'Опубликовано домашнее задание',
     'notifications.email.homework_deadline_changed' => 'Изменился срок сдачи домашнего задания',
     'notifications.email.homework_submitted' => 'Домашнее задание сдано',

@@ -82,7 +82,7 @@ final readonly class ChatMessageService
             $forwardedRoomId,
             $metadata,
         ): void {
-            $this->access->lockRoom($orgId, $rid);
+            $roomTitle = $this->access->lockRoom($orgId, $rid)['title'];
             $this->access->assertCanWrite($identity, $orgId, $rid);
             if ($clientKey !== null) {
                 $existing = $this->db->createCommand(
@@ -177,13 +177,6 @@ final readonly class ChatMessageService
                    AND (draft_text IS NOT NULL OR draft_reply_to_id IS NOT NULL)',
                 [':room' => $rid, ':person' => $personId],
             )->execute();
-
-            $roomMeta = $this->db->createCommand(
-                'SELECT title AS "roomTitle" FROM chat.rooms
-                 WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)',
-                [':room' => $rid, ':org' => $orgId],
-            )->queryScalar();
-            $roomTitle = is_string($roomMeta) && $roomMeta !== '' ? $roomMeta : 'New message';
 
             $peerRows = $this->db->createCommand(
                 'SELECT person_id::text, muted_until > clock_timestamp() AS muted

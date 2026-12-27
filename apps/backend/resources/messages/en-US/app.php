@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 return [
+    'chat.room.organization' => 'Organization channel',
+    'chat.room.direct' => 'Direct chat',
     'notifications.email.homework_published' => 'Homework published',
     'notifications.email.homework_deadline_changed' => 'Homework deadline changed',
     'notifications.email.homework_submitted' => 'Homework submitted',
