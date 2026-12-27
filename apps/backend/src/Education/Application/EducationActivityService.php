@@ -64,7 +64,7 @@ final readonly class EducationActivityService
         $definition = $this->store->activityDefinition($scope->organizationId, $canonicalCode)
             ?? throw new EducationError(404, 'not_found');
         $item = $this->runEngineCall(fn(): array => $this->engine()->bootstrapPluginActivity(
-            $this->identity($scope, $identity),
+            $identity ?? $scope->identity(),
             $scope->organizationId,
             $canonicalCode,
         ));
@@ -115,7 +115,7 @@ final readonly class EducationActivityService
         $configValue = array_key_exists('config', $input) ? $input['config'] : [];
         $config = ActivityCode::toCanonicalConfig($this->plugins(), $canonicalCode, is_array($configValue) ? $configValue : []);
 
-        $idObj = $this->identity($scope, $identity);
+        $idObj = $identity ?? $scope->identity();
         $item = $this->runEngineCall(fn(): array => $this->engine()->bootstrapPluginActivity($idObj, $scope->organizationId, $canonicalCode));
         $created = $this->runEngineCall(fn(): array => $this->engine()->assignActivity(
             $idObj,
@@ -252,7 +252,7 @@ final readonly class EducationActivityService
         unset($clientConfig['assessmentId'], $clientConfig['maxAttempts']);
 
         $assignmentId = isset($input['assignmentId']) ? Input::uuid($input['assignmentId']) : null;
-        $idObj = $this->identity($scope, $identity);
+        $idObj = $identity ?? $scope->identity();
 
         if ($assignmentId !== null) {
             $assigned = array_values(array_filter(
@@ -305,7 +305,7 @@ final readonly class EducationActivityService
             }
         }
 
-        $idObj = $this->identity($scope, $identity);
+        $idObj = $identity ?? $scope->identity();
         $current = $this->ownedEngineAttempt($scope, $attemptId, $idObj);
         $pluginCode = (string) ($current['pluginCode'] ?? '');
 
@@ -470,7 +470,7 @@ final readonly class EducationActivityService
         $this->access->assertResource($scope, 'attempt', $id);
         $state = $input['state'];
         $this->runEngineCall(fn(): array => $this->engine()->saveDraft(
-            $this->identity($scope, $identity),
+            $identity ?? $scope->identity(),
             $scope->organizationId,
             $id,
             [
@@ -488,7 +488,7 @@ final readonly class EducationActivityService
     {
         Input::only($input, []);
         $attempt = $this->runEngineCall(fn(): array => $this->engine()->invalidateAttempt(
-            $this->identity($scope, $identity),
+            $identity ?? $scope->identity(),
             $scope->organizationId,
             $id,
             'Revoked by teacher',
@@ -506,7 +506,7 @@ final readonly class EducationActivityService
     public function attemptView(Scope $scope, string $id, ?AuthenticatedIdentity $identity = null): array
     {
         $this->access->assertResource($scope, 'attempt', $id);
-        $attempt = $this->ownedEngineAttempt($scope, $id, $this->identity($scope, $identity));
+        $attempt = $this->ownedEngineAttempt($scope, $id, $identity ?? $scope->identity());
         if (in_array((string) ($attempt['state'] ?? ''), ['CANCELLED', 'INVALIDATED'], true)) {
             throw new EducationError(409, 'attempt_revoked');
         }
@@ -661,19 +661,6 @@ final readonly class EducationActivityService
     private function plugins(): ActivityPluginRegistry
     {
         return $this->pluginRegistry ?? throw new RuntimeException('ActivityPluginRegistry is required.');
-    }
-
-    private function identity(Scope $scope, ?AuthenticatedIdentity $identity = null): AuthenticatedIdentity
-    {
-        return $identity ?? new AuthenticatedIdentity(
-            $scope->actor(),
-            $scope->personId,
-            'scope',
-            [],
-            [],
-            $scope->locale,
-            $scope->timezone,
-        );
     }
 
     /**

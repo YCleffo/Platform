@@ -532,8 +532,14 @@ final readonly class ActivityAuthoringService
      * @param array<string, mixed> $input
      * @return array<string, mixed>
      */
-    public function assignActivity(AuthenticatedIdentity $identity, string $organizationId, string $activityId, array $input): array
-    {
+    public function assignActivity(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        string $activityId,
+        array $input,
+        bool $notify = true,
+        ?string $expectedPlugin = null,
+    ): array {
         $assignerId = $this->access->assertAccess($identity, $organizationId, 'activity.assign');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $aid = RealtimeService::assertUuid($activityId, 'activityId');
@@ -561,6 +567,7 @@ final readonly class ActivityAuthoringService
             $targetId,
             $aid,
             $assignerId,
+            $expectedPlugin,
             $opensAt,
             $dueAt,
             $allowLate,
@@ -568,6 +575,9 @@ final readonly class ActivityAuthoringService
         ): array {
             $this->access->lockLiveActivity($orgId, $aid, exclusive: false);
             $activity = $this->getActivity($identity, $orgId, $aid);
+            if ($expectedPlugin !== null && $expectedPlugin !== $activity['pluginCode']) {
+                throw new HttpError(422, 'activity_unavailable');
+            }
             if ($activity['status'] !== 'PUBLISHED') {
                 throw new HttpError(409, 'activity_not_published');
             }
@@ -606,7 +616,7 @@ final readonly class ActivityAuthoringService
 
         $rawActTitle = $activity['title'] ?? null;
         $title = is_string($rawActTitle) ? $rawActTitle : 'Activity';
-        $recipientPersonIds = $policy->resolveAssignmentRecipients($orgId, $targetType, $targetId, $assignerId);
+        $recipientPersonIds = $notify ? $policy->resolveAssignmentRecipients($orgId, $targetType, $targetId, $assignerId) : [];
 
         foreach (array_chunk(array_diff($recipientPersonIds, [$assignerId]), 250) as $recipients) {
             $this->notifications->notifyBatch(
@@ -638,7 +648,9 @@ final readonly class ActivityAuthoringService
             }
             $this->realtime->publishBatch($events);
         }
-        $this->realtime->relayCommittedPending(50);
+        if ($recipientPersonIds !== []) {
+            $this->realtime->relayCommittedPending(50);
+        }
 
         return [
             'id' => $assignmentId,
@@ -651,6 +663,30 @@ final readonly class ActivityAuthoringService
             'allowLate' => $allowLate,
             'notifiedCount' => count($recipientPersonIds),
         ];
+    }
+
+    /** @param array<string,string> $studentsByAssignment */
+    public function rescheduleStudentAssignments(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        array $studentsByAssignment,
+        ?string $dueAt,
+    ): void {
+        $this->access->assertAccess($identity, $organizationId, 'activity.assign');
+        $policy = $this->access->policy();
+        foreach (array_unique($studentsByAssignment) as $student) {
+            if (!$policy->canAssignTarget($identity, $organizationId, 'student', $student, creating: true)) {
+                throw new HttpError(403, 'assignment_target_forbidden');
+            }
+        }
+        $this->db->createCommand(
+            "UPDATE activity.assignments a SET due_at = CAST(:due AS timestamptz)
+             FROM jsonb_each_text(CAST(:targets AS jsonb)) t
+             WHERE a.organization_id = CAST(:org AS uuid) AND a.target_type = 'student'
+               AND a.id = t.key::uuid AND a.target_id = t.value::uuid
+               AND a.status = 'ACTIVE' AND a.revoked_at IS NULL",
+            [':org' => $organizationId, ':targets' => json_encode((object) $studentsByAssignment, JSON_THROW_ON_ERROR), ':due' => $dueAt],
+        )->execute();
     }
 
     /**

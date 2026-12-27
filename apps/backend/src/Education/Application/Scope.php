@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Education\Application;
 
+use App\Core\Auth\Application\AuthenticatedIdentity;
+
 final readonly class Scope
 {
     /** @param non-empty-string $timezone */
@@ -17,6 +19,11 @@ final readonly class Scope
         /** The authenticated actor remains distinct from a delegated record owner. */
         public ?string $actorAccountId = null,
     ) {}
+
+    public function identity(): AuthenticatedIdentity
+    {
+        return new AuthenticatedIdentity($this->actor(), $this->personId, 'scope', [], [], $this->locale, $this->timezone);
+    }
 
     public function actor(): string
     {

@@ -137,6 +137,11 @@ With `EDUCATION_ENABLED=1`, `EducationActivityDomainPolicy` combines Activity pe
 organization membership and the Education role. `HomeworkAttemptLinker` links the stored result to
 the homework assignment. With Education disabled the runtime uses `DefaultActivityDomainPolicy`.
 
+For homework, Education requests the built-in catalog entry or specifies a published assessment.
+`ActivityAuthoringService` checks access to the activity and student, creates the assignment and
+synchronizes the deadline. Education sends the publication notice. Submissions notify the assigner.
+Each regrade advances the attempt revision to update the journal.
+
 ## Adding a plugin
 
 Registration, exercise generation, and grading are described in the [plugin contract](ACTIVITY_PLUGIN_CONTRACT.en.md).

@@ -476,6 +476,42 @@ final class ActivityEngineTest extends ActivityEngineFixture
         )->queryScalar());
     }
 
+    public function testHomeworkUsesAnAuthorlessEntryInsteadOfTheOldestPublishedItem(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $org = $this->teacher->organizationId;
+        $private = $engine->createActivity($this->teacherIdentity($this->colleague), $org, [
+            'pluginCode' => 'platform-typing', 'title' => 'Private practice', 'visibility' => 'private',
+            'maxAttempts' => 1, 'publish' => true,
+        ]);
+        $homework = $this->publish(['type' => 'typing', 'activityConfig' => ['language' => 'en', 'timeLimitSeconds' => 15]]);
+        $recipient = $this->detail($homework['id'])['recipient'];
+        $id = $recipient['activityId'];
+        self::assertNotSame($private['id'], $id);
+        self::assertSame(['author_person_id' => null, 'author_account_id' => null], $this->db->createCommand(
+            'SELECT author_person_id, author_account_id FROM activity.items WHERE id = CAST(:id AS uuid)',
+            [':id' => $id],
+        )->queryOne());
+        self::assertSame($id, $this->detail($homework['id'], $this->peer['scope'])['recipient']['activityId']);
+        self::assertSame($id, $engine->bootstrapTypingActivity($this->teacherIdentity(), $org)['id']);
+
+        $this->homework->write('update', $this->teacher, ['version' => $homework['version'], 'dueAt' => null], $homework['id']);
+        $assignments = $this->db->createCommand(
+            'SELECT due_at, assigned_by_person_id::text AS author FROM activity.assignments
+             WHERE organization_id = CAST(:org AS uuid) AND activity_id = CAST(:id AS uuid)',
+            [':org' => $org, ':id' => $id],
+        )->queryAll();
+        self::assertCount(2, $assignments);
+        foreach ($assignments as $assigned) {
+            self::assertNull($assigned['due_at']);
+            self::assertSame($this->teacher->personId, $assigned['author']);
+        }
+        self::assertSame(0, (int) $this->db->createCommand(
+            "SELECT count(*) FROM notifications.items WHERE organization_id = CAST(:org AS uuid) AND kind = 'activity_assigned'",
+            [':org' => $org],
+        )->queryScalar(), 'Homework already sends its own publication notification.');
+    }
+
     public function testCanonicalSubmissionRetriesTheSameRequest(): void
     {
         $started = $this->startActivity();

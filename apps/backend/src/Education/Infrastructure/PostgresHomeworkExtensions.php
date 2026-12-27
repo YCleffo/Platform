@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
+use App\Activity\Application\ActivityAuthoringService;
+use App\Activity\Application\ActivityPluginCatalogService;
 use App\Activity\Application\ActivityPluginRegistry;
 use App\Activity\Application\ActivityPluginAvailability;
 use App\Activity\Application\ActivityPayload;
@@ -27,6 +29,8 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         private NotificationsService $notifications,
         private AccountRepository $accounts,
         private ActivityPluginAvailability $availability,
+        private ActivityPluginCatalogService $catalog,
+        private ActivityAuthoringService $authoring,
     ) {}
 
     public function validateSubmission(Scope $scope, array $assignment, array $submission): ?string
@@ -176,14 +180,16 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
                 $filter = ' AND r.student_id = ANY(CAST(:students AS uuid[]))';
                 $params[':students'] = '{' . implode(',', $filterStudents) . '}';
             }
+            $activity = null;
             foreach ($this->db->createCommand(
-                'SELECT r.id::text,r.student_id::text,r.person_id::text,s.owner_account_id::text
-                 FROM education.homework_recipients r JOIN education.students s ON s.id=r.student_id
+                'SELECT r.id::text,r.student_id::text,r.person_id::text,r.activity_assignment_id
+                 FROM education.homework_recipients r
                  WHERE r.assignment_id=CAST(:id AS uuid) AND r.organization_id=CAST(:org AS uuid)' . $filter,
                 $params,
             )->queryAll() as $recipient) {
-                if (in_array($assignment['type'], ['typing', 'activity'], true)) {
-                    $this->activityAssignment($scope, $assignment, $recipient);
+                if ($recipient['activity_assignment_id'] === null && in_array($assignment['type'], ['typing', 'activity'], true)) {
+                    $activity ??= $this->resolveActivity($scope, $assignment);
+                    $this->activityAssignment($scope, $assignment, $recipient, $activity);
                 }
                 $this->notify(
                     $scope,
@@ -197,17 +203,22 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         }
         $this->parents->homework($scope, $event, $assignment, $submission, $addedStudentIds);
         if ($event === 'deadline_changed') {
-            $this->db->createCommand(
-                'UPDATE activity.assignments a SET due_at=CAST(:due AS timestamptz)
-                 FROM education.homework_recipients r WHERE r.activity_assignment_id=a.id AND r.assignment_id=CAST(:id AS uuid)
-                 AND r.organization_id=CAST(:org AS uuid)',
-                [':due' => $assignment['dueAt'], ':id' => $id, ':org' => $scope->organizationId],
-            )->execute();
-            foreach ($this->db->createCommand(
-                'SELECT person_id::text FROM education.homework_recipients WHERE assignment_id=CAST(:id AS uuid)
+            $recipients = $this->db->createCommand(
+                'SELECT person_id::text, activity_assignment_id::text, student_id::text
+                 FROM education.homework_recipients WHERE assignment_id=CAST(:id AS uuid)
                  AND organization_id=CAST(:org AS uuid)',
                 [':id' => $id, ':org' => $scope->organizationId],
-            )->queryAll() as $r) {
+            )->queryAll();
+            $targets = [];
+            foreach ($recipients as $r) {
+                if (is_string($r['activity_assignment_id'])) {
+                    $targets[$r['activity_assignment_id']] = (string) $r['student_id'];
+                }
+            }
+            if ($targets !== []) {
+                $this->authoring->rescheduleStudentAssignments($scope->identity(), $scope->organizationId, $targets, $assignment['dueAt']);
+            }
+            foreach ($recipients as $r) {
                 $this->notify(
                     $scope,
                     (string) $r['person_id'],
@@ -266,156 +277,47 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         }
     }
 
-    private function activityAssignment(Scope $scope, array $assignment, array $recipient): void
+    /** @return array{id:string,config:array<string,mixed>} */
+    private function resolveActivity(Scope $scope, array $assignment): array
     {
-        $existing = $this->db->createCommand(
-            'SELECT activity_assignment_id FROM education.homework_recipients WHERE id=CAST(:id AS uuid)',
-            [':id' => $recipient['id']],
-        )->queryScalar();
-        if ($existing !== null && $existing !== false) {
-            return;
-        }
-
         $code = (string) $assignment['activityCode'];
         if (!$this->activityPlugins->has($code)) {
             throw new EducationError(422, 'activity_unavailable');
         }
         $rawConfig = ActivityPayload::assoc($assignment['activityConfig'] ?? null);
         $canonicalConfig = ActivityCode::toCanonicalConfig($this->activityPlugins, $code, $rawConfig, false);
-        $targetActivity = $this->resolveOrCreateCanonicalActivity($scope, $code, $canonicalConfig);
-
-        $override = $canonicalConfig;
-        unset($override['assessmentId'], $override['maxAttempts']);
-        if ($code === 'platform-typing' && !isset($override['minAccuracy'])) {
-            $override['minAccuracy'] = 0;
+        $identity = $scope->identity();
+        $org = $scope->organizationId;
+        $target = $canonicalConfig['assessmentId'] ?? null;
+        if (!is_string($target)) {
+            $target = (string) $this->catalog->bootstrapPluginActivity($identity, $org, $code)['id'];
         }
-        if ($code === 'platform-logic' && !isset($override['minAccuracy'])) {
-            $override['minAccuracy'] = 0;
+        unset($canonicalConfig['assessmentId'], $canonicalConfig['maxAttempts']);
+        if (in_array($code, ['platform-typing', 'platform-logic'], true)) {
+            $canonicalConfig['minAccuracy'] ??= 0;
         }
 
-        $assignmentId = (string) $this->db->createCommand(
-            "INSERT INTO activity.assignments (
-                organization_id, activity_id, version_id, assigned_by_person_id,
-                target_type, target_id, due_at, allow_late, config_override, status
-             ) VALUES (
-                CAST(:org AS uuid), CAST(:aid AS uuid), CAST(:vid AS uuid), CAST(:person AS uuid),
-                'student', CAST(:student AS uuid), CAST(:due AS timestamptz), :late, CAST(:override AS jsonb), 'ACTIVE'
-             ) RETURNING id::text",
-            [
-                ':org' => $scope->organizationId,
-                ':aid' => $targetActivity['itemId'],
-                ':vid' => $targetActivity['versionId'],
-                ':person' => $scope->personId,
-                ':student' => (string) $recipient['student_id'],
-                ':due' => $assignment['dueAt'],
-                // Homework deadline enforcement lives in HomeworkService / HomeworkActivityService (uses injected ClockInterface).
-                ':late' => 'true',
-                ':override' => $override === [] ? '{}' : json_encode($override, JSON_THROW_ON_ERROR),
-            ],
-        )->queryScalar();
-
-        $this->db->createCommand(
-            'UPDATE education.homework_recipients SET activity_assignment_id=CAST(:activity AS uuid) WHERE id=CAST(:id AS uuid)',
-            [':activity' => $assignmentId, ':id' => $recipient['id']],
-        )->execute();
+        return ['id' => $target, 'config' => $canonicalConfig];
     }
 
-    /**
-     * Resolves an existing published activity item + active version for a homework plugin,
-     * creating an org catalog item cleanly if not yet bootstrapped.
-     *
-     * @param array<string, mixed> $config
-     * @return array{itemId: string, versionId: string}
-     */
-    private function resolveOrCreateCanonicalActivity(Scope $scope, string $pluginCode, array $config): array
+    /** @param array{id:string,config:array<string,mixed>} $activity */
+    private function activityAssignment(Scope $scope, array $assignment, array $recipient, array $activity): void
     {
-        if ($pluginCode === 'platform-assessment' && isset($config['assessmentId']) && is_string($config['assessmentId'])) {
-            $explicit = $this->db->createCommand(
-                "SELECT id::text AS \"itemId\", active_version_id::text AS \"versionId\"
-                 FROM activity.items
-                 WHERE id = CAST(:id AS uuid)
-                   AND organization_id = CAST(:org AS uuid)
-                   AND plugin_code = 'platform-assessment'
-                   AND active_version_id IS NOT NULL
-                   AND deleted_at IS NULL
-                 LIMIT 1",
-                [':id' => $config['assessmentId'], ':org' => $scope->organizationId],
-            )->queryOne();
-            if (!is_array($explicit)) {
-                throw new EducationError(422, 'activity_unavailable');
-            }
-
-            return ['itemId' => (string) $explicit['itemId'], 'versionId' => (string) $explicit['versionId']];
-        }
-
-        $row = $this->db->createCommand(
-            "SELECT i.id::text AS \"itemId\",
-                    COALESCE(i.active_version_id, v.id)::text AS \"versionId\"
-             FROM activity.items i
-             LEFT JOIN LATERAL (
-                 SELECT id FROM activity.versions WHERE activity_id = i.id ORDER BY version_number DESC LIMIT 1
-             ) v ON true
-             WHERE i.organization_id = CAST(:org AS uuid)
-               AND i.plugin_code = :code
-               AND i.status = 'PUBLISHED'
-               AND i.deleted_at IS NULL
-             ORDER BY i.created_at ASC
-             LIMIT 1",
-            [':org' => $scope->organizationId, ':code' => $pluginCode],
-        )->queryOne();
-
-        if (is_array($row) && is_string($row['versionId'] ?? null) && $row['versionId'] !== '') {
-            return ['itemId' => (string) $row['itemId'], 'versionId' => (string) $row['versionId']];
-        }
-
-        $plugin = $this->activityPlugins->get($pluginCode);
-        $defaultCfg = $plugin->defaultConfig();
-        $defaultCfg['revealAnswersPolicy'] = 'immediate';
-        $title = $pluginCode === 'platform-typing' ? 'Typing Arena' : $plugin->title();
-
-        $itemId = is_array($row) && is_string($row['itemId'] ?? null) && $row['itemId'] !== ''
-            ? (string) $row['itemId']
-            : (string) $this->db->createCommand(
-                "INSERT INTO activity.items (
-                    organization_id, plugin_code, author_person_id, author_account_id,
-                    title, description, status, visibility, tags
-                 ) VALUES (
-                    CAST(:org AS uuid), :code, CAST(:person AS uuid), CAST(:account AS uuid),
-                    :title, :descr, 'PUBLISHED', 'public_catalog', '[]'::jsonb
-                 ) RETURNING id::text",
-                [
-                    ':org' => $scope->organizationId,
-                    ':code' => $pluginCode,
-                    ':person' => $scope->personId,
-                    ':account' => $scope->actor(),
-                    ':title' => $title,
-                    ':descr' => 'Canonical ' . $plugin->title() . ' activity',
-                ],
-            )->queryScalar();
-
-        $verId = (string) $this->db->createCommand(
-            "INSERT INTO activity.versions (
-                activity_id, version_number, title, instructions, config, content,
-                time_limit_seconds, max_attempts, passing_score_percent, grading_policy, reveal_answers_policy, auto_publish_results, created_by_person_id
-             ) VALUES (
-                CAST(:aid AS uuid), 1, :title, '', CAST(:cfg AS jsonb), '{}'::jsonb,
-                :timeLimit, 0, 65, 'highest', 'immediate', true, CAST(:person AS uuid)
-             ) RETURNING id::text",
-            [
-                ':aid' => $itemId,
-                ':title' => $title,
-                ':cfg' => json_encode($defaultCfg, JSON_THROW_ON_ERROR),
-                ':timeLimit' => isset($defaultCfg['timeLimitSeconds']) && is_int($defaultCfg['timeLimitSeconds']) ? $defaultCfg['timeLimitSeconds'] : null,
-                ':person' => $scope->personId,
-            ],
-        )->queryScalar();
+        // Homework owns deadline enforcement and sends its own publication notice.
+        $org = $scope->organizationId;
+        $assigned = $this->authoring->assignActivity($scope->identity(), $org, $activity['id'], [
+            'targetType' => 'student',
+            'targetId' => $recipient['student_id'],
+            'dueAt' => $assignment['dueAt'],
+            'allowLate' => true,
+            'configOverride' => $activity['config'],
+        ], notify: false, expectedPlugin: (string) $assignment['activityCode']);
 
         $this->db->createCommand(
-            'UPDATE activity.items SET active_version_id = CAST(:vid AS uuid) WHERE id = CAST(:aid AS uuid)',
-            [':vid' => $verId, ':aid' => $itemId],
+            'UPDATE education.homework_recipients SET activity_assignment_id=CAST(:activity AS uuid)
+             WHERE id=CAST(:id AS uuid) AND organization_id=CAST(:org AS uuid)',
+            [':activity' => $assigned['id'], ':id' => $recipient['id'], ':org' => $org],
         )->execute();
-
-        return ['itemId' => $itemId, 'versionId' => $verId];
     }
 
     private function files(string $where, array $params): array
