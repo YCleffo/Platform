@@ -215,7 +215,7 @@ final readonly class S3Objects
 
     public static function objectKey(string $key): string
     {
-        if (preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/Di', $key) !== 1) {
+        if (!\App\Api\Shared\Uuid::isAny($key)) {
             throw new StorageError(422, 'invalid_input');
         }
         return 'objects/' . strtolower($key);

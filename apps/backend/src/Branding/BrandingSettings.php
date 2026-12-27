@@ -66,7 +66,7 @@ final readonly class BrandingSettings
 
     public static function uuid(mixed $value): bool
     {
-        return is_string($value) && preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/Di', $value) === 1;
+        return is_string($value) && \App\Api\Shared\Uuid::isAny($value);
     }
 
     private static function validName(string $name): bool

@@ -628,7 +628,7 @@ final readonly class StorageTransferService
 
     private static function uuid(mixed $value): string
     {
-        if (!is_string($value) || preg_match('/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/Di', $value) !== 1) {
+        if (!is_string($value) || !\App\Api\Shared\Uuid::isAny($value)) {
             throw new StorageError(422, 'invalid_input');
         }
         return $value;

@@ -82,7 +82,7 @@ final readonly class S3StorageFileAdapter implements StorageObjectAdapter
     {
         foreach ($this->objects->objectsBefore($this->config->bucketStorage, 'objects/', $cutoff) as $object) {
             $key = substr($object['key'], strlen('objects/'));
-            if (preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/Di', $key) === 1) {
+            if (\App\Api\Shared\Uuid::isAny($key)) {
                 yield $key;
             }
         }
