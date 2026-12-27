@@ -18,6 +18,33 @@ final class AchievementTest extends ActivityEngineFixture
         $this->achievements = $this->container->get(AchievementService::class);
     }
 
+    public function testProgressFiltersAllAttemptsBeforeLimitingHistory(): void
+    {
+        $first = $this->finishTyping(25);
+        $this->db->createCommand(
+            "INSERT INTO activity.attempts(organization_id,activity_id,version_id,participant_person_id,participant_account_id,
+                                          state,started_at,submitted_at,evaluated_at,results_published_at,evaluation)
+             SELECT organization_id,activity_id,version_id,participant_person_id,participant_account_id,
+                    'EVALUATED',now(),now(),now() + n * interval '1 second',now(),
+                    jsonb_build_object('metrics',jsonb_build_object('wpm',1,'accuracy',50))
+             FROM activity.attempts CROSS JOIN generate_series(1,502) n WHERE id=CAST(:id AS uuid)",
+            [':id' => $first['attemptId']],
+        )->execute();
+        $progress = fn(?callable $allowed) => $this->achievements->progressForStudent(
+            $this->teacher->organizationId, $this->learner['id'], allowed: $allowed,
+        );
+        $all = $progress(null);
+        self::assertSame(503, $all['typing']['attempts']);
+        self::assertCount(500, $all['typing']['history']);
+        self::assertTrue($all['historyTruncated']);
+        self::assertSame(50.1, $all['typing']['averageAccuracy']);
+        self::assertGreaterThan(1, $all['typing']['bestWpm']);
+        $onlyFirst = $progress(fn(string $type, string $id): bool => $id === $first['attemptId']);
+        self::assertSame(1, $onlyFirst['typing']['attempts']);
+        self::assertFalse($onlyFirst['historyTruncated']);
+        self::assertSame($first['attemptId'], $onlyFirst['typing']['history'][0]['attemptId']);
+    }
+
     public function testSixRulesAreServerConfirmedReplaySafeAndReadScoped(): void
     {
         self::assertSame([], $this->activeCodes());

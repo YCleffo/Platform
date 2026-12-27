@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Education\Application;
 
+use App\Activity\Application\ActivityOverview;
 use App\Activity\Application\ActivityPayload;
 use App\Activity\Application\ActivityPluginAvailability;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -15,6 +16,7 @@ final readonly class AchievementService
         private ConnectionInterface $db,
         private ActivityResultView $results,
         private ActivityPluginAvailability $activityPlugins,
+        private ActivityOverview $overview,
     ) {}
 
     public function recordAttempt(Scope $scope, string $attemptId): void
@@ -372,40 +374,11 @@ final readonly class AchievementService
      */
     public function progressForStudent(string $organizationId, string $studentId, ?string $from = null, ?string $to = null, ?string $activity = null, ?callable $allowed = null): array
     {
-        $params = [':org' => $organizationId, ':student' => $studentId];
-        $params[':plugins'] = json_encode($this->activityPlugins->enabledCodes($organizationId), JSON_THROW_ON_ERROR);
-        $where = 'a.organization_id=CAST(:org AS uuid) AND s.id=CAST(:student AS uuid)
-            AND i.plugin_code IN (SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb)))
-            AND a.state IN (\'EVALUATED\',\'COMPLETED\') AND a.results_published_at IS NOT NULL';
-        if ($from !== null) {
-            $where .= ' AND COALESCE(a.evaluated_at,a.submitted_at,a.updated_at)>=CAST(:from AS timestamptz)';
-            $params[':from'] = $from;
-        }
-        if ($to !== null) {
-            $where .= ' AND COALESCE(a.evaluated_at,a.submitted_at,a.updated_at)<CAST(:to AS timestamptz)';
-            $params[':to'] = $to;
-        }
-        if ($activity !== null) {
-            $where .= ' AND i.plugin_code=:code';
-            $params[':code'] = $activity;
-        }
-        $rows = $this->db->createCommand(
-            'SELECT a.id::text AS "attemptId",
-                       COALESCE(a.evaluated_at,a.submitted_at,a.updated_at)::text AS "createdAt",
-                       a.assignment_id::text AS "assignmentId",
-                       i.plugin_code AS code,
-                       a.runtime_config AS config,
-                       (a.evaluation->\'metrics\') AS metrics,
-                       a.raw_score::float AS "rawScore",
-                       a.percentage::float AS percentage,
-                       a.passed
-                FROM activity.attempts a
-                JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id
-                JOIN education.students s ON s.person_id=a.participant_person_id AND s.organization_id=a.organization_id
-                WHERE ' . $where . '
-                ORDER BY "createdAt" DESC, "attemptId" DESC LIMIT 501',
-            $params,
-        )->queryAll();
+        $person = $this->db->createCommand(
+            'SELECT person_id::text FROM education.students WHERE id=CAST(:student AS uuid) AND organization_id=CAST(:org AS uuid)',
+            [':student' => $studentId, ':org' => $organizationId],
+        )->queryScalar();
+        $rows = is_string($person) ? $this->overview->publishedMetrics($organizationId, $person, $from, $to, $activity) : [];
 
         $typing = [];
         $logic = [];
@@ -415,7 +388,6 @@ final readonly class AchievementService
         $bestWpm = null;
         $bestScore = null;
         $accuracySum = 0.0;
-        $retained = 0;
         $total = 0;
 
         foreach ($rows as $row) {
@@ -423,7 +395,6 @@ final readonly class AchievementService
                 continue;
             }
             $metrics = Input::json($row['metrics']);
-            $config = Input::json($row['config']);
             if ($row['code'] === 'platform-typing' && $metrics !== []) {
                 $metrics['typedCharacters'] = (int) ($metrics['typedCharacters'] ?? $metrics['totalTypedChars'] ?? 0);
                 $metrics['durationSeconds'] = (int) ($metrics['durationSeconds'] ?? round((float) ($metrics['elapsedSeconds'] ?? 0)));
@@ -437,8 +408,22 @@ final readonly class AchievementService
             if ($metrics === []) {
                 continue;
             }
+            if ($row['code'] === 'platform-typing') {
+                $typingCount++;
+                $bestWpm = max($bestWpm ?? 0.0, (float) ($metrics['wpm'] ?? 0));
+                $accuracySum += (float) ($metrics['accuracy'] ?? 0);
+            } elseif ($row['code'] === 'platform-logic') {
+                $logicCount++;
+                $bestScore = max($bestScore ?? 0, (int) ($metrics['score'] ?? 0));
+            }
+            if (is_string($row['assignmentId']) && ($metrics['passed'] ?? false)) {
+                $assignments[$row['assignmentId']] = true;
+            }
+            if (!in_array($row['code'], ['platform-typing', 'platform-logic'], true) || ++$total > 500) {
+                continue;
+            }
+            $config = Input::json($row['config']);
             unset($metrics['rounds']);
-            $total++;
             $item = [
                 'attemptId' => $row['attemptId'],
                 'createdAt' => (new \DateTimeImmutable((string) $row['createdAt']))->format(DATE_ATOM),
@@ -447,23 +432,9 @@ final readonly class AchievementService
                 ...$metrics,
             ];
             if ($row['code'] === 'platform-typing') {
-                $typingCount++;
-                $bestWpm = max($bestWpm ?? 0.0, (float) ($metrics['wpm'] ?? 0));
-                $accuracySum += (float) ($metrics['accuracy'] ?? 0);
-                if ($retained < 500) {
-                    $typing[] = $item;
-                    $retained++;
-                }
-            } elseif ($row['code'] === 'platform-logic') {
-                $logicCount++;
-                $bestScore = max($bestScore ?? 0, (int) ($metrics['score'] ?? 0));
-                if ($retained < 500) {
-                    $logic[] = $item;
-                    $retained++;
-                }
-            }
-            if (is_string($row['assignmentId']) && ($metrics['passed'] ?? false)) {
-                $assignments[$row['assignmentId']] = true;
+                $typing[] = $item;
+            } else {
+                $logic[] = $item;
             }
         }
 

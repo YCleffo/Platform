@@ -379,6 +379,23 @@ final readonly class EducationAccess
             && $this->resourceAllowed($scope->studentPersonId, $type, $id);
     }
 
+    /**
+     * Resolve the same blocks for the entire progress report without a query per attempt.
+     * @param non-empty-list<string> $people
+     * @return \Closure(string,string):bool
+     */
+    public function progressFilter(array $people): \Closure
+    {
+        $blocked = [];
+        foreach (['attempt', 'homework'] as $type) {
+            $excluded = $this->privacy->excludedResources($people, 'education.' . $type, 'education');
+            if ($excluded !== null) {
+                $blocked[$type] = array_fill_keys($excluded, true);
+            }
+        }
+        return static fn(string $type, string $id): bool => isset($blocked[$type]) && !isset($blocked[$type][$id]);
+    }
+
     public function resourceAllowed(string $personId, string $type, string $id): bool
     {
         return $this->privacy->allowed($personId, 'education.' . $type, $id, 'education');

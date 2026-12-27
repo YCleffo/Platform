@@ -601,7 +601,7 @@ final readonly class EducationActivityService
     {
         [$from, $to, $start, $end, $code] = $this->activityRange($scope, $query);
         /** @var array<string,mixed> $progress */
-        $progress = $this->achievements?->progressForStudent($scope->organizationId, (string) $scope->studentId, $start, $end, $code, fn(string $type, string $resource): bool => $this->access->resourceAllowed($scope->personId, $type, $resource)) ?? [];
+        $progress = $this->achievements?->progressForStudent($scope->organizationId, (string) $scope->studentId, $start, $end, $code, $this->access->progressFilter([$scope->personId])) ?? [];
         return [...$progress, 'from' => $from, 'to' => $to];
     }
 
@@ -617,7 +617,7 @@ final readonly class EducationActivityService
         foreach (EducationPage::namedPeople($this->access, $scope, $page['items']) as $student) {
             $studentId = (string) $student['id'];
             $personId = (string) $student['personId'];
-            $items[] = ['studentId' => $studentId, 'name' => $student['name'], ...($this->achievements?->progressForStudent($scope->organizationId, $studentId, $start, $end, $code, fn(string $type, string $resource): bool => $this->access->resourceAllowed($personId, $type, $resource) && $this->access->resourceAllowed($scope->personId, $type, $resource)) ?? [])];
+            $items[] = ['studentId' => $studentId, 'name' => $student['name'], ...($this->achievements?->progressForStudent($scope->organizationId, $studentId, $start, $end, $code, $this->access->progressFilter([$personId, $scope->personId])) ?? [])];
         }
         $page['items'] = $items;
         return [...$page, 'from' => $from, 'to' => $to];

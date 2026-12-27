@@ -77,6 +77,53 @@ final readonly class ActivityOverview
     }
 
     /** @return \Generator<int, array<string, mixed>> */
+    public function publishedMetrics(
+        string $organizationId,
+        string $personId,
+        ?string $from,
+        ?string $to,
+        ?string $activity,
+    ): \Generator {
+        $params = [':org' => $organizationId, ':person' => $personId];
+        $params[':plugins'] = json_encode($this->access->availability->enabledCodes($organizationId), JSON_THROW_ON_ERROR);
+        $where = 'a.organization_id=CAST(:org AS uuid) AND a.participant_person_id=CAST(:person AS uuid)
+            AND i.plugin_code IN (SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb)))
+            AND a.state IN (\'EVALUATED\',\'COMPLETED\') AND a.results_published_at IS NOT NULL';
+        if ($from !== null) {
+            $where .= ' AND COALESCE(a.evaluated_at,a.submitted_at,a.updated_at)>=CAST(:from AS timestamptz)';
+            $params[':from'] = $from;
+        }
+        if ($to !== null) {
+            $where .= ' AND COALESCE(a.evaluated_at,a.submitted_at,a.updated_at)<CAST(:to AS timestamptz)';
+            $params[':to'] = $to;
+        }
+        if ($activity !== null) {
+            $where .= ' AND i.plugin_code=:code';
+            $params[':code'] = $activity;
+        }
+        $rows = $this->db->createCommand(
+            'SELECT a.id::text AS "attemptId",
+                       COALESCE(a.evaluated_at,a.submitted_at,a.updated_at)::text AS "createdAt",
+                       a.assignment_id::text AS "assignmentId",
+                       i.plugin_code AS code,
+                       a.runtime_config AS config,
+                       (a.evaluation->\'metrics\') AS metrics,
+                       a.raw_score::float AS "rawScore",
+                       a.percentage::float AS percentage,
+                       a.passed
+                FROM activity.attempts a
+                JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id
+                WHERE ' . $where . '
+                ORDER BY COALESCE(a.evaluated_at,a.submitted_at,a.updated_at) DESC, a.id DESC',
+            $params,
+        )->query();
+        /** @var array<string, mixed> $row */
+        foreach ($rows as $row) {
+            yield $row;
+        }
+    }
+
+    /** @return \Generator<int, array<string, mixed>> */
     public function publishedResults(string $organizationId, string $personId): \Generator
     {
         $rows = $this->db->createCommand(<<<'SQL'
