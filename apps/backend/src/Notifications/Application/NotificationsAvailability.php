@@ -12,14 +12,37 @@ final readonly class NotificationsAvailability
 {
     public function __construct(private ConnectionInterface $db, private ModuleRepository $modules) {}
 
+    /** Whether the module works for anyone here; a partial rollout is decided by {@see allows()} for each recipient. */
     public function enabled(): bool
     {
-        return $this->modules->findByCode('notifications')?->enabled === true;
+        return $this->modules->accountFilter('notifications') !== null;
     }
 
-    public function assertEnabled(): void
+    public function allows(string $accountId, string $organizationId): bool
     {
-        if (!$this->enabled()) {
+        $available = $this->modules->accountFilter('notifications');
+        return $available !== null && $available($accountId, $organizationId);
+    }
+
+    /**
+     * @param array<string, list<string>> $accounts account IDs by person
+     * @return array<string, list<string>>
+     */
+    public function allowedAccounts(array $accounts, string $organizationId): array
+    {
+        $available = $this->modules->accountFilter('notifications');
+        if ($available === null) {
+            return [];
+        }
+        return array_filter(array_map(
+            static fn(array $ids): array => array_values(array_filter($ids, static fn(string $id): bool => $available($id, $organizationId))),
+            $accounts,
+        ));
+    }
+
+    public function assertEnabled(string $accountId, string $organizationId): void
+    {
+        if (!$this->allows($accountId, $organizationId)) {
             throw new HttpError(404, 'module_unavailable');
         }
     }

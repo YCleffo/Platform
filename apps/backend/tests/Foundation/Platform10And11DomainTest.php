@@ -1006,6 +1006,7 @@ final class Platform10And11DomainTest extends TestCase
         $modules->method('findByCode')->with($code)->willReturn(
             new ModuleView(self::ORG_ID, $code, ucfirst($code), null, '1', 1, true, '2026-01-01', '2026-01-01', null),
         );
+        $modules->method('accountFilter')->with($code)->willReturn(static fn(): bool => true);
         return $modules;
     }
 

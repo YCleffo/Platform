@@ -2285,6 +2285,32 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
+    public function testNotificationRolloutIsDecidedForTheRecipientNotTheSender(): void
+    {
+        $org = $this->createOrg('notification-pilot');
+        $pilot = $this->createMember($org, 'Pilot', 'core.admin');
+        $outside = $this->createMember($org, 'Outside', 'core.admin');
+        $transaction = $this->db->beginTransaction();
+        try {
+            $this->db->createCommand(
+                "INSERT INTO core.feature_flags (code, enabled, rollout_percent, config)
+                 VALUES ('module.notifications', true, 0, CAST(:config AS jsonb))",
+                [':config' => json_encode(['users' => [$pilot['accountId'] => true]], JSON_THROW_ON_ERROR)],
+            )->execute();
+            // No request is open here, exactly as in the scheduler and other background tasks.
+            $request = new NotificationRequest(kind: 'system_notice', category: 'system', title: 'Rollout', body: '');
+            $this->notifications->notifyBatch($org, [$pilot['personId'], $outside['personId']], $request);
+            self::assertSame([$pilot['personId']], $this->db->createCommand(
+                'SELECT person_id::text FROM notifications.items WHERE organization_id = CAST(:org AS uuid)',
+                [':org' => $org],
+            )->queryColumn());
+            self::assertNotNull($this->notifications->notify($org, $pilot['personId'], $request));
+            self::assertNull($this->notifications->notify($org, $outside['personId'], $request));
+        } finally {
+            $transaction->rollBack();
+        }
+    }
+
     public function testScopedModulesApplyToSubscriptionsOpenSocketsAndReplay(): void
     {
         $org = $this->createOrg('scoped-switches');

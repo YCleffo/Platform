@@ -31,7 +31,7 @@ final readonly class BillingNotificationRecipientAction
         $organization = $route->getArgument('organizationId');
         $revoke = $request->getMethod() === 'DELETE';
         $status = $request->getMethod() === 'GET';
-        if (!$availability->enabled() || (!$status && !is_string($binding)) || !is_string($organization)) {
+        if ((!$status && !is_string($binding)) || !is_string($organization) || !$availability->allows($identity->accountId, $organization)) {
             return $responses->notFound();
         }
         try {

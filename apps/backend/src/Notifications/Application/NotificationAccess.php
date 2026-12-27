@@ -53,7 +53,7 @@ final readonly class NotificationAccess
 
     public function assertAccess(AuthenticatedIdentity $identity, string $organizationId): string
     {
-        $this->availability->assertEnabled();
+        $this->availability->assertEnabled($identity->accountId, $organizationId);
         $personId = $identity->personId;
         if ($personId === null || $personId === '' || $this->accounts->activePersonId($identity->accountId) !== $personId) {
             throw new HttpError(403, 'access_denied');
@@ -88,6 +88,7 @@ final readonly class NotificationAccess
                 static fn(array $member): array => $member['accountIds'],
                 $this->organizations->grantedMembers($organizationId, ['notifications.use'], $personIds),
             );
+        $accounts = $this->availability->allowedAccounts($accounts, $organizationId);
         return array_values(array_filter(
             $personIds,
             static fn(string $id): bool => isset($accounts[$id]) && ($accountId === null || in_array($accountId, $accounts[$id], true)),
@@ -137,7 +138,10 @@ final readonly class NotificationAccess
             return [];
         }
         try {
-            return $education->familyNoticeAudience($identity);
+            return array_values(array_filter(
+                $education->familyNoticeAudience($identity),
+                fn(array $notice): bool => $this->availability->allows($identity->accountId, $notice['organization']),
+            ));
         } catch (EducationError $error) {
             if (in_array($error->status, [403, 404], true)) {
                 return [];

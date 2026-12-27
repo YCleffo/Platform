@@ -467,7 +467,6 @@ final readonly class NotificationInboxService
     /** @return array<string, mixed> */
     public function resolvePushClick(AuthenticatedIdentity $identity, string $token): array
     {
-        $this->access->availability->assertEnabled();
         $delivery = RealtimeService::assertUuid($token, 'delivery');
         $row = $this->db->createCommand(
             "SELECT n.organization_id::text AS org, n.id::text, n.parent_student_id::text AS student
