@@ -31,6 +31,7 @@ use App\Education\Infrastructure\RetentionCandidateContributor;
 use App\Education\Infrastructure\WorkspaceErasureHandler;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
+use App\Notifications\Application\NotificationPrivacy;
 use App\Tests\Storage02\EducationS3Fixture;
 use App\Environment;
 use DateTimeImmutable;
@@ -810,7 +811,7 @@ final class WorkspaceTest extends TestCase
                 'operator',
             ),
         ], $categories, $policies);
-        $contributor = new RetentionCandidateContributor($this->db, $purposes, $policies);
+        $contributor = new RetentionCandidateContributor($this->db, $purposes, $policies, new NotificationPrivacy($this->db));
         self::assertSame('education.workspace', $contributor->resourceType());
         self::assertTrue($contributor->supportsPurpose('education.consent'));
         $candidates = iterator_to_array($contributor->candidates(10, $this->scope->personId));

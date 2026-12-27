@@ -7,6 +7,7 @@ namespace App\Education\Infrastructure;
 use App\Core\Privacy\Application\PersonalDataErasureHandler;
 use App\Education\Application\FileStore;
 use App\Education\Application\Input;
+use App\Notifications\Application\NotificationPrivacy;
 use DomainException;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -23,6 +24,7 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
         private \App\Core\Privacy\Application\LegalHoldService $holds,
         private RetentionCandidateContributor $retention,
         private \App\Core\Privacy\Application\RetentionEvaluator $evaluator,
+        private NotificationPrivacy $notifications,
     ) {}
 
     public function code(): string
@@ -108,8 +110,8 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
             $this->files->remove(PostgresValue::text($transfer['final_key']));
             $this->db->createCommand('DELETE FROM education.file_transfers WHERE id=CAST(:id AS uuid)', [':id' => $transfer['id']])->execute();
         }
-        (new FamilyPrivacy($this->db))->erase($subject);
-        $homework = (new HomeworkPrivacy($this->db))->erase($subject);
+        (new FamilyPrivacy($this->db, $this->notifications))->erase($subject);
+        $homework = (new HomeworkPrivacy($this->db, $this->notifications))->erase($subject);
         $this->activities->erase($subject, $homework['activityAssignments']);
         $students = 'SELECT id FROM education.students WHERE person_id=CAST(:subject AS uuid)
             OR owner_account_id IN (' . $accounts . ')';
@@ -159,11 +161,7 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
                         OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
                 )
             SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(
-            "DELETE FROM notifications.items WHERE person_id = CAST(:subject AS uuid)
-             AND category IN ('homework', 'assessment', 'activity', 'schedule', 'family')",
-            [':subject' => $subject],
-        )->execute();
+        $this->notifications->eraseItems($subject, RetentionCandidateContributor::NOTIFICATION_CATEGORIES);
         $this->db->createCommand(<<<'SQL'
             DELETE FROM education.files
             WHERE owner_person_id = CAST(:subject AS uuid)

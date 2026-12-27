@@ -6,6 +6,7 @@ namespace App\Workspace\Infrastructure;
 
 use App\Core\Privacy\Application\PersonalDataErasureHandler;
 use App\Media\Application\DriveFolderPrivacy;
+use App\Notifications\Application\NotificationPrivacy;
 use App\Realtime\Application\RealtimeService;
 use DomainException;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -18,6 +19,7 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
     public function __construct(
         private ConnectionInterface $db,
         private DriveFolderPrivacy $folders,
+        private NotificationPrivacy $notifications,
     ) {}
 
     public function code(): string
@@ -120,24 +122,7 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
                 [':subject' => $subject],
             )->execute();
 
-            $this->db->createCommand(
-                'DELETE FROM notifications.items WHERE person_id = CAST(:subject AS uuid)',
-                [':subject' => $subject],
-            )->execute();
-            $this->db->createCommand(
-                'DELETE FROM notifications.preferences
-                 WHERE account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))',
-                [':subject' => $subject],
-            )->execute();
-            $this->db->createCommand(
-                'DELETE FROM notifications.delivery_settings
-                 WHERE account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))',
-                [':subject' => $subject],
-            )->execute();
-            $this->db->createCommand(
-                'DELETE FROM notifications.push_subscriptions WHERE person_id = CAST(:subject AS uuid)',
-                [':subject' => $subject],
-            )->execute();
+            $this->notifications->eraseSubject($subject);
 
             $this->db->createCommand(
                 "INSERT INTO workspace.privacy_receipts(item_id, result)

@@ -33,6 +33,18 @@ final readonly class DriveFolderPrivacy
         } while (count($rows) === 200);
     }
 
+    /** @return list<string> People who own explicit folders, ordered by ID. */
+    public function owners(int $limit, ?string $subject = null): array
+    {
+        /** @var list<string> */
+        return $this->db->createCommand(
+            'SELECT DISTINCT owner_person_id::text FROM media.folders
+             WHERE CAST(:subject AS uuid) IS NULL OR owner_person_id = CAST(:subject AS uuid)
+             ORDER BY 1 LIMIT :limit',
+            [':subject' => $subject, ':limit' => $limit],
+        )->queryColumn();
+    }
+
     public function erase(string $subjectPersonId): void
     {
         if ($this->db->getTransaction() === null) {

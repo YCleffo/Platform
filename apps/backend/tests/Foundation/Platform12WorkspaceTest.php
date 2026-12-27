@@ -29,12 +29,14 @@ use App\Core\Privacy\Domain\RetentionPolicyDefinition;
 use App\Workspace\Infrastructure\WorkspaceRetention;
 use App\Environment;
 use App\Media\Api\MediaAction;
+use App\Media\Application\DriveFolderPrivacy;
 use App\Media\Application\MediaAccessAuthorizer;
 use App\Media\Application\MediaCleanupService;
 use App\Media\Application\MediaError;
 use App\Media\Application\MediaScope;
 use App\Media\Application\MediaService;
 use App\Media\Domain\MediaStatus;
+use App\Notifications\Application\NotificationPrivacy;
 use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use App\Notifications\Application\WebPushDelivery;
@@ -2864,7 +2866,13 @@ final class Platform12WorkspaceTest extends TestCase
             new ProcessingPurposeDefinition('test.workspace', 'consent', true, false, ['workspace'], ['person'], 'test.delete', 'operator'),
             new ProcessingPurposeDefinition('test.other', 'consent', true, false, ['identity'], ['person'], 'test.delete', 'operator'),
         ], $container->get(DataCategoryRegistry::class), $policies);
-        $provider = new WorkspaceRetention($this->db, $purposes, $policies);
+        $provider = new WorkspaceRetention(
+            $this->db,
+            $purposes,
+            $policies,
+            $container->get(DriveFolderPrivacy::class),
+            $container->get(NotificationPrivacy::class),
+        );
         $items = [...$provider->candidates(2, $user['personId'])];
         self::assertCount(1, $items);
         self::assertSame('workspace.account', $items[0]->resourceType);

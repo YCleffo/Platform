@@ -9,16 +9,20 @@ use App\Core\Privacy\Application\RetentionResourceInventory as Contributor;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
 use App\Core\Privacy\Domain\RetentionCandidate;
 use App\Education\Application\Input;
+use App\Notifications\Application\NotificationPrivacy;
 use DateTimeImmutable;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Enumerates the optional Education workspace as one subject-owned resource. */
 final readonly class RetentionCandidateContributor implements Contributor
 {
+    public const array NOTIFICATION_CATEGORIES = ['homework', 'assessment', 'activity', 'schedule', 'family'];
+
     public function __construct(
         private ConnectionInterface $db,
         private ProcessingPurposeRegistry $purposes,
         private RetentionPolicyRegistry $policies,
+        private NotificationPrivacy $notifications,
     ) {}
 
     public function category(): string
@@ -92,7 +96,8 @@ final readonly class RetentionCandidateContributor implements Contributor
     /** @return list<string> */
     private function subjects(int $limit): array
     {
-        $rows = $this->db->createCommand(<<<'SQL'
+        /** @var list<string> $own */
+        $own = $this->db->createCommand(<<<'SQL'
             SELECT person_id::text FROM (
                 SELECT person_id FROM education.teachers
                 UNION SELECT person_id FROM education.students
@@ -102,14 +107,19 @@ final readonly class RetentionCandidateContributor implements Contributor
                 UNION SELECT owner_person_id FROM education.events
                 UNION SELECT owner_person_id FROM education.files
                 UNION SELECT owner_person_id FROM education.lesson_reports
-                UNION SELECT person_id FROM notifications.items WHERE category IN ('homework', 'assessment', 'activity', 'schedule', 'family')
                 UNION SELECT guardian_person_id FROM education.student_guardians
                 UNION SELECT guardian_person_id FROM education.parent_accounts
                 UNION SELECT guardian_person_id FROM education.parent_invites
                 UNION SELECT guardian_person_id FROM education.family_history
             ) subjects ORDER BY person_id LIMIT :limit
-            SQL, [':limit' => $limit])->queryAll();
-        return array_map(static fn(array $row): string => (string) $row['person_id'], $rows);
+            SQL, [':limit' => $limit])->queryColumn();
+        // Both sources return their own first IDs in the same order, so the merged head is the overall head.
+        $subjects = array_values(array_unique([
+            ...$own,
+            ...$this->notifications->itemSubjects($limit, self::NOTIFICATION_CATEGORIES),
+        ]));
+        sort($subjects, SORT_STRING);
+        return array_slice($subjects, 0, $limit);
     }
 
     private function hasWorkspace(string $subject): bool
@@ -123,14 +133,13 @@ final readonly class RetentionCandidateContributor implements Contributor
             UNION ALL SELECT 1 FROM education.events WHERE owner_person_id = CAST(:subject AS uuid)
             UNION ALL SELECT 1 FROM education.files WHERE owner_person_id = CAST(:subject AS uuid)
             UNION ALL SELECT 1 FROM education.lesson_reports WHERE owner_person_id = CAST(:subject AS uuid)
-            UNION ALL SELECT 1 FROM notifications.items WHERE person_id = CAST(:subject AS uuid)
-                AND category IN ('homework', 'assessment', 'activity', 'schedule', 'family')
             UNION ALL SELECT 1 FROM education.student_guardians WHERE guardian_person_id = CAST(:subject AS uuid)
             UNION ALL SELECT 1 FROM education.parent_accounts WHERE guardian_person_id = CAST(:subject AS uuid)
             UNION ALL SELECT 1 FROM education.parent_invites WHERE guardian_person_id = CAST(:subject AS uuid)
             UNION ALL SELECT 1 FROM education.family_history WHERE guardian_person_id = CAST(:subject AS uuid)
             LIMIT 1
-            SQL, [':subject' => $subject])->queryScalar() !== false;
+            SQL, [':subject' => $subject])->queryScalar() !== false
+            || $this->notifications->latestItemAt($subject, self::NOTIFICATION_CATEGORIES) !== null;
     }
 
     private function triggeredAt(string $subject, string $purposeCode, string $trigger): ?DateTimeImmutable
@@ -156,8 +165,6 @@ final readonly class RetentionCandidateContributor implements Contributor
                     (SELECT max(created_at) FROM education.groups WHERE owner_person_id = CAST(:subject AS uuid)),
                     (SELECT max(created_at) FROM education.lessons WHERE owner_person_id = CAST(:subject AS uuid)),
                     (SELECT max(created_at) FROM education.files WHERE owner_person_id = CAST(:subject AS uuid)),
-                    (SELECT max(created_at) FROM notifications.items WHERE person_id = CAST(:subject AS uuid)
-                        AND category IN ('homework', 'assessment', 'activity', 'schedule', 'family')),
                     (SELECT max(updated_at) FROM education.student_guardians WHERE guardian_person_id = CAST(:subject AS uuid)),
                     (SELECT max(created_at) FROM education.parent_invites WHERE guardian_person_id = CAST(:subject AS uuid)),
                     (SELECT max(created_at) FROM education.family_history WHERE guardian_person_id = CAST(:subject AS uuid))
@@ -165,6 +172,10 @@ final readonly class RetentionCandidateContributor implements Contributor
                 SQL, [':subject' => $subject])->queryScalar(),
             default => null,
         };
-        return is_string($value) && $value !== '' ? new DateTimeImmutable($value) : null;
+        $moment = is_string($value) && $value !== '' ? new DateTimeImmutable($value) : null;
+        $notified = $trigger === 'event_only'
+            ? $this->notifications->latestItemAt($subject, self::NOTIFICATION_CATEGORIES)
+            : null;
+        return $notified === null || $moment > $notified ? $moment : $notified;
     }
 }

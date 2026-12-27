@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
+use App\Notifications\Application\NotificationPrivacy;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Invoked only by Core's authorized workspace erasure transaction. */
 final readonly class HomeworkPrivacy
 {
-    public function __construct(private ConnectionInterface $db) {}
+    public function __construct(private ConnectionInterface $db, private NotificationPrivacy $notifications) {}
 
     /** @return array{files:list<array{storage_key:string}>,activityAssignments:list<string>} */
     public function erase(string $subject): array
@@ -29,6 +30,9 @@ final readonly class HomeworkPrivacy
         /** @var list<string> $activityIds */
         $activityIds = $this->db->createCommand('SELECT activity_assignment_id::text FROM education.homework_recipients
             WHERE id IN (' . $recipients . ') AND activity_assignment_id IS NOT NULL', $params)->queryColumn();
+        /** @var list<string> $assignmentIds */
+        $assignmentIds = $this->db->createCommand('SELECT id::text FROM (' . $assignments . ') assignments', $params)->queryColumn();
+        $this->notifications->eraseResourceItems('homework', $assignmentIds);
         $events = "SELECT id FROM education.achievement_events WHERE source_type='homework' AND source_id IN (" . $submissions . ')';
         $this->db->createCommand("SELECT set_config('education.homework_erasure','on',true)")->queryScalar();
         foreach ([
@@ -44,7 +48,6 @@ final readonly class HomeworkPrivacy
             'DELETE FROM education.homework_attempt_links WHERE recipient_id IN (' . $recipients . ')',
             'DELETE FROM education.homework_submissions WHERE recipient_id IN (' . $recipients . ')',
             'DELETE FROM education.homework_recipients WHERE id IN (' . $recipients . ')',
-            'DELETE FROM notifications.items WHERE category = \'homework\' AND resource_id IN (' . $assignments . ')',
             'DELETE FROM education.homework_revisions WHERE assignment_id IN (' . $assignments . ')',
             'DELETE FROM education.homework_assignments WHERE id IN (' . $assignments . ')',
         ] as $sql) {
