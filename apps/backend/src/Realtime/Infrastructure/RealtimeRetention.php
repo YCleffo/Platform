@@ -13,17 +13,8 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 final readonly class RealtimeRetention extends SubjectRetention
 {
     // Durable non-chat envelopes only. Presence/typing in Redis are ephemeral.
-    private const REFERENCES = <<<'SQL'
-        SELECT 'person' AS kind, e.actor_person_id::text AS id
-        UNION ALL SELECT 'person', substring(e.channel FROM 6) WHERE e.channel LIKE 'user:%'
-        UNION ALL SELECT 'person', jsonb_array_elements_text(e.target_person_ids)
-        UNION ALL SELECT 'account', e.actor_account_id::text
-        UNION ALL SELECT 'person', e.aggregate_id WHERE e.aggregate_type = 'presence'
-        UNION ALL SELECT 'person', e.payload->>'personId'
-        UNION ALL SELECT 'person', e.payload->>'senderPersonId'
-        UNION ALL SELECT 'account', e.payload->>'accountId'
-        UNION ALL SELECT 'account', e.payload->>'targetAccountId'
-        SQL;
+    private const KEYS = 'realtime.retention_keys(e.actor_person_id, e.actor_account_id, e.channel,
+        e.aggregate_type, e.aggregate_id, e.payload, e.target_person_ids)';
 
     public function __construct(
         ConnectionInterface $db,
@@ -58,9 +49,8 @@ final readonly class RealtimeRetention extends SubjectRetention
     public static function events(): string
     {
         return " FROM realtime.outbox_events e WHERE e.event_type NOT LIKE 'chat.%'
-            AND EXISTS (SELECT 1 FROM (" . self::REFERENCES . ") r
-                WHERE (r.kind = 'person' AND lower(r.id) = CAST(:person AS text))
-                   OR (r.kind = 'account' AND lower(r.id) = ANY(CAST(:accounts AS text[]))))";
+            AND " . self::KEYS . " && (ARRAY['p:' || CAST(:person AS text)]
+                || ARRAY(SELECT 'a:' || id FROM unnest(CAST(:accounts AS text[])) AS accounts(id)))";
     }
 
     public const CONNECTIONS = ' FROM realtime.connections
@@ -78,12 +68,14 @@ final readonly class RealtimeRetention extends SubjectRetention
             )->queryScalar();
             return $found ? [$subject] : [];
         }
-        $references = self::REFERENCES;
+        $keys = self::KEYS;
         $rows = $this->db->createCommand(<<<SQL
             WITH ids AS (
-                SELECT DISTINCT r.kind, lower(r.id) AS id FROM realtime.outbox_events e
-                CROSS JOIN LATERAL ({$references}) r
-                WHERE e.event_type NOT LIKE 'chat.%' AND pg_input_is_valid(r.id, 'uuid')
+                SELECT CASE left(ref, 2) WHEN 'p:' THEN 'person' ELSE 'account' END AS kind,
+                    substring(ref FROM 3) AS id
+                FROM realtime.outbox_events e
+                CROSS JOIN LATERAL unnest({$keys}) AS refs(ref)
+                WHERE e.event_type NOT LIKE 'chat.%' AND pg_input_is_valid(substring(ref FROM 3), 'uuid')
                 UNION SELECT 'person', person_id::text FROM realtime.connections
                 UNION SELECT 'account', account_id::text FROM realtime.connections
             )

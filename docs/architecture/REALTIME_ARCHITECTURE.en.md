@@ -4,6 +4,12 @@
 
 PostgreSQL stores state and event sequence in `realtime.outbox_events`. Redis Pub/Sub delivers events to WebSocket processes. Modules record changes through their server services and publish events via `RealtimeService`.
 
+## Personal data lookup
+
+For inventory, export and erasure, Realtime looks up people and their linked accounts in events outside `chat.*`. The `realtime.retention_keys` function extracts IDs from the actor, the `user:` channel, recipients, the `presence` aggregate and the `personId`, `senderPersonId`, `accountId` and `targetAccountId` payload fields. UUID matching is case-insensitive. Person and account keys remain distinct even for identical UUIDs. The full inventory reads the same fields across all subjects.
+
+Realtime migration 004 builds a partial GIN index on this function for existing events. During an [upgrade](../operations/SAFE_DATABASE_UPGRADE.en.md), allow space for the index and a window when outbox writes may wait for the build to finish. PostgreSQL updates the keys immediately on write so that a subject lookup does not have to scan a pending list of index updates. This increases the cost of non-chat writes. When changing the function, rebuild the index in the same migration. Retention policies determine how long to keep events.
+
 ## Access and Restoration
 
 On resubscription the server returns events after the cursor and checks older channel rows. It includes pending dispatches and any rows sent to Redis at or after the start of the cursor transaction. This covers late commits even when thousands of events have intervened. PostgreSQL supplies both timestamps. If the cursor row is gone, all retained rows are considered. Current access checks apply in every case.
