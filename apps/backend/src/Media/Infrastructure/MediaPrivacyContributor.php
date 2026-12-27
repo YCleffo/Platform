@@ -37,6 +37,7 @@ final readonly class MediaPrivacyContributor implements PagedPersonalDataContrib
     {
         $after = null;
         do {
+            /** @var list<array<string, mixed>> $rows */
             $rows = $this->db->createCommand(<<<'SQL'
                 SELECT id::text, organization_id::text AS "organizationId", kind, original_name AS "originalName",
                     original_mime AS "originalMime", size_bytes AS "sizeBytes", status, created_at::text AS "createdAt",
@@ -48,8 +49,11 @@ final readonly class MediaPrivacyContributor implements PagedPersonalDataContrib
             if ($rows === [] && $after !== null) {
                 return;
             }
-            yield new PersonalDataSection($this->code(), $this->categories(), array_values($rows));
-            $after = $rows[array_key_last($rows)]['id'] ?? null;
+            yield new PersonalDataSection($this->code(), $this->categories(), $rows);
+            if ($rows === []) {
+                return;
+            }
+            $after = (string) $rows[array_key_last($rows)]['id'];
         } while (count($rows) === 200);
     }
 }

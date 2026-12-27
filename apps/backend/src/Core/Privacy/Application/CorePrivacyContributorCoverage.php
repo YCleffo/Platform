@@ -44,6 +44,9 @@ final readonly class CorePrivacyContributorCoverage
     {
         $missing = [];
         $categories = $this->categories();
+        // Deployment readiness covers Core and the categories declared in this policy.
+        // Subject erasure separately checks every inventory, including undeclared categories.
+        $required = self::RESOURCE_CATEGORIES;
         $rootPurpose = false;
         $resourceCovered = [];
         foreach ($this->purposes->codes() as $purposeCode) {
@@ -58,6 +61,7 @@ final readonly class CorePrivacyContributorCoverage
                 if (!in_array($category, $purpose->dataCategories, true)) {
                     continue;
                 }
+                $required[$resourceType] = $category;
                 $root = in_array($resourceType, ['core.person', 'core.human_account'], true);
                 if (($policy?->action === 'anonymize') !== $root) {
                     continue;
@@ -96,7 +100,7 @@ final readonly class CorePrivacyContributorCoverage
             $missing[] = 'core.human_account:anonymization_policy';
         }
         if ($destructive) {
-            foreach (array_keys($categories) as $resourceType) {
+            foreach (array_keys($required) as $resourceType) {
                 if (!isset($resourceCovered[$resourceType])) {
                     $missing[] = $resourceType . ':retention_policy';
                 }

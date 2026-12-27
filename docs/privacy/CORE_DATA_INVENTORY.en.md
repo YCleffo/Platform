@@ -61,6 +61,8 @@ The family section stores confirmation and feedback about connection activated b
 
 Education stores student and family links, lessons, attendance, results and revisions, assignments and private file metadata in `education`. DeviceManagement owns device keys and Windows sessions in `device_management`. Both schemas are optional. Export and erasure must also account for the relevant [data owners](../core-data-model.en.md#data-owners) in Activity, Chat, Notifications, Storage and Media. These shared schemas are installed independently of Education. See the [schema catalogs](../database/README.en.md) and [Education coverage](../education-database-coverage.en.md).
 
+Coverage checks compare actual Workspace, Storage, Chat, Media, Mafia and enabled Education resources against purposes and handlers. A resource with no applicable policy or handler prevents a complete plan. Active trash blocks `workspace.account` execution until the object is restored or purged through its provider. The Media export includes metadata of owned files without storage keys or upload sessions.
+
 The module registers the subject export, profile correction, storage area working space, grounds other than consent, restrictions on purpose and destruction handler. Destruction removes the metadata and file bytes belonging to the subject according to the dependencies of external keys, recording a confirmation by ID of the element. Legal prohibitions and major blocks in Core remain decisive.
 
 Production purposes, categories, grounds, deadlines, legal evidence and file byte reservation are still checked as a separate life cycle of the module. See [Education](../architecture/EDUCATION_BACKEND.en.md), [information providers contracts](../architecture/PRIVACY_MODULE_CONTRIBUTORS.en.md).
