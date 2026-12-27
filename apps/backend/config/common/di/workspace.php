@@ -19,6 +19,7 @@ use App\Education\Infrastructure\WorkspaceEducationRoles;
 use App\Media\Application\MediaService;
 use App\Media\Application\MediaUploadObserver;
 use App\Media\Infrastructure\MediaAssetTrashProvider;
+use App\Media\Infrastructure\MediaAssetPurger;
 use App\Realtime\Application\RealtimeService;
 use App\Storage\Application\StorageCleanup;
 use App\Storage\Application\WorkspaceDocuments;
@@ -77,11 +78,12 @@ return [
         WorkspaceAccess $access,
         RealtimeService $realtime,
         ActivityPluginAvailability $activityPlugins,
+        MediaAssetPurger $mediaPurger,
         \App\Storage\Infrastructure\StorageCapacity $capacity,
     ) use ($educationEnabled): TrashProviderRegistry {
         return new TrashProviderRegistry([
             new StorageFileTrashProvider($db, $access, $realtime, $capacity),
-            new MediaAssetTrashProvider($db, $access),
+            new MediaAssetTrashProvider($db, $access, $mediaPurger),
             new ActivityItemTrashProvider($db, $access, $activityPlugins),
             ...($educationEnabled ? [new EducationHomeworkTrashProvider($db, $access)] : []),
         ]);
