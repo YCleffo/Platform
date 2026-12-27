@@ -3431,6 +3431,19 @@
           "predicate": null,
           "definition": "CREATE INDEX manifest_entries_state ON storage.manifest_entries USING btree (manifest_id, state)",
           "attribute_count": 2
+        },
+        {
+          "keys": [
+            "verified_version_id"
+          ],
+          "name": "manifest_entries_verified_version",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": "(verified_version_id IS NOT NULL)",
+          "definition": "CREATE INDEX manifest_entries_verified_version ON storage.manifest_entries USING btree (verified_version_id) WHERE (verified_version_id IS NOT NULL)",
+          "attribute_count": 1
         }
       ],
       "policies": [],
@@ -3628,10 +3641,10 @@
           "columns": [
             "verified_version_id"
           ],
-          "on_delete": "a",
+          "on_delete": "n",
           "on_update": "a",
           "deferrable": false,
-          "definition": "FOREIGN KEY (verified_version_id) REFERENCES storage.versions(id)",
+          "definition": "FOREIGN KEY (verified_version_id) REFERENCES storage.versions(id) ON DELETE SET NULL",
           "target_table": "versions",
           "target_schema": "storage",
           "target_columns": [
@@ -5490,6 +5503,19 @@
       ],
       "comment": null,
       "indexes": [
+        {
+          "keys": [
+            "file_version_id"
+          ],
+          "name": "tickets_file_version",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": "(file_version_id IS NOT NULL)",
+          "definition": "CREATE INDEX tickets_file_version ON storage.tickets USING btree (file_version_id) WHERE (file_version_id IS NOT NULL)",
+          "attribute_count": 1
+        },
         {
           "keys": [
             "id"
@@ -8597,7 +8623,9 @@
     "005_media_foundation.sql",
     "006_media_processing.sql",
     "007_remove_duplicate_version_index.sql",
-    "008_media_folders.sql"
+    "008_media_folders.sql",
+    "009_enable_media_module.sql",
+    "010_purge_file_history.sql"
   ],
   "migration_sources": [
     {
@@ -8631,6 +8659,14 @@
     {
       "path": "apps/backend/migrations/storage/008_media_folders.sql",
       "sha256": "5e071b20c4c7ea44977f8df15e23cb5be4a317eee822e23900cc1fa07075573f"
+    },
+    {
+      "path": "apps/backend/migrations/storage/009_enable_media_module.sql",
+      "sha256": "0f28f82e5c7d477296851e8d14dcc87eed6bf0a714c6a8f0dbf0b6125530f596"
+    },
+    {
+      "path": "apps/backend/migrations/storage/010_purge_file_history.sql",
+      "sha256": "e46c479c8e39cc0ab7daf163035742da6c273d8c154e55fe7a6a03726e7660e9"
     }
   ]
 }

@@ -16,12 +16,12 @@
 | `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
-| `storage` | 15 | 133 | 14 | 34 | 33 | 0 |
+| `storage` | 15 | 133 | 14 | 34 | 35 | 0 |
 | `activity` | 14 | 174 | 16 | 60 | 45 | 0 |
 | `chat` | 11 | 109 | 11 | 23 | 44 | 1 |
-| `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
+| `realtime` | 3 | 32 | 0 | 3 | 11 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
-| `workspace` | 5 | 47 | 0 | 12 | 16 | 0 |
+| `workspace` | 5 | 49 | 0 | 13 | 16 | 0 |
 
 Технические `public.platform_migrations` и `public.doctrine_migration_versions` не являются бизнес-таблицами и не включены в инвентарь.
 Межсистемный идентификатор в подписанном документе не создаёт внешний ключ между базами.
@@ -4709,9 +4709,9 @@
 
 - `manifest_entries_manifest_id_fkey`: `FOREIGN KEY (manifest_id) REFERENCES storage.manifests(id) ON DELETE CASCADE`.
 - `manifest_entries_ticket_id_fkey`: `FOREIGN KEY (ticket_id) REFERENCES storage.tickets(id)`.
-- `manifest_entries_verified_version_id_fkey`: `FOREIGN KEY (verified_version_id) REFERENCES storage.versions(id)`.
+- `manifest_entries_verified_version_id_fkey`: `FOREIGN KEY (verified_version_id) REFERENCES storage.versions(id) ON DELETE SET NULL`.
 
-Проверки CHECK: 4, индексы: 2, пользовательские триггеры: 0.
+Проверки CHECK: 4, индексы: 3, пользовательские триггеры: 0.
 
 ## storage.manifests
 
@@ -4869,7 +4869,7 @@
 - `tickets_file_version_id_fkey`: `FOREIGN KEY (file_version_id) REFERENCES storage.versions(id)`.
 - `tickets_space_id_fkey`: `FOREIGN KEY (space_id) REFERENCES storage.spaces(id)`.
 
-Проверки CHECK: 3, индексы: 3, пользовательские триггеры: 0.
+Проверки CHECK: 3, индексы: 4, пользовательские триггеры: 0.
 
 ## storage.transfer_parts
 
@@ -5612,7 +5612,7 @@
 
 У этой таблицы нет внешних ключей.
 
-Проверки CHECK: 2, индексы: 7, пользовательские триггеры: 0.
+Проверки CHECK: 2, индексы: 8, пользовательские триггеры: 0.
 
 ## notifications.billing_feed_cursor
 
@@ -5883,9 +5883,11 @@
 | `deleted_at` | `timestamp with time zone` | нет | now() | — |
 | `restored_at` | `timestamp with time zone` | да | — | — |
 | `purged_at` | `timestamp with time zone` | да | — | — |
+| `purge_failures` | `integer` | нет | 0 | — |
+| `purge_retry_at` | `timestamp with time zone` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
 У этой таблицы нет внешних ключей.
 
-Проверки CHECK: 6, индексы: 5, пользовательские триггеры: 0.
+Проверки CHECK: 7, индексы: 5, пользовательские триггеры: 0.

@@ -1281,6 +1281,30 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "purge_failures",
+          "type": "integer",
+          "comment": null,
+          "default": "0",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "int4",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "purge_retry_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -1593,6 +1617,36 @@
         },
         {
           "kind": "c",
+          "name": "trash_items_purge_failures_check",
+          "columns": [
+            "purge_failures"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (purge_failures >= 0)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "trash_items_purge_failures_not_null",
+          "columns": [
+            "purge_failures"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL purge_failures",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
           "name": "trash_items_restore_status_check",
           "columns": [
             "restore_status"
@@ -1663,7 +1717,8 @@
     "001_universal_workspace.sql",
     "002_personal_workspace.sql",
     "003_organization_trash_permission.sql",
-    "004_trash_erasure.sql"
+    "004_trash_erasure.sql",
+    "005_trash_purge_retry.sql"
   ],
   "migration_sources": [
     {
@@ -1681,6 +1736,10 @@
     {
       "path": "apps/backend/migrations/workspace/004_trash_erasure.sql",
       "sha256": "407f7a5e7e79c0c3e4c12bacfc01e8fb8a35a19836e63cdcdf1c86eb2ff86962"
+    },
+    {
+      "path": "apps/backend/migrations/workspace/005_trash_purge_retry.sql",
+      "sha256": "caa5f69c20122e4a2a7202c35a27ebbc1cf96d3b3baf712a5657a3bb85382a74"
     }
   ]
 }

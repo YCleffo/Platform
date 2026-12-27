@@ -16,12 +16,12 @@ The JSON catalogs preserve CHECK constraints, partial and expression indexes, tr
 | `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
-| `storage` | 15 | 133 | 14 | 34 | 33 | 0 |
+| `storage` | 15 | 133 | 14 | 34 | 35 | 0 |
 | `activity` | 14 | 174 | 16 | 60 | 45 | 0 |
 | `chat` | 11 | 109 | 11 | 23 | 44 | 1 |
-| `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
+| `realtime` | 3 | 32 | 0 | 3 | 11 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
-| `workspace` | 5 | 47 | 0 | 12 | 16 | 0 |
+| `workspace` | 5 | 49 | 0 | 13 | 16 | 0 |
 
 The internal `public.platform_migrations` and `public.doctrine_migration_versions` tables are not business tables and are omitted from this inventory.
 A cross-system identifier in a signed document does not create a foreign key between databases.
@@ -4709,9 +4709,9 @@ CHECK constraints: 1, indexes: 4, user-defined triggers: 0.
 
 - `manifest_entries_manifest_id_fkey`: `FOREIGN KEY (manifest_id) REFERENCES storage.manifests(id) ON DELETE CASCADE`.
 - `manifest_entries_ticket_id_fkey`: `FOREIGN KEY (ticket_id) REFERENCES storage.tickets(id)`.
-- `manifest_entries_verified_version_id_fkey`: `FOREIGN KEY (verified_version_id) REFERENCES storage.versions(id)`.
+- `manifest_entries_verified_version_id_fkey`: `FOREIGN KEY (verified_version_id) REFERENCES storage.versions(id) ON DELETE SET NULL`.
 
-CHECK constraints: 4, indexes: 2, user-defined triggers: 0.
+CHECK constraints: 4, indexes: 3, user-defined triggers: 0.
 
 ## storage.manifests
 
@@ -4869,7 +4869,7 @@ CHECK constraints: 2, indexes: 1, user-defined triggers: 0.
 - `tickets_file_version_id_fkey`: `FOREIGN KEY (file_version_id) REFERENCES storage.versions(id)`.
 - `tickets_space_id_fkey`: `FOREIGN KEY (space_id) REFERENCES storage.spaces(id)`.
 
-CHECK constraints: 3, indexes: 3, user-defined triggers: 0.
+CHECK constraints: 3, indexes: 4, user-defined triggers: 0.
 
 ## storage.transfer_parts
 
@@ -5612,7 +5612,7 @@ CHECK constraints: 0, indexes: 1, user-defined triggers: 0.
 
 This table has no outgoing foreign keys.
 
-CHECK constraints: 2, indexes: 7, user-defined triggers: 0.
+CHECK constraints: 2, indexes: 8, user-defined triggers: 0.
 
 ## notifications.billing_feed_cursor
 
@@ -5883,9 +5883,11 @@ CHECK constraints: 0, indexes: 1, user-defined triggers: 0.
 | `deleted_at` | `timestamp with time zone` | no | now() | — |
 | `restored_at` | `timestamp with time zone` | yes | — | — |
 | `purged_at` | `timestamp with time zone` | yes | — | — |
+| `purge_failures` | `integer` | no | 0 | — |
+| `purge_retry_at` | `timestamp with time zone` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
 This table has no outgoing foreign keys.
 
-CHECK constraints: 6, indexes: 5, user-defined triggers: 0.
+CHECK constraints: 7, indexes: 5, user-defined triggers: 0.

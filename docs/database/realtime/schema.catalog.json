@@ -704,6 +704,21 @@
         },
         {
           "keys": [
+            "organization_id",
+            "channel",
+            "dispatched_at"
+          ],
+          "name": "realtime_outbox_channel_dispatch_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 3,
+          "predicate": null,
+          "definition": "CREATE INDEX realtime_outbox_channel_dispatch_idx ON realtime.outbox_events USING btree (organization_id, channel, dispatched_at)",
+          "attribute_count": 3
+        },
+        {
+          "keys": [
             "channel",
             "seq"
           ],
@@ -1011,7 +1026,8 @@
   "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
   "applied_migrations": [
     "001_realtime_foundation.sql",
-    "002_outbox_reliability.sql"
+    "002_outbox_reliability.sql",
+    "003_replay_window.sql"
   ],
   "migration_sources": [
     {
@@ -1021,6 +1037,10 @@
     {
       "path": "apps/backend/migrations/realtime/002_outbox_reliability.sql",
       "sha256": "2aefed9b0959d4ad8ad9462ce2c41718758b3f41637ea1a0a7e0e2ee6475ab64"
+    },
+    {
+      "path": "apps/backend/migrations/realtime/003_replay_window.sql",
+      "sha256": "ba794652dd91c3b80ebc1eb4187b95d43c9e0493be78f1f9960642fdbf78df23"
     }
   ]
 }
