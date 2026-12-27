@@ -6,6 +6,7 @@ namespace App\Chat\Application;
 
 use App\Api\Shared\Uuid;
 use App\Core\Module\Application\ModuleRepository;
+use App\Core\Organization\Application\OrganizationMembershipProjection;
 use App\Core\Organization\Application\OrganizationRepository;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -45,12 +46,13 @@ final readonly class ChatRoomVisibility
      */
     public function hasOtherMembers(string $organizationId, string $roomId, string $personId): bool
     {
+        $members = OrganizationMembershipProjection::active($organizationId);
         return $this->db->createCommand(
-            "SELECT EXISTS (SELECT 1 FROM chat.members m JOIN core.organization_memberships o
-                 ON o.organization_id = m.organization_id AND o.person_id = m.person_id AND o.status = 'active'
+            "SELECT EXISTS (SELECT 1 FROM chat.members m JOIN ({$members->sql}) o
+                 ON o.organization_id = m.organization_id AND o.person_id = m.person_id
                WHERE m.organization_id = CAST(:org AS uuid) AND m.room_id = CAST(:room AS uuid)
                  AND m.person_id <> CAST(:person AS uuid) AND m.left_at IS NULL)",
-            [':org' => $organizationId, ':room' => $roomId, ':person' => $personId],
+            [...$members->params, ':org' => $organizationId, ':room' => $roomId, ':person' => $personId],
         )->queryScalar() === true;
     }
 

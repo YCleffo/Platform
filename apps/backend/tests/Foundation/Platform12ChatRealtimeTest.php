@@ -1432,6 +1432,21 @@ final class Platform12ChatRealtimeTest extends TestCase
         $close = fn(): array => $this->chat->deleteRoom($owner['identity'], $org, $group, true);
         $this->expectCallFailure(409, 'room_not_empty', $close);
         $this->db->createCommand(
+            "UPDATE core.persons SET status='archived', archived_at=now() WHERE id=CAST(:person AS uuid)",
+            [':person' => $peer['personId']],
+        )->execute();
+        // Losing access does not terminate an existing membership for room deletion.
+        $this->expectCallFailure(409, 'room_not_empty', $close);
+        $this->db->createCommand(
+            "UPDATE core.persons SET status='active', archived_at=NULL WHERE id=CAST(:person AS uuid)",
+            [':person' => $peer['personId']],
+        )->execute();
+        $other = $this->createOrg('other-room-tenant');
+        $this->db->createCommand(
+            'INSERT INTO core.organization_memberships (organization_id, person_id) VALUES (:org, :person)',
+            [':org' => $other, ':person' => $peer['personId']],
+        )->execute();
+        $this->db->createCommand(
             "UPDATE core.organization_memberships SET status = 'left', left_at = now()
              WHERE organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid)",
             [':org' => $org, ':person' => $peer['personId']],
