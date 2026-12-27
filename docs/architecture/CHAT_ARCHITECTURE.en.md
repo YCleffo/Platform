@@ -6,6 +6,8 @@ Messenger uses a public application boundary `App\Chat\Application\ChatService`,
 
 ## Contexts and access
 
+Creating an organization channel with `includeAllOrgMembers` reads every page of eligible contacts. Creation events are written in batches in the same transaction as the memberships.
+
 Inviting a former participant back restores a regular member role with write access and unarchives the room. A repeated invitation keeps an active participant’s role and preferences. Sending, editing and reacting all check write access while holding the room lock.
 
 When `chat` is disabled, the Chat API returns `404 module_unavailable`. Saved links cannot open a room. The server hides conversations, attachments and message notifications and stops delivering chat events. History is preserved. After the module is enabled again, access depends on current permissions and room membership.

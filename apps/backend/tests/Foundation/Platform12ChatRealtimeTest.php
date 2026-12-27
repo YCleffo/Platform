@@ -1230,22 +1230,50 @@ final class Platform12ChatRealtimeTest extends TestCase
         )->execute();
     }
 
-    public function testContactPaginationScalesToTenThousandMembers(): void
+    private function createContactMembers(string $org, int $count): void
     {
-        $org = $this->createOrg('contacts-10k');
-        $actor = $this->createMember($org, 'Scale Actor', 'core.admin');
         $ids = $this->db->createCommand(
             "WITH inserted AS (
                 INSERT INTO core.persons (given_name, family_name, display_name)
-                SELECT 'Массовый', 'Контакт', 'Массовый Контакт' FROM generate_series(1, 10000)
+                SELECT 'Массовый', 'Контакт', 'Массовый Контакт' FROM generate_series(1, CAST(:count AS integer))
                 RETURNING id
              )
              INSERT INTO core.organization_memberships (organization_id, person_id)
              SELECT CAST(:org AS uuid), inserted.id FROM inserted
              RETURNING person_id::text",
-            [':org' => $org],
+            [':org' => $org, ':count' => $count],
         )->queryColumn();
         $this->contactAccounts(array_values(array_map(static fn(mixed $id): string => (string) $id, $ids)));
+    }
+
+    public function testOrganizationRoomIncludesAllEligibleContactsAcrossBatches(): void
+    {
+        $org = $this->createOrg('channel');
+        $owner = $this->createMember($org, 'Owner', 'core.admin');
+        $this->createContactMembers($org, 521);
+        $ineligible = $this->createMember($org, 'Removed', 'core.member');
+        $this->db->createCommand(
+            'DELETE FROM core.account_roles WHERE account_id = CAST(:id AS uuid)',
+            [':id' => $ineligible['accountId']],
+        )->execute();
+        $input = ['roomType' => 'organization', 'includeAllOrgMembers' => true, 'clientKey' => 'whole-org'];
+        $room = $this->chat->createRoom($owner['identity'], $org, $input);
+        self::assertSame($room['id'], $this->chat->createRoom($owner['identity'], $org, $input)['id']);
+        $expected = [$owner['personId'], ...$this->bulkPersonIds];
+        self::assertEqualsCanonicalizing($expected, array_column($room['members'], 'personId'));
+        $channels = $this->db->createCommand(
+            "SELECT channel FROM realtime.outbox_events
+             WHERE organization_id = CAST(:org AS uuid) AND event_type = 'chat.room.created'",
+            [':org' => $org],
+        )->queryColumn();
+        self::assertEqualsCanonicalizing(array_map(static fn(string $id): string => 'user:' . $id, $expected), $channels);
+    }
+
+    public function testContactPaginationScalesToTenThousandMembers(): void
+    {
+        $org = $this->createOrg('contacts-10k');
+        $actor = $this->createMember($org, 'Scale Actor', 'core.admin');
+        $this->createContactMembers($org, 10000);
         self::assertCount(10000, $this->bulkPersonIds);
 
         $first = $this->chat->contacts($actor['identity'], $org, null, ['limit' => 100, 'offset' => 0]);

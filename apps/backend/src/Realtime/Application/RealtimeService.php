@@ -172,6 +172,21 @@ final readonly class RealtimeService
         $inTransaction = $this->db instanceof PdoConnectionInterface
             && $this->db->getActivePdo()->inTransaction();
 
+        // A large organization can exceed PostgreSQL's bind parameter limit (nine per event).
+        if (count($specs) > 500) {
+            $events = $this->db->transaction(function () use ($specs): array {
+                $events = [];
+                foreach (array_chunk($specs, 500) as $batch) {
+                    array_push($events, ...$this->publishBatch($batch));
+                }
+                return $events;
+            });
+            if (!$inTransaction) {
+                $this->tryPushEvents($events);
+            }
+            return $events;
+        }
+
         $valuesSql = [];
         $params = [];
         foreach ($specs as $i => $s) {

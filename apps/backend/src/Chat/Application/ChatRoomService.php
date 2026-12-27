@@ -347,13 +347,11 @@ final readonly class ChatRoomService
                 foreach ($page as $contact) {
                     if (($contact['contextType'] ?? null) !== 'student') {
                         $allMembers[] = $contact['personId'];
-                        if (count($allMembers) >= 500) {
-                            break 2;
-                        }
                     }
                 }
                 $offset += count($page);
             } while (count($page) === 100);
+            $allMembers = array_values(array_unique($allMembers));
         }
 
         $rawKey = $input['clientKey'] ?? null;
