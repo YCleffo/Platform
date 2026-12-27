@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Workspace\Infrastructure;
+namespace App\Education\Infrastructure;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Shared\Application\HttpError;

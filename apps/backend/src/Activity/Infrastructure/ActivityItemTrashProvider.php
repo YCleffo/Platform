@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Workspace\Infrastructure;
+namespace App\Activity\Infrastructure;
 
 use App\Activity\Application\ActivityPluginAvailability;
 use App\Core\Auth\Application\AuthenticatedIdentity;
