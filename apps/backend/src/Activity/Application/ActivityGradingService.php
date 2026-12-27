@@ -120,7 +120,7 @@ final readonly class ActivityGradingService
                         !== count(ActivityPayload::assoc($exercise['board'] ?? null))) {
                     throw new HttpError(409, 'quiz_incomplete');
                 }
-                $submission = ['answers' => $savedAnswers];
+                $submission = ActivityPayload::draftSubmission($plugin->code(), $savedAnswers);
             }
             $eval = $plugin->evaluate($cfg, $exercise, $submission, $telemetry);
             if ($row['pluginCode'] === 'platform-typing') {
@@ -494,6 +494,10 @@ final readonly class ActivityGradingService
             $prevEval = ActivityPayload::decodeObject((string) ($row['evJson'] ?? '{}'));
 
             $plugin = $this->plugins->get((string) $row['pluginCode']);
+            // Expiry keeps the original draft, even after subsequent manual review.
+            if ($prevState === 'EXPIRED' || $plugin instanceof QuizActivityPlugin) {
+                $submission = ActivityPayload::draftSubmission($plugin->code(), $submission);
+            }
             $eval = $plugin->evaluate($cfg, $exercise, $submission, $telemetry);
             if ($row['pluginCode'] === 'platform-typing') {
                 $eval['metrics']['incentiveCurrency'] = TypingIncentive::fromResult($prevEval);
@@ -541,6 +545,7 @@ final readonly class ActivityGradingService
             $this->db->createCommand(
                 'UPDATE activity.attempts SET
                     state = :state,
+                    revision = revision + 1,
                     raw_score = :raw,
                     max_score = :max,
                     percentage = :pct,

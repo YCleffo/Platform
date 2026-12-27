@@ -9,6 +9,20 @@ namespace App\Activity\Application;
  */
 final class ActivityPayload
 {
+    /**
+     * A draft contains answers directly. A submitted attempt already has the
+     * plugin envelope. Typing always consumes its text and timing at the root.
+     *
+     * @param array<string, mixed> $answers
+     * @return array<string, mixed>
+     */
+    public static function draftSubmission(string $pluginCode, array $answers): array
+    {
+        return $pluginCode === 'platform-typing' || is_array($answers['answers'] ?? null)
+            ? $answers
+            : ['answers' => $answers];
+    }
+
     /** @return array<string, mixed> */
     public static function decodeObject(?string $json): array
     {

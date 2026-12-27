@@ -5,18 +5,17 @@ declare(strict_types=1);
 namespace App\Tests\Foundation;
 
 use App\Activity\Application\ActivityEngineService;
-use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Shared\Application\HttpError;
 
 require_once __DIR__ . '/ActivityEngineFixture.php';
 
 final class QuizTest extends ActivityEngineFixture
 {
-    public function testBoardUsesAuthoringAndLocksEachScoredChoiceAcrossRefresh(): void
+    private function startBoard(): array
     {
         $engine = $this->container->get(ActivityEngineService::class);
         $org = $this->teacher->organizationId;
-        $author = new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, $this->id(), [], [], 'en-US', 'UTC');
+        $author = $this->teacherIdentity();
         $player = $this->learner['identity'];
         $question = [
             'id' => 'first', 'topic' => 'Numbers', 'points' => 100, 'questionType' => 'single_choice',
@@ -34,7 +33,38 @@ final class QuizTest extends ActivityEngineFixture
         $this->reject('quiz_requires_questions', fn() => $engine->bootstrapPluginActivity($player, $org, 'platform-quiz'));
         $item = $engine->getActivity($player, $org, $quiz['id']);
         self::assertArrayNotHasKey('answerKey', $item['content']['questions'][0]);
-        $attempt = $engine->startAttempt($player, $org, $quiz['id']);
+        return $engine->startAttempt($player, $org, $quiz['id']);
+    }
+
+    public function testExpiredQuizRegradeUsesTheSameCommittedChoicesEveryTime(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $org = $this->teacher->organizationId;
+        $player = $this->learner['identity'];
+        $id = $this->startBoard()['id'];
+        $draft = ['teams' => ['North', 'South'], 'choices' => []];
+        $engine->saveDraft($player, $org, $id, ['revision' => 1, 'answers' => $draft]);
+        $draft['choices']['first'] = ['team' => 0, 'optionId' => 'a'];
+        $engine->saveDraft($player, $org, $id, ['revision' => 2, 'answers' => $draft]);
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET expires_at = now() - interval '1 minute' WHERE id = CAST(:id AS uuid)",
+            [':id' => $id],
+        )->execute();
+        self::assertSame('EXPIRED', $engine->getAttempt($player, $org, $id)['state']);
+        self::assertSame(100.0, (float) $this->savedAttempt($id)['raw_score']);
+        foreach ([5, 6] as $revision) {
+            $regraded = $engine->regradeAttempt($this->teacherIdentity(), $org, $id);
+            self::assertSame(100.0, (float) $regraded['rawScore']);
+            self::assertSame($revision, $regraded['revision']);
+        }
+    }
+
+    public function testBoardUsesAuthoringAndLocksEachScoredChoiceAcrossRefresh(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $org = $this->teacher->organizationId;
+        $player = $this->learner['identity'];
+        $attempt = $this->startBoard();
         $id = $attempt['id'];
         self::assertArrayNotHasKey('_answerKeys', $attempt['exercise']);
         self::assertTrue($attempt['exercise']['board']['last']['final']);

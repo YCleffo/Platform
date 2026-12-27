@@ -160,6 +160,37 @@ SQL)->execute();
         self::assertSame($attempt, $this->submit($assignment['id'])['submission']['currentVersion']['activityAttemptId']);
     }
 
+    public function testRegradeUpdatesTheJournalAndLessonAtTheNewRevision(): void
+    {
+        $lesson = $this->education->write('create_lesson', $this->teacher, [
+            'groupId' => $this->group['id'], 'title' => 'Regrade',
+            'startsAt' => '2026-01-10T15:00:00Z', 'endsAt' => '2026-01-10T16:00:00Z',
+        ]);
+        $this->education->write('complete_lesson', $this->teacher, [], $lesson['id']);
+        $assignment = $this->typing(['dueAt' => null, 'lessonId' => $lesson['id']]);
+        $attempt = $this->finish($assignment['id'], $this->learner['scope'], 25);
+        $engine = $this->container->get(ActivityEngineService::class);
+        $teacher = new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, 'test', [], [], 'en-US', 'UTC');
+        $org = $this->teacher->organizationId;
+        $manual = $engine->reviewAttempt($teacher, $org, $attempt, ['rawScore' => 0, 'publish' => true]);
+        $journal = fn() => $this->db->createCommand(
+            'SELECT activity_raw_score, educational_grade, delivery_key FROM education.activity_journal_sync
+             WHERE attempt_id = CAST(:id AS uuid)',
+            [':id' => $attempt],
+        )->queryOne();
+        self::assertSame('needs_support', $journal()['educational_grade']);
+        $before = $this->education->read('lesson_results', $this->teacher, [], $lesson['id']);
+        $result = $engine->regradeAttempt($teacher, $org, $attempt, ['resetManual' => true]);
+        self::assertGreaterThan(0, $result['rawScore']);
+        self::assertSame($manual['revision'] + 1, $result['revision']);
+        $synced = $journal();
+        self::assertSame($attempt . ':' . $result['revision'], $synced['delivery_key']);
+        self::assertSame((float) $result['rawScore'], (float) $synced['activity_raw_score']);
+        self::assertNotSame('needs_support', $synced['educational_grade']);
+        self::assertNotSame($before, $this->education->read('lesson_results', $this->teacher, [], $lesson['id']));
+        self::assertSame(1, $this->rowCount('achievement_events', 'source_id', $attempt));
+    }
+
     public function testLateReviewOfEarlierAttemptCannotReplaceNewLessonOrHomeworkResult(): void
     {
         $lesson = $this->education->write('create_lesson', $this->teacher, [

@@ -139,9 +139,7 @@ final readonly class ActivityAttemptRows
             $exercise = ActivityPayload::decodeObject((string) ($row['exJson'] ?? '{}'));
             $savedAnswers = ActivityPayload::decodeObject((string) ($row['ansJson'] ?? '{}'));
             $telemetry = ActivityPayload::decodeObject((string) ($row['telJson'] ?? '{}'));
-            $submission = $pluginCode === 'platform-typing' || (isset($savedAnswers['answers']) && is_array($savedAnswers['answers']))
-                ? $savedAnswers
-                : ['answers' => $savedAnswers];
+            $submission = ActivityPayload::draftSubmission($pluginCode, $savedAnswers);
 
             $eval = $plugin->evaluate($cfg, $exercise, $submission, $telemetry);
             if ($pluginCode === 'platform-typing') {
