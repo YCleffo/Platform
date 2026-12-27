@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Chat\Application\Calls;
 
+use App\Api\Shared\Uuid;
 use App\Chat\Application\ChatAccess;
 use App\Chat\Application\ChatAfterCommit;
 use App\Core\Auth\Application\AuthenticatedIdentity;
@@ -104,7 +105,7 @@ final readonly class CallService
     {
         $person = $this->authorize($identity, $org);
         $media = $this->provider();
-        $room = RealtimeService::assertUuid($room, 'roomId');
+        $room = Uuid::assertAny($room, 'roomId');
         $key = $this->uuid($input, 'clientKey');
         $kind = $input['kind'] ?? null;
         if (!in_array($kind, ['audio', 'video'], true)) {
@@ -518,7 +519,7 @@ final readonly class CallService
     /** @return CallRow */
     private function load(string $org, string $id, bool $lock = false): array
     {
-        return $this->store->load(RealtimeService::assertUuid($id, 'callId'), $org, $lock)
+        return $this->store->load(Uuid::assertAny($id, 'callId'), $org, $lock)
             ?? throw new HttpError(404, 'call_not_found');
     }
 
@@ -607,6 +608,6 @@ final readonly class CallService
     private function uuid(array $input, string $field): string
     {
         $value = $input[$field] ?? null;
-        return RealtimeService::assertUuid(is_string($value) ? $value : '', $field);
+        return Uuid::assertAny(is_string($value) ? $value : '', $field);
     }
 }

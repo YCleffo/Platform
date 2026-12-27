@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Chat\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\Organization;
-use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -28,7 +28,7 @@ final readonly class ChatDiscoveryService
         $personId = $this->access->assertPermission($identity, 'chat.use');
         $preferredOrg = null;
         if ($roomId !== null) {
-            $room = RealtimeService::assertUuid($roomId, 'roomId');
+            $room = Uuid::assertAny($roomId, 'roomId');
             $preferredOrg = $this->db->createCommand(
                 'SELECT organization_id::text FROM chat.active_members
                  WHERE person_id = CAST(:person AS uuid) AND room_id = CAST(:room AS uuid)',
@@ -59,14 +59,14 @@ final readonly class ChatDiscoveryService
         array $context = [],
     ): array {
         $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         $rawContextType = $context['contextType'] ?? null;
         $contextType = is_string($rawContextType) && trim($rawContextType) !== ''
             ? mb_substr(trim($rawContextType), 0, 40)
             : null;
         $rawContextId = $context['contextId'] ?? null;
         $contextId = is_string($rawContextId) && $rawContextId !== ''
-            ? RealtimeService::assertUuid($rawContextId, 'contextId')
+            ? Uuid::assertAny($rawContextId, 'contextId')
             : null;
         if (($contextType === null) !== ($contextId === null)) {
             throw new HttpError(422, 'invalid_chat_context');

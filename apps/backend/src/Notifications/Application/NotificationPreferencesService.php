@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Notifications\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
@@ -89,7 +90,7 @@ final readonly class NotificationPreferencesService
     public function pushStatus(AuthenticatedIdentity $identity, string $organizationId): array
     {
         $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         return $this->buildPushStatus($identity->accountId, $orgId);
     }
 
@@ -97,7 +98,7 @@ final readonly class NotificationPreferencesService
     public function buildPushStatus(string $accountId, string $orgId, ?string $subscriptionId = null): array
     {
         $subscriptionId = $subscriptionId !== null
-            ? RealtimeService::assertUuid($subscriptionId, 'subscriptionId')
+            ? Uuid::assertAny($subscriptionId, 'subscriptionId')
             : null;
         $countRaw = $this->db->createCommand(
             'SELECT count(*) FROM notifications.push_subscriptions
@@ -136,7 +137,7 @@ final readonly class NotificationPreferencesService
     public function preferences(AuthenticatedIdentity $identity, string $organizationId): array
     {
         $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
 
         $rows = $this->db->createCommand(
             'SELECT DISTINCT ON (category) category, in_app AS "inApp", realtime, web_push AS "webPush", email, sound
@@ -180,7 +181,7 @@ final readonly class NotificationPreferencesService
     public function updatePreference(AuthenticatedIdentity $identity, string $organizationId, array $input): array
     {
         $person = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         $cat = is_string($input['category'] ?? null) && in_array($input['category'], NotificationAccess::CATEGORIES, true)
             ? $input['category']
             : throw new HttpError(422, 'invalid_category');
@@ -241,7 +242,7 @@ final readonly class NotificationPreferencesService
     public function registerPushSubscription(AuthenticatedIdentity $identity, string $organizationId, array $input): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         $rawEndpoint = $input['endpoint'] ?? null;
         $endpoint = is_string($rawEndpoint) ? trim($rawEndpoint) : '';
         if ($endpoint === '') {
@@ -312,7 +313,7 @@ final readonly class NotificationPreferencesService
     public function pushSubscriptions(AuthenticatedIdentity $identity, string $organizationId): array
     {
         $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         $rows = $this->db->createCommand(
             'SELECT id::text AS id, device_label AS "deviceLabel", created_at::text AS "createdAt",
                     updated_at::text AS "updatedAt", last_success_at::text AS "lastSuccessAt",
@@ -336,8 +337,8 @@ final readonly class NotificationPreferencesService
     public function revokePushSubscription(AuthenticatedIdentity $identity, string $organizationId, string $id): array
     {
         $person = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $subId = RealtimeService::assertUuid($id, 'id');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $subId = Uuid::assertAny($id, 'id');
         $this->db->createCommand(
             'UPDATE notifications.push_subscriptions SET revoked_at = now(), updated_at = now()
              WHERE id = CAST(:id AS uuid) AND account_id = CAST(:account AS uuid)

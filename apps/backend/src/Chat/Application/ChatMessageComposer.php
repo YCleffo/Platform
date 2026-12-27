@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Chat\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
-use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -43,8 +43,8 @@ final readonly class ChatMessageComposer
     public function compose(AuthenticatedIdentity $identity, string $organizationId, string $roomId, array $input): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $rid = RealtimeService::assertUuid($roomId, 'roomId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $rid = Uuid::assertAny($roomId, 'roomId');
         $this->access->assertCanWrite($identity, $orgId, $rid);
 
         $rawKind = $input['kind'] ?? null;
@@ -61,13 +61,13 @@ final readonly class ChatMessageComposer
         }
         $rawMediaId = $input['mediaAssetId'] ?? null;
         $mediaAssetId = is_string($rawMediaId) && $rawMediaId !== ''
-            ? RealtimeService::assertUuid($rawMediaId, 'mediaAssetId') : null;
+            ? Uuid::assertAny($rawMediaId, 'mediaAssetId') : null;
         $rawReplyId = $input['replyToId'] ?? null;
         $replyToId = is_string($rawReplyId) && $rawReplyId !== ''
-            ? RealtimeService::assertUuid($rawReplyId, 'replyToId') : null;
+            ? Uuid::assertAny($rawReplyId, 'replyToId') : null;
         $rawFwdId = $input['forwardedFromMessageId'] ?? null;
         $forwardedMsgId = is_string($rawFwdId) && $rawFwdId !== ''
-            ? RealtimeService::assertUuid($rawFwdId, 'forwardedFromMessageId') : null;
+            ? Uuid::assertAny($rawFwdId, 'forwardedFromMessageId') : null;
         $rawCk = $input['clientKey'] ?? null;
         $clientKey = is_string($rawCk) && trim($rawCk) !== ''
             ? mb_substr(trim($rawCk), 0, 128) : null;

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Chat\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
-use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -28,8 +28,8 @@ final readonly class ChatMessageQueryService
     public function listMessages(AuthenticatedIdentity $identity, string $organizationId, string $roomId, array $query = []): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $rid = RealtimeService::assertUuid($roomId, 'roomId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $rid = Uuid::assertAny($roomId, 'roomId');
         $this->access->assertRoomMember($identity, $orgId, $rid);
         if (isset($query['contextType']) || isset($query['contextId'])) {
             $this->access->assertContext($this->access->roomContext($orgId, $rid), $query);
@@ -50,7 +50,7 @@ final readonly class ChatMessageQueryService
         }
         $rawAround = $query['aroundMessageId'] ?? null;
         $aroundMessageId = is_string($rawAround) && $rawAround !== ''
-            ? RealtimeService::assertUuid($rawAround, 'aroundMessageId') : null;
+            ? Uuid::assertAny($rawAround, 'aroundMessageId') : null;
 
         $where = 'm.room_id = CAST(:room AS uuid) AND m.organization_id = CAST(:org AS uuid)
                   AND NOT EXISTS (SELECT 1 FROM chat.message_deletions md WHERE md.message_id = m.id AND md.person_id = CAST(:person AS uuid))';
@@ -213,7 +213,7 @@ final readonly class ChatMessageQueryService
         array $query = [],
     ): array {
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         $q = trim($queryText);
         if ($q === '') {
             return ['items' => [], 'hasMore' => false, 'offset' => 0];
@@ -234,7 +234,7 @@ final readonly class ChatMessageQueryService
         $params[':visibleRooms'] = $this->access->visibility->roomList($identity->accountId, $personId, [$orgId]);
         if ($roomId !== null && $roomId !== '') {
             $roomFilter .= ' AND m.room_id = CAST(:room AS uuid)';
-            $params[':room'] = RealtimeService::assertUuid($roomId, 'roomId');
+            $params[':room'] = Uuid::assertAny($roomId, 'roomId');
         }
 
         $rawContextType = $query['contextType'] ?? null;
@@ -242,7 +242,7 @@ final readonly class ChatMessageQueryService
         $contextType = is_string($rawContextType) && trim($rawContextType) !== ''
             ? mb_substr(trim($rawContextType), 0, 40) : null;
         $contextId = is_string($rawContextId) && $rawContextId !== ''
-            ? RealtimeService::assertUuid($rawContextId, 'contextId') : null;
+            ? Uuid::assertAny($rawContextId, 'contextId') : null;
         if (($contextType === null) !== ($contextId === null)) {
             throw new HttpError(422, 'invalid_chat_context');
         }

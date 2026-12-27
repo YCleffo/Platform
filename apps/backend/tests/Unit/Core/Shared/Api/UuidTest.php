@@ -154,6 +154,13 @@ final class UuidTest extends TestCase
         }
     }
 
+    public function testRealtimeUuidEntryPointPreservesThePublicContract(): void
+    {
+        self::assertSame(strtolower(self::SHAPE), RealtimeService::assertUuid(self::SHAPE));
+        $this->assertInvalidUuid('id', static fn() => RealtimeService::assertUuid(''));
+        $this->assertInvalidUuid('roomId', static fn() => RealtimeService::assertUuid(self::SHAPE . "\n", 'roomId'));
+    }
+
     private function assertInvalidUuid(string $field, callable $check): void
     {
         try {

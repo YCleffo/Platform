@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Notifications\Application;
 
 use App\Activity\Application\ActivityAccess;
+use App\Api\Shared\Uuid;
 use App\Chat\Application\ChatRoomVisibility;
 use App\Core\Account\Application\GetAccount;
 use App\Core\Auth\Application\AuthenticatedIdentity;
@@ -14,7 +15,6 @@ use App\DeviceManagement\Application\DeviceAccess;
 use App\Education\Application\EducationAccess;
 use App\Education\Application\EducationError;
 use App\Education\Application\ParentScope;
-use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use App\Storage\Application\StorageAccess;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -58,7 +58,7 @@ final readonly class NotificationAccess
         if ($personId === null || $personId === '' || $this->accounts->activePersonId($identity->accountId) !== $personId) {
             throw new HttpError(403, 'access_denied');
         }
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         if (!$this->organizations->activeMember($personId, $orgId)) {
             throw new HttpError(403, 'organization_access_denied');
         }
@@ -433,7 +433,7 @@ final readonly class NotificationAccess
         $out = [];
         foreach (array_slice($raw, 0, 200) as $item) {
             if (is_string($item) && $item !== '') {
-                $out[] = RealtimeService::assertUuid($item, 'ids');
+                $out[] = Uuid::assertAny($item, 'ids');
             }
         }
         return array_values(array_unique($out));

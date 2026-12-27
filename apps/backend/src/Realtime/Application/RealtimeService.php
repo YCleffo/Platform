@@ -60,6 +60,7 @@ final readonly class RealtimeService
         private string $ticketSecret = '',
     ) {}
 
+    /** @deprecated Use Uuid::assertAny() directly. */
     public static function assertUuid(string $value, string $field = 'id'): string
     {
         return Uuid::assertAny($value, $field);

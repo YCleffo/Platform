@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Chat\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeEvent;
@@ -259,9 +260,9 @@ final readonly class ChatMessageService
         string $newBody,
     ): array {
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $rid = RealtimeService::assertUuid($roomId, 'roomId');
-        $mid = RealtimeService::assertUuid($messageId, 'messageId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $rid = Uuid::assertAny($roomId, 'roomId');
+        $mid = Uuid::assertAny($messageId, 'messageId');
         $trimmed = trim($newBody);
         if ($trimmed === '' || mb_strlen($trimmed) > 10000) {
             throw new HttpError(422, 'invalid_message_body');
@@ -326,9 +327,9 @@ final readonly class ChatMessageService
         string $mode = 'for_me',
     ): array {
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $rid = RealtimeService::assertUuid($roomId, 'roomId');
-        $mid = RealtimeService::assertUuid($messageId, 'messageId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $rid = Uuid::assertAny($roomId, 'roomId');
+        $mid = Uuid::assertAny($messageId, 'messageId');
         $deleteMode = $mode === 'for_all' ? 'for_all' : 'for_me';
 
         /** @var list<RealtimeEvent> $publishedEvents */
@@ -399,9 +400,9 @@ final readonly class ChatMessageService
         string $emoji,
     ): array {
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $rid = RealtimeService::assertUuid($roomId, 'roomId');
-        $mid = RealtimeService::assertUuid($messageId, 'messageId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $rid = Uuid::assertAny($roomId, 'roomId');
+        $mid = Uuid::assertAny($messageId, 'messageId');
         $cleanEmoji = trim($emoji);
         if ($cleanEmoji === '' || mb_strlen($cleanEmoji) > 16) {
             throw new HttpError(422, 'invalid_emoji');
@@ -479,12 +480,12 @@ final readonly class ChatMessageService
         ?string $lastSeenMessageId = null,
     ): array {
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $rid = RealtimeService::assertUuid($roomId, 'roomId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $rid = Uuid::assertAny($roomId, 'roomId');
         $this->access->assertRoomMember($identity, $orgId, $rid);
 
         $msgId = $lastSeenMessageId !== null && $lastSeenMessageId !== ''
-            ? RealtimeService::assertUuid($lastSeenMessageId, 'lastSeenMessageId') : null;
+            ? Uuid::assertAny($lastSeenMessageId, 'lastSeenMessageId') : null;
 
         /** @var list<RealtimeEvent> $publishedEvents */
         $publishedEvents = [];
@@ -552,9 +553,9 @@ final readonly class ChatMessageService
     public function acknowledgeDelivery(AuthenticatedIdentity $identity, string $organizationId, string $roomId, string $messageId): array
     {
         $person = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $org = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $room = RealtimeService::assertUuid($roomId, 'roomId');
-        $message = RealtimeService::assertUuid($messageId, 'messageId');
+        $org = Uuid::assertAny($organizationId, 'organizationId');
+        $room = Uuid::assertAny($roomId, 'roomId');
+        $message = Uuid::assertAny($messageId, 'messageId');
         $this->access->assertRoomMember($identity, $org, $room);
         $changed = $this->db->createCommand(
             'UPDATE chat.members member
@@ -596,10 +597,10 @@ final readonly class ChatMessageService
         ?array $expected = null,
     ): array {
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $rid = RealtimeService::assertUuid($roomId, 'roomId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $rid = Uuid::assertAny($roomId, 'roomId');
 
-        $mid = $messageId !== null && $messageId !== '' ? RealtimeService::assertUuid($messageId, 'messageId') : null;
+        $mid = $messageId !== null && $messageId !== '' ? Uuid::assertAny($messageId, 'messageId') : null;
         /** @var list<RealtimeEvent> $publishedEvents */
         $publishedEvents = [];
         $previous = $this->db->transaction(function () use (&$publishedEvents, $identity, $orgId, $rid, $personId, $mid, $expected): ?string {
@@ -673,8 +674,8 @@ final readonly class ChatMessageService
     public function saveDraft(AuthenticatedIdentity $identity, string $organizationId, string $roomId, array $input): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $rid = RealtimeService::assertUuid($roomId, 'roomId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $rid = Uuid::assertAny($roomId, 'roomId');
         $this->access->assertRoomMember($identity, $orgId, $rid);
 
         $text = isset($input['draftText']) && is_string($input['draftText']) ? mb_substr($input['draftText'], 0, 10000) : null;
@@ -682,7 +683,7 @@ final readonly class ChatMessageService
             $text = null;
         }
         $replyToId = isset($input['replyToId']) && is_string($input['replyToId']) && $input['replyToId'] !== ''
-            ? RealtimeService::assertUuid($input['replyToId'], 'replyToId') : null;
+            ? Uuid::assertAny($input['replyToId'], 'replyToId') : null;
 
         $this->db->createCommand(
             'UPDATE chat.members SET draft_text = :text, draft_reply_to_id = CAST(:reply AS uuid), draft_updated_at = now()

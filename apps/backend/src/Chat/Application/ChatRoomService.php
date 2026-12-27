@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Chat\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Audit\Application\AuditWriter;
 use App\Core\Audit\Application\WriteAuditEventCommand;
 use App\Core\Auth\Application\AuthenticatedIdentity;
@@ -39,7 +40,7 @@ final readonly class ChatRoomService
     public function listRooms(AuthenticatedIdentity $identity, string $organizationId, array $query = []): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
 
         $limit = max(1, min(100, isset($query['limit']) && is_numeric($query['limit']) ? (int) $query['limit'] : 50));
         $offset = max(0, isset($query['offset']) && is_numeric($query['offset']) ? (int) $query['offset'] : 0);
@@ -55,7 +56,7 @@ final readonly class ChatRoomService
             ? mb_substr(trim($rawCtxType), 0, 40) : null;
         $rawCtxId = $query['contextId'] ?? null;
         $contextId = is_string($rawCtxId) && $rawCtxId !== ''
-            ? RealtimeService::assertUuid($rawCtxId, 'contextId') : null;
+            ? Uuid::assertAny($rawCtxId, 'contextId') : null;
         if (($contextType === null) !== ($contextId === null)) {
             throw new HttpError(422, 'invalid_chat_context');
         }
@@ -187,8 +188,8 @@ final readonly class ChatRoomService
     public function getRoom(AuthenticatedIdentity $identity, string $organizationId, string $roomId, array $context = []): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $rid = RealtimeService::assertUuid($roomId, 'roomId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $rid = Uuid::assertAny($roomId, 'roomId');
 
         $room = $this->db->createCommand(
             'SELECT
@@ -280,7 +281,7 @@ final readonly class ChatRoomService
     public function createRoom(AuthenticatedIdentity $identity, string $organizationId, array $input): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
 
         $roomType = is_string($input['roomType'] ?? null) ? $input['roomType'] : 'direct';
         if (!in_array($roomType, ['direct', 'group', 'organization', 'support', 'context'], true)) {
@@ -304,7 +305,7 @@ final readonly class ChatRoomService
         }
         $memberPersonIds = [];
         foreach ($rawMembers as $mid) {
-            $uuid = RealtimeService::assertUuid(is_scalar($mid) ? (string) $mid : '', 'memberPersonId');
+            $uuid = Uuid::assertAny(is_scalar($mid) ? (string) $mid : '', 'memberPersonId');
             if ($uuid !== $personId) {
                 $memberPersonIds[] = $uuid;
             }
@@ -323,7 +324,7 @@ final readonly class ChatRoomService
             ? mb_substr(trim($rawCtxType), 0, 40) : null;
         $rawCtxId = $input['contextId'] ?? null;
         $contextId = is_string($rawCtxId) && $rawCtxId !== ''
-            ? RealtimeService::assertUuid($rawCtxId, 'contextId') : null;
+            ? Uuid::assertAny($rawCtxId, 'contextId') : null;
 
         if (($contextType === null) !== ($contextId === null) || ($roomType === 'context') !== ($contextType !== null)) {
             throw new HttpError(422, 'invalid_chat_context');
@@ -512,9 +513,9 @@ final readonly class ChatRoomService
         string $targetPersonId,
     ): array {
         $actorPersonId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $rid = RealtimeService::assertUuid($roomId, 'roomId');
-        $targetPid = RealtimeService::assertUuid($targetPersonId, 'targetPersonId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $rid = Uuid::assertAny($roomId, 'roomId');
+        $targetPid = Uuid::assertAny($targetPersonId, 'targetPersonId');
 
         if ($targetPid === $actorPersonId) {
             throw new HttpError(422, 'cannot_add_self');
@@ -603,9 +604,9 @@ final readonly class ChatRoomService
     public function transferOwnership(AuthenticatedIdentity $identity, string $organizationId, string $roomId, string $targetPersonId): array
     {
         $person = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $org = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $room = RealtimeService::assertUuid($roomId, 'roomId');
-        $target = RealtimeService::assertUuid($targetPersonId, 'personId');
+        $org = Uuid::assertAny($organizationId, 'organizationId');
+        $room = Uuid::assertAny($roomId, 'roomId');
+        $target = Uuid::assertAny($targetPersonId, 'personId');
         $this->db->transaction(function () use ($identity, $org, $room, $person, $target): void {
             $kind = $this->access->lockRoom($org, $room)['type'];
             $member = $this->access->assertRoomMember($identity, $org, $room);
@@ -638,9 +639,9 @@ final readonly class ChatRoomService
         string $role,
     ): array {
         $person = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $org = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $room = RealtimeService::assertUuid($roomId, 'roomId');
-        $target = RealtimeService::assertUuid($targetPersonId, 'personId');
+        $org = Uuid::assertAny($organizationId, 'organizationId');
+        $room = Uuid::assertAny($roomId, 'roomId');
+        $target = Uuid::assertAny($targetPersonId, 'personId');
         if (!in_array($role, ['member', 'moderator', 'readonly'], true)) {
             throw new HttpError(422, 'invalid_chat_member_role');
         }
@@ -693,9 +694,9 @@ final readonly class ChatRoomService
         string $targetPersonId,
     ): array {
         $actorPersonId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $rid = RealtimeService::assertUuid($roomId, 'roomId');
-        $targetPid = RealtimeService::assertUuid($targetPersonId, 'targetPersonId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $rid = Uuid::assertAny($roomId, 'roomId');
+        $targetPid = Uuid::assertAny($targetPersonId, 'targetPersonId');
 
         if ($targetPid === $actorPersonId) {
             $this->leaveRoom($identity, $orgId, $rid);
@@ -719,8 +720,8 @@ final readonly class ChatRoomService
         string $roomId,
     ): array {
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $rid = RealtimeService::assertUuid($roomId, 'roomId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $rid = Uuid::assertAny($roomId, 'roomId');
         $this->revokeMemberAccess($orgId, $rid, $personId, $identity->accountId, $personId, $identity);
         return ['left' => true, 'roomId' => $rid, 'personId' => $personId];
     }
@@ -728,8 +729,8 @@ final readonly class ChatRoomService
     public function deleteRoom(AuthenticatedIdentity $identity, string $organizationId, string $roomId, bool $confirmed): array
     {
         $person = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $org = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $room = RealtimeService::assertUuid($roomId, 'roomId');
+        $org = Uuid::assertAny($organizationId, 'organizationId');
+        $room = Uuid::assertAny($roomId, 'roomId');
         if (!$confirmed) {
             throw new HttpError(422, 'confirmation_required');
         }
@@ -864,8 +865,8 @@ final readonly class ChatRoomService
     public function updateRoomPreferences(AuthenticatedIdentity $identity, string $organizationId, string $roomId, array $input): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $rid = RealtimeService::assertUuid($roomId, 'roomId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $rid = Uuid::assertAny($roomId, 'roomId');
         $this->access->assertRoomMember($identity, $orgId, $rid);
 
         if (array_key_exists('archived', $input)) {

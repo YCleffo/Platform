@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Notifications\Application;
 
 use App\Api\Shared\OffsetPagination;
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
@@ -55,7 +56,7 @@ final readonly class NotificationInboxService
     public function listNotifications(AuthenticatedIdentity $identity, string $organizationId, array $query = [], ?string $studentId = null): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         [$visibility, $recipient, $parent] = $this->access->recipientFilter($identity, $orgId, $personId, $studentId);
 
         $limit = max(1, min(100, isset($query['limit']) && is_numeric($query['limit']) ? (int) $query['limit'] : 50));
@@ -91,7 +92,7 @@ final readonly class NotificationInboxService
 
         if (isset($query['id']) && is_string($query['id'])) {
             $where .= ' AND id = CAST(:notificationId AS uuid)';
-            $params[':notificationId'] = RealtimeService::assertUuid($query['id'], 'id');
+            $params[':notificationId'] = Uuid::assertAny($query['id'], 'id');
         }
 
         $search = isset($query['q'])
@@ -277,7 +278,7 @@ final readonly class NotificationInboxService
 
     public function inboxUnreadCount(AuthenticatedIdentity $identity, string $organizationId, ?string $studentId = null): int
     {
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         $personId = $this->access->assertAccess($identity, $orgId);
         [$visibility, $recipient] = $this->access->recipientFilter($identity, $orgId, $personId, $studentId);
         return $this->access->countUnread($visibility, $recipient);
@@ -287,10 +288,10 @@ final readonly class NotificationInboxService
     public function markRead(AuthenticatedIdentity $identity, string $organizationId, string $id, ?string $studentId = null): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         [$visibility, $recipient] = $this->access->recipientFilter($identity, $orgId, $personId, $studentId);
         $params = $recipient;
-        $notifId = RealtimeService::assertUuid($id, 'id');
+        $notifId = Uuid::assertAny($id, 'id');
 
         $updated = $this->db->createCommand(
             'UPDATE notifications.items SET read_at = COALESCE(read_at, now())
@@ -322,7 +323,7 @@ final readonly class NotificationInboxService
     public function markAllRead(AuthenticatedIdentity $identity, string $organizationId, ?string $category = null, ?string $studentId = null): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         [$visibility, $recipient] = $this->access->recipientFilter($identity, $orgId, $personId, $studentId);
         $params = $recipient;
 
@@ -359,7 +360,7 @@ final readonly class NotificationInboxService
     public function bulkRead(AuthenticatedIdentity $identity, string $organizationId, array $input, ?string $studentId = null): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         [$visibility, $recipient] = $this->access->recipientFilter($identity, $orgId, $personId, $studentId);
         $params = $recipient;
 
@@ -413,7 +414,7 @@ final readonly class NotificationInboxService
     public function bulkArchive(AuthenticatedIdentity $identity, string $organizationId, array $input, ?string $studentId = null): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         [$visibility, $recipient] = $this->access->recipientFilter($identity, $orgId, $personId, $studentId);
         $params = $recipient;
 
@@ -467,7 +468,7 @@ final readonly class NotificationInboxService
     /** @return array<string, mixed> */
     public function resolvePushClick(AuthenticatedIdentity $identity, string $token): array
     {
-        $delivery = RealtimeService::assertUuid($token, 'delivery');
+        $delivery = Uuid::assertAny($token, 'delivery');
         $row = $this->db->createCommand(
             "SELECT n.organization_id::text AS org, n.id::text, n.parent_student_id::text AS student
              FROM notifications.push_deliveries d
