@@ -8,6 +8,7 @@ import { formatMoney } from '@/shared/formatting/money';
 import { i18n } from '@/shared/i18n';
 import type { Invoice, Payment, Refund } from '@/shared/types';
 import RefundDialog from './RefundDialog.vue';
+import BillingDocumentsCard from './BillingDocumentsCard.vue';
 import { type BillingDocumentsOptions, useBillingDocuments } from './useBillingDocuments';
 
 const t = i18n.global.t;
@@ -112,6 +113,37 @@ function amount(minor: number) {
 }
 
 describe('refund dialog and confirmation', () => {
+  it('distinguishes a request from settlement and shows the financial review outcome', async () => {
+    const pending = { ...refund('request', 'pending', 500), review_status: 'requested' as const };
+    expect(isRefund(pending)).toBe(true);
+    expect(isRefund({ ...pending, review_status: 'unverified' })).toBe(false);
+    const wrapper = mount(BillingDocumentsCard, {
+      props: {
+        invoiceDoc: null,
+        paymentDoc: null,
+        receiptDoc: null,
+        refundsDoc: { items: [pending] },
+        refundDoc: pending,
+        planChangeDoc: null,
+        documentLoading: false,
+        documentError: null,
+        canManage: true,
+        actionBusy: false,
+      },
+      global: { plugins: [createPinia(), i18n] },
+    });
+    onTestFinished(() => wrapper.unmount());
+    expect(wrapper.text()).toContain(t('billing.status.requested'));
+    await wrapper.setProps({
+      refundDoc: { ...pending, status: 'canceled', review_status: 'rejected' },
+    });
+    expect(wrapper.text()).toContain(t('billing.status.rejected'));
+    await wrapper.setProps({
+      refundDoc: { ...pending, status: 'succeeded', review_status: 'approved' },
+    });
+    expect(wrapper.text()).toContain(t('billing.status.succeeded'));
+  });
+
   it('displays and confirms each part separately and never requests the remainder automatically', async () => {
     const { docs, createRefund, askConfirm, showToast } = fixture();
     await flushPromises();

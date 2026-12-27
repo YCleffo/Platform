@@ -3,6 +3,7 @@ import { computed, defineComponent, h, ref } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { commercialBilling } from '@/core/api';
+import { isPayment } from '@/shared/api/guards';
 import { beginSession, endSession } from '@/core/auth/session';
 import type { BillingState } from '@/shared/api/commercial/billingState';
 import { i18n } from '@/shared/i18n';
@@ -158,6 +159,30 @@ function submitted(index = 0) {
 }
 
 describe('Commercial checkout', () => {
+  it.each(['pending_reconciliation', 'manual_review'] as const)(
+    'does not submit another checkout when the provider result is %s',
+    async (state) => {
+      const { checkout, available, lastPayment } = fixture();
+      const unresolved = {
+        ...attempt('pending'),
+        provider_payment_id: null,
+        reconciliation_status: state,
+      };
+      available.value = lastPayment.value = payment('pending', [unresolved]);
+      expect(isPayment(available.value)).toBe(true);
+      expect(
+        isPayment({
+          ...available.value,
+          attempts: [{ ...unresolved, reconciliation_status: 'unknown' }],
+        }),
+      ).toBe(false);
+      expect(checkout.checkoutMessage.value).toBe('billing.status.' + state);
+      expect(checkout.canCheckout.value).toBe(false);
+      await checkout.continuePayment('payment');
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
+
   beforeEach(() => {
     request.mockReset();
     vi.stubGlobal('fetch', request);

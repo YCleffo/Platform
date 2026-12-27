@@ -539,6 +539,11 @@ function isPaymentAttempt(value: unknown): value is PaymentAttempt {
     (value.publication_id === null || isUuid(value.publication_id)) &&
     isString(value.method_type) &&
     isNullableString(value.provider_payment_id) &&
+    (value.reconciliation_status == null ||
+      (value.status === 'pending' &&
+        value.provider_payment_id === null &&
+        (value.reconciliation_status === 'pending_reconciliation' ||
+          value.reconciliation_status === 'manual_review'))) &&
     isString(value.status) &&
     isNullableString(value.failure_code) &&
     isString(value.created_at) &&
@@ -690,6 +695,14 @@ function isRefundSummary(value: unknown): value is RefundSummary {
     isString(value.currency) &&
     (value.status === 'pending' || value.status === 'succeeded' || value.status === 'canceled') &&
     isNullableString(value.provider_refund_id) &&
+    (value.review_status == null ||
+      value.review_status === 'approved' ||
+      (value.review_status === 'requested' &&
+        value.status === 'pending' &&
+        value.provider_refund_id === null) ||
+      (value.review_status === 'rejected' &&
+        value.status === 'canceled' &&
+        value.provider_refund_id === null)) &&
     isString(value.created_at) &&
     isNullableString(value.last_attempted_at) &&
     isNullableString(value.completed_at)

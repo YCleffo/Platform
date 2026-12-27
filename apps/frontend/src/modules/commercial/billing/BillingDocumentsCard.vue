@@ -8,7 +8,7 @@ import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import { formatDateTime } from '@/shared/formatting/date';
 import { formatMoney } from '@/shared/formatting/money';
 import type { Invoice, Payment, PlanChange, Receipt, Refund, RefundList } from '@/shared/types';
-import { billingStatusLabel } from './billingPresentation';
+import { billingStatusLabel, paymentReview, refundStatus } from './billingPresentation';
 import { refundableAmount } from './refundItems';
 import ReceiptDialog from './ReceiptDialog.vue';
 
@@ -102,7 +102,7 @@ function statusLabel(status: string): string {
       header-size="m"
     >
       <template #status>
-        <AppBadge>{{ statusLabel(paymentDoc.status) }}</AppBadge>
+        <AppBadge>{{ statusLabel(paymentReview(paymentDoc) ?? paymentDoc.status) }}</AppBadge>
       </template>
       <template #meta>
         {{ formatMoney(paymentDoc.amount_minor, paymentDoc.currency, locale) }} ·
@@ -125,7 +125,7 @@ function statusLabel(status: string): string {
           {{ $t('billing.refunds') }}
         </AppButton>
         <AppButton
-          v-if="canManage && paymentDoc.status === 'pending'"
+          v-if="canManage && paymentDoc.status === 'pending' && !paymentReview(paymentDoc)"
           size="s"
           :loading="actionBusy"
           @click="emit('continue-payment', paymentDoc.id)"
@@ -164,7 +164,7 @@ function statusLabel(status: string): string {
         :key="refund.id"
         class="billing__line"
       >
-        <span>{{ statusLabel(refund.status) }} · {{ refund.id }}</span>
+        <span>{{ statusLabel(refundStatus(refund)) }} · {{ refund.id }}</span>
         <span>{{ formatMoney(refund.amount_minor, refund.currency, locale) }}</span>
         <AppButton
           size="s"
@@ -185,7 +185,7 @@ function statusLabel(status: string): string {
       header-size="m"
     >
       <template #status>
-        <AppBadge>{{ statusLabel(refundDoc.status) }}</AppBadge>
+        <AppBadge>{{ statusLabel(refundStatus(refundDoc)) }}</AppBadge>
       </template>
       <template #meta>
         {{ formatMoney(refundDoc.amount_minor, refundDoc.currency, locale) }} ·

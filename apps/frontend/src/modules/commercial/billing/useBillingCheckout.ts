@@ -13,7 +13,7 @@ import type {
   PlanPrice,
   Subscription,
 } from '@/shared/types';
-import { billingPeriodLabel } from './billingPresentation';
+import { billingPeriodLabel, paymentReview } from './billingPresentation';
 
 export interface BillingCheckoutOptions {
   accountId: ComputedRef<string>;
@@ -99,6 +99,8 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
       ),
   );
   const checkoutMessage = computed(() => {
+    const review = paymentReview(pendingPayment.value);
+    if (review) return 'billing.status.' + review;
     const result = checkoutResult.value;
     if (!result) return null;
     const payment = lastPayment.value?.id === result.payment_id ? lastPayment.value : null;
@@ -159,9 +161,10 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
   );
   const canCheckout = computed(
     () =>
-      hasPendingAttempt.value ||
-      (currentMethod.value !== undefined &&
-        (!chosenProvider.value?.publication_id || acceptOffer.value)),
+      !paymentReview(pendingPayment.value) &&
+      (hasPendingAttempt.value ||
+        (currentMethod.value !== undefined &&
+          (!chosenProvider.value?.publication_id || acceptOffer.value))),
   );
   watch(
     availableProviders,
@@ -227,6 +230,7 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
   // A declined attempt is terminal, but its invoice can still be paid. A pending
   // attempt must keep its method and key across retries of any entry point.
   async function checkoutPayment(account: string, payment: Payment): Promise<void> {
+    if (paymentReview(payment)) return;
     const active = payment.attempts.find((attempt) => attempt.status === 'pending');
     const provider = active?.provider ?? checkoutProvider.value;
     const method = active?.method_type ?? checkoutMethod.value;

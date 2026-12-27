@@ -1,4 +1,5 @@
 import type { AppBadgeVariant } from '@/shared/ui/feedback/AppBadge.vue';
+import type { Payment, RefundSummary } from '@/shared/types';
 
 const KNOWN_BILLING_STATUSES = [
   'draft',
@@ -7,6 +8,11 @@ const KNOWN_BILLING_STATUSES = [
   'paid',
   'void',
   'pending',
+  'pending_reconciliation',
+  'manual_review',
+  'requested',
+  'approved',
+  'rejected',
   'waiting_for_capture',
   'succeeded',
   'cancelled',
@@ -23,6 +29,17 @@ const KNOWN_BILLING_STATUSES = [
 ] as const;
 
 const KNOWN_BILLING_STATUS_SET = new Set<string>(KNOWN_BILLING_STATUSES);
+
+export function paymentReview(payment: Payment | null) {
+  return payment?.status === 'pending'
+    ? payment.attempts.find((attempt) => attempt.status === 'pending')?.reconciliation_status
+    : null;
+}
+
+export function refundStatus(refund: RefundSummary): string {
+  if (refund.review_status === 'rejected') return 'rejected';
+  return refund.status === 'pending' ? (refund.review_status ?? refund.status) : refund.status;
+}
 
 export function billingPeriodLabel(
   period: string,

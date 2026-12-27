@@ -1387,7 +1387,8 @@ export default {
     reauthenticationFailed:
       'Для действия всё ещё нужна недавняя проверка. Выберите действие заново, чтобы подтвердить личность.',
     returnToBilling: 'Вернуться к оплате',
-    refundConfirmAmount: 'Подтвердите возврат {amount} на исходный способ оплаты.',
+    refundConfirmAmount:
+      'Отправить запрос на возврат {amount}? Перед перечислением денег запрос рассмотрит финансовый оператор.',
     historyTitle: 'Счета и история оплат',
     historySearch: 'Номер документа или его начало',
     historyFind: 'Найти',
@@ -1406,6 +1407,11 @@ export default {
       void: 'Аннулирован',
       pending: 'Ожидается',
       waiting_for_capture: 'Ожидает списания',
+      pending_reconciliation: 'Сверяем платёж с провайдером. Не оплачивайте повторно.',
+      manual_review: 'Платёж проверяет финансовый оператор. Не оплачивайте повторно.',
+      requested: 'Запрос на возврат на рассмотрении',
+      approved: 'Возврат одобрен и ожидает обработки',
+      rejected: 'Запрос на возврат отклонён',
       succeeded: 'Завершён',
       cancelled: 'Отменён',
       applied: 'Применён',
@@ -1556,8 +1562,8 @@ export default {
     refundDetails: 'Детали возврата',
     viewRefund: 'Посмотреть возврат {id}',
     noRefunds: 'Возвратов пока нет.',
-    refundPayment: 'Вернуть платёж',
-    refundTitle: 'Возврат платежа',
+    refundPayment: 'Запросить возврат',
+    refundTitle: 'Запрос на возврат',
     refundTooLarge: 'Выбранная сумма превышает остаток для возврата.',
     refundSelectionInvalid: 'Выберите целое количество в пределах доступного остатка.',
     refundSelectionHint:

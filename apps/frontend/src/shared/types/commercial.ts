@@ -401,6 +401,7 @@ export interface PaymentAttempt {
   publication_id: string | null;
   method_type: string;
   provider_payment_id: string | null;
+  reconciliation_status?: 'pending_reconciliation' | 'manual_review' | null;
   status: string;
   failure_code: string | null;
   created_at: string;
@@ -519,6 +520,7 @@ export interface RefundSummary {
   currency: string;
   status: 'pending' | 'succeeded' | 'canceled';
   provider_refund_id: string | null;
+  review_status?: 'requested' | 'approved' | 'rejected' | null;
   created_at: string;
   last_attempted_at: string | null;
   completed_at: string | null;

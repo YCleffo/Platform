@@ -1383,7 +1383,8 @@ export default {
     reauthenticationFailed:
       'The action still requires recent verification. Try the action again to confirm your identity.',
     returnToBilling: 'Return to billing',
-    refundConfirmAmount: 'Confirm a refund of {amount} to the original payment method.',
+    refundConfirmAmount:
+      'Submit a refund request for {amount}? A financial operator will review it before any money is returned.',
     historyTitle: 'Invoices and payment history',
     historySearch: 'Document number or its beginning',
     historyFind: 'Find',
@@ -1403,6 +1404,11 @@ export default {
       void: 'Voided',
       pending: 'Pending',
       waiting_for_capture: 'Awaiting capture',
+      pending_reconciliation: 'Checking the payment with the provider. Do not pay again.',
+      manual_review: 'A financial operator is checking this payment. Do not pay again.',
+      requested: 'Awaiting refund review',
+      approved: 'Refund approved, awaiting processing',
+      rejected: 'Refund request declined',
       succeeded: 'Completed',
       cancelled: 'Cancelled',
       applied: 'Applied',
@@ -1552,8 +1558,8 @@ export default {
     refundDetails: 'Refund details',
     viewRefund: 'View refund {id}',
     noRefunds: 'No refunds yet.',
-    refundPayment: 'Refund payment',
-    refundTitle: 'Refund payment',
+    refundPayment: 'Request a refund',
+    refundTitle: 'Refund request',
     refundTooLarge: 'The selected amount exceeds the remaining refundable balance.',
     refundSelectionInvalid: 'Choose whole quantities within the available balance.',
     refundSelectionHint:
