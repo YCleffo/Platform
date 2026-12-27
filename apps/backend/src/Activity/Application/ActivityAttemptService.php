@@ -58,7 +58,7 @@ final readonly class ActivityAttemptService
         }
 
         // Persist any overdue IN_PROGRESS attempts as EXPIRED in a committed transaction BEFORE starting/checking limits.
-        $this->rows->expireOverdueAttemptsForParticipant($orgId, $personId, $aid);
+        $this->rows->expireOverdueAttemptsForParticipant($orgId, $personId, $aid, $identity->accountId);
 
         $resumeActive = ($input['resumeActive'] ?? false) === true || ($input['resume'] ?? false) === true;
         $rawPlugin = $activity['pluginCode'] ?? null;
@@ -359,7 +359,7 @@ final readonly class ActivityAttemptService
             if (!is_array($row)) {
                 throw new HttpError(404, 'attempt_not_found');
             }
-            $this->access->availability->lockEnabled($orgId, (string) $row['pluginCode']);
+            $this->access->availability->lockEnabled($orgId, (string) $row['pluginCode'], $identity->accountId);
             if ((string) $row['state'] !== 'IN_PROGRESS') {
                 throw new HttpError(409, 'attempt_not_editable');
             }
@@ -368,7 +368,7 @@ final readonly class ActivityAttemptService
             if (!in_array('supportsDrafts', $plugin->capabilities(), true)) {
                 throw new HttpError(422, 'invalid_input');
             }
-            if ($this->rows->expireLockedAttemptIfOverdue($orgId, $attId, $personId, $row)) {
+            if ($this->rows->expireLockedAttemptIfOverdue($orgId, $attId, $personId, $row, $identity->accountId)) {
                 return ['expired' => true, 'revision' => 0, 'remainingSeconds' => 0];
             }
             $currentRev = (int) $row['revision'];
@@ -541,7 +541,7 @@ final readonly class ActivityAttemptService
         if (!is_array($row)) {
             throw new HttpError(404, 'attempt_not_found');
         }
-        $this->access->availability->assertEnabled($orgId, (string) $row['pluginCode']);
+        $this->access->availability->assertEnabled($orgId, (string) $row['pluginCode'], $identity->accountId);
 
         $participantId = (string) $row['participantPersonId'];
         $assignmentId = is_string($row['assignmentId']) && $row['assignmentId'] !== '' ? $row['assignmentId'] : null;
@@ -559,7 +559,7 @@ final readonly class ActivityAttemptService
                 $this->access->assertAttemptAssignmentAccess($identity, $orgId, $assignmentId);
             }
             if ($deadline->isOverdue(time())
-                && $this->rows->expireAttemptIfOverdue($orgId, $attId)) {
+                && $this->rows->expireAttemptIfOverdue($orgId, $attId, $identity->accountId)) {
                 return $this->getAttempt($identity, $orgId, $attId);
             }
         }

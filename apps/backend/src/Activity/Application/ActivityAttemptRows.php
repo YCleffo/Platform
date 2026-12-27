@@ -68,7 +68,7 @@ final readonly class ActivityAttemptRows
 
     public function processDue(int $limit): int
     {
-        if (!$this->availability->activityEnabled()) {
+        if (!$this->availability->canProcessAttempts()) {
             return 0;
         }
         $due = $this->db->createCommand(
@@ -112,11 +112,12 @@ final readonly class ActivityAttemptRows
         )->execute();
     }
 
-    public function expireAttemptIfOverdue(string $orgId, string $attemptId): bool
+    public function expireAttemptIfOverdue(string $orgId, string $attemptId, ?string $actorAccountId = null): bool
     {
-        return $this->db->transaction(function () use ($orgId, $attemptId): bool {
+        return $this->db->transaction(function () use ($orgId, $attemptId, $actorAccountId): bool {
             $row = $this->db->createCommand(
                 "SELECT a.state, a.expires_at, a.participant_person_id::text AS \"participantPersonId\",
+                        a.participant_account_id::text AS \"participantAccountId\",
                         a.runtime_config::text AS \"cfgJson\", a.draft_state::text AS \"exJson\",
                         a.answers::text AS \"ansJson\", a.telemetry::text AS \"telJson\",
                         i.plugin_code AS \"pluginCode\", v.passing_score_percent AS \"passingScorePercent\",
@@ -132,13 +133,20 @@ final readonly class ActivityAttemptRows
             if (!is_array($row)) {
                 return false;
             }
-            return $this->expireLockedAttemptIfOverdue($orgId, $attemptId, (string) $row['participantPersonId'], $row);
+            $participantAccountId = $row['participantAccountId'] ?? null;
+            return $this->expireLockedAttemptIfOverdue(
+                $orgId,
+                $attemptId,
+                (string) $row['participantPersonId'],
+                $row,
+                $actorAccountId ?? (is_string($participantAccountId) ? $participantAccountId : null),
+            );
         });
     }
 
-    public function expireOverdueAttemptsForParticipant(string $orgId, string $personId, string $activityId): void
+    public function expireOverdueAttemptsForParticipant(string $orgId, string $personId, string $activityId, string $accountId): void
     {
-        $this->db->transaction(function () use ($orgId, $personId, $activityId): void {
+        $this->db->transaction(function () use ($orgId, $personId, $activityId, $accountId): void {
             $rows = $this->db->createCommand(
                 "SELECT a.id::text AS id, a.state, a.expires_at,
                         a.runtime_config::text AS \"cfgJson\", a.draft_state::text AS \"exJson\",
@@ -163,19 +171,24 @@ final readonly class ActivityAttemptRows
                 if (!is_string($attId) || $attId === '') {
                     continue;
                 }
-                $this->expireLockedAttemptIfOverdue($orgId, $attId, $personId, ActivityPayload::assoc($row));
+                $this->expireLockedAttemptIfOverdue($orgId, $attId, $personId, ActivityPayload::assoc($row), $accountId);
             }
         });
     }
 
     /** @param array<string, mixed> $row A scoped attempt row locked by the caller's transaction. */
-    public function expireLockedAttemptIfOverdue(string $orgId, string $attemptId, string $actorPersonId, array $row): bool
-    {
+    public function expireLockedAttemptIfOverdue(
+        string $orgId,
+        string $attemptId,
+        string $actorPersonId,
+        array $row,
+        ?string $accountId,
+    ): bool {
         $deadline = ActivityAttemptDeadline::fromStorage($row['expires_at'] ?? null);
         if (($row['state'] ?? null) !== 'IN_PROGRESS' || !$deadline->isOverdue(time())) {
             return false;
         }
-        $this->availability->lockEnabled($orgId, (string) $row['pluginCode']);
+        $this->availability->lockEnabled($orgId, (string) $row['pluginCode'], $accountId);
         $this->finalizeExpiredAttemptRow($attemptId, $actorPersonId, $row);
         $this->projectResult($orgId, $attemptId);
         return true;

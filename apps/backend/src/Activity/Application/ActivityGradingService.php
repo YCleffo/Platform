@@ -74,7 +74,7 @@ final readonly class ActivityGradingService
             if (!is_array($row)) {
                 throw new HttpError(404, 'attempt_not_found');
             }
-            $this->access->availability->lockEnabled($orgId, (string) $row['pluginCode']);
+            $this->access->availability->lockEnabled($orgId, (string) $row['pluginCode'], $identity->accountId);
             if ((string) $row['state'] !== 'IN_PROGRESS') {
                 if ($submissionFingerprint !== null) {
                     $fingerprint = $this->db->createCommand(
@@ -90,7 +90,7 @@ final readonly class ActivityGradingService
                 throw new HttpError(409, 'attempt_already_finalized');
             }
             $this->access->assertAttemptAssignmentAccess($identity, $orgId, $row['assignmentId'] ?? null);
-            if ($this->rows->expireLockedAttemptIfOverdue($orgId, $attId, $personId, $row)) {
+            if ($this->rows->expireLockedAttemptIfOverdue($orgId, $attId, $personId, $row, $identity->accountId)) {
                 return 'expired';
             }
             if (($row['typing_paused_at'] ?? null) !== null) {

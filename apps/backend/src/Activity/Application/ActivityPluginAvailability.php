@@ -17,6 +17,12 @@ final readonly class ActivityPluginAvailability
         private ?\App\Core\Settings\Application\OptionalFeatureAccess $features = null,
     ) {}
 
+    /** Scheduler preflight only. Each locked attempt still needs its own account and organization check. */
+    public function canProcessAttempts(): bool
+    {
+        return $this->modules->accountFilter('activity') !== null;
+    }
+
     public function activityEnabled(?string $accountId = null, ?string $organizationId = null): bool
     {
         return $this->modules->findByCode('activity', $accountId, $organizationId)?->enabled === true;
@@ -68,10 +74,10 @@ final readonly class ActivityPluginAvailability
     }
 
     /** Use within a transaction. The first override may not exist yet, so a row lock alone is insufficient. */
-    public function lockEnabled(string $organizationId, string $code): void
+    public function lockEnabled(string $organizationId, string $code, ?string $accountId = null): void
     {
         $this->lock($organizationId, $code, false);
-        $this->assertEnabled($organizationId, $code);
+        $this->assertEnabled($organizationId, $code, $accountId);
     }
 
     /** A room created before an off/on cycle must never become playable again. */
