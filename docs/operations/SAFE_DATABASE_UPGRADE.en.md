@@ -104,4 +104,8 @@ Clean up working data separately from migrations, using verified identifiers and
 
 Commercial migrations `Version20261213000100`, `Version20261213000200` and `Version20261220000100` are irreversible. The first two add passkeys and session authentication records, then fix a constraint that rejected valid credentials. The third binds each one-time workspace login challenge to the issuing Commercial session. Returning to an earlier schema requires a coordinated restore from backup. Account for keys, sessions and login bindings created since that backup before restoring.
 
+The four Commercial migrations from `Version20261226000100` through `Version20261226000400` are also irreversible. They preserve fiscal receipt details, checkout choices, payment terms acceptance, integration credentials and analytics consent. Doctrine refuses to roll back any of these versions even on an empty database. Before restoring a backup, account for financial transactions and consents recorded since the backup.
+
+`Version20261227000300` blocks rollback when refund requests or review decisions exist. `Version20261227000400` blocks rollback when observed provider payment references still need reconciliation. Complete reconciliation first. Do not delete records to bypass these checks.
+
 Roll back images (`platform-backend:prod` / `platform-control-plane:latest`) **only** if the old code is compatible with the database schema. If applied Core SQL or Commercial Doctrine migrations changed or removed incompatible columns or tables, stop HTTP services and workers, then restore the database from the pre-upgrade backup before rolling back code. When object references changed, restore S3 to the corresponding point using `scripts/storage/backup.py`.
