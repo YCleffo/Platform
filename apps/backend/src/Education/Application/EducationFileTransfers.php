@@ -63,7 +63,7 @@ final readonly class EducationFileTransfers
             if ($pending >= 20) {
                 throw new EducationError(429, 'upload_limit');
             }
-            $id = S3FileStore::uuid();
+            $id = \Symfony\Component\Uid\Uuid::v4()->toRfc4122();
             $this->db->createCommand(
                 'INSERT INTO education.file_transfers
                 (id,organization_id,account_id,person_id,student_id,kind,resource_id,lesson_id,avatar,name,
@@ -73,7 +73,7 @@ final readonly class EducationFileTransfers
                 [':id' => $id, ':org' => $scope->organizationId, ':account' => $scope->accountId, ':person' => $scope->personId,
                     ':student' => $scope->studentId, ':kind' => $kind, ':resource' => $resourceId, ':lesson' => $lesson,
                     ':avatar' => $avatar ? 'true' : 'false', ':name' => $name, ':size' => $size, ':sha' => $sha,
-                    ':staging' => 'staging/' . $id . '/' . bin2hex(random_bytes(16)), ':final' => S3FileStore::uuid()],
+                    ':staging' => 'staging/' . $id . '/' . bin2hex(random_bytes(16)), ':final' => \Symfony\Component\Uid\Uuid::v4()->toRfc4122()],
             )->execute();
             return $this->view($this->record($scope, $id));
         });

@@ -27,8 +27,8 @@ final class EducationObjectCleanupTest extends TestCase
         $files = $container->get(S3FileStore::class);
         $s3 = $container->get(S3ClientFactory::class)->internal();
         $bucket = $container->get(S3Config::class)->bucketEducation;
-        $staging = 'staging/' . S3FileStore::uuid() . '/' . bin2hex(random_bytes(16));
-        $unused = S3FileStore::objectKey(S3FileStore::uuid());
+        $staging = 'staging/' . \Symfony\Component\Uid\Uuid::v4()->toRfc4122() . '/' . bin2hex(random_bytes(16));
+        $unused = S3FileStore::objectKey(\Symfony\Component\Uid\Uuid::v4()->toRfc4122());
         $transfer = $db->createCommand(<<<'SQL'
             WITH o AS (INSERT INTO core.organizations(code,name) VALUES(:code,'Cleanup QA') RETURNING id),
                  p AS (INSERT INTO core.persons(given_name,family_name) VALUES('Cleanup','QA') RETURNING id),

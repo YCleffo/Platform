@@ -24,14 +24,6 @@ final readonly class S3FileStore implements FileStore
     {
         return 'objects/' . Input::uuid($key);
     }
-    public static function uuid(): string
-    {
-        $bytes = random_bytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 15) | 64);
-        $bytes[8] = chr((ord($bytes[8]) & 63) | 128);
-        $hex = bin2hex($bytes);
-        return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
-    }
 
     public function store(UploadedFileInterface $upload, bool $avatar): StoredFile
     {
@@ -58,7 +50,7 @@ final readonly class S3FileStore implements FileStore
                     throw new EducationError(503, 'file_store_unavailable');
                 }
             }
-            $stored = $this->inspect($spool, $upload->getClientFilename() ?? 'file', $avatar, self::uuid());
+            $stored = $this->inspect($spool, $upload->getClientFilename() ?? 'file', $avatar, \Symfony\Component\Uid\Uuid::v4()->toRfc4122());
             $this->clients->internal()->putObject(['Bucket' => $this->config->bucketEducation,'Key' => self::objectKey($stored->key),
                 'Body' => $spool,'ContentLength' => $stored->size,'ContentType' => $stored->mime,'Metadata' => ['sha256' => $stored->sha256]]);
             $verified = $this->open($stored->key, $stored->size, $stored->sha256);
