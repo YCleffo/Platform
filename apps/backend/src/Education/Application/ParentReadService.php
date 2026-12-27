@@ -311,7 +311,7 @@ final readonly class ParentReadService
             $this->access->progressFilter([$scope->personId, $scope->studentPersonId]),
         );
         return ['programs' => $programs,'attendance' => $this->attendance($scope, $query),'homework' => $counts,
-            'typing' => array_map(static fn(array $row): array => array_intersect_key($row, array_flip(['attemptId','wpm','accuracy','createdAt','language','durationSeconds','keystrokes','correctChars','errors'])), array_slice($games['typing']['history'], 0, 50)),'activities' => array_slice($activities, 0, 50),
+            'typing' => array_map(static fn(array $row): array => array_intersect_key($row, array_flip(['attemptId','wpm','speedMeasured','accuracy','createdAt','language','durationSeconds','keystrokes','correctChars','errors'])), array_slice($games['typing']['history'], 0, 50)),'activities' => array_slice($activities, 0, 50),
             'achievements' => $games['achievements'],'activityProgress' => $games];
     }
 

@@ -1407,7 +1407,10 @@ final readonly class PostgresEducationStore implements EducationStore
                        ) AS keystrokes,
                        COALESCE(NULLIF(a.evaluation->'metrics'->>'correctChars', '')::int, 0) AS \"correctChars\",
                        COALESCE(NULLIF(a.evaluation->'metrics'->>'errorCount', '')::int, NULLIF(a.evaluation->'metrics'->>'errors', '')::int, 0) AS errors,
-                       COALESCE(NULLIF(a.evaluation->'metrics'->>'wpm', '')::float, a.raw_score::float, 0) AS wpm,
+                       CASE WHEN a.evaluation #>> '{metrics,speedMeasured}'='false'
+                           THEN COALESCE(NULLIF(a.evaluation #>> '{metrics,estimatedWpm}', '')::float, 0)
+                           ELSE COALESCE(NULLIF(a.evaluation->'metrics'->>'wpm', '')::float, a.raw_score::float, 0) END AS wpm,
+                       (a.evaluation #>> '{metrics,speedMeasured}')::boolean AS \"speedMeasured\",
                        COALESCE(NULLIF(a.evaluation->'metrics'->>'accuracy', '')::float, a.percentage::float, 0) AS accuracy,
                        COALESCE(a.evaluated_at, a.submitted_at, a.created_at)::text AS \"createdAt\"
                 FROM activity.attempts a
@@ -1435,7 +1438,7 @@ final readonly class PostgresEducationStore implements EducationStore
             return null;
         }
         return $this->one(
-            self::TYPING_RESULTS . ' ORDER BY wpm DESC, "createdAt", "attemptId" LIMIT 1',
+            self::TYPING_RESULTS . " AND a.evaluation #>> '{metrics,speedMeasured}' IS DISTINCT FROM 'false'" . ' ORDER BY wpm DESC, "createdAt", "attemptId" LIMIT 1',
             [':org' => $scope->organizationId, ':student' => (string) $scope->studentId],
         );
     }

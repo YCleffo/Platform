@@ -9,10 +9,13 @@ use App\Education\Application\Scope;
 use App\Shared\Application\HttpError;
 
 require_once __DIR__ . '/HomeworkFixture.php';
+require_once __DIR__ . '/ObservedTyping.php';
 
 /** Independent QA fixtures exercise the production service and real guarded PostgreSQL. */
 abstract class ActivityEngineFixture extends HomeworkFixture
 {
+    use ObservedTyping;
+
     protected function teacherIdentity(?Scope $scope = null): AuthenticatedIdentity
     {
         $scope ??= $this->teacher;
@@ -45,6 +48,7 @@ abstract class ActivityEngineFixture extends HomeworkFixture
         $started = $this->startActivity(config: $config, scope: $scope);
         $text = (string) ($started['exercise']['text'] ?? $started['exercise']['promptText'] ?? '');
         $duration = (int) ($started['exercise']['timeLimitSeconds'] ?? 15);
+        $this->observeTypingStart($this->education, $scope, $started['attempt']['id'], $text, $duration);
 
         return $this->education->write('student_finish_attempt', $scope, [
             'typed' => mb_substr($text, 0, $characters, 'UTF-8'),

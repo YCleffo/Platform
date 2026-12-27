@@ -29,8 +29,12 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Db\Transaction\TransactionInterface;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 
+require_once __DIR__ . '/ObservedTyping.php';
+
 final class StudentPortalTest extends TestCase
 {
+    use ObservedTyping;
+
     private ConnectionInterface $db;
     private ContainerInterface $container;
     private TransactionInterface $transaction;
@@ -306,9 +310,11 @@ final class StudentPortalTest extends TestCase
         $attemptId = $started['attempt']['id'];
         $this->assertError(422, fn() => $this->service->write('student_start_attempt', $scope, ['timeLimitSeconds' => 5, 'language' => 'en'], 'platform-typing'));
 
+        $this->observeTypingStart($this->service, $scope, $attemptId, $text, 15);
         $finished = $this->service->write('student_finish_attempt', $scope, ['typed' => $text, 'elapsedSeconds' => 15], $attemptId);
         $expectedWpm = round(strlen($text) / 5 / 0.25, 1);
         self::assertSame($expectedWpm, $finished['wpm']);
+        self::assertTrue($finished['speedMeasured']);
         self::assertSame(100.0, $finished['accuracy']);
         self::assertSame(0, $finished['errors']);
         $again = $this->service->write('student_finish_attempt', $scope, ['typed' => $text, 'elapsedSeconds' => 15], $attemptId);
@@ -320,6 +326,7 @@ final class StudentPortalTest extends TestCase
         $secondAttempt = $this->service->write('student_start_attempt', $scope, ['timeLimitSeconds' => 15, 'language' => 'en'], 'platform-typing');
         $secondResult = $this->service->write('student_finish_attempt', $scope, ['typed' => $typedWithError, 'elapsedSeconds' => 15], $secondAttempt['attempt']['id']);
         self::assertGreaterThan(0, $secondResult['errors']);
+        self::assertFalse($secondResult['speedMeasured']);
         self::assertLessThan(100.0, $secondResult['accuracy']);
 
         $history = $this->service->read('student_typing_history', $scope, []);

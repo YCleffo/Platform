@@ -76,7 +76,7 @@ final readonly class ActivityAnalyticsService
         // Match the all-time personal record shown in the Education student portal.
         // Expired partial attempts remain in the recent activity history.
         $published = "state IN ('EVALUATED', 'COMPLETED') AND results_published_at IS NOT NULL";
-        $wpm = "COALESCE(NULLIF(evaluation #>> '{metrics,wpm}', '')::numeric, raw_score, 0)";
+        $wpm = "CASE WHEN evaluation #>> '{metrics,speedMeasured}' IS DISTINCT FROM 'false' THEN COALESCE(NULLIF(evaluation #>> '{metrics,wpm}', '')::numeric, raw_score, 0) END";
         $accuracy = "COALESCE(NULLIF(evaluation #>> '{metrics,accuracy}', '')::numeric, percentage, 0)";
         $typingSummary = $typing ? ",
                 count(*) FILTER (WHERE $published)::int AS \"typingResultCount\",

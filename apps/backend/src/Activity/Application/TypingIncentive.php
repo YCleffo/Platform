@@ -21,6 +21,7 @@ final class TypingIncentive
         $metrics = ActivityPayload::assoc($evaluation['metrics'] ?? null);
         $matched = $metrics['correctChars'] ?? null;
         return ($evaluation['passed'] ?? false) === true
+            && ($metrics['speedMeasured'] ?? true) === true
             && in_array($metrics['mode'] ?? null, ['words', 'quote'], true)
             && in_array($metrics['submode'] ?? null, ['time', 'words', 'quote'], true)
             && is_int($matched) && $matched >= 20

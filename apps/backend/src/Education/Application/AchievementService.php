@@ -292,7 +292,7 @@ final readonly class AchievementService
                     }
                     break;
                 case 'personal-best':
-                    if ($typing) {
+                    if ($typing && ($result['speedMeasured'] ?? true) === true) {
                         $c = ActivityPayload::assoc($payload['config'] ?? null);
                         $dur = $c['timeLimitSeconds'] ?? 30;
                         $key = implode(':', [(string) ($c['language'] ?? 'en'), (string) ($c['mode'] ?? 'words'), (int) ($c['difficulty'] ?? 1), (int) $dur]);
@@ -412,7 +412,9 @@ final readonly class AchievementService
             }
             if ($row['code'] === 'platform-typing') {
                 $typingCount++;
-                $bestWpm = max($bestWpm ?? 0.0, (float) ($metrics['wpm'] ?? 0));
+                if (($metrics['speedMeasured'] ?? true) === true) {
+                    $bestWpm = max($bestWpm ?? 0.0, (float) ($metrics['wpm'] ?? 0));
+                }
                 $accuracySum += (float) ($metrics['accuracy'] ?? 0);
             } elseif ($row['code'] === 'platform-logic') {
                 $logicCount++;
@@ -434,6 +436,10 @@ final readonly class AchievementService
                 ...$metrics,
             ];
             if ($row['code'] === 'platform-typing') {
+                // The Education history contract requires a numeric value, including estimates.
+                if (($item['speedMeasured'] ?? null) === false) {
+                    $item['wpm'] = (float) ($metrics['estimatedWpm'] ?? 0);
+                }
                 $typing[] = $item;
             } else {
                 $logic[] = $item;

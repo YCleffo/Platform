@@ -33,6 +33,89 @@ final class TypingClockTest extends ActivityEngineFixture
         ]);
     }
 
+    public static function unobservedStarts(): iterable
+    {
+        foreach (['words', 'quote', 'time'] as $mode) {
+            yield $mode . ' direct' => [$mode, false];
+            yield $mode . ' bulk first draft' => [$mode, true];
+        }
+    }
+
+    #[DataProvider('unobservedStarts')]
+    public function testUnobservedStartCannotEstablishSpeedOrIncentives(string $mode, bool $bulk): void
+    {
+        $activity = $this->engine->createActivity($this->teacherIdentity(), $this->org, [
+            'title' => 'Teacher speed goal', 'pluginCode' => 'platform-typing', 'publish' => true,
+            'config' => ['language' => 'en', 'submode' => $mode, 'timeLimitSeconds' => 60, 'targetWpm' => 1],
+        ]);
+        $started = $this->engine->startAttempt($this->actor, $this->org, $activity['id']);
+        self::assertEquals(1, $started['config']['targetWpm']);
+        $id = $started['id'];
+        $revision = $started['revision'];
+        $this->db->createCommand("UPDATE activity.attempts SET started_at=now()-interval '10 seconds'
+            WHERE id=CAST(:id AS uuid)", [':id' => $id])->execute();
+        $text = mb_substr($started['exercise']['promptText'], 0, 25);
+        if ($bulk) {
+            $first = $this->engine->saveDraft($this->actor, $this->org, $id, [
+                'revision' => $revision, 'answers' => ['typedText' => $text],
+            ]);
+            $later = $this->engine->saveDraft($this->actor, $this->org, $id, [
+                'revision' => $first['revision'], 'answers' => ['typedText' => 'a'],
+            ]);
+            $revision = $later['revision'];
+        }
+        $input = [
+            'revision' => $revision, 'submission' => ['typedText' => $text, 'elapsedSeconds' => 1],
+            'telemetry' => ['speedMeasured' => true], 'idempotencyKey' => 'speed-replay',
+        ];
+        $result = $this->engine->submitAttempt($this->actor, $this->org, $id, $input);
+        $metrics = $result['evaluation']['metrics'];
+        self::assertFalse($metrics['speedMeasured']);
+        self::assertNull($metrics['wpm']);
+        self::assertNull($metrics['rawWpm']);
+        self::assertNull($metrics['cpm']);
+        self::assertSame(0.0, (float) $result['rawScore']);
+        self::assertFalse($result['passed']);
+        self::assertEquals(100, $metrics['accuracy']);
+        self::assertSame(0, $metrics['incentiveCurrency']);
+        if ($bulk) {
+            self::assertEquals(10, $metrics['elapsedSeconds']);
+        }
+        $summary = $this->engine->analytics($this->actor, $this->org, ['pluginCode' => 'platform-typing'])['summary'];
+        self::assertNull($summary['typingBestWpm']);
+        self::assertNull($summary['typingAverageWpm']);
+        $history = $this->education->read('student_typing_history', $this->learner['scope'], []);
+        self::assertNull($history['best']);
+        self::assertFalse($history['items'][0]['speedMeasured']);
+        self::assertIsNumeric($history['items'][0]['wpm']);
+        self::assertEquals($metrics['estimatedWpm'] ?? 0, $history['items'][0]['wpm']);
+        $replay = $this->engine->submitAttempt($this->actor, $this->org, $id, $input);
+        self::assertSame($metrics, $replay['evaluation']['metrics']);
+        $regraded = $this->engine->regradeAttempt($this->teacherIdentity(), $this->org, $id);
+        self::assertFalse($regraded['evaluation']['metrics']['speedMeasured']);
+        self::assertSame(0, $regraded['evaluation']['metrics']['incentiveCurrency']);
+    }
+
+    #[DataProvider('modes')]
+    public function testSingleUnicodeGraphemeStartsEligibleServerMeasurement(string $mode): void
+    {
+        $start = $this->start($mode);
+        $id = $start['id'];
+        $first = $this->engine->saveDraft($this->actor, $this->org, $id, [
+            'revision' => $start['revision'], 'answers' => ['typedText' => "e\u{0301}"],
+        ]);
+        $this->db->createCommand("UPDATE activity.attempts SET typing_started_at=now()-interval '10 seconds'
+            WHERE id=CAST(:id AS uuid)", [':id' => $id])->execute();
+        $result = $this->engine->submitAttempt($this->actor, $this->org, $id, [
+            'revision' => $first['revision'],
+            'submission' => ['typedText' => mb_substr($start['exercise']['promptText'], 0, 25), 'elapsedSeconds' => 1],
+        ]);
+        $metrics = $result['evaluation']['metrics'];
+        self::assertTrue($metrics['speedMeasured']);
+        self::assertEquals(30, $metrics['wpm']);
+        self::assertSame(1, $metrics['incentiveCurrency']);
+    }
+
     public static function migratedDrafts(): iterable
     {
         yield 'timed input' => ['time', ['typedText' => 'a'], true];
@@ -62,6 +145,7 @@ final class TypingClockTest extends ActivityEngineFixture
             $expected['typing_started_at'] = $before['created_at'];
         }
         self::assertSame($expected, $this->savedAttempt($id));
+        self::assertFalse($this->savedAttempt($id)['typing_first_key_observed']);
         self::assertSame(0, $this->db->createCommand($sql)->execute());
         $fresh = $this->engine->getAttempt($this->actor, $this->org, $id);
         self::assertSame($running ? 'running' : 'waiting', $fresh['typingClock']['state']);

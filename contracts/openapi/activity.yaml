@@ -493,6 +493,8 @@ paths:
         choices and teams. A final question unlocks when all regular questions are played.
         The response contains the authoritative scores. CPS has no draft operation.
         For Typing, immediately send the first non-empty answers.typedText.
+        A first draft containing one Unicode grapheme establishes a server-observed start.
+        A multi-grapheme first draft is saved, but speed does not count towards scores or rewards.
         Pause and resume use a separate write containing only revision and typingAction.
         No input or final submission is accepted while paused.
       requestBody:
@@ -1379,7 +1381,12 @@ components:
             sequence assigned once by the server in this attempt. Numbers strictly
             increase with possible gaps. Retrying the same idempotencyKey preserves
             the attempt and its round numbers. Answers use round IDs, not sequence numbers.
-        evaluation: { $ref: '#/components/schemas/Record' }
+        evaluation:
+          description: >-
+            For new platform-typing results metrics.speedMeasured is true only with a server-observed
+            start. Otherwise wpm, rawWpm and cpm are null, estimatedWpm is a nullable personal estimate
+            and elapsedSeconds for a direct submission is for reference only. Accuracy is still computed.
+          allOf: [{ $ref: '#/components/schemas/Record' }]
         resultsPublished: { type: boolean }
         canRevealAnswers: { type: boolean }
         canReview: { type: boolean, description: The current actor may review this participant attempt. }

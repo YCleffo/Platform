@@ -20,7 +20,11 @@ The first character is saved immediately and starts the server clock. Waiting be
 
 On upgrade, unfinished drafts with text use `started_at` or, if missing, `created_at` as an estimate of the first character time. The original deadline is preserved. Empty drafts wait for the first character.
 
-Clients submitting a final answer without a draft do not provide a first-character timestamp to the server. Direct submissions keep the existing time bound from exercise issuance for timed attempts and the client duration for untimed attempts.
+The server observes the start when the first non-empty draft contains one Unicode grapheme. A multi-character first edit, including an IME commit, stays intact. In this case or for a direct submission without a draft the result has `speedMeasured=false`. Later drafts and regrading cannot promote an unobserved start. Migration 013 preserves historical results without marking old attempts as measured.
+
+An unmeasured result retains accuracy and completion. Speed contributes no score and cannot meet a speed target, earn incentives or count towards records or average speed. Activity returns `null` for `wpm`, `rawWpm` and `cpm`. For a multi-character first draft the personal `estimatedWpm` uses server time since issue minus explicit pauses. Direct timed submissions use the full limit for the estimate. Direct untimed submissions keep client duration for reference and provide no estimate. The numeric `wpm` in the existing Education API carries the estimate or zero. The UI marks `speedMeasured=false` as unconfirmed.
+
+An observed start cannot prove manual input of the remaining text. The module does not impose a maximum typing speed.
 
 The `typing.incentive` module setting controls the reward for a passing attempt in an eligible mode with at least 20 correct characters. The default award is 1 and the maximum positive value is 100. These are non-transferable practice points, not money. The result stores `incentiveCurrency` once, even if the submission is retried. [Reward rule](../../apps/backend/src/Activity/Application/TypingIncentive.php)
 

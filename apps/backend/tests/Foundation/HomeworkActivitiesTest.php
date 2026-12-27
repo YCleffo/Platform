@@ -17,9 +17,12 @@ use App\Workspace\Application\WorkspaceTrashService;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 require_once __DIR__ . '/HomeworkFixture.php';
+require_once __DIR__ . '/ObservedTyping.php';
 
 final class HomeworkActivitiesTest extends HomeworkFixture
 {
+    use ObservedTyping;
+
     public function testPublicationCreatesAndLinksAllRecipientAssignmentsInOneStatement(): void
     {
         for ($i = 2; $i < 30; ++$i) {
@@ -106,6 +109,7 @@ final class HomeworkActivitiesTest extends HomeworkFixture
         $result = $this->education->write('student_finish_attempt', $this->learner['scope'], $input, $started['attempt']['id']);
         self::assertSame(20, $result['keystrokes']);
         self::assertEquals(16.0, $result['wpm']);
+        self::assertFalse($result['speedMeasured']);
         self::assertEquals(100.0, $result['accuracy']);
         self::assertEquals($result, $this->education->write('student_finish_attempt', $this->learner['scope'], $input, $started['attempt']['id']));
         $this->rejection(409, fn() => $this->education->write(
@@ -492,6 +496,7 @@ SQL)->execute();
     private function finish(string $assignment, Scope $scope, ?int $characters = null): string
     {
         $started = $this->activities->start($scope, $assignment);
+        $this->observeTypingStart($this->education, $scope, $started['attempt']['id'], $started['exercise']['text'], 15);
         $typed = $characters === null ? $started['exercise']['text'] : substr($started['exercise']['text'], 0, $characters);
         $this->education->write('student_finish_attempt', $scope, ['typed' => $typed, 'elapsedSeconds' => 15], $started['attempt']['id']);
         return $started['attempt']['id'];

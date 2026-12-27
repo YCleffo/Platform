@@ -261,7 +261,11 @@ final class TypingActivityPlugin implements ActivityPluginInterface
             $accuracy = $actualLen > 0 ? round(($correctChars / $actualLen) * 100.0, 2) : 0.0;
         }
 
+        $measured = $exercise['_speedMeasured'] ?? true;
         $minutes = $durationSec / 60.0;
+        // The old timed Education client displays a personal estimate for a full
+        // exercise. Never derive an unobserved speed from a client-supplied duration.
+        $estimateSeconds = isset($exercise['_activeSeconds']) ? $durationSec : (float) ($exercise['timeLimitSeconds'] ?? 0);
         $netWpm = round(($correctChars / 5.0) / $minutes, 1);
         $rawWpm = round(($actualLen / 5.0) / $minutes, 1);
         $cpm = (int) round($correctChars / $minutes);
@@ -269,7 +273,7 @@ final class TypingActivityPlugin implements ActivityPluginInterface
         $minAcc = (float) ($config['minAccuracy'] ?? 85);
         $targetWpm = (float) ($config['targetWpm'] ?? 0);
 
-        $passed = $actualLen > 0 && $accuracy >= $minAcc && ($targetWpm <= 0 || $netWpm >= $targetWpm);
+        $passed = $actualLen > 0 && $accuracy >= $minAcc && ($targetWpm <= 0 || ($measured && $netWpm >= $targetWpm));
         $corrections = max(0, (int) ($telemetry['backspaceCount'] ?? $telemetry['corrections'] ?? 0));
         $inputErrors = max($errors, (int) ($telemetry['inputErrors'] ?? $errors));
         $consistency = isset($telemetry['consistency']) ? max(0.0, min(100.0, round((float) $telemetry['consistency'], 1))) : null;
@@ -277,16 +281,18 @@ final class TypingActivityPlugin implements ActivityPluginInterface
         $wpmSamples = is_array($samples) ? array_slice($samples, 0, 600) : [];
 
         return [
-            'rawScore' => $netWpm,
-            'maxScore' => max($netWpm, $targetWpm > 0 ? $targetWpm : $netWpm, 1.0),
+            'rawScore' => $measured ? $netWpm : 0.0,
+            'maxScore' => max($measured ? $netWpm : 0.0, $targetWpm, 1.0),
             'percentage' => min(100.0, round($accuracy, 2)),
             'passed' => $passed,
             'requiresManualReview' => false,
             'breakdown' => [],
             'metrics' => [
-                'wpm' => $netWpm,
-                'rawWpm' => $rawWpm,
-                'cpm' => $cpm,
+                'speedMeasured' => $measured,
+                'estimatedWpm' => !$measured && $estimateSeconds > 0 ? round($correctChars * 12 / $estimateSeconds, 1) : null,
+                'wpm' => $measured ? $netWpm : null,
+                'rawWpm' => $measured ? $rawWpm : null,
+                'cpm' => $measured ? $cpm : null,
                 'accuracy' => $accuracy,
                 'correctChars' => $correctChars,
                 'totalTypedChars' => $actualLen,
@@ -298,12 +304,12 @@ final class TypingActivityPlugin implements ActivityPluginInterface
                 'language' => (string) ($exercise['language'] ?? $config['language'] ?? 'en'),
                 'mode' => $mode,
                 'submode' => $submode,
-                'wpmSamples' => $wpmSamples,
+                'wpmSamples' => $measured ? $wpmSamples : [],
             ],
             'telemetryVerified' => false,
-            'feedback' => $passed
+            'feedback' => !$measured ? "Speed not measured. Accuracy: {$accuracy}%." : ($passed
                 ? "Target met: {$netWpm} WPM ({$cpm} CPM) at {$accuracy}% accuracy."
-                : "Completed at {$netWpm} WPM ({$cpm} CPM, {$accuracy}% accuracy).",
+                : "Completed at {$netWpm} WPM ({$cpm} CPM, {$accuracy}% accuracy)."),
         ];
     }
 

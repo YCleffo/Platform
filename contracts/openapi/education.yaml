@@ -10211,6 +10211,11 @@
             "type": "integer",
             "minimum": 0
           },
+          "speedMeasured": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "False for an unobserved typing start. In that case wpm is a personal estimate or zero and cannot set a record. Historical results may omit this field."
+          },
           "wpm": {
             "type": "number",
             "minimum": 0,

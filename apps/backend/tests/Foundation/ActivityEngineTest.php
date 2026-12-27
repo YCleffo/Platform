@@ -826,6 +826,9 @@ final class ActivityEngineTest extends ActivityEngineFixture
         self::assertSame(20, $result['keystrokes']);
         self::assertSame(20, $result['correctChars']);
         self::assertEquals(16.0, $result['wpm']);
+        self::assertFalse($result['speedMeasured']);
+        self::assertTrue($result['passed']);
+        self::assertSame(0, $result['incentiveCurrency']);
         self::assertEquals(100.0, $result['accuracy']);
         $this->sameResponse($result, $this->education->write('student_finish_attempt', $this->learner['scope'], $input, $started['attempt']['id']));
         $this->rejection(409, fn() => $this->education->write('student_finish_attempt', $this->learner['scope'], array_replace($input, ['typed' => 'changed']), $started['attempt']['id']));
@@ -1049,12 +1052,14 @@ final class ActivityEngineTest extends ActivityEngineFixture
         $org = $this->learner['scope']->organizationId;
         $activity = $engine->bootstrapTypingActivity($identity, $org);
         $first = $engine->startAttempt($identity, $org, $activity['id'], ['config' => ['language' => 'ru', 'mode' => 'words', 'timeLimitSeconds' => 15]]);
+        $this->observeTypingStart($this->education, $this->learner['scope'], $first['id'], $first['exercise']['promptText'], 15);
         $submitted = $engine->submitAttempt($identity, $org, $first['id'], [
-            'revision' => $first['revision'],
+            'revision' => $first['revision'] + 1,
             'submission' => ['typedText' => mb_substr($first['exercise']['promptText'], 0, 60), 'elapsedSeconds' => 15],
             'idempotencyKey' => 'typing-first-result',
         ]);
         $expectedBest = $submitted['evaluation']['metrics']['wpm'];
+        self::assertGreaterThan(0, $expectedBest);
         $this->db->createCommand("UPDATE activity.attempts SET submitted_at = now() - interval '1 day', evaluated_at = now() - interval '1 day' WHERE id = CAST(:id AS uuid)", [':id' => $first['id']])->execute();
         $this->assertActivityError(404, 'attempt_not_found', fn() => $engine->startAttempt($this->peer['identity'], $org, $activity['id'], ['repeatAttemptId' => $first['id']]));
         $this->assertActivityError(422, 'invalid_input', fn() => $engine->startAttempt($identity, $org, $activity['id'], ['repeatAttemptId' => $first['id'], 'config' => ['mode' => 'zen']]));

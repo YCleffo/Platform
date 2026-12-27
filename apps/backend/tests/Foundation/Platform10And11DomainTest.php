@@ -792,6 +792,7 @@ final class Platform10And11DomainTest extends TestCase
             oneHandler: static fn(string $sql): ?array => match (true) {
                 str_contains($sql, 'SELECT typing_started_at,') => [
                     'typing_started_at' => '2019-12-31T23:59:00+00:00',
+                    'typing_first_key_observed' => true,
                     'elapsed' => '60.000000',
                 ],
                 str_contains($sql, 'FROM activity.attempts') => [

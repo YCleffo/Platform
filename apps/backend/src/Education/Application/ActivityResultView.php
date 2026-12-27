@@ -55,6 +55,8 @@ final readonly class ActivityResultView
         }
         if (isset($metrics['wpm'])) {
             $out['wpm'] = (float) $metrics['wpm'];
+        } elseif (($metrics['speedMeasured'] ?? null) === false) {
+            $out['wpm'] = (float) ($metrics['estimatedWpm'] ?? 0);
         }
         if (!isset($out['durationSeconds']) && isset($metrics['elapsedSeconds'])) {
             $out['durationSeconds'] = (int) round((float) $metrics['elapsedSeconds']);
