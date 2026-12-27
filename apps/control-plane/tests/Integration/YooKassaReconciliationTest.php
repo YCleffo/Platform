@@ -4,11 +4,46 @@ declare(strict_types=1);
 
 namespace ControlPlane\Tests\Integration;
 
+use ControlPlane\Infrastructure\Console\ReconcilePaymentsCommand;
 use ControlPlane\Payment\Provider\ProviderPayment;
 use ControlPlane\Tests\Support\FakePaymentProviderGateway;
+use Symfony\Component\Console\Tester\CommandTester;
 
 final class YooKassaReconciliationTest extends PaymentTestCase
 {
+    public function testOperatorCanRecoverAnUnboundAttemptOnlyFromMatchingProviderEvidence(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-recover-unbound');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'yk-recover-payment', $this->uuid());
+        $provider = $this->yooKassaProviderAccount();
+        $attempt = $this->connection->fetchOne("INSERT INTO commercial.payment_attempts (payment_id, provider_account_id, method_type, provider_request_key, status, created_at) VALUES (?, ?, 'sbp', ?, 'pending', now() - interval '25 hours') RETURNING id", [$payment['id'], $provider, 'lost-yk-reference']);
+        self::assertIsString($attempt);
+        $gateway = new FakePaymentProviderGateway();
+        $service = $this->yooKassaReconciliation($gateway);
+        $command = new CommandTester(new ReconcilePaymentsCommand($service));
+        $reference = 'yk-lost-reference';
+        $options = ['--attempt-id' => $attempt, '--provider-payment-id' => $reference];
+        $metadata = ['payment_id' => $payment['id'], 'attempt_id' => $attempt, 'invoice_id' => $invoice['id']];
+        self::assertSame(2, $command->execute(['--attempt-id' => $attempt]));
+        self::assertSame([], $gateway->getCalls);
+        foreach ([
+            new ProviderPayment($reference, 'pending', false, 999, 'RUB', $metadata, null, null),
+            new ProviderPayment($reference, 'pending', false, 1000, 'RUB', ['attempt_id' => $this->uuid()] + $metadata, null, null),
+            new ProviderPayment('different', 'pending', false, 1000, 'RUB', $metadata, null, null),
+        ] as $mismatch) {
+            $gateway->payments[$reference] = $mismatch;
+            self::assertSame(1, $command->execute($options));
+            self::assertNull($this->connection->fetchOne('SELECT provider_payment_id FROM commercial.payment_attempts WHERE id=?', [$attempt]));
+        }
+        $gateway->payments[$reference] = new ProviderPayment($reference, 'pending', false, 1000, 'RUB', $metadata, null, null);
+        self::assertSame(0, $command->execute($options));
+        self::assertSame($reference, $this->connection->fetchOne('SELECT provider_payment_id FROM commercial.payment_attempts WHERE id=?', [$attempt]));
+        $gateway->payments[$reference] = new ProviderPayment($reference, 'canceled', false, 1000, 'RUB', $metadata, null, null);
+        self::assertSame(1, $service->reconcile(1000, $this->uuid())['completed']);
+        self::assertSame('cancelled', $this->connection->fetchOne('SELECT status FROM commercial.payment_attempts WHERE id=?', [$attempt]));
+        self::assertSame([], $gateway->createCalls);
+    }
+
     public function testReconciliationCompletesSuccessAndLeavesPendingUntouched(): void
     {
         [$owner, $account, , , , $subscription, $invoice] = $this->issuedRubInvoiceContext('yk-reconcile-success');

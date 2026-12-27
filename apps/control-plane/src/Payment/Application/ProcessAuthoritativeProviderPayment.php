@@ -57,6 +57,9 @@ SQL, [$attemptId]);
             throw new \DomainException('Provider payment reference does not match local payment state.');
         }
         if ($providerPayment->status === 'pending' || $providerPayment->status === 'waiting_for_capture') {
+            if ($local['provider_payment_id'] === null) {
+                $this->binder->bind($attemptId, $providerPayment->id);
+            }
             return ['attempt_id' => $attemptId, 'payment_id' => $paymentId, 'provider_status' => $providerPayment->status, 'changed' => false];
         }
 
