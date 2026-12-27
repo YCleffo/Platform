@@ -6,10 +6,12 @@ import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSession } from '@/core/admin/session';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import { workspaceApi } from '@/shared/api/workspaceApi';
+import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiError, NetworkError } from '@/shared/api/errors';
 import { i18n } from '@/shared/i18n';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import { chatApi } from './chatApi';
+import { chatT } from './chatI18n';
 import UniversalChatPage from './UniversalChatPage.vue';
 import UniversalMessenger from './UniversalMessenger.vue';
 
@@ -99,6 +101,73 @@ describe('workspace Messenger', () => {
       expect(wrapper.findComponent(UniversalMessenger).exists()).toBe(false);
       expect(wrapper.text()).toContain(i18n.global.t('common.accessDeniedTitle'));
       expect(chatApi.listOrganizations).toHaveBeenCalledTimes(2);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('previews only an exact room ID and confirms a scoped handoff without joining the room', async () => {
+    const { wrapper, auth, ops, dispose } = await mountChat();
+    const id = '019f0000-0000-7000-8000-000000000001';
+    const personId = '019f0000-0000-7000-8000-000000000002';
+    const path = '/chat/rooms/' + id + '/ownership-recovery';
+    const ownershipRecoveryVersion = 'a'.repeat(64);
+    const request = vi
+      .spyOn(coreAdminHttp, 'request')
+      .mockResolvedValueOnce({ ownershipRecoveryVersion })
+      .mockResolvedValueOnce({ roomId: id, ownerPersonId: personId });
+    const button = (label: string) =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(
+        (item) => item.textContent?.trim() === label,
+      );
+    try {
+      expect(wrapper.text()).not.toContain(chatT('recoverRoom'));
+      auth.identity!.roles = ['core.admin'];
+      await flushPromises();
+      const trigger = wrapper
+        .findAll('button')
+        .find((item) => item.text().includes(chatT('recoverRoom')));
+      expect(trigger).toBeDefined();
+      await trigger!.trigger('click');
+      await flushPromises();
+      for (const [selector, value] of [
+        ['#ownership-room', id],
+        ['#ownership-successor', personId],
+      ] as const) {
+        const input = document.querySelector<HTMLInputElement>(selector)!;
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      await flushPromises();
+      button(chatT('reviewRecovery'))!.click();
+      await flushPromises();
+      const headers = { 'X-Platform-Organization': second.id };
+      expect(request).toHaveBeenCalledExactlyOnceWith(
+        path,
+        expect.objectContaining({ method: 'GET', headers }),
+      );
+      expect(document.body.textContent).toContain(personId);
+      button(chatT('transferOwner'))!.click();
+      await flushPromises();
+      expect(request).toHaveBeenLastCalledWith(
+        path,
+        expect.objectContaining({
+          method: 'POST',
+          headers,
+          body: { personId, ownershipRecoveryVersion },
+        }),
+      );
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(chatApi.getRoom).not.toHaveBeenCalled();
+      await trigger!.trigger('click');
+      await flushPromises();
+      expect(document.querySelector('#ownership-room')).not.toBeNull();
+      ops.setOrganizationId(first.id);
+      await flushPromises();
+      expect(document.querySelector('#ownership-room')).toBeNull();
+      auth.identity!.roles = [];
+      await flushPromises();
+      expect(wrapper.text()).not.toContain(chatT('recoverRoom'));
     } finally {
       dispose();
     }

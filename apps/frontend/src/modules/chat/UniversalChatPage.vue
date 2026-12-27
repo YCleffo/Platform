@@ -7,10 +7,12 @@ import { useOrganizationResource } from '@/shared/composables/useOrganizationRes
 import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
 import { ApiResponseError } from '@/shared/api/errors';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import UniversalMessenger from './UniversalMessenger.vue';
+import ChatOwnershipRecovery from './ChatOwnershipRecovery.vue';
 import { chatApi } from './chatApi';
 import { chatT } from './chatI18n';
 import { chatLocation, type ChatSurface } from './chatLocation';
@@ -44,6 +46,12 @@ const { data, loading, error, refresh } = useOrganizationResource(
 const organizations = computed(() => data.value ?? []);
 const selectedOrgId = computed(
   () => organizations.value.find(({ id }) => id === operations.organizationId)?.id ?? '',
+);
+const canRecover = computed(
+  () =>
+    !!personId.value &&
+    !!selectedOrgId.value &&
+    auth.roles.some((role) => role === 'core.admin' || role === 'core.superadmin'),
 );
 watch(data, (items) => {
   if (!items?.length || (!initialRoomId.value && selectedOrgId.value)) return;
@@ -101,21 +109,38 @@ watch(initialRoomId, (room) => {
     contained-body
   >
     <template
-      v-if="organizations.length > 1"
+      v-if="organizations.length > 1 || canRecover"
       #toolbar
     >
-      <AppDropdown
-        class="uchat-page__org-bar"
-        :model-value="selectedOrgId"
-        :label="chatT('organization')"
-        @update:model-value="selectOrganization"
-        :options="
-          organizations.map((organization) => ({
-            value: organization.id,
-            label: organization.name,
-          }))
-        "
-      />
+      <AppToolbar align="start">
+        <template
+          v-if="organizations.length > 1"
+          #filters
+        >
+          <AppDropdown
+            class="uchat-page__org-bar"
+            :model-value="selectedOrgId"
+            :label="chatT('organization')"
+            @update:model-value="selectOrganization"
+            :options="
+              organizations.map((organization) => ({
+                value: organization.id,
+                label: organization.name,
+              }))
+            "
+          />
+        </template>
+        <template
+          v-if="canRecover"
+          #actions
+        >
+          <ChatOwnershipRecovery
+            :key="[auth.identity?.account.id, personId, selectedOrgId].join(':')"
+            :organization-id="selectedOrgId"
+            :person-id="personId"
+          />
+        </template>
+      </AppToolbar>
     </template>
     <UniversalMessenger
       v-if="
