@@ -8,6 +8,7 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Consent\Application\ConsentDefinitionRegistry;
 use App\Core\Consent\Application\ConsentReviewMismatchException;
 use App\Core\Consent\Application\ConsentService;
+use App\Core\Organization\Infrastructure\WorkspaceMembers;
 use App\Core\Privacy\Application\DataCategoryRegistry;
 use App\Core\Privacy\Application\PrivacyResourceUsePolicy;
 use App\Core\Privacy\Application\ProcessingBlockService;
@@ -63,8 +64,33 @@ final readonly class ConsentCest
                 $review->currentDocumentSha256Hex,
             );
             $allowed = static fn(): bool => $use->allowed($subject, 'core.person_contact', $subject, 'identity');
+            $organization = (string) $db->createCommand("INSERT INTO core.organizations (code, name)
+                VALUES ('consent.test', 'Consent fixture') RETURNING id::text")->queryScalar();
+            $db->createCommand(
+                'INSERT INTO core.organization_memberships (organization_id, person_id)
+                VALUES (:organization, :subject), (:organization, :other)',
+                [':organization' => $organization, ':subject' => $subject, ':other' => $other],
+            )->execute();
+            $members = new WorkspaceMembers($db, $use);
+            $visible = static fn(): array => array_column(iterator_to_array($members->visible([$organization])), 'person_id');
+            assertSame([], $visible());
+            $contact = static fn(string $id, string $value): string => (string) $db->createCommand(
+                "INSERT INTO core.person_contacts (person_id, contact_type, value, normalized_value)
+                 VALUES (:id, 'email', :value, :value) RETURNING id::text",
+                [':id' => $id, ':value' => $value],
+            )->queryScalar();
+            $first = $contact($subject, 'first@example.test');
+            $second = $contact($subject, 'second@example.test');
+            $third = $contact($other, 'other@example.test');
+            $contacts = [$first => $subject, $third => $other, $second => $subject];
+            $allowedContacts = static fn(): array => $use->allowedResources($contacts, 'core.person_contact', 'identity');
             assertFalse($allowed());
+            assertFalse($use->allowed($subject, 'core.person_contact', $first, 'identity'));
+            assertSame([], $allowedContacts());
             $grant();
+            assertSame([$subject], $visible());
+            assertSame([$first => $subject, $second => $subject], $allowedContacts());
+            assertSame([$other => $subject], $use->allowedResources([$other => $subject, $subject => $other], 'core.person_contact', 'identity'));
             assertTrue($allowed());
             assertSame([$subject => true], $consents->missingReviewedConsent([$subject], ['test.processing', 'test.required']));
             assertSame([$subject => $subject], $use->allowedResources([$subject => $subject, $other => $other], 'core.person_contact', 'identity'));
@@ -72,8 +98,12 @@ final readonly class ConsentCest
             $undo = $db->beginTransaction();
             assertTrue($consents->withdraw($account, 'test.processing'));
             assertFalse($allowed());
+            assertSame([], $allowedContacts());
+            assertSame([], $visible());
             $undo->rollBack();
+            assertSame([$subject], $visible());
             assertTrue($allowed());
+            assertSame([$first => $subject, $second => $subject], $allowedContacts());
             assertTrue($consents->withdraw($account, 'test.processing'));
             assertFalse($consents->withdraw($account, 'test.processing'));
             assertFalse($allowed());
@@ -87,7 +117,9 @@ final readonly class ConsentCest
             $block = $blocks->createBlock($actor, $subject, 'purpose', 'test.processing', null, null, 'separate_review');
             $grant();
             assertFalse($allowed());
+            assertSame([], $visible());
             assertTrue($blocks->releaseBlock($actor, $block, 'review_complete'));
+            assertSame([$subject], $visible());
             assertTrue($allowed());
         } finally {
             $transaction->rollBack();

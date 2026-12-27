@@ -33,9 +33,13 @@ final readonly class PrivacyResourceUsePolicy
         if ($subjects === []) {
             return [];
         }
-        $subjects = array_diff_key($subjects, $this->missingConsent(array_values($subjects), $category));
+        $missing = $this->missingConsent(array_values($subjects), $category);
         $requests = [];
         foreach ($subjects as $id => $subject) {
+            if (isset($missing[$subject])) {
+                unset($subjects[$id]);
+                continue;
+            }
             $requests[] = ['subject' => $subject, 'resource' => $id];
         }
         foreach ($this->blocks->blockedResources($requests, $resourceType, $this->purposeCodes($category)) as $blocked) {
