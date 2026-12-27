@@ -19,7 +19,7 @@ final class SecurityEmailContextTest extends TestCase
     public static function events(): iterable
     {
         yield 'reset link' => ['password_reset_requested', 'control_password_reset', ['contact_email', 'reset_link']];
-        foreach (['password_changed', 'mfa_enabled', 'mfa_disabled', 'recovery_codes_regenerated', 'passkey_registered', 'passkey_revoked'] as $event) {
+        foreach (['registration_attempted', 'password_changed', 'mfa_enabled', 'mfa_disabled', 'recovery_codes_regenerated', 'passkey_registered', 'passkey_revoked'] as $event) {
             yield $event => [$event, 'control_security_notification', ['contact_email', 'security_notification']];
         }
     }
@@ -28,27 +28,35 @@ final class SecurityEmailContextTest extends TestCase
     #[DataProvider('events')]
     public function testSecurityDeliveryUsesItsApprovedPurpose(string $event, string $purpose, array $categories): void
     {
-        $db = $this->createMock(Connection::class);
-        $db->method('transactional')->willReturnCallback(static fn(callable $work) => $work($db));
-        $db->method('fetchAssociative')->willReturn([
-            'id' => 1, 'event_id' => '01900000-0000-7000-8000-000000000003',
+        $message = $this->deliver([
+            'event_id' => '01900000-0000-7000-8000-000000000003',
             'event_type' => 'control_user.' . $event,
             'payload' => json_encode([
                 'user_id' => '01900000-0000-7000-8000-000000000001',
                 'reset_id' => '01900000-0000-7000-8000-000000000002',
             ], JSON_THROW_ON_ERROR),
         ]);
+        self::assertIsArray($message);
+        self::assertSame([$purpose, $categories], array_slice($message, 5));
+    }
+
+    /** @param array<string,string> $row */
+    private function deliver(array $row): mixed
+    {
+        $db = $this->createMock(Connection::class);
+        $db->method('transactional')->willReturnCallback(static fn(callable $work) => $work($db));
+        $db->method('fetchAssociative')->willReturn($row + ['id' => 1, 'attempts' => 0, 'schema_version' => 1]);
         $db->method('fetchOne')->willReturn('owner@example.test');
-        $calls = [];
         $transport = $this->createMock(EmailTransport::class);
+        $message = null;
         $transport->expects(self::once())->method('send')->willReturnCallback(
-            static function (...$arguments) use (&$calls): void {
-                $calls[] = array_slice($arguments, 5);
+            static function (...$arguments) use (&$message): void {
+                $message = $arguments;
             },
         );
         $processor = new SecurityEmailProcessor($db, new TokenCodec(str_repeat('a', 64)), $transport, 'https://platform.test/reset-password', 'platform.test');
         self::assertTrue($processor->processOne());
-        self::assertSame([[$purpose, $categories]], $calls);
+        return $message;
     }
 
     public function testPreviewUsesTheSameTransferScopeAsItsMessage(): void
@@ -73,12 +81,8 @@ final class SecurityEmailContextTest extends TestCase
 
     public function testResetAndChangedMessagesIdentifyTheCustomerAccount(): void
     {
-        $db = $this->createMock(Connection::class);
-        $db->method('fetchOne')->willReturn('owner@example.test');
-        $processor = new SecurityEmailProcessor($db, new TokenCodec(str_repeat('a', 64)), $this->createMock(EmailTransport::class), 'https://platform.test/reset-password', 'platform.test');
-        $method = new \ReflectionMethod($processor, 'message');
         foreach (['control_user.password_reset_requested', 'control_user.password_changed'] as $type) {
-            $message = $method->invoke($processor, [
+            $message = $this->deliver([
                 'payload' => json_encode(['user_id' => '01900000-0000-7000-8000-000000000001', 'reset_id' => '01900000-0000-7000-8000-000000000002'], JSON_THROW_ON_ERROR),
                 'event_type' => $type, 'event_id' => '01900000-0000-7000-8000-000000000003',
             ]);
@@ -91,12 +95,7 @@ final class SecurityEmailContextTest extends TestCase
 
     public function testRussianSecurityEmailsRenderWithRussianContent(): void
     {
-        $db = $this->createMock(Connection::class);
-        $db->method('fetchOne')->willReturn('owner@example.test');
-        $processor = new SecurityEmailProcessor($db, new TokenCodec(str_repeat('a', 64)), $this->createMock(EmailTransport::class), 'https://platform.test/reset-password', 'platform.test');
-        $method = new \ReflectionMethod($processor, 'message');
-
-        $reset = $method->invoke($processor, [
+        $reset = $this->deliver([
             'payload' => json_encode(['user_id' => '01900000-0000-7000-8000-000000000001', 'reset_id' => '01900000-0000-7000-8000-000000000002', 'locale' => 'ru'], JSON_THROW_ON_ERROR),
             'event_type' => 'control_user.password_reset_requested', 'event_id' => '01900000-0000-7000-8000-000000000003',
         ]);
@@ -105,7 +104,7 @@ final class SecurityEmailContextTest extends TestCase
         self::assertStringContainsString('Мы получили запрос на сброс пароля', $reset[3]);
         self::assertStringContainsString('<html lang="ru">', $reset[3]);
 
-        $changed = $method->invoke($processor, [
+        $changed = $this->deliver([
             'payload' => json_encode(['user_id' => '01900000-0000-7000-8000-000000000001', 'locale' => 'ru'], JSON_THROW_ON_ERROR),
             'event_type' => 'control_user.password_changed', 'event_id' => '01900000-0000-7000-8000-000000000004',
         ]);
@@ -113,7 +112,7 @@ final class SecurityEmailContextTest extends TestCase
         self::assertSame('[Platform Cabinet] Пароль изменён', $changed[1]);
         self::assertStringContainsString('Пароль для вашего Platform customer account был успешно изменён', $changed[2]);
 
-        $mfa = $method->invoke($processor, [
+        $mfa = $this->deliver([
             'payload' => json_encode(['user_id' => '01900000-0000-7000-8000-000000000001', 'locale' => 'ru'], JSON_THROW_ON_ERROR),
             'event_type' => 'control_user.mfa_enabled', 'event_id' => '01900000-0000-7000-8000-000000000005',
         ]);
