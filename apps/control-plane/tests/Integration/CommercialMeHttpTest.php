@@ -36,6 +36,9 @@ final class CommercialMeHttpTest extends TestCase
 
             $payment = $kernel->handle(Request::create('/api/control/me/payments/' . Uuid::v7()->toRfc4122() . '/return', 'GET'));
             self::assertSame(Response::HTTP_UNAUTHORIZED, $payment->getStatusCode());
+
+            $resume = $kernel->handle(Request::create(sprintf('/api/control/accounts/%s/payments/%s/attempts/%s/resume', Uuid::v7(), Uuid::v7(), Uuid::v7()), 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json'], '{}'));
+            self::assertSame(Response::HTTP_UNAUTHORIZED, $resume->getStatusCode());
         } finally {
             $kernel->shutdown();
         }
@@ -76,6 +79,13 @@ final class CommercialMeHttpTest extends TestCase
             self::assertFalse($meBody['operator_access']);
             self::assertArrayNotHasKey('password_hash', $meBody);
             self::assertArrayNotHasKey('email_normalized', $meBody);
+
+            $resume = $kernel->handle(Request::create(
+                sprintf('/api/control/accounts/%s/payments/%s/attempts/%s/resume', $ownAccount, Uuid::v7(), Uuid::v7()),
+                'POST', [], [], [], ['HTTP_AUTHORIZATION' => 'Bearer ' . $session['access_token'], 'CONTENT_TYPE' => 'application/json'], '{}',
+            ));
+            self::assertSame(Response::HTTP_FORBIDDEN, $resume->getStatusCode());
+            self::assertSame('mfa_enrollment_required', $this->errorCode($resume));
 
             $requestId = Uuid::v4()->toRfc4122();
             $issue = static fn (array $headers, array $cookies = []): Response => $kernel->handle(Request::create(

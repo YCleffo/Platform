@@ -33,6 +33,14 @@ final class OpenApiRouteParityTest extends TestCase
         self::assertSame('#/components/responses/CheckoutResult', $checkout['responses'][200]['$ref']);
         self::assertSame(['payment_id', 'attempt_id', 'provider', 'method', 'status', 'confirmation'], $contract['components']['schemas']['CheckoutResult']['required']);
 
+        $resume = $contract['paths']['/api/control/accounts/{accountId}/payments/{paymentId}/attempts/{attemptId}/resume']['post'];
+        self::assertSame('#/components/requestBodies/EmptyObject', $resume['requestBody']['$ref']);
+        self::assertSame('#/components/responses/CheckoutResult', $resume['responses'][200]['$ref']);
+        $attempt = $contract['components']['schemas']['PaymentAttempt']['properties'];
+        self::assertSame(['string', 'null'], $attempt['resume_until']['type']);
+        self::assertSame('date-time', $attempt['resume_until']['format']);
+        self::assertArrayNotHasKey('provider_request_key', $attempt);
+
         $methods = $contract['paths']['/api/control/accounts/{accountId}/payment-methods']['get'];
         self::assertSame('#/components/responses/SavedPaymentMethods', $methods['responses'][200]['$ref']);
         $setDefault = $contract['paths']['/api/control/accounts/{accountId}/payment-methods/{methodId}/default']['post'];

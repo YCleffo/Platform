@@ -2099,6 +2099,36 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /api/control/accounts/{accountId}/payments/{paymentId}/attempts/{attemptId}/resume:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+      - $ref: "#/components/parameters/PaymentId"
+      - { name: attemptId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: resumeCheckout
+      description: >-
+        По явному действию пользователя с billing.manage и актуальным MFA повторяет только указанную
+        попытку ЮKassa до resume_until. Сервер использует исходные параметры и ключ провайдера.
+        При изменении состояния или истечении срока новая попытка не создаётся.
+      requestBody:
+        $ref: "#/components/requestBodies/EmptyObject"
+      responses:
+        "200":
+          $ref: "#/components/responses/CheckoutResult"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /api/control/accounts/{accountId}/payment-methods:
     parameters:
       - $ref: "#/components/parameters/AccountId"
@@ -5275,6 +5305,10 @@ components:
       required: [id, provider_account_id, provider, method_type, save_payment_method, publication_id, provider_payment_id, status, failure_code, created_at, completed_at]
       properties:
         reconciliation_status: { type: [string, "null"], enum: [pending_reconciliation, manual_review, null] }
+        resume_until:
+          type: [string, "null"]
+          format: date-time
+          description: Исключительная верхняя граница ручного повтора исходной попытки. При отсутствии или null повтор недоступен.
         id: { type: string, format: uuid }
         provider_account_id: { type: string, format: uuid }
         provider: { type: string }

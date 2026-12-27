@@ -113,6 +113,18 @@ final class PaymentController extends AbstractController
         ));
     }
 
+    #[Route('/api/control/accounts/{accountId}/payments/{paymentId}/attempts/{attemptId}/resume', name: 'control_payment_resume', methods: ['POST'])]
+    public function resume(string $accountId, string $paymentId, string $attemptId, Request $request): JsonResponse
+    {
+        $user = $this->user();
+        $this->authSecurity->requireSensitiveMfa($user);
+        ApiRequest::emptyObject($request);
+
+        return new JsonResponse($this->checkout->resume(
+            $user->id(), $accountId, $paymentId, $attemptId, ApiRequest::correlationId($request),
+        ), headers: ['Cache-Control' => 'no-store']);
+    }
+
     #[Route('/api/control/accounts/{accountId}/payments/{paymentId}/receipt', name: 'control_payment_receipt_get', methods: ['GET'])]
     public function receipt(string $accountId, string $paymentId): JsonResponse
     {
