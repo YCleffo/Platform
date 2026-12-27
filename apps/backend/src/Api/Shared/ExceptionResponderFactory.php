@@ -41,6 +41,9 @@ final readonly class ExceptionResponderFactory
 
     private function throwable(Throwable $exception): ResponseInterface
     {
+        if ($exception instanceof \App\Core\Privacy\Application\CollectionPolicyMissing) {
+            return $this->apiResponseFactory->forStatus(503);
+        }
         if ($exception instanceof \App\PlatformRuntime\PlanLimitExceeded) {
             return $this->apiResponseFactory->forStatus(409);
         }

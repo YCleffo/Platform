@@ -18,7 +18,63 @@ final readonly class PrivacyCollectionNoticeService
         private ClockInterface $clock,
         private ProcessingPurposeRegistry $purposes,
         private DataCategoryRegistry $categories,
+        private ProcessingInformationRegistry $information = new ProcessingInformationRegistry(),
     ) {}
+
+    public function collected(AuthenticatedIdentity $operator, string $subject, string $source): void
+    {
+        if ($operator->personId === $subject) {
+            return;
+        }
+        $recorded = false;
+        foreach ($this->purposes->codes() as $purpose) {
+            $definition = $this->information->get($purpose);
+            $policy = $definition?->collectionNotices[$source] ?? null;
+            if ($policy === null) {
+                continue;
+            }
+            /** @var array{categories:list<string>,version?:string,text?:string,exemption?:string} $policy */
+            $this->record($operator, $subject, $purpose, $policy['categories'], $source, $this->clock->now(),
+                !isset($policy['exemption']), $policy['exemption'] ?? null, $policy['version'] ?? null, $policy['text'] ?? null);
+            $recorded = true;
+        }
+        if (!$recorded) {
+            throw new CollectionPolicyMissing('No approved collection policy for this source.');
+        }
+    }
+
+    /** @return list<array<string, string>> */
+    public function pending(string $subject): array
+    {
+        $rows = $this->db->createCommand(<<<'SQL'
+            SELECT id::text, source_code AS source, purpose_code AS purpose, legal_basis_code AS basis,
+                   collected_at::text AS "collectedAt", document_version AS version, document_text AS text,
+                   encode(document_sha256, 'hex') AS sha256
+            FROM core.privacy_collection_notices
+            WHERE subject_person_id = CAST(:subject AS uuid) AND notice_required
+              AND notice_issued_at IS NULL AND document_sha256 IS NOT NULL
+            ORDER BY collected_at, id LIMIT 50
+            SQL, [':subject' => $subject])->queryAll();
+        /** @var list<array<string, string>> $rows */
+        return $rows;
+    }
+
+    public function acknowledge(AuthenticatedIdentity $actor, string $id, string $version, string $sha256): bool
+    {
+        if ($actor->personId === null || !\App\Api\Shared\Uuid::isValid($id) || preg_match('/\A[a-f0-9]{64}\z/', $sha256) !== 1) {
+            return false;
+        }
+        $evidence = 'account:' . $actor->accountId;
+        return $this->db->createCommand(<<<'SQL'
+            UPDATE core.privacy_collection_notices
+            SET notice_issued_at = coalesce(notice_issued_at, CAST(:now AS timestamptz)),
+                notice_evidence_reference = coalesce(notice_evidence_reference, :evidence)
+            WHERE id = CAST(:id AS uuid) AND subject_person_id = CAST(:subject AS uuid)
+              AND notice_required AND document_version = :version AND document_sha256 = decode(:digest, 'hex')
+              AND (notice_issued_at IS NULL OR notice_evidence_reference = :receipt)
+            SQL, [':id' => $id, ':subject' => $actor->personId, ':now' => $this->clock->now()->format(DATE_ATOM),
+            ':evidence' => $evidence, ':receipt' => $evidence, ':version' => $version, ':digest' => $sha256])->execute() === 1;
+    }
 
     /** @param list<string> $categoryCodes */
     public function record(
@@ -30,6 +86,8 @@ final readonly class PrivacyCollectionNoticeService
         DateTimeImmutable $collectedAt,
         bool $noticeRequired,
         ?string $exemptionCode,
+        ?string $version = null,
+        ?string $text = null,
     ): string {
         MachineCode::assert($purposeCode);
         MachineCode::assert($sourceCode);
@@ -52,14 +110,18 @@ final readonly class PrivacyCollectionNoticeService
         return (string) $this->db->createCommand(<<<'SQL'
             INSERT INTO core.privacy_collection_notices
                 (subject_person_id, purpose_code, category_codes, source_code, collected_at,
-                 notice_required, exemption_code, created_by_account_id)
+                 notice_required, exemption_code, created_by_account_id, legal_basis_code,
+                 document_version, document_sha256, document_text)
             VALUES (CAST(:subject AS uuid), :purpose, CAST(:categories AS text[]), :source,
-                CAST(:collected AS timestamptz), :required, :exemption, CAST(:actor AS uuid))
+                CAST(:collected AS timestamptz), :required, :exemption, CAST(:actor AS uuid), :basis,
+                :version, decode(:digest, 'hex'), :text)
             RETURNING id::text
             SQL, [':subject' => $subjectPersonId, ':purpose' => $purposeCode,
             ':categories' => '{' . implode(',', $categoryCodes) . '}', ':source' => $sourceCode,
             ':collected' => $collectedAt->format(DATE_ATOM), ':required' => $noticeRequired,
-            ':exemption' => $exemptionCode, ':actor' => $operator->accountId])->queryScalar();
+            ':exemption' => $exemptionCode, ':actor' => $operator->accountId,
+            ':basis' => $purpose->legalBasisCode, ':version' => $version, ':text' => $text,
+            ':digest' => $text === null ? null : hash('sha256', $text)])->queryScalar();
     }
 
     public function issue(string $id, string $evidenceReference): void

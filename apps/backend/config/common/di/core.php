@@ -234,6 +234,9 @@ return [
     ProcessingInformationRegistry::class => [
         '__construct()' => ['definitions' => $params['privacyProcessingInformationDefinitions'] ?? []],
     ],
+    \App\Core\Privacy\Application\PrivacyCollectionNoticeService::class => [
+        '__construct()' => ['information' => Reference::to(ProcessingInformationRegistry::class)],
+    ],
     ProcessingInformationService::class => [
         '__construct()' => [
             'personalData' => Reference::to(PersonalDataExporter::class),

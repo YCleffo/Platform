@@ -19,6 +19,7 @@ final readonly class CreatePersonAction
     ): ResponseInterface {
         $person = $createPerson->execute(
             PersonInput::createPerson($request->getParsedBody()),
+            \App\Core\Auth\Application\AuthenticatedIdentity::fromRequest($request),
         );
 
         return $responseFactory

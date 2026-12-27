@@ -27,6 +27,15 @@ $params = [
         new ConsentDefinition('test.required', 'test-v1', str_repeat('b', 64), false, 'test.required'),
     ],
     'retentionPolicyDefinitions' => [new RetentionPolicyDefinition('test.consent', 'withdrawal', null, 'custom_handler')],
+    'privacyProcessingInformationDefinitions' => [
+        new \App\Core\Privacy\Application\ProcessingInformationDefinition(
+            'test.processing', ['automated'], ['administrator', 'teacher', 'administrator_contact', 'administrator_update'],
+            'test://rights', ['test'], collectionNotices: array_fill_keys(
+                ['administrator', 'teacher', 'administrator_contact', 'administrator_update'],
+                ['categories' => ['identity'], 'version' => 'test-notice-v1', 'text' => 'Synthetic notice fixture.'],
+            ),
+        ),
+    ],
     'processingPurposeDefinitions' => [
         new ProcessingPurposeDefinition('test.processing', 'consent', true, true, ['identity'], ['person'], 'test.consent', 'operator'),
         new ProcessingPurposeDefinition('test.required', 'consent', true, false, ['identity'], ['person'], 'test.consent', 'operator'),

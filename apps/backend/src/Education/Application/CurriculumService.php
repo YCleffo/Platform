@@ -152,7 +152,7 @@ final readonly class CurriculumService
         if ($birth !== null && ($birth < '1900-01-01' || $birth > $this->clock->now()->format('Y-m-d'))) {
             throw new EducationError(422, 'invalid_birth_date');
         }
-        $person = $this->persons->execute(new CreatePersonCommand($given, $family, $middle, $display, $birth));
+        $person = $this->persons->execute(new CreatePersonCommand($given, $family, $middle, $display, $birth), $scope->identity(), 'teacher');
         if ($this->organizations->addMember($scope->organizationId, $person->id) === null) {
             throw new EducationError(409, 'membership_not_created');
         }

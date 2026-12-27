@@ -120,6 +120,27 @@ final readonly class PrivacyOperations45Cest
                 'statutory_exemption',
             );
             assertTrue($notices->complete($exempt));
+            $service = $container->get(PrivacyCollectionNoticeService::class);
+            $created = $container->get(\App\Core\Person\Application\CreatePerson::class)->execute(
+                new \App\Core\Person\Application\CreatePersonCommand('New', 'Subject', null, null, null),
+                $actor,
+                'teacher',
+            );
+            $items = $service->pending($created->id);
+            assertSame(1, count($items));
+            $notice = $items[0];
+            assertSame('teacher', $notice['source']);
+            assertSame('consent', $notice['basis']);
+            assertSame('test-notice-v1', $notice['version']);
+            assertSame(hash('sha256', $notice['text']), $notice['sha256']);
+            assertFalse($service->acknowledge($actor, $notice['id'], $notice['version'], $notice['sha256']));
+            $person = new AuthenticatedIdentity($operatorAccount, $created->id, $actor->sessionId, [], [], null, null);
+            assertFalse($service->acknowledge($person, $notice['id'], 'stale', $notice['sha256']));
+            assertFalse($service->acknowledge($person, $notice['id'], $notice['version'], str_repeat('0', 64)));
+            assertTrue($service->acknowledge($person, $notice['id'], $notice['version'], $notice['sha256']));
+            assertTrue($service->acknowledge($person, $notice['id'], $notice['version'], $notice['sha256']));
+            assertTrue($service->complete($notice['id']));
+            assertSame([], $service->pending($created->id));
         } finally {
             $transaction->rollBack();
         }
