@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { featureFlagsFixture, shellAction, launchBrowser, navigateClientSide, workspaceFixture } from './e2e-support.mjs';
+import { featureFlagsFixture, shellAction, launchBrowser, navigateClientSide, waitForStableAppearance, workspaceFixture } from './e2e-support.mjs';
 
 let workspace = workspaceFixture(['workspace', 'chat', 'notifications']);
 
@@ -1115,6 +1115,10 @@ try {
   await refreshOrganizationList.focus();
   await refreshTooltip.waitFor();
   const keyboardBubble = page.locator(`[id="${await refreshTooltip.getAttribute('id')}"]`);
+  await waitForStableAppearance(page);
+  assert.equal(await keyboardBubble.evaluate(el => getComputedStyle(el).opacity), '1', 'Measure the focused tooltip at full opacity');
+  const tooltipContrast = await new AxeBuilder({ page }).include('.app-tooltip__bubble').withRules(['color-contrast']).analyze();
+  assert.deepEqual(tooltipContrast.violations, [], 'The focused tooltip must have readable contrast');
   await keyboardBubble.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
   await keyboardBubble.evaluate(el => {
     const observer = new MutationObserver(() => {
@@ -1132,6 +1136,8 @@ try {
     return { animated: (fade?.effect.getTiming().duration ?? 0) > 0, pointerEvents: getComputedStyle(el).pointerEvents };
   }), { animated: true, pointerEvents: 'none' });
   await keyboardBubble.evaluate(el => el.getAnimations().forEach(animation => animation.play()));
+  await waitForStableAppearance(page);
+  assert.equal(await keyboardBubble.count(), 0, 'Wait for the fading tooltip to leave the page before measuring contrast');
   await keyboardBubble.waitFor({ state: 'detached' });
   await page.getByTestId('header-search-trigger').focus();
   await page.emulateMedia({ reducedMotion: 'reduce' });

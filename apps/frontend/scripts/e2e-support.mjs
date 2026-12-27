@@ -241,8 +241,20 @@ export async function holdBrowserResponse(page, pathname, sendRequest) {
   };
 }
 
+export async function waitForStableAppearance(page) {
+  // Closing a dialog restores focus while the backdrop and a new tooltip can
+  // both be fading. Measure the actual tooltip, including its final contrast.
+  await page.waitForFunction(() => {
+    if (document.documentElement.hasAttribute('data-theme-changing')) return false;
+    if (document.querySelector('.dialog-enter-active, .dialog-leave-active, .app-tooltip__bubble--leaving')) return false;
+    return [...document.querySelectorAll('.app-tooltip__bubble')].every(
+      bubble => bubble.getAnimations().length === 0,
+    );
+  });
+}
+
 export async function stableScreenshot(page, path) {
-  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-theme-changing'));
+  await waitForStableAppearance(page);
   await page.screenshot({ path, animations: 'disabled' });
 }
 

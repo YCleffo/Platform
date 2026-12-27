@@ -13,6 +13,7 @@ import {
   openTableControls,
   selectDropdown,
   stableScreenshot,
+  waitForStableAppearance,
 } from './e2e-support.mjs';
 import {
   captureAuthenticated,
@@ -299,6 +300,7 @@ async function inspect(page, label, expectedSection = '/today') {
       label + ': undersized navigation target',
     );
   }
+  await waitForStableAppearance(page);
   const axe = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
@@ -455,6 +457,8 @@ try {
       (await api('/groups')).items.find((item) => item.id === group.id)?.name === 'Группа ВС 12:00',
     'group rename was not persisted',
   );
+  await page.locator('#education-group-name').waitFor({ state: 'detached' });
+  await page.getByRole('heading', { level: 1, name: 'Группа ВС 12:00', exact: true }).waitFor();
   await inspect(page, 'group-roster-ru-light', '/people');
   report(
     'group roster view and rename persist real scoped records; 12 Core roster members remain unique',
