@@ -7,12 +7,47 @@ namespace ControlPlane\Tests\Integration;
 use ControlPlane\Infrastructure\Console\ReconcilePaymentsCommand;
 use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\ProviderPayment;
+use ControlPlane\Payment\Provider\ProviderRequestWindow;
 use ControlPlane\Tests\Support\FakePaymentProviderGateway;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 final class YooKassaReconciliationTest extends PaymentTestCase
 {
+    public function testEmptySearchDuringCheckoutCannotPreventTheOriginalResponseFromBinding(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-inflight');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'inflight-payment', $this->uuid());
+        $this->yooKassaProviderAccount();
+        $gateway = new FakePaymentProviderGateway();
+        $gateway->onCreate = function () use ($gateway): void {
+            self::assertSame(1, $this->yooKassaReconciliation($gateway)->reconcile(10, $this->uuid())['pending']);
+        };
+        $result = $this->yooKassaCheckout($gateway)->start($owner, $account, $payment['id'], 'yookassa', 'sbp', false, 'inflight-create', $this->uuid());
+        $attempt = $this->connection->fetchAssociative('SELECT provider_payment_id, reconciliation_status, status FROM commercial.payment_attempts WHERE id=?', [$result['attempt_id']]);
+        self::assertIsArray($attempt);
+        self::assertSame([array_key_first($gateway->payments), null, 'pending'], array_values($attempt));
+        self::assertCount(1, $gateway->createCalls);
+        self::assertSame([null], $gateway->lookupCalls);
+    }
+
+    public function testEmptySearchAtTheRequestWindowBoundaryStillRequiresManualReview(): void
+    {
+        $start = new \DateTimeImmutable('+1 day');
+        $createdAt = $start->format(DATE_ATOM);
+        self::assertFalse(ProviderRequestWindow::expired($createdAt, $start->modify('+86399 seconds')));
+        self::assertTrue(ProviderRequestWindow::expired($createdAt, $start->modify('+86400 seconds')));
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-boundary');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'boundary-payment', $this->uuid());
+        $attempt = $this->unboundAttempt($payment['id'], '24 hours');
+        $gateway = new FakePaymentProviderGateway();
+        $service = $this->yooKassaReconciliation($gateway);
+        self::assertSame(1, $service->reconcile(10, $this->uuid())['pending']);
+        self::assertSame('manual_review', $this->connection->fetchOne('SELECT reconciliation_status FROM commercial.payment_attempts WHERE id=?', [$attempt]));
+        self::assertSame(0, $service->reconcile(10, $this->uuid())['selected']);
+        self::assertSame([], $gateway->createCalls);
+    }
+
     public function testLostCreateResponseIsRecoveredAcrossSearchPagesByReadOnlyProviderCalls(): void
     {
         [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-auto-lookup');

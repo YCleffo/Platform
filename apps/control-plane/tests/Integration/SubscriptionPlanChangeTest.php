@@ -324,6 +324,43 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         self::assertSame(['system'], $this->connection->fetchFirstColumn("SELECT actor_type FROM commercial.audit_events WHERE action='subscription.plan_change_cancelled' AND resource_id=?", [$change['id']]));
     }
 
+    public function testInterruptedUpgradeIsReconciledBeforeKeyExpiryAndReleasesRenewalOnlyOnConfirmedCancellation(): void
+    {
+        [$owner, $account, $source, , $price] = $this->context('upgrade-interrupted', 1000, 2000, 'RUB');
+        $change = $this->requests()->request($owner, $account, $source, $price, 1, 'upgrade-interrupted', $this->uuid());
+        $payment = $this->paymentCreator()->create($owner, $account, $change['invoice_id'], 'upgrade-payment', $this->uuid());
+        $this->yooKassaProviderAccount();
+        $gateway = new FakePaymentProviderGateway();
+        $gateway->onCreate = static fn() => throw new \RuntimeException('interrupted after sending');
+        try {
+            $this->yooKassaCheckout($gateway)->start($owner, $account, $payment['id'], 'yookassa', 'sbp', false, 'upgrade-checkout', $this->uuid());
+            self::fail('The checkout worker should have stopped.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('interrupted after sending', $error->getMessage());
+        }
+        $request = $gateway->createCalls[0][1];
+        $boundary = new \DateTimeImmutable((string) $this->connection->fetchOne('SELECT period_end FROM commercial.subscription_plan_changes WHERE id=?', [$change['id']]));
+        $issuer = new IssueRenewalInvoice($this->connection, new SubscriptionPeriodCalculator());
+        $renewals = fn() => $this->connection->fetchFirstColumn("SELECT id FROM commercial.invoices WHERE subscription_id=? AND billing_reason='subscription_renewal'", [$source]);
+        $reconcile = $this->yooKassaReconciliation($gateway);
+        self::assertSame(1, $reconcile->reconcile(10, $this->uuid())['pending']);
+        self::assertSame('pending_reconciliation', $this->paymentReader()->get($owner, $account, $payment['id'])['attempts'][0]['reconciliation_status']);
+        $issuer->prepareDue($boundary, 0, 1000, $this->uuid());
+        self::assertSame([], $renewals());
+        self::assertSame('active', $this->subscriptionStatus($source));
+        $gateway->lookupPages = ['' => ['ids' => ['yk-upgrade-cancelled'], 'cursor' => null]];
+        $gateway->payments['yk-upgrade-cancelled'] = new ProviderPayment('yk-upgrade-cancelled', 'canceled', false, $request->amountMinor, 'RUB',
+            ['payment_id' => $payment['id'], 'attempt_id' => $request->attemptId, 'invoice_id' => $change['invoice_id']], null, null);
+        self::assertSame(1, $reconcile->reconcile(10, $this->uuid())['completed']);
+        self::assertSame(0, $reconcile->reconcile(10, $this->uuid())['selected']);
+        $issuer->prepareDue($boundary, 0, 1000, $this->uuid());
+        $issuer->prepareDue($boundary, 0, 1000, $this->uuid());
+        self::assertCount(1, $renewals());
+        self::assertSame(['cancelled'], $this->changeColumn('status', [$change['id']]));
+        self::assertCount(1, $gateway->createCalls);
+        self::assertSame([$request->providerRequestKey], $this->connection->fetchFirstColumn('SELECT provider_request_key FROM commercial.payment_attempts WHERE payment_id=?', [$payment['id']]));
+    }
+
     public function testUnresolvedUpgradeAttemptIsNotVoidedByRenewal(): void
     {
         [$owner, $account, $source, , $price] = $this->context('pending-upgrade', 1000, 2000);

@@ -111,8 +111,9 @@ SQL, [$attemptId]);
         $targeted = $attemptId !== null || $providerPaymentId !== null;
         $parameters = [$this->gateway->codes()];
         $types = [\Doctrine\DBAL\ArrayParameterType::STRING];
-        $condition = "(pa.provider_payment_id IS NOT NULL OR pa.reconciliation_status='pending_reconciliation'
-            OR (pa.reconciliation_status IS NULL AND pa.created_at<=now()-interval '24 hours'))";
+        // A worker can stop after sending CREATE but before recording either its ID or its failure.
+        // A read-only lookup is safe even while the original request is still in flight.
+        $condition = "pa.reconciliation_status IS DISTINCT FROM 'manual_review'";
         if ($targeted) {
             if ($attemptId === null || !Uuid::isValid($attemptId) || $providerPaymentId === null) {
                 throw new \InvalidArgumentException('Both payment references are required.');
