@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Tests\Integration;
 
+use ControlPlane\Catalog\Application\CatalogManagement;
 use ControlPlane\Catalog\Application\PlanCatalog;
 
 /** CAT-01/02, BILL-01/02: catalog publication is an immutable contract. */
@@ -16,6 +17,33 @@ final class CatalogLifecycleTest extends InvoiceTestCase
             static fn(array $plan): bool => $plan['id'] === $id))[0];
         self::assertInstanceOf(\stdClass::class, $row['features']);
         self::assertSame('{}', json_encode($row['features'], JSON_THROW_ON_ERROR));
+    }
+
+    public function testValuesThatCoreRejectsAreNeitherSavedNorPublished(): void
+    {
+        $suffix = 'entitlement-' . bin2hex(random_bytes(5));
+        $limit = $this->feature('limit.' . $suffix, 'integer');
+        $module = $this->feature('module.' . $suffix, 'string');
+        $actor = $this->user();
+        $catalog = new CatalogManagement($this->connection);
+        foreach (['limit.' . $suffix => -1, 'module.' . $suffix => 'yes'] as $code => $value) {
+            try {
+                $catalog->createDraft($actor, ['code' => $suffix, 'name' => 'Plan', 'features' => [$code => $value]], $this->uuid());
+                self::fail('Core rejects this value: ' . $code);
+            } catch (\InvalidArgumentException $error) {
+                self::assertStringContainsString($code, $error->getMessage());
+            }
+        }
+        foreach ([$limit => -1, $module => 'yes'] as $feature => $value) {
+            [$draft] = $this->planPrice($suffix . '-' . substr($feature, -8), status: 'draft', featureValues: [$feature => $value]);
+            $this->connection->executeStatement("INSERT INTO commercial.plan_prices(plan_id,currency,amount_minor,billing_period) VALUES (?,'RUB',0,'month')", [$draft]);
+            try {
+                $catalog->publish($actor, $draft, $this->uuid());
+                self::fail('An older draft with this value must not be published.');
+            } catch (\InvalidArgumentException) {
+                self::assertSame('draft', $this->connection->fetchOne('SELECT status FROM commercial.plans WHERE id=?', [$draft]));
+            }
+        }
     }
 
     public function testDraftIsHiddenAndPublishedCatalogPreservesPriceAndFeatureTypes(): void

@@ -76,6 +76,10 @@ final readonly class CatalogManagement
             if ((int) $db->fetchOne('SELECT count(*) FROM commercial.plan_prices WHERE plan_id = ?', [$planId]) === 0) {
                 throw new ConflictHttpException('A plan needs at least one price before publication.');
             }
+            // A draft may be older than this rule, and a published plan can no longer be corrected.
+            foreach ((array) $this->one($db, $planId)['features'] as $code => $value) {
+                self::assertEntitlementValue((string) $code, $value);
+            }
             $db->executeStatement("UPDATE commercial.plans SET status = 'published', published_at = now() WHERE id = ?", [$planId]);
             $this->audit($db, $actorId, 'commercial.catalog.plan_published', $planId, $correlationId);
             return $this->one($db, $planId);
@@ -238,6 +242,15 @@ final readonly class CatalogManagement
         return $prices;
     }
 
+    /** Core rejects the whole entitlement document when one of these values has another type. */
+    private static function assertEntitlementValue(string $code, mixed $value): void
+    {
+        if ((str_starts_with($code, 'limit.') && (!is_int($value) || $value < 0))
+            || (preg_match('/^(module|feature)\./', $code) === 1 && !is_bool($value))) {
+            throw new \InvalidArgumentException('Unsupported entitlement value: ' . $code);
+        }
+    }
+
     /** @return array<string, string> */
     private function features(mixed $value): array
     {
@@ -256,6 +269,7 @@ final readonly class CatalogManagement
             if ($feature === false || $feature['retired_at'] !== null) {
                 throw new \InvalidArgumentException('Unknown or retired feature: ' . $code);
             }
+            self::assertEntitlementValue($code, $featureValue);
             $type = (string) $feature['value_type'];
             $valid = match ($type) {
                 'boolean' => is_bool($featureValue),
