@@ -12,6 +12,6 @@ interface StorageObjectAdapter extends StorageFileAdapter
     /** @return array{sha256:string,sizeBytes:int} */
     public function verify(string $key): array;
     public function copy(string $sourceKey, string $destinationKey): void;
-    /** @return iterable<string> */
-    public function keysBefore(DateTimeImmutable $cutoff): iterable;
+    /** @return iterable<list<string>> One result per source page, including pages with no old keys. */
+    public function keyPagesBefore(DateTimeImmutable $cutoff, int $pageSize): iterable;
 }

@@ -78,13 +78,17 @@ final readonly class S3StorageFileAdapter implements StorageObjectAdapter
         );
     }
 
-    public function keysBefore(DateTimeImmutable $cutoff): iterable
+    public function keyPagesBefore(DateTimeImmutable $cutoff, int $pageSize): iterable
     {
-        foreach ($this->objects->objectsBefore($this->config->bucketStorage, 'objects/', $cutoff) as $object) {
-            $key = substr($object['key'], strlen('objects/'));
-            if (\App\Api\Shared\Uuid::isAny($key)) {
-                yield $key;
+        foreach ($this->objects->keyPagesBefore($this->config->bucketStorage, 'objects/', $cutoff, $pageSize) as $page) {
+            $keys = [];
+            foreach ($page as $path) {
+                $key = substr($path, strlen('objects/'));
+                if (\App\Api\Shared\Uuid::isAny($key)) {
+                    $keys[] = $key;
+                }
             }
+            yield $keys;
         }
     }
 }

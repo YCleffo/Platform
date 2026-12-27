@@ -54,12 +54,10 @@ final class ObservedS3Objects implements StorageObjectAdapter
         $this->owned[$destinationKey] = true;
         $this->adapter->copy($sourceKey, $destinationKey);
     }
-    public function keysBefore(DateTimeImmutable $cutoff): iterable
+    public function keyPagesBefore(DateTimeImmutable $cutoff, int $pageSize): iterable
     {
-        foreach ($this->adapter->keysBefore($cutoff) as $key) {
-            if (isset($this->owned[$key])) {
-                yield $key;
-            }
+        foreach ($this->adapter->keyPagesBefore($cutoff, $pageSize) as $keys) {
+            yield array_values(array_filter($keys, fn(string $key): bool => isset($this->owned[$key])));
         }
     }
     /** @return list<string> */

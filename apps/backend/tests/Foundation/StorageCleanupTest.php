@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Tests\Foundation;
 
 use App\Core\Settings\Application\SystemSettingsRepository;
+use App\Core\Time\Application\ClockInterface;
+use App\Core\Time\Infrastructure\SystemClock;
+use App\Education\Infrastructure\EducationStorageReferences;
 use App\Environment;
 use App\Media\Infrastructure\MediaStorageReferences;
 use App\Storage\Application\StorageCleanup;
 use App\Storage\Application\StorageFileAdapter;
 use App\Storage\Infrastructure\BinaryCleanup;
+use App\Tests\Storage02\ObservedS3Objects;
 use PHPUnit\Framework\TestCase;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
@@ -77,6 +81,65 @@ final class StorageCleanupTest extends TestCase
         self::assertSame([$other], $this->cleanup->deleteQueued([$other]));
     }
 
+    public function testOrphanInventoryPagesCountOldObjectsWithoutChangingQueuesOrDeletingFiles(): void
+    {
+        $files = new ObservedS3Objects();
+        $keys = [];
+        try {
+            foreach ([1, 2] as $i) {
+                $key = (string) $this->db->createCommand('SELECT uuidv7()::text')->queryScalar();
+                $keys[] = $key;
+                $stream = fopen('php://temp', 'w+b');
+                try {
+                    fwrite($stream, 'test' . $i);
+                    rewind($stream);
+                    $files->write($key, $stream);
+                } finally {
+                    fclose($stream);
+                }
+            }
+            $fresh = new BinaryCleanup(
+                $this->db,
+                $files,
+                new MediaStorageReferences($this->db),
+                new EducationStorageReferences($this->db),
+                $this->settings,
+                new SystemClock(),
+            );
+            self::assertSame(0, $fresh->queueOrphans());
+            $old = new BinaryCleanup(
+                $this->db,
+                $files,
+                new MediaStorageReferences($this->db),
+                new EducationStorageReferences($this->db),
+                $this->settings,
+                clock: new class implements ClockInterface {
+                    public function now(): \DateTimeImmutable
+                    {
+                        return new \DateTimeImmutable('+2 days');
+                    }
+                },
+            );
+            $pages = iterator_to_array($old->orphanCounts(1), false);
+            self::assertSame(2, array_sum($pages));
+            self::assertSame(1, max($pages));
+            self::assertSame($keys, $files->keys());
+            self::assertSame(0, (int) $this->db->createCommand(
+                'SELECT count(*) FROM storage.binary_cleanup WHERE storage_key = ANY(CAST(:ids AS uuid[]))',
+                [':ids' => '{' . implode(',', $keys) . '}'],
+            )->queryScalar());
+            self::assertSame(2, $old->queueOrphans());
+            self::assertSame(0, $old->queueOrphans());
+            self::assertSame($keys, $files->keys());
+        } finally {
+            $this->db->createCommand(
+                'DELETE FROM storage.binary_cleanup WHERE storage_key = ANY(CAST(:ids AS uuid[]))',
+                [':ids' => '{' . implode(',', $keys) . '}'],
+            )->execute();
+            $files->removeOwned();
+        }
+    }
+
     public function testPublicationCanClaimOnlyUnexpiredWritesAndRollbackPreservesCleanup(): void
     {
         $key = $this->writeBinary();
@@ -133,7 +196,7 @@ final class StorageCleanupTest extends TestCase
     public function testCoreOnlyBuildRequiresTheEducationProviderIfItsSchemaRemains(): void
     {
         $key = $this->writeBinary();
-        $cleanup = new BinaryCleanup($this->db, $this->files, new MediaStorageReferences($this->db), null, $this->settings);
+        $cleanup = new BinaryCleanup($this->db, $this->files, new MediaStorageReferences($this->db), null, $this->settings, new SystemClock());
         $cleanup->queue([$key]);
         $installed = $this->db->createCommand("SELECT 1 FROM pg_namespace WHERE nspname = 'education'")->queryScalar() !== false;
         if ($installed) {

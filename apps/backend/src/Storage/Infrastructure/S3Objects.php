@@ -173,14 +173,15 @@ final readonly class S3Objects
         }
     }
 
-    /** @return iterable<array{key:string,lastModified:DateTimeImmutable}> */
-    public function objectsBefore(string $bucket, string $prefix, DateTimeImmutable $cutoff): iterable
+    /** @return iterable<list<string>> */
+    public function keyPagesBefore(string $bucket, string $prefix, DateTimeImmutable $cutoff, int $pageSize): iterable
     {
         try {
             $pages = $this->clients->internal()->getPaginator('ListObjectsV2', [
-                'Bucket' => $bucket, 'Prefix' => $prefix, 'MaxKeys' => 1000,
+                'Bucket' => $bucket, 'Prefix' => $prefix, 'MaxKeys' => $pageSize,
             ]);
             foreach ($pages as $page) {
+                $keys = [];
                 $objects = $page['Contents'] ?? [];
                 if (!is_array($objects)) {
                     throw new StorageError(503, 's3_unavailable');
@@ -195,9 +196,10 @@ final readonly class S3Objects
                     }
                     $modified = self::timestamp($object['LastModified'] ?? null);
                     if ($modified < $cutoff) {
-                        yield ['key' => $key, 'lastModified' => $modified];
+                        $keys[] = $key;
                     }
                 }
+                yield $keys;
             }
         } catch (Throwable $error) {
             throw S3Failure::storage($error);

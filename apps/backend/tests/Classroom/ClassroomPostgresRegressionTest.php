@@ -741,6 +741,7 @@ final class ClassroomPostgresRegressionTest extends TestCase
             new \App\Media\Infrastructure\MediaStorageReferences(self::$db),
             new \App\Education\Infrastructure\EducationStorageReferences(self::$db),
             new \App\Core\Settings\Infrastructure\PostgresSystemSettingsRepository(self::$db),
+            new \App\Core\Time\Infrastructure\SystemClock(),
         );
         try {
             $cleanup->drain();

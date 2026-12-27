@@ -63,9 +63,9 @@ final class MemoryObjects implements StorageObjectAdapter
         }
         $this->values[$destinationKey] = $this->values[$sourceKey];
     }
-    public function keysBefore(DateTimeImmutable $cutoff): iterable
+    public function keyPagesBefore(DateTimeImmutable $cutoff, int $pageSize): iterable
     {
-        yield from $this->keys();
+        yield from array_chunk($this->keys(), $pageSize);
     }
     /** @return list<string> */
     public function keys(): array

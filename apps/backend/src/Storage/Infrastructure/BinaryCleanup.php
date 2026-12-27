@@ -6,6 +6,7 @@ namespace App\Storage\Infrastructure;
 
 use App\Branding\BrandingSettings;
 use App\Core\Settings\Application\SystemSettingsRepository;
+use App\Core\Time\Application\ClockInterface;
 use App\Storage\Application\StorageCleanup;
 use App\Storage\Application\StorageError;
 use App\Storage\Application\StorageFileAdapter;
@@ -28,6 +29,7 @@ final readonly class BinaryCleanup implements StorageCleanup
         private StorageReferences $media,
         private ?StorageReferences $education,
         private SystemSettingsRepository $settings,
+        private ClockInterface $clock,
         private ?S3Objects $objects = null,
         private ?S3Config $config = null,
         private ?S3ClientFactory $clients = null,
@@ -94,67 +96,63 @@ final readonly class BinaryCleanup implements StorageCleanup
     {
         $this->assertCommitted();
         $queued = $this->reconcileTransfers();
-        if (!$this->files instanceof StorageObjectAdapter) {
-            return $queued;
-        }
-        $cutoff = new DateTimeImmutable('-1 day');
-        $keys = [];
-        foreach ($this->files->keysBefore($cutoff) as $key) {
-            $keys[] = $key;
-            if (count($keys) === self::BATCH_SIZE) {
-                $queued += $this->queueUnusedBinaries($keys);
-                $keys = [];
+        foreach ($this->orphanPages(self::BATCH_SIZE) as $page) {
+            if ($page['keys'] !== []) {
+                $queued += $this->db->createCommand(
+                    'INSERT INTO storage.binary_cleanup(storage_key)
+                     SELECT unnest(CAST(:keys AS uuid[])) ORDER BY 1 ON CONFLICT(storage_key) DO NOTHING',
+                    [':keys' => '{' . implode(',', $page['keys']) . '}'],
+                )->execute();
             }
-        }
-        $queued += $this->queueUnusedBinaries($keys);
-        if ($this->objects !== null && $this->config !== null) {
-            foreach (['branding/', 'staging/'] as $prefix) {
-                $paths = [];
-                foreach ($this->objects->objectsBefore($this->config->bucketStorage, $prefix, $cutoff) as $object) {
-                    $paths[] = $object['key'];
-                    if (count($paths) === self::BATCH_SIZE) {
-                        $queued += $this->queueUnusedObjects($paths);
-                        $paths = [];
-                    }
-                }
-                $queued += $this->queueUnusedObjects($paths);
-            }
-        }
-        return $queued + $this->queueMultipartOrphans();
-    }
-
-    /** @param list<string> $keys */
-    private function queueUnusedBinaries(array $keys): int
-    {
-        if ($keys === []) {
-            return 0;
-        }
-        $used = $this->references($keys, []);
-        $free = array_diff($keys, array_keys($used));
-        if ($free === []) {
-            return 0;
-        }
-        return $this->db->createCommand(
-            'INSERT INTO storage.binary_cleanup(storage_key)
-             SELECT unnest(CAST(:keys AS uuid[])) ORDER BY 1 ON CONFLICT(storage_key) DO NOTHING',
-            [':keys' => '{' . implode(',', $free) . '}'],
-        )->execute();
-    }
-
-    /** @param list<string> $paths */
-    private function queueUnusedObjects(array $paths): int
-    {
-        if ($paths === []) {
-            return 0;
-        }
-        $used = $this->references([], $paths);
-        $queued = 0;
-        foreach ($paths as $path) {
-            if (!isset($used[$path])) {
-                $queued += $this->queueObject($path);
+            foreach ($page['objects'] as $object) {
+                $queued += $this->queueObject($object['path'], $object['upload']);
             }
         }
         return $queued;
+    }
+
+    /** @return \Generator<int,int> Read-only. Does not reconcile transfers or write either cleanup queue. */
+    public function orphanCounts(int $pageSize): \Generator
+    {
+        if ($pageSize < 1 || $pageSize > 1000) {
+            throw new DomainException('Invalid inventory page size.');
+        }
+        if (!$this->files instanceof StorageObjectAdapter) {
+            throw new DomainException('Storage inventory unavailable.');
+        }
+        foreach ($this->orphanPages($pageSize) as $page) {
+            yield count($page['keys']) + count($page['objects']);
+        }
+    }
+
+    /** @return \Generator<int,array{keys:list<string>,objects:list<array{path:string,upload:?string}>}> */
+    private function orphanPages(int $pageSize): \Generator
+    {
+        if (!$this->files instanceof StorageObjectAdapter) {
+            return;
+        }
+        $cutoff = $this->clock->now()->modify('-1 day');
+        foreach ($this->files->keyPagesBefore($cutoff, $pageSize) as $keys) {
+            $used = $keys === [] ? [] : $this->references($keys, []);
+            yield ['keys' => array_values(array_diff($keys, array_keys($used))), 'objects' => []];
+        }
+        if ($this->objects !== null && $this->config !== null) {
+            foreach (['branding/', 'staging/'] as $prefix) {
+                foreach ($this->objects->keyPagesBefore($this->config->bucketStorage, $prefix, $cutoff, $pageSize) as $paths) {
+                    $used = $paths === [] ? [] : $this->references([], $paths);
+                    $objects = [];
+                    foreach ($paths as $path) {
+                        if (!isset($used[$path])) {
+                            $objects[] = ['path' => $path, 'upload' => null];
+                        }
+                    }
+                    yield ['keys' => [], 'objects' => $objects];
+                }
+            }
+        }
+        foreach ($this->multipartOrphans($cutoff, $pageSize) as $objects) {
+            yield ['keys' => [], 'objects' => $objects];
+        }
     }
 
     public function drain(int $limit = 100): int
@@ -322,17 +320,17 @@ final readonly class BinaryCleanup implements StorageCleanup
         return true;
     }
 
-    private function queueMultipartOrphans(): int
+    /** @return iterable<list<array{path:string,upload:string}>> */
+    private function multipartOrphans(DateTimeImmutable $cutoff, int $pageSize): iterable
     {
         if ($this->clients === null || $this->config === null) {
-            return 0;
+            return;
         }
-        $queued = 0;
         $pages = $this->clients->internal()->getPaginator('ListMultipartUploads', [
-            'Bucket' => $this->config->bucketStorage, 'Prefix' => 'staging/', 'MaxUploads' => 1000,
+            'Bucket' => $this->config->bucketStorage, 'Prefix' => 'staging/', 'MaxUploads' => $pageSize,
         ]);
-        $cutoff = new DateTimeImmutable('-1 day');
         foreach ($pages as $page) {
+            $objects = [];
             $uploads = $page['Uploads'] ?? [];
             if (!is_array($uploads)) {
                 throw new StorageError(503, 's3_unavailable');
@@ -358,11 +356,11 @@ final readonly class BinaryCleanup implements StorageCleanup
                     [':key' => $key, ':upload' => $uploadId],
                 )->queryScalar();
                 if ($active === false) {
-                    $queued += $this->queueObject($key, $uploadId);
+                    $objects[] = ['path' => $key, 'upload' => $uploadId];
                 }
             }
+            yield $objects;
         }
-        return $queued;
     }
 
     private function queueObject(string $key, ?string $upload = null, ?string $transfer = null, int $delay = 0): int
