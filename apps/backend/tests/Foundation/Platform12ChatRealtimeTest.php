@@ -27,6 +27,7 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Auth\Application\AuthenticationService;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\OrganizationRepository;
+use App\Core\Privacy\Application\CorePrivacyContributorCoverage;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Privacy\Application\PersonalDataErasureHandlerRegistry;
 use App\Core\Privacy\Application\DataCategoryRegistry;
@@ -915,6 +916,109 @@ final class Platform12ChatRealtimeTest extends TestCase
              SELECT id, :type, :person, 'test.approved', 'delete', 'in_progress', now(), now() FROM c RETURNING id::text",
             [':person' => $member['personId'], ':actor' => $member['accountId'], ':type' => $type],
         )->queryScalar();
+    }
+
+    public function testRealtimeInventoryResolvesAccountOnlyEventsWithoutExposingPayloads(): void
+    {
+        $org = $this->createOrg('realtime-privacy');
+        $user = $this->createMember($org, 'Sender', 'core.admin');
+        $subject = $user['personId'];
+        $tx = $this->db->beginTransaction();
+        try {
+            $this->realtime->publish($org, 'org:' . $org, 'activity.modules.changed', ['code' => 'private-value'], $user['accountId']);
+            $policies = new RetentionPolicyRegistry([new RetentionPolicyDefinition('test.rt', 'withdrawal', null, 'delete', durationUnit: 'event_only')]);
+            $purposes = new ProcessingPurposeRegistry([
+                new ProcessingPurposeDefinition('test.rt', 'consent', true, false, ['realtime'], ['person'], 'test.rt', 'operator'),
+            ], $this->container->get(DataCategoryRegistry::class), $policies);
+            $inventory = new \App\Realtime\Infrastructure\RealtimeRetention(
+                $this->db,
+                $purposes,
+                $policies,
+                $this->container->get(\App\Core\Privacy\Application\SubjectAccounts::class),
+            );
+            self::assertSame([$subject], $inventory->resourceIds($subject));
+            $candidates = iterator_to_array($inventory->candidates(1001));
+            self::assertContains($subject, array_column($candidates, 'subjectPersonId'));
+            $export = $this->container->get(\App\Realtime\Infrastructure\RealtimePrivacyContributor::class)->collect(
+                new PersonalDataExportContext($subject, $org, $subject, $user['accountId'], null, new \DateTimeImmutable()),
+            );
+            self::assertSame(['activity.modules.changed'], array_column($export->records, 'eventType'));
+            self::assertStringNotContainsString('private-value', json_encode($export->records, JSON_THROW_ON_ERROR));
+            self::assertStringNotContainsString($user['accountId'], json_encode($export->records, JSON_THROW_ON_ERROR));
+        } finally {
+            $tx->rollBack();
+        }
+    }
+
+    public function testRealtimeErasurePreservesOtherRecipientsAndRespectsResourceHolds(): void
+    {
+        $org = $this->createOrg('realtime-erasure');
+        $user = $this->createMember($org, 'Sender', 'core.admin');
+        $peer = $this->createMember($org, 'Reader', 'core.admin');
+        $subject = $user['personId'];
+        $account = $user['accountId'];
+        $other = $peer['personId'];
+        $tx = $this->db->beginTransaction();
+        try {
+            $channel = 'org:' . $org;
+            $shared = $this->realtime->publish(
+                $org,
+                $channel,
+                'game.updated',
+                ['personId' => $subject, 'revision' => 4],
+                $account,
+                $subject,
+                [$other, $subject],
+            );
+            $this->realtime->publish($org, $channel, 'game.updated', [], targetPersonIds: [$subject]);
+            $this->realtime->publish($org, 'user:' . $subject, 'notifications.updated', ['targetAccountId' => $account]);
+            $actorOnly = $this->realtime->publish($org, $channel, 'activity.modules.changed', [], $account);
+            $chat = $this->realtime->publish($org, 'user:' . $subject, 'chat.room.updated', [], $account, $subject);
+            $this->db->createCommand(
+                'INSERT INTO realtime.connections (organization_id,account_id,person_id,status)
+                 VALUES (:org,:account,:subject,\'disconnected\')',
+                [':org' => $org, ':account' => $account, ':subject' => $subject],
+            )->execute();
+            $coverage = $this->container->get(CorePrivacyContributorCoverage::class);
+            self::assertContains('realtime.account:retention', $coverage->missingForSubject($subject, []));
+            $handler = $this->container->get(PersonalDataErasureHandlerRegistry::class)->forAction('realtime.account', 'delete');
+            self::assertNotNull($handler);
+            self::assertTrue($handler->owns($subject, $subject));
+            self::assertFalse($handler->owns($other, $subject));
+            $item = $this->erasureItem($user, 'realtime.account');
+            $erase = fn() => $handler->execute($subject, $subject, 'delete', $item);
+            $events = fn() => $this->db->createCommand(
+                'SELECT seq, actor_person_id, actor_account_id, target_person_ids::text AS targets, payload::text
+                 FROM realtime.outbox_events WHERE organization_id = :org ORDER BY seq',
+                [':org' => $org],
+            )->queryAll();
+            $before = $events();
+            $holds = $this->container->get(LegalHoldService::class);
+            $hold = $holds->create($user['identity'], null, 'resource', null, 'realtime.event', $shared->eventId, 'test.hold');
+            try {
+                $erase();
+                self::fail('A retained event must prevent any erasure.');
+            } catch (\DomainException) {
+                self::assertSame($before, $events());
+                self::assertNull($handler->reconcile($item));
+            }
+            $holds->release($user['identity'], $hold, 'test.release');
+            self::assertSame('deleted', $erase());
+            self::assertSame('deleted', $erase());
+            self::assertFalse($handler->owns($subject, $subject));
+            self::assertTrue($handler->owns($other, $other));
+            $after = $events();
+            self::assertSame([$shared->seq, $actorOnly->seq, $chat->seq], array_map(intval(...), array_column($after, 'seq')));
+            self::assertSame([$other], json_decode($after[0]['targets'], true, 8, JSON_THROW_ON_ERROR));
+            self::assertSame(['revision' => 4], json_decode($after[0]['payload'], true, 8, JSON_THROW_ON_ERROR));
+            self::assertNull($after[0]['actor_person_id']);
+            self::assertNull($after[0]['actor_account_id']);
+            self::assertNull($after[1]['actor_account_id']);
+            self::assertSame($before[4], $after[2]);
+            self::assertNotContains('realtime.account:retention', $coverage->missingForSubject($subject, []));
+        } finally {
+            $tx->rollBack();
+        }
     }
 
     public function testAuthorizedMediaErasureQueuesPersonalAttachmentsWithoutRemovingPeerFilesOrCaptions(): void
