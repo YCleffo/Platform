@@ -6,6 +6,7 @@ namespace App\Chat\Application;
 
 use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Person\Application\PublicPersonNames;
 use App\Shared\Application\HttpError;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -134,7 +135,7 @@ final readonly class ChatMessageQueryService
                       AND (receiver.last_delivered_at, receiver.last_delivered_message_id) >= (m.created_at, m.id)
                 ) AS \"isDeliveredToPeer\"
              FROM chat.visible_messages m
-             LEFT JOIN core.persons sp ON sp.id = m.sender_person_id
+             LEFT JOIN (" . PublicPersonNames::SQL . ") sp ON sp.id = m.sender_person_id
              LEFT JOIN chat.visible_messages rm ON rm.id = m.reply_to_id
                 AND rm.room_id = m.room_id AND rm.organization_id = m.organization_id AND rm.deleted_at IS NULL
                 AND NOT EXISTS (SELECT 1 FROM chat.message_deletions d WHERE d.message_id = rm.id AND d.person_id = CAST(:person AS uuid))
@@ -265,7 +266,7 @@ final readonly class ChatMessageQueryService
              FROM chat.visible_messages m
              JOIN chat.rooms r ON r.id = m.room_id AND r.organization_id = m.organization_id
              JOIN chat.active_members mem ON mem.room_id = r.id AND mem.person_id = CAST(:person AS uuid) AND mem.left_at IS NULL
-             LEFT JOIN core.persons p ON p.id = m.sender_person_id
+             LEFT JOIN (" . PublicPersonNames::SQL . ") p ON p.id = m.sender_person_id
              WHERE m.organization_id = CAST(:org AS uuid)
                AND m.deleted_at IS NULL
                AND NOT EXISTS (SELECT 1 FROM chat.message_deletions md WHERE md.message_id = m.id AND md.person_id = CAST(:person AS uuid))

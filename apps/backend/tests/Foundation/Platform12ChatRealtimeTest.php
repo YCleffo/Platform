@@ -902,7 +902,29 @@ final class Platform12ChatRealtimeTest extends TestCase
             self::assertSame($expected, $rooms['items'][0]['peerName']);
             $history = $this->chat->listMessages($reader['identity'], $org, $roomId, []);
             self::assertSame($expected, $history['items'][0]['senderName']);
+            $search = $this->chat->searchMessages($reader['identity'], $org, 'Hello', $roomId);
+            self::assertSame($expected, $search['items'][0]['senderName']);
+            $this->realtime->setTyping($sender['accountId'], $sender['personId'], $org, $roomId, true);
+            self::assertSame($expected, $this->redis->get("typing:room:{$roomId}:person:{$sender['personId']}"));
+            $this->realtime->setTyping($sender['accountId'], $sender['personId'], $org, $roomId, false);
         }
+        $reply = $this->chat->sendMessage($sender['identity'], $org, $roomId, [
+            'body' => 'Reply', 'replyToId' => $message['id'],
+        ]);
+        self::assertSame('Alias', $reply['senderName']);
+        self::assertSame($message['id'], $reply['replyTo']['id']);
+        $this->db->createCommand(
+            "UPDATE core.organization_memberships SET status='left', left_at=now()
+             WHERE organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid)",
+            $params + [':org' => $org],
+        )->execute();
+        $this->expectCallFailure(403, 'room_access_denied', fn() =>
+            $this->realtime->setTyping($sender['accountId'], $sender['personId'], $org, $roomId, true));
+        self::assertNull($this->redis->get("typing:room:{$roomId}:person:{$sender['personId']}"));
+        $history = $this->chat->listMessages($reader['identity'], $org, $roomId, []);
+        self::assertSame(['Alias', 'Alias'], array_column($history['items'], 'senderName'));
+        $search = $this->chat->searchMessages($reader['identity'], $org, 'Hello', $roomId);
+        self::assertSame('Alias', $search['items'][0]['senderName']);
     }
 
     private function erasureItem(array $member, string $type): string

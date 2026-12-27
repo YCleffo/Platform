@@ -6,6 +6,7 @@ namespace App\Realtime\Application;
 
 use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Person\Application\PublicPersonNames;
 use App\Shared\Application\HttpError;
 use Predis\ClientInterface;
 use Throwable;
@@ -1007,12 +1008,7 @@ final readonly class RealtimeService
             throw new HttpError(403, 'room_access_denied');
         }
 
-        $personName = $this->db->createCommand(
-            "SELECT public_name
-             FROM core.persons WHERE id = CAST(:id AS uuid)",
-            [':id' => $personId],
-        )->queryScalar();
-        $displayName = is_string($personName) ? $personName : '';
+        $displayName = PublicPersonNames::find($this->db, $personId);
 
         $now = gmdate(DATE_ATOM);
         $key = sprintf('typing:room:%s:person:%s', $rid, $personId);

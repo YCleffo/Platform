@@ -9,6 +9,7 @@ use App\Core\Account\Application\GetAccount;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\Organization;
 use App\Core\Organization\Application\OrganizationRepository;
+use App\Core\Person\Application\PublicPersonNames;
 use App\Core\Rbac\Application\PermissionService;
 use App\Shared\Application\HttpError;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -148,7 +149,7 @@ final readonly class ChatAccess
                 rm.body AS "replyBody", rm.sender_person_id::text AS "replySenderPersonId",
                 false AS "isReadByPeer"
              FROM chat.visible_messages m
-             LEFT JOIN core.persons sp ON sp.id = m.sender_person_id
+             LEFT JOIN (' . PublicPersonNames::SQL . ') sp ON sp.id = m.sender_person_id
              LEFT JOIN chat.visible_messages rm ON rm.id = m.reply_to_id
                 AND rm.room_id = m.room_id AND rm.organization_id = m.organization_id AND rm.deleted_at IS NULL
                 AND NOT EXISTS (SELECT 1 FROM chat.message_deletions d WHERE d.message_id = rm.id AND d.person_id = CAST(:person AS uuid))

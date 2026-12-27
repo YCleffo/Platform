@@ -6,6 +6,7 @@ namespace App\Chat\Application;
 
 use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Person\Application\PublicPersonNames;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeEvent;
 use App\Realtime\Application\RealtimeService;
@@ -138,19 +139,13 @@ final readonly class ChatMessageService
             $insertedId = (string) $inserted['id'];
 
             if ($mediaAssetId === null && $replyToId === null) {
-                $senderNameRaw = $this->db->createCommand(
-                    "SELECT public_name
-                     FROM core.persons WHERE id = CAST(:person AS uuid)",
-                    [':person' => $personId],
-                )->queryScalar();
-                $senderName = is_string($senderNameRaw) ? $senderNameRaw : '';
                 $formatted = [
                     'id' => $insertedId,
                     'roomId' => $rid,
                     'clientKey' => $clientKey,
                     'seq' => (int) ($inserted['seq'] ?? 0),
                     'senderPersonId' => $personId,
-                    'senderName' => $senderName,
+                    'senderName' => PublicPersonNames::find($this->db, $personId),
                     'body' => $body,
                     'kind' => $kind,
                     'mediaAssetId' => null,
