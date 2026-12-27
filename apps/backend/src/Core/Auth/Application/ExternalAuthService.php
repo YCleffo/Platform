@@ -20,8 +20,6 @@ final readonly class ExternalAuthService
     public function __construct(
         private AuthProviderRepository $providers,
         private ExternalIdentityRepository $identities,
-        private PasswordCredentialRepository $passwords,
-        private PasskeyRepository $passkeys,
         private AuthChallengeRepository $challenges,
         private OidcClientRegistryInterface $clients,
         private AuthenticationPayloadCipher $cipher,
@@ -37,7 +35,7 @@ final readonly class ExternalAuthService
         private SecurityAuditService $audit,
         private ClockInterface $clock,
         private ConnectionInterface $db,
-        private ?CredentialMutationGuard $mutationGuard = null,
+        private CredentialMutationGuard $mutationGuard,
     ) {}
 
     /** @return list<array{code: string, displayName: string, loginEnabled: bool}> */
@@ -321,20 +319,8 @@ final readonly class ExternalAuthService
         if ($provider === null || $provider->protocol === 'workspace' || $identity === null) {
             throw new ExternalAuthenticationException();
         }
-        $guard = $this->mutationGuard ?? new CredentialMutationGuard(
-            $this->db,
-            $this->passwords,
-            $this->identities,
-            $this->passkeys,
-        );
-
-        $this->db->transaction(function () use ($guard, $accountId, $provider, $identity, $providerCode, $context): void {
-            try {
-                $guard->assertCanRemoveOneMethod($accountId, $provider->id);
-            } catch (LastAuthenticationMethodException $e) {
-                throw new ExternalIdentityLastMethodException('Cannot unlink the last usable authentication method.', $e->getCode(), $e);
-            }
-
+        $this->db->transaction(function () use ($accountId, $provider, $identity, $providerCode, $context): void {
+            $this->mutationGuard->assertCanRemoveOneMethod($accountId, $provider->id);
             if ($this->identities->unlink($accountId, $provider->id, $identity->id) === null) {
                 throw new ExternalAuthenticationException();
             }

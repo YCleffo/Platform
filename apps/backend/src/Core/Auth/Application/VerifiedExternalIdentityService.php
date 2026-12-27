@@ -86,15 +86,7 @@ final readonly class VerifiedExternalIdentityService
         }
 
         $this->db->transaction(function () use ($accountId, $provider, $identity, $context): void {
-            try {
-                $this->mutationGuard->assertCanRemoveOneMethod($accountId, $provider->id);
-            } catch (LastAuthenticationMethodException $exception) {
-                throw new ExternalIdentityLastMethodException(
-                    'Cannot unlink the last usable authentication method.',
-                    $exception->getCode(),
-                    $exception,
-                );
-            }
+            $this->mutationGuard->assertCanRemoveOneMethod($accountId, $provider->id);
             if ($this->identities->unlink($accountId, $provider->id, $identity->id) === null) {
                 throw new ExternalAuthenticationException('External identity could not be unlinked.');
             }

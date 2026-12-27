@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Core\Auth\Application\AuthChallengeRepository;
 use App\Core\Auth\Application\CredentialMutationGuard;
 use App\Core\Auth\Application\ExternalAuthService;
+use App\Core\Auth\Application\ExternalIdentityLastMethodException;
 use App\Core\Auth\Application\ExternalIdentityProfile;
 use App\Core\Auth\Application\ExternalIdentityRepository;
 use App\Core\Auth\Application\LastAuthenticationMethodException;
@@ -201,6 +202,21 @@ final readonly class PasskeyConcurrencyCest
             'SELECT count(*) FROM core.auth_sessions WHERE account_id=CAST(:id AS uuid)',
             [':id' => $accountId],
         )->queryScalar(), 'The original session plus exactly one passkey session must exist.');
+    }
+
+    public function testMissingAccountDeniesEachRemovalThroughItsPublicError(FunctionalTester $I): void
+    {
+        [, $db, , , , , , $guard] = $this->createRuntime();
+        $missing = (string) $db->createCommand('SELECT uuidv7()::text')->queryScalar();
+        $provider = (string) $db->createCommand("SELECT id FROM core.auth_providers WHERE code = 'google'")->queryScalar();
+        foreach ([[$provider, ExternalIdentityLastMethodException::class], [null, LastAuthenticationMethodException::class]] as [$id, $expected]) {
+            try {
+                $db->transaction(static fn() => $guard->assertCanRemoveOneMethod($missing, $id));
+                Assert::fail('A removal without the account lock must fail.');
+            } catch (LastAuthenticationMethodException $error) {
+                assertSame($expected, $error::class);
+            }
+        }
     }
 
     public function testGuardRequiresAnActiveTransactionAndKeepsItsLockUntilRollback(FunctionalTester $I): void

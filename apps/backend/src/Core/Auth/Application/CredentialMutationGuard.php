@@ -31,9 +31,7 @@ final readonly class CredentialMutationGuard
 {
     public function __construct(
         private ConnectionInterface $db,
-        private PasswordCredentialRepository $passwords,
-        private ExternalIdentityRepository $identities,
-        private PasskeyRepository $passkeys,
+        private AccountAuthenticationMethodsPolicy $methods,
     ) {}
 
     /**
@@ -57,12 +55,15 @@ final readonly class CredentialMutationGuard
             [':account_id' => $accountId],
         )->queryScalar();
 
-        // Re-count after acquiring lock — this is the authoritative count.
-        $policy = new AccountAuthenticationMethodsPolicy($this->passwords, $this->identities, $this->passkeys);
-        if (!is_string($locked) || !$policy->canRemoveMethod($accountId, $providerId)) {
-            throw new LastAuthenticationMethodException(
-                'Cannot remove the last usable authentication method.',
-            );
+        if (!is_string($locked)) {
+            throw $providerId === null
+                ? new LastAuthenticationMethodException('Credential owner is unavailable.')
+                : new ExternalIdentityLastMethodException('Credential owner is unavailable.');
+        }
+        if ($providerId === null) {
+            $this->methods->assertCanRemovePasskey($accountId);
+        } else {
+            $this->methods->assertCanUnlinkIdentity($accountId, $providerId);
         }
     }
 }

@@ -26,7 +26,7 @@ final readonly class AccountAuthenticationMethodsPolicy
 
     public function canRemoveMethod(string $accountId, ?string $providerId = null): bool
     {
-        // An unlinked identity is already excluded from the count. A passkey is still included.
+        // Exclude the provider being unlinked. A passkey about to be revoked still counts.
         return $this->countUsableMethods($accountId, $providerId) > ($providerId === null ? 1 : 0);
     }
 
@@ -37,9 +37,9 @@ final readonly class AccountAuthenticationMethodsPolicy
         }
     }
 
-    public function assertCanUnlinkIdentity(string $accountId): void
+    public function assertCanUnlinkIdentity(string $accountId, string $providerId): void
     {
-        if (!$this->canRemoveMethod($accountId)) {
+        if (!$this->canRemoveMethod($accountId, $providerId)) {
             throw new ExternalIdentityLastMethodException('Cannot unlink the last usable authentication method.');
         }
     }

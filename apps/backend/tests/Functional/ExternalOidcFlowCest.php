@@ -21,8 +21,7 @@ use App\Core\Auth\Application\OidcClientInterface;
 use App\Core\Auth\Application\OidcClientRegistryInterface;
 use App\Core\Auth\Application\OpaqueTokenService;
 use App\Core\Auth\Application\MfaRecoveryFinalizer;
-use App\Core\Auth\Application\PasskeyRepository;
-use App\Core\Auth\Application\PasswordCredentialRepository;
+use App\Core\Auth\Application\CredentialMutationGuard;
 use App\Core\Auth\Application\RecentAuthenticationPolicy;
 use App\Core\Auth\Application\TotpFactorRepository;
 use App\Core\Auth\Application\TotpSecretCipher;
@@ -324,8 +323,7 @@ final readonly class ExternalOidcFlowCest
         return new ExternalAuthService(
             providers: $container->get(AuthProviderRepository::class),
             identities: $container->get(ExternalIdentityRepository::class),
-            passwords: $container->get(PasswordCredentialRepository::class),
-            passkeys: $container->get(PasskeyRepository::class),
+            mutationGuard: $container->get(CredentialMutationGuard::class),
             challenges: $container->get(AuthChallengeRepository::class),
             clients: $registry,
             cipher: $container->get(AuthenticationPayloadCipher::class),
