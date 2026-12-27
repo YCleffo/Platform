@@ -70,6 +70,7 @@ use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 
 final class Platform12WorkspaceTest extends TestCase
 {
+    private \Psr\Container\ContainerInterface $container;
     private ConnectionInterface $db;
     private ModuleRepository $modules;
     private WorkspaceDashboardService $dashboard;
@@ -116,7 +117,7 @@ final class Platform12WorkspaceTest extends TestCase
         require_once dirname(__DIR__) . '/bootstrap.php';
         Environment::prepare();
         $runner = new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv());
-        $container = $runner->getContainer();
+        $container = $this->container = $runner->getContainer();
 
         $this->db = $container->get(ConnectionInterface::class);
         $this->modules = $container->get(ModuleRepository::class);
@@ -3351,6 +3352,77 @@ final class Platform12WorkspaceTest extends TestCase
                 'SELECT restore_status FROM workspace.trash_items WHERE id = :id',
                 [':id' => $item],
             )->queryScalar());
+        }
+    }
+
+    public function testArchivedSubjectRetainsOnlyTheirOwnAccountBasedPrivacyRecordsUntilErasure(): void
+    {
+        $org = $this->createOrg('subject-accounts');
+        $owner = $this->createMember($org, 'Former Member', 'education.teacher');
+        $peer = $this->createMember($org, 'Other Member', 'core.admin');
+        $person = $owner['personId'];
+        $account = $owner['accountId'];
+        $transaction = $this->db->beginTransaction();
+        try {
+            foreach ([$owner, $peer] as $member) {
+                $params = [':account' => $member['accountId'], ':org' => $org];
+                $this->db->createCommand(
+                    "INSERT INTO workspace.preferences(account_id,organization_id,key) VALUES(:account,:org,'display')",
+                    $params,
+                )->execute();
+                $this->db->createCommand(
+                    "INSERT INTO notifications.preferences(account_id,organization_id,category)
+                     SELECT :account,:org,'topic-' || n FROM generate_series(1,201) n",
+                    $params,
+                )->execute();
+                $this->db->createCommand(
+                    'INSERT INTO notifications.delivery_settings(account_id,organization_id) VALUES(:account,:org)',
+                    $params,
+                )->execute();
+            }
+            $this->db->createCommand("UPDATE core.accounts SET status='archived', archived_at=now() WHERE id=:account", [
+                ':account' => $account,
+            ])->execute();
+            $container = $this->container;
+            $notifications = $container->get(NotificationPrivacy::class);
+            $workspace = $container->get(WorkspaceRetention::class);
+            self::assertSame([$person], $workspace->resourceIds($person));
+            self::assertSame([$person], $notifications->subjects(1, $person));
+            $all = $notifications->subjects(1000);
+            self::assertContains($person, $all);
+            self::assertContains($peer['personId'], $all);
+            self::assertSame(array_slice($all, 0, 1), $notifications->subjects(1));
+            $item = (string) $this->db->createCommand('SELECT uuidv7()::text')->queryScalar();
+            self::assertFalse($this->erasureHandler->owns($item, $item));
+            self::assertFalse($this->erasureHandler->owns($person, $peer['personId']));
+            $export = $container->get(\App\Workspace\Infrastructure\WorkspacePrivacyContributor::class);
+            $context = new PersonalDataExportContext(
+                $person,
+                $item,
+                $peer['personId'],
+                $peer['accountId'],
+                null,
+                new DateTimeImmutable(),
+            );
+            $records = $export->collect($context)->records;
+            self::assertSame([$account], array_values(array_unique(array_column($records, 'accountId'))));
+            $types = array_count_values(array_column($records, 'type'));
+            self::assertSame(1, $types['preference']);
+            self::assertSame(201, $types['notification_preference']);
+            self::assertSame(1, $types['notification_delivery_settings']);
+            self::assertCount(201, array_unique(array_column($records, 'category')));
+
+            self::assertSame('deleted', $this->erasureHandler->execute($person, $person, 'delete', $item));
+            self::assertSame([], $export->collect($context)->records);
+            self::assertSame([], $workspace->resourceIds($person));
+            self::assertSame([], $notifications->subjects(1, $person));
+            self::assertSame([$peer['personId']], $notifications->subjects(1, $peer['personId']));
+            self::assertSame(201, (int) $this->db->createCommand(
+                'SELECT count(*) FROM notifications.preferences WHERE account_id=:peer',
+                [':peer' => $peer['accountId']],
+            )->queryScalar());
+        } finally {
+            $transaction->rollBack();
         }
     }
 
