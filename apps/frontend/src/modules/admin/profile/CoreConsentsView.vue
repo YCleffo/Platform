@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { corePrivacy, type PrivacyRepresentation } from '@/shared/api/core/privacy';
+import CollectionNotices from './CollectionNotices.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import { useI18n } from 'vue-i18n';
 import {
@@ -223,6 +224,7 @@ watch(
 onMounted(load);
 </script>
 <template>
+  <CollectionNotices />
   <AppSettingsSection
     class="core-consents"
     :title="$t('coreProfile.consents')"

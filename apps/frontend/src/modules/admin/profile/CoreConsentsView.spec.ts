@@ -32,11 +32,17 @@ const record: CoreConsent = {
 };
 
 let wrapper: VueWrapper;
-async function setup(data: CoreConsents, authorities: PrivacyRepresentation[] = []) {
+async function setup(
+  data: CoreConsents,
+  authorities: PrivacyRepresentation[] = [],
+  notices: unknown[] = [],
+) {
   vi.spyOn(coreAdminHttp, 'get').mockImplementation(async (path) =>
-    path === '/auth/me/privacy/representations?purpose=child-consent'
-      ? { items: authorities }
-      : data,
+    path === '/auth/me/privacy/collection-notices'
+      ? { items: notices }
+      : path === '/auth/me/privacy/representations?purpose=child-consent'
+        ? { items: authorities }
+        : data,
   );
   vi.spyOn(coreAdminHttp, 'post').mockResolvedValue(record);
   vi.spyOn(coreAdminHttp, 'delete').mockResolvedValue(undefined);
@@ -226,4 +232,34 @@ describe('personal consents', () => {
       document_sha256: definition.current_document_sha256,
     });
   });
+});
+
+it('shows the exact collection notice and acknowledges only its displayed version', async () => {
+  const notice = {
+    id: record.id,
+    source: 'teacher',
+    purpose: 'identity',
+    basis: 'test',
+    collectedAt: record.granted_at,
+    version: 'v2',
+    sha256: 'f'.repeat(64),
+    text: 'Collection <em>notice</em>',
+  };
+  const pending = [notice];
+  await setup({ definitions: [], consents: [] }, [], pending);
+  vi.mocked(coreAdminHttp.post).mockImplementation(async () => {
+    pending.splice(0);
+    return { acknowledged: true };
+  });
+  expect(wrapper.text()).toContain(notice.text);
+  expect(wrapper.find('em').exists()).toBe(false);
+  const button = wrapper.findAll('button').find((item) => item.text().includes('Acknowledge'));
+  expect(button).toBeDefined();
+  await button!.trigger('click');
+  await flushPromises();
+  expect(coreAdminHttp.post).toHaveBeenCalledWith(
+    '/auth/me/privacy/collection-notices/' + notice.id + '/acknowledge',
+    { version: 'v2', sha256: notice.sha256 },
+  );
+  expect(wrapper.text()).not.toContain(notice.text);
 });

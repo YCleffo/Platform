@@ -983,6 +983,9 @@ export default {
     confirmRemove: 'Remove member',
   },
   coreProfile: {
+    collectionNotices: 'Data collection notices',
+    noticeVersion: 'Notice version {version}',
+    acknowledgeNotice: 'Acknowledge receipt',
     chooseName: 'Add a name to your profile',
     displayNameHint:
       'Other people see this name. Leave it blank to use the given and family names you provide.',

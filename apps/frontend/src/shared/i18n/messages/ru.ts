@@ -986,6 +986,9 @@ export default {
     confirmRemove: 'Удалить участника',
   },
   coreProfile: {
+    collectionNotices: 'Уведомления о получении данных',
+    noticeVersion: 'Уведомление, версия {version}',
+    acknowledgeNotice: 'Подтвердить получение',
     chooseName: 'Добавить имя в профиль',
     displayNameHint:
       'Это имя увидят другие пользователи. Если оставить поле пустым, будут видны указанные имя и фамилия.',
