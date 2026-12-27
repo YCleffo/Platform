@@ -18,6 +18,7 @@ use App\Core\Time\Application\ClockInterface;
 use App\DeviceManagement\Application\DeviceAccess;
 use App\DeviceManagement\Application\DeviceError;
 use App\DeviceManagement\Application\DeviceService;
+use App\DeviceManagement\Application\DeviceSessionPrivacy;
 use App\DeviceManagement\Application\DeviceStore;
 use App\DeviceManagement\Application\Scope;
 use App\Education\Application\EducationAccess;
@@ -199,6 +200,42 @@ final class DeviceManagementTest extends TestCase
             [':person' => $subject, ':id' => $id],
         )->execute();
         self::assertTrue($handler->owns($subject, $subject));
+    }
+
+    public function testEverySessionStateAndCommandHistoryProtectTheStudentLink(): void
+    {
+        $guard = $this->container->get(DeviceSessionPrivacy::class);
+        $device = $this->service->write('create_device', $this->scope, ['name' => 'History', 'number' => '18']);
+        $other = $this->id();
+        foreach (['CLOSED', 'FAILED', 'RECOVERY_REQUIRED'] as $status) {
+            $student = $this->id();
+            $guard->assertStudentsCanBeRemoved([$student]);
+            $this->db->createCommand(
+                'INSERT INTO device_management.device_sessions(device_id, student_id, organization_id, owner_account_id, status)
+                 VALUES (:device, :student, :org, :account, :status)',
+                [':device' => $device['id'], ':student' => $student, ':org' => $this->organization,
+                    ':account' => $this->teacher->accountId, ':status' => $status],
+            )->execute();
+            $this->assertStudentReviewRequired($guard, $student);
+            $guard->assertStudentsCanBeRemoved([$other]);
+        }
+        $this->db->createCommand(
+            "INSERT INTO device_management.device_commands(device_id, kind, state, payload, expires_at)
+             VALUES (:device, 'history', 'expired', jsonb_build_object('studentId', upper(CAST(:id AS text))), now())",
+            [':device' => $device['id'], ':id' => $other],
+        )->execute();
+        $this->assertStudentReviewRequired($guard, $other);
+        $guard->assertStudentsCanBeRemoved([$this->id()]);
+    }
+
+    private function assertStudentReviewRequired(DeviceSessionPrivacy $guard, string $student): void
+    {
+        try {
+            $guard->assertStudentsCanBeRemoved([$student]);
+            self::fail('A student link was released while device references remained.');
+        } catch (\DomainException $error) {
+            self::assertSame('Device session history requires separate retention review.', $error->getMessage());
+        }
     }
 
     public function testSharedSessionsRemainInBothInventoriesAndBlockPartialErasure(): void
