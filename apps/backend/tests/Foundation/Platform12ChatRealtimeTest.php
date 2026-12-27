@@ -912,6 +912,56 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
+    public function testEmailOutboxFailureDoesNotAbortNotificationOrParentTransaction(): void
+    {
+        $org = $this->createOrg('email');
+        $member = $this->createMember($org, 'Recipient', 'core.admin');
+        $other = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))
+            ->getContainer()->get(ConnectionInterface::class);
+        $previousBase = getenv('NOTIFICATIONS_EMAIL_LINK_BASE');
+        putenv('NOTIFICATIONS_EMAIL_LINK_BASE=https://platform.test');
+        $outer = $this->db->beginTransaction();
+        try {
+            $this->db->createCommand(
+                "INSERT INTO core.auth_identifiers (account_id, identifier_type, value, normalized_value, is_primary, can_login, can_recover, verified_at)
+                 VALUES (CAST(:account AS uuid), 'email', 'rollback@example.test', 'rollback@example.test', true, true, true, now())",
+                [':account' => $member['accountId']],
+            )->execute();
+            $this->db->createCommand(
+                "INSERT INTO notifications.preferences (account_id, organization_id, category, in_app, realtime, web_push, email, sound)
+                 VALUES (CAST(:account AS uuid), CAST(:org AS uuid), 'homework', true, true, false, true, false)",
+                [':account' => $member['accountId'], ':org' => $org],
+            )->execute();
+            $this->db->createCommand("SET LOCAL lock_timeout = '100ms'")->execute();
+            $notify = fn(string $key): ?array => $this->notifications->notify(
+                $org, $member['personId'], 'homework', 'homework_published', 'Algebra',
+                eventKey: $key, accountId: $member['accountId'],
+            );
+            $lock = $other->beginTransaction();
+            try {
+                $other->createCommand('LOCK TABLE core.outbox_events IN SHARE MODE NOWAIT')->execute();
+                $during = $notify('mail:during');
+                self::assertIsArray($during);
+            } finally {
+                $lock->rollBack();
+            }
+            $after = $notify('mail:after');
+            self::assertIsArray($after);
+            self::assertSame(2, (int) $this->db->createCommand(
+                'SELECT count(*) FROM notifications.items WHERE organization_id = CAST(:org AS uuid)',
+                [':org' => $org],
+            )->queryScalar());
+            self::assertSame([$after['id']], $this->db->createCommand(
+                "SELECT aggregate_id FROM core.outbox_events WHERE event_type = 'communication.email.requested'
+                 AND aggregate_id IN (:during, :after)",
+                [':during' => $during['id'], ':after' => $after['id']],
+            )->queryColumn());
+        } finally {
+            $outer->rollBack();
+            putenv($previousBase === false ? 'NOTIFICATIONS_EMAIL_LINK_BASE' : 'NOTIFICATIONS_EMAIL_LINK_BASE=' . $previousBase);
+        }
+    }
+
     public function testLargeHistoryUsesStableCursorsAndKeepsDeletedMessagesOutOfReplay(): void
     {
         $org = $this->createOrg('history');

@@ -79,7 +79,8 @@ final readonly class NotificationEmailDelivery
             : '/notifications-center';
         $locale = (string) ($row['locale'] ?? 'en-US');
         try {
-            $this->email->queue(new QueueEmailCommand(
+            // Yii creates a savepoint when notification delivery already owns the transaction.
+            $this->db->transaction(fn() => $this->email->queue(new QueueEmailCommand(
                 producerModule: 'core.notifications',
                 recipientAddress: (string) $row['email'],
                 recipientName: null,
@@ -92,7 +93,7 @@ final readonly class NotificationEmailDelivery
                 ],
                 aggregateType: 'notification',
                 aggregateId: $notificationId,
-            ));
+            )));
         } catch (Throwable) {
             // A mail backlog must not roll back the in-app notification or the business operation.
         }
