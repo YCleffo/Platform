@@ -971,6 +971,72 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
+    public function testChatAttachmentMetadataRequiresAReadyAssetInTheRoomOrganization(): void
+    {
+        $org = $this->createOrg('attachments');
+        $owner = $this->createMember($org, 'Uploader', 'core.admin');
+        $peer = $this->createMember($org, 'Reader', 'core.admin');
+        $foreign = $this->createOrg('attachments-other');
+        $room = (string) $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$peer['personId']],
+        ])['id'];
+        $tx = $this->db->beginTransaction();
+        try {
+            $asset = (string) $this->db->createCommand(
+                "INSERT INTO media.assets (organization_id, owner_person_id, owner_account_id, kind, original_name,
+                   original_mime, size_bytes, sha256, storage_key, status)
+                 VALUES (CAST(:org AS uuid), CAST(:person AS uuid), CAST(:account AS uuid), 'image',
+                   'Example.png', 'image/png', 10, repeat('5',64), uuidv7(), 'READY') RETURNING id::text",
+                [':org' => $org, ':person' => $owner['personId'], ':account' => $owner['accountId']],
+            )->queryScalar();
+            $input = ['kind' => 'image', 'mediaAssetId' => $asset];
+            $send = fn(): array => $this->chat->sendMessage($owner['identity'], $org, $room, $input);
+            $sent = $send();
+            self::assertSame('Example.png', $sent['media']['name']);
+            $read = fn(): array => $this->chat->listMessages($peer['identity'], $org, $room)['items'][0];
+            self::assertSame($sent['media'], $read()['media']);
+            $this->expectCallFailure(403, 'media_asset_unavailable', fn() => $this->chat->sendMessage($peer['identity'], $org, $room, $input));
+            $this->db->createCommand(
+                'UPDATE media.assets SET deleted_at = now() WHERE id = CAST(:asset AS uuid)',
+                [':asset' => $asset],
+            )->execute();
+            self::assertNull($read()['media']);
+            $this->expectCallFailure(403, 'media_asset_unavailable', $send);
+            $this->db->createCommand(
+                'UPDATE media.assets SET organization_id = CAST(:foreign AS uuid), deleted_at = NULL WHERE id = CAST(:asset AS uuid)',
+                [':asset' => $asset, ':foreign' => $foreign],
+            )->execute();
+            self::assertNull($read()['media']);
+            $this->expectCallFailure(403, 'media_asset_unavailable', $send);
+        } finally {
+            $tx->rollBack();
+        }
+    }
+
+    public function testRoomReadNotificationCursorDoesNotConsumeLaterOrHiddenMessages(): void
+    {
+        $org = $this->createOrg('notices');
+        $sender = $this->createMember($org, 'Sender', 'core.admin');
+        $reader = $this->createMember($org, 'Reader', 'core.admin');
+        $room = (string) $this->chat->createRoom($sender['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$reader['personId']],
+        ])['id'];
+        $send = fn(string $body): string => (string) $this->chat->sendMessage($sender['identity'], $org, $room, ['body' => $body])['id'];
+        $hidden = $send('hidden');
+        $seen = $send('seen');
+        $new = $send('new');
+        $this->chat->deleteMessage($reader['identity'], $org, $room, $hidden);
+        $this->chat->markRead($reader['identity'], $org, $room, $seen);
+        $readIds = fn(): array => $this->db->createCommand(
+            'SELECT message_id::text FROM notifications.items
+             WHERE organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid) AND read_at IS NOT NULL',
+            [':org' => $org, ':person' => $reader['personId']],
+        )->queryColumn();
+        self::assertSame([$seen], $readIds());
+        $this->chat->markRead($reader['identity'], $org, $room, $new);
+        self::assertEqualsCanonicalizing([$new, $seen], $readIds());
+    }
+
     public function testLargeHistoryUsesStableCursorsAndKeepsDeletedMessagesOutOfReplay(): void
     {
         $org = $this->createOrg('history');

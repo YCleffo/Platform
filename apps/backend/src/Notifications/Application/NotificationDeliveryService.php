@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Notifications\Application;
 
+use App\Chat\Application\ChatRoomVisibility;
 use App\Realtime\Application\RealtimeEvent;
 use App\Realtime\Application\RealtimeService;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -461,12 +462,13 @@ final readonly class NotificationDeliveryService
         }
         $changed = $this->db->createCommand(
             'UPDATE notifications.items n SET read_at = now()
-             FROM chat.messages m
+             FROM (' . ChatRoomVisibility::MESSAGE_RECIPIENTS . ') m
              WHERE n.organization_id = CAST(:org AS uuid) AND n.person_id = CAST(:person AS uuid)
                AND (n.account_id IS NULL OR n.account_id = CAST(:account AS uuid))
                AND n.room_id = CAST(:room AS uuid) AND n.read_at IS NULL
-               AND m.id = n.message_id AND m.room_id = n.room_id AND m.organization_id = n.organization_id
-               AND (m.created_at, m.id) <= (CAST(:at AS timestamptz), CAST(:message AS uuid))',
+               AND m.message_id = n.message_id AND m.room_id = n.room_id AND m.organization_id = n.organization_id
+               AND m.person_id = n.person_id
+               AND (m.created_at, m.message_id) <= (CAST(:at AS timestamptz), CAST(:message AS uuid))',
             [
                 ':org' => $organizationId,
                 ':person' => $personId,

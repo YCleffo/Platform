@@ -33,6 +33,7 @@ final readonly class ChatMessageComposer
      *     body: ?string,
      *     clientKey: ?string,
      *     mediaAssetId: ?string,
+     *     forwardedMedia: bool,
      *     replyToId: ?string,
      *     forwardedMsgId: ?string,
      *     forwardedRoomId: ?string,
@@ -118,20 +119,6 @@ final readonly class ChatMessageComposer
         }
         $body = $bodyText;
 
-        if ($mediaAssetId !== null && $mediaAssetId !== $forwardedMediaId) {
-            $mediaValid = $this->db->createCommand(
-                "SELECT 1 FROM media.assets
-                 WHERE id = CAST(:mId AS uuid)
-                   AND organization_id = CAST(:org AS uuid)
-                   AND owner_person_id = CAST(:person AS uuid)
-                   AND status = 'READY'",
-                [':mId' => $mediaAssetId, ':org' => $orgId, ':person' => $personId],
-            )->queryScalar();
-            if ($mediaValid === false) {
-                throw new HttpError(403, 'media_asset_unavailable');
-            }
-        }
-
         if ($replyToId !== null) {
             $replyExists = $this->db->createCommand(
                 'SELECT 1 FROM chat.visible_messages m WHERE m.id = CAST(:id AS uuid) AND m.room_id = CAST(:room AS uuid)
@@ -153,6 +140,7 @@ final readonly class ChatMessageComposer
             'body' => $body,
             'clientKey' => $clientKey,
             'mediaAssetId' => $mediaAssetId,
+            'forwardedMedia' => $mediaAssetId !== null && $mediaAssetId === $forwardedMediaId,
             'replyToId' => $replyToId,
             'forwardedMsgId' => $forwardedMsgId,
             'forwardedRoomId' => $forwardedRoomId,

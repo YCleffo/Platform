@@ -95,7 +95,7 @@ final readonly class ChatRoomVisibility
      * Read-only projection for set operations after the caller has restricted the room list.
      * Keep message text and domain tables private to Chat.
      */
-    public const MESSAGE_RECIPIENTS = 'SELECT m.organization_id, m.room_id, m.person_id, msg.id AS message_id
+    public const MESSAGE_RECIPIENTS = 'SELECT m.organization_id, m.room_id, m.person_id, msg.id AS message_id, msg.created_at
         FROM chat.visible_messages msg
         JOIN chat.active_members m ON m.room_id=msg.room_id AND m.organization_id=msg.organization_id
         WHERE ' . self::MESSAGE_VISIBLE;

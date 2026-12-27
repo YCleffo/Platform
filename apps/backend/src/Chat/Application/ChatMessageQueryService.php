@@ -12,7 +12,7 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 /**
  * Read-only Chat message queries: pageable history (cursor and offset based) and
  * full-text search. Message rows, replies, attachments and reactions are hydrated
- * through the shared {@see ChatAccess::formatMessageRow()} helper.
+ * through the shared {@see ChatAccess::formatMessageRows()} helper.
  */
 final readonly class ChatMessageQueryService
 {
@@ -114,13 +114,6 @@ final readonly class ChatMessageQueryService
                 m.deleted_for_all AS \"deletedForAll\",
                 m.pinned_at::text AS \"pinnedAt\",
                 m.created_at::text AS \"createdAt\",
-                ma.kind AS \"mediaKind\",
-                ma.original_name AS \"mediaName\",
-                COALESCE(ma.verified_mime, ma.original_mime) AS \"mediaMime\",
-                ma.size_bytes AS \"mediaSize\",
-                ma.duration_seconds AS \"mediaDuration\",
-                ma.status AS \"mediaStatus\",
-                ma.media_state AS \"mediaState\",
                 rm.body AS \"replyBody\",
                 rm.sender_person_id::text AS \"replySenderPersonId\",
                 EXISTS (
@@ -141,7 +134,6 @@ final readonly class ChatMessageQueryService
                 ) AS \"isDeliveredToPeer\"
              FROM chat.visible_messages m
              LEFT JOIN core.persons sp ON sp.id = m.sender_person_id
-             LEFT JOIN media.assets ma ON ma.id = m.media_asset_id
              LEFT JOIN chat.visible_messages rm ON rm.id = m.reply_to_id
                 AND rm.room_id = m.room_id AND rm.organization_id = m.organization_id AND rm.deleted_at IS NULL
                 AND NOT EXISTS (SELECT 1 FROM chat.message_deletions d WHERE d.message_id = rm.id AND d.person_id = CAST(:person AS uuid))
@@ -206,11 +198,7 @@ final readonly class ChatMessageQueryService
             }
         }
 
-        $items = [];
-        /** @var array<string, mixed> $row */
-        foreach ($rows as $row) {
-            $items[] = $this->access->formatMessageRow($row, $byMsg[(string) $row['id']] ?? []);
-        }
+        $items = $this->access->formatMessageRows($identity, $orgId, $rows, $byMsg);
 
         return ['items' => $items, 'hasMore' => $hasMore, 'hasNewer' => $hasNewer, 'offset' => $offset];
     }

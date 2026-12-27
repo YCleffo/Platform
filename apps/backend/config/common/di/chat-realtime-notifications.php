@@ -33,6 +33,8 @@ use App\Education\Infrastructure\EducationChatContextPolicy;
 use App\Education\Infrastructure\EducationMediaAccessAuthorizer;
 use App\Education\Infrastructure\NotificationEducationAdapter;
 use App\Media\Application\MediaAccessAuthorizer;
+use App\Media\Application\MediaService;
+use App\Media\Infrastructure\ChatMediaAdapter;
 use App\Media\Infrastructure\NotificationMediaAdapter;
 use App\Notifications\Application\NotificationAccess;
 use App\Notifications\Application\NotificationsAvailability;
@@ -70,7 +72,15 @@ return [
         ],
     ],
     ProductNotificationEmailGuard::class => NotificationEmailGuard::class,
-    ChatAccess::class => ChatAccess::class,
+    ChatMediaAdapter::class => static fn(ContainerInterface $container): ChatMediaAdapter => new ChatMediaAdapter(
+        $container->get(ConnectionInterface::class),
+        $container->get(MediaService::class),
+        static fn(): MediaAccessAuthorizer => $container->get(MediaAccessAuthorizer::class),
+    ),
+    ChatAccess::class => [
+        '__construct()' => ['media' => class_exists(ChatMediaAdapter::class)
+            ? \Yiisoft\Definitions\Reference::to(ChatMediaAdapter::class) : null],
+    ],
     CallService::class => [
         '__construct()' => [
             'media' => match (getenv('CALLS_MEDIA_PROVIDER')) {

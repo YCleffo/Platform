@@ -55,6 +55,7 @@ final readonly class ChatMessageService
         $body = $composed['body'];
         $clientKey = $composed['clientKey'];
         $mediaAssetId = $composed['mediaAssetId'];
+        $forwardedMedia = $composed['forwardedMedia'];
         $replyToId = $composed['replyToId'];
         $forwardedMsgId = $composed['forwardedMsgId'];
         $forwardedRoomId = $composed['forwardedRoomId'];
@@ -74,6 +75,7 @@ final readonly class ChatMessageService
             $clientKey,
             $kind,
             $mediaAssetId,
+            $forwardedMedia,
             $replyToId,
             $forwardedMsgId,
             $forwardedRoomId,
@@ -88,8 +90,17 @@ final readonly class ChatMessageService
                     [':room' => $rid, ':person' => $personId, ':ck' => $clientKey],
                 )->queryScalar();
                 if (is_string($existing)) {
-                    $formatted = $this->access->fetchSingleMessage($orgId, $rid, $personId, $existing);
+                    $formatted = $this->access->fetchSingleMessage($orgId, $rid, $identity, $existing);
                     return;
+                }
+            }
+
+            if ($mediaAssetId !== null) {
+                $allowed = $forwardedMedia
+                    ? ($this->access->media?->attachments($identity, $orgId, [$mediaAssetId])[$mediaAssetId] ?? null) !== null
+                    : $this->access->media?->canAttach($identity, $orgId, $mediaAssetId);
+                if (!$allowed) {
+                    throw new HttpError(403, 'media_asset_unavailable');
                 }
             }
 
@@ -156,7 +167,7 @@ final readonly class ChatMessageService
                     'metadata' => $metadata,
                 ];
             } else {
-                $formatted = $this->access->fetchSingleMessage($orgId, $rid, $personId, $insertedId);
+                $formatted = $this->access->fetchSingleMessage($orgId, $rid, $identity, $insertedId);
             }
 
             $this->db->createCommand(
@@ -295,7 +306,7 @@ final readonly class ChatMessageService
                 [':body' => $trimmed, ':mid' => $mid],
             )->execute();
 
-            $updated = $this->access->fetchSingleMessage($orgId, $rid, $personId, $mid);
+            $updated = $this->access->fetchSingleMessage($orgId, $rid, $identity, $mid);
             $publishedEvents[] = $this->realtime->publish(
                 organizationId: $orgId,
                 channel: 'room:' . $rid,

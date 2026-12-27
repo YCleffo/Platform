@@ -48,6 +48,8 @@ The debug panel samples tracks every second while open. It displays codec, resol
 
 ## History, Search, and Status
 
+Media checks new attachment readiness and ownership through `ChatMediaLookup`. It resolves attachments for a page of history in a batch under the media access rules. Notifications apply the read cursor through Chat’s visible message projection.
+
 History uses `seq` as the canonical page order. `beforeSeq` loads a older page, `afterSeq` loads a newer one, `aroundMessageId` opens a page around the message; the response contains `hasMore` (there are older ones) and `hasNewer` (there are newer ones). The client holds no more than 400 messages in DOM: when loading an old history, the window tail is separated, and the 'to the latest messages' action reloads the last page. The full history is never loaded into the DOM.
 
 The message window has a single `messages` source and a generation number for the active room. Obsolete HTTP responses are not applied after switching rooms, exiting, or changing organization. When loading an old history and changing the media height, the visible anchor at `data-message-id` and offset is preserved; when receiving a new message, the bottom of the list is scrolled, but the reading position for the story remains unchanged. The button to go to the last messages remains mounted until the actual scroll completion, so it cannot be lost between verification and click. When reconnecting, the client receives the last page and the events skipped by the cursor, applies them idempotently.

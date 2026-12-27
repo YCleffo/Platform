@@ -29,6 +29,7 @@ final readonly class ChatAccess
         private PermissionService $permissions,
         private GetAccount $accounts,
         public ChatRoomVisibility $visibility,
+        public ?ChatMediaLookup $media = null,
     ) {}
 
     public function assertPermission(AuthenticatedIdentity $identity, string $permission): string
@@ -125,7 +126,7 @@ final readonly class ChatAccess
     }
 
     /** @return array<string, mixed> */
-    public function fetchSingleMessage(string $orgId, string $roomId, string $personId, string $messageId): array
+    public function fetchSingleMessage(string $orgId, string $roomId, AuthenticatedIdentity $identity, string $messageId): array
     {
         $row = $this->db->createCommand(
             'SELECT
@@ -141,25 +142,46 @@ final readonly class ChatAccess
                 m.edited_at::text AS "editedAt", m.deleted_at::text AS "deletedAt",
                 m.deleted_for_all AS "deletedForAll", m.pinned_at::text AS "pinnedAt",
                 m.created_at::text AS "createdAt",
-                ma.kind AS "mediaKind", ma.original_name AS "mediaName",
-                COALESCE(ma.verified_mime, ma.original_mime) AS "mediaMime",
-                ma.size_bytes AS "mediaSize", ma.duration_seconds AS "mediaDuration", ma.status AS "mediaStatus", ma.media_state AS "mediaState",
                 rm.body AS "replyBody", rm.sender_person_id::text AS "replySenderPersonId",
                 false AS "isReadByPeer"
              FROM chat.visible_messages m
              LEFT JOIN core.persons sp ON sp.id = m.sender_person_id
-             LEFT JOIN media.assets ma ON ma.id = m.media_asset_id
              LEFT JOIN chat.visible_messages rm ON rm.id = m.reply_to_id
                 AND rm.room_id = m.room_id AND rm.organization_id = m.organization_id AND rm.deleted_at IS NULL
                 AND NOT EXISTS (SELECT 1 FROM chat.message_deletions d WHERE d.message_id = rm.id AND d.person_id = CAST(:person AS uuid))
              WHERE m.id = CAST(:id AS uuid) AND m.room_id = CAST(:room AS uuid) AND m.organization_id = CAST(:org AS uuid)',
-            [':id' => $messageId, ':room' => $roomId, ':org' => $orgId, ':person' => $personId],
+            [':id' => $messageId, ':room' => $roomId, ':org' => $orgId, ':person' => $identity->personId],
         )->queryOne();
 
         if (!is_array($row)) {
             throw new HttpError(404, 'message_not_found');
         }
-        return $this->formatMessageRow($row, []);
+        return $this->formatMessageRows($identity, $orgId, [$row], [])[0];
+    }
+
+    /**
+     * @param list<array<string,mixed>> $rows
+     * @param array<string,list<array{emoji:string,count:int,reacted:bool}>> $reactions
+     * @return list<array<string,mixed>>
+     */
+    public function formatMessageRows(AuthenticatedIdentity $identity, string $orgId, array $rows, array $reactions): array
+    {
+        $ids = [];
+        foreach ($rows as $row) {
+            if (($row['deletedAt'] ?? null) === null && is_string($row['mediaAssetId'] ?? null)) {
+                $ids[$row['mediaAssetId']] = true;
+            }
+        }
+        $media = $this->media?->attachments($identity, $orgId, array_keys($ids)) ?? [];
+        $items = [];
+        foreach ($rows as $row) {
+            $row['media'] = $media[(string) ($row['mediaAssetId'] ?? '')] ?? null;
+            if ($row['media'] === null) {
+                $row['mediaAssetId'] = null;
+            }
+            $items[] = $this->formatMessageRow($row, $reactions[(string) $row['id']] ?? []);
+        }
+        return $items;
     }
 
     /**
@@ -167,29 +189,15 @@ final readonly class ChatAccess
      * @param list<array{emoji: string, count: int, reacted: bool}> $reactions
      * @return array<string, mixed>
      */
-    public function formatMessageRow(array $row, array $reactions): array
+    private function formatMessageRow(array $row, array $reactions): array
     {
         $row['reactions'] = $reactions;
         if (($row['deletedAt'] ?? null) !== null) {
             $row['body'] = null;
             $row['mediaAssetId'] = null;
+            $row['media'] = null;
             $row['metadataJson'] = '{}';
             $row['replyToId'] = null;
-        }
-        $mediaAssetId = $row['mediaAssetId'] ?? null;
-        if ($mediaAssetId !== null && ($row['deletedAt'] ?? null) === null) {
-            $row['media'] = [
-                'id' => $mediaAssetId,
-                'kind' => $row['mediaKind'] ?? ($row['kind'] ?? ''),
-                'name' => $row['mediaName'] ?? '',
-                'mime' => $row['mediaMime'] ?? '',
-                'size' => (int) ($row['mediaSize'] ?? 0),
-                'duration' => isset($row['mediaDuration']) && $row['mediaDuration'] !== null ? (float) $row['mediaDuration'] : null,
-                'status' => $row['mediaStatus'] ?? 'READY',
-                'mediaState' => $row['mediaState'] ?? 'NONE',
-            ];
-        } else {
-            $row['media'] = null;
         }
         $replyToId = $row['replyToId'] ?? null;
         if ($replyToId !== null && ($row['replySenderPersonId'] ?? null) !== null) {
@@ -205,12 +213,6 @@ final readonly class ChatAccess
         $row['metadata'] = is_array($meta) ? $meta : [];
         unset(
             $row['metadataJson'],
-            $row['mediaKind'],
-            $row['mediaName'],
-            $row['mediaMime'],
-            $row['mediaSize'],
-            $row['mediaDuration'],
-            $row['mediaStatus'],
             $row['replyBody'],
             $row['replySenderPersonId'],
         );
