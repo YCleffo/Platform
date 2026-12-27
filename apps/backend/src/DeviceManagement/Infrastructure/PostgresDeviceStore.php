@@ -46,6 +46,7 @@ final readonly class PostgresDeviceStore implements DeviceStore
         private ?NotificationsService $notifications = null,
         private ?StorageStore $storage = null,
         private ?AccountRepository $accounts = null,
+        private ?\App\PlatformRuntime\InstallationAccess $installation = null,
     ) {
         if (($realtime !== null || $notifications !== null) && $accounts === null) {
             throw new \LogicException('Device session delivery requires the account repository.');
@@ -279,6 +280,9 @@ final readonly class PostgresDeviceStore implements DeviceStore
     public function createDevice(Scope $scope, ?string $classroomId, string $name, string $number): array
     {
         return $this->db->transaction(function () use ($scope, $classroomId, $name, $number): array {
+            $this->installation?->assertGrowth('devices', 1, fn(): int => (int) $this->db->createCommand(
+                'SELECT count(*) FROM device_management.devices',
+            )->queryScalar());
             if ($classroomId !== null) {
                 $classroom = $this->one('SELECT c.id::text,c.archived_at::text AS "archivedAt" FROM device_management.classrooms c WHERE ' . self::where('c') . ' AND c.id=CAST(:id AS uuid) FOR SHARE', [...self::owner($scope), ':id' => $classroomId]) ?? throw new DeviceError(404, 'not_found');
                 if ($classroom['archivedAt'] !== null) {

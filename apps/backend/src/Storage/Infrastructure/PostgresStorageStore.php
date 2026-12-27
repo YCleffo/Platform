@@ -29,6 +29,7 @@ final readonly class PostgresStorageStore implements StorageStore
         private ?WorkspaceStorageTrash $trash = null,
         private ?DeviceSyncAccess $deviceSync = null,
         private ?StudentStorageAccess $students = null,
+        private ?StorageCapacity $capacity = null,
     ) {}
 
     /**
@@ -559,6 +560,7 @@ final readonly class PostgresStorageStore implements StorageStore
     /** @param array<string, mixed> $space */
     private function assertVersionFits(array $space, string $fileId, int $size): void
     {
+        $this->capacity?->assertVersion($fileId, $size);
         $usage = $this->one('SELECT count(*) AS count,coalesce(sum(v.size_bytes),0) AS bytes FROM storage.files f
             JOIN storage.versions v ON v.id=f.current_version_id WHERE f.space_id=CAST(:space AS uuid)
             AND f.deleted_at IS NULL AND f.id<>CAST(:file AS uuid)', [':space' => $space['id'], ':file' => $fileId]) ?? [];

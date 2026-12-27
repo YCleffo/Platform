@@ -18,6 +18,7 @@ final readonly class StorageFileTrashProvider implements TrashProviderInterface
         private ConnectionInterface $db,
         private TrashAccess $access,
         private RealtimeService $realtime,
+        private StorageCapacity $capacity,
     ) {}
 
     public function entityType(): string
@@ -137,6 +138,7 @@ final readonly class StorageFileTrashProvider implements TrashProviderInterface
             )->queryScalar(),
         );
 
+        $this->capacity->assertGrowth((int) $file['sizeBytes']);
         $usage = $this->db->createCommand(
             "SELECT
                 (SELECT count(*) FROM storage.files WHERE space_id=s.id AND deleted_at IS NULL) AS files,

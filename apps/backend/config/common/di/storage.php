@@ -26,6 +26,7 @@ return [
     StorageStore::class => [
         'class' => PostgresStorageStore::class,
         '__construct()' => [
+            'capacity' => Reference::to(\App\Storage\Infrastructure\StorageCapacity::class),
             'deviceSync' => interface_exists(DeviceSyncAccess::class) ? \Yiisoft\Definitions\Reference::to(DeviceSyncAccess::class) : null,
             'students' => interface_exists(StudentStorageAccess::class) ? Reference::to(StudentStorageAccess::class) : null,
             'privacy' => \Yiisoft\Definitions\Reference::to(\App\Core\Privacy\Application\PrivacyResourceUsePolicy::class),

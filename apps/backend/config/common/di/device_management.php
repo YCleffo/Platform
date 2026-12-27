@@ -20,6 +20,7 @@ return [
     DeviceStore::class => [
         'class' => PostgresDeviceStore::class,
         '__construct()' => [
+            'installation' => Reference::to(\App\PlatformRuntime\InstallationAccess::class),
             'accounts' => Reference::to(AccountRepository::class),
             'realtime' => \Yiisoft\Definitions\Reference::to(\App\Realtime\Application\RealtimeService::class),
             'notifications' => \Yiisoft\Definitions\Reference::to(\App\Notifications\Application\NotificationsService::class),

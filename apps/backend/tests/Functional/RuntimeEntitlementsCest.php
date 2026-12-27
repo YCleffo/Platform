@@ -30,6 +30,10 @@ final readonly class RuntimeEntitlementsCest
             $installation = $db->createCommand("INSERT INTO platform_runtime.installations
                 (deployment_mode, environment, application_version, release_id, release_channel)
                 VALUES ('on_prem', 'test', '1.0', 'test-release', 'stable') RETURNING id::text")->queryScalar();
+            $this->reject(fn() => $container->get(\App\Core\Organization\Application\OrganizationRepository::class)
+                ->create('managed-test', 'Managed'));
+            $this->reject(fn() => $container->get(\App\Core\Account\Application\AccountRepository::class)
+                ->create(new \App\Core\Account\Application\CreateAccountCommand('human', null, 'Managed')));
             $pair = sodium_crypto_sign_keypair();
             $secret = sodium_crypto_sign_secretkey($pair);
             $public = sodium_crypto_sign_publickey($pair);

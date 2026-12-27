@@ -29,6 +29,7 @@ final readonly class PostgresOrganizationRepository implements OrganizationRepos
 
     public function __construct(
         private ConnectionInterface $db,
+        private \App\PlatformRuntime\InstallationAccess $installation,
         private PrivacyResourceUsePolicy $privacy,
     ) {}
 
@@ -98,6 +99,9 @@ final readonly class PostgresOrganizationRepository implements OrganizationRepos
 
     public function create(string $code, string $name): ?Organization
     {
+        $this->installation->assertGrowth('organizations', 1, fn(): int => (int) $this->db->createCommand(
+            'SELECT count(*) FROM core.organizations WHERE archived_at IS NULL',
+        )->queryScalar());
         $row = $this->db->createCommand(<<<'SQL'
             INSERT INTO core.organizations (code, name) VALUES (:code, :name)
             ON CONFLICT (code) DO NOTHING

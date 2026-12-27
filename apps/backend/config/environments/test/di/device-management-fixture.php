@@ -22,6 +22,7 @@ return [DeviceStore::class => static function (
     NotificationsService $notifications,
     StorageStore $storage,
     AccountRepository $accounts,
+    \App\PlatformRuntime\InstallationAccess $installation,
 ): DeviceStore {
     TestRuntimeGuard::assertDestructiveOperationsAllowed($db);
     return new PostgresDeviceStore(
@@ -31,5 +32,6 @@ return [DeviceStore::class => static function (
         notifications: $notifications,
         storage: $storage,
         accounts: $accounts,
+        installation: $installation,
     );
 }];

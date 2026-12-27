@@ -109,6 +109,15 @@ final class StorageTest extends TestCase
         $this->studentScope = $this->access->studentScope($this->studentIdentity, $this->organization);
     }
 
+    public function testUnlicensedInstallationRejectsGrowth(): void
+    {
+        $this->db->createCommand("INSERT INTO platform_runtime.installations
+            (deployment_mode, environment, application_version, release_id, release_channel)
+            VALUES ('on_prem', 'test', '1.0', 'test', 'stable')")->execute();
+        $this->expectException(\App\PlatformRuntime\PlanLimitExceeded::class);
+        $this->store->storeVersion($this->studentScope, 'item.txt', 5, hash('sha256', 'hello'), $this->id(), null);
+    }
+
     protected function tearDown(): void
     {
         $this->transaction->rollBack();

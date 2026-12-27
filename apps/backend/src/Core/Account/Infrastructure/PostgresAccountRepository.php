@@ -17,6 +17,7 @@ final readonly class PostgresAccountRepository implements AccountRepository
 {
     public function __construct(
         private ConnectionInterface $db,
+        private \App\PlatformRuntime\InstallationAccess $installation,
     ) {}
 
     public function findPage(int $limit, int $offset, string $search = '', bool $includeStatusCounts = false): AccountPage
@@ -84,6 +85,16 @@ final readonly class PostgresAccountRepository implements AccountRepository
 
     public function create(CreateAccountCommand $command): AccountView
     {
+        return $this->db->transaction(fn(): AccountView => $this->insert($command));
+    }
+
+    private function insert(CreateAccountCommand $command): AccountView
+    {
+        if ($command->accountType === 'human') {
+            $this->installation->assertGrowth('users', 1, fn(): int => (int) $this->db->createCommand(
+                "SELECT count(*) FROM core.accounts WHERE account_type = 'human' AND archived_at IS NULL",
+            )->queryScalar());
+        }
         try {
             $row = $this->db->createCommand(
                 <<<'SQL'

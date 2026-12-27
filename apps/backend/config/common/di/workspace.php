@@ -77,9 +77,10 @@ return [
         WorkspaceAccess $access,
         RealtimeService $realtime,
         ActivityPluginAvailability $activityPlugins,
+        \App\Storage\Infrastructure\StorageCapacity $capacity,
     ) use ($educationEnabled): TrashProviderRegistry {
         return new TrashProviderRegistry([
-            new StorageFileTrashProvider($db, $access, $realtime),
+            new StorageFileTrashProvider($db, $access, $realtime, $capacity),
             new MediaAssetTrashProvider($db, $access),
             new ActivityItemTrashProvider($db, $access, $activityPlugins),
             ...($educationEnabled ? [new EducationHomeworkTrashProvider($db, $access)] : []),

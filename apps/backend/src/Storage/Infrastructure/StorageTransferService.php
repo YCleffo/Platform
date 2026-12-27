@@ -31,6 +31,7 @@ final readonly class StorageTransferService
         private PermissionService $permissions,
         private ModuleRepository $modules,
         private StudentStorageAccess $students,
+        private StorageCapacity $capacity,
     ) {}
 
     public function start(StorageScope $scope, array $body, ?string $deviceId = null): array
@@ -218,6 +219,11 @@ final readonly class StorageTransferService
                 $receipt = ['path' => $row->path, 'version' => $file['version'],
                     'sha256' => $row->expectedSha256, 'size' => $row->expectedSize];
             } else {
+                // Publish replaces this reservation in the same transaction. Rollback restores it.
+                $this->db->createCommand(
+                    'UPDATE storage.transfers SET reserved_bytes=0 WHERE id=CAST(:id AS uuid)',
+                    [':id' => $row->id],
+                )->execute();
                 $receipt = $this->publish($scope, $row, $deviceId);
             }
             $this->db->createCommand(
@@ -528,6 +534,7 @@ final readonly class StorageTransferService
         }
         $current = $this->store->fileByPath($scope, $path);
         $bytes = max(0, $size - (int) ($current['sizeBytes'] ?? 0));
+        $this->capacity->assertGrowth($bytes);
         $files = $current === null ? 1 : 0;
         $reserved = $this->one("SELECT coalesce(sum(reserved_bytes),0) AS bytes,coalesce(sum(reserved_files),0) AS files
             FROM storage.transfers WHERE space_id=CAST(:space AS uuid) AND direction='upload'

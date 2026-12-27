@@ -88,6 +88,15 @@ final class DeviceManagementTest extends TestCase
         $this->scope = $this->access->scope($this->teacher, $this->organization);
     }
 
+    public function testUnlicensedInstallationRejectsGrowth(): void
+    {
+        $this->db->createCommand("INSERT INTO platform_runtime.installations
+            (deployment_mode, environment, application_version, release_id, release_channel)
+            VALUES ('on_prem', 'test', '1.0', 'test', 'stable')")->execute();
+        $this->expectException(\App\PlatformRuntime\PlanLimitExceeded::class);
+        $this->store->createDevice($this->scope, null, 'Unlicensed', '12');
+    }
+
     protected function tearDown(): void
     {
         $this->transaction->rollBack();
