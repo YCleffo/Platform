@@ -30,6 +30,14 @@ final class RuntimeSecretResolverTest extends TestCase
         (new RuntimeSecretResolver())->deploymentCredential('inline:secret');
     }
 
+    public function testWorkerReadinessFailureReachesTheTransportGuard(): void
+    {
+        $reporter = new HttpDeploymentStatusReporter(new RuntimeSecretResolver(), 'invalid-url', 'env:TEST_RUNTIME_SECRET');
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('Invalid Control Plane URL.');
+        $reporter->failed('runtime.background_workers_not_ready');
+    }
+
     public function testStatusReporterAcceptsOnlyPredefinedMachineCodes(): void
     {
         $reporter = new HttpDeploymentStatusReporter(

@@ -27,7 +27,7 @@ final readonly class HttpDeploymentStatusReporter implements DeploymentStatusRep
     public function failed(string $machineErrorCode): void
     {
         if (!in_array($machineErrorCode, ['runtime.entitlement_sync_failed',
-            'runtime.entitlement_rejected', 'runtime.bootstrap_failed'], true)) {
+            'runtime.entitlement_rejected', 'runtime.bootstrap_failed', 'runtime.background_workers_not_ready'], true)) {
             throw new \DomainException('Invalid runtime failure code.');
         }
         $response = $this->send(['status' => 'failed', 'errorCode' => $machineErrorCode]);
