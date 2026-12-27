@@ -99,12 +99,16 @@ function isConsent(v: unknown): v is CoreConsent {
     typeof v.current === 'boolean'
   );
 }
-function consentPath(code: string, representationId?: string): string {
-  const root =
-    representationId === undefined
-      ? '/auth/me'
-      : `/auth/me/privacy/representations/${encodeURIComponent(representationId)}`;
-  return `${root}/consents/${encodeURIComponent(code)}`;
+type ConsentAuthority = string | { childAuthorityId: string };
+function consentPath(code: string, authority?: ConsentAuthority): string {
+  const suffix = `/consents/${encodeURIComponent(code)}`;
+  if (authority === undefined) return '/auth/me' + suffix;
+  const child = typeof authority !== 'string';
+  const id = child ? authority.childAuthorityId : authority;
+  return (
+    `/auth/me/privacy/representations/${encodeURIComponent(id)}${suffix}` +
+    (child ? '?purpose=child-consent' : '')
+  );
 }
 
 export const coreAccount = {
@@ -149,10 +153,11 @@ export const coreAccount = {
       definitions: result.definitions.map((item) => ({ ...item, document: item.document ?? null })),
     };
   },
-  async grant(definition: CoreConsentDefinition, representationId?: string): Promise<CoreConsent> {
-    const path =
-      (representationId === undefined ? '/v2' : '') +
-      consentPath(definition.code, representationId);
+  async grant(
+    definition: CoreConsentDefinition,
+    authority?: ConsentAuthority,
+  ): Promise<CoreConsent> {
+    const path = (authority === undefined ? '/v2' : '') + consentPath(definition.code, authority);
     const result = checked<CoreConsent>(
       await coreAdminHttp.post(path, {
         document_version: definition.current_document_version,
@@ -171,7 +176,7 @@ export const coreAccount = {
       throw new ApiResponseError(path);
     return result;
   },
-  async withdraw(code: string, representationId?: string): Promise<void> {
-    await coreAdminHttp.delete(consentPath(code, representationId));
+  async withdraw(code: string, authority?: ConsentAuthority): Promise<void> {
+    await coreAdminHttp.delete(consentPath(code, authority));
   },
 };

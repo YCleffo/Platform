@@ -1037,6 +1037,8 @@ export default {
     readDocument: 'Read document',
     acknowledge: 'I have read this document and agree to the described use.',
     grantConsent: 'Give consent',
+    consentSubject: 'Who are you acting for?',
+    forChild: 'For child {name}',
     withdrawConsent: 'Withdraw consent',
     withdrawHint: 'Withdraw “{title}”? Your previous choice will remain in the history.',
     notWithdrawable: 'This document does not offer self-service withdrawal.',

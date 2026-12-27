@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { coreAdminSession } from '@/core/admin/session';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import type { PrivacyRepresentation } from '@/shared/api/core/privacy';
 import type { CoreConsent, CoreConsentDefinition, CoreConsents } from '@/shared/api/core/account';
 import { i18n } from '@/shared/i18n';
 import CoreConsentsView from './CoreConsentsView.vue';
@@ -31,8 +32,12 @@ const record: CoreConsent = {
 };
 
 let wrapper: VueWrapper;
-async function setup(data: CoreConsents) {
-  vi.spyOn(coreAdminHttp, 'get').mockResolvedValue(data);
+async function setup(data: CoreConsents, authorities: PrivacyRepresentation[] = []) {
+  vi.spyOn(coreAdminHttp, 'get').mockImplementation(async (path) =>
+    path === '/auth/me/privacy/representations?purpose=child-consent'
+      ? { items: authorities }
+      : data,
+  );
   vi.spyOn(coreAdminHttp, 'post').mockResolvedValue(record);
   vi.spyOn(coreAdminHttp, 'delete').mockResolvedValue(undefined);
   const router = createRouter({
@@ -63,6 +68,90 @@ afterEach(() => {
 });
 
 describe('personal consents', () => {
+  const authority = {
+    id: '01900000-0000-7000-8000-000000000041',
+    subjectPersonId: '01900000-0000-7000-8000-000000000042',
+    subjectName: 'Child Fixture',
+    validUntil: null,
+    scopes: ['privacy.consent.grant'],
+  };
+  const delegated = { ...definition, representative_allowed: true };
+  const path =
+    '/auth/me/privacy/representations/' +
+    authority.id +
+    '/consents/test.processing?purpose=child-consent';
+
+  async function selectChild() {
+    await wrapper.get('#core-consent-subject').trigger('click');
+    await flushPromises();
+    const child = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')).find(
+      (item) => item.textContent?.includes(authority.subjectName),
+    );
+    expect(child).toBeTruthy();
+    child!.click();
+    await flushPromises();
+  }
+
+  it('reviews a child document for a verified authority independently of own consent', async () => {
+    await setup(
+      {
+        definitions: [
+          delegated,
+          { ...definition, code: 'only.self', document: { title: 'Self only', text: 'Private' } },
+        ],
+        consents: [record],
+      },
+      [authority],
+    );
+    await selectChild();
+    expect(wrapper.text()).not.toContain('Self only');
+    expect(wrapper.text()).not.toContain('Withdraw consent');
+    await wrapper.get('.app-card button').trigger('click');
+    await flushPromises();
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(authority.subjectName);
+    expect(dialogButton('Give consent')?.disabled).toBe(true);
+    expect(coreAdminHttp.post).not.toHaveBeenCalled();
+    document.querySelector<HTMLInputElement>('#core-consent-accepted')!.click();
+    await flushPromises();
+    dialogButton('Give consent')!.click();
+    await flushPromises();
+    expect(coreAdminHttp.post).toHaveBeenCalledExactlyOnceWith(path, {
+      document_version: 'v2',
+      document_sha256: definition.current_document_sha256,
+    });
+  });
+
+  it('limits a withdrawal-only authority to a confirmed withdrawal for the named child', async () => {
+    await setup({ definitions: [delegated], consents: [] }, [
+      { ...authority, scopes: ['privacy.consent.withdraw'] },
+    ]);
+    await selectChild();
+    await wrapper
+      .findAll('.app-card button')
+      .find((button) => button.text() === 'Withdraw consent')!
+      .trigger('click');
+    await flushPromises();
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(authority.subjectName);
+    expect(coreAdminHttp.delete).not.toHaveBeenCalled();
+    dialogButton('Withdraw consent')!.click();
+    await flushPromises();
+    expect(coreAdminHttp.delete).toHaveBeenCalledExactlyOnceWith(path);
+    expect(coreAdminHttp.post).not.toHaveBeenCalled();
+  });
+
+  it('clears the selected authority and open review immediately on session change', async () => {
+    await setup({ definitions: [delegated], consents: [] }, [authority]);
+    await selectChild();
+    await wrapper.get('.app-card button').trigger('click');
+    await flushPromises();
+    expect(dialogButton('Give consent')).toBeDefined();
+    coreAdminSession.clear();
+    await flushPromises();
+    expect(document.body.textContent).not.toContain(authority.subjectName);
+    expect(dialogButton('Give consent')).toBeUndefined();
+    expect(coreAdminHttp.post).not.toHaveBeenCalled();
+  });
+
   it('uses the shared empty state only when the registry and history are empty', async () => {
     await setup({ definitions: [], consents: [] });
     expect(wrapper.get('.app-empty').text()).toBe(i18n.global.t('coreProfile.noPublishedConsents'));

@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
+import { corePrivacy, type PrivacyRepresentation } from '@/shared/api/core/privacy';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import { useI18n } from 'vue-i18n';
 import {
   coreAccount,
@@ -31,10 +34,50 @@ const success = ref('');
 const selected = ref<CoreConsentDefinition | null>(null);
 const withdrawal = ref<CoreConsentDefinition | null>(null);
 const accepted = ref(false);
+const authorities = ref<PrivacyRepresentation[]>([]);
+const subject = ref('self');
+const authority = computed(() => authorities.value.find((entry) => entry.id === subject.value));
+const subjects = computed(() => [
+  { value: 'self', label: t('corePrivacy.myself') },
+  ...authorities.value.map((item, index) => ({
+    value: item.id,
+    label:
+      t('coreProfile.forChild', { name: item.subjectName || t('corePrivacy.representedPerson') }) +
+      ' · ' +
+      t('corePrivacy.authorityNumber', { number: index + 1 }),
+  })),
+]);
+const subjectLabel = computed(
+  () => subjects.value.find(({ value }) => value === subject.value)?.label,
+);
+const target = computed(() =>
+  subject.value === 'self' ? undefined : { childAuthorityId: subject.value },
+);
+function selectSubject(value: string | string[]): void {
+  if (
+    busy.value ||
+    selected.value ||
+    withdrawal.value ||
+    typeof value !== 'string' ||
+    !subjects.value.some((entry) => entry.value === value)
+  )
+    return;
+  subject.value = value;
+  success.value = actionError.value = '';
+  accepted.value = false;
+}
+function permitted(definition: CoreConsentDefinition, action: 'grant' | 'withdraw'): boolean {
+  return (
+    !target.value ||
+    (definition.representative_allowed &&
+      authority.value?.scopes.includes('privacy.consent.' + action) === true)
+  );
+}
 const records = computed(() => {
   const definitions = new Map(data.value?.definitions.map((item) => [item.code, item]));
   const latest = new Map<string, CoreConsent>();
   const history: CoreConsent[] = [];
+  if (target.value) return { latest, history };
   for (const item of data.value?.consents ?? []) {
     const code = item.consent_code;
     if (definitions.get(code)?.purpose_code === item.purpose_code && !latest.has(code)) {
@@ -47,10 +90,16 @@ const records = computed(() => {
 });
 const cards = computed(
   () =>
-    data.value?.definitions.map((definition) => ({
-      definition,
-      consent: records.value.latest.get(definition.code),
-    })) ?? [],
+    data.value?.definitions
+      .filter(
+        (definition) =>
+          permitted(definition, 'grant') ||
+          (definition.withdrawable && permitted(definition, 'withdraw')),
+      )
+      .map((definition) => ({
+        definition,
+        consent: records.value.latest.get(definition.code),
+      })) ?? [],
 );
 const reviewOpen = computed({
   get: () => selected.value?.document != null,
@@ -66,7 +115,9 @@ function title(definition: CoreConsentDefinition): string {
 }
 function canWithdraw(definition: CoreConsentDefinition): boolean {
   return (
-    definition.withdrawable && records.value.latest.get(definition.code)?.withdrawn_at === null
+    definition.withdrawable &&
+    permitted(definition, 'withdraw') &&
+    (target.value !== undefined || records.value.latest.get(definition.code)?.withdrawn_at === null)
   );
 }
 async function load(): Promise<void> {
@@ -75,7 +126,18 @@ async function load(): Promise<void> {
   error.value = '';
   try {
     const result = await coreAccount.consents();
-    if (reads.current(request)) data.value = result;
+    if (!reads.current(request)) return;
+    const eligible = result.definitions.filter((item) => item.representative_allowed);
+    const children = eligible.length ? await corePrivacy.representations('child-consent') : [];
+    if (!reads.current(request)) return;
+    authorities.value = children.filter(
+      (child) =>
+        child.scopes.includes('privacy.consent.grant') ||
+        (child.scopes.includes('privacy.consent.withdraw') &&
+          eligible.some((item) => item.withdrawable)),
+    );
+    if (!authority.value) subject.value = 'self';
+    data.value = result;
   } catch (caught) {
     if (reads.current(request)) error.value = resolveErrorMessage(caught);
   } finally {
@@ -93,6 +155,7 @@ async function grant(): Promise<void> {
     busy.value ||
     !accepted.value ||
     !selected.value?.document ||
+    !permitted(selected.value, 'grant') ||
     records.value.latest.get(selected.value.code)?.current
   )
     return;
@@ -101,7 +164,7 @@ async function grant(): Promise<void> {
   actionError.value = '';
   success.value = '';
   try {
-    await coreAccount.grant(selected.value);
+    await coreAccount.grant(selected.value, target.value);
     if (!actions.current(request)) return;
     reviewOpen.value = false;
     success.value = 'coreProfile.granted';
@@ -124,7 +187,7 @@ async function withdraw(): Promise<void> {
   actionError.value = '';
   success.value = '';
   try {
-    await coreAccount.withdraw(withdrawal.value.code);
+    await coreAccount.withdraw(withdrawal.value.code, target.value);
     if (!actions.current(request)) return;
     withdrawal.value = null;
     success.value = 'coreProfile.withdrawn';
@@ -142,6 +205,21 @@ async function withdraw(): Promise<void> {
     if (actions.current(request)) busy.value = false;
   }
 }
+watch(
+  coreAdminSessionEpoch,
+  () => {
+    reads.begin();
+    actions.begin();
+    authorities.value = [];
+    data.value = null;
+    reviewOpen.value = false;
+    withdrawal.value = null;
+    subject.value = 'self';
+    success.value = error.value = actionError.value = '';
+    loading.value = busy.value = false;
+  },
+  { flush: 'sync' },
+);
 onMounted(load);
 </script>
 <template>
@@ -176,6 +254,16 @@ onMounted(load);
       </p>
     </template>
     <template v-if="data">
+      <AppDropdown
+        v-if="authorities.length"
+        id="core-consent-subject"
+        show-label
+        :label="t('coreProfile.consentSubject')"
+        :model-value="subject"
+        :options="subjects"
+        :disabled="busy || reviewOpen || withdrawal !== null"
+        @update:model-value="selectSubject"
+      />
       <div
         v-if="cards.length"
         class="core-consents__grid app-card-grid app-card-grid--wide"
@@ -185,7 +273,10 @@ onMounted(load);
           :key="definition.code"
           :heading="title(definition)"
         >
-          <template #status>
+          <template
+            v-if="!target"
+            #status
+          >
             <AppBadge :variant="consent?.current ? 'success' : 'neutral'">
               {{
                 $t(
@@ -273,8 +364,9 @@ onMounted(load);
       class="core-consents__review"
     >
       <p>{{ $t('coreProfile.version') }} {{ selected.current_document_version }}</p>
+      <p v-if="target">{{ subjectLabel }}</p>
       <div class="core-consents__document">{{ selected.document.text }}</div>
-      <template v-if="!records.latest.get(selected.code)?.current">
+      <template v-if="permitted(selected, 'grant') && !records.latest.get(selected.code)?.current">
         <AppCheckbox
           id="core-consent-accepted"
           v-model="accepted"
@@ -296,7 +388,7 @@ onMounted(load);
         {{ actionError }}
       </p>
       <AppButton
-        v-if="records.latest.get(selected.code)?.current"
+        v-if="!permitted(selected, 'grant') || records.latest.get(selected.code)?.current"
         variant="secondary"
         @click="reviewOpen = false"
       >
@@ -306,7 +398,11 @@ onMounted(load);
   </AppDialog>
   <AppConfirmDialog
     :model-value="withdrawal !== null"
-    :title="$t('coreProfile.withdrawConsent')"
+    :title="
+      target
+        ? $t('coreProfile.withdrawConsent') + ' · ' + subjectLabel
+        : $t('coreProfile.withdrawConsent')
+    "
     :description="$t('coreProfile.withdrawHint', { title: withdrawal ? title(withdrawal) : '' })"
     :confirm-label="$t('coreProfile.withdrawConsent')"
     :busy="busy"

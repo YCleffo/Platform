@@ -192,8 +192,8 @@ export const corePrivacy = {
       path,
     );
   },
-  async representations(): Promise<PrivacyRepresentation[]> {
-    const path = '/auth/me/privacy/representations';
+  async representations(purpose?: 'child-consent'): Promise<PrivacyRepresentation[]> {
+    const path = '/auth/me/privacy/representations' + (purpose ? `?purpose=${purpose}` : '');
     return checked<{ items: PrivacyRepresentation[] }>(
       await bounded((signal) => coreAdminHttp.get(path, signal)),
       (v) => object(v) && Array.isArray(v.items) && v.items.every(representation),
