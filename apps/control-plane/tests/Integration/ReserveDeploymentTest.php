@@ -27,4 +27,16 @@ final class ReserveDeploymentTest extends DatabaseTestCase
         $this->expectException(\InvalidArgumentException::class);
         $service->reserveCloud($this->account(), 'shared', 'Admin', 'operation-one');
     }
+
+    public function testOutboxFailureLeavesNoDeploymentDomainOperationOrAuditRecord(): void
+    {
+        $account = $this->account('cloud-rollback');
+        $service = new ReserveDeployment($this->connection, 'platform.example');
+        $this->rejectWrites('outbox_events', 'aggregate_type', 'deployment');
+        $this->expectDatabaseRejection(fn () => $service->reserveCloud($account, 'dedicated', 'cloud-rollback', 'cloud-operation'));
+        self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM commercial.deployments WHERE commercial_account_id=?', [$account]));
+        self::assertSame(0, $this->connection->fetchOne("SELECT count(*) FROM commercial.deployment_domains WHERE hostname='cloud-rollback.platform.example'"));
+        self::assertSame(0, $this->connection->fetchOne("SELECT count(*) FROM commercial.deployment_operations WHERE idempotency_key='cloud-operation'"));
+        self::assertSame(0, $this->connection->fetchOne("SELECT count(*) FROM commercial.audit_events WHERE commercial_account_id=? AND action='deployment.reserved'", [$account]));
+    }
 }
