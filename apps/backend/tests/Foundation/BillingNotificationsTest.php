@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
-use App\Environment;
 use App\Core\Auth\Application\AuthIdentifierNormalizer;
 use App\Core\Auth\Application\IdentifierRepository;
 use App\Core\Auth\Application\AuthenticationPayloadCipher;
@@ -28,20 +27,13 @@ use App\Notifications\Application\NotificationsService;
 use App\Notifications\Application\NotificationEmailGuard;
 use App\Notifications\Application\NotificationAccess;
 use App\Notifications\Application\WebPushDelivery;
-use App\PlatformRuntime\InstallationRepository;
 use App\PlatformRuntime\RuntimeSecretResolver;
-use PHPUnit\Framework\TestCase;
 use Minishlink\WebPush\VAPID;
-use Psr\Container\ContainerInterface;
-use Yiisoft\Db\Connection\ConnectionInterface;
-use Yiisoft\Db\Transaction\TransactionInterface;
-use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 
-final class BillingNotificationsTest extends TestCase
+require_once __DIR__ . '/ManagedInstallationFixture.php';
+
+final class BillingNotificationsTest extends ManagedInstallationFixture
 {
-    private ConnectionInterface $db;
-    private TransactionInterface $transaction;
-    private InstallationRepository $installations;
     private string $orgId;
     private string $adminPersonId;
     private string $adminAccountId;
@@ -50,28 +42,15 @@ final class BillingNotificationsTest extends TestCase
     private string $neighborAccountId;
     private PermissionService $permissions;
     private NotificationsService $notifications;
-    private ContainerInterface $container;
     /** @var array<string, string> */
     private array $binding;
 
     protected function setUp(): void
     {
-        require_once dirname(__DIR__) . '/bootstrap.php';
-        Environment::prepare();
-        $container = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))
-            ->getContainer();
-        $this->container = $container;
-        $this->db = $container->get(ConnectionInterface::class);
-        $this->installations = $container->get(InstallationRepository::class);
-        $this->permissions = $container->get(PermissionService::class);
-        $this->notifications = $container->get(NotificationsService::class);
-        $this->transaction = $this->db->beginTransaction();
-        $this->db->createCommand(
-            "INSERT INTO platform_runtime.installations
-                (singleton_key, deployment_mode, environment, application_version, release_id, release_channel, status)
-             VALUES (1, 'dedicated', 'test', '27.0.0-test', 'test-release', 'stable', 'provisioned')
-             ON CONFLICT (singleton_key) DO NOTHING",
-        )->execute();
+        parent::setUp();
+        $this->applyEntitlements(['module.notifications' => true]);
+        $this->permissions = $this->container->get(PermissionService::class);
+        $this->notifications = $this->container->get(NotificationsService::class);
 
         [$this->orgId, $this->adminPersonId, $this->adminAccountId] = $this->admin();
         [$this->neighborOrgId, $this->neighborPersonId, $this->neighborAccountId] = $this->admin();
@@ -90,33 +69,8 @@ SQL, [':binding_id' => $this->binding['binding_id'], ':installation_id' => $this
             ':organization_id' => $this->orgId, ':account_id' => $this->adminAccountId])->execute();
     }
 
-    /** @return array{string, string, string} */
-    private function admin(): array
-    {
-        $orgId = (string) $this->db->createCommand(
-            "INSERT INTO core.organizations (code, name) VALUES ('billing-notifications-" . bin2hex(random_bytes(4)) . "', 'Billing Notifications') RETURNING id::text",
-        )->queryScalar();
-        $adminPersonId = (string) $this->db->createCommand(
-            "INSERT INTO core.persons (given_name, family_name, display_name) VALUES ('Billing', 'Admin', 'Billing Admin') RETURNING id::text",
-        )->queryScalar();
-        $adminAccountId = (string) $this->db->createCommand(
-            "INSERT INTO core.accounts (person_id, account_type, status, label) VALUES (CAST(:person AS uuid), 'human', 'active', 'billing admin') RETURNING id::text",
-            [':person' => $adminPersonId],
-        )->queryScalar();
-        $this->db->createCommand(
-            "INSERT INTO core.account_roles (account_id, role_id) SELECT CAST(:account AS uuid), id FROM core.roles WHERE code = 'core.admin'",
-            [':account' => $adminAccountId],
-        )->execute();
-        $this->db->createCommand(
-            'INSERT INTO core.organization_memberships (organization_id, person_id) VALUES (CAST(:org AS uuid), CAST(:person AS uuid))',
-            [':org' => $orgId, ':person' => $adminPersonId],
-        )->execute();
-        return [$orgId, $adminPersonId, $adminAccountId];
-    }
-
     protected function tearDown(): void
     {
-        $this->transaction?->rollBack();
         putenv('TEST_BILLING_NOTIFICATION_CREDENTIAL');
         parent::tearDown();
     }
