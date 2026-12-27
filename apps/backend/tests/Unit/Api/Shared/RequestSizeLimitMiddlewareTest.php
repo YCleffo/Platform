@@ -142,10 +142,11 @@ final class RequestSizeLimitMiddlewareTest extends TestCase
             $formatter,
         ));
 
+        $locales = new SupportedLocales(new LocaleNormalizer(), ['en-US', 'ru-RU'], 'en-US');
         return new ResponseFactory(
             new DataResponseFactory(new PsrResponseFactory()),
-            new TranslationService($translator),
-            new SupportedLocales(new LocaleNormalizer(), ['en-US', 'ru-RU'], 'en-US'),
+            new TranslationService($translator, $locales),
+            $locales,
             new RequestProvider(),
         );
     }

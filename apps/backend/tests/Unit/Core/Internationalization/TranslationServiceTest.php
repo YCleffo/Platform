@@ -9,7 +9,6 @@ use App\Core\Internationalization\Application\TranslationService;
 use App\Core\Internationalization\Domain\Locale;
 use App\Environment;
 use Codeception\Test\Unit;
-use Yiisoft\Translator\TranslatorInterface;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 
 use function dirname;
@@ -59,6 +58,17 @@ final class TranslationServiceTest extends Unit
         );
     }
 
+    public function testAccountMessagesUseSupportedLanguagesAndInterpolateParameters(): void
+    {
+        $service = $this->service();
+        assertSame('Примерное местоположение по IP', $service->forAccount('session.approximate_location', 'ru'));
+        assertSame('Approximate location based on IP', $service->forAccount('session.approximate_location', 'en-GB'));
+        assertSame(
+            'Значение должно содержать не менее 5 символов.',
+            $service->forAccount('validation.length.min', 'ru-RU', ['min' => 5]),
+        );
+    }
+
     private function service(): TranslationService
     {
         $runner = new HttpApplicationRunner(
@@ -66,6 +76,6 @@ final class TranslationServiceTest extends Unit
             environment: Environment::appEnv(),
         );
 
-        return new TranslationService($runner->getContainer()->get(TranslatorInterface::class));
+        return $runner->getContainer()->get(TranslationService::class);
     }
 }

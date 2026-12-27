@@ -9,7 +9,13 @@ use Yiisoft\Translator\TranslatorInterface;
 
 final readonly class TranslationService
 {
-    public function __construct(private TranslatorInterface $translator) {}
+    public function __construct(private TranslatorInterface $translator, private SupportedLocales $locales) {}
+
+    /** @param array<array-key, mixed> $parameters */
+    public function forAccount(string $messageId, ?string $locale, array $parameters = []): string
+    {
+        return $this->translate($messageId, new LocaleContext($this->locales->resolve($locale ?? ''), 'account'), $parameters);
+    }
 
     /** @param array<array-key, mixed> $parameters */
     public function translate(

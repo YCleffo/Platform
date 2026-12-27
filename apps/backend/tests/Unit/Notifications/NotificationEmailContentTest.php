@@ -26,10 +26,10 @@ final class NotificationEmailContentTest extends TestCase
             new MessageSource(dirname(__DIR__, 3) . '/resources/messages'),
             $formatter,
         ));
-        return new NotificationEmailContent(
-            new TranslationService($translator),
+        return new NotificationEmailContent(new TranslationService(
+            $translator,
             new SupportedLocales(new LocaleNormalizer(), ['en-US', 'ru-RU'], 'en-US'),
-        );
+        ));
     }
 
     public function testEveryProductKindHasTranslatedHeadingsAndNoMachineCodes(): void

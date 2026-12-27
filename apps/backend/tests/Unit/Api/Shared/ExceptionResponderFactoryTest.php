@@ -193,14 +193,15 @@ final class ExceptionResponderFactoryTest extends Unit
             $formatter,
         ));
 
+        $locales = new SupportedLocales(new LocaleNormalizer(), ['en-US', 'ru-RU'], 'en-US');
         return (new ExceptionResponderFactory(
             new PsrResponseFactory(),
             new ResponseFactory(
                 new DataResponseFactory(
                     new PsrResponseFactory(),
                 ),
-                new TranslationService($translator),
-                new SupportedLocales(new LocaleNormalizer(), ['en-US', 'ru-RU'], 'en-US'),
+                new TranslationService($translator, $locales),
+                $locales,
                 new RequestProvider(),
             ),
             new Injector(new Container()),

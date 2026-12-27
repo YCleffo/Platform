@@ -4,16 +4,11 @@ declare(strict_types=1);
 
 namespace App\Notifications\Application;
 
-use App\Core\Internationalization\Application\LocaleContext;
-use App\Core\Internationalization\Application\SupportedLocales;
 use App\Core\Internationalization\Application\TranslationService;
 
 final readonly class NotificationEmailContent
 {
-    public function __construct(
-        private TranslationService $translations,
-        private SupportedLocales $locales,
-    ) {}
+    public function __construct(private TranslationService $translations) {}
 
     /**
      * @param array<string,mixed> $payload
@@ -26,9 +21,8 @@ final readonly class NotificationEmailContent
             || in_array($kind, ['system', 'fixture'], true)) {
             return ['title' => $title, 'body' => $body];
         }
-        $context = new LocaleContext($this->locales->resolve($locale), 'account');
         $translate = fn(string $key, array $parameters = []): string =>
-            $this->translations->translate('notifications.email.' . $key, $context, $parameters);
+            $this->translations->forAccount('notifications.email.' . $key, $locale, $parameters);
         $family = str_starts_with($kind, 'parent_');
         $heading = $translate($family ? substr($kind, 7) : $kind);
         $detail = '';
