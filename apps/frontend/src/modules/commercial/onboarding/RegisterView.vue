@@ -52,7 +52,7 @@ async function resend(): Promise<void> {
   resending.value = true;
   try {
     await auth.resendVerification(form.values.email);
-    toast.show(t('auth.resendSuccess'), 'success');
+    toast.show(t('auth.resendPageSuccess'), 'success');
   } catch (err) {
     const text = resolveErrorMessage(err);
     if (text !== '') {
