@@ -20,6 +20,27 @@ final readonly class PostgresAccountSettingsRepository implements AccountSetting
         return $this->query($accountId, false);
     }
 
+    public function findForPeople(array $personIds): array
+    {
+        if ($personIds === []) {
+            return [];
+        }
+        /** @var list<array{person_id:string,account_id:string,settings:string,schema_version:int|string}> $rows */
+        $rows = $this->db->createCommand(<<<'SQL'
+            SELECT account.person_id::text AS person_id, account.id::text AS account_id,
+                   stored.settings::text AS settings, stored.schema_version
+            FROM core.accounts account
+            JOIN core.account_settings stored ON stored.account_id = account.id
+            WHERE account.account_type = 'human'
+              AND account.person_id IN (SELECT jsonb_array_elements_text(CAST(:people AS jsonb))::uuid)
+            SQL, [':people' => json_encode($personIds, JSON_THROW_ON_ERROR)])->queryAll();
+        $settings = [];
+        foreach ($rows as $row) {
+            $settings[$row['person_id']] = self::hydrate($row);
+        }
+        return $settings;
+    }
+
     public function findForUpdate(string $accountId): ?StoredAccountSettings
     {
         $exists = $this->db->createCommand(
@@ -69,9 +90,12 @@ final readonly class PostgresAccountSettingsRepository implements AccountSetting
             . ($forUpdate ? ' FOR UPDATE' : ''),
             [':account_id' => $accountId],
         )->queryOne();
-        if (!is_array($row)) {
-            return null;
-        }
+        return is_array($row) ? self::hydrate($row) : null;
+    }
+
+    /** @param array<array-key,mixed> $row */
+    private static function hydrate(array $row): StoredAccountSettings
+    {
         try {
             $settings = json_decode((string) $row['settings'], true, flags: JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {

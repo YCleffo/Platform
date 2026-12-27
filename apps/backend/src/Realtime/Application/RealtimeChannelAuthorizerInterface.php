@@ -27,6 +27,12 @@ interface RealtimeChannelAuthorizerInterface
      */
     public function visibleMessageIds(string $organizationId, string $personId, string $roomId, array $ids): array;
 
+    /**
+     * @param list<string> $personIds
+     * @return list<string> People who let others see their presence.
+     */
+    public function visiblePresence(array $personIds): array;
+
     public function canReceiveChatEvents(string $accountId): bool;
 
     public function canReceiveNotificationEvents(string $accountId): bool;

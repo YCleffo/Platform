@@ -998,7 +998,14 @@ final class Platform12ChatRealtimeTest extends TestCase
         $this->assertEquals(['action' => 'room_read', 'unreadCount' => 0, 'targetAccountId' => $student['accountId']], json_decode($invalidation['payload'], true, flags: JSON_THROW_ON_ERROR));
         $this->assertIsString($invalidation['dispatched_at']);
 
-        // Verify batch mget presence
+        // Verify batch mget presence for people who share it
+        foreach ([$teacher, $student] as $member) {
+            $this->db->createCommand(
+                "INSERT INTO core.account_settings (account_id, settings, schema_version)
+                 VALUES (CAST(:account AS uuid), '{\"privacy\":{\"show_online_status\":true}}'::jsonb, 2)",
+                [':account' => $member['accountId']],
+            )->execute();
+        }
         $this->realtime->setPresence($orgId, $teacher['personId'], true);
         $presences = $this->realtime->getPresences($orgId, [$teacher['personId'], $student['personId']]);
         $this->assertCount(2, $presences);

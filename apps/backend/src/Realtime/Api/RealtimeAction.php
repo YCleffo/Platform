@@ -86,17 +86,18 @@ final readonly class RealtimeAction
                 'presence_query' => [
                     'items' => $realtime->getPresences(
                         $orgId,
-                        (static function () use ($query, $body, $personId): array {
+                        array_slice(array_values(array_filter((static function () use ($query, $body, $personId): array {
                             $qPids = $query['personIds'] ?? null;
                             if (is_string($qPids)) {
-                                return explode(',', $qPids);
+                                return array_map(trim(...), explode(',', $qPids));
                             }
                             $bPids = $body['personIds'] ?? null;
                             if (is_array($bPids)) {
                                 return array_values(array_map(static fn(mixed $v): string => is_scalar($v) ? (string) $v : '', $bPids));
                             }
                             return [$personId];
-                        })(),
+                        })(), RealtimeService::isUuid(...))), 0, 100),
+                        $personId,
                     ),
                 ],
                 default => throw new HttpError(404, 'not_found'),

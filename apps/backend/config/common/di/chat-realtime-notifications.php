@@ -12,6 +12,7 @@ use App\Core\Communication\Application\ProductNotificationEmailGuard;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Notification\Application\SecurityNotificationPort;
 use App\Core\Organization\Application\OrganizationRepository;
+use App\Core\Presence\Application\PresenceVisibilityPolicy;
 use App\Core\Rbac\Application\PermissionService;
 use App\Chat\Application\Calls\CallService;
 use App\Chat\Application\ChatAccess;
@@ -46,6 +47,7 @@ use App\Notifications\Application\WebPushDelivery;
 use App\Realtime\Application\RealtimeChannelAuthorizerInterface;
 use App\Realtime\Application\RealtimeService;
 use App\Realtime\Infrastructure\DefaultRealtimeChannelAuthorizer;
+use App\Realtime\Infrastructure\PresenceSettingObserver;
 use App\Realtime\Infrastructure\WebSocketServer;
 use App\Storage\Application\StorageAccess;
 use Psr\Container\ContainerInterface;
@@ -130,6 +132,7 @@ return [
             $container->get(ActivityAccess::class),
             $container->get(AuthenticationService::class),
             $container->get(NotificationsAvailability::class),
+            $container->get(PresenceVisibilityPolicy::class),
             $deviceAccess($container),
             $storageAccess($container),
             class_exists(MafiaAccess::class)
@@ -150,6 +153,12 @@ return [
             'ticketSecret' => (string) ($params['auth']['totpEncryptionKey'] ?? ''),
         ],
     ],
+    PresenceSettingObserver::class => static fn(ContainerInterface $container): PresenceSettingObserver =>
+        new PresenceSettingObserver(
+            $container->get(GetAccount::class),
+            $container->get(OrganizationRepository::class),
+            static fn(): RealtimeService => $container->get(RealtimeService::class),
+        ),
     EducationChatContextPolicy::class => static fn(ContainerInterface $container): EducationChatContextPolicy =>
         new EducationChatContextPolicy(
             $container->get(ConnectionInterface::class),

@@ -11,6 +11,7 @@ use App\Core\Account\Infrastructure\PostgresAccountRepository;
 use App\Core\Account\Infrastructure\PostgresAccountLifecycleRepository;
 use App\Core\Account\Infrastructure\PostgresAccountSecurityRepository;
 use App\Core\AccountSettings\Application\AccountSettingsRepository;
+use App\Core\AccountSettings\Application\AccountSettingsService;
 use App\Core\AccountSettings\Application\SettingsSchemaRegistry;
 use App\Core\AccountSettings\Infrastructure\PostgresAccountSettingsRepository;
 use App\Core\Consent\Application\ConsentDefinitionRegistry;
@@ -169,6 +170,9 @@ return [
     ],
     AccountSettingsRepository::class => [
         'class' => PostgresAccountSettingsRepository::class,
+    ],
+    AccountSettingsService::class => [
+        '__construct()' => ['observers' => $params['accountSettingsObservers'] ?? []],
     ],
     SettingsSchemaRegistry::class => [
         '__construct()' => ['definitions' => $params['accountSettingsDefinitions'] ?? []],

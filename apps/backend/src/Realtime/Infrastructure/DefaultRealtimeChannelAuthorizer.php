@@ -11,6 +11,7 @@ use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Auth\Application\AuthenticationService;
 use App\Core\Organization\Application\OrganizationRepository;
+use App\Core\Presence\Application\PresenceVisibilityPolicy;
 use App\Core\Rbac\Application\PermissionService;
 use App\DeviceManagement\Application\DeviceAccess;
 use App\Notifications\Application\NotificationsAvailability;
@@ -32,6 +33,7 @@ final readonly class DefaultRealtimeChannelAuthorizer implements RealtimeChannel
         private ActivityAccess $activities,
         private AuthenticationService $authentication,
         private NotificationsAvailability $notifications,
+        private PresenceVisibilityPolicy $presence,
         private ?Closure $devices,
         private ?Closure $storage,
         private ?Closure $games = null,
@@ -71,6 +73,11 @@ final readonly class DefaultRealtimeChannelAuthorizer implements RealtimeChannel
             'game' => $this->games !== null && ($this->games)()->canSubscribe($accountId, $personId, $organizationId, $targetId),
             default => false,
         };
+    }
+
+    public function visiblePresence(array $personIds): array
+    {
+        return $this->presence->visiblePeople($personIds);
     }
 
     public function canReceiveChatEvents(string $accountId): bool

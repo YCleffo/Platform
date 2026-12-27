@@ -121,6 +121,8 @@ foreach ([
 return [
     ...$mergedPrivacy,
     'auditEventDefinitions' => $auditEventDefinitions,
+    'accountSettingsObservers' => class_exists(\App\Realtime\Infrastructure\PresenceSettingObserver::class)
+        ? [\Yiisoft\Definitions\Reference::to(\App\Realtime\Infrastructure\PresenceSettingObserver::class)] : [],
     'runtimeTrustedEntitlementKeys' => json_decode($envOr('RUNTIME_ENTITLEMENT_TRUSTED_KEYS', '{}'), true, 16, JSON_THROW_ON_ERROR),
     'runtimeControlPlaneUrl' => $envOr('CONTROL_PLANE_URL', ''),
     'workspaceIdentityOrigin' => $envOr('WORKSPACE_IDENTITY_ORIGIN', ''),

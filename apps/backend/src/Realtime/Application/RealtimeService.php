@@ -23,6 +23,7 @@ use Yiisoft\Db\Driver\Pdo\PdoConnectionInterface;
 final readonly class RealtimeService
 {
     public const REDIS_CHANNEL = 'platform:realtime:events';
+    private const int PRESENCE_BATCH = 500;
     public const MESSAGE_EVENTS = ['chat.message.created', 'chat.message.updated'];
     public const ROOM_SCOPED_EVENTS = [
         'chat.room.created', 'chat.room.updated', 'chat.draft.updated', 'chat.message.deleted', 'chat.call.updated',
@@ -58,9 +59,14 @@ final readonly class RealtimeService
         private string $ticketSecret = '',
     ) {}
 
+    public static function isUuid(string $value): bool
+    {
+        return preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $value) === 1;
+    }
+
     public static function assertUuid(string $value, string $field = 'id'): string
     {
-        if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $value) !== 1) {
+        if (!self::isUuid($value)) {
             throw new HttpError(422, 'invalid_uuid', "Invalid {$field}");
         }
         return strtolower($value);
@@ -729,103 +735,171 @@ final readonly class RealtimeService
         ];
     }
 
+    /** Stores the state for the person and tells others about it only when the person shares it. */
     public function setPresence(string $organizationId, string $personId, bool $online, ?string $clientInstanceId = null): void
     {
         $orgId = self::assertUuid($organizationId, 'organizationId');
         $pid = self::assertUuid($personId, 'personId');
-        $key = sprintf('presence:org:%s:person:%s', $orgId, $pid);
         $now = gmdate(DATE_ATOM);
 
         try {
-            if ($online) {
-                $this->redis->setex($key, 60, json_encode([
-                    'status' => 'online',
+            $shared = $this->sharesPresence($pid);
+            $previous = $this->storedPresences($orgId, [$pid])[$pid];
+            if ($online || $shared) {
+                $this->redis->setex(self::presenceKey($orgId, $pid), $online ? 60 : 86400 * 7, json_encode([
+                    'status' => $online ? 'online' : 'offline',
                     'lastSeenAt' => $now,
                     'clientInstanceId' => $clientInstanceId,
+                    'shared' => $shared,
                 ], JSON_THROW_ON_ERROR));
             } else {
-                $this->redis->setex($key, 86400 * 7, json_encode([
-                    'status' => 'offline',
-                    'lastSeenAt' => $now,
-                    'clientInstanceId' => $clientInstanceId,
-                ], JSON_THROW_ON_ERROR));
+                $this->redis->del([self::presenceKey($orgId, $pid)]);
             }
-
-            $event = new RealtimeEvent(
-                seq: 0,
-                eventId: 'ephemeral-presence-' . bin2hex(random_bytes(6)),
-                organizationId: $orgId,
-                channel: 'org:' . $orgId,
-                eventType: 'presence.changed',
-                aggregateType: 'presence',
-                aggregateId: $pid,
-                actorAccountId: null,
-                actorPersonId: $pid,
-                payload: ['personId' => $pid, 'status' => $online ? 'online' : 'offline', 'lastSeenAt' => $now],
-                targetPersonIds: null,
-                createdAt: $now,
-                ephemeral: true,
-            );
-            $this->redis->publish(self::REDIS_CHANNEL, json_encode($event->toArray(), JSON_THROW_ON_ERROR));
+            if ($shared) {
+                $this->publishPresence($orgId, $pid, $online ? 'online' : 'offline', $now);
+                if (!$this->sharesPresence($pid)) {
+                    // The person hid the status while this pulse was being published.
+                    $this->refreshPresenceVisibility($orgId, $pid);
+                }
+                return;
+            }
+            if ($previous !== null && $previous['shared']) {
+                $this->publishPresence($orgId, $pid, 'hidden', null);
+            }
+            $this->publishPresence($orgId, $pid, $online ? 'online' : 'offline', $now, [$pid]);
         } catch (Throwable) {
             // Presence failure must not crash API endpoints.
         }
     }
 
-    /**
-     * @param list<string> $personIds
-     * @return list<array{personId: string, status: string, lastSeenAt: ?string}>
-     */
-    public function getPresences(string $organizationId, array $personIds): array
+    /** Applies a changed privacy setting to the state others have already received. */
+    public function refreshPresenceVisibility(string $organizationId, string $personId): void
     {
         $orgId = self::assertUuid($organizationId, 'organizationId');
-        $clean = [];
-        foreach ($personIds as $id) {
-            $trim = trim($id);
-            if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $trim) === 1) {
-                $clean[] = strtolower($trim);
+        $pid = self::assertUuid($personId, 'personId');
+        $key = self::presenceKey($orgId, $pid);
+
+        try {
+            $shared = $this->sharesPresence($pid);
+            $state = $this->storedPresences($orgId, [$pid])[$pid];
+            $online = $state !== null && $state['status'] === 'online';
+            if ($online) {
+                $this->redis->setex($key, 60, json_encode(['shared' => $shared] + $state, JSON_THROW_ON_ERROR));
+            } elseif (!$shared) {
+                $this->redis->del([$key]);
+            }
+            if (!$shared) {
+                $this->publishPresence($orgId, $pid, 'hidden', null);
+            }
+            if ($online) {
+                $this->publishPresence($orgId, $pid, 'online', $state['lastSeenAt'], $shared ? null : [$pid]);
+            }
+        } catch (Throwable) {
+            // The next presence pulse repeats the check.
+        }
+    }
+
+    /**
+     * @param list<string> $personIds
+     * @param string|null $viewerPersonId The viewer always sees their own state.
+     * @return list<array{personId: string, status: string, lastSeenAt: ?string}>
+     */
+    public function getPresences(string $organizationId, array $personIds, ?string $viewerPersonId = null): array
+    {
+        $orgId = self::assertUuid($organizationId, 'organizationId');
+        $people = array_values(array_unique(array_map(
+            strtolower(...),
+            array_filter(array_map(trim(...), $personIds), self::isUuid(...)),
+        )));
+
+        $result = [];
+        foreach (array_chunk($people, self::PRESENCE_BATCH) as $batch) {
+            $viewer = $viewerPersonId === null ? [] : array_intersect($batch, [strtolower($viewerPersonId)]);
+            $visible = array_fill_keys([...$viewer, ...$this->authorizer->visiblePresence(array_values(array_diff($batch, $viewer)))], true);
+            try {
+                $states = $this->storedPresences($orgId, array_values(array_filter($batch, static fn(string $id): bool => isset($visible[$id]))));
+            } catch (Throwable) {
+                $states = [];
+            }
+            foreach ($batch as $pid) {
+                $result[] = [
+                    'personId' => $pid,
+                    'status' => isset($visible[$pid]) ? ($states[$pid]['status'] ?? 'offline') : 'hidden',
+                    'lastSeenAt' => $states[$pid]['lastSeenAt'] ?? null,
+                ];
             }
         }
-        $clean = array_values(array_unique(array_slice($clean, 0, 100)));
-        if ($clean === []) {
+        return $result;
+    }
+
+    private function sharesPresence(string $personId): bool
+    {
+        return $this->authorizer->visiblePresence([$personId]) === [$personId];
+    }
+
+    private static function presenceKey(string $organizationId, string $personId): string
+    {
+        return sprintf('presence:org:%s:person:%s', $organizationId, $personId);
+    }
+
+    /**
+     * @param list<string> $personIds
+     * @return array<string,array{status:'online'|'offline',lastSeenAt:?string,clientInstanceId:?string,shared:bool}|null>
+     */
+    private function storedPresences(string $organizationId, array $personIds): array
+    {
+        if ($personIds === []) {
             return [];
         }
+        /** @var list<mixed> $values */
+        $values = array_values($this->redis->mget(array_map(
+            static fn(string $id): string => self::presenceKey($organizationId, $id),
+            $personIds,
+        )));
+        $states = [];
+        foreach ($personIds as $index => $personId) {
+            $raw = $values[$index] ?? null;
+            $state = is_string($raw) ? json_decode($raw, true) : null;
+            $lastSeenAt = is_array($state) ? $state['lastSeenAt'] ?? null : null;
+            $client = is_array($state) ? $state['clientInstanceId'] ?? null : null;
+            $states[$personId] = is_array($state) ? [
+                'status' => ($state['status'] ?? null) === 'online' ? 'online' : 'offline',
+                'lastSeenAt' => is_string($lastSeenAt) ? $lastSeenAt : null,
+                'clientInstanceId' => is_string($client) ? $client : null,
+                // States stored by the previous release have already been shown to the organization.
+                'shared' => ($state['shared'] ?? true) !== false,
+            ] : null;
+        }
+        return $states;
+    }
 
-        $keys = array_map(
-            static fn(string $pid): string => sprintf('presence:org:%s:person:%s', $orgId, $pid),
-            $clean,
+    /**
+     * @param 'online'|'offline'|'hidden' $status
+     * @param list<string>|null $targetPersonIds
+     */
+    private function publishPresence(
+        string $organizationId,
+        string $personId,
+        string $status,
+        ?string $lastSeenAt,
+        ?array $targetPersonIds = null,
+    ): void {
+        $event = new RealtimeEvent(
+            seq: 0,
+            eventId: 'ephemeral-presence-' . bin2hex(random_bytes(6)),
+            organizationId: $organizationId,
+            channel: 'org:' . $organizationId,
+            eventType: 'presence.changed',
+            aggregateType: 'presence',
+            aggregateId: $personId,
+            actorAccountId: null,
+            actorPersonId: $personId,
+            payload: ['personId' => $personId, 'status' => $status, 'lastSeenAt' => $lastSeenAt],
+            targetPersonIds: $targetPersonIds,
+            createdAt: gmdate(DATE_ATOM),
+            ephemeral: true,
         );
-
-        /** @var list<mixed> $rawValues */
-        $rawValues = [];
-        try {
-            $rawValues = array_values($this->redis->mget($keys));
-        } catch (Throwable) {
-            $rawValues = [];
-        }
-
-        /** @var list<array{personId: string, status: string, lastSeenAt: ?string}> $result */
-        $result = [];
-        foreach ($clean as $idx => $pid) {
-            $status = 'offline';
-            $lastSeenAt = null;
-            $raw = $rawValues[$idx] ?? null;
-            if (is_string($raw)) {
-                $decoded = json_decode($raw, true);
-                if (is_array($decoded)) {
-                    $status = ($decoded['status'] ?? '') === 'online' ? 'online' : 'offline';
-                    $rawLastSeen = $decoded['lastSeenAt'] ?? null;
-                    $lastSeenAt = is_string($rawLastSeen) ? $rawLastSeen : null;
-                }
-            }
-            $result[] = [
-                'personId' => $pid,
-                'status' => $status,
-                'lastSeenAt' => $lastSeenAt,
-            ];
-        }
-
-        return $result;
+        $this->redis->publish(self::REDIS_CHANNEL, json_encode($event->toArray(), JSON_THROW_ON_ERROR));
     }
 
     public function setTyping(

@@ -11,6 +11,7 @@ use App\Core\Security\Application\SecurityAuditCommand;
 use App\Core\Security\Application\SecurityAuditService;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use DomainException;
+use RuntimeException;
 
 final readonly class AccountSettingsService
 {
@@ -20,6 +21,8 @@ final readonly class AccountSettingsService
         private SecurityAuditService $audit,
         private ConnectionInterface $db,
         private PrivacyResourceUsePolicy $privacy,
+        /** @var list<AccountSettingsObserver> */
+        private array $observers = [],
     ) {}
 
     public function get(string $accountId): AccountSettings
@@ -34,12 +37,36 @@ final readonly class AccountSettingsService
         );
     }
 
+    /**
+     * People who turned a boolean setting on. A setting that is restricted or cannot be read counts as off.
+     *
+     * @param list<string> $personIds
+     * @return list<string>
+     */
+    public function peopleWithEnabled(string $path, array $personIds): array
+    {
+        $accounts = [];
+        foreach ($this->repository->findForPeople($personIds) as $personId => $stored) {
+            try {
+                $settings = $this->registry->effective($stored->settings, $stored->schemaVersion);
+            } catch (RuntimeException) {
+                continue;
+            }
+            if ((SettingsSchemaRegistry::flatten($settings)[$path] ?? null) === true) {
+                $accounts[$stored->accountId] = $personId;
+            }
+        }
+        return array_values($this->privacy->allowedResources($accounts, 'core.account_settings', 'preferences'));
+    }
+
     /** @param array<string, mixed> $patch */
     public function patch(string $accountId, array $patch, ClientContext $context): AccountSettings
     {
         $this->assertAllowed($accountId);
         $patch = $this->registry->validatePatch($patch);
-        return $this->db->transaction(function () use ($accountId, $patch, $context): AccountSettings {
+        /** @var list<string> $changedPaths */
+        $changedPaths = [];
+        $updated = $this->db->transaction(function () use ($accountId, $patch, $context, &$changedPaths): AccountSettings {
             $stored = $this->repository->findForUpdate($accountId);
             /** @var array<string, mixed> $storedSettings */
             $storedSettings = $stored?->settings ?? [];
@@ -67,6 +94,12 @@ final readonly class AccountSettingsService
                 $this->registry->schemaVersion(),
             );
         });
+        if ($changedPaths !== []) {
+            foreach ($this->observers as $observer) {
+                $observer->accountSettingsChanged($accountId, $changedPaths);
+            }
+        }
+        return $updated;
     }
 
     private function assertAllowed(string $accountId): void

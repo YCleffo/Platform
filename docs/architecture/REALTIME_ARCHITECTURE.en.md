@@ -41,6 +41,8 @@ Consumers of `subscribeUserEvents` share one subscription for the person in the 
 
 Typing and presence are delivered as short signals. The impulse `typing=true` is frequency-limited, and `typing=false` is not discarded by the limit: otherwise the indicator remains until the TTL expires. The server stores the flag in Redis for no more than 6 seconds. Message history and files are loaded via API with current permissions.
 
+Another person's status is available only while they keep `privacy.show_online_status` on: the [presence policy](PRESENCE.en.md) is checked on publication and on read, otherwise the status is `hidden`.
+
 Initial room data includes member presence. After reconnection the client reloads the room list and verifies access to the active room. It queries `GET /api/realtime/presence` in the current organization for participants missing from the fresh presence data, in batches of up to 100 unique UUIDs. Newer `presence.changed` events take precedence over an in-flight response. Changing the room, organization or session cancels the refresh.
 
 The `user:<personId>` channel delivers `chat.call.updated` when a call revision changes. Its payload contains `roomId`, `callId` and `revision`. The server verifies room visibility during replay. Clients fetch the authorized snapshot from `GET /api/chat/calls/{id}` and ignore older revisions. On subscription recovery they fetch `GET /api/chat/calls`. Only starting or joining a call returns a media ticket. LiveKit uses a separate connection for WebRTC negotiation.

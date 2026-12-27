@@ -165,15 +165,13 @@ final readonly class ChatRoomService
             }
         }
         $presences = [];
-        foreach ($this->realtime->getPresences($orgId, $peerIds) as $p) {
+        foreach ($this->realtime->getPresences($orgId, $peerIds, $personId) as $p) {
             $presences[$p['personId']] = $p;
         }
         foreach ($rows as &$r) {
             $rawPeer = $r['peerPersonId'] ?? null;
             $pid = is_string($rawPeer) ? $rawPeer : null;
-            $r['peerPresence'] = $pid !== null && isset($presences[$pid])
-                ? $presences[$pid]
-                : ($pid !== null ? ['personId' => $pid, 'status' => 'offline', 'lastSeenAt' => null] : null);
+            $r['peerPresence'] = $pid === null ? null : $presences[$pid];
         }
         unset($r);
 
@@ -230,12 +228,11 @@ final readonly class ChatRoomService
         )->queryAll();
 
         $presences = [];
-        foreach ($this->realtime->getPresences($orgId, array_map(static fn(array $m): string => (string) $m['personId'], $members)) as $p) {
+        foreach ($this->realtime->getPresences($orgId, array_map(static fn(array $m): string => (string) $m['personId'], $members), $personId) as $p) {
             $presences[$p['personId']] = $p;
         }
         foreach ($members as &$m) {
-            $pid = (string) $m['personId'];
-            $m['presence'] = $presences[$pid] ?? ['personId' => $pid, 'status' => 'offline', 'lastSeenAt' => null];
+            $m['presence'] = $presences[(string) $m['personId']];
         }
         unset($m);
 

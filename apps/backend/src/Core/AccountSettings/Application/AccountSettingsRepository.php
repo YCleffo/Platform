@@ -8,6 +8,12 @@ interface AccountSettingsRepository
 {
     public function find(string $accountId): ?StoredAccountSettings;
 
+    /**
+     * @param list<string> $personIds
+     * @return array<string,StoredAccountSettings> Settings that people have changed, by person ID.
+     */
+    public function findForPeople(array $personIds): array;
+
     /** Locks the owning account row so lazy creation is race-safe. */
     public function findForUpdate(string $accountId): ?StoredAccountSettings;
 
