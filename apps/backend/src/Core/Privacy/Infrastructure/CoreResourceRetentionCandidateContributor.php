@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace App\Core\Privacy\Infrastructure;
 
+use App\Core\Privacy\Application\PagedRetentionCandidateContributor;
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
-use App\Core\Privacy\Application\RetentionCandidateContributor;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
 use App\Core\Privacy\Domain\RetentionCandidate;
+use App\Core\Privacy\Domain\RetentionCursor;
 use DateTimeImmutable;
 use DomainException;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Bounded Core resource adapter. An absent lifecycle event never becomes an invented trigger. */
-final readonly class CoreResourceRetentionCandidateContributor implements RetentionCandidateContributor
+final readonly class CoreResourceRetentionCandidateContributor implements PagedRetentionCandidateContributor
 {
     private const CATEGORIES = [
         'core.person_contact' => 'identity',
@@ -56,7 +57,7 @@ final readonly class CoreResourceRetentionCandidateContributor implements Retent
             && in_array(self::CATEGORIES[$this->resourceType], $purpose->dataCategories, true);
     }
 
-    public function candidates(int $limit, ?string $subjectPersonId = null): iterable
+    public function candidates(int $limit, ?string $subjectPersonId = null, ?RetentionCursor $after = null): iterable
     {
         if ($limit < 1) {
             return [];
@@ -67,6 +68,7 @@ final readonly class CoreResourceRetentionCandidateContributor implements Retent
                     p.archived_at::text AS lifecycle_at
                 FROM core.person_contacts c JOIN core.persons p ON p.id = c.person_id
                 WHERE (CAST(:subject AS uuid) IS NULL OR c.person_id = CAST(:subject AS uuid))
+                    AND (CAST(:after AS uuid) IS NULL OR c.id >= CAST(:after AS uuid))
                 ORDER BY c.id LIMIT :limit
                 SQL,
             'core.account_settings' => <<<'SQL'
@@ -75,6 +77,7 @@ final readonly class CoreResourceRetentionCandidateContributor implements Retent
                 FROM core.account_settings s JOIN core.accounts a ON a.id = s.account_id
                 WHERE a.account_type = 'human' AND a.person_id IS NOT NULL
                     AND (CAST(:subject AS uuid) IS NULL OR a.person_id = CAST(:subject AS uuid))
+                    AND (CAST(:after AS uuid) IS NULL OR s.account_id >= CAST(:after AS uuid))
                 ORDER BY s.account_id LIMIT :limit
                 SQL,
             'core.organization_membership' => <<<'SQL'
@@ -82,6 +85,7 @@ final readonly class CoreResourceRetentionCandidateContributor implements Retent
                     m.left_at::text AS lifecycle_at
                 FROM core.organization_memberships m
                 WHERE (CAST(:subject AS uuid) IS NULL OR m.person_id = CAST(:subject AS uuid))
+                    AND (CAST(:after AS uuid) IS NULL OR m.id >= CAST(:after AS uuid))
                 ORDER BY m.id LIMIT :limit
                 SQL,
             'core.person' => <<<'SQL'
@@ -89,6 +93,7 @@ final readonly class CoreResourceRetentionCandidateContributor implements Retent
                     p.archived_at::text AS lifecycle_at
                 FROM core.persons p
                 WHERE (CAST(:subject AS uuid) IS NULL OR p.id = CAST(:subject AS uuid))
+                    AND (CAST(:after AS uuid) IS NULL OR p.id >= CAST(:after AS uuid))
                 ORDER BY p.id LIMIT :limit
                 SQL,
             'core.human_account' => <<<'SQL'
@@ -97,16 +102,21 @@ final readonly class CoreResourceRetentionCandidateContributor implements Retent
                 FROM core.accounts a
                 WHERE a.account_type = 'human' AND a.person_id IS NOT NULL
                     AND (CAST(:subject AS uuid) IS NULL OR a.person_id = CAST(:subject AS uuid))
+                    AND (CAST(:after AS uuid) IS NULL OR a.id >= CAST(:after AS uuid))
                 ORDER BY a.id LIMIT :limit
                 SQL,
         };
         $rows = $this->db->createCommand(
             $sql,
-            [':subject' => $subjectPersonId, ':limit' => $limit],
+            [':subject' => $subjectPersonId, ':after' => $after?->resourceId, ':limit' => $limit + (int) ($after !== null)],
         )->queryAll();
         $result = [];
+        $purposes = $this->purposes->retentionCodes();
         foreach ($rows as $row) {
-            foreach ($this->purposes->codes() as $purposeCode) {
+            foreach ($purposes as $purposeCode) {
+                if ($after?->covers((string) $row['resource_id'], $purposeCode)) {
+                    continue;
+                }
                 if (!$this->supportsPurpose($purposeCode)) {
                     continue;
                 }

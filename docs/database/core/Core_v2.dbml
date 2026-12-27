@@ -1012,6 +1012,16 @@ Table core.privacy_retention_decisions {
     Note: 'chk_privacy_retention_codes: CHECK (resource_type::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text AND purpose_code::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text AND policy_code::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text AND trigger_code::text ~ \'^[a-z0-9]+([._-][a-z0-9]+)*$\'::text AND (decision_code::text = ANY (ARRAY[\'retain\'::character varying, \'not_yet_eligible\'::character varying, \'eligible_delete\'::character varying, \'eligible_anonymize\'::character varying, \'eligible_pseudonymize\'::character varying, \'eligible_custom\'::character varying, \'blocked_by_legal_hold\'::character varying, \'blocked_by_active_basis\'::character varying, \'blocked_by_missing_policy\'::character varying, \'blocked_by_unknown_basis\'::character varying, \'blocked_by_dependency\'::character varying]::text[])))\nprivacy_retention_decisions_decision_code_not_null: NOT NULL decision_code\nprivacy_retention_decisions_evaluated_at_not_null: NOT NULL evaluated_at\nprivacy_retention_decisions_evaluator_version_not_null: NOT NULL evaluator_version\nprivacy_retention_decisions_id_not_null: NOT NULL id\nprivacy_retention_decisions_legal_hold_id_fkey: FOREIGN KEY (legal_hold_id) REFERENCES core.privacy_legal_holds(id) ON DELETE RESTRICT\nprivacy_retention_decisions_policy_code_not_null: NOT NULL policy_code\nprivacy_retention_decisions_purpose_code_not_null: NOT NULL purpose_code\nprivacy_retention_decisions_resource_id_not_null: NOT NULL resource_id\nprivacy_retention_decisions_resource_type_not_null: NOT NULL resource_type\nprivacy_retention_decisions_source_request_id_fkey: FOREIGN KEY (source_request_id) REFERENCES core.data_subject_requests(id) ON DELETE RESTRICT\nprivacy_retention_decisions_subject_person_id_fkey: FOREIGN KEY (subject_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT\nprivacy_retention_decisions_subject_person_id_not_null: NOT NULL subject_person_id\nprivacy_retention_decisions_trigger_code_not_null: NOT NULL trigger_code\nCREATE INDEX idx_privacy_retention_resource ON core.privacy_retention_decisions USING btree (resource_type, resource_id, evaluated_at DESC)\nCREATE INDEX idx_privacy_retention_subject ON core.privacy_retention_decisions USING btree (subject_person_id, evaluated_at DESC)\nCREATE TRIGGER trg_privacy_retention_decision_protect BEFORE DELETE OR UPDATE ON core.privacy_retention_decisions FOR EACH ROW EXECUTE FUNCTION core.protect_privacy_retention_decision()'
 }
 
+Table core.privacy_retention_scan {
+    singleton boolean [pk, not null, default: `true`]
+    through_id uuid [null]
+    subject_id uuid [null]
+    contributor_code "character varying(120)" [null]
+    resource_id uuid [null]
+    purpose_code "character varying(120)" [null]
+    Note: 'chk_retention_scan_position: CHECK (num_nonnulls(contributor_code, resource_id, purpose_code) = ANY (ARRAY[0, 3]))\nchk_retention_scan_range: CHECK (through_id IS NULL AND subject_id IS NULL AND contributor_code IS NULL OR through_id IS NOT NULL AND subject_id IS NOT NULL AND subject_id <= through_id)\nprivacy_retention_scan_singleton_check: CHECK (singleton)\nprivacy_retention_scan_singleton_not_null: NOT NULL singleton'
+}
+
 Table core.role_permissions {
     role_id uuid [not null]
     permission_id uuid [not null]

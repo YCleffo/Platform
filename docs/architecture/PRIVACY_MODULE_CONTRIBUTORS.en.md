@@ -8,7 +8,7 @@ Module — personal data owner — registers categories, objectives, and storage
 | --- | --- |
 | `PersonalDataContributor` / `personalDataContributors` | Only export permitted subject fields in a stable order within limits |
 | `PersonalDataCorrectionContributor` / `personalDataCorrectionContributors` | Verify ownership and list of fields, trigger canonical domain change, return ID and path of modified fields |
-| `RetentionCandidateContributor` / `retentionCandidateContributors` | List resources and all applicable targets with event start time stamps |
+| `PagedRetentionCandidateContributor` / `retentionCandidateContributors` | Extend `RetentionCandidateContributor` for scheduled evaluation. For one subject, order by resource UUID then purpose code (byte order), and resume strictly after the supplied pair even if the resource disappeared. Return all applicable purposes with their trigger times within the limit. |
 | `LawfulProcessingBasisContributor` / `lawfulProcessingBasisContributors` | Confirm the active basis; save data for unknown basis |
 | `ProcessingRestrictionContributor` / `processingRestrictionContributors` | Repeatedly apply the block ID restriction, keeping the main block in Core |
 | `PersonalDataErasureHandler` | Perform only the declared action on the own resource type and align the repetition by element ID |

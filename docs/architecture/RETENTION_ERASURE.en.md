@@ -12,7 +12,9 @@ Policy defines an action and a explicit unit `calendar_days`, `working_days`, `h
 
 `RetentionEvaluator` checks the goal, policy, counting event, duration, destruction prohibition, basis, dependencies and action. Consent is granted based on the current statement without a sign of previous record; other bases require the provider to provide up-to-date evidence. An unknown state blocks destruction. If at least one applicable goal requires storage, the physical resource remains intact.
 
-`RetentionDecisionService` serializes the assessment by resource and writes the minimum immutable record. `privacy/retention/evaluate --limit=100` only outputs counters and does not delete data.
+`RetentionDecisionService` serializes decisions for each resource and records only changes. The scheduler and `privacy/retention/evaluate --limit=100` share a transactional position in `core.privacy_retention_scan`. A run inspects at most the specified number of subjects and evaluates at most that many candidates. The command prints counters and `Pass complete`. An empty page with `no` means there are still subjects to inspect. No resources are deleted.
+
+A pass has an upper subject UUID bound. Continuation within a subject uses contributor code, resource UUID and purpose code. UUIDs order the scan, not commits. After `yes`, the next run starts from the beginning to include late commits and policy changes. A failed transaction does not advance the position. Case planning always checks the subject independently of this scan.
 
 ## Processing blockings and destruction prohibitions
 

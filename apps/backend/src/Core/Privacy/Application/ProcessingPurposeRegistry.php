@@ -39,6 +39,14 @@ final class ProcessingPurposeRegistry
         return $this->definitions[$code] ?? null;
     }
 
+    /** @return list<string> Stable scan order independent of configuration order. */
+    public function retentionCodes(): array
+    {
+        $codes = $this->codes();
+        sort($codes, SORT_STRING);
+        return $codes;
+    }
+
     /** @return list<string> */
     public function codes(): array
     {

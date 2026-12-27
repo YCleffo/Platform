@@ -19716,6 +19716,185 @@
     },
     {
       "rls": false,
+      "name": "privacy_retention_scan",
+      "schema": "core",
+      "columns": [
+        {
+          "name": "singleton",
+          "type": "boolean",
+          "comment": null,
+          "default": "true",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "bool",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "through_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "subject_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "contributor_code",
+          "type": "character varying(120)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "resource_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "purpose_code",
+          "type": "character varying(120)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "singleton"
+          ],
+          "name": "privacy_retention_scan_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX privacy_retention_scan_pkey ON core.privacy_retention_scan USING btree (singleton)",
+          "attribute_count": 1
+        }
+      ],
+      "policies": [],
+      "triggers": [],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "c",
+          "name": "chk_retention_scan_position",
+          "columns": [
+            "contributor_code",
+            "resource_id",
+            "purpose_code"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (num_nonnulls(contributor_code, resource_id, purpose_code) = ANY (ARRAY[0, 3]))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "chk_retention_scan_range",
+          "columns": [
+            "through_id",
+            "subject_id",
+            "contributor_code"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (through_id IS NULL AND subject_id IS NULL AND contributor_code IS NULL OR through_id IS NOT NULL AND subject_id IS NOT NULL AND subject_id <= through_id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "privacy_retention_scan_pkey",
+          "columns": [
+            "singleton"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (singleton)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "privacy_retention_scan_singleton_check",
+          "columns": [
+            "singleton"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (singleton)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "privacy_retention_scan_singleton_not_null",
+          "columns": [
+            "singleton"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL singleton",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
       "name": "role_permissions",
       "schema": "core",
       "columns": [
@@ -22506,7 +22685,8 @@
     "039_personal_registration_name.sql",
     "040_collection_notice_documents.sql",
     "041_subject_erasure_receipt.sql",
-    "042_privacy_evidence_lifecycle.sql"
+    "042_privacy_evidence_lifecycle.sql",
+    "043_retention_scan.sql"
   ],
   "migration_sources": [
     {
@@ -22676,6 +22856,10 @@
     {
       "path": "apps/backend/migrations/sql/042_privacy_evidence_lifecycle.sql",
       "sha256": "a3036bfa635ac3f25dae6e9b7632d5414bbb900419fd08bbe5801256ceb00185"
+    },
+    {
+      "path": "apps/backend/migrations/sql/043_retention_scan.sql",
+      "sha256": "a3290ffbc3acff0d8ad9163aeb30e5000fb83c7ff13e64c9150fbd1b1a3ef0b2"
     }
   ]
 }

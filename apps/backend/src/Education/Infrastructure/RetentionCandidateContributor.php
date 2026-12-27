@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
+use App\Core\Privacy\Application\PagedRetentionCandidateContributor;
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
 use App\Core\Privacy\Application\RetentionResourceInventory as Contributor;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
 use App\Core\Privacy\Domain\RetentionCandidate;
+use App\Core\Privacy\Domain\RetentionCursor;
 use App\Education\Application\Input;
 use App\Notifications\Application\NotificationPrivacy;
 use DateTimeImmutable;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Enumerates the optional Education workspace as one subject-owned resource. */
-final readonly class RetentionCandidateContributor implements Contributor
+final readonly class RetentionCandidateContributor implements Contributor, PagedRetentionCandidateContributor
 {
     public const array NOTIFICATION_CATEGORIES = ['homework', 'assessment', 'activity', 'schedule', 'family'];
 
@@ -53,7 +55,7 @@ final readonly class RetentionCandidateContributor implements Contributor
             && $this->policies->get($purpose->retentionPolicyCode) !== null;
     }
 
-    public function candidates(int $limit, ?string $subjectPersonId = null): iterable
+    public function candidates(int $limit, ?string $subjectPersonId = null, ?RetentionCursor $after = null): iterable
     {
         if ($limit < 1) {
             return [];
@@ -64,8 +66,12 @@ final readonly class RetentionCandidateContributor implements Contributor
         }
         $subjects = $subject === null ? $this->subjects($limit) : [$subject];
         $result = [];
+        $purposes = $this->purposes->retentionCodes();
         foreach ($subjects as $personId) {
-            foreach ($this->purposes->codes() as $purposeCode) {
+            foreach ($purposes as $purposeCode) {
+                if ($after?->covers($personId, $purposeCode)) {
+                    continue;
+                }
                 if (!$this->supportsPurpose($purposeCode)) {
                     continue;
                 }

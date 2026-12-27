@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Core\Privacy\Infrastructure;
 
+use App\Core\Privacy\Application\PagedRetentionCandidateContributor;
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
 use App\Core\Privacy\Application\RetentionResourceInventory;
 use App\Core\Privacy\Domain\RetentionCandidate;
+use App\Core\Privacy\Domain\RetentionCursor;
 use DateTimeImmutable;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** For modules whose entire subject-owned resource is identified by the person ID. */
-abstract readonly class SubjectRetention implements RetentionResourceInventory
+abstract readonly class SubjectRetention implements RetentionResourceInventory, PagedRetentionCandidateContributor
 {
     public function __construct(
         protected ConnectionInterface $db,
@@ -40,17 +42,20 @@ abstract readonly class SubjectRetention implements RetentionResourceInventory
             && $this->policies->get($purpose->retentionPolicyCode) !== null;
     }
 
-    public function candidates(int $limit, ?string $subjectPersonId = null): iterable
+    public function candidates(int $limit, ?string $subjectPersonId = null, ?RetentionCursor $after = null): iterable
     {
         if ($limit < 1) {
             return;
         }
-        $purposes = array_filter($this->purposes->codes(), $this->supportsPurpose(...));
+        $purposes = array_filter($this->purposes->retentionCodes(), $this->supportsPurpose(...));
         if ($purposes === []) {
             return;
         }
         foreach ($this->subjects($limit, $subjectPersonId) as $subject) {
             foreach ($purposes as $purposeCode) {
+                if ($after?->covers($subject, $purposeCode)) {
+                    continue;
+                }
                 $purpose = $this->purposes->get($purposeCode);
                 $policy = $purpose === null ? null : $this->policies->get($purpose->retentionPolicyCode);
                 if ($policy === null) {

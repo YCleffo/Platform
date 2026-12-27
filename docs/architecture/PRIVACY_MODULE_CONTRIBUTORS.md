@@ -8,7 +8,7 @@
 | --- | --- |
 | `PersonalDataContributor` / `personalDataContributors` | Выгрузить только разрешённые поля субъекта в стабильном порядке и пределах лимитов |
 | `PersonalDataCorrectionContributor` / `personalDataCorrectionContributors` | Проверить владение и список полей, вызвать каноническое доменное изменение, вернуть ID и пути изменённых полей |
-| `RetentionCandidateContributor` / `retentionCandidateContributors` | Перечислить ресурсы и все применимые цели с временными метками события начала отсчёта |
+| `PagedRetentionCandidateContributor` / `retentionCandidateContributors` | Расширить `RetentionCandidateContributor` для планировщика. Для одного человека перечислять ресурсы по UUID и целям в порядке кодов (побайтово). Продолжать строго после переданной пары, даже если ресурс исчез. В пределах лимита возвращать все применимые цели со временем начала отсчёта. |
 | `LawfulProcessingBasisContributor` / `lawfulProcessingBasisContributors` | Подтвердить действующее основание; при неизвестном основании сохранить данные |
 | `ProcessingRestrictionContributor` / `processingRestrictionContributors` | Повторяемо применить ограничение по ID блока, сохраняя основной блок в Core |
 | `PersonalDataErasureHandler` | Выполнить только заявленное действие над собственным типом ресурса и согласовать повтор по ID элемента |

@@ -39,6 +39,7 @@ final class RetentionEvaluateCommand extends Command
             return Command::FAILURE;
         }
         $output->writeln('Candidates evaluated: ' . $report['candidates']);
+        $output->writeln('Pass complete: ' . ($report['complete'] ? 'yes' : 'no'));
         foreach ($report['counts'] as $code => $count) {
             $output->writeln($code . ': ' . $count);
         }

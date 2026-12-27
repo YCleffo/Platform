@@ -9,11 +9,13 @@ use App\Core\Privacy\Application\PagedPersonalDataContributor;
 use App\Core\Privacy\Application\PersonalDataErasureHandler;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Privacy\Application\PersonalDataSection;
+use App\Core\Privacy\Application\PagedRetentionCandidateContributor;
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
 use App\Core\Privacy\Application\ProcessingRestrictionContributor;
 use App\Core\Privacy\Application\RetentionResourceInventory;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
 use App\Core\Privacy\Domain\RetentionCandidate;
+use App\Core\Privacy\Domain\RetentionCursor;
 use DateTimeImmutable;
 use DomainException;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -24,6 +26,7 @@ final readonly class MafiaPrivacy implements
     PagedPersonalDataContributor,
     PersonalDataErasureHandler,
     RetentionResourceInventory,
+    PagedRetentionCandidateContributor,
     ProcessingRestrictionContributor
 {
     public const RESOURCE = 'activity.mafia';
@@ -117,7 +120,7 @@ final readonly class MafiaPrivacy implements
             && $this->policies->get($purpose->retentionPolicyCode) !== null;
     }
 
-    public function candidates(int $limit, ?string $subjectPersonId = null): iterable
+    public function candidates(int $limit, ?string $subjectPersonId = null, ?RetentionCursor $after = null): iterable
     {
         if ($limit < 1 || !$this->isInstalled()) {
             return;
@@ -137,8 +140,12 @@ final readonly class MafiaPrivacy implements
             WHERE CAST(:subject AS uuid) IS NULL OR person_id = CAST(:subject AS uuid)
             GROUP BY person_id ORDER BY person_id LIMIT :limit
             SQL, [':subject' => $subjectPersonId, ':limit' => $limit])->queryAll();
+        $purposes = $this->purposes->retentionCodes();
         foreach ($rows as $row) {
-            foreach ($this->purposes->codes() as $purposeCode) {
+            foreach ($purposes as $purposeCode) {
+                if ($after?->covers($row['person_id'], $purposeCode)) {
+                    continue;
+                }
                 $purpose = $this->purposes->get($purposeCode);
                 if ($purpose === null || !$this->supportsPurpose($purposeCode)) {
                     continue;

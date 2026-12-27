@@ -6,6 +6,7 @@ namespace App\Core\Privacy\Application;
 
 use App\Core\Privacy\Domain\MachineCode;
 use App\Core\Privacy\Domain\RetentionCandidate;
+use App\Core\Privacy\Domain\RetentionCursor;
 use DomainException;
 
 final readonly class RetentionCandidateContributorRegistry
@@ -30,17 +31,52 @@ final readonly class RetentionCandidateContributorRegistry
     /** @return list<RetentionCandidate> */
     public function collect(int $limit, ?string $subjectPersonId = null): array
     {
+        return $this->enumerate($limit, $subjectPersonId, false, null);
+    }
+
+    /** @return list<RetentionCandidate> */
+    public function page(int $limit, string $subjectPersonId, ?RetentionCursor $after): array
+    {
+        return $this->enumerate($limit, $subjectPersonId, true, $after);
+    }
+
+    /** @return list<RetentionCandidate> */
+    private function enumerate(int $limit, ?string $subjectPersonId, bool $paged, ?RetentionCursor $after): array
+    {
         if ($limit < 1 || $limit > 1001) {
             throw new DomainException('Retention batch must be between 1 and 1001.');
         }
         $result = [];
-        foreach ($this->contributors as $contributor) {
-            foreach ($contributor->candidates($limit - count($result), $subjectPersonId) as $candidate) {
+        $contributors = $this->contributors;
+        if ($paged) {
+            ksort($contributors, SORT_STRING);
+        }
+        foreach ($contributors as $contributor) {
+            if ($after !== null && strcmp($contributor->code(), $after->contributorCode) < 0) {
+                continue;
+            }
+            $position = $contributor->code() === $after?->contributorCode ? $after : null;
+            $remaining = $limit - count($result);
+            if ($paged) {
+                if (!$contributor instanceof PagedRetentionCandidateContributor) {
+                    throw new DomainException('Scheduled retention requires ordered contributors.');
+                }
+                $items = $contributor->candidates($remaining, $subjectPersonId, $position);
+            } else {
+                $items = $contributor->candidates($remaining, $subjectPersonId);
+            }
+            foreach ($items as $candidate) {
                 /** @var mixed $candidate */
                 if (!$candidate instanceof RetentionCandidate || $candidate->contributorCode !== $contributor->code()
                     || !$contributor->supportsPurpose($candidate->purposeCode)
                     || ($subjectPersonId !== null && $candidate->subjectPersonId !== $subjectPersonId)) {
                     throw new DomainException('Invalid retention candidate contributor output.');
+                }
+                if ($paged) {
+                    if ($position?->covers($candidate->resourceId, $candidate->purposeCode)) {
+                        throw new DomainException('Unordered retention candidates.');
+                    }
+                    $position = new RetentionCursor($candidate->contributorCode, $candidate->resourceId, $candidate->purposeCode);
                 }
                 $result[] = $candidate;
                 if (count($result) === $limit) {

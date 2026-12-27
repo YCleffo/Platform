@@ -33,6 +33,9 @@ final class TestReset
             $db->createCommand('DELETE FROM core.organizations')->execute();
             $db->createCommand('DELETE FROM core.privacy_cleanup_runs')->execute();
 
+            $db->createCommand('UPDATE core.privacy_retention_scan SET through_id = NULL, subject_id = NULL,
+                contributor_code = NULL, resource_id = NULL, purpose_code = NULL')->execute();
+
             // Isolated test reset may discard consent history; production writes cannot.
             $db->createCommand('TRUNCATE core.privacy_incident_events, core.privacy_incident_subject_scope, core.privacy_incident_categories, core.privacy_incidents, core.privacy_distribution_consents, core.privacy_legal_destruction_signatures, core.privacy_legal_destruction_packages, core.privacy_destruction_evidence, core.privacy_erasure_item_purposes, core.privacy_erasure_items, core.privacy_erasure_cases, core.privacy_retention_decisions, core.privacy_legal_holds, core.data_subject_request_executions, core.privacy_processing_blocks, core.data_subject_request_events, core.data_subject_request_deadlines, core.data_subject_requests, core.privacy_consents, core.legal_representation_scopes, core.legal_representations')->execute();
 
