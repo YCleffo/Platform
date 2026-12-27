@@ -1,0 +1,189 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ControlPlane\Tests\Integration;
+
+use ControlPlane\Payment\Application\ReceiveYooKassaWebhook;
+use ControlPlane\Payment\Provider\PaymentProviderException;
+use ControlPlane\Payment\Provider\ProviderAccountLocator;
+use ControlPlane\Payment\Provider\ProviderRefund;
+use ControlPlane\Tests\Support\FakePaymentProviderGateway;
+use ControlPlane\Tests\Support\FakeRefundProviderGateway;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+
+final class CloseMissingRefundTest extends RefundTestCase
+{
+    /** @return array{string,string,string,string,string,string,string} */
+    private function request(bool $expired = true): array
+    {
+        [$owner, $account, $payment, , $line, , $reference] = $this->succeededRefundablePayment('missing');
+        $id = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'missing-refund', $this->uuid())['id'];
+        $operator = $this->integrationOperator('payment')->id();
+        $this->connection->executeStatement("UPDATE commercial.refunds SET review_status='approved', reviewed_by=?,
+            reviewed_at=clock_timestamp()-?::interval, last_error_code='refund_manual_review' WHERE id=?",
+            [$operator, $expired ? '25 hours' : '23 hours', $id]);
+        return [$id, $operator, $reference, $owner, $account, $payment, $line];
+    }
+
+    public function testAbsenceMustBeCheckedAgainAndOnlyTheOriginalReservationIsReleasedOnce(): void
+    {
+        [$id, $actor, $reference, $owner, $account, $payment, $line] = $this->request();
+        $gateway = new FakeRefundProviderGateway();
+        $service = $this->refundSubmission($gateway);
+        $other = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'different-refund', $this->uuid())['id'];
+        $this->approveRefund($other);
+        $completed = new ProviderRefund('other', $reference, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $other);
+        $service->processAuthoritative($other, $completed, $this->uuid());
+        foreach ([
+            [],
+            [new ProviderRefund('other', $reference, 'succeeded', 500, 'RUB', new \DateTimeImmutable(), $other)],
+            [new ProviderRefund('other', $reference, 'succeeded', 1000, 'USD', new \DateTimeImmutable(), $other)],
+            [new ProviderRefund('other', $reference, 'pending', 1000, 'RUB', null, $other)],
+            [$completed, new ProviderRefund('foreign', $reference, 'pending', 1000, 'RUB', null)],
+            [$completed, new ProviderRefund('match', $reference, 'pending', 1000, 'RUB', null, $id)],
+        ] as $history) {
+            $gateway->refunds = array_column($history, null, 'id');
+            try {
+                $service->closeMissing($actor, $id, $this->uuid());
+                self::fail('Discrepancies must preserve the reservation.');
+            } catch (\DomainException) {
+                self::assertSame(0, $this->paymentReader()->get($owner, $account, $payment)['refundable_minor']);
+            }
+        }
+        $gateway->refunds = ['other' => $completed];
+        $expected = ['id' => $id, 'status' => 'canceled'];
+        self::assertSame($expected, $service->closeMissing($actor, $id, $this->uuid()));
+        self::assertSame($expected, $this->refundSubmission($gateway)->closeMissing($actor, $id, $this->uuid()));
+        self::assertSame(7, $gateway->listCalls);
+        self::assertSame([], $gateway->createCalls);
+        self::assertSame(1000, $this->paymentReader()->get($owner, $account, $payment)['refundable_minor']);
+        self::assertSame('succeeded', $this->refundReader()->one($owner, $account, $other)['status']);
+        self::assertSame(1, $this->connection->fetchOne("SELECT count(*) FROM commercial.audit_events
+            WHERE resource_id=? AND action='refund.canceled' AND actor_id=? AND metadata->>'failure_code'='provider_refund_not_found'", [$id, $actor]));
+        self::assertSame(1, $this->connection->fetchOne("SELECT count(*) FROM commercial.outbox_events
+            WHERE aggregate_id=? AND event_type='refund.canceled'", [$id]));
+    }
+
+    public function testConcurrentConfirmationClosesOnceAndNeverSubmitsTheReplacementItself(): void
+    {
+        [$id, $actor, , $owner, $account, $payment, $line] = $this->request();
+        $first = new FakeRefundProviderGateway();
+        $second = new FakeRefundProviderGateway();
+        $first->duringList = fn() => $this->refundSubmission($second)->closeMissing($actor, $id, $this->uuid());
+        self::assertSame(['id' => $id, 'status' => 'canceled'], $this->refundSubmission($first)->closeMissing($actor, $id, $this->uuid()));
+        self::assertSame(1, $first->listCalls);
+        self::assertSame(1, $second->listCalls);
+        self::assertSame(1, $this->connection->fetchOne("SELECT count(*) FROM commercial.outbox_events
+            WHERE aggregate_id=? AND event_type='refund.canceled'", [$id]));
+        self::assertSame([], $first->createCalls);
+        self::assertSame([], $second->createCalls);
+        $new = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'explicit-new-request', $this->uuid())['id'];
+        $this->approveRefund($new);
+        $gateway = new FakeRefundProviderGateway();
+        $this->refundSubmission($gateway)->submit($new, $this->uuid());
+        self::assertSame(1, $gateway->listCalls);
+        self::assertCount(1, $gateway->createCalls);
+        self::assertSame($new, $gateway->createCalls[0][1]->refundId);
+    }
+
+    /** @return iterable<string,array{string}> */
+    public static function refusals(): iterable
+    {
+        foreach (['requester', 'ordinary', 'too early', 'known reference', 'timeout', 'revoked during search', 'webhook during search'] as $case) {
+            yield $case => [$case];
+        }
+    }
+
+    #[DataProvider('refusals')]
+    public function testUnsafeClosureIsRefused(string $case): void
+    {
+        [$id, $actor, $reference, $owner, $account, $payment] = $this->request($case !== 'too early');
+        $gateway = new FakeRefundProviderGateway();
+        $service = $this->refundSubmission($gateway);
+        $provider = new ProviderRefund('bound', $reference, 'pending', 1000, 'RUB', null, $id);
+        if ($case === 'requester') {
+            $this->connection->executeStatement("INSERT INTO commercial.financial_operators (control_user_id,authorization_reference) VALUES (?, 'urn:test:also-operator')", [$owner]);
+            $actor = $owner;
+        } elseif ($case === 'ordinary') {
+            $actor = $owner;
+        } elseif ($case === 'known reference') {
+            $this->connection->executeStatement("UPDATE commercial.refunds SET provider_refund_id='known' WHERE id=?", [$id]);
+        } elseif ($case === 'timeout') {
+            $gateway->lookupFailure = PaymentProviderException::uncertain();
+        } elseif ($case === 'revoked during search') {
+            $gateway->duringList = fn() => $this->connection->executeStatement('UPDATE commercial.financial_operators SET revoked_at=now() WHERE control_user_id=?', [$actor]);
+        } elseif ($case === 'webhook during search') {
+            $gateway->duringList = fn() => $service->processAuthoritative($id, $provider, $this->uuid());
+        }
+        try {
+            $service->closeMissing($actor, $id, $this->uuid());
+            self::fail('An unverified refund must remain reserved.');
+        } catch (AccessDeniedException|\DomainException|PaymentProviderException $error) {
+            if (in_array($case, ['requester', 'ordinary', 'revoked during search'], true)) {
+                self::assertInstanceOf(AccessDeniedException::class, $error);
+            }
+        }
+        self::assertSame(in_array($case, ['timeout', 'revoked during search', 'webhook during search'], true) ? 1 : 0, $gateway->listCalls);
+        self::assertSame('pending', $this->refundReader()->one($owner, $account, $id)['status']);
+        self::assertSame(1000, $this->paymentReader()->get($owner, $account, $payment)['refundable_minor']);
+        self::assertSame([], $gateway->createCalls);
+    }
+
+    public function testLateVerifiedSuccessSurfacesAConflictAndBlocksASecondPayoutOnTheSamePayment(): void
+    {
+        [$id, $actor, $reference, $owner, $account, $payment, $line] = $this->request();
+        $gateway = new FakeRefundProviderGateway();
+        $service = $this->refundSubmission($gateway);
+        $service->closeMissing($actor, $id, $this->uuid());
+        $gateway->refunds['late'] = new ProviderRefund('late', $reference, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $id);
+        $webhook = new ReceiveYooKassaWebhook($this->connection, new ProviderAccountLocator($this->connection), new FakePaymentProviderGateway(), $this->authoritativeProcessor(), $gateway, $service);
+        $body = json_encode(['type' => 'notification', 'event' => 'refund.succeeded', 'object' => ['id' => 'late']], JSON_THROW_ON_ERROR);
+        for ($i = 0; $i < 2; ++$i) {
+            try {
+                $webhook->receive($body, 'application/json', $this->uuid());
+                self::fail('The contradiction cannot be acknowledged as settled.');
+            } catch (PaymentProviderException $failure) {
+                self::assertSame('provider_state_mismatch', $failure->errorCode);
+            }
+        }
+        self::assertSame(1, $this->connection->fetchOne("SELECT count(*) FROM commercial.audit_events
+            WHERE resource_id=? AND action='refund.late_provider_conflict'", [$id]));
+        self::assertSame('canceled', $this->refundReader()->one($owner, $account, $id)['status']);
+        $next = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'new-request', $this->uuid())['id'];
+        $this->approveRefund($next);
+        try {
+            $service->submit($next, $this->uuid());
+            self::fail('A conflicting refund must prevent another payout.');
+        } catch (\DomainException) {
+            self::assertSame([], $gateway->createCalls);
+            self::assertSame(2, $gateway->listCalls);
+        }
+    }
+
+    public function testReplacementDoesNotSendIfWebhookBindsItDuringTheFreshCheck(): void
+    {
+        [$id, $actor, $reference, $owner, $account, $payment, $line] = $this->request();
+        $gateway = new FakeRefundProviderGateway();
+        $service = $this->refundSubmission($gateway);
+        $service->closeMissing($actor, $id, $this->uuid());
+        $new = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'concurrent-new-request', $this->uuid())['id'];
+        $this->approveRefund($new);
+        $bound = new ProviderRefund('bound-during-check', $reference, 'pending', 1000, 'RUB', null, $new);
+        $gateway->duringList = fn() => $service->processAuthoritative($new, $bound, $this->uuid());
+        self::assertFalse($service->submit($new, $this->uuid()));
+        self::assertSame([], $gateway->createCalls);
+        self::assertSame('bound-during-check', $this->connection->fetchOne('SELECT provider_refund_id FROM commercial.refunds WHERE id=?', [$new]));
+    }
+}

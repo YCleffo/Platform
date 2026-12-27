@@ -24,10 +24,12 @@ final readonly class ApplyAuthoritativeRefund
             throw new \DomainException('Provider refund does not match the immutable local snapshot.');
         }
 
-        return $this->connection->transactional(function (Connection $connection) use ($refundId, $provider, $correlationId, $reviewer): bool {
+        $result = $this->connection->transactional(function (Connection $connection) use ($refundId, $provider, $correlationId, $reviewer): ?bool {
             if ($reviewer !== null && !FinancialOperator::isAuthorized($connection, $reviewer, lock: true)) {
                 throw new AccessDeniedException('Active financial operator authorization required.');
             }
+            // Match the lock order used for reservations, review and absence checks.
+            $connection->executeQuery('SELECT id FROM commercial.payments WHERE id=(SELECT payment_id FROM commercial.refunds WHERE id=?) FOR UPDATE', [$refundId]);
             $row = $connection->fetchAssociative('SELECT * FROM commercial.refunds WHERE id = ? FOR UPDATE', [$refundId]);
             if ($row === false || !in_array($row['review_status'], [null, 'approved'], true)) {
                 throw new \DomainException('Refund was not found.');
@@ -36,6 +38,18 @@ final readonly class ApplyAuthoritativeRefund
                 throw new \DomainException('Provider refund reference does not match local state.');
             }
             if (in_array($row['status'], ['succeeded', 'canceled'], true)) {
+                if ($row['status'] === 'canceled' && $row['last_error_code'] === RefundHistory::MISSING
+                    && $provider->status === 'succeeded' && $provider->localRefundId === $row['id']) {
+                    $connection->executeStatement(<<<'SQL'
+INSERT INTO commercial.audit_events (actor_type,commercial_account_id,action,resource_type,resource_id,correlation_id,outcome)
+SELECT 'system', ?, 'refund.late_provider_conflict', 'refund', ?, ?, 'failure'
+WHERE NOT EXISTS (
+    SELECT FROM commercial.audit_events WHERE commercial_account_id=? AND action='refund.late_provider_conflict'
+        AND resource_type='refund' AND resource_id=?
+)
+SQL, [$row['commercial_account_id'], $row['id'], $correlationId, $row['commercial_account_id'], $row['id']]);
+                    return null;
+                }
                 if ($row['status'] !== $provider->status) {
                     throw new \DomainException('Terminal refund status does not match provider state.');
                 }
@@ -65,5 +79,10 @@ final readonly class ApplyAuthoritativeRefund
 
             return true;
         });
+        if ($result === null) {
+            // Commit the discrepancy before the webhook is rejected. A terminal refund stays immutable.
+            throw new \DomainException('Late provider success conflicts with a released refund.');
+        }
+        return $result;
     }
 }

@@ -17,7 +17,8 @@ final readonly class RefundSnapshot
     {
         $row = $connection->fetchAssociative(<<<'SQL'
 SELECT r.*, pa.provider_payment_id, ppa.provider_code, ppa.external_account_id, ppa.secret_ref, ppa.receipt_mode,
-       ppa.receipt_vat_code, ppa.receipt_payment_subject, ppa.receipt_payment_mode, ppa.tax_system_code, ppa.enabled_methods
+       ppa.receipt_vat_code, ppa.receipt_payment_subject, ppa.receipt_payment_mode, ppa.tax_system_code, ppa.enabled_methods,
+       ppa.revision AS merchant_revision, ppa.test_mode
 FROM commercial.refunds r
 JOIN commercial.payment_attempts pa ON pa.payment_id = r.payment_id AND pa.provider_account_id = r.provider_account_id AND pa.status = 'succeeded'
 JOIN commercial.payment_provider_accounts ppa ON ppa.id = r.provider_account_id

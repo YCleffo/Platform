@@ -38,9 +38,29 @@ final readonly class SubmitRefund
         $first = false;
         try {
             if ($create) {
+                if ($this->connection->fetchOne('SELECT 1 FROM commercial.refunds WHERE payment_id=? AND last_error_code=? LIMIT 1',
+                    [$row['payment_id'], RefundHistory::MISSING]) !== false) {
+                    // A late result for a released reservation must not become a second payout.
+                    $history = RefundHistory::read($this->gateway, $account, $request);
+                    RefundHistory::assertAbsent($this->connection, (string) $row['payment_id'], $request, $history);
+                    if (ProviderRequestWindow::expired((string) ($row['reviewed_at'] ?? $row['created_at']), new \DateTimeImmutable())) {
+                        return false;
+                    }
+                }
                 // Record the first dispatch before the provider call, including crash-before-response.
-                $first = $this->connection->executeStatement("UPDATE commercial.refunds SET last_attempted_at=clock_timestamp()
-                    WHERE id=? AND status='pending' AND last_attempted_at IS NULL AND provider_refund_id IS NULL", [$refundId]) === 1;
+                $dispatch = $this->connection->fetchAssociative(<<<'SQL'
+WITH eligible AS (
+    SELECT id, last_attempted_at IS NULL AS first_dispatch
+    FROM commercial.refunds WHERE id=? AND status='pending' AND provider_refund_id IS NULL
+        AND last_error_code IS DISTINCT FROM 'refund_manual_review' FOR UPDATE
+)
+UPDATE commercial.refunds r SET last_attempted_at=COALESCE(r.last_attempted_at,clock_timestamp())
+FROM eligible e WHERE r.id=e.id RETURNING e.first_dispatch
+SQL, [$refundId]);
+                if ($dispatch === false) {
+                    return false;
+                }
+                $first = (bool) $dispatch['first_dispatch'];
                 $provider = $this->gateway->createRefund($account, $request);
             } else {
                 $lookup = $reference === null;
@@ -94,6 +114,69 @@ final readonly class SubmitRefund
         return ['id' => $request->refundId, 'status' => $provider->status];
     }
 
+    /** @return array{id:string,status:string} */
+    public function closeMissing(string $actorId, string $refundId, string $correlationId): array
+    {
+        if (!Uuid::isValid($actorId) || !Uuid::isValid($refundId) || !Uuid::isValid($correlationId)) {
+            throw new \InvalidArgumentException('Invalid refund review identifier.');
+        }
+        $snapshot = $this->connection->transactional(function (Connection $db) use ($actorId, $refundId, $correlationId): ?array {
+            $snapshot = $this->missingCandidate($db, $actorId, $refundId);
+            if ($snapshot !== null) {
+                $db->executeStatement("INSERT INTO commercial.audit_events
+                    (actor_type,actor_id,commercial_account_id,action,resource_type,resource_id,correlation_id,outcome)
+                    VALUES ('control_user',?,?,'refund.absence_check_requested','refund',?,?,'success')",
+                    [$actorId, $snapshot[0]['commercial_account_id'], $refundId, $correlationId]);
+            }
+            return $snapshot;
+        });
+        $result = ['id' => strtolower($refundId), 'status' => 'canceled'];
+        if ($snapshot === null) {
+            return $result;
+        }
+
+        // Never hold the payment, refund or grant locks across the provider request.
+        [$row, $account, $request] = $snapshot;
+        $history = RefundHistory::read($this->gateway, $account, $request);
+        $this->connection->transactional(function (Connection $db) use ($actorId, $refundId, $correlationId, $row, $account, $request, $history): void {
+            $payment = RefundAvailability::providerPayment($db, (string) $row['commercial_account_id'], (string) $row['payment_id'], forUpdate: true);
+            if ($payment === null || $payment['provider_payment_id'] !== $request->providerPaymentId) {
+                throw new \DomainException('The original payment is unavailable.');
+            }
+            $db->executeQuery('SELECT id FROM commercial.refunds WHERE id=? FOR UPDATE', [$refundId]);
+            $current = $this->missingCandidate($db, $actorId, $refundId);
+            if ($current === null) {
+                return;
+            }
+            if ($current[1] != $account || $current[2] != $request || $current[0]['merchant_revision'] !== $row['merchant_revision']) {
+                throw new \DomainException('The original merchant or refund changed during reconciliation.');
+            }
+            RefundHistory::assertAbsent($db, (string) $row['payment_id'], $request, $history);
+            $this->cancelDefinitive($refundId, RefundHistory::MISSING, $correlationId, $actorId);
+        });
+        return $result;
+    }
+
+    /** @return array{array<string,mixed>,ProviderAccount,RefundProviderRequest}|null Null on an idempotent replay. */
+    private function missingCandidate(Connection $db, string $actorId, string $refundId): ?array
+    {
+        if (!FinancialOperator::isAuthorized($db, $actorId, lock: true)) {
+            throw new AccessDeniedException('Active financial operator authorization required.');
+        }
+        $snapshot = $this->snapshots->load($db, $refundId);
+        $row = $snapshot[0];
+        if ($row['requested_by'] === strtolower($actorId)) {
+            throw new AccessDeniedException('Independent financial review required.');
+        }
+        if ($row['status'] === 'canceled' && $row['last_error_code'] === RefundHistory::MISSING) {
+            return null;
+        }
+        if ($row['status'] !== 'pending' || !ReviewRefund::canCloseMissing($row, $actorId)) {
+            throw new \DomainException('Refund is not eligible for an absence check.');
+        }
+        return $snapshot;
+    }
+
     private function verifiedRefund(ProviderAccount $account, RefundProviderRequest $request, string $reference, bool $requireMarker): ProviderRefund
     {
         $provider = $this->gateway->getRefund($account, $reference);
@@ -145,15 +228,15 @@ FROM held WHERE lookup_id IS NOT NULL
 SQL, [$code, $refundId, $originalReference, $completedLookup]);
     }
 
-    private function cancelDefinitive(string $refundId, string $code, string $correlationId): void
+    private function cancelDefinitive(string $refundId, string $code, string $correlationId, ?string $actorId = null): void
     {
-        $this->connection->transactional(function (Connection $connection) use ($refundId, $code, $correlationId): void {
+        $this->connection->transactional(function (Connection $connection) use ($refundId, $code, $correlationId, $actorId): void {
             $row = $connection->fetchAssociative('SELECT id, payment_id, commercial_account_id, status, provider_refund_id FROM commercial.refunds WHERE id = ? FOR UPDATE', [$refundId]);
             if ($row === false || $row['status'] !== 'pending' || $row['provider_refund_id'] !== null) {
                 return;
             }
             $connection->executeStatement("UPDATE commercial.refunds SET status = 'canceled', completed_at = now(), last_attempted_at = clock_timestamp(), last_error_code = ?, updated_at = now() WHERE id = ?", [$code, $refundId]);
-            $connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome, metadata) VALUES ('system', ?, 'refund.canceled', 'refund', ?, ?, 'failure', jsonb_build_object('failure_code', ?::text))", [$row['commercial_account_id'], $refundId, $correlationId, $code]);
+            $connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, actor_id, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome, metadata) VALUES (?, ?, ?, 'refund.canceled', 'refund', ?, ?, ?, jsonb_build_object('failure_code', ?::text))", [$actorId === null ? 'system' : 'control_user', $actorId, $row['commercial_account_id'], $refundId, $correlationId, $actorId === null ? 'failure' : 'success', $code]);
             $connection->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES ('refund.canceled', 'refund', ?, jsonb_build_object('refund_id', ?::text, 'payment_id', ?::text, 'status', 'canceled'))", [$refundId, $refundId, $row['payment_id']]);
         });
     }

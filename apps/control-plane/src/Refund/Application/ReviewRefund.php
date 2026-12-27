@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ControlPlane\Refund\Application;
 
 use ControlPlane\Billing\Authorization\FinancialOperator;
+use ControlPlane\Payment\Provider\ProviderRequestWindow;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Uid\Uuid;
@@ -16,6 +17,14 @@ final readonly class ReviewRefund
 
     public function __construct(private Connection $connection)
     {
+    }
+
+    /** @param array<string,mixed> $row */
+    public static function canCloseMissing(array $row, string $actorId): bool
+    {
+        return $row['review_status'] === 'approved' && $row['last_error_code'] === 'refund_manual_review'
+            && $row['provider_refund_id'] === null && $row['requested_by'] !== strtolower($actorId)
+            && is_string($row['reviewed_at']) && ProviderRequestWindow::expired($row['reviewed_at']);
     }
 
     /** @return array{id:string,review_status:string} */
