@@ -41,6 +41,8 @@ use App\Education\Application\EducationAccess;
 use App\Education\Application\EducationStore;
 use App\Chat\Application\ChatRoomVisibility;
 use App\Chat\Application\DefaultChatContextPolicy;
+use App\Core\Organization\Application\OrganizationAccessPolicy;
+use App\Core\Organization\Application\OrganizationContext;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionRepository;
 use App\Core\Rbac\Application\PermissionService;
@@ -1068,13 +1070,18 @@ final class Platform10And11DomainTest extends TestCase
         $authz = $this->createMock(RealtimeChannelAuthorizerInterface::class);
         $realtime = new RealtimeService($db, $redis, $authz, 'test-secret');
         $availability = new NotificationsAvailability($db, $this->enabledModule('notifications'));
-        $notifications = new NotificationsService($db, new NotificationAccess($db, $orgs, $perms, $availability, $this->activeAccounts()), $realtime);
+        $membership = new OrganizationAccessPolicy(new OrganizationContext($orgs), $orgs, $perms);
+        $notifications = new NotificationsService(
+            $db,
+            new NotificationAccess($db, $orgs, $membership, $perms, $availability, $this->activeAccounts()),
+            $realtime,
+        );
         $plugins = new ActivityPluginRegistry();
         $chat = new ChatRoomVisibility($db, $orgs, new DefaultChatContextPolicy($orgs), $this->enabledModule('chat'));
         $assignments = new PostgresActivityAssignmentLookup($db);
         $policy ??= new DefaultActivityDomainPolicy($assignments, $orgs, $perms, $chat);
         $availability = new ActivityPluginAvailability($db, $this->enabledModule('activity'));
-        $access = new ActivityAccess($db, $orgs, $perms, $policy, $assignments, $this->activeAccounts(), $availability);
+        $access = new ActivityAccess($db, $orgs, $membership, $perms, $policy, $assignments, $this->activeAccounts(), $availability);
         $authoring = new ActivityAuthoringService($db, $access, $plugins, $realtime, $notifications);
         $rows = new ActivityAttemptRows($db, $plugins, $availability);
         $attempts = new ActivityAttemptService($db, $access, $plugins, $realtime, $notifications, $rows);

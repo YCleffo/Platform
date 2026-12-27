@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Core\Organization\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Rbac\Application\PermissionService;
+use App\Shared\Application\HttpError;
 use DomainException;
 
 final readonly class OrganizationAccessPolicy
@@ -25,6 +27,17 @@ final readonly class OrganizationAccessPolicy
     {
         if (!$this->organizations->activeMember($personId, $organizationId)) {
             throw new DomainException('Target person is outside organization scope.');
+        }
+    }
+
+    /** Module operations require actual membership, including for administrators. */
+    public function assertModuleMember(string $personId, string $organizationId): void
+    {
+        $id = Uuid::assertAny($organizationId, 'organizationId');
+        try {
+            $this->assertPersonBelongsToOrganization($personId, $id);
+        } catch (DomainException) {
+            throw new HttpError(403, 'organization_access_denied');
         }
     }
 

@@ -10,6 +10,7 @@ use App\Core\Auth\Application\AuthenticationService;
 use App\Core\Communication\Application\ProductNotificationEmailGuard;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Notification\Application\SecurityNotificationPort;
+use App\Core\Organization\Application\OrganizationAccessPolicy;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Presence\Application\PresenceVisibilityPolicy;
 use App\Core\Rbac\Application\PermissionService;
@@ -125,6 +126,7 @@ return [
         return new NotificationAccess(
             $container->get(ConnectionInterface::class),
             $container->get(OrganizationRepository::class),
+            $container->get(OrganizationAccessPolicy::class),
             $container->get(PermissionService::class),
             $container->get(NotificationsAvailability::class),
             $container->get(GetAccount::class),

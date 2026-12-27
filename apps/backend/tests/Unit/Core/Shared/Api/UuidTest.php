@@ -10,6 +10,8 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Auth\Infrastructure\PostgresAuthRepository;
 use App\Core\Client\Application\RequestIdFactory;
 use App\Core\Module\Application\ModuleRepository;
+use App\Core\Organization\Application\OrganizationAccessPolicy;
+use App\Core\Organization\Application\OrganizationContext;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Privacy\Api\PrivacyRequestInput;
 use App\Core\Rbac\Application\PermissionRepository;
@@ -132,10 +134,12 @@ final class UuidTest extends TestCase
         $organizations->expects(self::once())->method('activeMember')->with('person', $id)->willReturn(true);
         $grants = $this->createStub(PermissionRepository::class);
         $grants->method('accountHasPermission')->willReturn(true);
+        $permissions = new PermissionService($this->createStub(RoleRepository::class), $grants);
         $workspace = new WorkspaceAccess(
             $db,
             $organizations,
-            new PermissionService($this->createStub(RoleRepository::class), $grants),
+            new OrganizationAccessPolicy(new OrganizationContext($organizations), $organizations, $permissions),
+            $permissions,
             $this->createStub(ModuleRepository::class),
         );
 

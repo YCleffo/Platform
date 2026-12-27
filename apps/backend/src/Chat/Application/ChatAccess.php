@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Chat\Application;
 
-use App\Api\Shared\Uuid;
 use App\Core\Account\Application\GetAccount;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\Organization;
+use App\Core\Organization\Application\OrganizationAccessPolicy;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Person\Application\PublicPersonNames;
 use App\Core\Rbac\Application\PermissionService;
@@ -27,6 +27,7 @@ final readonly class ChatAccess
     public function __construct(
         private ConnectionInterface $db,
         private OrganizationRepository $organizations,
+        private OrganizationAccessPolicy $membership,
         private PermissionService $permissions,
         private GetAccount $accounts,
         public ChatRoomVisibility $visibility,
@@ -49,10 +50,7 @@ final readonly class ChatAccess
     public function assertAccess(AuthenticatedIdentity $identity, string $organizationId, string $permission): string
     {
         $personId = $this->assertPermission($identity, $permission);
-        $orgId = Uuid::assertAny($organizationId, 'organizationId');
-        if (!$this->organizations->activeMember($personId, $orgId)) {
-            throw new HttpError(403, 'organization_access_denied');
-        }
+        $this->membership->assertModuleMember($personId, $organizationId);
         return $personId;
     }
 

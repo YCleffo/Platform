@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Workspace\Domain;
 
-use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\Organization;
+use App\Core\Organization\Application\OrganizationAccessPolicy;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
 use App\Shared\Application\HttpError;
@@ -20,6 +20,7 @@ final readonly class WorkspaceAccess implements TrashAccess
     public function __construct(
         private ConnectionInterface $db,
         private OrganizationRepository $organizations,
+        private OrganizationAccessPolicy $membership,
         private PermissionService $permissions,
         private ModuleRepository $modules,
         private ?EducationRoleProvider $education = null,
@@ -34,10 +35,7 @@ final readonly class WorkspaceAccess implements TrashAccess
         if ($personId === null || $personId === '') {
             throw new HttpError(403, 'access_denied');
         }
-        $orgId = Uuid::assertAny($organizationId, 'organizationId');
-        if (!$this->organizations->activeMember($personId, $orgId)) {
-            throw new HttpError(403, 'organization_access_denied');
-        }
+        $this->membership->assertModuleMember($personId, $organizationId);
         if (!$this->hasPermission($identity, $permission)) {
             throw new HttpError(403, 'access_denied');
         }
