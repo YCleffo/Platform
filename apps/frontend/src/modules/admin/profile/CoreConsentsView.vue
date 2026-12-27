@@ -367,7 +367,7 @@ onMounted(load);
     >
       <p>{{ $t('coreProfile.version') }} {{ selected.current_document_version }}</p>
       <p v-if="target">{{ subjectLabel }}</p>
-      <div class="core-consents__document">{{ selected.document.text }}</div>
+      <div class="core-consents__document app-multiline">{{ selected.document.text }}</div>
       <template v-if="permitted(selected, 'grant') && !records.latest.get(selected.code)?.current">
         <AppCheckbox
           id="core-consent-accepted"
@@ -430,8 +430,6 @@ onMounted(load);
   gap: var(--space-16);
 }
 .core-consents__document {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
   color: var(--text-1);
   font-size: var(--type-body-large-size);
   font-weight: var(--type-body-large-weight);

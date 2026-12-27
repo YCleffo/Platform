@@ -243,7 +243,7 @@ it('shows the exact collection notice and acknowledges only its displayed versio
     collectedAt: record.granted_at,
     version: 'v2',
     sha256: 'f'.repeat(64),
-    text: 'Collection <em>notice</em>',
+    text: 'Collection <em>notice</em>\n\n1. Second paragraph',
   };
   const pending = [notice];
   await setup({ definitions: [], consents: [] }, [], pending);
@@ -251,7 +251,8 @@ it('shows the exact collection notice and acknowledges only its displayed versio
     pending.splice(0);
     return { acknowledged: true };
   });
-  expect(wrapper.text()).toContain(notice.text);
+  const document = wrapper.findAll('.app-multiline').find((node) => node.text() === notice.text);
+  expect(document, 'line breaks of the approved text stay visible').toBeTruthy();
   expect(wrapper.find('em').exists()).toBe(false);
   const button = wrapper.findAll('button').find((item) => item.text().includes('Acknowledge'));
   expect(button).toBeDefined();

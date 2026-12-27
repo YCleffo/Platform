@@ -60,7 +60,7 @@ watch(
       :heading="$t('coreProfile.noticeVersion', { version: notice.version })"
     >
       <p>{{ formatDateTime(notice.collectedAt, locale) }}</p>
-      <p>{{ notice.text }}</p>
+      <p class="app-multiline">{{ notice.text }}</p>
       <template #actions>
         <AppButton
           :disabled="busy"
