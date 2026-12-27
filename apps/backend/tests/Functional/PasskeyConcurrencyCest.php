@@ -203,6 +203,36 @@ final readonly class PasskeyConcurrencyCest
         )->queryScalar(), 'The original session plus exactly one passkey session must exist.');
     }
 
+    public function testGuardRequiresAnActiveTransactionAndKeepsItsLockUntilRollback(FunctionalTester $I): void
+    {
+        [, $first, , , , , , $guard] = $this->createRuntime();
+        [, $second, , , , , , $competing] = $this->createRuntime();
+        [$account] = $this->createAccount($first);
+        $provider = (string) $first->createCommand("SELECT id FROM core.auth_providers WHERE code = 'google'")->queryScalar();
+        assertFalse($first->getTransaction()?->isActive() ?? false);
+        try {
+            $guard->assertCanRemoveOneMethod($account, $provider);
+            Assert::fail('Credential checks outside a transaction cannot protect a later removal.');
+        } catch (\RuntimeException $error) {
+            assertSame('Credential removal requires an active transaction.', $error->getMessage());
+        }
+
+        $one = $first->beginTransaction();
+        try {
+            $guard->assertCanRemoveOneMethod($account, $provider);
+            try {
+                $second->transaction(static fn() => $competing->assertCanRemoveOneMethod($account, $provider));
+                Assert::fail('The account lock must exclude a concurrent removal.');
+            } catch (\Yiisoft\Db\Exception\Exception $error) {
+                Assert::assertStringContainsString('55P03', $error->getMessage());
+            }
+        } finally {
+            $one->rollBack();
+        }
+        $second->transaction(static fn() => $competing->assertCanRemoveOneMethod($account, $provider));
+        assertSame(1, (int) $second->createCommand('SELECT count(*) FROM core.accounts WHERE id = :id', [':id' => $account])->queryScalar());
+    }
+
     public function testDisabledProviderIsNotAnAlternativeToTheLastCredential(FunctionalTester $I): void
     {
         [$container, $db, , , , , , $guard] = $this->createRuntime();

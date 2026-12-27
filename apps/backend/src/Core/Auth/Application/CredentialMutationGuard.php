@@ -45,17 +45,21 @@ final readonly class CredentialMutationGuard
      */
     public function assertCanRemoveOneMethod(string $accountId, ?string $providerId = null): void
     {
+        if (!$this->db->getTransaction()?->isActive()) {
+            throw new \RuntimeException('Credential removal requires an active transaction.');
+        }
+
         // Row-level lock: prevents concurrent credential mutations from racing.
         // NOWAIT means if another transaction already holds the lock we fail fast
         // rather than blocking indefinitely.
-        $this->db->createCommand(
+        $locked = $this->db->createCommand(
             'SELECT id FROM core.accounts WHERE id = CAST(:account_id AS uuid) FOR UPDATE NOWAIT',
             [':account_id' => $accountId],
         )->queryScalar();
 
         // Re-count after acquiring lock — this is the authoritative count.
         $policy = new AccountAuthenticationMethodsPolicy($this->passwords, $this->identities, $this->passkeys);
-        if (!$policy->canRemoveMethod($accountId, $providerId)) {
+        if (!is_string($locked) || !$policy->canRemoveMethod($accountId, $providerId)) {
             throw new LastAuthenticationMethodException(
                 'Cannot remove the last usable authentication method.',
             );
