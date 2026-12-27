@@ -184,6 +184,26 @@ final class ActivityPluginTest extends TestCase
         $this->assertSame(100.0, $eval['percentage']);
     }
 
+    public function testMemoryRoundSequenceComesFromTheSessionSnapshotEvenAfterStorageReordersKeys(): void
+    {
+        $plugin = $this->registry->get('platform-memory');
+        $config = ['mode' => 'sequence', 'rounds' => 12, 'sequence' => 150];
+        $exercise = $plugin->generateExercise($config, 999);
+        $this->assertSame(range(1, 12), array_column($exercise['rounds'], 'sequence'));
+        ksort($exercise['_answerKey'], SORT_STRING);
+        $result = $plugin->evaluate($config, $exercise, ['answers' => array_map(array_reverse(...), $exercise['_answerKey'])]);
+        $this->assertSame(range(1, 12), array_column($result['breakdown'], 'sequence'));
+        $this->assertSame('mem12', $result['breakdown'][11]['itemId']);
+        $this->assertSame(100.0, $result['percentage']);
+
+        $grid = $plugin->generateExercise(['mode' => 'grid'], 999);
+        $this->assertArrayNotHasKey('sequence', $grid['rounds'][0]);
+        $grid['mode'] = 'sequence';
+        $prior = $plugin->evaluate($config, $grid, ['answers' => $grid['_answerKey']]);
+        $this->assertArrayNotHasKey('sequence', $prior['breakdown'][0]);
+        $this->assertSame(100.0, $prior['percentage']);
+    }
+
     public function testAssessmentPluginQuestionEvaluation(): void
     {
         $plugin = $this->registry->get('platform-assessment');

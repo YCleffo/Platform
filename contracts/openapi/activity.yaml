@@ -1365,7 +1365,14 @@ components:
         pluginCode: { type: string }
         quiz: { $ref: '#/components/schemas/QuizProgress' }
         typingClock: { $ref: '#/components/schemas/TypingClock' }
-        exercise: { $ref: '#/components/schemas/Record' }
+        exercise:
+          allOf:
+            - $ref: '#/components/schemas/Record'
+          description: >-
+            In Memory sequence mode each round carries a read-only positive integer
+            sequence assigned once by the server in this attempt. Numbers strictly
+            increase with possible gaps. Retrying the same idempotencyKey preserves
+            the attempt and its round numbers. Answers use round IDs, not sequence numbers.
         evaluation: { $ref: '#/components/schemas/Record' }
         resultsPublished: { type: boolean }
         canRevealAnswers: { type: boolean }

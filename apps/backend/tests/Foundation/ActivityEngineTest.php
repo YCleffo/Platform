@@ -798,6 +798,43 @@ final class ActivityEngineTest extends ActivityEngineFixture
         self::assertNotSame('', trim($started['exercise']['text']));
     }
 
+    public function testMemorySequenceIsOwnedByTheServerAndReplayKeepsTheStoredRoundNumbers(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $org = $this->teacher->organizationId;
+        $student = $this->learner['identity'];
+        $activity = $engine->createActivity($this->teacherIdentity(), $org, [
+            'pluginCode' => 'platform-memory',
+            'title' => 'Sequence practice',
+            'publish' => true,
+            'config' => ['mode' => 'sequence', 'rounds' => 4, 'gridSize' => 4],
+        ]);
+        $input = ['idempotencyKey' => 'memory-session-1', 'config' => ['sequence' => 900, 'rounds' => 99]];
+        $first = $engine->startAttempt($student, $org, $activity['id'], $input);
+        self::assertSame('sequence', $first['exercise']['mode']);
+        self::assertSame([1, 2, 3, 4], array_column($first['exercise']['rounds'], 'sequence'));
+        $replay = $engine->startAttempt($student, $org, $activity['id'], $input);
+        self::assertSame($first['id'], $replay['id']);
+        self::assertSame($first['exercise']['rounds'], $replay['exercise']['rounds']);
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET draft_state=draft_state #- '{rounds,1}' #- '{_answerKey,mem2}'
+             WHERE id=CAST(:id AS uuid)",
+            [':id' => $first['id']],
+        )->execute();
+        $resumed = $engine->startAttempt($student, $org, $activity['id'], $input);
+        self::assertSame([1, 3, 4], array_column($resumed['exercise']['rounds'], 'sequence'));
+        $other = $engine->startAttempt($student, $org, $activity['id'], ['idempotencyKey' => 'memory-session-2']);
+        self::assertNotSame($first['id'], $other['id']);
+        self::assertSame([1, 2, 3, 4], array_column($other['exercise']['rounds'], 'sequence'));
+        $answers = array_column($resumed['exercise']['rounds'], 'pattern', 'id');
+        $graded = $engine->submitAttempt($student, $org, $resumed['id'], [
+            'revision' => $resumed['revision'], 'submission' => ['answers' => $answers, 'sequence' => 42],
+        ]);
+        self::assertSame(100.0, (float) $graded['percentage']);
+        $reviewed = $engine->getAttempt($this->teacherIdentity(), $org, $first['id']);
+        self::assertSame([1, 3, 4], array_column($reviewed['evaluation']['breakdown'], 'sequence'));
+    }
+
     public function testCpsUsesOwnedPracticeAttemptsAndRecordsBeyondTheHistoryWindow(): void
     {
         $engine = $this->container->get(ActivityEngineService::class);

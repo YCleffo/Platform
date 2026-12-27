@@ -51,6 +51,10 @@ The catalog calls `POST /api/activity/plugins/{id}/bootstrap` on demand for typi
 
 Each plugin has one built-in catalogue entry per organization, and that entry has no author (`author_person_id IS NULL`). Opening it first grants no rights over the entry or over other people's attempts. Only an organization administrator can edit, close or delete it. [Migration 008](../../apps/backend/migrations/activity/008_built_in_activities.sql) removed the accidental author from earlier built-in entries that nobody had edited.
 
+## Memory
+
+Grid mode shows all cells together. Sequence mode previews them one at a time in server order during `previewMs`. Both modes grade the set of selected cells. In sequence mode the server numbers rounds within each attempt starting at 1. All rounds and their numbers are stored together with the attempt in one transaction. Retrying a start with the same `idempotencyKey` returns the saved attempt. Gaps are preserved. The client submits answers by round ID. Older snapshots without numbers still show all cells together.
+
 ## Mafia
 
 The `platform-mafia` module uses the [room API](../../contracts/openapi/activity.yaml) with the required `X-Platform-Organization` header. A host with `activity.create` opens a room at `/activities/mafia`. Online play requires 6 to 25 players. The host and all players need `activity.use` and `realtime.connect`. Players mark themselves ready on their own devices. At the table the host enters 4 to 25 names, chooses the roles and records moves.

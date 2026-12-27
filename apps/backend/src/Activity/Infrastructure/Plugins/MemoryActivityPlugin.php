@@ -63,6 +63,7 @@ final class MemoryActivityPlugin implements ActivityPluginInterface
 
     public function generateExercise(array $config, int $seed, ?array $content = null): array
     {
+        $mode = (string) ($config['mode'] ?? 'grid');
         $gridSize = max(3, min(6, (int) ($config['gridSize'] ?? 4)));
         $roundsCount = max(3, min(12, (int) ($config['rounds'] ?? 5)));
         $difficulty = max(1, min(3, (int) ($config['difficulty'] ?? 1)));
@@ -79,8 +80,11 @@ final class MemoryActivityPlugin implements ActivityPluginInterface
             $indices = range(0, $totalCells - 1);
             shuffle($indices);
             $cells = array_slice($indices, 0, $patternLen);
-            sort($cells);
+            if ($mode !== 'sequence') {
+                sort($cells);
+            }
             $rounds[] = [
+                ...($mode === 'sequence' ? ['sequence' => $r + 1] : []),
                 'id' => $id,
                 'gridSize' => $gridSize,
                 'previewMs' => $previewMs,
@@ -90,7 +94,7 @@ final class MemoryActivityPlugin implements ActivityPluginInterface
         }
 
         return [
-            'mode' => (string) ($config['mode'] ?? 'grid'),
+            'mode' => $mode,
             'gridSize' => $gridSize,
             'rounds' => $rounds,
             '_answerKey' => $key,
@@ -107,6 +111,18 @@ final class MemoryActivityPlugin implements ActivityPluginInterface
         $key = ActivityPayload::assoc($exercise['_answerKey'] ?? null);
         $answers = is_array($submission['answers'] ?? null) ? ActivityPayload::assoc($submission['answers']) : $submission;
 
+        // Round numbers belong to the immutable session, independent of JSON object key order.
+        $sequences = [];
+        if (($exercise['mode'] ?? null) === 'sequence' && is_array($exercise['rounds'] ?? null)) {
+            foreach ($exercise['rounds'] as $item) {
+                $round = ActivityPayload::assoc($item);
+                $roundId = $round['id'] ?? null;
+                $sequence = $round['sequence'] ?? null;
+                if (is_string($roundId) && is_int($sequence)) {
+                    $sequences[$roundId] = $sequence;
+                }
+            }
+        }
         $total = count($key);
         $correctRounds = 0;
         $breakdown = [];
@@ -122,12 +138,16 @@ final class MemoryActivityPlugin implements ActivityPluginInterface
             }
             $breakdown[] = [
                 'itemId' => $id,
+                ...(isset($sequences[$id]) ? ['sequence' => $sequences[$id]] : []),
                 'correct' => $isMatch,
                 'expectedCount' => count($expected),
                 'selectedCount' => count($actual),
             ];
         }
 
+        if ($sequences !== []) {
+            usort($breakdown, static fn(array $a, array $b): int => ($a['sequence'] ?? 0) <=> ($b['sequence'] ?? 0));
+        }
         $pct = $total > 0 ? round(($correctRounds / $total) * 100.0, 2) : 0.0;
         return [
             'rawScore' => (float) $correctRounds,
