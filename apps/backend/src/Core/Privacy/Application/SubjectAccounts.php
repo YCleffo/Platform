@@ -14,10 +14,11 @@ final readonly class SubjectAccounts
     /** @return list<string> */
     public function ids(string $person): array
     {
+        $scope = new SubjectAccountScope($person);
         /** @var list<string> */
         return $this->db->createCommand(
-            'SELECT id::text FROM core.accounts WHERE person_id = :person ORDER BY id',
-            [':person' => $person],
+            "SELECT id::text FROM ({$scope->sql}) accounts ORDER BY 1",
+            $scope->params,
         )->queryColumn();
     }
 

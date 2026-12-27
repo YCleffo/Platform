@@ -7,6 +7,7 @@ namespace App\Education\Infrastructure;
 use App\Core\Privacy\Application\PersonalDataContributor as Contributor;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Privacy\Application\PersonalDataSection;
+use App\Core\Privacy\Application\SubjectAccountScope;
 use DomainException;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -27,6 +28,7 @@ final readonly class PersonalDataContributor implements Contributor
 
     public function collect(PersonalDataExportContext $context): PersonalDataSection
     {
+        $scope = new SubjectAccountScope($context->subjectPersonId);
         $queries = [
             'file_transfer' => 'SELECT id::text,organization_id::text AS "organizationId",kind,name,expected_size AS "expectedSize",
                 expected_sha256 AS "expectedSha256",status,created_at::text AS "createdAt",confirmed_at::text AS "confirmedAt"
@@ -56,7 +58,7 @@ final readonly class PersonalDataContributor implements Contributor
                     h.guardian_person_id::text AS "guardianPersonId",h.action,h.relationship,h.status,h.created_at::text AS "createdAt"
                 FROM education.family_history h JOIN education.students s ON s.id=h.student_id
                 WHERE h.guardian_person_id=CAST(:subject AS uuid) OR s.person_id=CAST(:subject AS uuid)
-                    OR h.actor_account_id IN (SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid))',
+                    OR h.actor_account_id IN (' . $scope->sql . ')',
             'homework_recipient' => 'SELECT h.id::text,h.title,h.status,h.due_at::text AS "dueAt",r.assigned_at::text AS "assignedAt"
                 FROM education.homework_recipients r JOIN education.homework_assignments h ON h.id=r.assignment_id WHERE r.person_id=CAST(:subject AS uuid)',
             'homework_answer' => 'SELECT v.id::text,v.text,v.sequence,v.assignment_snapshot AS "assignmentSnapshot",v.activity_attempt_id::text AS "activityAttemptId",v.submitted_at::text AS "submittedAt",v.late
@@ -68,10 +70,10 @@ final readonly class PersonalDataContributor implements Contributor
             'homework_draft' => 'SELECT s.id::text,s.draft_text AS text,s.state,s.updated_at::text AS "updatedAt"
                 FROM education.homework_submissions s JOIN education.homework_recipients r ON r.id=s.recipient_id WHERE r.person_id=CAST(:subject AS uuid)',
             'group_teacher_assignment' => 'SELECT gt.group_id::text AS "groupId",gt.organization_id::text AS "organizationId",gt.assigned_at::text AS "assignedAt"
-                FROM education.group_teachers gt JOIN core.accounts a ON a.id=gt.account_id WHERE a.person_id=CAST(:subject AS uuid)',
+                FROM education.group_teachers gt WHERE gt.account_id IN (' . $scope->sql . ')',
             'program_assignment_author' => 'SELECT gp.id::text,gp.group_id::text AS "groupId",gp.program_id::text AS "programId",
                 gp.assigned_at::text AS "assignedAt",gp.ended_at::text AS "endedAt"
-                FROM education.group_programs gp JOIN core.accounts a ON a.id=gp.assigned_by_account_id WHERE a.person_id=CAST(:subject AS uuid)',
+                FROM education.group_programs gp WHERE gp.assigned_by_account_id IN (' . $scope->sql . ')',
             'teacher' => 'SELECT id::text,organization_id::text AS "organizationId",created_at::text AS "createdAt"
                 FROM education.teachers WHERE person_id=CAST(:subject AS uuid)',
             'profile' => 'SELECT id::text,display_name AS "displayName",avatar_file_id::text AS "avatarFileId"
@@ -91,15 +93,15 @@ final readonly class PersonalDataContributor implements Contributor
             'report' => 'SELECT id::text,lesson_id::text AS "lessonId",topic,summary,teacher_comment AS "teacherComment",updated_at::text AS "updatedAt"
                 FROM education.lesson_reports WHERE owner_person_id=CAST(:subject AS uuid)',
             'result_author' => 'SELECT r.id::text,r.lesson_id::text AS "lessonId",r.student_id::text AS "studentId",r.status,r.comment,r.updated_at::text AS "updatedAt"
-                FROM education.lesson_results r JOIN core.accounts a ON a.id=r.owner_account_id WHERE a.person_id=CAST(:subject AS uuid)',
+                FROM education.lesson_results r WHERE r.owner_account_id IN (' . $scope->sql . ')',
             'result_student' => 'SELECT r.id::text,r.lesson_id::text AS "lessonId",r.student_id::text AS "studentId",r.status,r.comment,r.updated_at::text AS "updatedAt"
                 FROM education.lesson_results r JOIN education.students s ON s.id=r.student_id WHERE s.person_id=CAST(:subject AS uuid)',
             'result_revision' => 'SELECT v.id::text,v.result_id::text AS "resultId",v.status,v.comment,v.revised_at::text AS "revisedAt"
-                FROM education.result_revisions v JOIN core.accounts a ON a.id=v.revised_by_account_id WHERE a.person_id=CAST(:subject AS uuid)',
+                FROM education.result_revisions v WHERE v.revised_by_account_id IN (' . $scope->sql . ')',
         ];
         $records = [];
         foreach ($queries as $type => $sql) {
-            $rows = $this->db->createCommand($sql . ' LIMIT ' . (self::RECORD_LIMIT + 1), [':subject' => $context->subjectPersonId])->queryAll();
+            $rows = $this->db->createCommand($sql . ' LIMIT ' . (self::RECORD_LIMIT + 1), $scope->params)->queryAll();
             if (count($rows) > self::RECORD_LIMIT) {
                 throw new DomainException('Education export requires a dedicated large-export workflow.');
             }

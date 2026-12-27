@@ -14,14 +14,14 @@ final readonly class SubjectExportRows
      * @param array<string, string> $queries Owner-defined, ordered SELECTs with a :subject parameter.
      * @return iterable<list<array<string, mixed>>>
      */
-    public function pages(string $subjectPersonId, array $queries): iterable
+    public function pages(SubjectAccountScope $scope, array $queries): iterable
     {
         foreach ($queries as $type => $sql) {
             $offset = 0;
             do {
                 $rows = $this->db->createCommand(
                     $sql . "\nLIMIT 200 OFFSET :offset",
-                    [':subject' => $subjectPersonId, ':offset' => $offset],
+                    [...$scope->params, ':offset' => $offset],
                 )->queryAll();
                 if ($rows === []) {
                     break;
