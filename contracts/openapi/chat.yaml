@@ -2102,7 +2102,7 @@
     "/api/chat/rooms/{id}/transfer-ownership": {
       "post": {
         "operationId": "transferChatRoomOwnership",
-        "description": "The current owner explicitly transfers ownership to an active member. The former owner becomes a member.",
+        "description": "The owner transfers ownership to a different active room participant. A room administrator or designated moderator must supply the recovery version from the room details and may act only when the sole owner has left the organization or is disabled. The former owner becomes a member. Self-transfer is forbidden.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2130,6 +2130,189 @@
                   "personId": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "ownershipRecoveryVersion": {
+                    "$ref": "#/components/schemas/OwnershipRecoveryVersion"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "success"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "roomId",
+                        "ownerPersonId"
+                      ],
+                      "properties": {
+                        "roomId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "ownerPersonId": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/chat/rooms/{id}/ownership-recovery": {
+      "get": {
+        "operationId": "getChatRoomOwnershipRecovery",
+        "description": "Exact room ID only. An active member who administers this organization can prepare an explicit transfer. No conversation, room title, owner ID or participant list is returned. Unknown and ineligible rooms both return 404.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "success"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "ownershipRecoveryVersion"
+                      ],
+                      "properties": {
+                        "ownershipRecoveryVersion": {
+                          "$ref": "#/components/schemas/OwnershipRecoveryVersion"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "recoverChatRoomOwnership",
+        "description": "An active administrator of this organization confirms transfer to a different active participant when the sole owner is disabled or has left. The organization administrator need not join the room and acquires no access to messages or membership. Direct and archived rooms are ineligible.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "personId",
+                  "ownershipRecoveryVersion"
+                ],
+                "properties": {
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "ownershipRecoveryVersion": {
+                    "$ref": "#/components/schemas/OwnershipRecoveryVersion"
                   }
                 }
               }
@@ -3151,6 +3334,11 @@
         ],
         "additionalProperties": true
       },
+      "OwnershipRecoveryVersion": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$",
+        "description": "Opaque version tied to this organization, room, actor and current owner. Authorization and unavailability are checked again on submission. A stale version returns 409."
+      },
       "Room": {
         "type": "object",
         "properties": {
@@ -3173,6 +3361,9 @@
           },
           "description": {
             "type": "string"
+          },
+          "ownershipRecoveryVersion": {
+            "$ref": "#/components/schemas/OwnershipRecoveryVersion"
           },
           "myRole": {
             "type": "string"

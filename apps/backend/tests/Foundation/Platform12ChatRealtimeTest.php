@@ -1600,6 +1600,7 @@ final class Platform12ChatRealtimeTest extends TestCase
         $this->expectCallFailure(403, 'cannot_update_member', fn() => $recover($teacher, $id, $version));
         $this->expectCallFailure(403, 'organization_access_denied', fn() => $recover($foreign, $id, $version));
         $this->expectCallFailure(404, 'room_not_found', fn() => $recover($outside, $id, $version));
+        $this->expectCallFailure(404, 'room_not_found', fn() => $recover($outside, $outside['personId'], $version));
         $this->expectCallFailure(404, 'member_not_found', fn() => $recover($admin, $outside['personId'], $version));
         $this->expectCallFailure(404, 'member_not_found', fn() => $recover($admin, $foreign['personId'], $version));
         $this->expectCallFailure(409, 'room_ownership_changed', fn() => $recover($admin, $id, str_repeat('0', 64)));
@@ -1654,6 +1655,98 @@ final class Platform12ChatRealtimeTest extends TestCase
         )->queryColumn());
         $setAccount($owner, 'active');
         self::assertSame('member', $details($owner)['myRole']);
+    }
+
+    public function testDelegatedOwnershipUsesAnAssignedModeratorAndNeverTransfersToSelf(): void
+    {
+        $org = $this->createOrg('moderator-owner');
+        $owner = $this->createMember($org, 'Owner', 'core.admin');
+        $moderator = $this->createMember($org, 'Delegate', 'core.member');
+        $target = $this->createMember($org, 'Successor', 'core.member');
+        $room = (string) $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$moderator['personId'], $target['personId']],
+        ])['id'];
+        $this->chat->updateMember($owner['identity'], $org, $room, $moderator['personId'], 'moderator');
+        $this->db->createCommand("UPDATE core.accounts SET disabled_at = now() WHERE id = :id", [
+            ':id' => $owner['accountId'],
+        ])->execute();
+        $details = $this->chat->getRoom($moderator['identity'], $org, $room);
+        $revision = $details['ownershipRecoveryVersion'] ?? null;
+        self::assertIsString($revision);
+        $transfer = fn(string $id) => $this->chat->transferOwnership($moderator['identity'], $org, $room, $id, $revision);
+        $this->expectCallFailure(403, 'cannot_update_member', fn() => $transfer($moderator['personId']));
+        self::assertSame($target['personId'], $transfer($target['personId'])['ownerPersonId']);
+        self::assertSame('moderator', $this->chat->getRoom($moderator['identity'], $org, $room)['myRole']);
+    }
+
+    public function testDelegatedOwnershipByOrganizationAdminDoesNotGrantRoomAccess(): void
+    {
+        $org = $this->createOrg('organization-owner');
+        $owner = $this->createMember($org, 'Owner', 'core.admin');
+        $admin = $this->createMember($org, 'Administrator', 'core.admin');
+        $teacher = $this->createMember($org, 'Teacher', 'education.teacher');
+        $target = $this->createMember($org, 'Successor', 'core.member');
+        $outsider = $this->createMember($this->createOrg('another-admin'), 'Elsewhere', 'core.admin');
+        $room = (string) $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$target['personId']],
+        ])['id'];
+        $api = function (array $actor, ?array $body = null) use ($org, $room) {
+            $request = (new \HttpSoft\Message\ServerRequest(method: $body === null ? 'GET' : 'POST'))
+                ->withAttribute(AuthenticatedIdentity::ATTRIBUTE, $actor['identity'])
+                ->withHeader('X-Platform-Organization', $org)
+                ->withParsedBody($body);
+            $route = new \Yiisoft\Router\CurrentRoute();
+            $route->setRouteWithArguments($body === null ? \Yiisoft\Router\Route::get('/ownership-recovery') : \Yiisoft\Router\Route::post('/ownership-recovery'), [
+                'operation' => $body === null ? 'recovery_version' : 'recover_ownership', 'id' => $room,
+            ]);
+            return (new \App\Chat\Api\ChatAction())(
+                $request,
+                $route,
+                $this->chat,
+                $this->container->get(\App\Api\Shared\ResponseFactory::class),
+                $this->container->get(\App\Core\Security\Application\RateLimiterInterface::class),
+            );
+        };
+        $access = fn() => $this->chat->getRoom($admin['identity'], $org, $room);
+        $this->expectCallFailure(404, 'room_not_found', $access);
+        self::assertSame(404, $api($admin)->getStatusCode());
+        $this->db->createCommand("UPDATE core.accounts SET status = 'disabled' WHERE id = :id", [
+            ':id' => $owner['accountId'],
+        ])->execute();
+        self::assertSame(403, $api($outsider)->getStatusCode());
+        self::assertSame(403, $api($teacher)->getStatusCode());
+        $preview = $api($admin);
+        self::assertSame(200, $preview->getStatusCode());
+        $stream = $preview->getBody();
+        self::assertInstanceOf(\Yiisoft\DataResponse\DataStream\DataStream::class, $stream);
+        $revision = $stream->getData()['data'];
+        self::assertSame(['ownershipRecoveryVersion'], array_keys($revision));
+        $body = ['personId' => $target['personId'], ...$revision];
+        self::assertSame(422, $api($admin, ['personId' => $target['personId']])->getStatusCode());
+        self::assertSame(403, $api($admin, ['personId' => $admin['personId'], ...$revision])->getStatusCode());
+        self::assertSame(403, $api($outsider, $body)->getStatusCode());
+        self::assertSame(403, $api($teacher, $body)->getStatusCode());
+        self::assertSame(404, $api($admin, ['personId' => $teacher['personId'], ...$revision])->getStatusCode());
+        $transaction = $this->db->beginTransaction();
+        try {
+            $this->db->createCommand(
+                "UPDATE core.account_roles SET expires_at = now() WHERE account_id = :id
+                 AND role_id IN (SELECT id FROM core.roles WHERE code = 'core.admin')",
+                [':id' => $admin['accountId']],
+            )->execute();
+            self::assertSame(403, $api($admin, $body)->getStatusCode());
+        } finally {
+            $transaction->rollBack();
+        }
+        self::assertSame(200, $api($admin, $body)->getStatusCode());
+        self::assertSame(409, $api($admin, $body)->getStatusCode());
+        self::assertSame('owner', $this->chat->getRoom($target['identity'], $org, $room)['myRole']);
+        $this->expectCallFailure(404, 'room_not_found', $access);
+        self::assertFalse($this->authorizer->canSubscribe($admin['accountId'], $admin['personId'], $org, 'room:' . $room));
+        self::assertSame(0, (int) $this->db->createCommand(
+            'SELECT count(*) FROM chat.members WHERE room_id = :room AND person_id = :person',
+            [':room' => $room, ':person' => $admin['personId']],
+        )->queryScalar());
     }
 
     public function testLastOwnerMustTransferBeforeLeavingAndCannotBypassViaSelfRemoval(): void

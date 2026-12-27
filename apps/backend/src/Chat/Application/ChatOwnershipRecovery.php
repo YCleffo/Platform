@@ -4,32 +4,50 @@ declare(strict_types=1);
 
 namespace App\Chat\Application;
 
+use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\OrganizationMemberAvailability;
+use App\Core\Rbac\Application\PermissionService;
 use App\Shared\Application\HttpError;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class ChatOwnershipRecovery
 {
-    public function __construct(private ConnectionInterface $db, private OrganizationMemberAvailability $availability) {}
+    public function __construct(
+        private ConnectionInterface $db,
+        private OrganizationMemberAvailability $availability,
+        private PermissionService $permissions,
+        private ModuleRepository $modules,
+    ) {}
 
-    public function version(string $org, string $room, string $actor, string $role): ?string
+    /** Organization membership must be established independently, even for superadmins. */
+    public function assertAdministrator(string $org, string $account): void
     {
-        if (!$this->authorized($role)) {
-            return null;
+        if ($this->modules->findByCode('chat', $account, $org)?->enabled !== true) {
+            throw new HttpError(404, 'module_unavailable');
         }
+        foreach ($this->permissions->getRoles($account) as $role) {
+            if (in_array($role->code, ['core.admin', 'core.superadmin'], true)) {
+                return;
+            }
+        }
+        throw new HttpError(403, 'access_denied');
+    }
+
+    public function canDelegate(string $role): bool
+    {
+        return in_array($role, ['admin', 'moderator'], true);
+    }
+
+    public function version(string $org, string $room, string $actor): ?string
+    {
         $owner = $this->soleOwner($org, $room);
         return $owner !== null && $this->availability->confirmedUnavailable($org, $owner)
             ? $this->revision($org, $room, $actor, $owner) : null;
     }
 
     /** Called after locking the room. A stale recovery must never become a regular owner transfer. */
-    public function resolve(string $org, string $room, string $actor, string $role, string $target, string $version): string
+    public function resolve(string $org, string $room, string $actor, string $target, string $version): string
     {
-        if (!$this->authorized($role)) {
-            throw $role === 'owner'
-                ? new HttpError(409, 'room_ownership_changed')
-                : new HttpError(403, 'cannot_update_member');
-        }
         if (preg_match('/\A[0-9a-f]{64}\z/', $version) !== 1) {
             throw new HttpError(422, 'invalid_ownership_recovery_version');
         }
@@ -42,11 +60,6 @@ final readonly class ChatOwnershipRecovery
             throw new HttpError(409, 'room_ownership_changed');
         }
         return $owner;
-    }
-
-    private function authorized(string $role): bool
-    {
-        return $role === 'admin';
     }
 
     private function soleOwner(string $org, string $room): ?string

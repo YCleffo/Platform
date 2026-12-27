@@ -245,9 +245,11 @@ final readonly class ChatRoomService
 
         $room['members'] = $members;
         $room['memberCount'] = count($members);
-        $version = $this->recovery->version($orgId, $rid, $personId, (string) $room['myRole']);
-        if ($version !== null) {
-            $room['ownershipRecoveryVersion'] = $version;
+        if ($this->recovery->canDelegate((string) $room['myRole'])) {
+            $version = $this->recovery->version($orgId, $rid, $personId);
+            if ($version !== null) {
+                $room['ownershipRecoveryVersion'] = $version;
+            }
         }
         if ($room['roomType'] === 'direct') {
             foreach ($members as $member) {
@@ -606,27 +608,60 @@ final readonly class ChatRoomService
         return ['added' => true, 'roomId' => $rid, 'personId' => $targetPid];
     }
 
+    /** @return array{ownershipRecoveryVersion:string} No room metadata or membership is returned. */
+    public function recoveryVersion(AuthenticatedIdentity $identity, string $organizationId, string $roomId): array
+    {
+        $org = Uuid::assertAny($organizationId, 'organizationId');
+        $room = Uuid::assertAny($roomId, 'roomId');
+        $actor = $this->access->assertAccess($identity, $org, 'chat.use');
+        $this->recovery->assertAdministrator($org, $identity->accountId);
+        $version = $this->recovery->version($org, $room, $actor);
+        if ($version === null) {
+            throw new HttpError(404, 'room_not_found');
+        }
+        return ['ownershipRecoveryVersion' => $version];
+    }
+
     public function transferOwnership(
         AuthenticatedIdentity $identity,
         string $organizationId,
         string $roomId,
         string $targetPersonId,
         ?string $recoveryVersion = null,
+        bool $asOrganizationAdmin = false,
     ): array {
         $person = $this->access->assertAccess($identity, $organizationId, 'chat.use');
         $org = Uuid::assertAny($organizationId, 'organizationId');
         $room = Uuid::assertAny($roomId, 'roomId');
         $target = Uuid::assertAny($targetPersonId, 'personId');
-        $this->db->transaction(function () use ($identity, $org, $room, $person, $target, $recoveryVersion): void {
+        if ($asOrganizationAdmin) {
+            $this->recovery->assertAdministrator($org, $identity->accountId);
+            if ($recoveryVersion === null) {
+                throw new HttpError(422, 'invalid_ownership_recovery_version');
+            }
+        }
+        $this->db->transaction(function () use ($identity, $org, $room, $person, $target, $recoveryVersion, $asOrganizationAdmin): void {
             $kind = $this->access->lockRoom($org, $room)['type'];
-            $member = $this->access->assertRoomMember($identity, $org, $room);
-            if ($kind === 'direct' || $target === $person || ($recoveryVersion === null && $member['role'] !== 'owner')) {
+            if (!$asOrganizationAdmin) {
+                $role = $this->access->assertRoomMember($identity, $org, $room)['role'];
+                if ($recoveryVersion === null ? $role !== 'owner' : !$this->recovery->canDelegate($role)) {
+                    throw $role === 'owner'
+                        ? new HttpError(409, 'room_ownership_changed')
+                        : new HttpError(403, 'cannot_update_member');
+                }
+            }
+            if ($kind === 'direct' || $target === $person) {
                 throw new HttpError(403, 'cannot_update_member');
             }
             $owner = $person;
             if ($recoveryVersion !== null) {
-                $owner = $this->recovery->resolve($org, $room, $person, $member['role'], $target, $recoveryVersion);
-                $this->access->assertRoomMember($identity, $org, $room);
+                $owner = $this->recovery->resolve($org, $room, $person, $target, $recoveryVersion);
+                if ($asOrganizationAdmin) {
+                    $this->access->assertAccess($identity, $org, 'chat.use');
+                    $this->recovery->assertAdministrator($org, $identity->accountId);
+                } else {
+                    $this->access->assertRoomMember($identity, $org, $room);
+                }
             }
             if (!isset($this->access->visibility->participants($org, $room, ['chat.use'])[$target])) {
                 throw new HttpError(404, 'member_not_found');

@@ -108,6 +108,16 @@ return [
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
         ->action(ChatAction::class)
         ->name('chat/transfer_ownership'),
+    Route::get('/api/chat/rooms/{id}/ownership-recovery')
+        ->defaults(['operation' => 'recovery_version'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(ChatAction::class)
+        ->name('chat/recovery_version'),
+    Route::post('/api/chat/rooms/{id}/ownership-recovery')
+        ->defaults(['operation' => 'recover_ownership'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(ChatAction::class)
+        ->name('chat/recover_ownership'),
     Route::post('/api/chat/rooms/{id}/delete')
         ->defaults(['operation' => 'delete_room'])
         ->middleware(PrivateResponse::class, RequireAuthentication::class)

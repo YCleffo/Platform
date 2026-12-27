@@ -8,6 +8,13 @@ Messenger uses a public application boundary `App\Chat\Application\ChatService`,
 
 The last owner cannot leave or remove themselves. In non-direct rooms the owner chooses an active participant and confirms the transfer via `POST /api/chat/rooms/{id}/transfer-ownership` with `personId`. The former owner becomes a regular member. A sole remaining owner may close the room via `POST /api/chat/rooms/{id}/delete` with `confirmed: true`. This archives the room and revokes access while retaining history for the usual erasure process. Mandatory revocation on relationship changes still applies. Transfers and closures are audited.
 
+A transfer on behalf of an unavailable owner requires an open, non-direct room with exactly one owner. Core must confirm that the owner left the organization or that all their human accounts are disabled or archived. A temporary login lock, offline status or hidden profile does not qualify. The recipient must be another active participant who can access the room.
+
+- A designated moderator or room administrator selects the recipient in the member list. The transfer request includes the `ownershipRecoveryVersion` from the room details.
+- An active member of the same organization with the `core.admin` or `core.superadmin` role selects the organization in Messenger, opens “Replace an unavailable owner” and enters the exact room and person IDs. `GET /api/chat/rooms/{id}/ownership-recovery` returns only the version. After the administrator reviews and confirms the recipient, the client sends `personId` and the version via `POST` to the same path. This action requires no room membership and grants no access to the conversation, room title or participant list.
+
+The server rechecks authorization and owner availability in the transaction. A stale version returns `409` if the owner has changed or become available again. Erasure remains blocked when no authorized person or eligible recipient is available.
+
 Creating an organization channel with `includeAllOrgMembers` reads every page of eligible contacts. Creation events are written in batches in the same transaction as the memberships.
 
 Inviting a former participant back restores a regular member role with write access and unarchives the room. A repeated invitation keeps an active participant’s role and preferences. Sending, editing and reacting all check write access while holding the room lock.

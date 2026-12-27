@@ -51,6 +51,7 @@ final readonly class ChatAction
             $body = is_array($body) ? $body : [];
             $targetPersonId = $body['personId'] ?? null;
             $recovery = $body['ownershipRecoveryVersion'] ?? null;
+            $organizationRecovery = $operation === 'recover_ownership';
             /** @var array<string, mixed> $query */
             $query = $request->getQueryParams();
 
@@ -131,12 +132,14 @@ final readonly class ChatAction
                     ($route->getArgument('personId') ?? ''),
                     (string) ($body['role'] ?? ''),
                 ),
-                'transfer_ownership' => $chat->transferOwnership(
+                'recovery_version' => $chat->recoveryVersion($identity, $orgId, $roomId),
+                'transfer_ownership', 'recover_ownership' => $chat->transferOwnership(
                     $identity,
                     $orgId,
                     $roomId,
                     is_string($targetPersonId) ? $targetPersonId : '',
                     array_key_exists('ownershipRecoveryVersion', $body) ? (is_string($recovery) ? $recovery : '') : null,
+                    asOrganizationAdmin: $organizationRecovery,
                 ),
                 'delete_room' => $chat->deleteRoom($identity, $orgId, $roomId, ($body['confirmed'] ?? null) === true),
                 'leave_room' => $chat->leaveRoom($identity, $orgId, $roomId),
