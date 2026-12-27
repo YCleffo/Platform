@@ -10,6 +10,8 @@ use App\Core\Time\Infrastructure\SystemClock;
 use App\Education\Infrastructure\EducationStorageReferences;
 use App\Environment;
 use App\Media\Infrastructure\MediaStorageReferences;
+use App\PlatformRuntime\Scheduler\SchedulerLoop;
+use App\Storage\Console\OrphanInventoryJob;
 use App\Storage\Application\StorageCleanup;
 use App\Storage\Application\StorageFileAdapter;
 use App\Storage\Infrastructure\BinaryCleanup;
@@ -123,6 +125,7 @@ final class StorageCleanupTest extends TestCase
             $pages = iterator_to_array($old->orphanCounts(1), false);
             self::assertSame(2, array_sum($pages));
             self::assertSame(1, max($pages));
+            $this->assertInventoryScheduling($old, count($pages), $keys);
             self::assertSame($keys, $files->keys());
             self::assertSame(0, (int) $this->db->createCommand(
                 'SELECT count(*) FROM storage.binary_cleanup WHERE storage_key = ANY(CAST(:ids AS uuid[]))',
@@ -138,6 +141,52 @@ final class StorageCleanupTest extends TestCase
             )->execute();
             $files->removeOwned();
         }
+    }
+
+    /** @param list<string> $keys */
+    private function assertInventoryScheduling(BinaryCleanup $cleanup, int $pageCount, array $keys): void
+    {
+        $previous = getenv();
+        $reports = [];
+        $log = static function (string $line) use (&$reports): void {
+            $reports[] = json_decode($line, true, 32, JSON_THROW_ON_ERROR);
+        };
+        try {
+            putenv('STORAGE_ORPHAN_SCAN_ENABLED');
+            self::assertFalse(OrphanInventoryJob::schedule($cleanup, true, $log)->enabled);
+            putenv('STORAGE_ORPHAN_SCAN_ENABLED=true');
+            putenv('STORAGE_ORPHAN_SCAN_BATCH_LIMIT=1');
+            self::assertFalse(OrphanInventoryJob::schedule($cleanup, false, $log)->enabled);
+            $job = OrphanInventoryJob::schedule($cleanup, true, $log);
+            self::assertTrue($job->enabled);
+            self::assertSame(1, $job->batchLimit);
+            $loop = new SchedulerLoop($this->db, [$job], $log);
+            for ($i = 0; $i <= $pageCount; ++$i) {
+                $loop->tick((float) ($job->intervalSeconds * $i));
+            }
+            $progress = array_values(array_filter($reports, static fn(array $row) => isset($row['complete'])));
+            self::assertCount($pageCount + 1, $progress);
+            self::assertSame(1, $progress[0]['pages']);
+            self::assertFalse($progress[0]['complete']);
+            self::assertSame($pageCount, $progress[$pageCount]['pages']);
+            self::assertSame(2, $progress[$pageCount]['orphans']);
+            self::assertTrue($progress[$pageCount]['complete']);
+            self::assertSame(2, $reports[array_key_last($reports)]['processed']);
+            foreach ($keys as $key) {
+                self::assertStringNotContainsString($key, json_encode($reports, JSON_THROW_ON_ERROR));
+            }
+        } finally {
+            foreach (['STORAGE_ORPHAN_SCAN_ENABLED', 'STORAGE_ORPHAN_SCAN_BATCH_LIMIT'] as $name) {
+                putenv(isset($previous[$name]) ? $name . '=' . $previous[$name] : $name);
+            }
+        }
+    }
+
+    public function testProductionInventoryVisitsAllObjectPrefixesAndMultipartUploads(): void
+    {
+        self::assertInstanceOf(BinaryCleanup::class, $this->cleanup);
+        $pages = iterator_to_array($this->cleanup->orphanCounts(100), false);
+        self::assertGreaterThanOrEqual(4, count($pages));
     }
 
     public function testPublicationCanClaimOnlyUnexpiredWritesAndRollbackPreservesCleanup(): void

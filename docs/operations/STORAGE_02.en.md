@@ -93,6 +93,10 @@ Storage queues the key in `storage.object_cleanup` in the same transaction that 
 
 The `storage_cleanup` job is off by default because it permanently deletes objects from the accumulated queue. Review the queue and the backup, then set `STORAGE_CLEANUP_ENABLED=true`. Every `STORAGE_CLEANUP_INTERVAL_SECONDS` seconds (default 3600) it processes up to `STORAGE_CLEANUP_BATCH_LIMIT` entries (default 100) from each of `storage.binary_cleanup` and `storage.object_cleanup`, respecting `not_before`. The separate `storage:cleanup` command performs the full orphan scan.
 
+For read-only inventory, enable `STORAGE_ORPHAN_SCAN_ENABLED=true` (off by default). The `storage_orphan_scan` job counts unreferenced objects and incomplete multipart uploads older than one day using the same reference checks. It leaves queues and transfer states untouched. Every `STORAGE_ORPHAN_SCAN_INTERVAL_SECONDS` seconds (default 60) it reads one page of up to `STORAGE_ORPHAN_SCAN_BATCH_LIMIT` entries (default 100, maximum 1000). The cursor stays in the scheduler process. Restart or failure starts a new pass.
+
+Background job status shows the running count for the current pass. Scheduler logs include `pages`, `orphans` and `complete`. The count is provisional until the scan reaches the end and emits `complete=true`. Object keys and S3 continuation tokens stay private.
+
 Before deleting bytes, Storage honors the backup lock and checks references with their owners. Originals, variants, pending transfers, the site icon and Education files are protected. Checks include the Education schema even when the module is disabled. A failed check preserves the object. A cancelled or expired Media upload releases its reference only for the pairs `CANCELLED / cancelled_by_user` and `EXPIRED / upload_expired`.
 
 `media:cleanup` finishes jobs that exhausted their attempts and closes expired upload sessions. The operator schedules both commands and sets policies for retention, backup placement, legal holds and disaster recovery.

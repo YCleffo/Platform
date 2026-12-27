@@ -24,6 +24,7 @@ use App\PlatformRuntime\Scheduler\ScheduledJob;
 use App\PlatformRuntime\Scheduler\SchedulerConfig as Config;
 use App\PlatformRuntime\Scheduler\SchedulerLoop;
 use App\PlatformRuntime\Scheduler\BackgroundJobStatusRecorder;
+use App\Storage\Console\OrphanInventoryJob;
 use App\Storage\Infrastructure\BinaryCleanup;
 use App\Workspace\Application\WorkspaceOperationService;
 use App\Workspace\Application\WorkspaceTrashService;
@@ -225,6 +226,7 @@ final class SchedulerRunCommand extends Command
                         return $this->workspaceTrash->cleanupExpired($limit);
                     },
                 ),
+                OrphanInventoryJob::schedule($this->storageCleanup, $enabled, static fn(string $line) => $output->writeln($line)),
                 new ScheduledJob(
                     'storage_cleanup',
                     Config::integer('STORAGE_CLEANUP_INTERVAL_SECONDS', 3600, 60, 86400),
