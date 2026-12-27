@@ -12,7 +12,11 @@ use Symfony\Component\Uid\Uuid;
 /** Delivers security events without placing tokens or addresses in outbox payloads. */
 final readonly class SecurityEmailProcessor implements EmailEventProcessor
 {
-    private const EVENTS = ['control_user.password_reset_requested', 'control_user.password_changed', 'control_user.mfa_enabled', 'control_user.mfa_disabled', 'control_user.recovery_codes_regenerated', 'control_user.passkey_registered', 'control_user.passkey_revoked'];
+    private const EVENTS = [
+        'control_user.password_reset_requested', 'control_user.password_changed',
+        'control_user.mfa_enabled', 'control_user.mfa_disabled', 'control_user.recovery_codes_regenerated',
+        'control_user.passkey_registered', 'control_user.passkey_revoked', 'control_user.registration_attempted',
+    ];
     public function __construct(private Connection $connection, private TokenCodec $tokens, private EmailTransport $transport, private string $passwordResetUrl, private string $messageIdDomain) {}
     public function processOne(): bool
     {
@@ -32,7 +36,13 @@ final readonly class SecurityEmailProcessor implements EmailEventProcessor
     private function message(array $row): array
     {
         $payload=json_decode((string)$row['payload'],true); if(!is_array($payload)||!is_string($payload['user_id']??null)||!Uuid::isValid($payload['user_id']))throw new \DomainException('Invalid security email event.');
-        $email=$this->connection->fetchOne('SELECT email FROM commercial.control_users WHERE id=? AND status=?',[$payload['user_id'],'active']); if(!is_string($email)||filter_var($email,FILTER_VALIDATE_EMAIL)===false)throw new \DomainException('No active recipient.');
+        $email = $this->connection->fetchOne(
+            "SELECT email FROM commercial.control_users WHERE id = ? AND status = 'active' AND archived_at IS NULL",
+            [$payload['user_id']],
+        );
+        if (!is_string($email) || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            throw new \DomainException('No active recipient.');
+        }
         $locale = (isset($payload['locale']) && is_string($payload['locale']) && str_starts_with($payload['locale'], 'ru')) ? 'ru' : 'en';
         $type = (string) $row['event_type'];
         if (!in_array($type, self::EVENTS, true)) throw new \DomainException('Unsupported security email event.');
@@ -49,6 +59,9 @@ final readonly class SecurityEmailProcessor implements EmailEventProcessor
                 $body = '<p>Мы получили запрос на сброс пароля для вашего Platform customer account.</p>'
                     . '<p><a href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '">Выбрать новый пароль</a></p>'
                     . '<p>Если вы не запрашивали сброс пароля, вы можете проигнорировать это письмо.</p>';
+            } elseif ($type === 'control_user.registration_attempted') {
+                $subject = 'Попытка регистрации в Platform';
+                $text = 'Кто-то указал ваш адрес при регистрации в Platform. Ваша учётная запись уже существует. Пароль не изменился, доступ к учётной записи не предоставлен.';
             } elseif ($type === 'control_user.password_changed') {
                 $subject = '[Platform Cabinet] Пароль изменён';
                 $text = 'Пароль для вашего Platform customer account был успешно изменён. Если это были не вы, немедленно свяжитесь со службой поддержки.';
@@ -76,6 +89,9 @@ final readonly class SecurityEmailProcessor implements EmailEventProcessor
                 $body = '<p>We received a request to reset the password for your Platform customer account.</p>'
                     . '<p><a href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '">Choose a new password</a></p>'
                     . '<p>If you did not request this, you can ignore this email.</p>';
+            } elseif ($type === 'control_user.registration_attempted') {
+                $subject = 'Registration attempt on Platform';
+                $text = 'Someone entered your email address when registering on Platform. Your account already exists. Your password is unchanged and the attempt did not grant access.';
             } elseif ($type === 'control_user.password_changed') {
                 $subject = '[Platform Cabinet] Your password changed';
                 $text = 'Your Platform customer account password was changed. If this was not you, contact support immediately.';

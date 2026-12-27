@@ -24,6 +24,42 @@ final class OutboxEmailTest extends DatabaseTestCase
         $this->connection->executeStatement("UPDATE commercial.outbox_events SET locked_at = now() WHERE starts_with(event_type, 'control_user.') AND status = 'processing'");
     }
 
+    public function testRegistrationAttemptNoticesUseSecurityPurposeWithoutAccessLinksOrTokens(): void
+    {
+        $email = 'Owner@example.test';
+        $user = $this->user($email);
+        $tokens = new TokenCodec('test-only-control-token-secret-at-least-32-chars');
+        $transport = new RecordingEmailTransport();
+        $processor = new SecurityEmailProcessor($this->connection, $tokens, $transport, 'https://platform.test/reset', 'platform.test');
+        $queue = fn (string $locale) => $this->connection->executeStatement(
+            "INSERT INTO commercial.outbox_events (event_type,aggregate_type,aggregate_id,payload)
+             VALUES ('control_user.registration_attempted','control_user',?,?::jsonb)",
+            [$user, json_encode(['user_id' => $user, 'locale' => $locale], JSON_THROW_ON_ERROR)],
+        );
+        foreach (['ru' => 'Попытка регистрации', 'en' => 'Registration attempt'] as $locale => $subject) {
+            $queue($locale);
+            self::assertTrue($processor->processOne());
+            self::assertFalse($processor->processOne());
+            $message = array_pop($transport->messages);
+            self::assertIsArray($message);
+            self::assertSame($email, $message['recipient']);
+            self::assertSame('control_security_notification', $message['purpose']);
+            self::assertSame(['contact_email', 'security_notification'], $message['categories']);
+            self::assertStringContainsString($subject, $message['subject']);
+            self::assertStringContainsString('lang="' . $locale . '"', $message['html']);
+            self::assertStringContainsString($message['text'], $message['html']);
+            foreach ([$message['text'], $message['html']] as $body) {
+                self::assertStringNotContainsString($user, $body);
+                self::assertStringNotContainsString($email, $body);
+                self::assertDoesNotMatchRegularExpression('/https?:|href=|token=|\b[vr]1\./i', $body);
+            }
+        }
+        $queue('en');
+        $this->connection->executeStatement('UPDATE commercial.control_users SET archived_at = now() WHERE id = ?', [$user]);
+        self::assertTrue($processor->processOne());
+        self::assertSame([], $transport->messages);
+    }
+
     public function testRetriedResetLinkAndPasswordChangeUseDistinctPurposesAndOnlyOneLink(): void
     {
         $email = 'security-outbox@example.test';
