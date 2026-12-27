@@ -11,6 +11,7 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Internationalization\Application\TranslationService;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Education\Application\ParentReadService;
+use App\Media\Application\MediaProcessingQueue;
 use App\Media\Infrastructure\MediaAssetPurger;
 use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
@@ -198,6 +199,7 @@ final class WorkspaceProviderTest extends HomeworkFixture
                 $this->container->get(RealtimeService::class),
                 $this->container->get(ActivityPluginAvailability::class),
                 $this->container->get(MediaAssetPurger::class),
+                $this->container->get(MediaProcessingQueue::class),
                 $this->container->get(StorageCapacity::class),
             );
             self::assertContains('activity.definition', $registry->entityTypes());
