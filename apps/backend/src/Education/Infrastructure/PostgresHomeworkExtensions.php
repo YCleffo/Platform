@@ -217,7 +217,13 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
                 }
             }
             if ($targets !== []) {
-                $this->authoring->rescheduleStudentAssignments($scope->identity(), $scope->organizationId, $targets, $assignment['dueAt']);
+                $dueAt = $assignment['dueAt'];
+                $this->authoring->rescheduleStudentAssignments(
+                    $scope->identity(),
+                    $scope->organizationId,
+                    $targets,
+                    $dueAt === null ? null : PostgresValue::text($dueAt),
+                );
             }
             foreach ($recipients as $r) {
                 $this->notify(

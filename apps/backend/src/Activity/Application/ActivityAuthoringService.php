@@ -555,8 +555,10 @@ final readonly class ActivityAuthoringService
 
         $policy = $this->access->policy();
 
-        $opensAt = is_string($input['opensAt'] ?? null) && $input['opensAt'] !== '' ? $input['opensAt'] : null;
-        $dueAt = is_string($input['dueAt'] ?? null) && $input['dueAt'] !== '' ? $input['dueAt'] : null;
+        $rawOpensAt = $input['opensAt'] ?? null;
+        $rawDueAt = $input['dueAt'] ?? null;
+        $opensAt = is_string($rawOpensAt) && $rawOpensAt !== '' ? $rawOpensAt : null;
+        $dueAt = is_string($rawDueAt) && $rawDueAt !== '' ? $rawDueAt : null;
         try {
             $opens = $opensAt === null ? null : new \DateTimeImmutable($opensAt);
             $due = $dueAt === null ? null : new \DateTimeImmutable($dueAt);
