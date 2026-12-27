@@ -57,7 +57,6 @@ use function dirname;
 use function PHPUnit\Framework\assertFalse;
 use function PHPUnit\Framework\assertSame;
 use function PHPUnit\Framework\assertTrue;
-use function PHPUnit\Framework\fail;
 
 final readonly class PrivacyIdentityErasureCest
 {
@@ -450,7 +449,7 @@ final readonly class PrivacyIdentityErasureCest
             )->queryColumn());
             try {
                 $legal->subjectName($caseId, $account);
-                fail('A snapshot must not resolve a different or missing subject.');
+                \PHPUnit\Framework\Assert::fail('A snapshot must not resolve a different or missing subject.');
             } catch (\DomainException $exception) {
                 assertSame('Legal destruction subject identity is unavailable.', $exception->getMessage());
             }

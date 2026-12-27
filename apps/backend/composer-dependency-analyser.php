@@ -16,6 +16,9 @@ return (new Configuration())
     ->addPathToScan($root . '/src/bootstrap.php', isDev: true)
 
     ->addPathToScan($root . '/config', isDev: false)
+    // The Yii config plugin loads these runtime DI definitions from the installed packages.
+    ->addPathToScan($root . '/vendor/yiisoft/cache/config', isDev: false)
+    ->addPathToScan($root . '/vendor/yiisoft/router-fastroute/config', isDev: false)
     ->addPathToScan($root . '/public/index.php', isDev: false)
     ->addPathToScan($root . '/yii', isDev: false)
 
@@ -24,7 +27,6 @@ return (new Configuration())
 
     ->ignoreErrorsOnPackages(
         [
-            'psr/container',
             'yiisoft/di',
             'yiisoft/data',
         ],
@@ -36,23 +38,9 @@ return (new Configuration())
     ->ignoreErrorsOnPackages(
         [
             'yiisoft/config',
-            'yiisoft/aliases',
-            'yiisoft/router-fastroute',
-            'yiisoft/cache',
             'yiisoft/yii-console',
         ],
         [
             ErrorType::UNUSED_DEPENDENCY,
         ],
-    )
-
-    ->ignoreErrorsOnPackages(
-        [
-            'symfony/uid',
-            'spomky-labs/cbor-php',
-        ],
-        [
-            ErrorType::SHADOW_DEPENDENCY,
-        ],
     );
-

@@ -16,7 +16,6 @@ use function PHPUnit\Framework\assertFalse;
 use function PHPUnit\Framework\assertNotNull;
 use function PHPUnit\Framework\assertNull;
 use function PHPUnit\Framework\assertTrue;
-use function PHPUnit\Framework\fail;
 
 final readonly class WorkspaceRateLimitCest
 {
@@ -67,7 +66,7 @@ final readonly class WorkspaceRateLimitCest
         $client = new Client(['scheme' => 'tcp', 'host' => '127.0.0.1', 'port' => 1, 'timeout' => 0.1]);
         try {
             (new RedisRateLimiter($client, 'test'))->reserve('ip', 'shared', 1, 60);
-            fail('The request must fail closed.');
+            \PHPUnit\Framework\Assert::fail('The request must fail closed.');
         } catch (RateLimiterUnavailableException $exception) {
             assertNotNull($exception->getPrevious());
         }
