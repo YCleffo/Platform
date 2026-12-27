@@ -10,10 +10,12 @@ use App\Chat\Application\ChatService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Education\Application\ParentReadService;
+use App\Media\Infrastructure\MediaAssetPurger;
 use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
+use App\Storage\Infrastructure\StorageCapacity;
 use App\Workspace\Application\TrashProviderRegistry;
 use App\Workspace\Application\TrashRestoreName;
 use App\Workspace\Application\WorkspaceDashboardService;
@@ -184,8 +186,12 @@ final class WorkspaceProviderTest extends HomeworkFixture
                 $this->container->get(WorkspaceAccess::class),
                 $this->container->get(RealtimeService::class),
                 $this->container->get(ActivityPluginAvailability::class),
+                $this->container->get(MediaAssetPurger::class),
+                $this->container->get(StorageCapacity::class),
             );
             self::assertContains('activity.definition', $registry->entityTypes());
+            self::assertContains('media.asset', $registry->entityTypes());
+            self::assertContains('storage.file', $registry->entityTypes());
             self::assertNotContains('education.homework', $registry->entityTypes());
         } finally {
             putenv($enabled === false ? 'EDUCATION_ENABLED' : 'EDUCATION_ENABLED=' . $enabled);
