@@ -81,6 +81,21 @@ final class MediaProfileTest extends Unit
         assertSameList([MediaProfile::THUMBNAIL], $variants);
     }
 
+    public function testDurationAndAudioPresenceDoNotDetermineTheMediaKind(): void
+    {
+        $config = new MediaRuntimeConfig();
+        $gif = $this->probe('gif', 'gif', null, 640, 480, 3.0, 'bgra');
+        assertSameList([MediaProfile::THUMBNAIL], MediaProfile::variantsFor(MediaKind::Image, $gif, 1000, $config));
+
+        $silentVideo = $this->probe('avi', 'mpeg4', null, 640, 480, null, 'yuv420p');
+        assertSameList([MediaProfile::THUMBNAIL, MediaProfile::PLAYBACK], MediaProfile::variantsFor(
+            MediaKind::Video,
+            $silentVideo,
+            1000,
+            $config,
+        ));
+    }
+
     public function testFlacAudioNeedsPlaybackAndWaveform(): void
     {
         $probe = $this->probe('flac', null, 'flac', null, null, 3.0, null);

@@ -32,11 +32,6 @@ final readonly class MediaProbe
         public array $raw,
     ) {}
 
-    public function isImage(): bool
-    {
-        return $this->hasVideo && !$this->hasAudio && $this->durationSeconds === null;
-    }
-
     /** A deliberately empty probe for formats that are stored but not decoded. */
     public static function unavailable(string $formatName = ''): self
     {
