@@ -36,9 +36,8 @@ SQL, [$verificationId, $userId]);
         if (!is_string($recipient) || filter_var($recipient, FILTER_VALIDATE_EMAIL) === false) {
             throw new InvalidEmailEvent();
         }
-        $locale = (isset($payload['locale']) && is_string($payload['locale']) && str_starts_with($payload['locale'], 'ru')) ? 'ru' : 'en';
-        $url = $this->linkUrl . (str_contains($this->linkUrl, '?') ? '&' : '?')
-            . 'token=' . rawurlencode($this->tokens->verificationToken($verificationId));
+        $locale = self::locale($payload['locale'] ?? null);
+        $url = self::tokenQueryUrl($this->linkUrl, $this->tokens->verificationToken($verificationId));
 
         if ($locale === 'ru') {
             $subject = 'Подтверждение адреса электронной почты Platform';

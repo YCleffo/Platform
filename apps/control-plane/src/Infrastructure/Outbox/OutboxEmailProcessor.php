@@ -130,6 +130,16 @@ SQL, [$lockToken, $row['id']]);
      */
     abstract protected function render(array $payload, string $event): ?array;
 
+    final protected static function locale(mixed $locale): string
+    {
+        return is_string($locale) && str_starts_with($locale, 'ru') ? 'ru' : 'en';
+    }
+
+    final protected static function tokenQueryUrl(string $url, string $token): string
+    {
+        return $url . (str_contains($url, '?') ? '&' : '?') . 'token=' . rawurlencode($token);
+    }
+
     protected function retryDelay(int $attempt): int
     {
         return min(3600, 30 * (2 ** max(0, $attempt - 1)));

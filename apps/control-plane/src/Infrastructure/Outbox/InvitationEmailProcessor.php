@@ -35,7 +35,7 @@ SQL, [$invitationId, $accountId]);
         if ($invitation === false || filter_var($invitation['email'], FILTER_VALIDATE_EMAIL) === false) {
             throw new InvalidEmailEvent();
         }
-        $locale = (isset($payload['locale']) && is_string($payload['locale']) && str_starts_with($payload['locale'], 'ru')) ? 'ru' : 'en';
+        $locale = self::locale($payload['locale'] ?? null);
         $token = $this->tokens->invitationToken($invitationId, (int) $invitation['token_version']);
         $url = rtrim($this->linkUrl, '#') . '#token=' . rawurlencode($token);
         $organization = (string) $invitation['display_name'];

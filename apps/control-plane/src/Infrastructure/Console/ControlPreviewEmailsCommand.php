@@ -7,6 +7,7 @@ namespace ControlPlane\Infrastructure\Console;
 use ControlPlane\Infrastructure\Outbox\ControlEmailLayout;
 use ControlPlane\Infrastructure\Outbox\EmailTransport;
 use ControlPlane\Infrastructure\Outbox\RefundReviewEmailProcessor;
+use ControlPlane\Infrastructure\Outbox\SecurityEmailProcessor;
 use ControlPlane\Privacy\ControlEmailPurpose;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -90,29 +91,19 @@ final class ControlPreviewEmailsCommand extends Command
                 ...ControlEmailPurpose::Invitation->transfer(),
             ],
             [
-                '[Platform Cabinet] Reset your password',
-                "[Platform Cabinet] Reset your password: $resetUrl",
-                '<p>We received a request to reset the password for your Platform customer account.</p>'
-                . '<p><a href="' . htmlspecialchars($resetUrl, ENT_QUOTES, 'UTF-8') . '">Choose a new password</a></p>'
-                . '<p>If you did not request this, you can ignore this email.</p>',
+                ...SecurityEmailProcessor::content('control_user.password_reset_requested', 'en', $resetUrl),
                 ...ControlEmailPurpose::PasswordReset->transfer(),
             ],
             [
-                '[Platform Cabinet] Your password changed',
-                'Your Platform customer account password was changed. If this was not you, contact support immediately.',
-                '<p>Your Platform customer account password was changed. If this was not you, contact support immediately.</p>',
+                ...SecurityEmailProcessor::content('control_user.password_changed', 'en'),
                 ...ControlEmailPurpose::SecurityNotification->transfer(),
             ],
             [
-                'Two-factor authentication enabled',
-                'Two-factor authentication was enabled for your Platform customer account.',
-                '<p>Two-factor authentication was enabled for your Platform customer account.</p>',
+                ...SecurityEmailProcessor::content('control_user.mfa_enabled', 'en'),
                 ...ControlEmailPurpose::SecurityNotification->transfer(),
             ],
             [
-                'Two-factor authentication disabled',
-                'Two-factor authentication was disabled for your Platform customer account.',
-                '<p>Two-factor authentication was disabled for your Platform customer account.</p>',
+                ...SecurityEmailProcessor::content('control_user.mfa_disabled', 'en'),
                 ...ControlEmailPurpose::SecurityNotification->transfer(),
             ],
             [
