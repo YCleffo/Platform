@@ -46,16 +46,83 @@ final class ControlPrivacyRetentionPolicyTest extends TestCase
         new ControlPrivacyRetentionPolicy(['financial_documents' => $days]);
     }
 
-    private function readiness(ControlPrivacyRetentionPolicy $policy): ControlPrivacyReadinessChecker
+    /** @return iterable<string, array{string,array<string,list<string>>}> */
+    public static function allowedProviders(): iterable
     {
-        $providers = ['smtp' => ['status' => 'blocked'], 'yookassa' => ['status' => 'blocked']];
+        yield 'mail' => ['smtp', [
+            'control_email_verification' => ['contact_email', 'verification_link'],
+            'control_account_invitation' => ['contact_email', 'invitation_link', 'organization_name'],
+        ]];
+        yield 'billing' => ['yookassa', [
+            'payment' => ['payment_reference', 'billing_contact'],
+            'refund' => ['payment_reference', 'billing_contact'],
+            'fiscal_receipt' => ['billing_contact', 'fiscal_details'],
+        ]];
+    }
+
+    /** @param array<string,list<string>> $uses */
+    #[DataProvider('allowedProviders')]
+    public function testEveryEnabledProviderPurposeRequiresItsOwnProcessingRoleAndCategories(
+        string $provider,
+        array $uses,
+    ): void {
+        $policy = new ControlPrivacyRetentionPolicy(array_fill_keys(ControlPrivacyRetentionPolicy::categories(), 1));
+        $providers = [$provider => [
+            'status' => 'allowed', 'country' => 'RU', 'evidence_reference' => 'urn:test:provider',
+            'purposes' => array_keys($uses), 'data_categories' => array_values(array_unique(array_merge(...array_values($uses)))),
+        ]];
+        $roles = array_map($this->role(...), $uses);
+        self::assertSame(['result' => 'PASS', 'missingRequirements' => []], $this->readiness($policy, $providers, $roles)->check());
+        $incomplete = $providers;
+        $incomplete[$provider]['purposes'] = [];
+        $gaps = ['provider_decision.' . $provider];
+        foreach (array_keys($uses) as $purpose) {
+            $gaps[] = 'processing_roles.' . $purpose;
+        }
+        sort($gaps);
+        self::assertSame(['result' => 'FAIL', 'missingRequirements' => $gaps], $this->readiness($policy, $incomplete)->check());
+
+        foreach ($uses as $purpose => $categories) {
+            $missing = $roles;
+            unset($missing[$purpose]);
+            $expected = ['result' => 'FAIL', 'missingRequirements' => ['processing_roles.' . $purpose]];
+            self::assertSame($expected, $this->readiness($policy, $providers, $missing)->check());
+            foreach (['unexpected', ['invalid' => $categories], [...$categories, []]] as $invalid) {
+                $malformed = $roles;
+                $malformed[$purpose]['data_categories'] = $invalid;
+                self::assertSame($expected, $this->readiness($policy, $providers, $malformed)->check());
+            }
+            foreach ($categories as $category) {
+                $partial = $roles;
+                $partial[$purpose] = $this->role(array_values(array_diff($categories, [$category])));
+                self::assertSame($expected, $this->readiness($policy, $providers, $partial)->check(), $category);
+            }
+        }
+    }
+
+    /**
+     * @param list<string> $categories
+     * @return array<string,mixed>
+     */
+    private function role(array $categories): array
+    {
+        return [
+            'role' => 'operator', 'operator_reference' => 'urn:test:operator',
+            'data_categories' => $categories, 'operations' => ['store'],
+            'security_confirmed' => true, 'incident_notification' => true, 'deletion_or_return' => 'fixture',
+        ];
+    }
+
+    /**
+     * @param array<string,array<string,mixed>> $providers
+     * @param array<string,array<string,mixed>> $roles
+     */
+    private function readiness(ControlPrivacyRetentionPolicy $policy, array $providers = [], array $roles = []): ControlPrivacyReadinessChecker
+    {
+        $providers += ['smtp' => ['status' => 'blocked'], 'yookassa' => ['status' => 'blocked']];
         return new ControlPrivacyReadinessChecker(
             $policy,
-            new ControlProcessingRoleRegistry(['fixture' => [
-                'role' => 'operator', 'operator_reference' => 'urn:test:operator',
-                'data_categories' => ['fixture'], 'operations' => ['store'],
-                'security_confirmed' => true, 'incident_notification' => true, 'deletion_or_return' => 'fixture',
-            ]]),
+            new ControlProcessingRoleRegistry($roles + ['fixture' => $this->role(['fixture'])]),
             new ControlProviderEgressPolicy($providers),
             array_fill_keys(['primary_db_country', 'backup_country', 'log_country', 'verified_at', 'verification_reference'], 'fixture'),
             $providers,

@@ -57,13 +57,22 @@ final readonly class ControlPrivacyReadinessChecker
                     : [['payment', ['payment_reference','billing_contact']],
                        ['refund', ['payment_reference','billing_contact']],
                        ['fiscal_receipt', ['billing_contact','fiscal_details']]];
+                $covered = true;
                 foreach ($uses as [$purpose, $categories]) {
+                    $approved = $this->roles->forPurpose($purpose)['data_categories'] ?? null;
+                    if (!is_array($approved) || !array_is_list($approved)
+                        || array_filter($approved, 'is_string') !== $approved
+                        || array_diff($categories, $approved) !== []) {
+                        $missing[] = 'processing_roles.' . $purpose;
+                    }
                     try {
                         $this->egress->assertAllowed($provider, $purpose, $categories);
                     } catch (\DomainException|\TypeError) {
-                        $missing[] = 'provider_decision.' . $provider;
-                        break;
+                        $covered = false;
                     }
+                }
+                if (!$covered) {
+                    $missing[] = 'provider_decision.' . $provider;
                 }
             }
         }
