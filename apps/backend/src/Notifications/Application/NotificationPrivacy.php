@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Notifications\Application;
 
+use App\Core\Privacy\Application\SubjectAccountScope;
 use DateTimeImmutable;
 use DomainException;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -11,8 +12,6 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 /** Notification records in the authorized retention and erasure lifecycles of the modules that produce them. */
 final readonly class NotificationPrivacy
 {
-    private const string SUBJECT_ACCOUNTS = 'SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid)';
-
     public function __construct(private ConnectionInterface $db) {}
 
     /** @return list<string> People with any notification record, ordered by ID. */
@@ -56,13 +55,14 @@ final readonly class NotificationPrivacy
 
     public function eraseSubject(string $subject): void
     {
+        $scope = new SubjectAccountScope($subject);
         foreach ([
             'DELETE FROM notifications.items WHERE person_id = CAST(:subject AS uuid)',
-            'DELETE FROM notifications.preferences WHERE account_id IN (' . self::SUBJECT_ACCOUNTS . ')',
-            'DELETE FROM notifications.delivery_settings WHERE account_id IN (' . self::SUBJECT_ACCOUNTS . ')',
+            'DELETE FROM notifications.preferences WHERE account_id IN (' . $scope->sql . ')',
+            'DELETE FROM notifications.delivery_settings WHERE account_id IN (' . $scope->sql . ')',
             'DELETE FROM notifications.push_subscriptions WHERE person_id = CAST(:subject AS uuid)',
         ] as $sql) {
-            $this->erase($sql, [':subject' => $subject]);
+            $this->erase($sql, $scope->params);
         }
     }
 

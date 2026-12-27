@@ -6,6 +6,7 @@ namespace App\Education\Infrastructure;
 
 use App\Activity\Application\ActivityPrivacyService;
 use App\Core\Privacy\Application\ReleasesErasureReferences;
+use App\Core\Privacy\Application\SubjectLifecycle;
 use App\Education\Application\FileStore;
 use App\Education\Application\Input;
 use App\Notifications\Application\NotificationPrivacy;
@@ -20,6 +21,7 @@ final readonly class WorkspaceErasureHandler implements ReleasesErasureReference
 {
     public function __construct(
         private ConnectionInterface $db,
+        private SubjectLifecycle $lifecycle,
         private FileStore $files,
         private ActivityPrivacy $activities,
         private \App\Core\Privacy\Application\LegalHoldService $holds,
@@ -52,10 +54,7 @@ final readonly class WorkspaceErasureHandler implements ReleasesErasureReference
     public function owns(string $subjectPersonId, string $resourceId): bool
     {
         return $resourceId === $subjectPersonId
-            && $this->db->createCommand(
-                'SELECT 1 FROM core.persons WHERE id = CAST(:subject AS uuid)',
-                [':subject' => $subjectPersonId],
-            )->queryScalar() !== false;
+            && $this->lifecycle->personExists($subjectPersonId);
     }
 
     public function reconcile(string $itemId): ?string

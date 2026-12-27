@@ -12,6 +12,14 @@ final readonly class SubjectLifecycle
 {
     public function __construct(private ConnectionInterface $db) {}
 
+    public function personExists(string $subjectPersonId): bool
+    {
+        return $this->db->createCommand(
+            'SELECT 1 FROM core.persons WHERE id = CAST(:subject AS uuid)',
+            [':subject' => $subjectPersonId],
+        )->queryScalar() !== false;
+    }
+
     public function accountOrMembershipBasis(string $subjectPersonId): string
     {
         $row = $this->db->createCommand(<<<'SQL'

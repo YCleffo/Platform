@@ -6,6 +6,8 @@ namespace App\Workspace\Infrastructure;
 
 use App\Api\Shared\Uuid;
 use App\Core\Privacy\Application\PersonalDataErasureHandler;
+use App\Core\Privacy\Application\SubjectAccountScope;
+use App\Core\Privacy\Application\SubjectLifecycle;
 use App\Media\Application\DriveFolderPrivacy;
 use App\Notifications\Application\NotificationPrivacy;
 use DomainException;
@@ -18,6 +20,7 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
 {
     public function __construct(
         private ConnectionInterface $db,
+        private SubjectLifecycle $lifecycle,
         private DriveFolderPrivacy $folders,
         private NotificationPrivacy $notifications,
     ) {}
@@ -40,10 +43,7 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
     public function owns(string $subjectPersonId, string $resourceId): bool
     {
         return $resourceId === $subjectPersonId
-            && $this->db->createCommand(
-                'SELECT 1 FROM core.persons WHERE id = CAST(:subject AS uuid)',
-                [':subject' => $subjectPersonId],
-            )->queryScalar() !== false;
+            && $this->lifecycle->personExists($subjectPersonId);
     }
 
     public function reconcile(string $itemId): ?string
@@ -81,14 +81,15 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
                 throw new DomainException('Workspace erasure subject unavailable.');
             }
 
+            $scope = new SubjectAccountScope($subject);
             // The module decides whether the content may be destroyed. Keep only its cleanup handle.
             $rows = $this->db->createCommand(
                 "SELECT id::text, payload = '{}'::jsonb AS incomplete, payload->>'trashScope' AS scope
                  FROM workspace.trash_items
                  WHERE restore_status = 'trashed' AND (deleted_by_person_id = CAST(:subject AS uuid)
-                    OR deleted_by_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid)))
+                    OR deleted_by_account_id IN ({$scope->sql}))
                  ORDER BY id FOR UPDATE",
-                [':subject' => $subject],
+                $scope->params,
             )->queryAll();
             foreach ($rows as $row) {
                 if (in_array($row['incomplete'], [true, 't', 1, '1'], true)) {
@@ -104,22 +105,22 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
             $this->folders->erase($subject);
             $this->db->createCommand(
                 'DELETE FROM workspace.preferences
-                 WHERE account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))',
-                [':subject' => $subject],
+                 WHERE account_id IN (' . $scope->sql . ')',
+                $scope->params,
             )->execute();
 
             $this->db->createCommand(
                 'DELETE FROM workspace.operations
                  WHERE person_id = CAST(:subject AS uuid)
-                    OR account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))',
-                [':subject' => $subject],
+                    OR account_id IN (' . $scope->sql . ')',
+                $scope->params,
             )->execute();
 
             $this->db->createCommand(
                 'DELETE FROM workspace.trash_items
                  WHERE restore_status <> \'trashed\' AND (deleted_by_person_id = CAST(:subject AS uuid)
-                    OR deleted_by_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid)))',
-                [':subject' => $subject],
+                    OR deleted_by_account_id IN (' . $scope->sql . '))',
+                $scope->params,
             )->execute();
 
             $this->notifications->eraseSubject($subject);
