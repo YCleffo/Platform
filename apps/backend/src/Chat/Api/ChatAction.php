@@ -49,6 +49,7 @@ final readonly class ChatAction
             $body = $request->getParsedBody();
             /** @var array<string, mixed> $body */
             $body = is_array($body) ? $body : [];
+            $targetPersonId = $body['personId'] ?? null;
             /** @var array<string, mixed> $query */
             $query = $request->getQueryParams();
 
@@ -130,7 +131,7 @@ final readonly class ChatAction
                     (string) ($body['role'] ?? ''),
                 ),
                 'transfer_ownership' => $chat->transferOwnership(
-                    $identity, $orgId, $roomId, is_string($body['personId'] ?? null) ? $body['personId'] : '',
+                    $identity, $orgId, $roomId, is_string($targetPersonId) ? $targetPersonId : '',
                 ),
                 'delete_room' => $chat->deleteRoom($identity, $orgId, $roomId, ($body['confirmed'] ?? null) === true),
                 'leave_room' => $chat->leaveRoom($identity, $orgId, $roomId),
