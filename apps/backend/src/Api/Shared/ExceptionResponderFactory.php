@@ -41,6 +41,9 @@ final readonly class ExceptionResponderFactory
 
     private function throwable(Throwable $exception): ResponseInterface
     {
+        if ($exception instanceof \App\PlatformRuntime\PlanLimitExceeded) {
+            return $this->apiResponseFactory->forStatus(409);
+        }
         if (UserException::isUserException($exception)) {
             $code = $exception->getCode();
             $status = is_int($code) && in_array($code, [400, 401, 403, 404, 405, 409, 413, 415, 422, 429, 503], true)

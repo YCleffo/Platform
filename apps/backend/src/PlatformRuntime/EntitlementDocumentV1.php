@@ -96,6 +96,10 @@ final readonly class EntitlementDocumentV1
             if (preg_match('/\A[a-z0-9]+(?:[._-][a-z0-9]+)*\z/D', $key) !== 1) {
                 throw new DomainException('Invalid entitlement feature code.');
             }
+            if ((str_starts_with($key, 'limit.') && (!is_int($item) || $item < 0))
+                || ((str_starts_with($key, 'module.') || str_starts_with($key, 'feature.')) && !is_bool($item))) {
+                throw new DomainException('Invalid entitlement value.');
+            }
             $values[$key] = self::canonicalValue($item);
         }
         /** @var stdClass $canonical */

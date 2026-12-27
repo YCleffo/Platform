@@ -44,11 +44,15 @@ final readonly class RuntimeEntitlementsCest
                 new PostgresEntitlementDocumentRepository($db),
                 $verifier,
             );
+            $access = new \App\PlatformRuntime\InstallationAccess($db, $effective);
+            assertSame(false, $access->allows('module.crm'));
             $active = $this->document($installation, 1, 'active', (object) ['module.crm' => true]);
             $signature = sodium_crypto_sign_detached($active, $secret);
             $applier->apply($installation, $active, $signature, 'test-key');
             $applier->apply($installation, $active, $signature, 'test-key');
             assertSame(['module.crm' => true], $effective->forInstallation($installation));
+            assertTrue($access->allows('module.crm'));
+            assertSame(false, $access->allows('module.education'));
             assertSame(1, (int) $db->createCommand(
                 'SELECT current_entitlement_sequence FROM platform_runtime.installations WHERE id = CAST(:id AS uuid)',
                 [':id' => $installation],
@@ -89,11 +93,26 @@ final readonly class RuntimeEntitlementsCest
             $suspended = $this->document($installation, 2, 'suspended', new \stdClass());
             $applier->apply($installation, $suspended, sodium_crypto_sign_detached($suspended, $secret), 'test-key');
             assertSame([], $effective->forInstallation($installation));
+            assertSame(false, $access->allows('module.crm'));
+            $this->reject(fn() => $access->assertGrowth('users', 1, static fn(): int => 0));
             assertSame(2, (int) $db->createCommand(
                 'SELECT current_entitlement_sequence FROM platform_runtime.installations WHERE id = CAST(:id AS uuid)',
                 [':id' => $installation],
             )->queryScalar());
             $this->reject(static fn() => $applier->apply($installation, $active, $signature, 'test-key'));
+            $limited = $this->document($installation, 3, 'active', (object) [
+                'feature.chat.calls' => false, 'limit.users' => 2, 'module.chat' => true,
+            ]);
+            $applier->apply($installation, $limited, sodium_crypto_sign_detached($limited, $secret), 'test-key');
+            assertSame(false, $access->allows('feature.chat.calls'));
+            assertTrue($access->allows('feature.chat.other'));
+            $access->assertGrowth('users', 1, static fn(): int => 1);
+            $this->reject(fn() => $access->assertGrowth('users', 1, static fn(): int => 2));
+            $this->reject(fn() => $access->assertGrowth('users', PHP_INT_MAX, static fn(): int => 1));
+            foreach (['limit.users' => -1, 'limit.devices' => '2', 'module.chat' => 1] as $key => $value) {
+                $bad = $this->document($installation, 4, 'active', (object) [$key => $value]);
+                $this->reject(fn() => $applier->apply($installation, $bad, sodium_crypto_sign_detached($bad, $secret), 'test-key'));
+            }
         } finally {
             $transaction->rollBack();
         }
