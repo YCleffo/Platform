@@ -10,6 +10,16 @@ use PHPUnit\Framework\TestCase;
 
 final class SubscriptionPeriodCalculatorTest extends TestCase
 {
+    public function testLeapDayReturnsAfterThreeShortYears(): void
+    {
+        $calculator = new SubscriptionPeriodCalculator();
+        $anchor = $start = new \DateTimeImmutable('2024-02-29T18:00:00Z');
+        foreach (['2025-02-28', '2026-02-28', '2027-02-28', '2028-02-29'] as $expected) {
+            $start = $calculator->calculate($start, 'year', $anchor)['end'];
+            self::assertSame($expected, $start->format('Y-m-d'));
+        }
+    }
+
     #[DataProvider('periods')]
     public function testCalendarPeriodsClampAndPreserveUtc(string $start, string $period, string $expectedEnd): void
     {

@@ -87,6 +87,8 @@ Renewal, payment confirmation, expiration, and tariff change follow the same loc
 
 An upgrade that requires an additional charge takes effect after authoritative payment confirmation. An upgrade with a zero additional charge takes effect immediately. A downgrade preserves access until the end of the paid period. The scheduler prepares the replacement. A free replacement takes effect at the period boundary, and a paid replacement takes effect after payment. Late payment of an issued downgrade invoice starts a full new period at confirmation, keeps the source subscription closed, and uses the issued invoice.
 
+Renewal dates use the UTC day of the first usage period. Short months clamp the date to the last day, and the original day returns when the next month permits it. An upgrade preserves the billing cycle and a downgrade starts a new one. Existing invoices retain their recorded dates.
+
 At the period boundary an unpaid upgrade can no longer take effect. If no external attempt is pending, the scheduler cancels it and invoices the current plan in one transaction. Preparing renewals in advance preserves the entire upgrade payment window. Pending external payments require reconciliation.
 
 The unpaid replacement can be canceled without an external attempt. An open replacement blocks incompatible cancellation of the original subscription. A similar repeat returns the saved result; the same key with a different request or financial operation is rejected.

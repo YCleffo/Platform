@@ -138,19 +138,37 @@ SQL, [$subscription['id']]);
                 'plan_version' => (int) $item['plan_version'],
                 'plan_name' => $item['plan_name'],
                 'billing_period' => $item['billing_period'],
-                'description' => sprintf('%s ? %s subscription renewal', $item['plan_name'], $item['billing_period'] === 'month' ? 'monthly' : 'yearly'),
+                'description' => sprintf('%s — %s subscription renewal', $item['plan_name'], $item['billing_period'] === 'month' ? 'monthly' : 'yearly'),
                 'quantity' => $quantity,
                 'unit_amount_minor' => $unit,
             ];
         }
         $start = (new \DateTimeImmutable($subscription['current_period_end']))->setTimezone(new \DateTimeZone('UTC'));
-        $period = $this->periods->calculate($start, (string) $billingPeriod);
-        $startText = $period['start']->format('Y-m-d H:i:s.uP');
-        $endText = $period['end']->format('Y-m-d H:i:s.uP');
-        $existing = $connection->fetchAssociative("SELECT id, subscription_id, billing_reason, status, currency, total_minor, service_period_start, service_period_end FROM commercial.invoices WHERE subscription_id = ? AND billing_reason = 'subscription_renewal' AND service_period_start = ?::timestamptz AND service_period_end = ?::timestamptz AND status IN ('issued','paid') FOR UPDATE", [$subscription['id'], $startText, $endText]);
+        $startText = $start->format('Y-m-d H:i:s.uP');
+        $existing = $connection->fetchAssociative("SELECT id, subscription_id, billing_reason, status, currency, total_minor, service_period_start, service_period_end FROM commercial.invoices WHERE subscription_id = ? AND billing_reason = 'subscription_renewal' AND service_period_start = ?::timestamptz AND status IN ('issued','paid') FOR UPDATE", [$subscription['id'], $startText]);
         if ($existing !== false) {
             return $this->normalize($existing);
         }
+        // An upgrade keeps the source period. Only a downgrade starts a new billing cycle.
+        $anchor = $connection->fetchOne(<<<'SQL'
+WITH RECURSIVE lineage(id) AS (
+    SELECT ?::uuid
+    UNION
+    SELECT c.source_subscription_id FROM commercial.subscription_plan_changes c
+    JOIN lineage l ON c.target_subscription_id = l.id
+    WHERE c.commercial_account_id = ? AND c.change_kind = 'upgrade' AND c.status = 'applied'
+)
+SELECT min(first_period.starts_at)
+FROM lineage l
+CROSS JOIN LATERAL (
+    SELECT starts_at FROM commercial.usage_periods WHERE subscription_id=l.id ORDER BY starts_at LIMIT 1
+) first_period
+SQL, [$subscription['id'], $subscription['commercial_account_id']]);
+        if (!is_string($anchor)) {
+            throw new \LogicException('Subscription billing anchor is unavailable.');
+        }
+        $period = $this->periods->calculate($start, (string) $billingPeriod, new \DateTimeImmutable($anchor));
+        $endText = $period['end']->format('Y-m-d H:i:s.uP');
         $profile = IssuedInvoiceWriter::lockBillingProfile($connection, $subscription['commercial_account_id'], $subscription['billing_profile_id']);
         $issued = IssuedInvoiceWriter::issueInTransaction(
             $connection, $subscription['commercial_account_id'], $subscription['id'], $profile, $currency, $lines,

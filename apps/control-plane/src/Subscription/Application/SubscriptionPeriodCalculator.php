@@ -7,12 +7,12 @@ namespace ControlPlane\Subscription\Application;
 final readonly class SubscriptionPeriodCalculator
 {
     /** @return array{start: \DateTimeImmutable, end: \DateTimeImmutable} */
-    public function calculate(\DateTimeImmutable $activationInstant, string $billingPeriod): array
+    public function calculate(\DateTimeImmutable $activationInstant, string $billingPeriod, ?\DateTimeImmutable $billingAnchor = null): array
     {
         $start = $activationInstant->setTimezone(new \DateTimeZone('UTC'));
         $year = (int) $start->format('Y');
         $month = (int) $start->format('n');
-        $day = (int) $start->format('j');
+        $day = (int) ($billingAnchor ?? $start)->setTimezone(new \DateTimeZone('UTC'))->format('j');
 
         if ($billingPeriod === 'month') {
             ++$month;
