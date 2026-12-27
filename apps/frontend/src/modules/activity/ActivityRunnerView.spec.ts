@@ -1,0 +1,252 @@
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { createPinia, disposePinia } from 'pinia';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { coreAdminSession } from '@/core/admin/session';
+import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
+import { ApiError } from '@/shared/api/errors';
+import { workspaceApi } from '@/shared/api/workspaceApi';
+import { i18n } from '@/shared/i18n';
+import { realtimeClient } from '@/shared/realtime/realtimeClient';
+import { activityApi, type ActivityAttempt } from './activityApi';
+import { actT } from './activityI18n';
+import ActivityRunnerView from './ActivityRunnerView.vue';
+import { loadLocalDraft } from './draftStorage';
+
+type Answers = Record<string, string>;
+
+const conflict = () => new ApiError(409, 'revision_conflict', '');
+
+function attempt(revision: number, answers: Answers, state = 'IN_PROGRESS'): ActivityAttempt {
+  return {
+    id: 'attempt',
+    activityId: 'activity',
+    versionId: 'version',
+    assignmentId: null,
+    participantPersonId: 'student',
+    pluginCode: 'platform-math-sprint',
+    activityTitle: 'Sums',
+    state,
+    revision,
+    config: {},
+    exercise: { items: ['a', 'b', 'c'].map((id) => ({ id, prompt: id })) },
+    answers,
+    telemetry: {},
+    evaluation: {},
+    rawScore: null,
+    maxScore: null,
+    percentage: null,
+    passed: null,
+    startedAt: null,
+    expiresAt: null,
+    submittedAt: null,
+    evaluatedAt: null,
+    reviewNotes: null,
+  } as unknown as ActivityAttempt;
+}
+
+class Tabs {
+  static channels: Tabs[] = [];
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  postMessage = vi.fn();
+  close = vi.fn();
+  constructor(readonly name: string) {
+    Tabs.channels.push(this);
+  }
+  static async notify(): Promise<void> {
+    const channel = Tabs.channels.filter((item) => item.name === 'uact_attempt_attempt').at(-1)!;
+    channel.onmessage?.({ data: { type: 'revision_updated', revision: 3, tabId: 'peer' } });
+    await flushPromises();
+  }
+}
+
+describe('answers changed in two places', () => {
+  let pinia: ReturnType<typeof createPinia>;
+  let wrapper: VueWrapper;
+  const read = vi.fn<typeof activityApi.getAttempt>();
+  const save = vi.fn<typeof activityApi.saveDraft>();
+  const submit = vi.fn<typeof activityApi.submitAttempt>();
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.stubGlobal('indexedDB', undefined);
+    vi.stubGlobal('BroadcastChannel', Tabs);
+    Tabs.channels = [];
+    sessionStorage.clear();
+    vi.spyOn(realtimeClient, 'subscribe').mockReturnValue(() => {});
+    coreAdminSession.set({
+      accessToken: 'access',
+      refreshToken: 'refresh',
+      accessExpiresAt: '',
+      sessionExpiresAt: '',
+      sessionId: 'runner',
+    });
+    pinia = createPinia();
+    const auth = useAdminAuthStore(pinia);
+    auth.status = 'authenticated';
+    auth.identity = {
+      account: { id: 'account', personId: 'student' },
+      roles: [],
+      permissions: ['activity.use'],
+      locale: 'en-US',
+      timezone: 'UTC',
+      sessionId: 'runner',
+    };
+    vi.spyOn(workspaceApi, 'listOperations').mockResolvedValue({
+      items: [],
+      activeCount: 0,
+      total: 0,
+    });
+    useOperationsCenter(pinia).setOrganizationId('org');
+    read.mockReset();
+    save.mockReset();
+    submit.mockReset();
+    vi.spyOn(activityApi, 'getAttempt').mockImplementation(read);
+    vi.spyOn(activityApi, 'saveDraft').mockImplementation(save);
+    vi.spyOn(activityApi, 'submitAttempt').mockImplementation(submit);
+  });
+
+  afterEach(() => {
+    wrapper.unmount();
+    disposePinia(pinia);
+    coreAdminSession.clear();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  async function open(answers: Answers): Promise<void> {
+    read.mockResolvedValueOnce(attempt(2, answers));
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { template: '<div />' } }],
+    });
+    wrapper = mount(ActivityRunnerView, {
+      props: { attemptId: 'attempt' },
+      global: { plugins: [pinia, i18n, router] },
+    });
+    await flushPromises();
+  }
+  const shown = () =>
+    wrapper.findAll<HTMLInputElement>('input[type="number"]').map((input) => input.element.value);
+  const type = (index: number, value: string) =>
+    wrapper.findAll('input[type="number"]')[index]!.setValue(value);
+  async function autosave(): Promise<void> {
+    await vi.advanceTimersByTimeAsync(800);
+    await flushPromises();
+  }
+  const pressSubmit = async () => {
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === actT('submit'))!
+      .trigger('click');
+    await flushPromises();
+  };
+
+  it('keeps unsaved local answers and takes the other ones from the server', async () => {
+    await open({ a: '1', b: '2', c: '3' });
+    save
+      .mockRejectedValueOnce(conflict())
+      .mockResolvedValueOnce({ saved: true, revision: 4 } as never);
+    read.mockResolvedValueOnce(attempt(3, { a: '1', b: '20', c: '3' }));
+    await type(0, '10');
+    await autosave();
+    expect(shown()).toEqual(['10', '20', '3']);
+    await expect(loadLocalDraft('org', 'student', 'attempt')).resolves.toMatchObject({
+      revision: 3,
+      answers: { a: '10', b: '20', c: '3' },
+    });
+
+    await autosave();
+    expect(save).toHaveBeenLastCalledWith(
+      'org',
+      'attempt',
+      expect.objectContaining({ revision: 3, answers: { a: '10', b: '20', c: '3' } }),
+    );
+    await autosave();
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it('prefers the unsaved answer when both sides changed it, including input during the read', async () => {
+    await open({ a: '1', b: '2' });
+    save.mockRejectedValueOnce(conflict()).mockResolvedValue({ saved: true, revision: 8 } as never);
+    let answer!: (value: ActivityAttempt) => void;
+    read.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await type(0, '10');
+    await autosave();
+    await type(2, '30');
+    answer(attempt(7, { a: '100', b: '200' }));
+    await flushPromises();
+    expect(shown()).toEqual(['10', '200', '30']);
+    await autosave();
+    expect(save).toHaveBeenLastCalledWith(
+      'org',
+      'attempt',
+      expect.objectContaining({ revision: 7, answers: { a: '10', b: '200', c: '30' } }),
+    );
+  });
+
+  it('merges a change saved by another tab and does not answer with a save of its own', async () => {
+    await open({ a: '1', b: '2', c: '' });
+    read.mockResolvedValueOnce(attempt(3, { a: '1', b: '20', c: '3' }));
+    await Tabs.notify();
+    expect(shown()).toEqual(['1', '20', '3']);
+    await autosave();
+    expect(save).not.toHaveBeenCalled();
+
+    save.mockResolvedValueOnce({ saved: true, revision: 5 } as never);
+    await type(0, '10');
+    read.mockResolvedValueOnce(attempt(4, { a: '1', b: '20', c: '33' }));
+    await Tabs.notify();
+    expect(shown()).toEqual(['10', '20', '33']);
+    await autosave();
+    expect(save).toHaveBeenCalledExactlyOnceWith(
+      'org',
+      'attempt',
+      expect.objectContaining({ revision: 4, answers: { a: '10', b: '20', c: '33' } }),
+    );
+  });
+
+  it('does not take a saved answer for a local change', async () => {
+    await open({ a: '1' });
+    save.mockResolvedValueOnce({ saved: true, revision: 3 } as never);
+    await type(0, '10');
+    await autosave();
+    read.mockResolvedValueOnce(attempt(4, { a: '100' }));
+    await Tabs.notify();
+    expect(shown()[0]).toBe('100');
+  });
+
+  it('asks to submit again with the merged answers', async () => {
+    await open({ a: '1', b: '2', c: '3' });
+    submit.mockRejectedValueOnce(conflict());
+    read.mockResolvedValueOnce(attempt(3, { a: '1', b: '20', c: '3' }));
+    await type(0, '10');
+    await pressSubmit();
+    expect(submit).toHaveBeenCalledOnce();
+    expect(shown()).toEqual(['10', '20', '3']);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(wrapper.get('[role="alert"]').text()).toContain(actT('submitConflict'));
+
+    submit.mockResolvedValueOnce(attempt(4, { a: '10', b: '20', c: '3' }, 'EVALUATED'));
+    await pressSubmit();
+    const [rejected, accepted] = submit.mock.calls.map((call) => call[2]);
+    expect(accepted).toMatchObject({
+      revision: 3,
+      submission: { answers: { a: '10', b: '20', c: '3' } },
+    });
+    expect(accepted!.idempotencyKey).not.toBe(rejected!.idempotencyKey);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  });
+
+  it('shows the final answers when the attempt was submitted elsewhere', async () => {
+    await open({ a: '1', b: '2', c: '3' });
+    await type(0, '10');
+    read.mockResolvedValueOnce(attempt(5, { a: '1', b: '20', c: '3' }, 'EVALUATED'));
+    await Tabs.notify();
+    expect(shown()).toEqual(['1', '20', '3']);
+    await autosave();
+    expect(save).not.toHaveBeenCalled();
+  });
+});

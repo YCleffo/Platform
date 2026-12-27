@@ -20,22 +20,26 @@ const items = computed(() =>
     ? (props.exercise.items as Array<{ id: string; prompt: string }>)
     : [],
 );
-const answers = ref<Record<string, string>>({
-  ...((props.initialAnswers as Record<string, string>) ?? {}),
-});
+const answers = ref<Record<string, string>>({});
 const startedAt = Date.now();
 const answerId = useId();
 
 watch(
-  answers,
-  (val) =>
-    emit(
-      'update:submission',
-      { answers: val },
-      { elapsedSeconds: Math.max(1, (Date.now() - startedAt) / 1000) },
-    ),
-  { deep: true },
+  () => props.initialAnswers,
+  (value) => {
+    answers.value = { ...(value as Record<string, string>) };
+  },
+  { immediate: true },
 );
+
+function setAnswer(id: string, value: string): void {
+  answers.value = { ...answers.value, [id]: value };
+  emit(
+    'update:submission',
+    { answers: answers.value },
+    { elapsedSeconds: Math.max(1, (Date.now() - startedAt) / 1000) },
+  );
+}
 
 function finish(): void {
   const sec = Math.max(1, (Date.now() - startedAt) / 1000);
@@ -57,7 +61,7 @@ function finish(): void {
         class="uact-math__input"
         type="number"
         :disabled="readonly"
-        @update:model-value="answers[item.id] = String($event)"
+        @update:model-value="setAnswer(item.id, String($event))"
       />
     </div>
     <AppButton

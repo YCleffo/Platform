@@ -23,6 +23,7 @@ import {
 import { actT, attemptStateLabel } from './activityI18n';
 import { useActivityAccess, useActivityModuleChanges } from './activityAccess';
 import { createAttemptTabSync } from './attemptTabSync';
+import { mergeAnswers, sameAnswers } from './mergeAnswers';
 import {
   loadLocalDraft,
   clearAttemptDraft,
@@ -85,6 +86,8 @@ let historyRequest: AbortController | undefined;
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 let draftInFlight: Promise<void> | null = null;
 let draftDirty = false;
+/** The answers the server held at the current revision. */
+let syncedAnswers: Record<string, unknown> = {};
 let unsubRealtime: (() => void) | null = null;
 let submitIdempotencyKey: string | null = null;
 let generation = 0;
@@ -92,7 +95,7 @@ let finishedRevision: number | null = null;
 let disabledModule: string | null = null;
 const tabSync = createAttemptTabSync((attemptId) => {
   saveState.value = 'conflict';
-  void syncAttemptStateFromServer(attemptId).catch(reportSyncFailure);
+  void syncAttemptStateFromServer(attemptId).then(resumeAutosave).catch(reportSyncFailure);
 });
 
 const resolvedAssignmentId = computed<string | undefined>(() => {
@@ -115,10 +118,15 @@ function answerPayload(value: Record<string, unknown>): Record<string, unknown> 
   return isAnswerMap(value.answers) ? value.answers : value;
 }
 
+function copyAnswers(value: Record<string, unknown>): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+}
+
 function restoreSubmission(
   current: ActivityAttempt,
   answers = answerPayload(current.answers),
 ): void {
+  syncedAnswers = copyAnswers(answerPayload(current.answers));
   initialAnswers.value = answers;
   currentSubmission.value = current.pluginCode === 'platform-typing' ? answers : { answers };
   currentTelemetry.value = current.telemetry;
@@ -201,7 +209,8 @@ async function syncAttemptStateFromServer(attId: string): Promise<void> {
     return;
   attempt.value = fresh;
   countdown.syncMonotonicDeadline(fresh);
-  restoreSubmission(fresh);
+  if (canSaveDraft.value && fresh.pluginCode !== 'platform-quiz') mergeUnsavedAnswers(fresh);
+  else restoreSubmission(fresh);
   if (fresh.pluginCode === 'platform-quiz') {
     draftDirty = false;
     saveState.value = 'saved';
@@ -218,6 +227,28 @@ async function syncAttemptStateFromServer(attId: string): Promise<void> {
     if (hasPracticeHistory(fresh.pluginCode)) void refreshPracticeHistory();
     emitFinishedIfFinalized(fresh);
   }
+}
+
+function mergeUnsavedAnswers(fresh: ActivityAttempt): void {
+  const local = answerPayload(currentSubmission.value);
+  const server = answerPayload(fresh.answers);
+  const telemetry = currentTelemetry.value;
+  // A typing submission is one continuous text with its timing, so its fields are not separable.
+  const separable = fresh.pluginCode !== 'platform-typing';
+  const merged =
+    separable || sameAnswers(syncedAnswers, local)
+      ? mergeAnswers(syncedAnswers, local, server)
+      : local;
+  restoreSubmission(fresh, merged);
+  draftDirty = !sameAnswers(merged, server);
+  if (!draftDirty) return;
+  currentTelemetry.value = telemetry;
+  if (personId.value)
+    void saveLocalDraft(orgId.value, personId.value, fresh.id, fresh.revision, merged);
+}
+
+function resumeAutosave(): void {
+  if (draftDirty && canSaveDraft.value && isOnline.value && !submitting.value) queueDraftSave();
 }
 
 function clearAttemptResources(): void {
@@ -489,10 +520,11 @@ async function saveDraftNow(): Promise<void> {
   draftDirty = false;
   errorMsg.value = '';
   saveState.value = 'saving';
+  const sent = copyAnswers(answerPayload(currentSubmission.value));
   const run = (async () => {
     try {
       const response = await activityApi.saveDraft(orgId.value, current.id, {
-        answers: answerPayload(currentSubmission.value),
+        answers: sent,
         telemetry: currentTelemetry.value,
         revision: current.revision,
       });
@@ -504,6 +536,7 @@ async function saveDraftNow(): Promise<void> {
         return;
       }
       attempt.value.revision = response.revision;
+      syncedAnswers = sent;
       if (current.pluginCode === 'platform-quiz') {
         attempt.value.quiz = response.quiz;
         attempt.value.answers = answerPayload(currentSubmission.value);
@@ -548,6 +581,7 @@ async function saveDraftNow(): Promise<void> {
         if (error.code === 'revision_conflict') {
           saveState.value = 'conflict';
           statusMsg.value = actT('multiTabConflict');
+          resumeAutosave();
           return;
         }
       }
@@ -623,7 +657,12 @@ async function submitNow(
         err.code === 'attempt_expired' ||
         err.code === 'attempt_already_finalized'
       ) {
+        // The rejected answers were not applied, and the next ones will differ.
+        submitIdempotencyKey = null;
+        if (sub) currentSubmission.value = sub;
         await syncAttemptStateFromServer(attempt.value.id).catch(reportSyncFailure);
+        if (operation === generation && attempt.value && !isReadonly.value && !errorMsg.value)
+          errorMsg.value = actT('submitConflict');
         return;
       }
     }

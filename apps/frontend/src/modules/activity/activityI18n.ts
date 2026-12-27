@@ -238,7 +238,10 @@ const dict = {
     offlineBanner:
       'Нет соединения. Ответы сохраняются на устройстве и отправятся при восстановлении связи.',
     retrySync: 'Повторить синхронизацию',
-    multiTabConflict: 'Ответы обновлены в другой вкладке и синхронизированы.',
+    multiTabConflict:
+      'Ответы изменены в другой вкладке. Ваши несохранённые ответы оставлены, остальные обновлены.',
+    submitConflict:
+      'Ответы изменены в другой вкладке. Ваши несохранённые ответы оставлены, остальные обновлены. Проверьте их и отправьте ещё раз.',
     confirmSubmitTitle: 'Отправить ответы?',
     confirmSubmitBody: 'После отправки ответы нельзя изменить.',
     confirmSubmitBtn: 'Отправить ответы',
@@ -634,7 +637,10 @@ const dict = {
     submitError: 'Could not submit this attempt. Please try again.',
     offlineBanner: 'You are offline. Answers are saved locally and will sync when reconnected.',
     retrySync: 'Retry sync',
-    multiTabConflict: 'Updated from another tab — data synced.',
+    multiTabConflict:
+      'Answers were changed in another tab. Your unsaved answers are kept, the others are updated.',
+    submitConflict:
+      'Answers were changed in another tab. Your unsaved answers are kept, the others are updated. Check them and submit again.',
     confirmSubmitTitle: 'Submit assessment?',
     confirmSubmitBody: 'You will not be able to change your answers after submission.',
     confirmSubmitBtn: 'Submit answers',
